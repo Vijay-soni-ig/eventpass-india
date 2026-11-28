@@ -87,14 +87,12 @@ test("private document download endpoints share the authenticated per-user downl
   const businessDocuments = fs.readFileSync(path.join(routeRoot, "documents.ts"), "utf8");
   const participantDocuments = fs.readFileSync(path.join(routeRoot, "eventParticipantDocuments.ts"), "utf8");
 
-  assert.match(
-    businessDocuments,
-    /router\\.get\\("\\/:id\\/download",\\s*privateDocumentDownloadRateLimit,/,
+  assert.ok(
+    businessDocuments.includes('router.get("/:id/download", privateDocumentDownloadRateLimit,'),
     "exhibitor business document downloads must be rate limited",
   );
-  assert.match(
-    participantDocuments,
-    /router\\.get\\("\\/:eventId\\/participants\\/:participantId\\/documents\\/:documentId\\/download",\\s*privateDocumentDownloadRateLimit,/,
+  assert.ok(
+    participantDocuments.includes('router.get("/:eventId/participants/:participantId/documents/:documentId/download", privateDocumentDownloadRateLimit,'),
     "organizer participant document downloads must use the same limiter",
   );
 });
