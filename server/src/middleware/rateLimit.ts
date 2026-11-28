@@ -281,7 +281,7 @@ export const privateDocumentDownloadRateLimit = rateLimit({
   legacyHeaders: false,
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many private document downloads. Please try again later." },
-});;
+});
 
 
 /** Organizer team membership mutations — bounds invite/role/status/delete churn without affecting roster reads. */
