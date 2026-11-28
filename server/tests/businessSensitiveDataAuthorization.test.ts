@@ -173,3 +173,164 @@ test("business profile read revalidates membership after authorization preflight
     });
   }
 });
+
+test("business profile PUT revalidates manage permission after authorization preflight", async () => {
+  const owner = await signup("put-race-owner");
+  const admin = await signup("put-race-admin");
+  const business = await prisma.exhibitorBusiness.findUniqueOrThrow({
+    where: { ownerId: owner.userId },
+  });
+  await prisma.exhibitorBusiness.update({
+    where: { id: business.id },
+    data: { companyName: "Before role downgrade" },
+  });
+  const membership = await prisma.exhibitorMembership.create({
+    data: {
+      exhibitorBusinessId: business.id,
+      userId: admin.userId,
+      invitedEmail: "bank-tax-put-race-" + ts + "@example.com",
+      role: "admin",
+      status: "active",
+    },
+  });
+
+  const client = prisma as unknown as { $transaction: typeof prisma.$transaction };
+  const originalTransaction = client.$transaction;
+  let downgraded = false;
+  try {
+    client.$transaction = (async (...args: unknown[]) => {
+      if (!downgraded) {
+        // Complete the role downgrade after the route's manage preflight but
+        // immediately before updateBusinessForManager starts its locked write.
+        downgraded = true;
+        await prisma.exhibitorMembership.update({
+          where: { id: membership.id },
+          data: { role: "staff" },
+        });
+      }
+      return (originalTransaction as (...inner: unknown[]) => Promise<unknown>).apply(prisma, args);
+    }) as typeof client.$transaction;
+
+    const response = await fetch(baseUrl + "/api/business", {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer " + admin.token,
+        "Content-Type": "application/json",
+        "X-Exhibitor-Business-Id": business.id,
+      },
+      body: JSON.stringify({ companyName: "Must not persist after downgrade" }),
+    });
+    assert.equal(downgraded, true, "the test must reach the post-preflight locked-write boundary");
+    assert.equal(response.status, 403, await response.clone().text());
+    assert.equal(
+      (await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: business.id } })).companyName,
+      "Before role downgrade",
+      "the profile must remain unchanged after manage permission is downgraded",
+    );
+  } finally {
+    client.$transaction = originalTransaction;
+    await prisma.exhibitorMembership.deleteMany({
+      where: { userId: { in: [owner.userId, admin.userId] } },
+    });
+    await prisma.exhibitorBusiness.deleteMany({
+      where: { ownerId: { in: [owner.userId, admin.userId] } },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: [owner.userId, admin.userId] } },
+    });
+  }
+});
+
+test("business logo upload revalidates manage permission after preflight and removes the rejected object", async () => {
+  const owner = await signup("logo-race-owner");
+  const admin = await signup("logo-race-admin");
+  const business = await prisma.exhibitorBusiness.findUniqueOrThrow({
+    where: { ownerId: owner.userId },
+  });
+  await prisma.exhibitorBusiness.update({
+    where: { id: business.id },
+    data: { logoUrl: "https://example.test/previous-logo.png" },
+  });
+  const membership = await prisma.exhibitorMembership.create({
+    data: {
+      exhibitorBusinessId: business.id,
+      userId: admin.userId,
+      invitedEmail: "bank-tax-logo-race-" + ts + "@example.com",
+      role: "admin",
+      status: "active",
+    },
+  });
+
+  const uploadDir = path.join(process.cwd(), "uploads", "business-logos");
+  await fs.mkdir(uploadDir, { recursive: true });
+  const filesBefore = new Set(await fs.readdir(uploadDir));
+  const client = prisma as unknown as { $transaction: typeof prisma.$transaction };
+  const originalTransaction = client.$transaction;
+  let downgraded = false;
+  try {
+    client.$transaction = (async (...args: unknown[]) => {
+      if (!downgraded) {
+        // The upload preflight has succeeded and Multer has stored the object.
+        // Downgrade before the route's locked database persistence.
+        downgraded = true;
+        await prisma.exhibitorMembership.update({
+          where: { id: membership.id },
+          data: { role: "staff" },
+        });
+      }
+      return (originalTransaction as (...inner: unknown[]) => Promise<unknown>).apply(prisma, args);
+    }) as typeof client.$transaction;
+
+    const png = new Blob([Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+      0x42, 0x60, 0x82,
+    ])], { type: "image/png" });
+    const form = new FormData();
+    form.append("logo", png, "business-logo.png");
+    const response = await fetch(baseUrl + "/api/business/logo", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + admin.token,
+        "X-Exhibitor-Business-Id": business.id,
+      },
+      body: form,
+    });
+
+    assert.equal(downgraded, true, "the test must reach the post-upload locked-write boundary");
+    assert.equal(response.status, 403, await response.clone().text());
+    const filesAfter = new Set(await fs.readdir(uploadDir));
+    assert.deepEqual(
+      [...filesAfter].filter((name) => !filesBefore.has(name)),
+      [],
+      "a role-downgraded upload must not leave an orphaned object",
+    );
+    assert.equal(
+      (await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: business.id } })).logoUrl,
+      "https://example.test/previous-logo.png",
+      "a denied upload must not replace the existing logo",
+    );
+  } finally {
+    client.$transaction = originalTransaction;
+    for (const name of await fs.readdir(uploadDir)) {
+      if (!filesBefore.has(name)) {
+        await fs.rm(path.join(uploadDir, name), { force: true });
+      }
+    }
+    await prisma.exhibitorMembership.deleteMany({
+      where: { userId: { in: [owner.userId, admin.userId] } },
+    });
+    await prisma.exhibitorBusiness.deleteMany({
+      where: { ownerId: { in: [owner.userId, admin.userId] } },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: [owner.userId, admin.userId] } },
+    });
+  }
+});
