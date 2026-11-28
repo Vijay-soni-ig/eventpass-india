@@ -125,7 +125,7 @@ export default function EventDetail() {
         <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
       </div></section>
 
-      <section className="container mx-auto px-4 py-8">
+      <section className={`container mx-auto px-4 py-8 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="aspect-[21/9] bg-muted">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <div className="w-full h-full flex items-center justify-center"><Calendar className="w-12 h-12 text-muted-foreground/40" /></div>}</div>
           <div className="p-6 md:p-8">
@@ -179,6 +179,20 @@ export default function EventDetail() {
           </CardContent></Card></aside>
         </div>
       </section>
+      {/* Phones: keep the primary action reachable without scrolling to "Plan your visit". */}
+      {ticketingEnabled && !ticketsQuery.isError && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
+          <Button className="w-full gap-2" size="lg" asChild>
+            <Link to={`/event/${event.id}/tickets`}>
+              <Ticket className="w-4 h-4" />
+              {availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
+            </Link>
+          </Button>
+        </div>
+      )}
     </main>
     <Footer />
   </div>;
