@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useMemo, useState } from "react";
 import { CreditCard, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -129,7 +130,7 @@ export default function OrganizerPayments() {
         <EmptyState icon={CreditCard} title="No payments found" description="Payments will appear here once visitors buy event or exhibition tickets, or exhibitors pay for stalls." />
       ) : (
         <div className="border rounded-lg overflow-x-auto">
-          <table className="w-full text-sm">
+          <StackTable className="w-full text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr className="text-left">
                 <th className="px-4 py-3 font-medium">Type</th>
@@ -162,7 +163,7 @@ export default function OrganizerPayments() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
 

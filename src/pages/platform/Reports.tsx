@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, DollarSign, CreditCard, Calendar, Landmark, Store, Users, Repeat, Activity } from "lucide-react";
@@ -195,7 +196,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
         <EmptyState title="No payments in this period" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -218,7 +219,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>
@@ -270,7 +271,7 @@ function ExhibitionsReport({ range }: { range: DashboardRange }) {
         <EmptyState title="No exhibitions yet" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -297,7 +298,7 @@ function ExhibitionsReport({ range }: { range: DashboardRange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>
@@ -351,7 +352,7 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
         <EmptyState title="No organizers yet" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
@@ -380,7 +381,7 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>
@@ -431,7 +432,7 @@ function ExhibitorsReport({ range }: { range: DashboardRange }) {
         <EmptyState title="No exhibitors yet" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitor</th>
@@ -454,7 +455,7 @@ function ExhibitorsReport({ range }: { range: DashboardRange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>
@@ -497,7 +498,7 @@ function VisitorsReport({ range }: { range: DashboardRange }) {
         <EmptyState title="No visitors yet" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
@@ -516,7 +517,7 @@ function VisitorsReport({ range }: { range: DashboardRange }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

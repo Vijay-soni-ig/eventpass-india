@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Users, Search, Filter, CheckCircle, XCircle, Mail, Phone } from "lucide-react";
@@ -120,7 +121,7 @@ export default function OrganizerVisitors() {
           </div>
 
           <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-            <table className="w-full">
+            <StackTable className="w-full">
               <thead className="bg-secondary/50">
                 <tr>
                   <th className="text-left p-4 text-sm font-medium">Visitor</th>
@@ -184,7 +185,7 @@ export default function OrganizerVisitors() {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </StackTable>
           </div>
         </>
       )}

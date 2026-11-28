@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, Search, Filter, Mail, Phone, QrCode, Target } from "lucide-react";
@@ -124,7 +125,7 @@ export default function Attendees() {
         />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Attendee</th>
@@ -176,7 +177,7 @@ export default function Attendees() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ export default function PaymentHistory() {
         <EmptyState title="No payments yet" description="Payments will appear here once you initiate one." />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Stall</th>
@@ -96,7 +97,7 @@ export default function PaymentHistory() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

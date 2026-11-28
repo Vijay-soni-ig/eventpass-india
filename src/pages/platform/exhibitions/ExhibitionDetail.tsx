@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Calendar, Store, Ticket, Users, DollarSign, TrendingUp, Pencil } from "lucide-react";
@@ -324,7 +325,7 @@ export default function PlatformExhibitionDetail() {
             <EmptyState icon={Store} title="No stalls configured yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Code</th>
@@ -361,7 +362,7 @@ export default function PlatformExhibitionDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>
@@ -389,7 +390,7 @@ export default function PlatformExhibitionDetail() {
             <EmptyState icon={Ticket} title="No ticket types configured yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Type</th>
@@ -425,7 +426,7 @@ export default function PlatformExhibitionDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>
@@ -435,7 +436,7 @@ export default function PlatformExhibitionDetail() {
             <EmptyState icon={Users} title="No visitors yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Visitor</th>
@@ -456,7 +457,7 @@ export default function PlatformExhibitionDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>
@@ -466,7 +467,7 @@ export default function PlatformExhibitionDetail() {
             <EmptyState icon={DollarSign} title="No payments recorded yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Type</th>
@@ -491,7 +492,7 @@ export default function PlatformExhibitionDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>

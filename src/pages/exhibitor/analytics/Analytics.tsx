@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { TrendingUp, Target, Users, Clock, Calendar } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -94,7 +95,7 @@ export default function Analytics() {
           Confirmed Exhibitions
         </h3>
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Exhibition</th>
@@ -124,7 +125,7 @@ export default function Analytics() {
                 </tr>
               )}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       </div>
     </div>

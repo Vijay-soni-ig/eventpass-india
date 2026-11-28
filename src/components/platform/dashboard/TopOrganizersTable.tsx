@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { Link } from "react-router-dom";
 import { ArrowRight, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function TopOrganizersTable({ organizers }: { organizers: PlatformTopOrga
         <EmptyState icon={Landmark} title="No organizer revenue in this period" />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground w-10">#</th>
@@ -65,7 +66,7 @@ export function TopOrganizersTable({ organizers }: { organizers: PlatformTopOrga
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

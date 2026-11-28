@@ -255,3 +255,54 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Phone layout for data tables: each row becomes a labelled card (see stack-table.tsx). */
+@media (max-width: 639px) {
+  table[data-stack="true"],
+  table[data-stack="true"] tbody,
+  table[data-stack="true"] tfoot {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  table[data-stack="true"] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  table[data-stack="true"] tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+    height: auto;
+  }
+  table[data-stack="true"] td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 0;
+  }
+  table[data-stack="true"] td:first-child,
+  table[data-stack="true"] td[colspan],
+  table[data-stack="true"] td:not([data-label]) {
+    grid-column: 1 / -1;
+  }
+  table[data-stack="true"] td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+  }
+  table[data-stack="true"] td[data-label]:first-child::before {
+    display: none;
+  }
+}

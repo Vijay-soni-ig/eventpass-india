@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { Link } from "react-router-dom";
 import { ArrowRight, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function TopExhibitionsTable({ exhibitions }: { exhibitions: PlatformTopE
         <EmptyState icon={Calendar} title="No exhibition revenue in this period" />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -58,7 +59,7 @@ export function TopExhibitionsTable({ exhibitions }: { exhibitions: PlatformTopE
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useEffect, useState } from "react";
 import { Search, LifeBuoy, Plus, Send, StickyNote, ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -540,7 +541,7 @@ export default function PlatformSupport() {
         />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket</th>
@@ -579,7 +580,7 @@ export default function PlatformSupport() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
 
