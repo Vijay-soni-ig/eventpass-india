@@ -53,7 +53,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
               Type
             </Label>
             <Select value={view.type} onValueChange={(value) => onChange({ ...view, type: value as TypeFilter })}>
-              <SelectTrigger id="floor-plan-type-filter" className="h-8 w-[130px]">
+              <SelectTrigger id="floor-plan-type-filter" className="h-11 md:h-8 w-[130px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -80,7 +80,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
         </div>
 
         {filtered && (
-          <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => onChange({ ...view, availableOnly: false, type: "all" })}>
+          <Button type="button" size="sm" variant="ghost" className="h-11 md:h-8" onClick={() => onChange({ ...view, availableOnly: false, type: "all" })}>
             Clear filters
           </Button>
         )}

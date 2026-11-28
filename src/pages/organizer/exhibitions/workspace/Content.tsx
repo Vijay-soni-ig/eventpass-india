@@ -563,8 +563,8 @@ function MediaSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit
                     <Input value={form.altText} maxLength={150} placeholder="Alt text" onChange={(e) => setForm({ ...form, altText: e.target.value })} className="h-8 text-xs" />
                     <Input value={form.caption} maxLength={300} placeholder="Caption" onChange={(e) => setForm({ ...form, caption: e.target.value })} className="h-8 text-xs" />
                     <div className="flex gap-1.5">
-                      <Button size="sm" className="h-7 text-xs" onClick={() => update.mutate({ id: item.id, altText: form.altText, caption: form.caption }, { onSuccess: () => setEditingId(null) })}>Save</Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingId(null)}>Cancel</Button>
+                      <Button size="sm" className="h-11 md:h-7 text-xs" onClick={() => update.mutate({ id: item.id, altText: form.altText, caption: form.caption }, { onSuccess: () => setEditingId(null) })}>Save</Button>
+                      <Button size="sm" variant="ghost" className="h-11 md:h-7 text-xs" onClick={() => setEditingId(null)}>Cancel</Button>
                     </div>
                   </>
                 ) : (

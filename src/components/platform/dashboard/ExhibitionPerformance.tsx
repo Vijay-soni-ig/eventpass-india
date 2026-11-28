@@ -43,7 +43,7 @@ export function ExhibitionPerformance({ breakdown }: { breakdown: StatusRow[] })
     <div className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center justify-between mb-1">
         <h3 className="font-semibold text-sm">Exhibition Performance</h3>
-        <Button asChild variant="ghost" size="sm" className="h-7 text-xs text-primary">
+        <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
           <Link to="/platform/exhibitions">
             View all <ArrowRight className="w-3 h-3 ml-1" />
           </Link>

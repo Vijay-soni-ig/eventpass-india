@@ -14,7 +14,7 @@ export function TopExhibitionsTable({ exhibitions }: { exhibitions: PlatformTopE
           <h3 className="font-semibold text-sm">Top Performing Exhibitions</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Ranked by revenue in the selected period</p>
         </div>
-        <Button asChild variant="ghost" size="sm" className="h-7 text-xs text-primary">
+        <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
           <Link to="/platform/exhibitions">
             View all <ArrowRight className="w-3 h-3 ml-1" />
           </Link>

@@ -110,7 +110,7 @@ export default function OrganizerDashboard() {
             <h2 className="text-sm font-semibold">Active Events</h2>
             <p className="text-xs text-muted-foreground mt-0.5">Published events from the canonical Event catalog.</p>
           </div>
-          <Button asChild variant="ghost" size="sm" className="h-8 text-xs text-primary self-start sm:self-auto">
+          <Button asChild variant="ghost" size="sm" className="h-11 md:h-8 text-xs text-primary self-start sm:self-auto">
             <Link to="/organizer/events">
               View All <ArrowRight className="w-3 h-3 ml-1" />
             </Link>

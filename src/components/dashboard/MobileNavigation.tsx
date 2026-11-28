@@ -23,7 +23,7 @@ export function MobileNavigation({
   return (
     <>
       <nav aria-label="Primary mobile navigation" className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border safe-area-bottom">
-        <div className="flex items-center justify-around h-16 px-2">
+        <div className="flex items-center justify-around h-16 px-1">
           {navItems.map((item) => (
             <NavLink
               key={item.path}
@@ -31,7 +31,7 @@ export function MobileNavigation({
               end={item.path === homePath}
               className={({ isActive }) =>
                 cn(
-                  "flex flex-col items-center justify-center gap-0.5 px-3 py-2 rounded-lg transition-all duration-200 min-w-[56px]",
+                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 rounded-lg transition-all duration-200 [&>span]:max-w-full [&>span]:truncate",
                   "active:scale-95",
                   isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )
