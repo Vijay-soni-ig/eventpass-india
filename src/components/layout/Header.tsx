@@ -126,7 +126,7 @@ const Header = () => {
           <div className="flex items-center justify-between h-16 lg:h-[68px] gap-3">
             {/* Logo + City */}
             <div className="flex items-center gap-3 shrink-0">
-              <Link to="/" className="flex items-center gap-2">
+              <Link to="/" className="flex min-h-11 items-center gap-2">
                 <div className="w-9 h-9 rounded-lg gradient-hero flex items-center justify-center shadow-glow">
                   <Ticket className="w-4 h-4 text-primary-foreground" />
                 </div>
@@ -322,15 +322,15 @@ const Header = () => {
               <div className="flex items-center justify-between px-3 py-2 mb-2 rounded-lg bg-muted/60">
                 <span className="text-sm font-medium">Website appearance</span>
                 <div className="flex items-center gap-1">
-                  <Button type="button" size="sm" variant={publicTheme === "light" ? "default" : "outline"} onClick={() => setPublicTheme("light")} className="h-8 gap-1"><Sun className="w-3.5 h-3.5" />Light</Button>
-                  <Button type="button" size="sm" variant={publicTheme === "dark" ? "default" : "outline"} onClick={() => setPublicTheme("dark")} className="h-8 gap-1"><Moon className="w-3.5 h-3.5" />Dark</Button>
+                  <Button type="button" size="sm" variant={publicTheme === "light" ? "default" : "outline"} onClick={() => setPublicTheme("light")} className="h-11 gap-1 md:h-8"><Sun className="w-3.5 h-3.5" />Light</Button>
+                  <Button type="button" size="sm" variant={publicTheme === "dark" ? "default" : "outline"} onClick={() => setPublicTheme("dark")} className="h-11 gap-1 md:h-8"><Moon className="w-3.5 h-3.5" />Dark</Button>
                 </div>
               </div>
               <nav className="flex flex-col gap-1">
-                <Link to="/exhibitions" className="py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                <Link to="/exhibitions" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Exhibitions
                 </Link>
-                <Link to="/pricing" className="py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                <Link to="/pricing" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Pricing
                 </Link>
                 {/* UI-02A fix: this previously linked to `/exhibitions?view=cities`,
@@ -354,7 +354,7 @@ const Header = () => {
                     </Link>
                   ))}
                 </div>
-                <Link to="/exhibitors" className="py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                <Link to="/exhibitors" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   For Exhibitors
                 </Link>
                 

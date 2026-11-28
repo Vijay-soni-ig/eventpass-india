@@ -29,24 +29,24 @@ const Footer = () => {
           {/* Quick Links */}
           <div>
             <h4 className="font-display font-semibold mb-4">For Visitors</h4>
-            <ul className="space-y-3">
-              <li><Link to="/exhibitions" className="text-background/60 hover:text-background transition-colors text-sm">Browse Exhibitions</Link></li>
-              <li><Link to="/how-booking-works" className="text-background/60 hover:text-background transition-colors text-sm">How Booking Works</Link></li>
-              <li><Link to="/dashboard" className="text-background/60 hover:text-background transition-colors text-sm">My Tickets</Link></li>
-              <li><Link to="/refund-policy" className="text-background/60 hover:text-background transition-colors text-sm">Refund Policy</Link></li>
+            <ul className="space-y-0 md:space-y-3">
+              <li><Link to="/exhibitions" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Browse Exhibitions</Link></li>
+              <li><Link to="/how-booking-works" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">How Booking Works</Link></li>
+              <li><Link to="/dashboard" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">My Tickets</Link></li>
+              <li><Link to="/refund-policy" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Refund Policy</Link></li>
             </ul>
           </div>
 
           {/* For Exhibitors */}
           <div>
             <h4 className="font-display font-semibold mb-4">For Exhibitors</h4>
-            <ul className="space-y-3">
-              <li><Link to="/exhibitors" className="text-background/60 hover:text-background transition-colors text-sm">Why List With Us</Link></li>
-              <li><Link to="/how-exhibitions-work" className="text-background/60 hover:text-background transition-colors text-sm">How It Works</Link></li>
-              <li><Link to={listExhibitionHref} className="text-background/60 hover:text-background transition-colors text-sm">Create Exhibition</Link></li>
+            <ul className="space-y-0 md:space-y-3">
+              <li><Link to="/exhibitors" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Why List With Us</Link></li>
+              <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">How It Works</Link></li>
+              <li><Link to={listExhibitionHref} className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Create Exhibition</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (
-                <li><Link to="/exhibitor-dashboard" className="text-background/60 hover:text-background transition-colors text-sm">Exhibitor Dashboard</Link></li>
+                <li><Link to="/exhibitor-dashboard" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Exhibitor Dashboard</Link></li>
               )}
             </ul>
           </div>
@@ -54,12 +54,12 @@ const Footer = () => {
           {/* Support */}
           <div>
             <h4 className="font-display font-semibold mb-4">Support</h4>
-            <ul className="space-y-3">
-              <li><Link to="/help" className="text-background/60 hover:text-background transition-colors text-sm">Help Center</Link></li>
-              <li><Link to="/contact" className="text-background/60 hover:text-background transition-colors text-sm">Contact Us</Link></li>
-              <li><Link to="/about" className="text-background/60 hover:text-background transition-colors text-sm">About Us</Link></li>
-              <li><Link to="/terms" className="text-background/60 hover:text-background transition-colors text-sm">Terms of Service</Link></li>
-              <li><Link to="/privacy" className="text-background/60 hover:text-background transition-colors text-sm">Privacy Policy</Link></li>
+            <ul className="space-y-0 md:space-y-3">
+              <li><Link to="/help" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Help Center</Link></li>
+              <li><Link to="/contact" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Contact Us</Link></li>
+              <li><Link to="/about" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">About Us</Link></li>
+              <li><Link to="/terms" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Terms of Service</Link></li>
+              <li><Link to="/privacy" className="inline-block py-3 text-background/60 hover:text-background transition-colors text-sm md:py-0">Privacy Policy</Link></li>
             </ul>
           </div>
         </div>
@@ -68,11 +68,11 @@ const Footer = () => {
         <div className="border-t border-background/10 mt-12 pt-8">
           <div className="flex flex-col lg:flex-row justify-between gap-6">
             <div className="flex flex-wrap gap-6 text-sm">
-              <a href="mailto:support@exhibittix.com" className="flex items-center gap-2 text-background/60 hover:text-background transition-colors">
+              <a href="mailto:support@exhibittix.com" className="flex min-h-11 items-center gap-2 text-background/60 hover:text-background transition-colors md:min-h-0">
                 <Mail className="w-4 h-4 text-primary" />
                 support@exhibittix.com
               </a>
-              <a href="tel:+918001234567" className="flex items-center gap-2 text-background/60 hover:text-background transition-colors">
+              <a href="tel:+918001234567" className="flex min-h-11 items-center gap-2 text-background/60 hover:text-background transition-colors md:min-h-0">
                 <Phone className="w-4 h-4 text-primary" />
                 +91 800-123-4567
               </a>
@@ -90,10 +90,10 @@ const Footer = () => {
           <p className="text-background/40 text-sm">
             © 2025 ExhibitTix. All rights reserved.
           </p>
-          <div className="flex items-center gap-6 text-sm">
-            <Link to="/terms" className="text-background/60 hover:text-background transition-colors">Terms</Link>
-            <Link to="/privacy" className="text-background/60 hover:text-background transition-colors">Privacy</Link>
-            <Link to="/refund-policy" className="text-background/60 hover:text-background transition-colors">Refunds</Link>
+          <div className="flex items-center gap-4 text-sm md:gap-6">
+            <Link to="/terms" className="inline-flex min-h-11 items-center text-background/60 hover:text-background transition-colors md:min-h-0">Terms</Link>
+            <Link to="/privacy" className="inline-flex min-h-11 items-center text-background/60 hover:text-background transition-colors md:min-h-0">Privacy</Link>
+            <Link to="/refund-policy" className="inline-flex min-h-11 items-center text-background/60 hover:text-background transition-colors md:min-h-0">Refunds</Link>
           </div>
         </div>
       </div>

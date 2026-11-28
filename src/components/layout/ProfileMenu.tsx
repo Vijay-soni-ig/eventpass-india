@@ -50,7 +50,7 @@ export function ProfileMenu({ user, onSignOut }: { user: AppUser; onSignOut: () 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 p-2">
-        <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2">
+        <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground px-2">
           Main Profile
         </DropdownMenuLabel>
         <DropdownMenuItem asChild>
@@ -71,7 +71,7 @@ export function ProfileMenu({ user, onSignOut }: { user: AppUser; onSignOut: () 
         {menu.host.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground px-2">
+            <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground px-2">
               Host Control
             </DropdownMenuLabel>
             {menu.host.map((item) => (
