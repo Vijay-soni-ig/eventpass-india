@@ -23,7 +23,7 @@ export function SubscriptionHealth({ summary }: { summary: SubscriptionSummary }
     <div className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center justify-between mb-1">
         <h3 className="font-semibold text-sm">Subscription Health</h3>
-        <Button asChild variant="ghost" size="sm" className="h-7 text-xs text-primary">
+        <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
           <Link to="/platform/organizers">
             Manage subscriptions <ArrowRight className="w-3 h-3 ml-1" />
           </Link>

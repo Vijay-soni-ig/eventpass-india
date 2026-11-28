@@ -77,7 +77,7 @@ export default function Dashboard() {
               </p>
             </div>
           </div>
-          <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+          <Button asChild variant="outline" size="sm" className="h-11 md:h-8 text-xs">
             <Link to="/exhibitor-dashboard/business/profile">Complete</Link>
           </Button>
         </div>
@@ -93,7 +93,7 @@ export default function Dashboard() {
       <div className="bg-card border border-border rounded-lg p-4">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-medium">Confirmed Exhibitions</h2>
-          <Button asChild variant="ghost" size="sm" className="h-7 text-xs text-primary">
+          <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
             <Link to="/exhibitor-dashboard/exhibitions">
               View All <ArrowRight className="w-3 h-3 ml-1" />
             </Link>
@@ -126,7 +126,7 @@ export default function Dashboard() {
             <div className="text-center py-6 text-muted-foreground">
               <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p className="text-sm">No confirmed exhibitions yet</p>
-              <Button asChild size="sm" className="mt-3 h-8" variant="outline"><Link to="/exhibitor-dashboard/discover">Discover Exhibitions</Link></Button>
+              <Button asChild size="sm" className="mt-3 h-11 md:h-8" variant="outline"><Link to="/exhibitor-dashboard/discover">Discover Exhibitions</Link></Button>
             </div>
           )}
         </div>

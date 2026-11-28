@@ -66,7 +66,7 @@ export function DateRangeControl({ range, onChange, onRefresh, isRefreshing }: D
         value={range.preset}
         onValueChange={(v) => onChange(rangeForPreset(v as DatePreset, range.from, range.to))}
       >
-        <SelectTrigger className="w-44 h-9">
+        <SelectTrigger className="w-44 h-11 md:h-9">
           <SelectValue>{PRESET_LABELS[range.preset]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -96,7 +96,7 @@ export function DateRangeControl({ range, onChange, onRefresh, isRefreshing }: D
         </>
       )}
 
-      <Button variant="outline" size="sm" className="h-9" onClick={onRefresh} disabled={isRefreshing}>
+      <Button variant="outline" size="sm" className="h-11 md:h-9" onClick={onRefresh} disabled={isRefreshing}>
         <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
         Refresh
       </Button>

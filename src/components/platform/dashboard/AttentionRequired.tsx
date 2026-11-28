@@ -48,7 +48,7 @@ export function AttentionRequired({ items }: { items: PlatformAttentionItem[] })
                   <p className="text-xs text-muted-foreground mt-0.5">{item.context}</p>
                   <p className="text-xs text-muted-foreground/70 mt-0.5">{relativeTime(item.timestamp)}</p>
                 </div>
-                <Button asChild variant="outline" size="sm" className="h-7 text-xs flex-shrink-0">
+                <Button asChild variant="outline" size="sm" className="h-11 md:h-7 text-xs flex-shrink-0">
                   <Link to={item.actionHref}>{item.actionLabel}</Link>
                 </Button>
               </div>

@@ -76,13 +76,13 @@ function WidgetCard({
       {customize && (
         <div className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-md border border-border bg-background/95 p-1 shadow-sm">
           <GripVertical className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Move left" onClick={() => onMove(widget, -1, 0)}><span aria-hidden="true">←</span><span className="sr-only">Move left</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Move right" onClick={() => onMove(widget, 1, 0)}><span aria-hidden="true">→</span><span className="sr-only">Move right</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Move down" onClick={() => onMove(widget, 0, 1)}><span aria-hidden="true">↓</span><span className="sr-only">Move down</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Narrow" onClick={() => onResize(widget, -1)}><Minus className="h-3 w-3" /><span className="sr-only">Make narrower</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Widen" onClick={() => onResize(widget, 1)}><Plus className="h-3 w-3" /><span className="sr-only">Make wider</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Hide widget" onClick={() => onVisibility(widget)}><EyeOff className="h-3 w-3" /><span className="sr-only">Hide widget</span></Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Remove widget" onClick={() => onRemove(widget)}><X className="h-3 w-3" /><span className="sr-only">Remove widget</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Move left" onClick={() => onMove(widget, -1, 0)}><span aria-hidden="true">←</span><span className="sr-only">Move left</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Move right" onClick={() => onMove(widget, 1, 0)}><span aria-hidden="true">→</span><span className="sr-only">Move right</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Move down" onClick={() => onMove(widget, 0, 1)}><span aria-hidden="true">↓</span><span className="sr-only">Move down</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Narrow" onClick={() => onResize(widget, -1)}><Minus className="h-3 w-3" /><span className="sr-only">Make narrower</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Widen" onClick={() => onResize(widget, 1)}><Plus className="h-3 w-3" /><span className="sr-only">Make wider</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Hide widget" onClick={() => onVisibility(widget)}><EyeOff className="h-3 w-3" /><span className="sr-only">Hide widget</span></Button>
+          <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Remove widget" onClick={() => onRemove(widget)}><X className="h-3 w-3" /><span className="sr-only">Remove widget</span></Button>
         </div>
       )}
       <div className="flex items-start justify-between gap-3">
