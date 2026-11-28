@@ -10,7 +10,7 @@ import { uploadDocument, fileUrl, handleUpload } from "../middleware/upload";
 import { exhibitorBusinessIdsWithPermission, isPlatformAdmin } from "../lib/access";
 import { can, exhibitorRoleToRole } from "../lib/permissions";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
-import { uploadRateLimit, documentDeleteRateLimit } from "../middleware/rateLimit";
+import { uploadRateLimit, documentDeleteRateLimit, privateDocumentDownloadRateLimit } from "../middleware/rateLimit";
 import { deleteStoredFile, getStoredObject, privateStoredFileReference } from "../lib/storage";
 import { logAudit } from "../lib/audit";
 
@@ -163,7 +163,7 @@ router.get("/", async (req, res) => {
   res.json({ documents: privateDocuments });
 });
 
-router.get("/:id/download", async (req, res) => {
+router.get("/:id/download", privateDocumentDownloadRateLimit, async (req, res) => {
   const includeArchived = req.query.includeArchived === "true";
   if (req.query.includeArchived !== undefined && req.query.includeArchived !== "true" && req.query.includeArchived !== "false") {
     return res.status(400).json({ error: "includeArchived must be true or false" });
