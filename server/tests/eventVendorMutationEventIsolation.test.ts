@@ -172,3 +172,28 @@ test("Event vendor archive waits for organizer role downgrade and does not archi
   assert.equal(unchanged.archivedAt, null);
   assert.equal(unchanged.isPublic, true);
 });
+
+test("Event vendor restore waits for organizer role downgrade and leaves the archived record unchanged", async () => {
+  const owner = await signup("restore-owner");
+  const admin = await signup("restore-admin");
+  const { eventId, organizerId } = await createEvent(owner.token, "restore-downgrade");
+  const vendor = await createVendor(eventId, "Restore Target");
+  await prisma.eventParticipant.update({
+    where: { id: vendor.id },
+    data: { status: "ARCHIVED", archivedAt: new Date(), isPublic: false },
+  });
+  const membership = await addAdmin(organizerId, admin.userId);
+
+  const response = await raceAgainstMembershipChange(organizerId, membership.id, "downgrade", () =>
+    fetch(`${baseUrl}/api/events/${eventId}/vendors/${vendor.id}/restore`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${admin.token}` },
+    }),
+  );
+
+  assert.equal(response.status, 404, "a downgraded member must not be able to restore a vendor");
+  const unchanged = await prisma.eventParticipant.findUniqueOrThrow({ where: { id: vendor.id } });
+  assert.equal(unchanged.status, "ARCHIVED");
+  assert.ok(unchanged.archivedAt, "the archived timestamp must remain set");
+  assert.equal(unchanged.isPublic, false, "a denied restore must not make the vendor public");
+});
