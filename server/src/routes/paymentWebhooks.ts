@@ -176,6 +176,15 @@ router.post("/:provider", async (req, res) => {
       })
     : null;
 
+  // A recognized financial outcome must not be acknowledged until it can be
+  // tied to a local Payment. Razorpay retries non-2xx deliveries; returning
+  // 2xx here would permanently acknowledge an event that cannot yet be
+  // applied. Do not create a null-linked ledger row: the retry after the
+  // provider-order mapping is persisted must be the first durable receipt.
+  if (event.outcome && !payment) {
+    return res.status(503).json({ error: "Payment order mapping is not available yet" });
+  }
+
   if (payment && event.providerPaymentId && payment.providerPaymentId && payment.providerPaymentId !== event.providerPaymentId) {
     return res.status(400).json({ error: "Payment identity mismatch" });
   }

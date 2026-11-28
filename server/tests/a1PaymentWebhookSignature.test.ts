@@ -33,14 +33,17 @@ test("payment webhook rejects an invalid signature before parsing or mutation", 
   assert.deepEqual(await response.json(), { error: "Invalid webhook signature" });
 });
 
-test("payment webhook records a valid event once and rejects replay as a duplicate", async () => {
+test("payment webhook records a valid non-terminal event once and rejects replay as a duplicate", async () => {
   const provider = new MockPaymentProvider();
   const payload = {
     eventId: `a1-webhook-${Date.now()}`,
-    eventType: "payment.captured",
+    // payment.authorized is a valid signed provider event, but it does not
+    // settle a local Payment. Keep this signature/replay test independent of
+    // the terminal-outcome mapping requirement exercised by the financial
+    // mismatch regressions.
+    eventType: "payment.authorized",
     providerOrderId: `unknown-order-${Date.now()}`,
     providerPaymentId: `unknown-payment-${Date.now()}`,
-    outcome: "paid",
   };
   const rawBody = JSON.stringify(payload);
   const signature = provider.sign(rawBody);
