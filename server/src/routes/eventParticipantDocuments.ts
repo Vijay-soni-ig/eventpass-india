@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
-import { uploadRateLimit, eventMutationRateLimit } from "../middleware/rateLimit";
+import { uploadRateLimit, eventMutationRateLimit, privateDocumentDownloadRateLimit } from "../middleware/rateLimit";
 import { uploadParticipantDocument, handleUpload } from "../middleware/upload";
 import { deleteStoredFile, getStoredObject, privateStoredFileReference } from "../lib/storage";
 import { logAudit } from "../lib/audit";
@@ -165,7 +165,7 @@ router.post(
   },
 );
 
-router.get("/:eventId/participants/:participantId/documents/:documentId/download", async (req, res) => {
+router.get("/:eventId/participants/:participantId/documents/:documentId/download", privateDocumentDownloadRateLimit, async (req, res) => {
   const result = await withLockedEventAccess(req.params.eventId, req.user!, "event:view", async (tx, event) => {
     if (!(await participantsEnabled(tx, event.id))) {
       return { status: 409 as const, error: "The PARTICIPANTS module is not enabled for this event" };
