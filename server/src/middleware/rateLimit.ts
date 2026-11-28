@@ -271,7 +271,17 @@ export const documentDeleteRateLimit = rateLimit({
   legacyHeaders: false,
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many document deletion requests. Please wait a few minutes and try again." },
-});
+})
+
+/** Private document downloads read sensitive local/S3 objects; bound per-user storage and egress abuse. */
+export const privateDocumentDownloadRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many private document downloads. Please try again later." },
+});;
 
 
 /** Organizer team membership mutations — bounds invite/role/status/delete churn without affecting roster reads. */
