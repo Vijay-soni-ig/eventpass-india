@@ -231,7 +231,7 @@ test("duplicate failed webhook resumes an unapplied payment transition", async (
 });
 
 
-test("unmapped failed webhook is applied when the provider retries after order mapping exists", async () => {
+test("unmapped payment outcome is not acknowledged or recorded until the provider-order mapping exists", async () => {
   const organizer = await bootstrapOrganizer(baseUrl, "webhook-unmapped-replay", ts);
   organizerIds.push(organizer.organizerId);
 
@@ -268,8 +268,8 @@ test("unmapped failed webhook is applied when the provider retries after order m
   const provider = new MockPaymentProvider();
 
   // Simulate a verified provider event arriving before the local order mapping
-  // is committed. The first delivery is durably recorded but cannot yet resolve
-  // a Payment row. Once the mapping exists, the provider retry must reconcile it.
+  // is available. A 2xx would tell Razorpay to stop retrying even though no
+  // local Payment can be updated, so the first delivery must remain unrecorded.
   await prisma.payment.update({ where: { id: paymentId }, data: { providerOrderId: null } });
   let firstDelivery: Response;
   try {
@@ -285,12 +285,13 @@ test("unmapped failed webhook is applied when the provider retries after order m
     await prisma.payment.update({ where: { id: paymentId }, data: { providerOrderId } });
   }
 
-  assert.equal(firstDelivery.status, 200, await firstDelivery.clone().text());
-  assert.deepEqual(await firstDelivery.json(), { received: true });
-  const firstLedgerEntry = await prisma.paymentEvent.findFirstOrThrow({
-    where: { provider: "mock", providerEventId: eventId },
-  });
-  assert.equal(firstLedgerEntry.paymentId, null);
+  assert.equal(firstDelivery.status, 503, await firstDelivery.clone().text());
+  assert.deepEqual(await firstDelivery.json(), { error: "Payment order mapping is not available yet" });
+  assert.equal(
+    await prisma.paymentEvent.count({ where: { provider: "mock", providerEventId: eventId } }),
+    0,
+    "an uncorrelated outcome must not be acknowledged in the durable event ledger",
+  );
   let persisted = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
   assert.equal(persisted.status, "created");
   assert.equal(persisted.providerPaymentId, null);
@@ -304,7 +305,12 @@ test("unmapped failed webhook is applied when the provider retries after order m
     body: rawBody,
   });
   assert.equal(retry.status, 200, await retry.clone().text());
-  assert.deepEqual(await retry.json(), { received: true, duplicate: true });
+  assert.deepEqual(await retry.json(), { received: true });
+
+  const firstLedgerEntry = await prisma.paymentEvent.findFirstOrThrow({
+    where: { provider: "mock", providerEventId: eventId },
+  });
+  assert.equal(firstLedgerEntry.paymentId, paymentId);
 
   persisted = await prisma.payment.findUniqueOrThrow({
     where: { id: paymentId },
