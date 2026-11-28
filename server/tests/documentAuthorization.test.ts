@@ -483,3 +483,36 @@ test("private document download links do not trust the request Host header", asy
     await prisma.document.delete({ where: { id: document.id } });
   }
 });
+
+
+test("private business document downloads are bounded per authenticated user", async () => {
+  const owner = await signup("download-rate-limit");
+  const business = await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { ownerId: owner.userId } });
+  const filename = `download-rate-limit-${ts}.pdf`;
+  const uploadDir = path.join(process.cwd(), "uploads", "exhibitor-documents");
+  await fs.mkdir(uploadDir, { recursive: true });
+  await fs.writeFile(path.join(uploadDir, filename), Buffer.from("%PDF-1.7\\nprivate rate-limit fixture"));
+  const document = await prisma.document.create({
+    data: {
+      exhibitorBusinessId: business.id,
+      uploadedByUserId: owner.userId,
+      name: "Rate limit fixture",
+      fileUrl: `local://exhibitor-documents/${filename}`,
+    },
+  });
+
+  try {
+    const url = baseUrl + `/api/documents/${document.id}/download?businessId=${encodeURIComponent(business.id)}`;
+    const responses = await Promise.all(Array.from({ length: 61 }, () => fetch(url, {
+      headers: { Authorization: "Bearer " + owner.token },
+    })));
+    assert.equal(responses.filter((response) => response.status === 200).length, 60);
+    assert.equal(responses.filter((response) => response.status === 429).length, 1);
+    const limited = responses.find((response) => response.status === 429);
+    assert.ok(limited);
+    assert.deepEqual(await limited.json(), { error: "Too many private document downloads. Please try again later." });
+  } finally {
+    await prisma.document.delete({ where: { id: document.id } });
+    await fs.rm(path.join(uploadDir, filename), { force: true });
+  }
+});
