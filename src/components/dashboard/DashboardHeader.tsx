@@ -73,7 +73,7 @@ export function DashboardHeader({ onMenuToggle, workspaceName, profilePath, sett
       </div>
       <div className="flex items-center gap-1">
         <NotificationBell />
-        <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" className="gap-2 px-2 h-11 md:h-9"><div className="w-7 h-11 md:h-7 rounded-full bg-primary/10 flex items-center justify-center"><User className="w-3.5 h-3.5 text-primary" /></div><span className="hidden md:inline text-sm">{workspaceName.split(" ")[0]}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => navigate(profilePath)}>Profile</DropdownMenuItem><DropdownMenuItem onClick={() => navigate(settingsPath)}>Settings</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onClick={handleSignOut}>Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" className="gap-2 px-2 h-11 md:h-9"><div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center"><User className="w-3.5 h-3.5 text-primary" /></div><span className="hidden md:inline text-sm">{workspaceName.split(" ")[0]}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => navigate(profilePath)}>Profile</DropdownMenuItem><DropdownMenuItem onClick={() => navigate(settingsPath)}>Settings</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onClick={handleSignOut}>Sign out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
       </div>
     </header>
   );
