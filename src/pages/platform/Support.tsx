@@ -507,13 +507,13 @@ export default function PlatformSupport() {
             </Button>
           )}
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {(["all", "open", "mine", "urgent", "unassigned", "resolved"] as QuickFilter[]).map((f) => (
             <button
               key={f}
               onClick={() => applyQuickFilter(f)}
               className={cn(
-                "px-3 py-1.5 rounded-md text-xs font-medium capitalize border transition-colors",
+                "inline-flex min-h-11 items-center px-3 py-1.5 rounded-md text-xs font-medium capitalize border transition-colors md:min-h-0",
                 activeQuickFilter === f ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-secondary/50"
               )}
             >

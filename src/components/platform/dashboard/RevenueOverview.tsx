@@ -45,7 +45,7 @@ export function RevenueOverview({ data }: { data: RevenuePoint[] }) {
             <button
               key={m}
               onClick={() => setMode(m)}
-              className={`text-xs px-2.5 py-1 rounded transition-colors capitalize ${
+              className={`min-h-11 text-xs px-3 py-1 rounded transition-colors capitalize md:min-h-0 md:px-2.5 ${
                 mode === m ? "bg-card shadow-sm font-medium" : "text-muted-foreground"
               }`}
             >

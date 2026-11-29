@@ -109,7 +109,7 @@ export default function PlatformSettings() {
               key={s.key}
               onClick={() => setSection(s.key)}
               className={cn(
-                "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-left whitespace-nowrap transition-colors",
+                "flex min-h-11 items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-left whitespace-nowrap transition-colors md:min-h-0",
                 section === s.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary/50"
               )}
             >
