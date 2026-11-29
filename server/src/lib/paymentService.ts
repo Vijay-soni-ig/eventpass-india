@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
 import { getPaymentProvider } from "./payments";
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
@@ -332,7 +333,7 @@ export async function recordWebhookEvent(params: {
   eventType: string;
   payload: unknown;
   paymentId?: string;
-}): Promise<{ isDuplicate: boolean }> {
+}): Promise<{ isDuplicate: boolean; identityConflict: boolean }> {
   try {
     await prisma.paymentEvent.create({
       data: {
@@ -343,10 +344,22 @@ export async function recordWebhookEvent(params: {
         paymentId: params.paymentId,
       },
     });
-    return { isDuplicate: false };
+    return { isDuplicate: false, identityConflict: false };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return { isDuplicate: true };
+      const existing = await prisma.paymentEvent.findFirst({
+        where: { provider: params.provider, providerEventId: params.providerEventId },
+      });
+      if (!existing) throw err;
+
+      // A provider event ID is an idempotency key, not permission to apply a
+      // different signed payload to another Payment or Refund. Only an exact
+      // replay of the durable event may enter the recovery path.
+      const exactReplay =
+        existing.eventType === params.eventType &&
+        existing.paymentId === (params.paymentId ?? null) &&
+        isDeepStrictEqual(existing.payload, params.payload);
+      return { isDuplicate: exactReplay, identityConflict: !exactReplay };
     }
     throw err;
   }
