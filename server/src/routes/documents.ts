@@ -19,7 +19,13 @@ const router = Router();
 router.use(requireAuth, requireExhibitorBusinessAccess);
 
 const KYC_REVIEW_IN_PROGRESS = "Your KYC submission is already submitted or under review. Wait for the current review to finish before uploading more KYC evidence.";
-const documentCategorySchema = z.enum(["gst_certificate", "pan_card", "identity_proof", "authorization_letter", "bank_proof", "general"]);
+const documentCategorySchema = z.enum(["gst_certificate", "pan_card", "business_registration", "identity_proof", "authorization_letter", "bank_proof", "general"]);
+// GST is intentionally absent: it is optional for KYC submission.
+const REQUIRED_KYC_CATEGORIES = ["pan_card", "business_registration"] as const;
+const KYC_CATEGORY_LABELS: Record<(typeof REQUIRED_KYC_CATEGORIES)[number], string> = {
+  pan_card: "PAN card",
+  business_registration: "business registration certificate",
+};
 const SAFE_DOCUMENT_CONTENT_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 const DOCUMENT_PERMISSION_CHANGED = "Document management permission changed; refresh and try again";
 
@@ -318,9 +324,16 @@ router.post("/kyc/submit", documentDeleteRateLimit, async (req, res) => {
       if (workflowBusiness?.kycWorkflowStatus === "submitted" || workflowBusiness?.kycWorkflowStatus === "under_review") return { error: KYC_REVIEW_IN_PROGRESS };
       const documents = await tx.document.findMany({
         where: { exhibitorBusinessId: selection.businessId!, archivedAt: null, category: { not: "general" } },
-        select: { id: true, reviewStatus: true },
+        select: { id: true, reviewStatus: true, category: true },
       });
       if (documents.length === 0) return { error: "Upload at least one categorized KYC document before submitting" as const };
+      // Required evidence: PAN card and business registration. GST certificate is
+      // optional — a business without GST registration is not rejected for it.
+      const submittedCategories = new Set(documents.map((document) => document.category));
+      const missingRequired = REQUIRED_KYC_CATEGORIES.filter((category) => !submittedCategories.has(category));
+      if (missingRequired.length > 0) {
+        return { error: `Upload your ${missingRequired.map((category) => KYC_CATEGORY_LABELS[category]).join(" and ")} before submitting. A GST certificate is optional.` };
+      }
       if (documents.some((document) => document.reviewStatus === "rejected")) {
         return { error: "Archive rejected documents before submitting replacement files" as const };
       }

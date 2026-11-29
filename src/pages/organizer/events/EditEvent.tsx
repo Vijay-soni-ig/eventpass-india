@@ -81,14 +81,18 @@ export default function EditEvent() {
   if (isError || !event) return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
 
   const linkedExhibition = event.exhibition;
+  // A standalone draft only needs a title to be saved; the server enforces the
+  // full readiness rules when it is published. Anything already published (or
+  // being published) stays strictly validated.
+  const draftMode = !linkedExhibition && event.status === "DRAFT" && form.status === "DRAFT";
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const submit = async () => {
-    if (!form.title.trim() || !form.city.trim() || !form.venue.trim() || !form.startDate || !form.endDate) {
-      toast.error("Title, city, venue, start date and end date are required");
+    if (draftMode ? !form.title.trim() : (!form.title.trim() || !form.city.trim() || !form.venue.trim() || !form.startDate || !form.endDate)) {
+      toast.error(draftMode ? "Give your event a title to save a draft" : "Title, city, venue, start date and end date are required");
       return;
     }
-    if (form.endDate < form.startDate) {
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
       toast.error("End date cannot be before start date");
       return;
     }
@@ -133,8 +137,9 @@ export default function EditEvent() {
         visibility: form.visibility,
         city: form.city.trim(),
         venue: form.venue.trim(),
-        startDate: form.startDate,
-        endDate: form.endDate,
+        // A draft may have its dates cleared (sent as null); a blank input is never sent as "" (the API rejects it).
+        ...(form.startDate ? { startDate: form.startDate } : draftMode ? { startDate: null } : {}),
+        ...(form.endDate ? { endDate: form.endDate } : draftMode ? { endDate: null } : {}),
         coverImageUrl: form.coverImageUrl.trim(),
         seoTitle: form.seoTitle.trim(),
         seoDescription: form.seoDescription.trim(),
@@ -143,7 +148,11 @@ export default function EditEvent() {
         terms: form.terms.trim(),
       },
     }, {
-      onSuccess: () => { toast.success("Event updated"); navigate("/organizer/events"); },
+      onSuccess: () => {
+        toast.success(draftMode ? "Draft saved" : "Event updated");
+        // Keep working on a draft: land on its overview, which shows what is left before publishing.
+        navigate(draftMode ? `/organizer/events/${event.id}` : "/organizer/events");
+      },
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to update event"),
     });
   };
@@ -230,7 +239,7 @@ export default function EditEvent() {
 
       <div className="flex justify-between gap-3 border-t pt-5">
         <Button variant="outline" onClick={() => navigate(`/organizer/events/${event.id}`)}>Cancel</Button>
-        {canUpdate ? <Button onClick={submit} disabled={saving}>{saving ? "Saving..." : "Save changes"} <Check className="ml-2 h-4 w-4" /></Button> : <span className="self-center text-sm text-muted-foreground">View only</span>}
+        {canUpdate ? <Button onClick={submit} disabled={saving}>{saving ? "Saving..." : draftMode ? "Save draft" : "Save changes"} <Check className="ml-2 h-4 w-4" /></Button> : <span className="self-center text-sm text-muted-foreground">View only</span>}
       </div>
     </div>
   </div>;

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useBusiness, useUpdateBusiness, useUploadLogo } from "@/hooks/exhibitor/useBusiness";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { getKycMeta } from "@/lib/exhibitorKyc";
 
 export default function CompanyProfile() {
   const { data: business, isLoading, isError, isSelectionRequired, refetch } = useBusiness();
@@ -131,7 +132,10 @@ export default function CompanyProfile() {
           <h1 className="text-2xl font-semibold">Company Profile</h1>
           <p className="text-muted-foreground">Manage your company information and branding</p>
         </div>
-        <StatusBadge status={business?.kycStatus ?? "pending"} />
+        <StatusBadge
+          status={getKycMeta(business?.kycWorkflowStatus).badge}
+          label={`KYC: ${getKycMeta(business?.kycWorkflowStatus).label}`}
+        />
       </div>
 
       {/* Progress Card */}

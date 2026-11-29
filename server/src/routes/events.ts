@@ -415,8 +415,9 @@ const updateEventSchema = z
     categoryId: z.string().nullable(),
     status: z.enum(EVENT_STATUS_VALUES),
     visibility: z.enum(["public", "private"]),
-    startDate: dateString,
-    endDate: dateString,
+    // null clears the date — only allowed while the Event is still a draft (checked in the handler).
+    startDate: dateString.nullable(),
+    endDate: dateString.nullable(),
     timezone: z.string(),
     venueId: z.string().uuid().nullable(),
     venue: z.string(),
@@ -473,10 +474,14 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
   }
 
   const { category, categoryId, startDate, endDate, venueId, ...rest } = parsed.data;
-  const resolvedStartDate = startDate ? new Date(startDate) : undefined;
-  const resolvedEndDate = endDate ? new Date(endDate) : undefined;
-  const finalStartDate = resolvedStartDate ?? existing.startDate;
-  const finalEndDate = resolvedEndDate ?? existing.endDate;
+  if ((startDate === null || endDate === null) && existing.status !== "DRAFT") {
+    return res.status(400).json({ error: "Event dates can only be cleared while the event is a draft." });
+  }
+  // undefined = leave unchanged, null = clear (drafts only), string = set.
+  const resolvedStartDate = startDate === null ? null : startDate ? new Date(startDate) : undefined;
+  const resolvedEndDate = endDate === null ? null : endDate ? new Date(endDate) : undefined;
+  const finalStartDate = resolvedStartDate === undefined ? existing.startDate : resolvedStartDate;
+  const finalEndDate = resolvedEndDate === undefined ? existing.endDate : resolvedEndDate;
   try {
     assertValidDateOrder(finalStartDate, finalEndDate);
   } catch (err) {

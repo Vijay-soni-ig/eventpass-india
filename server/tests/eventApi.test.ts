@@ -1021,7 +1021,7 @@ test("Universal public discovery: only published public non-archived Events are 
   });
   assert.equal(draft.status, 201);
 
-  const publicRes = await fetch(`${baseUrl}/api/public/events?q=${encodeURIComponent("Public Conference")}&city=Ahmedabad&sort=soonest`);
+  const publicRes = await fetch(`${baseUrl}/api/public/events?q=${encodeURIComponent(`Public Conference ${ts}`)}&city=Ahmedabad&sort=soonest`);
   assert.equal(publicRes.status, 200);
   const body = await publicRes.json();
   assert.equal(body.events.length, 1);

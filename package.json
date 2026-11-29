@@ -11,6 +11,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "verify:links": "node scripts/verify-route-links.mjs",
     "preview": "vite preview",
     "seo:verify:production": "node scripts/verify-production-seo.mjs"
   },

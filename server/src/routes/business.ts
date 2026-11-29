@@ -11,6 +11,7 @@ import { can, exhibitorRoleToRole } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
+import { isValidGstin, panFromGstin } from "../lib/gstin";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
 
 /**
@@ -99,6 +100,7 @@ const BANK_AND_TAX_FIELDS = [
   "bankIfsc",
   "gst",
   "pan",
+  "registrationNumber",
   "taxCategory",
   "invoicePreference",
   "bankVerified",
@@ -161,8 +163,13 @@ const upsertSchema = z.object({
   companyName: optionalTrimmedText(160),
   businessType: optionalTrimmedText(80),
   address: optionalTrimmedText(1000),
-  gst: optionalIndiaIdentifier(15, /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i, "GSTIN"),
+  // GSTIN is optional. When given it must be well-formed AND carry a correct check character.
+  gst: z.string().trim().max(15).refine((value) => value === "" || isValidGstin(value), {
+    message: "Invalid GSTIN — please check the number and try again",
+  }).optional(),
   pan: optionalIndiaIdentifier(10, /^[A-Z]{5}[0-9]{4}[A-Z]$/i, "PAN"),
+  // CIN (21 chars), LLPIN (AAA-1234) or a state Shop Act number — formats vary, so validate shape only.
+  registrationNumber: optionalIndiaIdentifier(30, /^[A-Z0-9][A-Z0-9/ -]{3,29}$/i, "registration number"),
   website: httpUrlOrEmpty(500).optional(),
   brandPrimaryColor: optionalTrimmedText(20),
   brandSecondaryColor: optionalTrimmedText(20),
@@ -177,6 +184,12 @@ router.put("/", eventMutationRateLimit, async (req, res) => {
   const parsed = upsertSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0].message });
+  }
+
+  // A GSTIN embeds the holder's PAN; if both are supplied they must agree.
+  const { gst: submittedGst, pan: submittedPan } = parsed.data;
+  if (submittedGst && submittedPan && panFromGstin(submittedGst) !== submittedPan.trim().toUpperCase()) {
+    return res.status(400).json({ error: "The PAN inside your GSTIN does not match the PAN you entered" });
   }
 
   const resolved = await resolveManageableBusinessId(req.user!, req.get("X-Exhibitor-Business-Id")?.trim());

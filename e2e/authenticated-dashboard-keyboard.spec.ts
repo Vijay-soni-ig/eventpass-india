@@ -15,7 +15,7 @@ async function loginAs(page: Page, email: string) {
 async function createVisitorSession(page: Page) {
   const email = `e2e-keyboard-visitor-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: { email, password: PASSWORD, fullName: "E2E Keyboard Visitor", userType: "visitor" },
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E Keyboard Visitor", userType: "visitor" },
   });
   expect(response.status(), `visitor signup failed: ${await response.text()}`).toBe(201);
   const payload = await response.json();

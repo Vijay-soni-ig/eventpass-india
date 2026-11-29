@@ -286,6 +286,7 @@ export default function PlatformExhibitorDetail() {
             <StatCard title="KYC Workflow" value={(exhibitor.kycWorkflowStatus ?? "pending").replace(/_/g, " ")} icon={ShieldCheck} />
             <StatCard title="GST" value={exhibitor.gst ?? "—"} icon={Store} />
             <StatCard title="PAN" value={exhibitor.pan ?? "—"} icon={Store} />
+            <StatCard title="Registration No." value={exhibitor.registrationNumber ?? "—"} icon={Store} />
           </div>
           <div className="rounded-xl border border-border bg-card p-4 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="font-semibold">Submitted KYC documents</h3><p className="text-sm text-muted-foreground">Review private exhibitor documents. Decisions are recorded in the audit log.</p></div>{exhibitor.kycWorkflowStatus === "submitted" && <Button size="sm" onClick={() => startKycReview.mutate(exhibitor.id, { onSuccess: () => toast.success("KYC review started"), onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not start review") })} disabled={startKycReview.isPending}>Start review</Button>}</div>

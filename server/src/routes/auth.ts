@@ -14,6 +14,7 @@ import { authSessionMutationRateLimit, passwordChangeRateLimit } from "../middle
 import { resolveAuthAttemptLimit } from "../lib/authRateLimitConfig";
 import { isOrganizerRegistrationAllowed } from "../lib/platformPolicy";
 import { compareLoginPassword } from "../lib/authCredentials";
+import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
 
 function requestIp(req: Request): string {
   return req.ip ?? "";
@@ -61,11 +62,27 @@ const passwordSchema = z
   .regex(/[0-9]/, "Password must contain a number")
   .regex(/[^A-Za-z0-9]/, "Password must contain a special character");
 
+const signupPhoneSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .regex(/^[0-9+()\-\s]*$/, "Phone number contains invalid characters");
+
+const TERMS_REQUIRED_MESSAGE = "You must accept the Terms of Service and Privacy Policy to create an account";
+
 const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: passwordSchema,
   fullName: z.string().trim().min(1).max(200),
   userType: z.enum(["visitor", "exhibitor", "organizer"]),
+  phone: signupPhoneSchema.optional(),
+  // Business name given at exhibitor signup; seeds the exhibitor profile.
+  companyName: z.string().trim().min(2, "Business name must be at least 2 characters").max(160).optional(),
+  // Consent is enforced here, not just in the UI: a direct API call without it is refused.
+  // The acceptance time is stored as consent evidence.
+  acceptedTerms: z
+    .boolean({ error: TERMS_REQUIRED_MESSAGE })
+    .refine((accepted) => accepted === true, { message: TERMS_REQUIRED_MESSAGE }),
 });
 
 router.post("/signup", authRateLimit, async (req, res) => {
@@ -73,7 +90,7 @@ router.post("/signup", authRateLimit, async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0].message });
   }
-  const { email, password, fullName, userType } = parsed.data;
+  const { email, password, fullName, userType, phone, companyName } = parsed.data;
 
   if (userType === "organizer" && !(await isOrganizerRegistrationAllowed())) {
     return res.status(403).json({ error: "New organizer registrations are temporarily disabled." });
@@ -86,8 +103,31 @@ router.post("/signup", authRateLimit, async (req, res) => {
 
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await prisma.user.create({
-    data: { email, passwordHash, fullName, userType },
+    data: {
+      email,
+      passwordHash,
+      fullName,
+      userType,
+      phone: phone || null,
+      termsAcceptedAt: new Date(),
+    },
   });
+
+  if (userType === "exhibitor" && companyName) {
+    try {
+      await prisma.exhibitorBusiness.create({
+        data: {
+          ownerId: user.id,
+          companyName,
+          memberships: { create: { userId: user.id, role: "owner", status: "active" } },
+        },
+      });
+    } catch (error) {
+      // The business is created lazily on first use anyway; a failure here
+      // must not strand a freshly created account.
+      console.error("Exhibitor business provisioning at signup failed:", error);
+    }
+  }
 
   if (userType === "organizer") {
     try {
@@ -230,6 +270,58 @@ router.patch("/me", requireAuth, authSessionMutationRateLimit, async (req, res) 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Current password is required").max(128),
   newPassword: passwordSchema,
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+});
+
+// Always answers the same way, whether or not the email has an account.
+router.post("/forgot-password", authRateLimit, async (req, res) => {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Please enter a valid email address" });
+  }
+  try {
+    await requestPasswordReset(parsed.data.email);
+  } catch (error) {
+    console.error("Password reset request failed:", error);
+  }
+  res.json({ message: "If an account exists for that email, a password reset link is on its way." });
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(32).max(256),
+  password: passwordSchema,
+});
+
+router.post("/reset-password", authRateLimit, async (req, res) => {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0].message });
+  }
+  const { token, password } = parsed.data;
+  const invalid = () => res.status(400).json({ error: "This reset link is invalid or has expired. Please request a new one." });
+
+  const record = await prisma.passwordResetToken.findUnique({ where: { tokenHash: hashResetToken(token) } });
+  if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) return invalid();
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const consumed = await prisma.$transaction(async (tx) => {
+    // Atomic single-use: only one concurrent request can flip usedAt.
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { id: record.id, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    });
+    if (claimed.count !== 1) return false;
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+    // Anyone holding an old session (including whoever caused the reset) is signed out.
+    await revokeAllUserSessions(record.userId, tx);
+    return true;
+  });
+  if (!consumed) return invalid();
+
+  res.json({ message: "Your password has been reset. You can now sign in." });
 });
 
 // Changing the password revokes every existing session (including this one)

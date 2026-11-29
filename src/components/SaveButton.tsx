@@ -7,6 +7,10 @@ import { useSaveState, useSaveExhibition } from "@/hooks/useSavedExhibitions";
 
 interface SaveButtonProps {
   exhibitionId: string;
+  /** Where to return after signing in. Defaults to the legacy exhibition page. */
+  returnTo?: string;
+  /** Low-emphasis ghost style for toolbars (labelled variant only). */
+  quiet?: boolean;
   /** Compact circular icon button (event card) vs a labeled button (event detail). */
   iconOnly?: boolean;
 }
@@ -16,7 +20,7 @@ interface SaveButtonProps {
 // event save/unsave. A distinct Bookmark icon (not Heart, which Follow
 // already uses) keeps the two independent actions visually distinguishable
 // when both appear on the same event-detail page.
-export function SaveButton({ exhibitionId, iconOnly = false }: SaveButtonProps) {
+export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = false }: SaveButtonProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state } = useSaveState(exhibitionId, !!user);
@@ -48,7 +52,7 @@ export function SaveButton({ exhibitionId, iconOnly = false }: SaveButtonProps) 
     if (iconOnly) e.stopPropagation();
     if (!user) {
       toast.error("Please sign in to save this event");
-      navigate(`/auth?redirect=/exhibition/${exhibitionId}`);
+      navigate(`/auth?redirect=${encodeURIComponent(returnTo ?? `/exhibition/${exhibitionId}`)}`);
       return;
     }
     if (saved) {
@@ -77,7 +81,8 @@ export function SaveButton({ exhibitionId, iconOnly = false }: SaveButtonProps) 
 
   return (
     <Button
-      variant={saved ? "outline" : "default"}
+      variant={quiet ? "ghost" : saved ? "outline" : "default"}
+      size={quiet ? "sm" : undefined}
       className="gap-2"
       onClick={handleClick}
       disabled={pending}

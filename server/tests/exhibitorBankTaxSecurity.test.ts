@@ -51,7 +51,7 @@ test("exhibitor bank and tax data is visible only to business managers", async (
     data: {
       ownerId: owner.userId,
       companyName: `Bank Tax Test ${ts}`,
-      gst: "24ABCDE1234F1Z5",
+      gst: "24ABCDE1234F1Z6",
       pan: "ABCDE1234F",
       bankAccountName: "Acme Exhibitions Pvt Ltd",
       bankAccountNumber: "123456789012",
@@ -75,7 +75,7 @@ test("exhibitor bank and tax data is visible only to business managers", async (
   assert.equal(ownerRead.status, 200, JSON.stringify(ownerBody));
   assert.equal(ownerBody.business?.bankAccountNumber, "123456789012");
   assert.equal(ownerBody.business?.bankIfsc, "HDFC0001234");
-  assert.equal(ownerBody.business?.gst, "24ABCDE1234F1Z5");
+  assert.equal(ownerBody.business?.gst, "24ABCDE1234F1Z6");
   assert.equal(ownerBody.business?.pan, "ABCDE1234F");
 
   const staffRead = await fetch(`${baseUrl}/api/business`, {
@@ -94,13 +94,13 @@ test("exhibitor bank and tax data is visible only to business managers", async (
       "X-Exhibitor-Business-Id": business.id,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ bankAccountNumber: "999999999999", gst: "27ABCDE1234F1Z5" }),
+    body: JSON.stringify({ bankAccountNumber: "999999999999", gst: "27ABCDE1234F1Z0" }),
   });
   assert.equal(staffWrite.status, 403, await staffWrite.text());
 
   const persisted = await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: business.id } });
   assert.equal(persisted.bankAccountNumber, "123456789012", "staff write must not change bank data");
-  assert.equal(persisted.gst, "24ABCDE1234F1Z5", "staff write must not change tax data");
+  assert.equal(persisted.gst, "24ABCDE1234F1Z6", "staff write must not change tax data");
 });
 
 test("exhibitor bank and tax identifiers reject malformed Indian formats", async () => {

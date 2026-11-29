@@ -13,7 +13,7 @@ interface FloorPlanViewControlsProps {
   shownCount: number;
 }
 
-const TYPE_LABELS: Record<Exclude<TypeFilter, "all">, string> = { premium: "Premium", standard: "Standard", basic: "Basic" };
+const TYPE_LABELS: Record<Exclude<TypeFilter, "all">, string> = { premium: "Premium", standard: "Standard", basic: "Basic", corner: "Corner", island: "Island" };
 
 export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: FloorPlanViewControlsProps) {
   const range = priceRange(stalls);

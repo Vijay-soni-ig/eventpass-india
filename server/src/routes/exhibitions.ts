@@ -191,7 +191,7 @@ const ticketInput = z.object({
 
 const stallInput = z.object({
   code: z.string().optional(),
-  stallType: z.enum(["premium", "standard", "basic"]).optional(),
+  stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).optional(),
   size: z.string().optional(),
   price: z.number().nonnegative(),
   posX: z.number().optional(),

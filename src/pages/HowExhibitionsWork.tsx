@@ -187,12 +187,12 @@ const HowExhibitionsWork = () => {
                   </li>
                 ))}
               </ul>
-              <Link to={listExhibitionHref}>
-                <Button size="lg" className="gap-2">
+              <Button asChild size="lg" className="gap-2">
+                <Link to={listExhibitionHref}>
                   Start Listing Now
                   <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
             <Card className="border-0 shadow-xl bg-primary/5 border-primary/20">
               <CardContent className="p-8">
@@ -234,17 +234,17 @@ const HowExhibitionsWork = () => {
             Join thousands of successful exhibitors. Create your listing in minutes.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={listExhibitionHref}>
-              <Button variant="hero" size="lg" className="gap-2">
+            <Button asChild variant="hero" size="lg" className="gap-2">
+              <Link to={listExhibitionHref}>
                 Create Exhibition
                 <ArrowRight className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Link to="/contact">
-              <Button variant="outline" size="lg" className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10">
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg" className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10">
+              <Link to="/contact">
                 Talk to Sales
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>

@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useExhibitorMembers } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getExhibitorProfileCompletion } from "@/lib/exhibitorProfile";
+import { getKycMeta } from "@/lib/exhibitorKyc";
 
 export default function MyBusiness() {
   const { user } = useAuth();
@@ -124,10 +125,14 @@ export default function MyBusiness() {
                 <div
                   className={cn(
                     "w-2 h-2 rounded-full",
-                    business?.kycStatus === "verified" ? "bg-success" : "bg-warning"
+                    business?.kycWorkflowStatus === "verified"
+                      ? "bg-success"
+                      : business?.kycWorkflowStatus === "resubmission_required"
+                        ? "bg-destructive"
+                        : "bg-warning"
                   )}
                 />
-                <span>KYC: {business?.kycStatus ?? "pending"}</span>
+                <span>KYC: {getKycMeta(business?.kycWorkflowStatus).label}</span>
               </div>
             </div>
           </div>

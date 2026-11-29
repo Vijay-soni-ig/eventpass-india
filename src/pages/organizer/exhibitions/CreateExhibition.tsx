@@ -410,6 +410,8 @@ export default function CreateExhibition() {
                           <SelectItem value="premium">Premium</SelectItem>
                           <SelectItem value="standard">Standard</SelectItem>
                           <SelectItem value="basic">Basic</SelectItem>
+                  <SelectItem value="corner">Corner</SelectItem>
+                  <SelectItem value="island">Island</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

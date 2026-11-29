@@ -1,0 +1,109 @@
+/**
+ * Invoice for a paid stall booking, built only from what the server already stored when the
+ * booking was priced and paid (stall price, add-on snapshots, payment breakdown). Nothing is
+ * recalculated, so the invoice always agrees with what the exhibitor was charged.
+ *
+ * The invoice reference is derived from the payment id: stable and unique, but NOT a statutory
+ * sequential series. Platforms that must issue GST tax invoices in an unbroken numbered series
+ * need a dedicated sequence; see the launch notes.
+ */
+type Money = number | string | { toString(): string } | null | undefined;
+const num = (value: Money): number => Number(value ?? 0);
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+export interface InvoiceParty {
+  name: string;
+  address: string | null;
+  gstin: string | null;
+  pan: string | null;
+}
+
+export interface InvoiceLine {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+}
+
+export interface StallInvoice {
+  invoiceNumber: string;
+  issuedAt: string;
+  status: "paid" | "partially_refunded" | "refunded";
+  currency: string;
+  seller: InvoiceParty;
+  buyer: InvoiceParty;
+  exhibition: { name: string; venue: string | null; city: string | null; startDate: string | null; endDate: string | null };
+  stall: { code: string | null; type: string | null; size: string | null };
+  lines: InvoiceLine[];
+  subtotal: number;
+  platformFee: { amount: number; paidBy: string } | null;
+  tax: { percent: number | null; amount: number } | null;
+  discount: number;
+  total: number;
+  refunded: number;
+}
+
+export interface InvoiceSource {
+  paymentId: string;
+  paymentStatus: string;
+  currency: string;
+  paidAt: Date;
+  baseAmount: Money;
+  platformFeeAmount: Money;
+  feePaidBy: string;
+  taxAmount: Money;
+  taxPercent: Money;
+  discountAmount: Money;
+  amount: Money;
+  refundedAmount: Money;
+  stall: { code: string | null; stallType: string | null; size: string | null; price: Money };
+  addOns: Array<{ name: string; quantity: number; unitPrice: Money; lineTotal: Money }>;
+  exhibition: { name: string; venue: string | null; city: string | null; startDate: Date | null; endDate: Date | null };
+  seller: InvoiceParty;
+  buyer: InvoiceParty;
+}
+
+export function buildStallInvoice(source: InvoiceSource): StallInvoice {
+  const lines: InvoiceLine[] = [
+    {
+      description: ["Exhibition stall", source.stall.code, [source.stall.stallType, source.stall.size].filter(Boolean).join(" ")].filter(Boolean).join(" — "),
+      quantity: 1,
+      unitPrice: round2(num(source.stall.price)),
+      amount: round2(num(source.stall.price)),
+    },
+    ...source.addOns.map((item) => ({ description: item.name, quantity: item.quantity, unitPrice: round2(num(item.unitPrice)), amount: round2(num(item.lineTotal)) })),
+  ];
+  const subtotal = round2(num(source.baseAmount));
+  const itemised = round2(lines.reduce((sum, line) => sum + line.amount, 0));
+  // Prices can change between booking and payment (e.g. a pricing rule). Never show lines that
+  // disagree with the subtotal actually charged: put any difference on its own line.
+  if (itemised !== subtotal) {
+    lines.push({ description: "Price adjustment", quantity: 1, unitPrice: round2(subtotal - itemised), amount: round2(subtotal - itemised) });
+  }
+  const fee = round2(num(source.platformFeeAmount));
+  const tax = round2(num(source.taxAmount));
+  const status = source.paymentStatus === "refunded" ? "refunded" : source.paymentStatus === "partially_refunded" ? "partially_refunded" : "paid";
+  return {
+    invoiceNumber: `INV-${source.paidAt.getUTCFullYear()}-${source.paymentId.replace(/-/g, "").slice(0, 8).toUpperCase()}`,
+    issuedAt: source.paidAt.toISOString(),
+    status,
+    currency: source.currency,
+    seller: source.seller,
+    buyer: source.buyer,
+    exhibition: {
+      name: source.exhibition.name,
+      venue: source.exhibition.venue,
+      city: source.exhibition.city,
+      startDate: source.exhibition.startDate?.toISOString() ?? null,
+      endDate: source.exhibition.endDate?.toISOString() ?? null,
+    },
+    stall: { code: source.stall.code, type: source.stall.stallType, size: source.stall.size },
+    lines,
+    subtotal,
+    platformFee: fee > 0 ? { amount: fee, paidBy: source.feePaidBy } : null,
+    tax: tax > 0 ? { percent: source.taxPercent === null || source.taxPercent === undefined ? null : num(source.taxPercent), amount: tax } : null,
+    discount: round2(num(source.discountAmount)),
+    total: round2(num(source.amount)),
+    refunded: round2(num(source.refundedAmount)),
+  };
+}

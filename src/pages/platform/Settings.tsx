@@ -135,6 +135,61 @@ export default function PlatformSettings() {
                   onChange={(e) => set("supportEmail", e.target.value || null)}
                   placeholder="support@exhibittix.com"
                 />
+                <p className="mt-1 text-xs text-muted-foreground">Shown in the footer, Contact page, Help Center and dashboards.</p>
+              </div>
+              <div>
+                <Label htmlFor="platform-support-phone" className="text-xs">Support Phone <span className="text-muted-foreground">(optional)</span></Label>
+                <Input
+                  id="platform-support-phone"
+                  type="tel"
+                  value={form.supportPhone ?? ""}
+                  onChange={(e) => set("supportPhone", e.target.value.trim() ? e.target.value : null)}
+                  placeholder="+91 22 5555 0100"
+                  maxLength={32}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">Leave empty to show no phone number anywhere. Only publish a number you have confirmed.</p>
+              </div>
+              <div>
+                <Label htmlFor="platform-support-hours" className="text-xs">Support Hours <span className="text-muted-foreground">(optional)</span></Label>
+                <Input
+                  id="platform-support-hours"
+                  value={form.supportHours ?? ""}
+                  onChange={(e) => set("supportHours", e.target.value.trim() ? e.target.value : null)}
+                  placeholder="Mon–Sat, 9 AM–7 PM IST"
+                  maxLength={120}
+                />
+              </div>
+              <div>
+                <Label htmlFor="platform-support-address" className="text-xs">Office Address <span className="text-muted-foreground">(optional)</span></Label>
+                <Input
+                  id="platform-support-address"
+                  value={form.supportAddress ?? ""}
+                  onChange={(e) => set("supportAddress", e.target.value.trim() ? e.target.value : null)}
+                  placeholder="Registered office address"
+                  maxLength={300}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">Shown on the Contact page, Privacy Policy and Terms. Leave empty to hide it.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="platform-grievance-name" className="text-xs">Grievance Officer Name <span className="text-muted-foreground">(optional)</span></Label>
+                  <Input
+                    id="platform-grievance-name"
+                    value={form.grievanceOfficerName ?? ""}
+                    onChange={(e) => set("grievanceOfficerName", e.target.value.trim() ? e.target.value : null)}
+                    maxLength={120}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="platform-grievance-email" className="text-xs">Grievance Officer Email <span className="text-muted-foreground">(optional)</span></Label>
+                  <Input
+                    id="platform-grievance-email"
+                    type="email"
+                    value={form.grievanceOfficerEmail ?? ""}
+                    onChange={(e) => set("grievanceOfficerEmail", e.target.value.trim() ? e.target.value : null)}
+                    placeholder="Defaults to the support email"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

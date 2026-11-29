@@ -53,7 +53,7 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   expect(addOn.id).toBeTruthy();
 
   const signup = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email: `phase3-${suffix}@example.com`,
       password: PASSWORD,
       fullName: "Phase 3 Booking Exhibitor",

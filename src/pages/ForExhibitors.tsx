@@ -42,17 +42,17 @@ const ForExhibitors = () => {
             Join 10,000+ exhibitors who trust ExhibitTix to sell tickets, manage bookings, and grow their audience.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={listExhibitionHref}>
-              <Button variant="accent" size="xl" className="gap-2">
+            <Button asChild variant="accent" size="xl" className="gap-2">
+              <Link to={listExhibitionHref}>
                 <Building2 className="w-5 h-5" />
                 Create Exhibition
-              </Button>
-            </Link>
-            <Link to="/exhibitor-dashboard">
-              <Button variant="hero" size="xl">
+              </Link>
+            </Button>
+            <Button asChild variant="hero" size="xl">
+              <Link to="/exhibitor-dashboard">
                 Exhibitor Dashboard
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>
@@ -85,12 +85,12 @@ const ForExhibitors = () => {
           <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
             Create your first exhibition listing in minutes. It's free to get started!
           </p>
-          <Link to={listExhibitionHref}>
-            <Button variant="default" size="xl" className="gap-2">
+          <Button asChild variant="default" size="xl" className="gap-2">
+            <Link to={listExhibitionHref}>
               Create Exhibition
               <ArrowRight className="w-5 h-5" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </section>
 

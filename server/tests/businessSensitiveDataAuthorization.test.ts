@@ -51,7 +51,7 @@ test("exhibitor staff cannot read bank, tax, or KYC details through the business
     bankAccountName: "ExhibitTix Test Account",
     bankAccountNumber: "123456789012",
     bankIfsc: "HDFC0001234",
-    gst: "24ABCDE1234F1Z5",
+    gst: "24ABCDE1234F1Z6",
     pan: "ABCDE1234F",
     taxCategory: "registered",
     invoicePreference: "company",

@@ -16,6 +16,7 @@ test.describe("My Tickets", () => {
     await page.locator("#signup-password").fill(PASSWORD);
     await page.locator("#signup-confirm-password").fill(PASSWORD);
     await expect(page.getByRole("radio", { name: "Visitor" })).toBeChecked();
+    await page.getByRole("checkbox", { name: /agree to the Terms of Service/i }).check();
     await page.getByRole("button", { name: "Create Account" }).click();
 
     await expect(page).toHaveURL(/\/my-tickets(?:[?#].*)?$/);
@@ -31,7 +32,7 @@ test.describe("My Tickets", () => {
   test("event-ticket API failures are visible and recoverable", async ({ page, request }) => {
     const email = `e2e-my-tickets-retry-${Date.now()}@example.com`;
     const signup = await request.post("/api/auth/signup", {
-      data: { email, password: PASSWORD, fullName: "E2E Ticket Retry Visitor", userType: "visitor" },
+      data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E Ticket Retry Visitor", userType: "visitor" },
     });
     expect(signup.status(), await signup.text()).toBe(201);
     const { token } = await signup.json();
@@ -72,14 +73,14 @@ test.describe("My Tickets", () => {
     const otherEmail = `e2e-ticket-other-${suffix}@example.com`;
 
     const ownerSignup = await request.post("/api/auth/signup", {
-      data: { email: ownerEmail, password: PASSWORD, fullName: "E2E Ticket Owner", userType: "visitor" },
+      data: { acceptedTerms: true, email: ownerEmail, password: PASSWORD, fullName: "E2E Ticket Owner", userType: "visitor" },
     });
     expect(ownerSignup.status(), await ownerSignup.text()).toBe(201);
     const ownerToken = (await ownerSignup.json()).token as string;
     const ownerHeaders = { Authorization: `Bearer ${ownerToken}` };
 
     const otherSignup = await request.post("/api/auth/signup", {
-      data: { email: otherEmail, password: PASSWORD, fullName: "E2E Other Visitor", userType: "visitor" },
+      data: { acceptedTerms: true, email: otherEmail, password: PASSWORD, fullName: "E2E Other Visitor", userType: "visitor" },
     });
     expect(otherSignup.status(), await otherSignup.text()).toBe(201);
     const otherToken = (await otherSignup.json()).token as string;
@@ -131,7 +132,7 @@ test.describe("My Tickets", () => {
   test("a visitor finds a ticket bought through the universal event checkout", async ({ page, request }) => {
     // A visitor with one free ticket for the seeded event, made through the same API the checkout uses.
     const email = `e2e-my-tickets-${Date.now()}@example.com`;
-    const signup = await request.post("/api/auth/signup", { data: { email, password: PASSWORD, fullName: "E2E My Tickets Visitor", userType: "visitor" } });
+    const signup = await request.post("/api/auth/signup", { data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E My Tickets Visitor", userType: "visitor" } });
     expect(signup.status(), `signup failed: ${await signup.text()}`).toBe(201);
     const { token } = await signup.json();
     const headers = { Authorization: `Bearer ${token}` };

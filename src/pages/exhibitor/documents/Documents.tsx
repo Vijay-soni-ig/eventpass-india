@@ -146,7 +146,7 @@ export default function Documents() {
           <div className="space-y-1.5 w-full sm:w-56">
             <label className="text-xs text-muted-foreground" htmlFor="document-category">Document category</label>
             <select id="document-category" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={pendingCategory} onChange={(e) => setPendingCategory(e.target.value as ExhibitorDocument["category"])}>
-              <option value="general">General document</option><option value="gst_certificate">GST certificate</option><option value="pan_card">PAN card</option><option value="identity_proof">Identity proof</option><option value="authorization_letter">Authorization letter</option><option value="bank_proof">Bank proof</option>
+              <option value="general">General document</option><option value="gst_certificate">GST certificate</option><option value="pan_card">PAN card</option><option value="business_registration">Business registration (CIN / LLPIN / Shop Act)</option><option value="identity_proof">Identity proof</option><option value="authorization_letter">Authorization letter</option><option value="bank_proof">Bank proof</option>
             </select>
           </div>
           <Button onClick={() => fileInputRef.current?.click()} disabled={uploadDocument.isPending || businessQuery.isLoading || businessQuery.isError || businessQuery.isSelectionRequired}>

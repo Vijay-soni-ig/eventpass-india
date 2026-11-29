@@ -609,6 +609,7 @@ export interface PlatformExhibitorDetail {
   address: string | null;
   gst: string | null;
   pan: string | null;
+  registrationNumber?: string | null;
   website: string | null;
   taxCategory: string | null;
   invoicePreference: string | null;
@@ -648,7 +649,7 @@ export interface PlatformKycDocument {
   id: string;
   exhibitorBusinessId: string;
   name: string;
-  category: "gst_certificate" | "pan_card" | "identity_proof" | "authorization_letter" | "bank_proof";
+  category: "gst_certificate" | "pan_card" | "business_registration" | "identity_proof" | "authorization_letter" | "bank_proof";
   reviewStatus: "not_submitted" | "pending_review" | "approved" | "rejected" | "not_required";
   rejectionReason: string | null;
   submittedAt: string | null;
@@ -1086,6 +1087,15 @@ export interface PlatformSettingsData {
   id: string;
   platformName: string;
   supportEmail: string | null;
+  /** Public support phone. Null = not published (nothing is shown to visitors). */
+  supportPhone: string | null;
+  /** Free-text support hours, e.g. "Mon–Sat, 9 AM–7 PM IST". Null = not published. */
+  supportHours: string | null;
+  /** Office address shown on Contact, Privacy and Terms pages. Null = not published. */
+  supportAddress: string | null;
+  /** Grievance Officer shown on the Privacy Policy. Null = not published. */
+  grievanceOfficerName: string | null;
+  grievanceOfficerEmail: string | null;
   defaultCurrency: string;
   defaultTimezone: string;
   dateFormat: string;
@@ -1111,6 +1121,8 @@ export function useUpdatePlatformSettings() {
       api.patch<{ settings: PlatformSettingsData }>("/api/platform/settings", data).then((r) => r.settings),
     onSuccess: (settings) => {
       queryClient.setQueryData(["platform-settings"], settings);
+      // Public pages (footer, contact, help) read these details via useSiteContact.
+      queryClient.invalidateQueries({ queryKey: ["site-contact"] });
     },
   });
 }

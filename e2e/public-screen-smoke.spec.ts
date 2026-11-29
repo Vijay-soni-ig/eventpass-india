@@ -30,7 +30,7 @@ const PUBLIC_ROUTES = [
 async function createVisitorSession(page: Page) {
   const email = `e2e-route-loading-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: "DevPassword123!",
       fullName: "E2E Route Loading Visitor",

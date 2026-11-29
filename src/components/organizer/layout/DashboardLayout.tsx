@@ -72,7 +72,6 @@ export function DashboardLayout() {
       mobileNavItems={mobileNavItems}
       homePath={HOME_PATH}
       brandLabel="ExhibitTix Organizer"
-      brandGlyph="OR"
       workspaceName={workspaceName}
       profilePath="/organizer/profile"
       settingsPath="/organizer/settings"

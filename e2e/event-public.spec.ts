@@ -217,7 +217,7 @@ test.describe("Universal public Event", () => {
 
     const visitorEmail = `event-registration-${Date.now()}@example.com`;
     const signup = await page.request.post("/api/auth/signup", {
-      data: {
+      data: { acceptedTerms: true,
         email: visitorEmail,
         password: "TestPassword123!",
         fullName: "E2E Registered Visitor",

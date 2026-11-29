@@ -14,6 +14,8 @@
     "reconcile:payments": "tsx scripts/reconcilePayments.ts",
     "provision:first-super-admin": "tsx scripts/provisionFirstSuperAdmin.ts",
     "test": "tsx --test --import ./tests/testSetup.ts --test-concurrency=1 tests/*.test.ts",
+    "test:isolated": "node scripts/test-isolated.mjs",
+    "test:fresh": "node scripts/test-isolated.mjs --fresh",
     "db:backup": "tsx scripts/backup-db.ts",
     "db:restore": "tsx scripts/restore-db.ts",
     "audit:legacy-teammember": "tsx scripts/auditLegacyTeamMember.ts"

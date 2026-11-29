@@ -5,27 +5,27 @@
 @layer base {
   :root {
     /* ExhibitTix Design System v1.0 - brand tokens */
-    --background: 210 20% 98%;
-    --foreground: 0 0% 1.6%;
+    --background: 240 20% 99%; /* White #FCFCFD */
+    --foreground: 215 79% 16%; /* Navy #09264D */
 
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 1.6%;
+    --card-foreground: 215 79% 16%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 1.6%;
+    --popover-foreground: 215 79% 16%;
 
     /* Brand: Deep Navy + Electric Blue + Cyan */
     --primary: 212 98% 49%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 8% 91%;
+    --secondary: 213 36% 90%; /* Cloud #DCE4EF */
     --secondary-foreground: 215 79% 16%;
 
-    --muted: 210 20% 98%;
-    --muted-foreground: 215 14% 34%;
+    --muted: 213 50% 97%; /* Mist #F2F6FB */
+    --muted-foreground: 217 23% 38%; /* Slate #4B5D78 */
 
     --accent: 196 88% 49%;
-    --accent-foreground: 0 0% 1.6%;
+    --accent-foreground: 215 79% 16%;
 
     --success: 147 72% 40%;
     --warning: 40 94% 50%;
@@ -35,8 +35,8 @@
     --destructive: 0 74% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 210 8% 91%;
-    --input: 210 8% 91%;
+    --border: 213 36% 90%;
+    --input: 213 36% 90%;
     --ring: 212 98% 49%;
 
     --radius: 0.625rem;
@@ -50,7 +50,7 @@
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(var(--background)) 100%);
     --gradient-accent: linear-gradient(135deg, hsl(var(--brand-blue)) 0%, hsl(var(--brand-cyan)) 100%);
     --gradient-brand: linear-gradient(135deg, hsl(var(--brand-navy)) 0%, hsl(var(--brand-blue)) 58%, hsl(var(--brand-cyan)) 100%);
-    --gradient-subtle: linear-gradient(135deg, hsl(196 88% 97%) 0%, hsl(var(--background)) 100%);
+    --gradient-subtle: linear-gradient(135deg, hsl(213 50% 97%) 0%, hsl(var(--background)) 100%);
 
     --shadow-xs: 0 1px 2px hsl(var(--foreground) / 0.03);
     --shadow-sm: 0 2px 8px hsl(var(--foreground) / 0.04);
@@ -60,8 +60,8 @@
     --shadow-glow: 0 0 40px hsl(var(--brand-blue) / 0.15);
     --shadow-accent: 0 4px 20px hsl(var(--brand-blue) / 0.25);
 
-    --font-display: 'Manrope', sans-serif;
-    --font-body: 'Inter', sans-serif;
+    --font-display: 'Poppins', Arial, sans-serif;
+    --font-body: 'Inter', Arial, sans-serif;
 
     --sidebar-background: 215 79% 16%;
     --sidebar-foreground: 0 0% 100%;

@@ -85,7 +85,7 @@ test.describe("Platform admin authentication routing", () => {
   test("visitor cannot access protected platform pages by direct URL", async ({ page, request }) => {
     const suffix = Date.now().toString();
     const signup = await request.post("/api/auth/signup", {
-      data: {
+      data: { acceptedTerms: true,
         email: `platform-route-visitor-${suffix}@example.com`,
         password: "TestPassword123!",
         fullName: "Platform Route Visitor",
@@ -141,7 +141,7 @@ test.describe("Platform admin authentication routing", () => {
   test("legacy platformAdmin flag cannot bypass the canonical platformRole route guard", async ({ page, request }) => {
     const suffix = Date.now().toString();
     const signup = await request.post("/api/auth/signup", {
-      data: {
+      data: { acceptedTerms: true,
         email: `platform-route-legacy-role-${suffix}@example.com`,
         password: "TestPassword123!",
         fullName: "Platform Route Legacy Role",
@@ -172,7 +172,7 @@ test.describe("Platform admin authentication routing", () => {
   test("legacy platformAdmin flag cannot bypass organizer route authorization", async ({ page, request }) => {
     const suffix = Date.now().toString();
     const signup = await request.post("/api/auth/signup", {
-      data: {
+      data: { acceptedTerms: true,
         email: `organizer-route-legacy-role-${suffix}@example.com`,
         password: "TestPassword123!",
         fullName: "Organizer Route Legacy Role",

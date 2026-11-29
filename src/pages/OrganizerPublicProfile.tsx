@@ -135,9 +135,9 @@ const OrganizerPublicProfile = () => {
           <p className="text-muted-foreground mb-6">
             This organizer profile doesn't exist or isn't public.
           </p>
-          <Link to="/exhibitions">
-            <Button>Browse Exhibitions</Button>
-          </Link>
+          <Button asChild>
+            <Link to="/exhibitions">Browse Exhibitions</Link>
+          </Button>
         </div>
         <Footer />
       </div>

@@ -26,7 +26,7 @@ export interface CreateEventInput {
 }
 export interface UpdateEventInput {
   title?: string; description?: string; category?: string; categoryId?: string | null; status?: EventStatus;
-  visibility?: "public" | "private"; startDate?: string; endDate?: string; timezone?: string;
+  visibility?: "public" | "private"; startDate?: string | null; endDate?: string | null; timezone?: string;
   venue?: string; city?: string; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; refundPolicy?: string; terms?: string; slug?: string | null;
 }

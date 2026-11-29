@@ -6,7 +6,7 @@ const UPDATED_PASSWORD = "E2eChangedPass789!";
 async function createSignedInVisitor(page: Page, label: string) {
   const email = `e2e-account-settings-${label}-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: INITIAL_PASSWORD,
       fullName: "E2E Account Settings",

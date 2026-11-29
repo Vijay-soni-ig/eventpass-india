@@ -2,8 +2,10 @@ import { Badge } from "@/components/ui/badge";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { useSiteContact } from "@/hooks/useSiteContact";
 
 const TermsOfService = () => {
+  const contact = useSiteContact(); // Super Admin > Settings; unset address is not shown
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="Terms of Service | ExhibitTix" description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer." canonicalUrl="/terms" />
@@ -153,9 +155,8 @@ const TermsOfService = () => {
               For questions about these Terms, please contact us at:
             </p>
             <ul>
-              <li>Email: legal@exhibittix.com</li>
-              <li>Phone: +91 800-123-4567</li>
-              <li>Address: 123 Tech Park, SG Highway, Ahmedabad, Gujarat 380015</li>
+              <li>Email: <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a></li>
+              {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
             </ul>
           </div>
         </div>

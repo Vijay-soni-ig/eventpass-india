@@ -162,12 +162,12 @@ const HowTicketBookingWorks = () => {
           <p className="text-muted-foreground text-lg mb-8 max-w-2xl mx-auto">
             Discover amazing exhibitions happening near you and book tickets in minutes.
           </p>
-          <Link to="/exhibitions">
-            <Button size="lg" className="gap-2">
+          <Button asChild size="lg" className="gap-2">
+            <Link to="/exhibitions">
               Browse Exhibitions
               <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </section>
 

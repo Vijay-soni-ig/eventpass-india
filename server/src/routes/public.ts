@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { publicReadRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
@@ -19,6 +20,33 @@ const router = Router();
 // list query in the app into the paginated search contract. If a future
 // consumer needs search/filter/pagination here, it should call GET
 // /discover instead of this endpoint growing new parameters.
+// Public, read-only contact details managed by a Super Admin (Platform Settings).
+// Only the contact/legal-contact fields are exposed — never the rest of the settings row.
+// A null/empty value means "not published": callers must show nothing for it.
+router.get("/site-contact", publicReadRateLimit, async (_req, res) => {
+  const settings = await prisma.platformSettings.findUnique({
+    where: { id: "singleton" },
+    select: {
+      supportEmail: true,
+      supportPhone: true,
+      supportHours: true,
+      supportAddress: true,
+      grievanceOfficerName: true,
+      grievanceOfficerEmail: true,
+    },
+  });
+  res.json({
+    contact: {
+      supportEmail: settings?.supportEmail?.trim() || null,
+      supportPhone: settings?.supportPhone?.trim() || null,
+      supportHours: settings?.supportHours?.trim() || null,
+      supportAddress: settings?.supportAddress?.trim() || null,
+      grievanceOfficerName: settings?.grievanceOfficerName?.trim() || null,
+      grievanceOfficerEmail: settings?.grievanceOfficerEmail?.trim() || null,
+    },
+  });
+});
+
 router.get("/exhibitions", publicReadRateLimit, async (_req, res) => {
   // 001E-7 final public legacy-read audit: Event is canonical for the
   // homepage's universal identity/lifecycle fields. The linked Exhibition
@@ -862,6 +890,10 @@ const publicEventsQuerySchema = z.object({
   exhibitorEligible: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   categoryId: z.string().optional(),
   city: z.string().trim().max(100).optional(),
+  // Exhibitor discovery: venue state, and the price band of stalls that can still be booked.
+  state: z.string().trim().max(100).optional(),
+  minPrice: z.coerce.number().min(0).max(100_000_000).optional(),
+  maxPrice: z.coerce.number().min(0).max(100_000_000).optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   sort: z.enum(["soonest", "newest", "title"]).default("soonest"),
@@ -887,7 +919,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { q, eventType, exhibitorEligible, categoryId, city, dateFrom, dateTo, sort, page, limit } = parsed.data;
+  const { q, eventType, exhibitorEligible, categoryId, city, state, minPrice, maxPrice, dateFrom, dateTo, sort, page, limit } = parsed.data;
   const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
   const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
   const validDateFrom = parsedDateFrom && !Number.isNaN(parsedDateFrom.getTime()) ? parsedDateFrom : undefined;
@@ -895,6 +927,9 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
 
   if (validDateFrom && validDateTo && validDateFrom > validDateTo) {
     return res.status(400).json({ error: "dateFrom must not be after dateTo" });
+  }
+  if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+    return res.status(400).json({ error: "minPrice must not be above maxPrice" });
   }
 
   const query = q?.toLowerCase();
@@ -919,6 +954,23 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
       : {}),
     ...(categoryId ? { categoryId } : {}),
     ...(city ? { city: { equals: city, mode: "insensitive" as const } } : {}),
+    // Only events with an active physical venue carry a structured state.
+    ...(state ? { physicalVenue: { is: { state: { equals: state, mode: "insensitive" as const }, status: "active" as const, archivedAt: null } } } : {}),
+    // A price band means "has a bookable stall in this range": stall-less events cannot match it.
+    ...(minPrice !== undefined || maxPrice !== undefined
+      ? {
+          exhibition: {
+            is: {
+              stalls: {
+                some: {
+                  status: "available" as const,
+                  price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) },
+                },
+              },
+            },
+          },
+        }
+      : {}),
     ...(validDateTo ? { startDate: { lte: validDateTo } } : {}),
     ...(validDateFrom ? { endDate: { gte: validDateFrom } } : {}),
     ...(query
@@ -967,11 +1019,16 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     }),
   ]);
 
+  // Exhibitor discovery also shows what a stall costs and how many are left.
+  const stallSummaries = exhibitorEligible
+    ? await getStallSummaries(events.map((event) => event.exhibition?.id).filter((id): id is string => Boolean(id)))
+    : null;
   const publicEvents = events.map((event) => ({
     ...event,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,
+    ...(stallSummaries && event.exhibition ? { stallSummary: stallSummaries.get(event.exhibition.id) ?? { startingPrice: null, available: 0, total: 0 } } : {}),
   }));
   return res.json({ events: publicEvents, total, page, pageSize: limit });
 });
@@ -1012,7 +1069,7 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       seoTitle: true,
       seoDescription: true,
       seoImageUrl: true,
-      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true } },
+      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true } },
       moduleEnablements: { where: { enabled: true }, select: { moduleType: true, config: true } },
       exhibition: { select: { id: true } },
     },
@@ -1028,6 +1085,44 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
   return res.json({ event: publicEvent, linkedExhibitionId: event.exhibition?.id ?? null });
 });
 
+
+// Exhibitor discovery filter options, derived from what can actually be applied to: states
+// of active venues, cities, and the bookable stall price range. Public and read-only.
+router.get("/event-filters", publicSearchRateLimit, async (_req, res) => {
+  const eligible = {
+    status: "PUBLISHED" as const,
+    visibility: "public" as const,
+    archivedAt: null,
+    OR: [
+      { eventType: "EXHIBITION" as const, exhibition: { isNot: null } },
+      { eventType: { not: "EXHIBITION" as const }, exhibition: { is: null }, moduleEnablements: { some: { moduleType: "EXHIBITORS" as const, enabled: true } } },
+    ],
+  };
+  const [cities, venues, price] = await Promise.all([
+    prisma.event.findMany({ where: { ...eligible, city: { not: null } }, distinct: ["city"], select: { city: true }, orderBy: { city: "asc" }, take: 200 }),
+    prisma.event.findMany({ where: { ...eligible, physicalVenue: { is: { status: "active", archivedAt: null, state: { not: null } } } }, select: { physicalVenue: { select: { state: true } } }, take: 1000 }),
+    prisma.stall.aggregate({ where: { status: "available", exhibition: { event: { is: eligible } } }, _min: { price: true }, _max: { price: true } }),
+  ]);
+  const states = [...new Set(venues.map((row) => row.physicalVenue?.state?.trim()).filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b));
+  res.json({
+    cities: cities.map((row) => row.city).filter((value): value is string => Boolean(value)),
+    states,
+    priceBounds: { min: price._min.price === null ? null : Number(price._min.price), max: price._max.price === null ? null : Number(price._max.price) },
+  });
+});
+
+// Stall inventory for one public event, grouped by stall type and size. Only events that sell
+// stalls (a linked Exhibition) have any; others return an empty summary. Same visibility gate
+// as the event detail, so a draft/private/archived event is indistinguishable from a missing one.
+router.get("/events/:id/stalls-summary", publicSearchRateLimit, async (req, res) => {
+  const event = await prisma.event.findFirst({
+    where: { id: req.params.id, status: "PUBLISHED", visibility: "public", archivedAt: null },
+    select: { exhibition: { select: { id: true } } },
+  });
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (!event.exhibition) return res.json({ summary: { startingPrice: null, available: 0, total: 0 }, types: [] });
+  return res.json(await getStallTypeSummary(event.exhibition.id));
+});
 
 const publicEventTicketsRateLimit = publicSearchRateLimit;
 

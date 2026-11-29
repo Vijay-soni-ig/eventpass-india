@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,8 +13,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
-import { Eye, EyeOff, Mail, Lock, User, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, User, Loader2, Building2, Phone } from 'lucide-react';
 import { getStrongPasswordErrors } from '@/lib/passwordRules';
 
 const loginSchema = z.object({
@@ -32,9 +33,21 @@ const signupSchema = z.object({
   }),
   confirmPassword: z.string(),
   userType: z.enum(['visitor', 'exhibitor', 'organizer']),
+  companyName: z.string().trim().max(160).optional(),
+  phone: z.string().trim().max(32).regex(/^[0-9+()\-\s]*$/, { message: 'Phone number contains invalid characters' }).optional(),
+  acceptedTerms: z.boolean().refine((v) => v === true, { message: 'You must accept the Terms of Service and Privacy Policy' }),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
+}).superRefine((data, ctx) => {
+  // Exhibitors register a business, so we need its name and a contact number.
+  if (data.userType !== 'exhibitor') return;
+  if (!data.companyName || data.companyName.trim().length < 2) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['companyName'], message: 'Enter your business name' });
+  }
+  if ((data.phone ?? '').replace(/\D/g, '').length < 10) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['phone'], message: 'Enter a valid phone number (at least 10 digits)' });
+  }
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -91,8 +104,10 @@ const Auth = () => {
 
   const signupForm = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: 'visitor' },
+    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: 'visitor', companyName: '', phone: '', acceptedTerms: false },
   });
+  const signupUserType = signupForm.watch('userType');
+  const acceptedTerms = signupForm.watch('acceptedTerms');
 
   const handleLogin = async (data: LoginFormData) => {
     setIsLoading(true);
@@ -113,7 +128,11 @@ const Auth = () => {
 
   const handleSignup = async (data: SignupFormData) => {
     setIsLoading(true);
-    const { error, user: signedUpUser } = await signUp(data.email, data.password, data.fullName, data.userType);
+    const { error, user: signedUpUser } = await signUp(data.email, data.password, data.fullName, data.userType, {
+      phone: data.phone?.trim() || undefined,
+      companyName: data.userType === 'exhibitor' ? data.companyName?.trim() : undefined,
+      acceptedTerms: data.acceptedTerms,
+    });
     setIsLoading(false);
 
     if (error) {
@@ -166,7 +185,12 @@ const Auth = () => {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="login-password">Password</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Link to="/forgot-password" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">
+                        Forgot password?
+                      </Link>
+                    </div>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
@@ -287,6 +311,45 @@ const Auth = () => {
                     )}
                   </div>
 
+                  {signupUserType === 'exhibitor' && (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="signup-company">Business Name</Label>
+                        <div className="relative">
+                          <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="signup-company"
+                            type="text"
+                            autoComplete="organization"
+                            placeholder="ABC Enterprises Pvt. Ltd."
+                            className="pl-10"
+                            {...signupForm.register('companyName')}
+                          />
+                        </div>
+                        {signupForm.formState.errors.companyName && (
+                          <p className="text-sm text-destructive">{signupForm.formState.errors.companyName.message}</p>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="signup-phone">Phone</Label>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="signup-phone"
+                            type="tel"
+                            autoComplete="tel"
+                            placeholder="+91 98765 43210"
+                            className="pl-10"
+                            {...signupForm.register('phone')}
+                          />
+                        </div>
+                        {signupForm.formState.errors.phone && (
+                          <p className="text-sm text-destructive">{signupForm.formState.errors.phone.message}</p>
+                        )}
+                      </div>
+                    </>
+                  )}
+
                   <div className="space-y-3">
                     <Label>I am a</Label>
                     <RadioGroup
@@ -307,6 +370,25 @@ const Auth = () => {
                         <Label htmlFor="organizer" className="cursor-pointer">Organizer</Label>
                       </div>
                     </RadioGroup>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-start gap-3">
+                      <Checkbox
+                        id="signup-terms"
+                        checked={acceptedTerms}
+                        onCheckedChange={(checked) => signupForm.setValue('acceptedTerms', checked === true, { shouldValidate: true })}
+                        className="mt-0.5"
+                      />
+                      <Label htmlFor="signup-terms" className="text-sm font-normal leading-snug text-muted-foreground cursor-pointer">
+                        I agree to the{' '}
+                        <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link> and{' '}
+                        <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+                      </Label>
+                    </div>
+                    {signupForm.formState.errors.acceptedTerms && (
+                      <p className="text-sm text-destructive">{signupForm.formState.errors.acceptedTerms.message}</p>
+                    )}
                   </div>
 
                   <Button type="submit" className="w-full" disabled={isLoading}>

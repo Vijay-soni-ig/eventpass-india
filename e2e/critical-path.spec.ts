@@ -9,7 +9,7 @@ type Auth = { token: string; user: { id: string } };
 
 async function signup(request: APIRequestContext, email: string, userType: "exhibitor" | "visitor"): Promise<Auth> {
   const response = await request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: PASSWORD,
       fullName: userType === "exhibitor" ? "E2E Critical Exhibitor" : "E2E Critical Visitor",

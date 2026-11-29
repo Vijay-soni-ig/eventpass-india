@@ -18,13 +18,21 @@ async function withServer<T>(run: (baseUrl: string) => Promise<T>): Promise<T> {
 
 test("public exhibition discovery reads are rate limited", async () => {
   await withServer(async (baseUrl) => {
-    const responses = await Promise.all(
-      Array.from({ length: 301 }, () =>
-        fetch(`${baseUrl}/api/public/exhibitions`, {
-          headers: { "X-Forwarded-For": "198.51.100.42" },
-        }),
-      ),
-    );
+    // Sent in bounded batches: opening 300+ sockets at once overflows the listen
+    // backlog on Windows (ECONNREFUSED). The limiter still sees every request.
+    const responses: Response[] = [];
+    for (let sent = 0; sent < 301; sent += 40) {
+      const batch = Math.min(40, 301 - sent);
+      responses.push(
+        ...(await Promise.all(
+          Array.from({ length: batch }, () =>
+            fetch(`${baseUrl}/api/public/exhibitions`, {
+              headers: { "X-Forwarded-For": "198.51.100.42" },
+            }),
+          ),
+        )),
+      );
+    }
 
     // Concurrent responses can complete in a different order than requests
     // were created. Assert the rate-limit totals, not response array position.

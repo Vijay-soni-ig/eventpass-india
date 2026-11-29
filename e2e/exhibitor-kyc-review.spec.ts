@@ -16,7 +16,7 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
   const suffix = Date.now().toString();
   const email = `kyc-e2e-${suffix}@example.com`;
   const signup = await page.request.post("/api/auth/signup", {
-    data: { email, password: PASSWORD, fullName: "KYC E2E Exhibitor", userType: "exhibitor" },
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: "KYC E2E Exhibitor", userType: "exhibitor" },
   });
   expect(signup.status(), await signup.text()).toBe(201);
   const account = await signup.json();

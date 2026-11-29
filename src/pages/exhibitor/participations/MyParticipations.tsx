@@ -1,14 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AlertDialog,
@@ -28,18 +27,20 @@ import {
   useInitiatePayment,
   useCancelParticipation,
   useParticipationFloorPlans,
-  useParticipationAddOns,
   type Participation,
-  type ParticipationAddOn,
 } from "@/hooks/exhibitor/useParticipations";
 import { usePublicExhibition } from "@/hooks/usePublicExhibitions";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
+import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
+import { getBookingBlock, type BookingBlock } from "@/lib/exhibitorKyc";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
+import { BookingWizard, type AddOnSelection, type BookingReview } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
-import type { StallBooking } from "@/types/exhibitor";
 
 const statusCopy: Record<Participation["status"], string> = {
   applied: "Awaiting organizer approval",
@@ -52,7 +53,7 @@ const statusCopy: Record<Participation["status"], string> = {
   cancelled: "Cancelled",
 };
 
-function StallPicker({ participation, onClose }: { participation: Participation; onClose: () => void }) {
+function StallPicker({ participation, onClose, onReserved, bookingBlock }: { participation: Participation; onClose: () => void; onReserved: (participationId: string) => void; bookingBlock: BookingBlock | null }) {
   // The List view keeps reading from `usePublicExhibition` unchanged (it
   // already filters to available stalls and is the accessible/simple
   // fallback), while the Map view reads the new participation-scoped
@@ -89,11 +90,18 @@ function StallPicker({ participation, onClose }: { participation: Participation;
   const isLoading = exhibitionLoading || floorPlanLoading;
 
   const handleSelect = (stallId: string) => {
+    // Unverified / suspended businesses can look but not reserve. The server
+    // enforces this too; this just avoids a pointless failing request.
+    if (bookingBlock) {
+      toast.error(bookingBlock.title + ". " + bookingBlock.message);
+      return;
+    }
     selectStall.mutate(
       { id: participation.id, stallId },
       {
         onSuccess: () => {
           toast.success("Stall reserved");
+          onReserved(participation.id);
           onClose();
         },
         onError: (err) => {
@@ -115,8 +123,9 @@ function StallPicker({ participation, onClose }: { participation: Participation;
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Select a Stall</DialogTitle>
+          <DialogTitle>{bookingBlock ? "Stall availability" : "Select a Stall"}</DialogTitle>
         </DialogHeader>
+        <BookingBlockedNotice block={bookingBlock} />
         {hasMap && !isLoading && (
           <div className="flex justify-end">
             <Tabs value={view} onValueChange={(v) => setView(v as "map" | "list")}>
@@ -175,153 +184,82 @@ function StallPicker({ participation, onClose }: { participation: Participation;
   );
 }
 
-function AddOnPickerDialog({
-  participation,
-  onClose,
-  onContinue,
-  pending,
-}: {
-  participation: Participation;
-  onClose: () => void;
-  onContinue: (selections: Array<{ addOnId: string; quantity: number }>) => void;
-  pending: boolean;
-}) {
-  const { data: addOns = [], isLoading, isError, refetch } = useParticipationAddOns(participation.id);
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    setQuantities({});
-  }, [participation.id]);
-
-  const selections = addOns
-    .map((item) => ({ addOnId: item.id, quantity: quantities[item.id] ?? 0 }))
-    .filter((item) => item.quantity > 0);
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Optional booking add-ons</DialogTitle>
-          <DialogDescription>
-            Choose optional services for {participation.exhibition?.name ?? "your exhibition"}.
-            The final prices and quantities are verified by the server.
-          </DialogDescription>
-        </DialogHeader>
-
-        {isLoading ? (
-          <LoadingState label="Loading available add-ons..." />
-        ) : isError ? (
-          <ErrorState
-            title="Couldn't load booking add-ons"
-            description="Retry before continuing so the booking review includes every available optional service."
-            onRetry={() => void refetch()}
-          />
-        ) : addOns.length === 0 ? (
-          <EmptyState title="No optional add-ons available" description="You can continue with the stall booking without extras." />
-        ) : (
-          <div className="space-y-3">
-            {addOns.map((item: ParticipationAddOn) => (
-              <div key={item.id} className="rounded-lg border p-3 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{item.name}</p>
-                    {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
-                    <p className="text-sm font-medium mt-1">
-                      ₹{Number(item.price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Maximum {item.maxQuantityPerBooking} per booking</p>
-                  </div>
-                  <div className="w-24 shrink-0">
-                    <label className="text-xs text-muted-foreground" htmlFor={`addon-quantity-${item.id}`}>Quantity</label>
-                    <Input
-                      id={`addon-quantity-${item.id}`}
-                      type="number"
-                      min={0}
-                      max={item.maxQuantityPerBooking}
-                      step={1}
-                      value={quantities[item.id] ?? 0}
-                      onChange={(event) => {
-                        const value = Number(event.target.value);
-                        setQuantities((current) => ({
-                          ...current,
-                          [item.id]: Number.isInteger(value) ? Math.min(Math.max(value, 0), item.maxQuantityPerBooking) : 0,
-                        }));
-                      }}
-                      disabled={pending}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
-          <Button onClick={() => onContinue(selections)} disabled={isLoading || isError || pending}>
-            {pending ? "Preparing booking..." : "Continue to booking review"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export default function MyParticipations() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const canManage = hasExhibitorPermission(user?.roles, "exhibitionExhibitor:manage");
   const canViewFinancials = (businessId: string) => hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitorPayment:view");
   const { data: participations = [], isLoading, isError, refetch } = useParticipations();
+  const businessQuery = useBusiness();
+  // Only block in the UI when the active business is known; the server decides per participation.
+  const bookingBlock = getBookingBlock(businessQuery.data);
   const initiatePayment = useInitiatePayment();
   const cancelParticipation = useCancelParticipation();
 
   const [stallPickerFor, setStallPickerFor] = useState<Participation | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [gateway, setGateway] = useState<{ payment: Payment; order: PaymentOrder } | null>(null);
-  const [addOnPickerFor, setAddOnPickerFor] = useState<Participation | null>(null);
-  const [bookingReview, setBookingReview] = useState<{ booking: StallBooking; payment: Payment; order: PaymentOrder; participation: Participation } | null>(null);
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  // The 3-step booking wizard (Review → Add-ons → Payment). `bookingReview` is the
+  // server-prepared booking/payment/order that unlocks step 3.
+  const [wizardFor, setWizardFor] = useState<Participation | null>(null);
+  const [bookingReview, setBookingReview] = useState<BookingReview | null>(null);
+  const closeWizard = () => { setWizardFor(null); setBookingReview(null); };
+  // Which participation the open payment belongs to, so a verified payment can go to its confirmation screen.
+  const payingParticipationId = useRef<string | null>(null);
+  const navigate = useNavigate();
+  // After "Proceed to Book" reserves a stall, continue straight into the wizard once the
+  // refreshed participation (now stall_reserved, with its stall attached) has loaded.
+  const [openWizardAfterReserve, setOpenWizardAfterReserve] = useState<string | null>(null);
+  useEffect(() => {
+    if (!openWizardAfterReserve) return;
+    const reserved = participations.find((item) => item.id === openWizardAfterReserve);
+    if (reserved && reserved.status === "stall_reserved" && (reserved.stalls?.length ?? 0) > 0) {
+      setWizardFor(reserved);
+      setOpenWizardAfterReserve(null);
+    }
+  }, [openWizardAfterReserve, participations]);
 
-  const startPayment = (id: string, addOns: Array<{ addOnId: string; quantity: number }>) => {
-    initiatePayment.mutate({ id, addOns }, {
-      onSuccess: ({ booking, payment, order, alreadyPaid }) => {
-        setAddOnPickerFor(null);
-        if (alreadyPaid || !order) {
-          toast.success("This participation has already been paid for.");
-          return;
-        }
-        const currentParticipation = participations.find((item) => item.id === id);
-        if (!currentParticipation) {
-          toast.error("Booking details are no longer available. Refresh your participations and try again.");
-          return;
-        }
-        setTermsAccepted(false);
-        setBookingReview({ booking, payment, order, participation: currentParticipation });
-      },
-      onError: (err) => {
-        toast.error(err instanceof Error ? err.message : "Failed to initiate payment");
-        if (err instanceof ApiError && err.status === 409) {
-          void queryClient.invalidateQueries({ queryKey: ["participations", id, "add-ons"] });
-        }
-      },
+  // Resolves true when the booking was prepared (or was already paid), false when it failed,
+  // so the wizard knows whether to let the user adjust add-ons and try again.
+  const startPayment = (id: string, addOns: AddOnSelection[]): Promise<boolean> =>
+    new Promise((resolve) => {
+      initiatePayment.mutate({ id, addOns }, {
+        onSuccess: ({ booking, payment, order, alreadyPaid }) => {
+          if (alreadyPaid || !order) {
+            toast.success("This participation has already been paid for.");
+            closeWizard();
+            resolve(true);
+            return;
+          }
+          setBookingReview({ booking, payment, order });
+          resolve(true);
+        },
+        onError: (err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to initiate payment");
+          if (err instanceof ApiError && err.status === 409) {
+            void queryClient.invalidateQueries({ queryKey: ["participations", id, "add-ons"] });
+          }
+          // A resumed booking that cannot load must not leave an endless spinner.
+          if (wizardFor?.status === "payment_pending") closeWizard();
+          resolve(false);
+        },
+      });
     });
-  };
 
   const handlePay = (participation: Participation) => {
     // An in-flight payment is immutable: resume its existing order and saved
     // add-on snapshot instead of allowing a second selection to change it.
-    if (participation.status === "payment_pending") {
-      startPayment(participation.id, []);
-      return;
-    }
-    setAddOnPickerFor(participation);
+    setWizardFor(participation);
+    if (participation.status === "payment_pending") startPayment(participation.id, []);
   };
 
   const handlePaymentSettled = (status: Payment["status"]) => {
     if (status === "paid") toast.success("Payment verified — your participation is now confirmed.");
     else toast.error("Payment failed. No charge was confirmed — you can try again.");
+    const paidParticipationId = status === "paid" ? payingParticipationId.current : null;
+    payingParticipationId.current = null;
     setGateway(null);
+    if (paidParticipationId) navigate(`/exhibitor-dashboard/participations/${paidParticipationId}/confirmed`);
 
     // Initiating payment invalidates this query before the gateway result is
     // known. Reconcile again after the server-confirmed outcome so the
@@ -344,15 +282,19 @@ export default function MyParticipations() {
     });
   };
 
+  const grouped = groupBookings(participations);
+
   if (isLoading) return <LoadingState label="Loading your applications..." />;
   if (isError) return <ErrorState description="Couldn't load your applications." onRetry={() => refetch()} />;
 
   return (
     <div className="space-y-6 animate-slide-up">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-2xl font-semibold">My Participations</h1><p className="text-muted-foreground">Track exhibition bookings and standalone event applications.</p></div>
+        <div><h1 className="text-2xl font-semibold">My Bookings</h1><p className="text-muted-foreground">Track exhibition bookings and standalone event applications.</p></div>
         <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">View Event Applications</Link></Button>
       </div>
+
+      <BookingBlockedNotice block={bookingBlock} />
 
       {participations.length === 0 ? (
         <EmptyState
@@ -366,8 +308,12 @@ export default function MyParticipations() {
           }
         />
       ) : (
-        <div className="grid gap-4">
-          {participations.map((p) => {
+        <div className="space-y-6">
+          {([["Upcoming", grouped.upcoming], ["Past", grouped.past]] as const).map(([title, items]) => items.length > 0 && (
+            <section key={title} aria-labelledby={`bookings-${title}`} className="space-y-3">
+              <h2 id={`bookings-${title}`} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+              <div className="grid gap-4">
+          {items.map((p) => {
             const reservedStall = p.stalls?.[0];
             const cancellable = ["applied", "stall_reserved"].includes(p.status);
             return (
@@ -376,7 +322,8 @@ export default function MyParticipations() {
                   <div>
                     <div className="flex items-center gap-3 mb-1">
                       <h3 className="font-semibold">{p.exhibition?.name ?? "Exhibition"}</h3>
-                      <StatusBadge status={p.status} />
+                      <StatusBadge status={displayBookingStatus(p)} />
+                      <span className="text-xs text-muted-foreground">#{p.id.slice(0, 8).toUpperCase()}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                       {p.exhibition?.city && (
@@ -397,11 +344,11 @@ export default function MyParticipations() {
                     {canManage && p.status === "approved" && (
                       <Button size="sm" onClick={() => setStallPickerFor(p)}>
                         <Store className="w-4 h-4 mr-2" />
-                        Select Stall
+                        {bookingBlock ? "View Stalls" : "Select Stall"}
                       </Button>
                     )}
                     {canManage && (p.status === "stall_reserved" || p.status === "payment_pending") && (
-                      <Button size="sm" onClick={() => handlePay(p)} disabled={initiatePayment.isPending}>
+                      <Button size="sm" onClick={() => handlePay(p)} disabled={initiatePayment.isPending || !!bookingBlock} title={bookingBlock?.title}>
                         <CreditCard className="w-4 h-4 mr-2" />
                         {initiatePayment.isPending
                           ? "Loading..."
@@ -438,6 +385,21 @@ export default function MyParticipations() {
                   </div>
                 )}
 
+                {p.status === "confirmed" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button asChild variant="outline" className="h-11">
+                      <Link to={`/exhibitor-dashboard/participations/${p.id}/confirmed`}><QrCode className="w-4 h-4 mr-2" aria-hidden="true" />QR Code</Link>
+                    </Button>
+                    {canViewFinancials(p.exhibitorBusinessId) ? (
+                      <Button asChild variant="outline" className="h-11">
+                        <Link to={`/exhibitor-dashboard/participations/${p.id}/invoice`}><FileText className="w-4 h-4 mr-2" aria-hidden="true" />Invoice</Link>
+                      </Button>
+                    ) : (
+                      <Button variant="outline" className="h-11" disabled title="Invoices are available to business owners and admins"><FileText className="w-4 h-4 mr-2" aria-hidden="true" />Invoice</Button>
+                    )}
+                  </div>
+                )}
+
                 {["confirmed", "payment_pending"].includes(p.status) && canViewFinancials(p.exhibitorBusinessId) && (
                   <Link
                     to={`/exhibitor-dashboard/participations/${p.id}/payments`}
@@ -449,117 +411,31 @@ export default function MyParticipations() {
               </div>
             );
           })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
-      {stallPickerFor && <StallPicker participation={stallPickerFor} onClose={() => setStallPickerFor(null)} />}
+      {stallPickerFor && <StallPicker participation={stallPickerFor} onClose={() => setStallPickerFor(null)} onReserved={setOpenWizardAfterReserve} bookingBlock={bookingBlock} />}
 
-      {addOnPickerFor && (
-        <AddOnPickerDialog
-          participation={addOnPickerFor}
-          onClose={() => setAddOnPickerFor(null)}
-          onContinue={(selections) => startPayment(addOnPickerFor.id, selections)}
-          pending={initiatePayment.isPending}
+      {wizardFor && (
+        <BookingWizard
+          participation={wizardFor}
+          business={businessQuery.data}
+          contactName={user?.fullName}
+          review={bookingReview}
+          initiating={initiatePayment.isPending}
+          resuming={wizardFor.status === "payment_pending"}
+          onClose={closeWizard}
+          onInitiate={(selections) => startPayment(wizardFor.id, selections)}
+          onPay={() => {
+            if (!bookingReview?.order) return;
+            payingParticipationId.current = wizardFor.id;
+            setGateway({ payment: bookingReview.payment, order: bookingReview.order });
+            closeWizard();
+          }}
         />
-      )}
-
-      {bookingReview && (
-        <Dialog open onOpenChange={(open) => !open && setBookingReview(null)}>
-          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Review your stall booking</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="rounded-lg border border-border p-4 space-y-2">
-                <p className="font-semibold">{bookingReview.participation.exhibition?.name ?? "Exhibition"}</p>
-                <p className="text-sm text-muted-foreground">
-                  {bookingReview.participation.exhibition?.venue ?? ""}
-                  {bookingReview.participation.exhibition?.city ? `, ${bookingReview.participation.exhibition.city}` : ""}
-                </p>
-                <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Reserved stall</p>
-                    <p className="font-mono font-semibold">
-                      {bookingReview.participation.stalls?.[0]?.code ?? bookingReview.participation.stalls?.[0]?.id.slice(0, 6) ?? "Stall"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {bookingReview.participation.stalls?.[0]?.stallType ?? "Exhibition"} · {bookingReview.participation.stalls?.[0]?.size ?? "Size not specified"}
-                    </p>
-                  </div>
-                  <p className="font-semibold">
-                    ₹{Number(bookingReview.participation.stalls?.[0]?.price ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-border p-4 space-y-2 text-sm">
-                <h3 className="font-semibold">Price breakdown</h3>
-                <div className="flex justify-between gap-4"><span className="text-muted-foreground">Stall price</span><span>₹{Number(bookingReview.participation.stalls?.[0]?.price ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                {(bookingReview.booking.addOnItems ?? []).map((item) => (
-                  <div key={item.id} className="flex justify-between gap-4">
-                    <span className="text-muted-foreground">{item.name} × {item.quantity}</span>
-                    <span>₹{Number(item.lineTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between gap-4 border-t border-border pt-2">
-                  <span className="text-muted-foreground">Booking subtotal</span>
-                  <span>₹{Number(bookingReview.payment.baseAmount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                </div>
-                {Number(bookingReview.payment.platformFeeAmount ?? 0) > 0 && (
-                  <div className="flex justify-between gap-4">
-                    <span className="text-muted-foreground">Platform fee {bookingReview.payment.feePaidBy === "organizer" ? "(paid by organizer)" : ""}</span>
-                    <span>₹{Number(bookingReview.payment.platformFeeAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-                )}
-                {Number(bookingReview.payment.taxAmount ?? 0) > 0 && (
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Tax</span><span>₹{Number(bookingReview.payment.taxAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                )}
-                {Number(bookingReview.payment.discountAmount ?? 0) > 0 && (
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Discount</span><span>−₹{Number(bookingReview.payment.discountAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-                )}
-                <div className="flex justify-between gap-4 border-t border-border pt-2 font-semibold">
-                  <span>Total payable</span>
-                  <span>₹{Number(bookingReview.payment.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {bookingReview.payment.currency}</span>
-                </div>
-                {Number(bookingReview.payment.gatewayFeeAmount ?? 0) > 0 && (
-                  <p className="text-xs text-muted-foreground">Gateway processing cost is tracked separately and is not added to your payable total.</p>
-                )}
-              </div>
-
-              {bookingReview.participation.exhibition?.refundPolicy && (
-                <div className="rounded-lg bg-muted/40 p-3 space-y-1">
-                  <h3 className="text-sm font-semibold">Refund policy</h3>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{bookingReview.participation.exhibition.refundPolicy}</p>
-                </div>
-              )}
-              {bookingReview.participation.exhibition?.terms && (
-                <div className="rounded-lg bg-muted/40 p-3 space-y-2">
-                  <h3 className="text-sm font-semibold">Booking terms</h3>
-                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{bookingReview.participation.exhibition.terms}</p>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-1" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} />
-                    <span>I have read and agree to the booking terms.</span>
-                  </label>
-                </div>
-              )}
-
-              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
-                <Button variant="outline" onClick={() => setBookingReview(null)}>Review later</Button>
-                <Button
-                  onClick={() => {
-                    if (!bookingReview.order) return;
-                    setGateway({ payment: bookingReview.payment, order: bookingReview.order });
-                    setBookingReview(null);
-                  }}
-                  disabled={!!bookingReview.participation.exhibition?.terms && !termsAccepted}
-                >
-                  Continue to payment
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">Your stall reservation remains subject to its reservation expiry. Payment confirmation is recorded only after the server verifies the payment result.</p>
-            </div>
-          </DialogContent>
-        </Dialog>
       )}
 
       {gateway && (

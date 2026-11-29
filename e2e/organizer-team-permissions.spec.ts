@@ -5,7 +5,7 @@ const PASSWORD = "DevPassword123!";
 async function createOrganizer(request: APIRequestContext, label: string) {
   const email = `e2e-team-${label}-${Date.now()}@example.com`;
   const signup = await request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: PASSWORD,
       fullName: `E2E Team ${label}`,

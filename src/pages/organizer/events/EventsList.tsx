@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Calendar, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useArchiveEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
+import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 
 const EVENT_TYPES = [
   ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
@@ -35,6 +36,13 @@ export default function EventsList() {
     archiveEvent.mutate(id, {
       onSuccess: () => toast.success("Event archived"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
+    });
+  };
+  const handlePublish = (id: string, title: string) => {
+    if (!window.confirm(`Publish "${title}"? It will become publicly visible.`)) return;
+    publishEvent.mutate(id, {
+      onSuccess: () => toast.success("Event published"),
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
     });
   };
   const handleRestore = (id: string) => {
@@ -82,10 +90,17 @@ export default function EventsList() {
               {event.startDate && <span>{new Date(event.startDate).toLocaleDateString()}</span>}
               {event.category && <span className="text-primary">{event.category.name}</span>}
             </div>
+            {isDraft(event) && (() => {
+              const gaps = getPublishGaps(event);
+              return gaps.length === 0
+                ? <p className="mt-2 text-xs font-medium text-success">Ready to publish</p>
+                : <p className="mt-2 text-xs text-muted-foreground">Draft — still needs: {gaps.map((gap) => gap.label.toLowerCase()).join(", ")}</p>;
+            })()}
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id}>Open</Link></Button>
-            {!archived && canUpdate && <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />Edit</Link></Button>}
+            {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={"/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
+            {!archived && canUpdate && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
             {archived ? <Button variant="outline" onClick={() => handleRestore(event.id)} disabled={restoreEvent.isPending || !canDelete}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
               : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id)} disabled={archiveEvent.isPending || !canDelete}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>}
           </div>

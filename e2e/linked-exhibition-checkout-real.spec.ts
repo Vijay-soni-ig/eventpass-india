@@ -85,7 +85,7 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   );
 
   const visitorSignup = await request.post("/api/auth/signup", {
-    data: { email: visitorEmail, password: PASSWORD, fullName: visitorName, userType: "visitor" },
+    data: { acceptedTerms: true, email: visitorEmail, password: PASSWORD, fullName: visitorName, userType: "visitor" },
   });
   expect(visitorSignup.status(), `visitor signup failed: ${await visitorSignup.text()}`).toBe(201);
   const visitor = await visitorSignup.json();

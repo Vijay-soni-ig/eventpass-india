@@ -59,7 +59,6 @@ export function DashboardLayout() {
       mobileNavItems={mobileNavItems}
       homePath={HOME_PATH}
       brandLabel="ExhibitTix Platform"
-      brandGlyph="PA"
       workspaceName={workspaceName}
       profilePath="/platform/settings"
       settingsPath="/platform/settings"

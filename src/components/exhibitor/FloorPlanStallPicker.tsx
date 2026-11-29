@@ -119,6 +119,10 @@ export default function FloorPlanStallPicker({
             <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
           </div>
           <div className="flex items-center gap-2">
+            <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500 ring-2 ring-primary ring-offset-1 ring-offset-background" />
+            <span className="text-sm text-muted-foreground">Selected</span>
+          </div>
+          <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded bg-amber-500/40 border border-amber-500" />
             <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
           </div>
@@ -185,7 +189,7 @@ export default function FloorPlanStallPicker({
         </ZoomableFloorPlanCanvas>
 
         {selectedStall && (
-          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
+          <div ref={detailsRef} className="sticky bottom-0 z-10 scroll-mb-28 bg-card rounded-lg border border-border p-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
@@ -195,10 +199,11 @@ export default function FloorPlanStallPicker({
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
               </div>
             </div>
-            <Button className="mt-3 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
+            <Button className="mt-3 h-12 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
               <Store className="w-4 h-4" />
-              {selecting ? "Reserving..." : "Reserve this stall"}
+              {selecting ? "Reserving..." : "Proceed to Book"}
             </Button>
+            <p className="mt-2 text-center text-xs text-muted-foreground">Reserves this stall for you while you review and pay.</p>
           </div>
         )}
       </div>

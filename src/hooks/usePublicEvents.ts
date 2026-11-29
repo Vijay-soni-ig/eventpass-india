@@ -6,7 +6,41 @@ export interface PublicEventCategory { id: string; name: string; slug: string; d
 
 export interface PublicEventParams {
   q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; city?: string; dateFrom?: string; dateTo?: string;
+  /** Exhibitor discovery: venue state, and the price band of stalls that can still be booked. */
+  state?: string; minPrice?: number; maxPrice?: number;
   sort?: "soonest" | "newest" | "title"; page?: number; limit?: number;
+}
+
+export interface PublicEventFilterOptions {
+  cities: string[];
+  states: string[];
+  priceBounds: { min: number | null; max: number | null };
+}
+export function usePublicEventFilterOptions() {
+  return useQuery({
+    queryKey: ["public-event-filters"],
+    queryFn: () => api.get<PublicEventFilterOptions>("/api/public/event-filters"),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+export interface PublicStallTypeSummary {
+  stallType: string | null; size: string | null; priceFrom: number; priceTo: number; available: number; total: number;
+}
+export interface PublicStallsSummary {
+  summary: { startingPrice: number | null; available: number; total: number };
+  types: PublicStallTypeSummary[];
+}
+/** Stall inventory of one public event grouped by type and size. */
+export function usePublicEventStalls(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["public-event-stalls", id],
+    queryFn: () => api.get<PublicStallsSummary>(`/api/public/events/${id}/stalls-summary`),
+    enabled: Boolean(id) && enabled,
+    staleTime: 30 * 1000,
+    retry: 1,
+  });
 }
 export interface PublicEventTicketType {
   id: string; eventTicketTypeId?: string | null; name: string; description: string | null; price: number | string; currency: string;
@@ -32,10 +66,11 @@ export function usePublicEventCategories() {
     staleTime: 5 * 60 * 1000,
   });
 }
-export function usePublicEvents(params: PublicEventParams = {}) {
+export function usePublicEvents(params: PublicEventParams = {}, enabled = true) {
   return useQuery({
     queryKey: ["public-events", params],
     queryFn: () => api.get<UniversalEventListResponse>(`/api/public/events?${queryString(params)}`),
+    enabled,
     retry: 1,
   });
 }

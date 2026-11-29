@@ -20,10 +20,9 @@ interface DashboardSidebarProps {
   navItems: NavItem[];
   homePath: string;
   brandLabel: string;
-  brandGlyph: string;
 }
 
-export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, brandLabel, brandGlyph }: DashboardSidebarProps) {
+export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, brandLabel }: DashboardSidebarProps) {
   return (
     <aside
       className={cn(
@@ -34,9 +33,7 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
       {/* Logo */}
       <div className="h-14 flex items-center px-3 border-b border-border">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center flex-shrink-0">
-            <span className="text-primary-foreground font-semibold text-xs">{brandGlyph}</span>
-          </div>
+          <img src="/brand/logo-symbol.svg" alt="" width={28} height={28} className="h-7 w-7 flex-shrink-0 object-contain" />
           {!collapsed && <span className="font-medium text-foreground text-sm">{brandLabel}</span>}
         </div>
       </div>

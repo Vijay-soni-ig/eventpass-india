@@ -9,7 +9,7 @@ const withToken = (token: string) => ({
 
 async function createOrganizer(request: APIRequestContext, page: Page) {
   const response = await request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email: `e2e-keyboard-dialog-${Date.now()}@example.com`,
       password: PASSWORD,
       fullName: "E2E Keyboard Dialog",

@@ -18,9 +18,14 @@ async function withServer<T>(run: (baseUrl: string) => Promise<T>): Promise<T> {
 
 test("public storage reads are rate limited without changing 404 behavior", async () => {
   await withServer(async (baseUrl) => {
-    const responses = await Promise.all(
-      Array.from({ length: 601 }, () => fetch(`${baseUrl}/api/storage/public/public/nonexistent.png`)),
-    );
+    // Bounded batches: 600+ simultaneous sockets overflow the Windows listen backlog.
+    const responses: Response[] = [];
+    for (let sent = 0; sent < 601; sent += 40) {
+      const batch = Math.min(40, 601 - sent);
+      responses.push(
+        ...(await Promise.all(Array.from({ length: batch }, () => fetch(`${baseUrl}/api/storage/public/public/nonexistent.png`)))),
+      );
+    }
 
     assert.equal(responses.filter((response) => response.status === 429).length, 1);
     assert.equal(responses.filter((response) => response.status === 404).length, 600);

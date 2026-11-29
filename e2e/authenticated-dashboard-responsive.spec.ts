@@ -15,7 +15,7 @@ async function loginAs(page: Page, email: string) {
 async function createVisitorSession(page: Page) {
   const email = `e2e-responsive-visitor-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: PASSWORD,
       fullName: "E2E Responsive Visitor",

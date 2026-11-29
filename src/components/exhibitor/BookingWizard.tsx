@@ -1,0 +1,283 @@
+import { useMemo, useState } from "react";
+import { ArrowLeft, Check, Minus, Package, Plus, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { EmptyState } from "@/components/ui/empty-state";
+import { useParticipationAddOns, type Participation, type ParticipationAddOn } from "@/hooks/exhibitor/useParticipations";
+import { cn } from "@/lib/utils";
+import { parseTerms } from "@/lib/eventTerms";
+import type { Payment, PaymentOrder } from "@/hooks/usePayments";
+import type { Business, StallBooking } from "@/types/exhibitor";
+
+export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder }
+export type AddOnSelection = { addOnId: string; quantity: number };
+
+const money = (value: number | string | null | undefined) =>
+  `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const STEPS = ["Review", "Add-ons", "Payment"] as const;
+
+function Stepper({ step }: { step: 1 | 2 | 3 }) {
+  return (
+    <ol className="flex items-center gap-2" aria-label="Booking progress">
+      {STEPS.map((label, index) => {
+        const number = index + 1;
+        const done = number < step;
+        const current = number === step;
+        return (
+          <li key={label} className="flex flex-1 items-center gap-2 last:flex-none" aria-current={current ? "step" : undefined}>
+            <span
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold",
+                done && "border-primary bg-primary text-primary-foreground",
+                current && "border-primary bg-primary text-primary-foreground",
+                !done && !current && "border-border bg-muted text-muted-foreground",
+              )}
+            >
+              {done ? <Check className="h-4 w-4" aria-hidden="true" /> : number}
+              <span className="sr-only">{label}{done ? " (done)" : current ? " (current)" : ""}</span>
+            </span>
+            {number < STEPS.length && <span className={cn("h-0.5 flex-1 rounded", done ? "bg-primary" : "bg-border")} aria-hidden="true" />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className={cn("flex items-start justify-between gap-4 text-sm", strong && "font-semibold")}>
+      <span className={strong ? undefined : "text-muted-foreground"}>{label}</span>
+      <span className="text-right">{value}</span>
+    </div>
+  );
+}
+
+interface Props {
+  participation: Participation;
+  business: Business | undefined;
+  contactName?: string;
+  /** Present once the server has created the booking, payment and gateway order. */
+  review: BookingReview | null;
+  /** True while the server is creating (or resuming) the booking. */
+  initiating: boolean;
+  /** A payment is already in flight: add-ons are locked, go straight to payment. */
+  resuming: boolean;
+  onClose: () => void;
+  /** Resolves true once the booking is prepared, false if it failed (the user may then adjust and retry). */
+  onInitiate: (selections: AddOnSelection[]) => Promise<boolean>;
+  onPay: () => void;
+}
+
+/**
+ * Three-step stall booking: Review → Add-ons → Payment. Server rules are unchanged:
+ * the stall is already reserved, add-on prices and quantities are re-verified by the
+ * server when step 3 is prepared, and nothing is confirmed until the payment is verified.
+ */
+export function BookingWizard({ participation, business, contactName, review, initiating, resuming, onClose, onInitiate, onPay }: Props) {
+  const [localStep, setLocalStep] = useState<1 | 2>(1);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const step: 1 | 2 | 3 = resuming || review ? 3 : localStep;
+
+  // Add-ons are locked once the booking is prepared (the server stops serving them), so only
+  // fetch while choosing them; step 3 uses the saved add-on lines from the booking itself.
+  // Once the user proceeds, the booking is being prepared and add-ons lock server-side. Keep
+  // the query off for good unless preparing fails, so a refetch can never race the lock.
+  const [proceeded, setProceeded] = useState(false);
+  const addOnsQuery = useParticipationAddOns(participation.id, { enabled: step !== 3 && !proceeded && !resuming });
+  const addOns = useMemo(() => addOnsQuery.data ?? [], [addOnsQuery.data]);
+  const stall = participation.stalls?.[0];
+  const stallPrice = Number(stall?.price ?? 0);
+  const selections = useMemo(
+    () => addOns.map((item) => ({ addOnId: item.id, quantity: quantities[item.id] ?? 0 })).filter((item) => item.quantity > 0),
+    [addOns, quantities],
+  );
+  const addOnTotal = addOns.reduce((sum, item) => sum + Number(item.price) * (quantities[item.id] ?? 0), 0);
+  const exhibition = participation.exhibition;
+  const terms = parseTerms(exhibition?.terms);
+  const needsTerms = Boolean(exhibition?.terms);
+  const setQuantity = (item: ParticipationAddOn, next: number) =>
+    setQuantities((current) => ({ ...current, [item.id]: Math.min(Math.max(next, 0), item.maxQuantityPerBooking) }));
+
+  const goBack = () => {
+    if (step === 2) setLocalStep(1);
+    else if (step === 3 && !resuming) onClose(); // the booking is prepared: leave and resume from My Bookings
+    else onClose();
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !initiating && onClose()}>
+      <DialogContent className="flex max-h-[100dvh] w-full max-w-lg flex-col gap-0 overflow-hidden p-0 sm:max-h-[90vh] sm:rounded-2xl">
+        <div className="space-y-4 border-b border-border px-5 pb-4 pt-5 pr-12">
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="icon" className="h-11 w-11 -ml-3" onClick={goBack} disabled={initiating} aria-label={step === 1 ? "Close booking" : "Back"}>
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <DialogTitle className="text-lg">Complete Booking</DialogTitle>
+          </div>
+          <DialogDescription className="sr-only">Review your stall, choose optional add-ons and pay to confirm.</DialogDescription>
+          <Stepper step={step} />
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+          {step === 1 && (
+            <>
+              <section className="space-y-1 rounded-xl border border-border p-4">
+                <h3 className="text-sm font-semibold">Exhibition Details</h3>
+                <p className="font-medium">{exhibition?.name ?? "Exhibition"}</p>
+                <p className="text-sm text-muted-foreground">{[exhibition?.venue, exhibition?.city].filter(Boolean).join(", ") || "Venue to be announced"}</p>
+              </section>
+              <section className="space-y-2 rounded-xl border border-border p-4">
+                <h3 className="text-sm font-semibold">Selected Stall</h3>
+                {stall ? (
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/60 p-3">
+                    <div>
+                      <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
+                      <p className="text-xs capitalize text-muted-foreground">{[stall.stallType, stall.size].filter(Boolean).join(" · ") || "Exhibition stall"}</p>
+                    </div>
+                    <p className="font-semibold">{money(stall.price)}</p>
+                  </div>
+                ) : <p className="text-sm text-muted-foreground">No stall is reserved for this booking.</p>}
+              </section>
+              <section className="space-y-2 rounded-xl border border-border p-4">
+                <h3 className="text-sm font-semibold">Business Details</h3>
+                <Row label="Business Name" value={business?.companyName ?? "—"} />
+                <Row label="GSTIN" value={business?.gst ? <span className="font-mono text-xs">{business.gst}</span> : <span className="text-muted-foreground">Not provided</span>} />
+                <Row label="Contact" value={contactName ?? "—"} />
+              </section>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <p className="text-sm text-muted-foreground">Enhance your stall with optional extras. Final prices are verified when you continue.</p>
+              {addOnsQuery.isLoading ? (
+                <LoadingState label="Loading available add-ons..." />
+              ) : addOnsQuery.isError ? (
+                <ErrorState title="Couldn't load booking add-ons" description="Retry before continuing so the booking includes every available optional service." onRetry={() => void addOnsQuery.refetch()} />
+              ) : addOns.length === 0 ? (
+                <EmptyState title="No optional add-ons available" description="You can continue with the stall booking without extras." />
+              ) : (
+                <ul className="space-y-3">
+                  {addOns.map((item) => {
+                    const quantity = quantities[item.id] ?? 0;
+                    return (
+                      <li key={item.id} className="flex items-center gap-3 rounded-xl border border-border p-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Package className="h-5 w-5" aria-hidden="true" /></div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium leading-tight">{item.name}</p>
+                          {item.description && <p className="line-clamp-2 text-xs text-muted-foreground">{item.description}</p>}
+                          <p className="mt-0.5 text-sm font-semibold">{money(item.price)}</p>
+                          <p className="text-[11px] text-muted-foreground">Max {item.maxQuantityPerBooking} per booking</p>
+                        </div>
+                        <div className="flex items-center gap-2" role="group" aria-label={`${item.name} quantity`}>
+                          <Button type="button" variant="outline" size="icon" className="h-11 w-11 rounded-full" disabled={quantity <= 0 || initiating} onClick={() => setQuantity(item, quantity - 1)} aria-label={`Remove one ${item.name}`}>
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                          <span className="w-5 text-center text-sm font-semibold tabular-nums" aria-live="polite">{quantity}</span>
+                          <Button type="button" size="icon" className="h-11 w-11 rounded-full" disabled={quantity >= item.maxQuantityPerBooking || initiating} onClick={() => setQuantity(item, quantity + 1)} aria-label={`Add one ${item.name}`}>
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+
+          {step === 3 && (
+            !review ? (
+              <LoadingState label={resuming ? "Loading your pending booking..." : "Preparing your booking..."} />
+            ) : (
+              <>
+                <section className="space-y-2 rounded-xl border border-border p-4">
+                  <h3 className="text-sm font-semibold">Payment Summary</h3>
+                  <Row label={`Stall ${stall?.code ?? ""}`.trim()} value={money(stall?.price)} />
+                  {(review.booking.addOnItems ?? []).map((item) => (
+                    <Row key={item.id} label={`${item.name} × ${item.quantity}`} value={money(item.lineTotal)} />
+                  ))}
+                  <div className="border-t border-border pt-2"><Row label="Subtotal" value={money(review.payment.baseAmount)} /></div>
+                  {Number(review.payment.platformFeeAmount ?? 0) > 0 && (
+                    <Row label={`Platform fee${review.payment.feePaidBy === "organizer" ? " (paid by organizer)" : ""}`} value={money(review.payment.platformFeeAmount)} />
+                  )}
+                  {Number(review.payment.taxAmount ?? 0) > 0 && <Row label="Tax (GST)" value={money(review.payment.taxAmount)} />}
+                  {Number(review.payment.discountAmount ?? 0) > 0 && <Row label="Discount" value={`−${money(review.payment.discountAmount)}`} />}
+                  <div className="border-t border-border pt-2"><Row strong label="Total" value={`${money(review.payment.amount)} ${review.payment.currency}`} /></div>
+                  {Number(review.payment.gatewayFeeAmount ?? 0) > 0 && (
+                    <p className="text-xs text-muted-foreground">Gateway processing cost is tracked separately and is not added to your payable total.</p>
+                  )}
+                </section>
+
+                <section className="space-y-1 rounded-xl border border-border p-4">
+                  <h3 className="text-sm font-semibold">Payment Method</h3>
+                  <p className="text-sm text-muted-foreground">Choose UPI, card or net banking on the secure payment screen that opens next.</p>
+                </section>
+
+                {exhibition?.refundPolicy && (
+                  <section className="space-y-1 rounded-xl bg-muted/40 p-4">
+                    <h3 className="text-sm font-semibold">Refund policy</h3>
+                    <p className="whitespace-pre-wrap text-sm text-muted-foreground">{exhibition.refundPolicy}</p>
+                  </section>
+                )}
+                {needsTerms && (
+                  <section className="space-y-3 rounded-xl bg-muted/40 p-4">
+                    <h3 className="text-sm font-semibold">Booking terms</h3>
+                    <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+                      {terms.map((term, index) => <li key={`${index}-${term}`}>{term}</li>)}
+                    </ol>
+                    <label className="flex min-h-11 items-start gap-3 text-sm">
+                      <input type="checkbox" className="mt-1 h-5 w-5" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} />
+                      <span>I have read and agree to the booking terms.</span>
+                    </label>
+                  </section>
+                )}
+                <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  100% secure payment. Your stall stays reserved until its hold expires, and the booking is confirmed only after the server verifies your payment.
+                </p>
+              </>
+            )
+          )}
+        </div>
+
+        <div className="space-y-2 border-t border-border bg-card px-5 py-4">
+          {step === 2 && (
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm text-muted-foreground">Estimated total <span className="text-xs">(before tax)</span></span>
+              <span className="text-lg font-semibold">{money(stallPrice + addOnTotal)}</span>
+            </div>
+          )}
+          {step === 1 && (
+            <Button className="h-12 w-full" onClick={() => setLocalStep(2)} disabled={!stall}>Continue</Button>
+          )}
+          {step === 2 && (
+            <Button
+              className="h-12 w-full"
+              onClick={() => {
+                setProceeded(true);
+                void onInitiate(selections).then((ok) => { if (!ok) setProceeded(false); });
+              }}
+              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating}
+            >
+              {initiating ? "Preparing booking..." : "Continue"}
+            </Button>
+          )}
+          {step === 3 && (
+            <>
+              <Button className="h-12 w-full" onClick={onPay} disabled={!review || (needsTerms && !termsAccepted)}>
+                {review ? `Pay ${money(review.payment.amount)}` : "Loading..."}
+              </Button>
+              <Button type="button" variant="ghost" className="h-11 w-full" onClick={onClose}>Review later</Button>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

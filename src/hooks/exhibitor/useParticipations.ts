@@ -39,13 +39,15 @@ export interface ParticipationAddOn {
   sortOrder: number;
 }
 
-export function useParticipationAddOns(participationId: string | undefined) {
+export function useParticipationAddOns(participationId: string | undefined, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["participations", participationId, "add-ons"],
     queryFn: () => api
       .get<{ addOns: ParticipationAddOn[] }>(`/api/exhibitor/participations/${participationId}/add-ons`)
       .then((response) => response.addOns),
-    enabled: !!participationId,
+    // Disabled while the booking is being prepared: add-ons lock at that point and the server
+    // stops serving them, so a refetch triggered by the invalidation would only 404.
+    enabled: !!participationId && options.enabled !== false,
     retry: false,
   });
 }

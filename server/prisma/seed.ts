@@ -108,7 +108,7 @@ async function main() {
       name: "Bengaluru Expo Collective",
       businessType: "Event Management",
       address: "MG Road, Bengaluru, Karnataka",
-      gst: "29AASFB1234C1Z5",
+      gst: "29AASFB1234C1ZN",
       website: "https://bengaluruexpo.example",
       kycStatus: "verified",
       bankVerified: true,
@@ -131,7 +131,7 @@ async function main() {
       name: "Bengaluru Expo Collective",
       businessType: "Event Management",
       address: "MG Road, Bengaluru, Karnataka",
-      gst: "29AASFB1234C1Z5",
+      gst: "29AASFB1234C1ZN",
       website: "https://bengaluruexpo.example",
       kycStatus: "verified",
       bankVerified: true,
@@ -194,13 +194,13 @@ async function main() {
 
   const biz1 = await prisma.exhibitorBusiness.upsert({
     where: { id: "seed-exhibitor-biz-1" },
-    update: { ownerId: biz1Owner.id, companyName: "Nimbus Robotics Pvt Ltd", businessType: "Robotics & Automation", gst: "29AABCN1234D1Z1", kycStatus: "verified", bankVerified: true },
-    create: { id: "seed-exhibitor-biz-1", ownerId: biz1Owner.id, companyName: "Nimbus Robotics Pvt Ltd", businessType: "Robotics & Automation", gst: "29AABCN1234D1Z1", kycStatus: "verified", bankVerified: true },
+    update: { ownerId: biz1Owner.id, companyName: "Nimbus Robotics Pvt Ltd", businessType: "Robotics & Automation", gst: "29AABCN1234D1ZW", kycStatus: "verified", kycWorkflowStatus: "verified", bankVerified: true },
+    create: { id: "seed-exhibitor-biz-1", ownerId: biz1Owner.id, companyName: "Nimbus Robotics Pvt Ltd", businessType: "Robotics & Automation", gst: "29AABCN1234D1ZW", kycStatus: "verified", kycWorkflowStatus: "verified", bankVerified: true },
   });
   const biz2 = await prisma.exhibitorBusiness.upsert({
     where: { id: "seed-exhibitor-biz-2" },
-    update: { ownerId: biz2Owner.id, companyName: "GreenLeaf Organics", businessType: "Sustainable Consumer Goods", kycStatus: "verified" },
-    create: { id: "seed-exhibitor-biz-2", ownerId: biz2Owner.id, companyName: "GreenLeaf Organics", businessType: "Sustainable Consumer Goods", kycStatus: "verified" },
+    update: { ownerId: biz2Owner.id, companyName: "GreenLeaf Organics", businessType: "Sustainable Consumer Goods", kycStatus: "verified", kycWorkflowStatus: "verified" },
+    create: { id: "seed-exhibitor-biz-2", ownerId: biz2Owner.id, companyName: "GreenLeaf Organics", businessType: "Sustainable Consumer Goods", kycStatus: "verified", kycWorkflowStatus: "verified" },
   });
   const biz3 = await prisma.exhibitorBusiness.upsert({
     where: { id: "seed-exhibitor-biz-3" },

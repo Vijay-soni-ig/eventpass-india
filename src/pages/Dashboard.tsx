@@ -22,6 +22,8 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useAuth } from "@/hooks/useAuth";
 import { useSavedExhibitionsList, useSaveExhibition, type SavedExhibitionEntry } from "@/hooks/useSavedExhibitions";
+import { getPublicDetailPath } from "@/lib/publicUrls";
+import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 
 // Phase 23.3 — one card per saved event. A dedicated component (not inlined
 // in the .map) so its own useSaveExhibition (for the Remove action) is a
@@ -92,9 +94,9 @@ function SavedEventCard({ entry }: { entry: SavedExhibitionEntry }) {
             )}
           </div>
           <div className="flex items-center gap-3">
-            <Link to={`/exhibition/${exhibition.id}`}>
-              <Button size="sm">Open Event</Button>
-            </Link>
+            <Button asChild size="sm">
+              <Link to={getPublicDetailPath({ id: exhibition.id, eventId: exhibition.eventId })}>Open Event</Link>
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -114,6 +116,7 @@ function SavedEventCard({ entry }: { entry: SavedExhibitionEntry }) {
 }
 
 const Dashboard = () => {
+  const contact = useSiteContact();
   // UI-04: the ticket list used to be rendered inline here (a "tickets" tab
   // duplicating what's now the canonical /my-tickets page). Removed in favor
   // of a single real ticket-list implementation — see MyTickets.tsx, which
@@ -221,9 +224,9 @@ const Dashboard = () => {
                     <p className="text-muted-foreground mb-6">
                       Tap the bookmark icon on any event to save it here for later.
                     </p>
-                    <Link to="/exhibitions">
-                      <Button>Explore Events</Button>
-                    </Link>
+                    <Button asChild>
+                      <Link to="/exhibitions">Explore Events</Link>
+                    </Button>
                   </Card>
                 ) : (
                   <>
@@ -275,7 +278,8 @@ const Dashboard = () => {
                   </p>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-6">
+                <div className={contact.supportPhone ? "grid sm:grid-cols-2 gap-6" : "grid gap-6"}>
+                  {contact.supportPhone && (
                   <Card className="p-6">
                     <div className="flex items-start gap-4">
                       <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
@@ -283,18 +287,17 @@ const Dashboard = () => {
                       </div>
                       <div>
                         <h3 className="font-semibold mb-1">Call Us</h3>
-                        <p className="text-muted-foreground text-sm mb-3">
-                          Available 9 AM - 9 PM IST
-                        </p>
+                        {contact.supportHours && <p className="text-muted-foreground text-sm mb-3">{contact.supportHours}</p>}
                         <a
-                          href="tel:+918001234567"
+                          href={telHref(contact.supportPhone)}
                           className="text-primary font-semibold hover:underline"
                         >
-                          +91 800-123-4567
+                          {contact.supportPhone}
                         </a>
                       </div>
                     </div>
                   </Card>
+                  )}
 
                   <Card className="p-6">
                     <div className="flex items-start gap-4">
@@ -307,10 +310,10 @@ const Dashboard = () => {
                           We'll respond within 24 hours
                         </p>
                         <a
-                          href="mailto:support@exhibittix.com"
+                          href={`mailto:${contact.supportEmail}`}
                           className="text-primary font-semibold hover:underline"
                         >
-                          support@exhibittix.com
+                          {contact.supportEmail}
                         </a>
                       </div>
                     </div>

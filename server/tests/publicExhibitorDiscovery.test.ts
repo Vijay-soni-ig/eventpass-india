@@ -45,7 +45,9 @@ test("exhibitor discovery includes standalone Events only when EXHIBITORS is ena
   });
   eventIds.push(event.id);
 
-  const list = (query = "") => fetch(baseUrl + "/api/public/events?exhibitorEligible=true" + query);
+  // Scope to this test's own uniquely titled event: the default sort puts date-less events
+  // last, so on a database holding many events it would fall off the first page.
+  const list = (query = "") => fetch(baseUrl + "/api/public/events?exhibitorEligible=true&q=" + encodeURIComponent("Standalone exhibitor discovery " + ts) + query);
   const beforeEnable = await list();
   assert.equal(beforeEnable.status, 200);
   const beforeBody = await beforeEnable.json();

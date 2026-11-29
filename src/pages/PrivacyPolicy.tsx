@@ -2,8 +2,12 @@ import { Badge } from "@/components/ui/badge";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { useSiteContact } from "@/hooks/useSiteContact";
 
 const PrivacyPolicy = () => {
+  // Contact, address and Grievance Officer come from Super Admin > Settings. Nothing is
+  // invented here: an unset address or officer is simply not shown.
+  const contact = useSiteContact();
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="Privacy Policy | ExhibitTix" description="How ExhibitTix collects, uses and protects your personal information." canonicalUrl="/privacy" />
@@ -144,7 +148,7 @@ const PrivacyPolicy = () => {
               <li><strong>Withdraw consent:</strong> Revoke previously given consent</li>
             </ul>
             <p>
-              To exercise these rights, contact us at privacy@exhibittix.com.
+              To exercise these rights, contact us at <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a>.
             </p>
 
             <h2>8. Data Retention</h2>
@@ -181,23 +185,26 @@ const PrivacyPolicy = () => {
 
             <h2>13. Contact Us</h2>
             <p>
-              For privacy-related questions or to exercise your rights, please contact our Data Protection Officer:
+              For privacy-related questions or to exercise your rights, please contact us:
             </p>
             <ul>
-              <li>Email: privacy@exhibittix.com</li>
-              <li>Phone: +91 800-123-4567</li>
-              <li>Address: 123 Tech Park, SG Highway, Ahmedabad, Gujarat 380015, India</li>
+              <li>Email: <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a></li>
+              {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
             </ul>
 
             <h2>14. Grievance Officer</h2>
             <p>
-              In accordance with Information Technology Act 2000 and rules made thereunder, the name and 
-              contact details of the Grievance Officer are:
+              In accordance with Information Technology Act 2000 and rules made thereunder, grievances
+              about how your personal information is handled can be raised with our Grievance Officer:
             </p>
             <ul>
-              <li>Name: Rahul Sharma</li>
-              <li>Email: grievance@exhibittix.com</li>
-              <li>Phone: +91 800-123-4567</li>
+              {contact.grievanceOfficerName && <li>Name: {contact.grievanceOfficerName}</li>}
+              <li>
+                Email:{" "}
+                <a href={`mailto:${contact.grievanceOfficerEmail ?? contact.supportEmail}`}>
+                  {contact.grievanceOfficerEmail ?? contact.supportEmail}
+                </a>
+              </li>
             </ul>
           </div>
         </div>
