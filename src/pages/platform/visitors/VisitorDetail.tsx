@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, ShieldAlert, ShieldCheck, Ticket, DollarSign, QrCode, Users } from "lucide-react";
@@ -152,7 +153,7 @@ export default function PlatformVisitorDetail() {
             <EmptyState icon={Ticket} title="No tickets purchased yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -181,7 +182,7 @@ export default function PlatformVisitorDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>
@@ -191,7 +192,7 @@ export default function PlatformVisitorDetail() {
             <EmptyState icon={DollarSign} title="No payment records yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -212,7 +213,7 @@ export default function PlatformVisitorDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>

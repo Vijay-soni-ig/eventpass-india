@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { Bell, Lock, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
@@ -421,7 +422,7 @@ export default function OrganizerSettings() {
             <p className="rounded-md border p-4 text-sm text-muted-foreground">Loading notification preferences...</p>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <table className="w-full min-w-[760px] text-sm">
+              <StackTable className="w-full text-sm sm:min-w-[760px]">
                 <thead className="border-b bg-muted/40">
                   <tr>
                     <th className="px-4 py-3 text-left font-medium">Notification</th>
@@ -453,7 +454,7 @@ export default function OrganizerSettings() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </CardContent>

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Settings2, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -165,7 +166,7 @@ export default function OrganizerRegistrations() {
       ) : (
         <div className="rounded-xl border bg-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <StackTable className="w-full">
               <thead className="bg-secondary/50"><tr>
                 <th className="text-left p-4 text-sm font-medium">Visitor</th>
                 <th className="text-left p-4 text-sm font-medium">Company</th>
@@ -187,7 +188,7 @@ export default function OrganizerRegistrations() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </StackTable>
           </div>
           <div className="flex items-center justify-between border-t p-4">
             <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Filter, Download, Plus, Target, Mail, Phone, Calendar, Users, Clock, TrendingUp, QrCode } from "lucide-react";
@@ -302,7 +303,7 @@ export default function Leads() {
         />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Visitor</th>
@@ -356,7 +357,7 @@ export default function Leads() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
 
@@ -392,7 +393,7 @@ export default function Leads() {
           <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No universal event leads match these filters.</div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full">
+            <StackTable className="w-full">
               <thead className="bg-secondary/50"><tr>
                 <th className="p-4 text-left text-sm font-medium">Visitor</th>
                 <th className="p-4 text-left text-sm font-medium">Event</th>
@@ -417,7 +418,7 @@ export default function Leads() {
                   </tr>;
                 })}
               </tbody>
-            </table>
+            </StackTable>
           </div>
         )}
         {eventPagination && eventPagination.total > 0 && <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">

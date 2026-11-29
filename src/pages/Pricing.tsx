@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { Check, ArrowRight, Building2, HelpCircle, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import Header from "@/components/layout/Header";
@@ -238,7 +239,7 @@ const Pricing = () => {
           </div>
 
           <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-card">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <StackTable className="w-full text-left text-sm sm:min-w-[720px]">
               <caption className="sr-only">ExhibitTix launch transaction fee comparison</caption>
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -260,7 +261,7 @@ const Pricing = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </StackTable>
           </div>
         </section>
 

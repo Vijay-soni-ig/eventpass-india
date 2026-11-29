@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, Filter, Download, Target, BarChart3 } from "lucide-react";
@@ -136,7 +137,7 @@ export default function OrganizerLeads() {
           </div>
 
           <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-            <table className="w-full">
+            <StackTable className="w-full">
               <thead className="bg-secondary/50">
                 <tr>
                   <th className="text-left p-4 text-sm font-medium">Visitor</th>
@@ -173,7 +174,7 @@ export default function OrganizerLeads() {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </StackTable>
           </div>
         </>
       )}

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { CreditCard, Store, TrendingUp, ArrowUpRight, ArrowDownRight, Clock } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -83,7 +84,7 @@ export default function Sales() {
           </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Exhibition</th>
@@ -122,7 +123,7 @@ export default function Sales() {
                 );
               })}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, ShieldAlert, ShieldCheck, Calendar, Users, Ticket, DollarSign, Pencil, Store } from "lucide-react";
@@ -317,7 +318,7 @@ export default function PlatformOrganizerDetail() {
             <EmptyState icon={DollarSign} title="No payments recorded yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
@@ -340,7 +341,7 @@ export default function PlatformOrganizerDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
         </TabsContent>
