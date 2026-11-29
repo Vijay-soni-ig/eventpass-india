@@ -433,3 +433,128 @@ test("audit log records gallery item add/update/feature/archive", async () => {
     "organizer.gallery_item_archived",
   ]);
 });
+
+
+async function holdGalleryItemOwnershipTransfer(itemId: string, destinationOrganizerId: string) {
+  let releaseLock!: () => void;
+  let signalLockAcquired!: () => void;
+  let blockerPid: number | undefined;
+  const lockAcquired = new Promise<void>((resolve) => { signalLockAcquired = resolve; });
+  const hold = new Promise<void>((resolve) => { releaseLock = resolve; });
+
+  const transaction = prisma.$transaction(async (tx) => {
+    const backend = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+    blockerPid = backend[0]?.pid;
+    if (blockerPid === undefined) throw new Error("Could not identify gallery ownership-transfer transaction backend");
+
+    await tx.$queryRaw`SELECT "id" FROM "organizer_gallery_media" WHERE "id" = ${itemId} FOR UPDATE`;
+    signalLockAcquired();
+    await hold;
+    await tx.organizerGalleryMedia.update({ where: { id: itemId }, data: { organizerId: destinationOrganizerId } });
+  });
+
+  await lockAcquired;
+  return { blockerPid: blockerPid!, release: releaseLock, transaction };
+}
+
+async function waitForBlockedGalleryWrite(blockerPid: number, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const waiting = await prisma.$queryRaw<Array<{ pid: number }>>`
+      SELECT pid
+      FROM pg_stat_activity
+      WHERE pid <> pg_backend_pid()
+        AND wait_event_type = 'Lock'
+        AND state = 'active'
+        AND ${blockerPid} = ANY(pg_blocking_pids(pid))
+        AND query ILIKE '%organizer_gallery_media%'
+    `;
+    if (waiting.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error("Timed out waiting for gallery mutation to block on the gallery-item row lock");
+}
+
+const ownershipTransferMutationCases = [
+  {
+    name: "metadata update",
+    expectedStatus: 404,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+      body: JSON.stringify({ caption: "Unauthorized after ownership transfer" }),
+    }),
+  },
+  {
+    name: "status update",
+    expectedStatus: 404,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+      body: JSON.stringify({ active: false }),
+    }),
+  },
+  {
+    name: "feature update",
+    expectedStatus: 404,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}/feature`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+      body: JSON.stringify({ featured: true }),
+    }),
+  },
+  {
+    name: "archive",
+    expectedStatus: 404,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${orgC.token}` },
+    }),
+  },
+  {
+    name: "reorder",
+    expectedStatus: 403,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/reorder`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+      body: JSON.stringify({ items: [{ id, sortOrder: 999 }] }),
+    }),
+  },
+  {
+    name: "bulk archive",
+    expectedStatus: 403,
+    request: (id: string) => fetch(`${baseUrl}/api/organizer/gallery/bulk`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+      body: JSON.stringify({ ids: [id], action: "archive" }),
+    }),
+  },
+];
+
+for (const mutation of ownershipTransferMutationCases) {
+  test(`gallery ${mutation.name} rechecks organizer scope when ownership changes before the write`, async () => {
+    const created = await uploadItem(orgC.token, `Ownership race ${mutation.name}`);
+    const itemId = created.body.item.id as string;
+    const before = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: itemId } });
+
+    const held = await holdGalleryItemOwnershipTransfer(itemId, orgD.organizerId);
+    const responsePromise = mutation.request(itemId);
+    try {
+      await waitForBlockedGalleryWrite(held.blockerPid);
+    } finally {
+      held.release();
+      await held.transaction;
+    }
+
+    const response = await responsePromise;
+    assert.equal(response.status, mutation.expectedStatus, `${mutation.name} must be denied after the item moves to another organizer`);
+
+    const after = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: itemId } });
+    assert.equal(after.organizerId, orgD.organizerId, "the ownership transfer must remain intact");
+    assert.equal(after.caption, before.caption, "a denied mutation must not change gallery metadata");
+    assert.equal(after.active, before.active, "a denied mutation must not change active state");
+    assert.equal(after.sortOrder, before.sortOrder, "a denied mutation must not change ordering");
+    assert.equal(after.isFeatured, before.isFeatured, "a denied mutation must not change featured state");
+    assert.equal(after.archivedAt, before.archivedAt, "a denied mutation must not archive the gallery item");
+  });
+}
