@@ -85,7 +85,7 @@ function GalleryGrid({ slug }: { slug: string }) {
               loading="lazy"
             />
             {item.isFeatured && (
-              <span className="absolute top-2 right-2 bg-primary text-primary-foreground text-[10px] font-medium px-1.5 py-0.5 rounded-full">
+              <span className="absolute top-2 right-2 bg-primary text-primary-foreground text-xs font-medium px-1.5 py-0.5 rounded-full">
                 Featured
               </span>
             )}

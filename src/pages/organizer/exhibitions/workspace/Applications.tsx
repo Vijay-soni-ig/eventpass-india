@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useOutletContext } from "react-router-dom";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ export default function Applications() {
 
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-      <table className="w-full">
+      <StackTable className="w-full">
         <thead className="bg-secondary/50">
           <tr>
             <th className="text-left p-4 text-sm font-medium">Business</th>
@@ -77,7 +78,7 @@ export default function Applications() {
             </tr>
           )}
         </tbody>
-      </table>
+      </StackTable>
     </div>
   );
 }

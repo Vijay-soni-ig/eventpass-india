@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Pencil, Trash2 } from "lucide-react";
@@ -126,7 +127,7 @@ export default function Tickets() {
       )}
 
       <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-        <table className="w-full">
+        <StackTable className="w-full">
           <thead className="bg-secondary/50">
             <tr>
               <th className="text-left p-4 text-sm font-medium">Ticket Type</th>
@@ -211,7 +212,7 @@ export default function Tickets() {
               </tr>
             )}
           </tbody>
-        </table>
+        </StackTable>
       </div>
     </div>
   );

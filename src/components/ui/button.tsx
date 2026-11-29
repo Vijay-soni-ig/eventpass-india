@@ -27,11 +27,11 @@ const buttonVariants = cva(
           "bg-card text-foreground hover:bg-card/90 shadow-md hover:shadow-lg",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-lg px-3 text-xs",
+        default: "h-11 px-4 py-2 md:h-10",
+        sm: "h-11 rounded-lg px-3 text-xs md:h-9",
         lg: "h-11 rounded-lg px-6",
         xl: "h-12 rounded-xl px-8 text-base font-semibold",
-        icon: "h-10 w-10",
+        icon: "h-11 w-11 md:h-10 md:w-10",
       },
     },
     defaultVariants: {

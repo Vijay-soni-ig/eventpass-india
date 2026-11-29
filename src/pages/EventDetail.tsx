@@ -121,11 +121,11 @@ export default function EventDetail() {
     <Header />
     <main>
       <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4 flex items-center justify-between gap-3">
-        <Link to="/events" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="w-4 h-4" />All events</Link>
+        <Link to="/events" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="w-4 h-4" />All events</Link>
         <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
       </div></section>
 
-      <section className="container mx-auto px-4 py-8">
+      <section className={`container mx-auto px-4 py-8 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="aspect-[21/9] bg-muted">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <div className="w-full h-full flex items-center justify-center"><Calendar className="w-12 h-12 text-muted-foreground/40" /></div>}</div>
           <div className="p-6 md:p-8">
@@ -133,7 +133,7 @@ export default function EventDetail() {
             <h1 className="font-display text-3xl md:text-4xl font-bold">{event.title}</h1>
             <div className="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
               <div className="flex gap-3"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
-              <div className="flex gap-3"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary hover:underline">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
+              <div className="flex gap-3"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary hover:underline">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
               <div className="flex gap-3"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
             </div>
           </div>
@@ -163,10 +163,10 @@ export default function EventDetail() {
 
             <Card><CardHeader><CardTitle>Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div></CardContent></Card>
             <Card><CardHeader><CardTitle>Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
-              {event.city && <Link className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
-              {event.eventType && <Link className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
-              {event.category?.id && <Link className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted" to={`/events?categoryId=${encodeURIComponent(event.category.id)}`}>{event.category.name} events</Link>}
-              <Link className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted" to="/events">Browse all events</Link>
+              {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
+              {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
+              {event.category?.id && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}`}>{event.category.name} events</Link>}
+              <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to="/events">Browse all events</Link>
             </div></CardContent></Card>
           </div>
 
@@ -179,6 +179,20 @@ export default function EventDetail() {
           </CardContent></Card></aside>
         </div>
       </section>
+      {/* Phones: keep the primary action reachable without scrolling to "Plan your visit". */}
+      {ticketingEnabled && !ticketsQuery.isError && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
+          <Button className="w-full gap-2" size="lg" asChild>
+            <Link to={`/event/${event.id}/tickets`}>
+              <Ticket className="w-4 h-4" />
+              {availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
+            </Link>
+          </Button>
+        </div>
+      )}
     </main>
     <Footer />
   </div>;

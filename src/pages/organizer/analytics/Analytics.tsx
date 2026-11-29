@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState, useEffect } from "react";
 import { Users, QrCode, Store, Target, TrendingUp } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -158,7 +159,7 @@ export default function OrganizerAnalytics() {
               <h3 className="font-semibold">Ticket Sales</h3>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-4 text-sm font-medium">Ticket Type</th>
@@ -184,7 +185,7 @@ export default function OrganizerAnalytics() {
                     </tr>
                   )}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
             {data.revenue && (
               <div className="p-4 border-t border-border flex justify-end gap-6 text-sm">

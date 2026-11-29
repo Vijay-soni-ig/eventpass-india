@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Search, Check, X } from "lucide-react";
@@ -130,7 +131,7 @@ export default function OrganizerExhibitors() {
         />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Business</th>
@@ -161,7 +162,7 @@ export default function OrganizerExhibitors() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

@@ -19,7 +19,7 @@ export function DashboardBreadcrumb({ items, page }: DashboardBreadcrumbProps) {
           <Fragment key={item.to}>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link to={item.to}>{item.label}</Link>
+                <Link to={item.to} className="inline-flex min-h-11 items-center md:min-h-0">{item.label}</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />

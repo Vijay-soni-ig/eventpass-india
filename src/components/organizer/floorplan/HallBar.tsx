@@ -106,11 +106,11 @@ export function HallBar({ exhibitionId, halls, selectedId, onSelect, canEdit }: 
             >
               {hall.name}
               {hall.publishedPlanId ? (
-                <Badge variant="success" className="ml-2 px-1.5 py-0 text-[10px]">
+                <Badge variant="success" className="ml-2 px-1.5 py-0 text-xs">
                   Live
                 </Badge>
               ) : hall.draftPlanId ? (
-                <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-[10px]">
+                <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs">
                   Draft
                 </Badge>
               ) : null}

@@ -204,7 +204,7 @@ const Index = () => {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
                 <Input
                   type="search"
-                  placeholder="Search events, categories, or keywords..."
+                  placeholder="Search events or categories"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onFocus={() => setShowSuggestions(true)}

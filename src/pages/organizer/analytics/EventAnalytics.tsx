@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, ClipboardList, Ticket, Users } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -74,7 +75,7 @@ export default function EventAnalytics() {
           </div>
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border"><h2 className="font-semibold">Ticket Types</h2></div>
-            {analytics.ticketTypes.length ? <div className="overflow-x-auto"><table className="w-full"><thead className="bg-secondary/50"><tr><th className="text-left p-4 text-sm font-medium">Ticket type</th><th className="text-left p-4 text-sm font-medium">Capacity</th><th className="text-left p-4 text-sm font-medium">Price</th><th className="text-left p-4 text-sm font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{analytics.ticketTypes.map((type) => <tr key={type.id}><td className="p-4 font-medium">{type.name}</td><td className="p-4 text-muted-foreground">{type.capacity}</td><td className="p-4">₹{type.price.toLocaleString("en-IN")}</td><td className="p-4 text-muted-foreground">{type.status}</td></tr>)}</tbody></table></div> : <p className="p-6 text-center text-muted-foreground">No ticket types configured.</p>}
+            {analytics.ticketTypes.length ? <div className="overflow-x-auto"><StackTable className="w-full"><thead className="bg-secondary/50"><tr><th className="text-left p-4 text-sm font-medium">Ticket type</th><th className="text-left p-4 text-sm font-medium">Capacity</th><th className="text-left p-4 text-sm font-medium">Price</th><th className="text-left p-4 text-sm font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{analytics.ticketTypes.map((type) => <tr key={type.id}><td className="p-4 font-medium">{type.name}</td><td className="p-4 text-muted-foreground">{type.capacity}</td><td className="p-4">₹{type.price.toLocaleString("en-IN")}</td><td className="p-4 text-muted-foreground">{type.status}</td></tr>)}</tbody></StackTable></div> : <p className="p-6 text-center text-muted-foreground">No ticket types configured.</p>}
           </div>
         </>
       )}

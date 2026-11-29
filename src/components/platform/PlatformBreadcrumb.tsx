@@ -7,7 +7,7 @@ export function PlatformBreadcrumb({ page }: { page: string }) {
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
-            <Link to="/platform">Platform</Link>
+            <Link to="/platform" className="inline-flex min-h-11 items-center md:min-h-0">Platform</Link>
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />

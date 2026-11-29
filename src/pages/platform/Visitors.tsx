@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Users, ArrowRight } from "lucide-react";
@@ -53,7 +54,7 @@ export default function PlatformVisitors() {
         <EmptyState icon={Users} title="No visitors found" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <table className="w-full">
+          <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
@@ -96,7 +97,7 @@ export default function PlatformVisitors() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </StackTable>
         </div>
       )}
     </div>

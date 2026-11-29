@@ -119,7 +119,7 @@ function WidgetCard({
       ) : (
         <div className="mt-6 text-sm text-muted-foreground">This widget has no current metric data.</div>
       )}
-      {customize && <div className="mt-4 text-[11px] text-muted-foreground">v{version} · drag controls are available above</div>}
+      {customize && <div className="mt-4 text-xs text-muted-foreground">v{version} · drag controls are available above</div>}
     </article>
   );
 }

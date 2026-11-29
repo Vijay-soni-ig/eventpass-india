@@ -1,14 +1,18 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { StackTable } from "@/components/ui/stack-table";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
-      <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
-    </div>
-  ),
-);
+export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
+  /** Phones show each row as a labelled card. Set false to keep a sideways-scrolling grid. */
+  stackOnMobile?: boolean;
+}
+
+const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, ...props }, ref) => (
+  <div className="relative w-full overflow-auto">
+    <StackTable ref={ref} className={className} {...props} />
+  </div>
+));
 Table.displayName = "Table";
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(

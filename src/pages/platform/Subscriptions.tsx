@@ -1,3 +1,4 @@
+import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Repeat, Download, ArrowRight } from "lucide-react";
@@ -278,7 +279,7 @@ export default function PlatformSubscriptions() {
             />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full">
+              <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
@@ -339,7 +340,7 @@ export default function PlatformSubscriptions() {
                     );
                   })}
                 </tbody>
-              </table>
+              </StackTable>
             </div>
           )}
           {(data?.total ?? 0) > 0 && (

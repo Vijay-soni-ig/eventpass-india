@@ -22,7 +22,7 @@ export function ElementPalette({ onAdd, disabled }: ElementPaletteProps) {
               key={type}
               type="button"
               variant="outline"
-              className="h-auto flex-col gap-1 px-1 py-2 text-[11px] font-normal leading-tight"
+              className="h-auto flex-col gap-1 px-1 py-2 text-xs font-normal leading-tight"
               disabled={disabled}
               onClick={() => onAdd(type)}
               aria-label={`Add ${name.toLowerCase()}`}
