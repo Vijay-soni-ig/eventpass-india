@@ -558,3 +558,75 @@ for (const mutation of ownershipTransferMutationCases) {
     assert.equal(after.archivedAt, before.archivedAt, "a denied mutation must not archive the gallery item");
   });
 }
+
+
+test("gallery reorder rolls back earlier item updates when a later item changes organizer", async () => {
+  const owned = await uploadItem(orgC.token, "Atomic reorder owned");
+  const moving = await uploadItem(orgC.token, "Atomic reorder moving");
+  const ownedId = owned.body.item.id as string;
+  const movingId = moving.body.item.id as string;
+  const beforeOwned = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: ownedId } });
+  const beforeMoving = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: movingId } });
+
+  const held = await holdGalleryItemOwnershipTransfer(movingId, orgD.organizerId);
+  const responsePromise = fetch(`${baseUrl}/api/organizer/gallery/reorder`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+    body: JSON.stringify({
+      items: [
+        { id: ownedId, sortOrder: beforeOwned.sortOrder + 1000 },
+        { id: movingId, sortOrder: beforeMoving.sortOrder + 1000 },
+      ],
+    }),
+  });
+  try {
+    await waitForBlockedGalleryWrite(held.blockerPid);
+  } finally {
+    held.release();
+    await held.transaction;
+  }
+
+  const response = await responsePromise;
+  assert.equal(response.status, 403);
+
+  const afterOwned = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: ownedId } });
+  const afterMoving = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: movingId } });
+  assert.equal(afterOwned.organizerId, orgC.organizerId);
+  assert.equal(afterOwned.sortOrder, beforeOwned.sortOrder, "the earlier owned-row update must roll back");
+  assert.equal(afterMoving.organizerId, orgD.organizerId);
+  assert.equal(afterMoving.sortOrder, beforeMoving.sortOrder, "the transferred row must not be reordered");
+});
+
+test("gallery bulk archive rolls back owned rows when another item changes organizer", async () => {
+  const owned = await uploadItem(orgC.token, "Atomic bulk owned");
+  const moving = await uploadItem(orgC.token, "Atomic bulk moving");
+  const ownedId = owned.body.item.id as string;
+  const movingId = moving.body.item.id as string;
+  const beforeOwned = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: ownedId } });
+  const beforeMoving = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: movingId } });
+
+  const held = await holdGalleryItemOwnershipTransfer(movingId, orgD.organizerId);
+  const responsePromise = fetch(`${baseUrl}/api/organizer/gallery/bulk`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${orgC.token}` },
+    body: JSON.stringify({ ids: [ownedId, movingId], action: "archive" }),
+  });
+  try {
+    await waitForBlockedGalleryWrite(held.blockerPid);
+  } finally {
+    held.release();
+    await held.transaction;
+  }
+
+  const response = await responsePromise;
+  assert.equal(response.status, 403);
+
+  const afterOwned = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: ownedId } });
+  const afterMoving = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: movingId } });
+  assert.equal(afterOwned.organizerId, orgC.organizerId);
+  assert.equal(afterOwned.active, beforeOwned.active, "the owned row must not be partially archived");
+  assert.equal(afterOwned.archivedAt, beforeOwned.archivedAt);
+  assert.equal(afterMoving.organizerId, orgD.organizerId);
+  assert.equal(afterMoving.active, beforeMoving.active);
+  assert.equal(afterMoving.archivedAt, beforeMoving.archivedAt);
+});
