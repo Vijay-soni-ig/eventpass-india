@@ -246,7 +246,7 @@ export default function PlatformExhibitionDetail() {
     <div className="space-y-6 animate-slide-up">
       <PlatformBreadcrumb page={exhibition.name} />
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
+        <Button variant="ghost" size="icon" asChild className="shrink-0">
           <Link to="/platform/exhibitions">
             <ArrowLeft className="w-5 h-5" />
           </Link>

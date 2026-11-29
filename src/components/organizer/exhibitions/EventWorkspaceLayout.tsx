@@ -100,15 +100,15 @@ export default function EventWorkspaceLayout() {
       />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <Button variant="ghost" size="icon" asChild>
+        <div className="flex items-start gap-2 sm:items-center sm:gap-4 min-w-0">
+          <Button variant="ghost" size="icon" className="shrink-0" asChild>
             <Link to="/organizer/exhibitions">
               <ArrowLeft className="w-5 h-5" />
             </Link>
           </Button>
           <div className="min-w-0">
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold truncate">{exhibition.name}</h1>
+              <h1 className="text-xl sm:text-2xl font-semibold break-words sm:truncate">{exhibition.name}</h1>
               <StatusBadge status={exhibition.status} />
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mt-1">

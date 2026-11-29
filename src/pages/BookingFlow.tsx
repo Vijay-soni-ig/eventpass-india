@@ -285,7 +285,7 @@ const BookingFlow = () => {
         <div className="container mx-auto py-4">
           <div className="flex items-center justify-center max-w-xl mx-auto">
             {steps.map((s, index) => (
-              <div key={s.id} className="flex items-center">
+              <div key={s.id} className={`flex items-center ${index < steps.length - 1 ? "flex-1 sm:flex-none" : ""}`}>
                 <div
                   className={`flex flex-col items-center ${
                     index <= currentStepIndex ? "text-primary" : "text-muted-foreground"
@@ -310,7 +310,7 @@ const BookingFlow = () => {
                 </div>
                 {index < steps.length - 1 && (
                   <div
-                    className={`w-16 sm:w-24 h-1 mx-2 rounded-full transition-colors ${
+                    className={`flex-1 sm:flex-none sm:w-24 h-1 mx-2 rounded-full transition-colors ${
                       index < currentStepIndex ? "bg-primary" : "bg-muted"
                     }`}
                   />
@@ -324,7 +324,7 @@ const BookingFlow = () => {
       <div className="container mx-auto py-8">
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Main Content */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             {/* Back Button */}
             {step !== "confirmation" && (
               <Button

@@ -30,7 +30,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
             size="sm"
             variant={view.mode === "status" ? "secondary" : "outline"}
             aria-pressed={view.mode === "status"}
-            className="h-8"
+            className="h-11 md:h-8"
             onClick={() => onChange({ ...view, mode: "status" })}
           >
             Status
@@ -40,7 +40,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
             size="sm"
             variant={view.mode === "price" ? "secondary" : "outline"}
             aria-pressed={view.mode === "price"}
-            className="h-8"
+            className="h-11 md:h-8"
             onClick={() => onChange({ ...view, mode: "price" })}
           >
             Price

@@ -144,13 +144,16 @@ router.post("/:provider", async (req, res) => {
       ? finalizeRefundFailure(refundId, "Payment provider reported the refund as failed", undefined, event.providerRefundId)
       : finalizeRefundSuccess(refundId, event.providerRefundId);
 
-    const { isDuplicate } = await recordWebhookEvent({
+    const { isDuplicate, identityConflict } = await recordWebhookEvent({
       provider: provider.name,
       providerEventId: event.providerEventId,
       eventType: event.eventType,
       payload: event.raw,
       paymentId: refund.paymentId,
     });
+    if (identityConflict) {
+      return res.status(409).json({ error: "Webhook event ID conflicts with a previously recorded event" });
+    }
     if (isDuplicate) {
       // The event can be persisted before local refund finalization succeeds.
       // Re-run the idempotent finalizer while the refund is still pending.
@@ -207,13 +210,16 @@ router.post("/:provider", async (req, res) => {
     }
   }
 
-  const { isDuplicate } = await recordWebhookEvent({
+  const { isDuplicate, identityConflict } = await recordWebhookEvent({
     provider: provider.name,
     providerEventId: event.providerEventId,
     eventType: event.eventType,
     payload: event.raw,
     paymentId: payment?.id,
   });
+  if (identityConflict) {
+    return res.status(409).json({ error: "Webhook event ID conflicts with a previously recorded event" });
+  }
 
   // The webhook ledger write and payment transition are separate operations.
   // A process failure between them leaves a durable event with an unapplied

@@ -144,13 +144,16 @@ router.post("/:id/mock-complete", paymentVerifyRateLimit, async (req, res) => {
     return res.status(500).json({ error: "Mock signing failed" });
   }
   const event = provider.parseWebhookEvent(rawBody);
-  const { isDuplicate } = await recordWebhookEvent({
+  const { isDuplicate, identityConflict } = await recordWebhookEvent({
     provider: provider.name,
     providerEventId: event.providerEventId,
     eventType: event.eventType,
     payload: event.raw,
     paymentId: payment.id,
   });
+  if (identityConflict) {
+    return res.status(409).json({ error: "Mock payment event ID conflicts with a previously recorded event" });
+  }
   if (!isDuplicate && event.outcome) {
     const result = await applyPaymentOutcome(payment.id, event.outcome, { providerPaymentId: event.providerPaymentId, failureReason: event.failureReason });
     if (result.requiresRefund && result.payment) {

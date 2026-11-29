@@ -54,6 +54,13 @@ router.use(requireAuth, requireOrganizerAccess);
 const CAPTION_MAX = 300;
 const ALT_TEXT_MAX = 150;
 
+class GalleryOwnershipChangedError extends Error {
+  constructor() {
+    super("Gallery item ownership changed during the mutation");
+    this.name = "GalleryOwnershipChangedError";
+  }
+}
+
 const filterSchema = z.enum(["all", "active", "inactive", "archived", "featured"]).default("all");
 const sortSchema = z.enum(["custom", "newest", "oldest"]).default("custom");
 
@@ -160,7 +167,7 @@ const reorderSchema = z.object({
 // registration order, and "/reorder"/"/bulk" would otherwise be swallowed by
 // "/:id" (treating the literal word "reorder"/"bulk" as an :id param and
 // 404ing inside that handler instead of ever reaching these).
-router.patch("/reorder", profileMutationRateLimit, async (req, res) => {
+router.patch("/reorder", profileMutationRateLimit, async (req, res, next) => {
   const parsed = reorderSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -176,9 +183,22 @@ router.patch("/reorder", profileMutationRateLimit, async (req, res) => {
     return res.status(403).json({ error: "One or more gallery items do not belong to your organizer" });
   }
 
-  await prisma.$transaction(
-    parsed.data.items.map((i) => prisma.organizerGalleryMedia.update({ where: { id: i.id }, data: { sortOrder: i.sortOrder } }))
-  );
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const item of parsed.data.items) {
+        const updated = await tx.organizerGalleryMedia.updateMany({
+          where: { id: item.id, organizerId: resolved.organizerId },
+          data: { sortOrder: item.sortOrder },
+        });
+        if (updated.count !== 1) throw new GalleryOwnershipChangedError();
+      }
+    });
+  } catch (error) {
+    if (error instanceof GalleryOwnershipChangedError) {
+      return res.status(403).json({ error: "One or more gallery items do not belong to your organizer" });
+    }
+    return next(error);
+  }
 
   await logAudit({
     actorUserId: req.user!.id,
@@ -197,7 +217,7 @@ const bulkSchema = z.object({
   action: z.enum(["activate", "deactivate", "archive"]),
 });
 
-router.patch("/bulk", profileMutationRateLimit, async (req, res) => {
+router.patch("/bulk", profileMutationRateLimit, async (req, res, next) => {
   const parsed = bulkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -219,7 +239,20 @@ router.patch("/bulk", profileMutationRateLimit, async (req, res) => {
       ? { active: false }
       : { active: false, archivedAt: new Date(), isFeatured: false };
 
-  await prisma.organizerGalleryMedia.updateMany({ where: { id: { in: parsed.data.ids } }, data });
+  try {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.organizerGalleryMedia.updateMany({
+        where: { id: { in: parsed.data.ids }, organizerId: resolved.organizerId },
+        data,
+      });
+      if (updated.count !== parsed.data.ids.length) throw new GalleryOwnershipChangedError();
+    });
+  } catch (error) {
+    if (error instanceof GalleryOwnershipChangedError) {
+      return res.status(403).json({ error: "One or more gallery items do not belong to your organizer" });
+    }
+    return next(error);
+  }
 
   await logAudit({
     actorUserId: req.user!.id,
@@ -249,7 +282,15 @@ router.patch("/:id", profileMutationRateLimit, async (req, res) => {
   const existing = await prisma.organizerGalleryMedia.findFirst({ where: { id: req.params.id, organizerId: resolved.organizerId } });
   if (!existing) return res.status(404).json({ error: "Gallery item not found" });
 
-  const item = await prisma.organizerGalleryMedia.update({ where: { id: existing.id }, data: parsed.data });
+  const updated = await prisma.organizerGalleryMedia.updateMany({
+    where: { id: existing.id, organizerId: resolved.organizerId },
+    data: parsed.data,
+  });
+  if (updated.count !== 1) return res.status(404).json({ error: "Gallery item not found" });
+  const item = await prisma.organizerGalleryMedia.findFirst({
+    where: { id: existing.id, organizerId: resolved.organizerId },
+  });
+  if (!item) return res.status(404).json({ error: "Gallery item not found" });
   await logAudit({
     actorUserId: req.user!.id,
     action: "organizer.gallery_item_updated",
@@ -272,7 +313,15 @@ router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
   const existing = await prisma.organizerGalleryMedia.findFirst({ where: { id: req.params.id, organizerId: resolved.organizerId } });
   if (!existing) return res.status(404).json({ error: "Gallery item not found" });
 
-  const item = await prisma.organizerGalleryMedia.update({ where: { id: existing.id }, data: { active: parsed.data.active } });
+  const updated = await prisma.organizerGalleryMedia.updateMany({
+    where: { id: existing.id, organizerId: resolved.organizerId },
+    data: { active: parsed.data.active },
+  });
+  if (updated.count !== 1) return res.status(404).json({ error: "Gallery item not found" });
+  const item = await prisma.organizerGalleryMedia.findFirst({
+    where: { id: existing.id, organizerId: resolved.organizerId },
+  });
+  if (!item) return res.status(404).json({ error: "Gallery item not found" });
   await logAudit({
     actorUserId: req.user!.id,
     action: parsed.data.active ? "organizer.gallery_item_activated" : "organizer.gallery_item_deactivated",
@@ -299,13 +348,18 @@ const featureSchema = z.object({ featured: z.boolean() });
 async function setFeatured(organizerId: string, mediaId: string, featured: boolean) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM organizers WHERE id = ${organizerId} FOR UPDATE`;
+    const updated = await tx.organizerGalleryMedia.updateMany({
+      where: { id: mediaId, organizerId },
+      data: { isFeatured: featured },
+    });
+    if (updated.count !== 1) return null;
     if (featured) {
       await tx.organizerGalleryMedia.updateMany({
         where: { organizerId, isFeatured: true, id: { not: mediaId } },
         data: { isFeatured: false },
       });
     }
-    return tx.organizerGalleryMedia.update({ where: { id: mediaId }, data: { isFeatured: featured } });
+    return tx.organizerGalleryMedia.findFirst({ where: { id: mediaId, organizerId } });
   });
 }
 
@@ -320,6 +374,7 @@ router.patch("/:id/feature", profileMutationRateLimit, async (req, res) => {
   if (!existing) return res.status(404).json({ error: "Gallery item not found" });
 
   const item = await setFeatured(resolved.organizerId, existing.id, parsed.data.featured);
+  if (!item) return res.status(404).json({ error: "Gallery item not found" });
   await logAudit({
     actorUserId: req.user!.id,
     action: parsed.data.featured ? "organizer.gallery_item_featured" : "organizer.gallery_item_unfeatured",
@@ -337,16 +392,17 @@ router.delete("/:id", profileMutationRateLimit, async (req, res) => {
   const existing = await prisma.organizerGalleryMedia.findFirst({ where: { id: req.params.id, organizerId: resolved.organizerId } });
   if (!existing) return res.status(404).json({ error: "Gallery item not found" });
 
-  const item = await prisma.organizerGalleryMedia.update({
-    where: { id: existing.id },
+  const updated = await prisma.organizerGalleryMedia.updateMany({
+    where: { id: existing.id, organizerId: resolved.organizerId },
     data: { archivedAt: existing.archivedAt ?? new Date(), active: false, isFeatured: false },
   });
+  if (updated.count !== 1) return res.status(404).json({ error: "Gallery item not found" });
 
   await logAudit({
     actorUserId: req.user!.id,
     action: "organizer.gallery_item_archived",
     entityType: "OrganizerGalleryMedia",
-    entityId: item.id,
+    entityId: existing.id,
     metadata: { organizerId: resolved.organizerId },
   });
   res.status(204).send();

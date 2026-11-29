@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
 import { getPaymentProvider } from "./payments";
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
@@ -332,7 +333,7 @@ export async function recordWebhookEvent(params: {
   eventType: string;
   payload: unknown;
   paymentId?: string;
-}): Promise<{ isDuplicate: boolean }> {
+}): Promise<{ isDuplicate: boolean; identityConflict: boolean }> {
   try {
     await prisma.paymentEvent.create({
       data: {
@@ -343,10 +344,50 @@ export async function recordWebhookEvent(params: {
         paymentId: params.paymentId,
       },
     });
-    return { isDuplicate: false };
+    return { isDuplicate: false, identityConflict: false };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return { isDuplicate: true };
+      const existing = await prisma.paymentEvent.findFirst({
+        where: { provider: params.provider, providerEventId: params.providerEventId },
+      });
+      if (!existing) throw err;
+
+      // A provider event ID is an idempotency key, not permission to apply a
+      // different signed payload to another Payment or Refund. Only an exact
+      // replay of the durable event may enter the recovery path.
+      const exactPayload =
+        existing.eventType === params.eventType &&
+        isDeepStrictEqual(existing.payload, params.payload);
+      if (!exactPayload) return { isDuplicate: false, identityConflict: true };
+
+      const requestedPaymentId = params.paymentId ?? null;
+      if (existing.paymentId === requestedPaymentId) {
+        return { isDuplicate: true, identityConflict: false };
+      }
+
+      // Older releases could durably record a recognized event with no local
+      // Payment mapping and acknowledge it. If a later retry carries the same
+      // signed payload after the mapping exists, claim that legacy null-linked
+      // row for the now-resolved Payment so replay recovery remains compatible.
+      if (existing.paymentId === null && requestedPaymentId !== null) {
+        const claimed = await prisma.paymentEvent.updateMany({
+          where: { id: existing.id, paymentId: null },
+          data: { paymentId: requestedPaymentId },
+        });
+        if (claimed.count === 1) return { isDuplicate: true, identityConflict: false };
+
+        const current = await prisma.paymentEvent.findUnique({ where: { id: existing.id } });
+        if (
+          current &&
+          current.eventType === params.eventType &&
+          current.paymentId === requestedPaymentId &&
+          isDeepStrictEqual(current.payload, params.payload)
+        ) {
+          return { isDuplicate: true, identityConflict: false };
+        }
+      }
+
+      return { isDuplicate: false, identityConflict: true };
     }
     throw err;
   }

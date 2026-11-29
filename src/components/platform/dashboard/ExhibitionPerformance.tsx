@@ -76,7 +76,7 @@ export function ExhibitionPerformance({ breakdown }: { breakdown: StatusRow[] })
               <Link
                 key={row.status}
                 to="/platform/exhibitions"
-                className="flex items-center justify-between text-sm hover:text-primary transition-colors"
+                className="flex min-h-11 items-center justify-between text-sm hover:text-primary transition-colors md:min-h-0"
               >
                 <span className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ background: STATUS_COLORS[row.status] }} />

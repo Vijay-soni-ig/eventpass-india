@@ -86,6 +86,174 @@ async function createProcessingRefundFixture(label: string) {
   return { paymentId, providerPaymentId, providerOrderId: initialPayment.providerOrderId!, refund, refundAmount };
 }
 
+async function createCreatedPaymentFixture(label: string) {
+  const organizer = await bootstrapOrganizer(baseUrl, `webhook-id-${label}`, ts);
+  organizerIds.push(organizer.organizerId);
+  const exhibitor = await applyAsExhibitor(
+    baseUrl,
+    organizer.firstExhibitionId,
+    `webhook-id-${label}-exhibitor`,
+    ts,
+  );
+  await approveParticipation(baseUrl, organizer.token, organizer.firstExhibitionId, exhibitor.participationId);
+  const stall = await createStall(baseUrl, organizer.token, organizer.firstExhibitionId, 2500);
+  const selected = await selectStall(baseUrl, exhibitor.token, exhibitor.participationId, stall.body.stall.id);
+  assert.equal(selected.status, 200, JSON.stringify(selected.body));
+
+  const initiated = await initiatePayment(baseUrl, exhibitor.token, exhibitor.participationId);
+  assert.equal(initiated.status, 201, JSON.stringify(initiated.body));
+  const paymentId = initiated.body.payment.id as string;
+  paymentIds.push(paymentId);
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  assert.ok(payment.providerOrderId, "fixture must have a provider order");
+  return {
+    paymentId,
+    providerOrderId: payment.providerOrderId!,
+    providerPaymentId: `mock-pay-webhook-id-${label}-${ts}`,
+  };
+}
+
+test("a legacy null-linked payment event is claimed by its matching payment on retry", async () => {
+  const fixture = await createCreatedPaymentFixture("legacy-null-event");
+  const eventId = `webhook-legacy-null-link-${ts}`;
+  const rawBody = JSON.stringify({
+    eventId,
+    eventType: "payment.failed",
+    providerOrderId: fixture.providerOrderId,
+    providerPaymentId: fixture.providerPaymentId,
+    outcome: "failed",
+    failureReason: "Provider event was acknowledged before local mapping",
+  });
+
+  // Prior releases could persist an event with paymentId=null before the
+  // provider-order mapping became available. A matching retry must safely
+  // attach that ledger row to the now-resolved Payment and apply the outcome.
+  await prisma.paymentEvent.create({
+    data: {
+      provider: "mock",
+      providerEventId: eventId,
+      eventType: "payment.failed",
+      payload: JSON.parse(rawBody),
+      paymentId: null,
+    },
+  });
+
+  const provider = new MockPaymentProvider();
+  const replay = await fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(rawBody) },
+    body: rawBody,
+  });
+  assert.equal(replay.status, 200, await replay.clone().text());
+  assert.deepEqual(await replay.json(), { received: true, duplicate: true });
+
+  const ledger = await prisma.paymentEvent.findFirstOrThrow({
+    where: { provider: "mock", providerEventId: eventId },
+  });
+  assert.equal(ledger.paymentId, fixture.paymentId);
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fixture.paymentId } });
+  assert.equal(payment.status, "failed");
+});
+
+test("a provider event ID cannot settle a different payment", async () => {
+  const first = await createCreatedPaymentFixture("first");
+  const second = await createCreatedPaymentFixture("second");
+  const eventId = `webhook-event-id-payment-collision-${ts}`;
+  const provider = new MockPaymentProvider();
+
+  async function deliver(fixture: typeof first) {
+    const rawBody = JSON.stringify({
+      eventId,
+      eventType: "payment.failed",
+      providerOrderId: fixture.providerOrderId,
+      providerPaymentId: fixture.providerPaymentId,
+      outcome: "failed",
+      failureReason: "Signed payment failure",
+    });
+    return fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(rawBody) },
+      body: rawBody,
+    });
+  }
+
+  const firstDelivery = await deliver(first);
+  assert.equal(firstDelivery.status, 200, await firstDelivery.clone().text());
+  const firstPayment = await prisma.payment.findUniqueOrThrow({ where: { id: first.paymentId } });
+  assert.equal(firstPayment.status, "failed");
+
+  const collision = await deliver(second);
+  assert.equal(collision.status, 409, await collision.clone().text());
+  assert.match((await collision.json()).error, /event id conflicts/i);
+
+  const secondPayment = await prisma.payment.findUniqueOrThrow({ where: { id: second.paymentId } });
+  assert.equal(secondPayment.status, "created");
+  assert.equal(secondPayment.providerPaymentId, null);
+  const ledger = await prisma.paymentEvent.findMany({
+    where: { provider: "mock", providerEventId: eventId },
+  });
+  assert.equal(ledger.length, 1);
+  assert.equal(ledger[0].paymentId, first.paymentId);
+});
+
+test("a payment event ID cannot be reused to finalize a different refund", async () => {
+  const sourcePayment = await createCreatedPaymentFixture("refund-source");
+  const target = await createProcessingRefundFixture("event-id-collision-target");
+  const eventId = `webhook-event-id-refund-collision-${ts}`;
+  orphanEventIds.push(eventId);
+  const provider = new MockPaymentProvider();
+
+  const paymentBody = JSON.stringify({
+    eventId,
+    eventType: "payment.failed",
+    providerOrderId: sourcePayment.providerOrderId,
+    providerPaymentId: sourcePayment.providerPaymentId,
+    outcome: "failed",
+    failureReason: "Signed payment failure",
+  });
+  const firstDelivery = await fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(paymentBody) },
+    body: paymentBody,
+  });
+  assert.equal(firstDelivery.status, 200, await firstDelivery.clone().text());
+
+  const refundProviderId = `mock-refund-event-id-collision-${ts}`;
+  const refundBody = JSON.stringify({
+    eventId,
+    eventType: "refund.processed",
+    providerRefundId: refundProviderId,
+    providerRefundReference: target.refund.id,
+    providerPaymentId: target.providerPaymentId,
+    providerOrderId: target.providerOrderId,
+    refundAmount: target.refundAmount,
+  });
+  const collision = await fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(refundBody) },
+    body: refundBody,
+  });
+  assert.equal(collision.status, 409, await collision.clone().text());
+  assert.match((await collision.json()).error, /event id conflicts/i);
+
+  const persistedRefund = await prisma.refund.findUniqueOrThrow({ where: { id: target.refund.id } });
+  assert.equal(persistedRefund.status, "PROCESSING");
+  assert.equal(persistedRefund.providerRefundId, null);
+  const targetPayment = await prisma.payment.findUniqueOrThrow({
+    where: { id: target.paymentId },
+    include: { stallBooking: true },
+  });
+  assert.equal(targetPayment.status, "paid");
+  assert.equal(Number(targetPayment.refundedAmount), 0);
+  assert.equal(targetPayment.stallBooking?.paymentStatus, "paid");
+  const ledger = await prisma.paymentEvent.findMany({
+    where: { provider: "mock", providerEventId: eventId },
+  });
+  assert.equal(ledger.length, 1);
+  assert.equal(ledger[0].paymentId, sourcePayment.paymentId);
+  assert.equal(ledger[0].eventType, "payment.failed");
+});
+
 test("captured webhook amount and currency mismatches do not consume event id or mutate payment", async () => {
   const organizer = await bootstrapOrganizer(baseUrl, "webhook-money-mismatch", ts);
   organizerIds.push(organizer.organizerId);

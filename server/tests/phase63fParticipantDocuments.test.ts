@@ -353,3 +353,51 @@ test("6.3F participant documents: failed database creation removes the persisted
     "failed persistence must not create a participant document row",
   );
 });
+
+test("private participant document downloads are bounded per authenticated organizer", async () => {
+  const ctx = await bootstrap("download-rate-limit");
+  const filename = `participant-download-rate-limit-${ts}.pdf`;
+  const uploadDir = path.join(process.cwd(), "uploads", "participant-documents");
+  await fs.mkdir(uploadDir, { recursive: true });
+  let documentId: string | undefined;
+
+  try {
+    const fileBytes = Buffer.from("%PDF-1.4\nprivate participant rate-limit fixture");
+    await fs.writeFile(path.join(uploadDir, filename), fileBytes);
+    const document = await prisma.eventParticipantDocument.create({
+      data: {
+        participantId: ctx.participantId,
+        name: "Rate limit fixture",
+        kind: "AGREEMENT",
+        fileUrl: `local://participant-documents/${filename}`,
+        mimeType: "application/pdf",
+        fileSizeBytes: fileBytes.length,
+        uploadedByUserId: null,
+      },
+    });
+    documentId = document.id;
+
+    const url = `${baseUrl}/api/events/${ctx.eventId}/participants/${ctx.participantId}/documents/${document.id}/download`;
+    const responses = await Promise.all(Array.from({ length: 61 }, () => fetch(url, {
+      headers: { Authorization: `Bearer ${ctx.token}` },
+    })));
+    assert.equal(responses.filter((response) => response.status === 200).length, 60);
+    assert.equal(responses.filter((response) => response.status === 429).length, 1);
+    const limited = responses.find((response) => response.status === 429);
+    assert.ok(limited);
+    assert.deepEqual(await limited.json(), { error: "Too many private document downloads. Please try again later." });
+
+    const unchanged = await prisma.eventParticipantDocument.findUniqueOrThrow({
+      where: { id: document.id },
+      select: { archivedAt: true, fileUrl: true },
+    });
+    assert.equal(unchanged.archivedAt, null);
+    assert.equal(unchanged.fileUrl, `local://participant-documents/${filename}`);
+  } finally {
+    try {
+      if (documentId) await prisma.eventParticipantDocument.deleteMany({ where: { id: documentId } });
+    } finally {
+      await fs.rm(path.join(uploadDir, filename), { force: true });
+    }
+  }
+});
