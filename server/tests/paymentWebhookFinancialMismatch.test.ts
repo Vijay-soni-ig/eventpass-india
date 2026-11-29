@@ -113,6 +113,48 @@ async function createCreatedPaymentFixture(label: string) {
   };
 }
 
+test("a legacy null-linked payment event is claimed by its matching payment on retry", async () => {
+  const fixture = await createCreatedPaymentFixture("legacy-null-event");
+  const eventId = `webhook-legacy-null-link-${ts}`;
+  const rawBody = JSON.stringify({
+    eventId,
+    eventType: "payment.failed",
+    providerOrderId: fixture.providerOrderId,
+    providerPaymentId: fixture.providerPaymentId,
+    outcome: "failed",
+    failureReason: "Provider event was acknowledged before local mapping",
+  });
+
+  // Prior releases could persist an event with paymentId=null before the
+  // provider-order mapping became available. A matching retry must safely
+  // attach that ledger row to the now-resolved Payment and apply the outcome.
+  await prisma.paymentEvent.create({
+    data: {
+      provider: "mock",
+      providerEventId: eventId,
+      eventType: "payment.failed",
+      payload: JSON.parse(rawBody),
+      paymentId: null,
+    },
+  });
+
+  const provider = new MockPaymentProvider();
+  const replay = await fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(rawBody) },
+    body: rawBody,
+  });
+  assert.equal(replay.status, 200, await replay.clone().text());
+  assert.deepEqual(await replay.json(), { received: true, duplicate: true });
+
+  const ledger = await prisma.paymentEvent.findFirstOrThrow({
+    where: { provider: "mock", providerEventId: eventId },
+  });
+  assert.equal(ledger.paymentId, fixture.paymentId);
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fixture.paymentId } });
+  assert.equal(payment.status, "failed");
+});
+
 test("a provider event ID cannot settle a different payment", async () => {
   const first = await createCreatedPaymentFixture("first");
   const second = await createCreatedPaymentFixture("second");
