@@ -17,12 +17,12 @@ export default function EventTicketDetail() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && data?.ticket.status === "ACTIVE", retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto py-10 max-w-2xl"><Skeleton className="h-96 w-full" /></div><Footer /></>;
-  if (isError || !data?.ticket) return <><Header /><div className="container mx-auto py-10 max-w-2xl"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="text-center mt-4"><Link to="/my-tickets" className="text-primary text-sm hover:underline">Back to My Tickets</Link></div></div><Footer /></>;
+  if (isError || !data?.ticket) return <><Header /><div className="container mx-auto py-10 max-w-2xl"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="text-center mt-4"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-primary text-sm hover:underline md:min-h-0">Back to My Tickets</Link></div></div><Footer /></>;
   const t = data.ticket;
   const displayDate = t.visitDate ?? t.eventStartDate;
   const date = displayDate ? new Date(displayDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date TBA";
   return <div className="min-h-screen bg-background"><Header /><main className="container mx-auto py-8 max-w-2xl">
-    <Link to="/my-tickets" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"><ArrowLeft className="w-4 h-4" />Back to My Tickets</Link>
+    <Link to="/my-tickets" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-2 md:mb-6 md:min-h-0"><ArrowLeft className="w-4 h-4" />Back to My Tickets</Link>
     <Card className="overflow-hidden">
       {t.coverImageUrl && <img src={t.coverImageUrl} alt="" aria-hidden="true" className="w-full h-40 object-cover" />}
       <div className="p-6 text-center border-b border-dashed border-border">
