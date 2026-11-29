@@ -49,7 +49,7 @@ export function EventScheduleSection({ schedule }: { schedule: ScheduleItem[] | 
                 isSelected ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/40"
               }`}
             >
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{weekday}</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{weekday}</p>
               <p className="font-semibold text-sm">{day} {month}</p>
             </button>
           );

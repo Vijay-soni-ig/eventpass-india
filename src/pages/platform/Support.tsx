@@ -558,7 +558,7 @@ export default function PlatformSupport() {
                   <td className="p-3">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium">{t.subject}</p>
-                      {t.kind === "demo_request" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">Demo</span>}
+                      {t.kind === "demo_request" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Demo</span>}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       #{t.id.slice(0, 8)} · {t.companyName ? `${t.companyName} · ${t.requesterName ?? t.requesterEmail ?? "Unknown requester"}` : t.requesterName ?? t.requesterEmail ?? "Unknown requester"}
