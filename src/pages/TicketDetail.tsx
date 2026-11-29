@@ -70,7 +70,7 @@ export default function TicketDetail() {
             onRetry={() => refetch()}
           />
           <div className="text-center mt-4">
-            <Link to="/my-tickets" className="text-primary text-sm hover:underline">
+            <Link to="/my-tickets" className="inline-flex min-h-11 items-center text-primary text-sm hover:underline md:min-h-0">
               Back to My Tickets
             </Link>
           </div>
@@ -89,7 +89,7 @@ export default function TicketDetail() {
       <Header />
 
       <div className="container mx-auto py-8 max-w-2xl">
-        <Link to="/my-tickets" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6">
+        <Link to="/my-tickets" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-2 md:mb-6 md:min-h-0">
           <ArrowLeft className="w-4 h-4" />
           Back to My Tickets
         </Link>
