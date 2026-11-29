@@ -355,11 +355,39 @@ export async function recordWebhookEvent(params: {
       // A provider event ID is an idempotency key, not permission to apply a
       // different signed payload to another Payment or Refund. Only an exact
       // replay of the durable event may enter the recovery path.
-      const exactReplay =
+      const exactPayload =
         existing.eventType === params.eventType &&
-        existing.paymentId === (params.paymentId ?? null) &&
         isDeepStrictEqual(existing.payload, params.payload);
-      return { isDuplicate: exactReplay, identityConflict: !exactReplay };
+      if (!exactPayload) return { isDuplicate: false, identityConflict: true };
+
+      const requestedPaymentId = params.paymentId ?? null;
+      if (existing.paymentId === requestedPaymentId) {
+        return { isDuplicate: true, identityConflict: false };
+      }
+
+      // Older releases could durably record a recognized event with no local
+      // Payment mapping and acknowledge it. If a later retry carries the same
+      // signed payload after the mapping exists, claim that legacy null-linked
+      // row for the now-resolved Payment so replay recovery remains compatible.
+      if (existing.paymentId === null && requestedPaymentId !== null) {
+        const claimed = await prisma.paymentEvent.updateMany({
+          where: { id: existing.id, paymentId: null },
+          data: { paymentId: requestedPaymentId },
+        });
+        if (claimed.count === 1) return { isDuplicate: true, identityConflict: false };
+
+        const current = await prisma.paymentEvent.findUnique({ where: { id: existing.id } });
+        if (
+          current &&
+          current.eventType === params.eventType &&
+          current.paymentId === requestedPaymentId &&
+          isDeepStrictEqual(current.payload, params.payload)
+        ) {
+          return { isDuplicate: true, identityConflict: false };
+        }
+      }
+
+      return { isDuplicate: false, identityConflict: true };
     }
     throw err;
   }
