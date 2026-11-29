@@ -390,6 +390,93 @@ test("pagination returns the requested page size and total count", async () => {
   assert.ok(body.total >= 3);
 });
 
+
+test("notification read mutations share the per-user rate limit across endpoints", async () => {
+  const limited = await signupUser(baseUrl, `phase22n-rate-limited-${ts}@example.com`, "Rate Limited Visitor", "visitor");
+  const independent = await signupUser(baseUrl, `phase22n-rate-independent-${ts}@example.com`, "Independent Visitor", "visitor");
+  visitorUserIds.push(limited.userId, independent.userId);
+
+  const target = await prisma.notification.create({
+    data: {
+      userId: limited.userId,
+      organizerId: orgA.organizerId,
+      type: "EVENT_PUBLISHED",
+      title: "Rate limit target",
+      message: "Read-state rate limit integration fixture.",
+      entityType: "Exhibition",
+      entityId: `notification-rate-limit-target-${ts}`,
+      actionUrl: `/exhibition/notification-rate-limit-target-${ts}`,
+      sourceVersion: "rate-limit-v1",
+    },
+  });
+
+  // The same exported limiter instance protects both routes. Exhaust its
+  // 30-request user bucket across both endpoints, not just one route.
+  for (let i = 0; i < 15; i++) {
+    const response = await fetch(`${baseUrl}/api/notifications/${target.id}/read`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${limited.token}` },
+    });
+    assert.equal(response.status, 200, `mark-read request ${i + 1} must remain within the shared limit`);
+  }
+
+  for (let i = 0; i < 15; i++) {
+    const response = await fetch(`${baseUrl}/api/notifications/read-all`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${limited.token}` },
+    });
+    assert.equal(response.status, 200, `read-all request ${i + 1} must remain within the shared limit`);
+  }
+
+  // Create a fresh unread row after exhausting the bucket. The rejected
+  // request must be stopped before the handler can mutate this row.
+  const protectedUnread = await prisma.notification.create({
+    data: {
+      userId: limited.userId,
+      organizerId: orgA.organizerId,
+      type: "EVENT_UPDATED",
+      title: "Must remain unread",
+      message: "The rate-limited read-all handler must not run.",
+      entityType: "Exhibition",
+      entityId: `notification-rate-limit-protected-${ts}`,
+      actionUrl: `/exhibition/notification-rate-limit-protected-${ts}`,
+      sourceVersion: "rate-limit-v1",
+    },
+  });
+
+  const blocked = await fetch(`${baseUrl}/api/notifications/read-all`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${limited.token}` },
+  });
+  assert.equal(blocked.status, 429);
+  assert.deepEqual(await blocked.json(), { error: "Too many profile changes. Please try again later." });
+
+  const unchanged = await prisma.notification.findUniqueOrThrow({ where: { id: protectedUnread.id } });
+  assert.equal(unchanged.readAt, null, "a 429 response must not execute read-all or mutate unread notifications");
+
+  const independentNotification = await prisma.notification.create({
+    data: {
+      userId: independent.userId,
+      organizerId: orgA.organizerId,
+      type: "EVENT_PUBLISHED",
+      title: "Independent bucket",
+      message: "A separate authenticated user has an independent limiter bucket.",
+      entityType: "Exhibition",
+      entityId: `notification-rate-limit-independent-${ts}`,
+      actionUrl: `/exhibition/notification-rate-limit-independent-${ts}`,
+      sourceVersion: "rate-limit-v1",
+    },
+  });
+
+  const independentResponse = await fetch(`${baseUrl}/api/notifications/read-all`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${independent.token}` },
+  });
+  assert.equal(independentResponse.status, 200, "one user's exhausted bucket must not throttle another user");
+  const independentAfter = await prisma.notification.findUniqueOrThrow({ where: { id: independentNotification.id } });
+  assert.ok(independentAfter.readAt, "the independent user's read-all mutation must execute");
+});
+
 test("concurrency: 25 parallel notification-generation calls for the identical business event produce exactly one notification per follower", async () => {
   const params = {
     organizerId: orgA.organizerId,
