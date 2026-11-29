@@ -84,16 +84,16 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     <div className="min-w-0 max-w-full space-y-2">
       <div className="flex items-center justify-end gap-2">
         <span className="text-xs text-muted-foreground mr-auto sm:hidden">Pinch or use + to zoom, drag to move</span>
-        <Button type="button" size="icon" variant="outline" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom / ZOOM_STEP)}>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom / ZOOM_STEP)}>
           <ZoomOut className="w-4 h-4" />
         </Button>
         <span className="text-xs tabular-nums w-10 text-center" aria-live="polite">
           {Math.round(scale * 100)}%
         </span>
-        <Button type="button" size="icon" variant="outline" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom * ZOOM_STEP)}>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom * ZOOM_STEP)}>
           <ZoomIn className="w-4 h-4" />
         </Button>
-        <Button type="button" size="sm" variant="outline" className="h-11 md:h-8" onClick={() => changeZoom(1)} disabled={zoom === 1}>
+        <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => changeZoom(1)} disabled={zoom === 1}>
           <Maximize className="w-3.5 h-3.5 mr-1" />
           Fit
         </Button>
