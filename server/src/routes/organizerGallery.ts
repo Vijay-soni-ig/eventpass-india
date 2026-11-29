@@ -167,7 +167,7 @@ const reorderSchema = z.object({
 // registration order, and "/reorder"/"/bulk" would otherwise be swallowed by
 // "/:id" (treating the literal word "reorder"/"bulk" as an :id param and
 // 404ing inside that handler instead of ever reaching these).
-router.patch("/reorder", profileMutationRateLimit, async (req, res) => {
+router.patch("/reorder", profileMutationRateLimit, async (req, res, next) => {
   const parsed = reorderSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -217,7 +217,7 @@ const bulkSchema = z.object({
   action: z.enum(["activate", "deactivate", "archive"]),
 });
 
-router.patch("/bulk", profileMutationRateLimit, async (req, res) => {
+router.patch("/bulk", profileMutationRateLimit, async (req, res, next) => {
   const parsed = bulkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -402,7 +402,7 @@ router.delete("/:id", profileMutationRateLimit, async (req, res) => {
     actorUserId: req.user!.id,
     action: "organizer.gallery_item_archived",
     entityType: "OrganizerGalleryMedia",
-    entityId: item.id,
+    entityId: existing.id,
     metadata: { organizerId: resolved.organizerId },
   });
   res.status(204).send();
