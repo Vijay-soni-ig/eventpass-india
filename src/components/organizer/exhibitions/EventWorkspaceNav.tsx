@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 export type EventWorkspaceSection = "overview" | "details" | "content" | "applications" | "floor-plan" | "participants" | "tickets" | "attendees";
@@ -30,6 +31,15 @@ export function EventWorkspaceNav({
   canViewBookings,
   canManageParticipants,
 }: EventWorkspaceNavProps) {
+  const navRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  // On phones the tab strip scrolls sideways; keep the current section visible.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!nav || !active) return;
+    nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
+  }, [pathname]);
   const base = `/organizer/exhibitions/${exhibitionId}`;
   const items: { label: string; path: string; show: boolean }[] = [
     { label: "Overview", path: `${base}/overview`, show: true },
@@ -43,7 +53,7 @@ export function EventWorkspaceNav({
   ].filter((item) => item.show);
 
   return (
-    <nav aria-label="Exhibition sections" className="border-b border-border overflow-x-auto">
+    <nav ref={navRef} aria-label="Exhibition sections" className="border-b border-border overflow-x-auto">
       <ul className="flex gap-1 min-w-max px-0.5 pb-px">
         {items.map((item) => (
           <li key={item.path}>
@@ -51,7 +61,7 @@ export function EventWorkspaceNav({
               to={item.path}
               className={({ isActive }) =>
                 cn(
-                  "inline-flex items-center whitespace-nowrap px-3 py-2 text-sm border-b-2 -mb-px transition-colors",
+                  "inline-flex min-h-11 items-center whitespace-nowrap px-3 py-2 text-sm md:min-h-0 border-b-2 -mb-px transition-colors",
                   isActive
                     ? "border-primary text-primary font-medium"
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
