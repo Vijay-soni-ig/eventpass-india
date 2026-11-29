@@ -478,8 +478,8 @@ async function waitForBlockedGalleryWrite(blockerPid: number, timeoutMs = 10_000
 const ownershipTransferMutationCases = [
   {
     name: "metadata update",
-    source: orgC,
-    destination: orgD,
+    source: "C",
+    destination: "D",
     expectedStatus: 404,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}`, {
       method: "PATCH",
@@ -489,8 +489,8 @@ const ownershipTransferMutationCases = [
   },
   {
     name: "status update",
-    source: orgD,
-    destination: orgC,
+    source: "D",
+    destination: "C",
     expectedStatus: 404,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}/status`, {
       method: "PATCH",
@@ -500,8 +500,8 @@ const ownershipTransferMutationCases = [
   },
   {
     name: "feature update",
-    source: orgC,
-    destination: orgD,
+    source: "C",
+    destination: "D",
     expectedStatus: 404,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}/feature`, {
       method: "PATCH",
@@ -511,8 +511,8 @@ const ownershipTransferMutationCases = [
   },
   {
     name: "archive",
-    source: orgD,
-    destination: orgC,
+    source: "D",
+    destination: "C",
     expectedStatus: 404,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/${id}`, {
       method: "DELETE",
@@ -521,8 +521,8 @@ const ownershipTransferMutationCases = [
   },
   {
     name: "reorder",
-    source: orgC,
-    destination: orgD,
+    source: "C",
+    destination: "D",
     expectedStatus: 403,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/reorder`, {
       method: "PATCH",
@@ -532,8 +532,8 @@ const ownershipTransferMutationCases = [
   },
   {
     name: "bulk archive",
-    source: orgD,
-    destination: orgC,
+    source: "D",
+    destination: "C",
     expectedStatus: 403,
     request: (id: string, token: string) => fetch(`${baseUrl}/api/organizer/gallery/bulk`, {
       method: "PATCH",
@@ -544,12 +544,14 @@ const ownershipTransferMutationCases = [
 ];
 for (const mutation of ownershipTransferMutationCases) {
   test(`gallery ${mutation.name} rechecks organizer scope when ownership changes before the write`, async () => {
-    const created = await uploadItem(mutation.source.token, `Ownership race ${mutation.name}`);
+    const source = mutation.source === "C" ? orgC : orgD;
+    const destination = mutation.destination === "C" ? orgC : orgD;
+    const created = await uploadItem(source.token, `Ownership race ${mutation.name}`);
     const itemId = created.body.item.id as string;
     const before = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: itemId } });
 
-    const held = await holdGalleryItemOwnershipTransfer(itemId, mutation.destination.organizerId);
-    const responsePromise = mutation.request(itemId, mutation.source.token);
+    const held = await holdGalleryItemOwnershipTransfer(itemId, destination.organizerId);
+    const responsePromise = mutation.request(itemId, source.token);
     try {
       await waitForBlockedGalleryWrite(held.blockerPid);
     } finally {
@@ -561,7 +563,7 @@ for (const mutation of ownershipTransferMutationCases) {
     assert.equal(response.status, mutation.expectedStatus, `${mutation.name} must be denied after the item moves to another organizer`);
 
     const after = await prisma.organizerGalleryMedia.findUniqueOrThrow({ where: { id: itemId } });
-    assert.equal(after.organizerId, mutation.destination.organizerId, "the ownership transfer must remain intact");
+    assert.equal(after.organizerId, destination.organizerId, "the ownership transfer must remain intact");
     assert.equal(after.caption, before.caption, "a denied mutation must not change gallery metadata");
     assert.equal(after.active, before.active, "a denied mutation must not change active state");
     assert.equal(after.sortOrder, before.sortOrder, "a denied mutation must not change ordering");
