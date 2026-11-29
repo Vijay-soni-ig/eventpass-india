@@ -91,7 +91,7 @@ export default function PlatformVisitorDetail() {
     <div className="space-y-6 animate-slide-up">
       <PlatformBreadcrumb page={visitor.fullName ?? "Visitor"} />
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
+        <Button variant="ghost" size="icon" asChild className="shrink-0">
           <Link to="/platform/visitors">
             <ArrowLeft className="w-5 h-5" />
           </Link>

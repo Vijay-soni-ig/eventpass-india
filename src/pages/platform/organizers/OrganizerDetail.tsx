@@ -202,7 +202,7 @@ export default function PlatformOrganizerDetail() {
     <div className="space-y-6 animate-slide-up">
       <PlatformBreadcrumb page={organizer.name} />
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
+        <Button variant="ghost" size="icon" asChild className="shrink-0">
           <Link to="/platform/organizers">
             <ArrowLeft className="w-5 h-5" />
           </Link>
