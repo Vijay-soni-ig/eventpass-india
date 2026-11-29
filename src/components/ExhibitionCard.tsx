@@ -99,7 +99,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
 
           <CardContent className="flex-1 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="flex-1 min-w-0">
-              <Link to={detailPath} className="block" onClick={onPrimaryClick}>
+              <Link to={detailPath} className="block py-2.5 -my-2.5 md:py-0 md:my-0" onClick={onPrimaryClick}>
                 <h3 className="font-display text-base font-semibold leading-snug line-clamp-1 mb-1 text-foreground group-hover:text-primary transition-colors">
                   {exhibition.name}
                 </h3>
@@ -148,7 +148,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
 
       <CardContent className="p-4">
         {/* Title */}
-        <Link to={detailPath} className="block" onClick={onPrimaryClick}>
+        <Link to={detailPath} className="block py-2.5 -my-2.5 md:py-0 md:my-0" onClick={onPrimaryClick}>
           <h3 className="font-display text-base font-semibold leading-snug line-clamp-2 mb-2 text-foreground group-hover:text-primary transition-colors">
             {exhibition.name}
           </h3>

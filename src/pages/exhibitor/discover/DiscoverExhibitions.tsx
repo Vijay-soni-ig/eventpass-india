@@ -204,7 +204,7 @@ export default function DiscoverExhibitions() {
               <CardContent className="space-y-3 p-4">
                 <div className="space-y-1">
                   {event.category && <p className="text-xs font-medium text-primary">{event.category.name}</p>}
-                  <Link to={`/exhibitor-dashboard/discover/${event.id}`} className="line-clamp-2 font-semibold hover:text-primary">
+                  <Link to={`/exhibitor-dashboard/discover/${event.id}`} className="block py-2.5 -my-2.5 line-clamp-2 font-semibold hover:text-primary md:py-0 md:my-0">
                     {event.title}
                   </Link>
                   <p className="line-clamp-2 text-sm text-muted-foreground">{event.description || "Event details will be updated by the organizer."}</p>
