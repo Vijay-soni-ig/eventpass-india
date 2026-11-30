@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,8 +13,9 @@ import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, summarizeLayers
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector } from "./vectorImport/types";
 
-// Matches the server's cap on one draw-stalls request.
+// Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
+const MAX_PRICE = 100000000;
 
 const ISSUE_TEXT: Record<CodeIssue, string> = {
   empty: "Needs a code",
@@ -41,6 +42,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame">>({});
   const [skipped, setSkipped] = useState(0);
   const [error, setError] = useState("");
+  const [parsing, setParsing] = useState(false);
+  // Each file choice gets a number; a slow earlier file must not overwrite a later one.
+  const requestId = useRef(0);
   const [layers, setLayers] = useState<string[]>([]);
   const [codeEdits, setCodeEdits] = useState<Record<string, string>>({});
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -82,7 +86,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
           ? `Fix ${issues.size} stall ${issues.size === 1 ? "code" : "codes"} marked in red.`
           : !Number.isFinite(priceValue) || priceValue < 0
             ? "Enter a price (0 or more) for the imported stalls."
-            : null;
+            : priceValue > MAX_PRICE
+              ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
+              : null;
 
   function reset() {
     setFileName("");
@@ -96,25 +102,30 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   }
 
   async function handleFile(file: File) {
+    const id = ++requestId.current;
     reset();
     setFileName(file.name);
+    setParsing(true);
     try {
       const parsed = await parseVectorFile(file);
       const found = summarizeLayers(buildCandidates(parsed.entities));
+      if (id !== requestId.current) return;
       if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
       setEntities(parsed.entities);
       setParsedMeta({ source: parsed.source, frame: parsed.frame });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof VectorImportError ? err.message : "This file could not be read.");
+    } finally {
+      if (id === requestId.current) setParsing(false);
     }
   }
 
   function toggleLayer(layer: string) {
+    // Edits and unticked stalls are keyed by stall id, which does not change with the layer choice, so keep them.
     setLayers((current) => (current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer]));
-    setCodeEdits({});
-    setExcluded(new Set());
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -153,14 +164,19 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               id="import-file"
               type="file"
               accept={IMPORT_ACCEPT}
-              disabled={pending}
+              disabled={pending || parsing}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void handleFile(file);
                 e.target.value = "";
               }}
             />
-            {fileName && !error && entities && <p className="text-xs text-muted-foreground">{fileName}</p>}
+            {parsing && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Reading {fileName}...
+              </p>
+            )}
+            {fileName && !error && !parsing && entities && <p className="text-xs text-muted-foreground">{fileName}</p>}
           </div>
 
           {error && (

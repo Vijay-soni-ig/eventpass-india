@@ -1,4 +1,9 @@
-import type { Point, ShapeEntity } from "./types";
+import { VectorImportError, type Point, type ShapeEntity } from "./types";
+
+// A stall corner joins at most 4 lines (shared walls); a point with far more is a hub or a tangle, not a stall layout.
+const MAX_NODE_DEGREE = 8;
+// More loops than any real hall has stalls: a sign of a pathological drawing, not a plan.
+const MAX_LOOPS = 5000;
 
 export interface Segment {
   a: Point;
@@ -82,16 +87,19 @@ export function shapesFromSegments(segments: Segment[]): LoopResult {
     const seen = new Set<string>();
     const usedEdges = new Set<string>();
     for (const [u, neighbours] of adjacency) {
+      if (neighbours.size > MAX_NODE_DEGREE) continue;
       const list = Array.from(neighbours);
       for (let i = 0; i < list.length; i += 1) {
         for (let j = i + 1; j < list.length; j += 1) {
           const v = list[i];
           const w = list[j];
+          if ((adjacency.get(v)?.size ?? 0) > MAX_NODE_DEGREE) continue;
           for (const x of adjacency.get(v) ?? []) {
             if (x === u || x === w || !adjacency.get(w)?.has(x)) continue;
             const id = [u, v, w, x].sort((p, q) => p - q).join("-");
             if (seen.has(id)) continue;
             seen.add(id);
+            if (shapes.length >= MAX_LOOPS) throw new VectorImportError("This drawing has too many overlapping lines to import. Export only the stall layer.");
             shapes.push({ kind: "shape", layer, points: [nodes[u], nodes[v], nodes[x], nodes[w]] });
             for (const [p, q] of [[u, v], [v, x], [x, w], [w, u]]) usedEdges.add(p < q ? `${p}-${q}` : `${q}-${p}`);
           }

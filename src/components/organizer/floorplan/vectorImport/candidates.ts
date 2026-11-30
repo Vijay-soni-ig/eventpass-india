@@ -1,6 +1,62 @@
-import type { Entity, Point, RectCandidate, ShapeEntity, TextEntity } from "./types";
+import { VectorImportError, type Entity, type Point, type RectCandidate, type ShapeEntity, type TextEntity } from "./types";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** More stall-like shapes than any real hall has: the drawing is not a stall layer. */
+export const MAX_CANDIDATES = 5000;
+
+const finitePoint = (p: Point) => Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+/** Min and max of a list without spreading it into function arguments (which overflows the stack on big lists). */
+function extent(values: number[]): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+
+/** A coarse grid of boxes, so "what is near this point?" does not scan every stall. */
+class BoxGrid {
+  private cells = new Map<string, number[]>();
+  private wide: number[] = [];
+  constructor(private cell: number) {}
+  private span(lo: number, hi: number): [number, number] {
+    return [Math.floor(lo / this.cell), Math.floor(hi / this.cell)];
+  }
+  add(id: number, minX: number, minY: number, maxX: number, maxY: number) {
+    const [x0, x1] = this.span(minX, maxX);
+    const [y0, y1] = this.span(minY, maxY);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) {
+      this.wide.push(id); // a huge box would fill thousands of cells; it is checked against every query instead
+      return;
+    }
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        const key = `${x},${y}`;
+        const list = this.cells.get(key);
+        if (list) list.push(id);
+        else this.cells.set(key, [id]);
+      }
+    }
+  }
+  /** Ids whose box touches the cells overlapping the query box (candidates: test them exactly). */
+  query(minX: number, minY: number, maxX: number, maxY: number): number[] {
+    const [x0, x1] = this.span(minX, maxX);
+    const [y0, y1] = this.span(minY, maxY);
+    const out = new Set<number>(this.wide);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4000) {
+      for (const list of this.cells.values()) for (const id of list) out.add(id);
+      return Array.from(out);
+    }
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) for (const id of this.cells.get(`${x},${y}`) ?? []) out.add(id);
+    }
+    return Array.from(out);
+  }
+}
 
 function normalizeRotation(width: number, height: number, degrees: number) {
   let r = degrees % 180;
@@ -16,6 +72,8 @@ function normalizeRotation(width: number, height: number, degrees: number) {
  * anything else falls back to its axis-aligned bounding box, marked inexact.
  */
 export function rectFromPoints(points: Point[], id: string, layer: string): RectCandidate | null {
+  // One bad coordinate (Infinity/NaN from a corrupt file) must drop that shape, not poison every later calculation.
+  if (!points.every(finitePoint)) return null;
   const pts = points.length > 3 && points[0][0] === points[points.length - 1][0] && points[0][1] === points[points.length - 1][1] ? points.slice(0, -1) : points;
   if (pts.length < 3) return null;
   if (pts.length === 4) {
@@ -37,12 +95,8 @@ export function rectFromPoints(points: Point[], id: string, layer: string): Rect
       return { id, layer, cx, cy, width: n.width, height: n.height, rotation: n.rotation, exact: true };
     }
   }
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
+  const [minX, maxX] = extent(pts.map((p) => p[0]));
+  const [minY, maxY] = extent(pts.map((p) => p[1]));
   if (maxX - minX <= 0 || maxY - minY <= 0) return null;
   return { id, layer, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, width: maxX - minX, height: maxY - minY, rotation: 0, exact: false };
 }
@@ -81,24 +135,39 @@ function median(values: number[]): number {
  */
 export function buildCandidates(entities: Entity[]): RectCandidate[] {
   const all: RectCandidate[] = [];
+  // The same outline drawn twice (fill plus stroke, a rect plus a path) must become one stall, not two.
+  const drawn = new Set<string>();
   entities.forEach((entity, index) => {
     if (entity.kind !== "shape") return;
     const rect = rectFromPoints((entity as ShapeEntity).points, `c${index}`, entity.layer);
-    if (rect) all.push(rect);
+    if (!rect) return;
+    const key = [rect.layer, rect.cx, rect.cy, rect.width, rect.height, rect.rotation].map((n) => (typeof n === "number" ? Math.round(n * 100) / 100 : n)).join("|");
+    if (drawn.has(key)) return;
+    drawn.add(key);
+    all.push(rect);
   });
   if (all.length === 0) return [];
-  const xs = all.flatMap((r) => cornersOf(r).map((p) => p[0]));
-  const ys = all.flatMap((r) => cornersOf(r).map((p) => p[1]));
-  const longest = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  const minSide = longest * 0.003;
+  const [minX, maxX] = extent(all.flatMap((r) => cornersOf(r).map((p) => p[0])));
+  const [minY, maxY] = extent(all.flatMap((r) => cornersOf(r).map((p) => p[1])));
+  const minSide = Math.max(maxX - minX, maxY - minY) * 0.003;
   const sized = all.filter((r) => Math.min(r.width, r.height) >= minSide);
-  return sized.filter((r) => {
+
+  // Frames (hall outline, zone boxes): a shape containing the centres of three or more others.
+  const centres = new BoxGrid(Math.max(1e-9, median(sized.map((r) => Math.max(r.width, r.height)))));
+  sized.forEach((r, i) => centres.add(i, r.cx, r.cy, r.cx, r.cy));
+  const kept = sized.filter((r, index) => {
+    const [bx0, bx1] = extent(cornersOf(r).map((p) => p[0]));
+    const [by0, by1] = extent(cornersOf(r).map((p) => p[1]));
     let inside = 0;
-    for (const other of sized) {
-      if (other !== r && containsPoint(r, other.cx, other.cy) && ++inside >= 3) return false;
+    for (const i of centres.query(bx0, by0, bx1, by1)) {
+      if (i !== index && containsPoint(r, sized[i].cx, sized[i].cy) && ++inside >= 3) return false;
     }
     return true;
   });
+  if (kept.length > MAX_CANDIDATES) {
+    throw new VectorImportError(`This drawing has ${kept.length} stall-like shapes, more than a hall can have (max ${MAX_CANDIDATES}). Export only the stall layer and try again.`);
+  }
+  return kept;
 }
 
 export interface LayerSummary {
@@ -119,19 +188,28 @@ export function summarizeLayers(candidates: RectCandidate[]): LayerSummary[] {
  */
 export function assignLabels(candidates: RectCandidate[], entities: Entity[]): Map<string, string> {
   const labels = new Map<string, string>();
-  const texts = entities.filter((e): e is TextEntity => e.kind === "text" && e.text.length <= 40);
+  const texts = entities.filter((e): e is TextEntity => e.kind === "text" && e.text.length <= 40 && Number.isFinite(e.x) && Number.isFinite(e.y));
+  if (candidates.length === 0) return labels;
+  // Each stall is indexed over its box grown by its own length, so one point lookup finds every stall
+  // the text could belong to, whether inside it or merely next to it.
+  const grid = new BoxGrid(Math.max(1e-9, median(candidates.map((c) => Math.max(c.width, c.height)))));
+  candidates.forEach((c, i) => {
+    const corners = cornersOf(c);
+    const [x0, x1] = extent(corners.map((p) => p[0]));
+    const [y0, y1] = extent(corners.map((p) => p[1]));
+    const reach = Math.max(c.width, c.height);
+    grid.add(i, x0 - reach, y0 - reach, x1 + reach, y1 + reach);
+  });
   for (const text of texts) {
-    const inside = candidates
-      .filter((c) => !labels.has(c.id) && containsPoint(c, text.x, text.y))
-      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    const near = grid.query(text.x, text.y, text.x, text.y).map((i) => candidates[i]).filter((c) => !labels.has(c.id));
+    const inside = near.filter((c) => containsPoint(c, text.x, text.y)).sort((a, b) => a.width * a.height - b.width * b.height)[0];
     if (inside) {
       labels.set(inside.id, text.text);
       continue;
     }
     let best: RectCandidate | null = null;
     let bestDistance = Infinity;
-    for (const c of candidates) {
-      if (labels.has(c.id)) continue;
+    for (const c of near) {
       const d = Math.hypot(c.cx - text.x, c.cy - text.y);
       if (d <= Math.max(c.width, c.height) && d < bestDistance) {
         best = c;
@@ -164,10 +242,8 @@ export function fitToCanvas(candidates: RectCandidate[], canvasWidth: number, ca
     [c.cx - c.width / 2, c.cy - c.height / 2] as Point,
     [c.cx + c.width / 2, c.cy + c.height / 2] as Point,
   ]);
-  const minX = Math.min(...points.map((p) => p[0]));
-  const maxX = Math.max(...points.map((p) => p[0]));
-  const minY = Math.min(...points.map((p) => p[1]));
-  const maxY = Math.max(...points.map((p) => p[1]));
+  const [minX, maxX] = extent(points.map((p) => p[0]));
+  const [minY, maxY] = extent(points.map((p) => p[1]));
   const availW = Math.max(1, canvasWidth - 2 * margin);
   const availH = Math.max(1, canvasHeight - 2 * margin);
   const scale = Math.min(availW / Math.max(maxX - minX, 1e-9), availH / Math.max(maxY - minY, 1e-9));

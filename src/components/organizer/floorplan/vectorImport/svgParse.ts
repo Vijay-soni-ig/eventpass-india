@@ -154,7 +154,11 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
     const tag = el.tagName.toLowerCase();
     if (SKIP_TAGS.has(tag)) return;
     const m = multiply(parent, parseTransform(el.getAttribute("transform")));
-    const attr = (name: string) => Number(el.getAttribute(name) ?? 0) || 0;
+    // Infinity ("1e999") is treated as missing, so one corrupt element cannot poison the whole drawing.
+    const attr = (name: string) => {
+      const v = Number(el.getAttribute(name) ?? 0);
+      return Number.isFinite(v) ? v : 0;
+    };
     const addShape = (pts: Point[]) => entities.push({ kind: "shape", points: pts.map((p) => apply(m, p)), layer: layerOf(el) });
     switch (tag) {
       case "rect": {
