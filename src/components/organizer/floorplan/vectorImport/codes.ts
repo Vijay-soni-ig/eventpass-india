@@ -8,11 +8,18 @@ export const MAX_CODE_LENGTH = 40;
 export function readingOrder(candidates: RectCandidate[]): RectCandidate[] {
   if (candidates.length === 0) return [];
   const band = Math.max(1e-9, candidates.map((c) => c.height).sort((a, b) => a - b)[Math.floor(candidates.length / 2)] / 2);
-  return [...candidates].sort((a, b) => {
-    const rowA = Math.round(a.cy / band);
-    const rowB = Math.round(b.cy / band);
-    return rowA - rowB || a.cx - b.cx;
-  });
+  // Sweep top to bottom and start a new row when a stall sits more than half a stall height below the
+  // row's first stall. (Rounding onto a fixed grid would split two stalls whose centres straddle a boundary.)
+  const rows: RectCandidate[][] = [];
+  let anchor = -Infinity;
+  for (const c of [...candidates].sort((a, b) => a.cy - b.cy)) {
+    if (rows.length === 0 || c.cy - anchor > band) {
+      rows.push([]);
+      anchor = c.cy;
+    }
+    rows[rows.length - 1].push(c);
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.cx - b.cx));
 }
 
 /**
