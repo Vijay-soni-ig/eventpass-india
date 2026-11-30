@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, summarizeLayers } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, sizeLabels, summarizeLayers } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector } from "./vectorImport/types";
 
@@ -50,6 +50,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
+  const [typicalSide, setTypicalSide] = useState("");
   const [price, setPrice] = useState("");
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
@@ -66,6 +67,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes) : new Map<string, string>()),
     [candidates, entities, existingCodes]
   );
+
+  // Per-stall sizes from the organizer's one real-world measurement; a typed size label overrides them.
+  const sizes = useMemo(() => sizeLabels(candidates, Number(typicalSide)), [candidates, typicalSide]);
 
   const rows = useMemo(
     () => fitted.stalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
@@ -135,7 +139,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
       included.map((r) => ({
         code: r.code.trim(),
         stallType,
-        size: size.trim() || undefined,
+        size: size.trim() || sizes.get(r.id),
         price: priceValue,
         x: r.x,
         y: r.y,
@@ -228,6 +232,27 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                 <div className="space-y-1.5">
                   <Label htmlFor="import-size">Size label (optional)</Label>
                   <Input id="import-size" value={size} maxLength={40} onChange={(e) => setSize(e.target.value)} placeholder="3x3 m" />
+                </div>
+                <div className="space-y-1.5 sm:col-span-3">
+                  <Label htmlFor="import-typical">Real size of a typical stall, shorter side (metres, optional)</Label>
+                  <Input
+                    id="import-typical"
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    className="sm:max-w-40"
+                    value={typicalSide}
+                    disabled={size.trim() !== ""}
+                    onChange={(e) => setTypicalSide(e.target.value)}
+                    placeholder="e.g. 3"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {size.trim() !== ""
+                      ? "Clear the size label above to size each stall from the drawing."
+                      : sizes.size > 0
+                        ? `Each stall gets its own size from the drawing, for example ${Array.from(sizes.values())[0]}.`
+                        : "Leave blank to skip. Otherwise each stall is labelled with its real size, worked out from the drawing."}
+                  </p>
                 </div>
               </div>
 
