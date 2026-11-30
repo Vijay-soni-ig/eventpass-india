@@ -6,6 +6,8 @@ Tracking issue: #27
 
 This document reflects the current state of the branch as of the concurrency-hardening work in commit `37df356`. It supersedes the earlier "FP-01 BLOCKED" snapshot below, which described the state of the repository *before* FP-02 introduced the `FloorPlan`/`FloorPlanObject` models — that gap has since been closed.
 
+> **Note (2026-11-30):** the Database model, API and Publish lifecycle sections below describe the original single-plan-per-exhibition design. Since then `ExhibitionHall` was added (`FloorPlan.hallId`; the publish lock and one-published-plan rule are now per hall), along with bulk object operations, plan elements, clone, undo/redo, Generate stalls and Draw stall. Treat `server/prisma/schema.prisma` and `server/src/routes/floorPlanLayout.ts` as the source of truth; `docs/product/FP-01_FLOOR_PLAN_SOURCE_AUDIT.md` has the hall-aware audit.
+
 ## Architecture (as built)
 
 The FP-01 audit's architecture decision was implemented as proposed, without inventing a Venue/Hall hierarchy:
@@ -71,11 +73,13 @@ Every publish is audited (`floor_plan.published` event via `logAudit`).
 ## Organizer editor (`src/components/organizer/floorplan/FloorPlanEditor.tsx`)
 
 - Loads the exhibition's floor plan(s) and lets the organizer create a draft, map existing `Stall` records onto it, drag/resize objects on a scaled canvas, nudge with arrow keys, rotate (numeric field), reorder stacking via **Bring to front / Send to back**, toggle **label visibility** per stall, delete an object, and publish.
-- **Never creates a Stall.** `handleAddStall` only sends `{ stallId, x, y, width, height }` referencing an existing commercial stall — the floor plan is strictly a visual layer over the existing inventory, never a second booking system.
+- **Placing never creates a Stall.** `handleAddStall` only sends `{ stallId, x, y, width, height }` referencing an existing commercial stall. Stalls can also be *created from the editor* by two organizer-only paths (both need `exhibition:update` + `stall:manage`, are draft-only and version-checked, and enforce the organizer's stall entitlement limit and unique codes within the exhibition): **Generate stalls** (`POST …/generate-stalls`, a grid block) and **Draw stall** (`POST …/draw-stalls`, drag a rectangle on the plan, then enter code/type/price). Each creates the `Stall` rows and their `FloorPlanObject`s in one transaction. The floor plan is still a visual layer: price, status and booking stay on `Stall`.
 - Editing is disabled once a plan is published (`canEdit && isDraft` gating throughout).
 - A "Preview" tab reuses the read-only public component so organizers can see exactly what's published, with a banner when there are unpublished draft edits.
 - Mobile: falls back to a list-form view instead of the drag canvas, with the same Bring to front / Send to back / label-visibility controls as desktop (no rotation field on mobile — position/size/stacking/label parity only).
 - The legacy image-upload floor plan path (`Exhibition.floorPlanUrl`, in the same workspace page) still exists alongside the new editor, per the original migration rule that legacy fields/paths are only removed once proven unused repository-wide.
+- **Backgrounds** can be PNG, JPG, WebP or PDF. A PDF is converted in the browser (`src/lib/pdfToImage.ts`, pdf.js, lazy-loaded): page 1 is rendered to an image (max 2400px, PNG or JPEG under the 5MB limit; PDFs over 20MB rejected) and uploaded through the normal image upload, so the server never parses a PDF.
+- **Halls:** an exhibition can have several halls, each with its own draft and published plan; a stall sits in at most one hall's plan.
 
 ## Exhibitor-facing map
 
