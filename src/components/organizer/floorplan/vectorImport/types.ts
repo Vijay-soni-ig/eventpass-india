@@ -20,6 +20,10 @@ export type Entity = ShapeEntity | TextEntity;
 
 export interface ParsedVector {
   entities: Entity[];
+  /** Set when the shapes were detected from a raster image rather than read from a vector file. */
+  source?: "image";
+  /** Pixel size of the source image; stalls are then placed as they sit in the image. */
+  frame?: { width: number; height: number };
   /** Entities skipped because they were unsupported (curves-only paths, images...). */
   skipped: number;
 }

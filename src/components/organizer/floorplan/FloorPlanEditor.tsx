@@ -1276,7 +1276,7 @@ function FloorPlanCanvasEditor({
               {editable && canManageStalls && (
                 <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
                   <FileUp className="w-4 h-4 mr-1" />
-                  Import SVG / DXF
+                  Import plan file
                 </Button>
               )}
               {editable && localObjects.length > 1 && (
