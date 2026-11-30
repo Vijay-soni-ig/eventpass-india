@@ -182,3 +182,25 @@ export function fitToCanvas(candidates: RectCandidate[], canvasWidth: number, ca
   });
   return { scale, stalls };
 }
+
+/**
+ * Places stalls exactly as they sit inside a source image of `frameWidth` x `frameHeight` pixels,
+ * scaled to fit the plan canvas the way the editor shows a background image (contained and centred).
+ * Used for images so detected stalls land over the stalls in the picture.
+ */
+export function fitToFrame(candidates: RectCandidate[], frameWidth: number, frameHeight: number, canvasWidth: number, canvasHeight: number): { scale: number; stalls: FittedStall[] } {
+  if (candidates.length === 0 || frameWidth <= 0 || frameHeight <= 0) return { scale: 1, stalls: [] };
+  const scale = Math.min(canvasWidth / frameWidth, canvasHeight / frameHeight);
+  const offsetX = (canvasWidth - frameWidth * scale) / 2;
+  const offsetY = (canvasHeight - frameHeight * scale) / 2;
+  const stalls = candidates.map((c) => {
+    const width = Math.min(c.width * scale, canvasWidth);
+    const height = Math.min(c.height * scale, canvasHeight);
+    const cx = c.cx * scale + offsetX;
+    const cy = c.cy * scale + offsetY;
+    const x = Math.min(Math.max(0, cx - width / 2), canvasWidth - width);
+    const y = Math.min(Math.max(0, cy - height / 2), canvasHeight - height);
+    return { id: c.id, x: round2(x), y: round2(y), width: round2(width), height: round2(height), rotation: round2(c.rotation) };
+  });
+  return { scale, stalls };
+}

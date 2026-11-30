@@ -9,9 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, fitToCanvas, summarizeLayers } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, summarizeLayers } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
-import { VectorImportError, type Entity } from "./vectorImport/types";
+import { VectorImportError, type Entity, type ParsedVector } from "./vectorImport/types";
 
 // Matches the server's cap on one draw-stalls request.
 const MAX_IMPORT = 1000;
@@ -38,6 +38,7 @@ interface ImportVectorDialogProps {
 export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
+  const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame">>({});
   const [skipped, setSkipped] = useState(0);
   const [error, setError] = useState("");
   const [layers, setLayers] = useState<string[]>([]);
@@ -50,7 +51,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
   const candidates = useMemo(() => allCandidates.filter((c) => layers.includes(c.layer)), [allCandidates, layers]);
-  const fitted = useMemo(() => fitToCanvas(candidates, canvasWidth, canvasHeight), [candidates, canvasWidth, canvasHeight]);
+  const fitted = useMemo(
+    () =>
+      parsedMeta.frame
+        ? fitToFrame(candidates, parsedMeta.frame.width, parsedMeta.frame.height, canvasWidth, canvasHeight)
+        : fitToCanvas(candidates, canvasWidth, canvasHeight),
+    [candidates, parsedMeta.frame, canvasWidth, canvasHeight]
+  );
   const generated = useMemo(
     () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes) : new Map<string, string>()),
     [candidates, entities, existingCodes]
@@ -80,6 +87,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   function reset() {
     setFileName("");
     setEntities(null);
+    setParsedMeta({});
     setSkipped(0);
     setError("");
     setLayers([]);
@@ -95,6 +103,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
       const found = summarizeLayers(buildCandidates(parsed.entities));
       if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
       setEntities(parsed.entities);
+      setParsedMeta({ source: parsed.source, frame: parsed.frame });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
     } catch (err) {
@@ -131,15 +140,15 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Import stalls from a vector plan</DialogTitle>
+            <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
-              Choose an SVG or DXF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
+              Choose an SVG, DXF, image or PDF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
               not uploaded.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-1.5">
-            <Label htmlFor="import-file">SVG or DXF file</Label>
+            <Label htmlFor="import-file">Plan file (SVG, DXF, PNG, JPG, WebP or PDF)</Label>
             <Input
               id="import-file"
               type="file"
@@ -276,6 +285,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                 </div>
               </div>
 
+              {parsedMeta.source === "image" && (
+                <p className="text-xs text-muted-foreground">
+                  Stalls were detected from the picture, so check each one. Codes are numbered automatically. They are placed where they sit in the
+                  image, so they line up when the same image is the plan background.
+                </p>
+              )}
               {(inexact > 0 || skipped > 0) && (
                 <p className="text-xs text-muted-foreground">
                   {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
