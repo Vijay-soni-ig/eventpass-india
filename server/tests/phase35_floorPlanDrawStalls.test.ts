@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { bootstrapOrganizer, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -103,4 +103,34 @@ test("draw-stalls cannot be used on another organizer's plan or on a published p
     body: JSON.stringify({ expectedVersion: ctx.version + 1, stalls: [stall("P2", 1)] }),
   });
   assert.equal(afterPublish.status, 409);
+});
+
+test("draw-stalls accepts a hall-sized import (250 stalls) atomically and rejects more than 1000", async () => {
+  const ctx = await setup("phase35-draw-bulk", 5);
+  // The default plan caps stalls (25); a hall-sized import needs a plan without that limit.
+  await setSubscription(organizerIds[organizerIds.length - 1], "enterprise", "active");
+  const many = Array.from({ length: 250 }, (_, i) => ({
+    code: `H${i + 1}`,
+    stallType: "standard",
+    price: 1000,
+    x: 10 + (i % 25) * 38,
+    y: 10 + Math.floor(i / 25) * 38,
+    width: 30,
+    height: 30,
+  }));
+  const ok = await jsonRequest(`${ctx.base}/${ctx.planId}/draw-stalls`, ctx.token, {
+    method: "POST",
+    body: JSON.stringify({ expectedVersion: ctx.version, stalls: many }),
+  });
+  assert.equal(ok.status, 201, JSON.stringify(await ok.clone().json()));
+  assert.equal((await ok.json()).created, 250);
+  const detail = await (await jsonRequest(`${ctx.base}/${ctx.planId}`, ctx.token)).json();
+  assert.equal(detail.objects.length, 250);
+  assert.equal(detail.floorPlan.version, ctx.version + 1);
+
+  const tooMany = await jsonRequest(`${ctx.base}/${ctx.planId}/draw-stalls`, ctx.token, {
+    method: "POST",
+    body: JSON.stringify({ expectedVersion: ctx.version + 1, stalls: Array.from({ length: 1001 }, (_, i) => ({ ...many[0], code: `Z${i}` })) }),
+  });
+  assert.equal(tooMany.status, 400);
 });

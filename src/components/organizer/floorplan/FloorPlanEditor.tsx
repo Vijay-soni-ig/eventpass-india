@@ -26,6 +26,7 @@ import {
   Undo2,
   Redo2,
   PencilRuler,
+  FileUp,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -59,9 +60,11 @@ import {
   type FloorPlanObject,
   type FloorPlanElement,
   type BulkObjectUpdate,
+  type DrawnStallInput,
 } from "@/hooks/organizer/useFloorPlanLayout";
 import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStallsDialog";
 import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
+import { ImportVectorDialog } from "./ImportVectorDialog";
 import { ElementPalette } from "./ElementPalette";
 import { ElementPanel } from "./ElementPanel";
 import { MobileElementList } from "./MobileElementList";
@@ -320,6 +323,7 @@ function FloorPlanCanvasEditor({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   // "Draw stall" mode: drag a rectangle on the plan (e.g. over the uploaded image) to create a stall there.
   const [drawMode, setDrawMode] = useState(false);
   const [drawRect, setDrawRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -701,6 +705,19 @@ function FloorPlanCanvasEditor({
     );
   }
 
+  function handleImportSubmit(stalls: DrawnStallInput[]) {
+    drawStalls.mutate(
+      { expectedVersion: versionRef.current, stalls },
+      {
+        onSuccess: (result) => {
+          setImportOpen(false);
+          toast.success(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}. Review them on the plan, then publish when ready.`);
+        },
+        onError: (err) => toast.error(errorMessage(err, "Failed to import the stalls")),
+      }
+    );
+  }
+
   function handleEditPublished() {
     cloneFloorPlan.mutate(plan.id, {
       onSuccess: () =>
@@ -1007,7 +1024,7 @@ function FloorPlanCanvasEditor({
   // Escape clears the selection from anywhere on the page, except while typing
   // in a field or when a dialog/menu has already handled the key.
   useEffect(() => {
-    if (generateOpen) return;
+    if (generateOpen || importOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
@@ -1020,7 +1037,7 @@ function FloorPlanCanvasEditor({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [generateOpen, deselectElement]);
+  }, [generateOpen, importOpen, deselectElement]);
 
   // Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. Fields keep their own text undo.
   const shortcutHandlers = useRef({ undo: handleUndo, redo: handleRedo });
@@ -1028,7 +1045,7 @@ function FloorPlanCanvasEditor({
     shortcutHandlers.current = { undo: handleUndo, redo: handleRedo };
   });
   useEffect(() => {
-    if (!editable || generateOpen) return;
+    if (!editable || generateOpen || importOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
       const key = e.key.toLowerCase();
@@ -1042,7 +1059,7 @@ function FloorPlanCanvasEditor({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editable, generateOpen]);
+  }, [editable, generateOpen, importOpen]);
 
   const canPublish = editable && objects.length > 0 && !publishPlan.isPending;
 
@@ -1254,6 +1271,12 @@ function FloorPlanCanvasEditor({
                 >
                   <PencilRuler className="w-4 h-4 mr-1" />
                   Draw stall
+                </Button>
+              )}
+              {editable && canManageStalls && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+                  <FileUp className="w-4 h-4 mr-1" />
+                  Import SVG
                 </Button>
               )}
               {editable && localObjects.length > 1 && (
@@ -1624,6 +1647,20 @@ function FloorPlanCanvasEditor({
           defaults={lastDrawn}
           pending={drawStalls.isPending}
           onSubmit={handleDrawSubmit}
+        />
+      )}
+
+      {importOpen && (
+        <ImportVectorDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !drawStalls.isPending) setImportOpen(false);
+          }}
+          existingCodes={existingCodes}
+          canvasWidth={canvasWidth}
+          canvasHeight={canvasHeight}
+          pending={drawStalls.isPending}
+          onSubmit={handleImportSubmit}
         />
       )}
 
