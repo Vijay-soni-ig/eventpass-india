@@ -177,7 +177,8 @@ const drawStallsSchema = z.object({
       })
     )
     .min(1, "Draw at least one stall")
-    .max(200, "Create at most 200 stalls at a time"),
+    // Larger than generate-stalls on purpose: an import of a whole hall must stay one atomic request.
+    .max(1000, "Create at most 1000 stalls at a time"),
 });
 const objectBulkSchema = z.object({
   expectedVersion: versionSchema,

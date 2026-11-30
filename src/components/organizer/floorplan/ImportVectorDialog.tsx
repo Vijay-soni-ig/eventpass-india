@@ -1,0 +1,310 @@
+import { useMemo, useState } from "react";
+import { FileUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
+import { parseSvg } from "./vectorImport/svgParse";
+import { assignLabels, buildCandidates, fitToCanvas, summarizeLayers } from "./vectorImport/candidates";
+import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
+import { LIMITS, VectorImportError, type Entity } from "./vectorImport/types";
+
+// Matches the server's cap on one draw-stalls request.
+const MAX_IMPORT = 1000;
+
+const ISSUE_TEXT: Record<CodeIssue, string> = {
+  empty: "Needs a code",
+  "too-long": "Code too long",
+  duplicate: "Used twice in this file",
+  exists: "Already used in this exhibition",
+};
+
+type StallType = DrawnStallInput["stallType"];
+
+interface ImportVectorDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  existingCodes: string[];
+  canvasWidth: number;
+  canvasHeight: number;
+  pending: boolean;
+  onSubmit: (stalls: DrawnStallInput[]) => void;
+}
+
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
+  const [fileName, setFileName] = useState("");
+  const [entities, setEntities] = useState<Entity[] | null>(null);
+  const [skipped, setSkipped] = useState(0);
+  const [error, setError] = useState("");
+  const [layers, setLayers] = useState<string[]>([]);
+  const [codeEdits, setCodeEdits] = useState<Record<string, string>>({});
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [stallType, setStallType] = useState<StallType>("standard");
+  const [size, setSize] = useState("");
+  const [price, setPrice] = useState("");
+
+  const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
+  const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
+  const candidates = useMemo(() => allCandidates.filter((c) => layers.includes(c.layer)), [allCandidates, layers]);
+  const fitted = useMemo(() => fitToCanvas(candidates, canvasWidth, canvasHeight), [candidates, canvasWidth, canvasHeight]);
+  const generated = useMemo(
+    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes) : new Map<string, string>()),
+    [candidates, entities, existingCodes]
+  );
+
+  const rows = useMemo(
+    () => fitted.stalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
+    [fitted.stalls, generated, codeEdits, excluded]
+  );
+  const included = rows.filter((r) => r.include);
+  const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
+  const inexact = candidates.filter((c) => !c.exact).length;
+  const priceValue = price.trim() === "" ? NaN : Number(price);
+
+  const problem = !entities
+    ? null
+    : included.length === 0
+      ? "Select at least one stall to import."
+      : included.length > MAX_IMPORT
+        ? `Import at most ${MAX_IMPORT} stalls at a time. Untick some or choose fewer layers.`
+        : issues.size > 0
+          ? `Fix ${issues.size} stall ${issues.size === 1 ? "code" : "codes"} marked in red.`
+          : !Number.isFinite(priceValue) || priceValue < 0
+            ? "Enter a price (0 or more) for the imported stalls."
+            : null;
+
+  function reset() {
+    setFileName("");
+    setEntities(null);
+    setSkipped(0);
+    setError("");
+    setLayers([]);
+    setCodeEdits({});
+    setExcluded(new Set());
+  }
+
+  async function handleFile(file: File) {
+    reset();
+    setFileName(file.name);
+    try {
+      if (file.size > LIMITS.maxBytes) throw new VectorImportError("This file is too large to import (max 10MB).");
+      if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") {
+        throw new VectorImportError("Only SVG files can be imported for now. Export your plan as SVG (DXF support is coming).");
+      }
+      const parsed = parseSvg(await file.text());
+      const found = summarizeLayers(buildCandidates(parsed.entities));
+      if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
+      setEntities(parsed.entities);
+      setSkipped(parsed.skipped);
+      setLayers([found[0].layer]);
+    } catch (err) {
+      setError(err instanceof VectorImportError ? err.message : "This file could not be read as an SVG.");
+    }
+  }
+
+  function toggleLayer(layer: string) {
+    setLayers((current) => (current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer]));
+    setCodeEdits({});
+    setExcluded(new Set());
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (problem || pending || !entities) return;
+    onSubmit(
+      included.map((r) => ({
+        code: r.code.trim(),
+        stallType,
+        size: size.trim() || undefined,
+        price: priceValue,
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+        rotation: r.rotation,
+      }))
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Import stalls from a vector plan</DialogTitle>
+            <DialogDescription>
+              Upload an SVG of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
+              not uploaded.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="import-file">SVG file</Label>
+            <Input
+              id="import-file"
+              type="file"
+              accept=".svg,image/svg+xml"
+              disabled={pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleFile(file);
+                e.target.value = "";
+              }}
+            />
+            {fileName && !error && entities && <p className="text-xs text-muted-foreground">{fileName}</p>}
+          </div>
+
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+
+          {entities && (
+            <>
+              <div className="space-y-1.5">
+                <Label>Which layers hold the stalls?</Label>
+                <div className="flex flex-wrap gap-2">
+                  {layerSummary.map((l) => (
+                    <Button
+                      key={l.layer}
+                      type="button"
+                      size="sm"
+                      variant={layers.includes(l.layer) ? "secondary" : "outline"}
+                      aria-pressed={layers.includes(l.layer)}
+                      onClick={() => toggleLayer(l.layer)}
+                    >
+                      {l.layer} ({l.count})
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-type">Type for all</Label>
+                  <Select value={stallType} onValueChange={(v) => setStallType(v as StallType)}>
+                    <SelectTrigger id="import-type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="premium">Premium</SelectItem>
+                      <SelectItem value="standard">Standard</SelectItem>
+                      <SelectItem value="basic">Basic</SelectItem>
+                      <SelectItem value="corner">Corner</SelectItem>
+                      <SelectItem value="island">Island</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-price">Price for all (₹)</Label>
+                  <Input id="import-price" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 15000" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-size">Size label (optional)</Label>
+                  <Input id="import-size" value={size} maxLength={40} onChange={(e) => setSize(e.target.value)} placeholder="3x3 m" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Preview</Label>
+                  <svg
+                    viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
+                    className="w-full rounded-lg border border-border bg-muted/30"
+                    role="img"
+                    aria-label={`Preview of ${included.length} stalls to import`}
+                  >
+                    {rows.map((r) => (
+                      <rect
+                        key={r.id}
+                        x={r.x}
+                        y={r.y}
+                        width={r.width}
+                        height={r.height}
+                        transform={r.rotation ? `rotate(${r.rotation} ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}
+                        className={cn(
+                          "stroke-1",
+                          !r.include
+                            ? "fill-transparent stroke-muted-foreground/40"
+                            : issues.has(r.id)
+                              ? "fill-destructive/30 stroke-destructive"
+                              : "fill-primary/20 stroke-primary"
+                        )}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ))}
+                  </svg>
+                  <p className="text-xs text-muted-foreground">
+                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Existing stalls on the plan may overlap them; drag to
+                    adjust afterwards.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Stalls</Label>
+                  <div className="max-h-72 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                    {rows.map((r) => {
+                      const issue = r.include ? issues.get(r.id) : undefined;
+                      return (
+                        <div key={r.id} className="flex items-center gap-2 p-2">
+                          <Checkbox
+                            checked={r.include}
+                            aria-label={`Import stall ${r.code || "without a code"}`}
+                            onCheckedChange={(checked) =>
+                              setExcluded((current) => {
+                                const next = new Set(current);
+                                if (checked) next.delete(r.id);
+                                else next.add(r.id);
+                                return next;
+                              })
+                            }
+                          />
+                          <Input
+                            value={r.code}
+                            maxLength={80}
+                            aria-label="Stall code"
+                            aria-invalid={!!issue}
+                            className={cn("h-8 flex-1", issue && "border-destructive")}
+                            onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
+                          />
+                          {issue && <span className="text-xs text-destructive w-36 shrink-0">{ISSUE_TEXT[issue]}</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {(inexact > 0 || skipped > 0) && (
+                <p className="text-xs text-muted-foreground">
+                  {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
+                  {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, lines, open or curved shapes, images).`}
+                </p>
+              )}
+              {problem && (
+                <p className="text-sm text-destructive" role="alert">
+                  {problem}
+                </p>
+              )}
+            </>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!entities || !!problem || pending}>
+              <FileUp className="w-4 h-4 mr-1" />
+              {pending ? "Creating..." : `Create ${included.length || ""} stalls`.replace("  ", " ")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

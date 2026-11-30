@@ -1,0 +1,44 @@
+export type Point = [number, number];
+
+/** A closed outline read from the file, in the file's own coordinates (Y down for SVG). */
+export interface ShapeEntity {
+  kind: "shape";
+  points: Point[];
+  /** Group/layer the shape sits in; "(none)" when it has no named group. */
+  layer: string;
+}
+
+export interface TextEntity {
+  kind: "text";
+  text: string;
+  x: number;
+  y: number;
+  layer: string;
+}
+
+export type Entity = ShapeEntity | TextEntity;
+
+export interface ParsedVector {
+  entities: Entity[];
+  /** Entities skipped because they were unsupported (curves-only paths, images...). */
+  skipped: number;
+}
+
+/** Safety caps for untrusted files. */
+export const LIMITS = { maxBytes: 10 * 1024 * 1024, maxEntities: 50_000 } as const;
+
+export class VectorImportError extends Error {}
+
+/** A stall-shaped rectangle: width/height are the UNROTATED box, rotated about its centre (cx, cy). */
+export interface RectCandidate {
+  id: string;
+  layer: string;
+  cx: number;
+  cy: number;
+  width: number;
+  height: number;
+  /** Degrees, clockwise (CSS convention), in (-90, 90]. */
+  rotation: number;
+  /** False when the outline was not a clean rectangle and only its bounding box is used. */
+  exact: boolean;
+}

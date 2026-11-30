@@ -33,7 +33,7 @@ A server-side parser is only worth it for Phases 3-4 (image/OCR), where heavy na
 
 ## Pipeline
 
-1. **Parse** (Web Worker): file to entities with layer, geometry and text. Caps: 10MB file, 50,000 entities, 15s timeout; exceeding any aborts with a clear message.
+1. **Parse** (SVG on the main thread because `DOMParser` is not available in workers, kept safe by the size/element caps; DXF in a Web Worker since `dxf-parser` is pure JS): file to entities with layer, geometry and text. Caps: 10MB file, 50,000 entities, 15s timeout; exceeding any aborts with a clear message.
 2. **Pick the stall layer** (DXF; SVG groups/ids if present): the single biggest accuracy lever. The organizer chooses which layer(s) hold stalls, with a live count. Default guess: the layer with the most closed rectangle-like shapes of similar size.
 3. **Candidates**: closed shapes on those layers, reduced to a rotated rectangle (bounding box + rotation). Non-rectangular shapes use their bounding box and are flagged. Drop shapes below a minimum size and outer hall outlines (shape containing most others).
 4. **Labels**: assign each text to the shape that contains its anchor point, else nearest within a tolerance. Unlabelled shapes get an auto-sequence code. Duplicate or clashing codes (within the file or against existing stalls) are flagged, never silently renamed.

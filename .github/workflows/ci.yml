@@ -84,6 +84,9 @@ jobs:
       - name: Lint frontend
         run: npm run lint
 
+      - name: Unit tests (frontend)
+        run: npm run test:unit
+
       - name: Verify in-app links resolve to routes
         run: npm run verify:links
 
