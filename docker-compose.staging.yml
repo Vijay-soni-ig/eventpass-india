@@ -46,6 +46,13 @@ services:
       # persisted public asset origin from the request Host header.
       STORAGE_PUBLIC_BASE_URL: ${STORAGE_PUBLIC_BASE_URL:-https://${STAGING_API_HOST}/api/storage/public}
       EVENT_TICKET_RESERVATION_EXPIRY_ENABLED: ${EVENT_TICKET_RESERVATION_EXPIRY_ENABLED:-true}
+      # Password-reset and team-invite emails link to the web app; without this they would
+      # point at http://localhost:5173. Defaults to the staging frontend host.
+      APP_BASE_URL: ${APP_BASE_URL:-https://${STAGING_FRONTEND_HOST}}
+      # The API process itself sends transactional email (password reset), not only the worker.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS: ${NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS:-}
     expose:
       - "4000"
     healthcheck:

@@ -1,6 +1,11 @@
-import { Link } from "react-router-dom";
-import { Calendar, Target, Store, AlertCircle, ArrowRight, DollarSign, TrendingUp } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Calendar, Target, Store, AlertCircle, ArrowRight, DollarSign, TrendingUp, Search, SlidersHorizontal, Building2, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ExhibitionBrowseCard, ExhibitionBrowseCardSkeleton } from "@/components/exhibitor/ExhibitionBrowseCard";
+import { ErrorState } from "@/components/ui/error-state";
+import { usePublicEvents } from "@/hooks/usePublicEvents";
 import { StatCard } from "@/components/ui/stat-card";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { useParticipations, useMyStallPayments } from "@/hooks/exhibitor/useParticipations";
@@ -9,13 +14,23 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { getExhibitorProfileCompletion, formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission } from "@/lib/permissions";
+import { useOnboarding } from "@/hooks/useOnboarding";
+import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
+import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
+import { hasPendingExhibitorOnboarding } from "@/lib/exhibitorOnboarding";
 
 // Keep dashboard sections independent: an outage in one data source should not
 // hide healthy sections or turn failed data into misleading zero values.
 export default function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+  // Independent of the business/finance queries below: browsing opportunities never waits on them.
+  const upcomingQuery = usePublicEvents({ exhibitorEligible: true, sort: "soonest", limit: 6 });
   const canViewFinancials = hasExhibitorPermission(user?.roles, "exhibitorPayment:view");
   const businessQuery = useBusiness();
+  // Non-blocking: a failed checklist load simply hides the checklist.
+  const onboardingQuery = useOnboarding();
   const participationsQuery = useParticipations();
   const paymentsQuery = useMyStallPayments({ enabled: canViewFinancials });
   const analyticsQuery = useExhibitorLeadAnalytics({
@@ -36,13 +51,47 @@ export default function Dashboard() {
   if (isInitialLoading) return <LoadingState label="Loading exhibitor dashboard..." />;
 
   const confirmedParticipations = participations.filter((p) => p.status === "confirmed");
+  // "Active": a stall is reserved, being paid for, or already confirmed.
+  const activeBookings = participations.filter((p) => ["stall_reserved", "payment_pending", "confirmed"].includes(p.status));
+  const greetingName = business?.companyName || user?.fullName || "Exhibitor";
+  const upcoming = upcomingQuery.data?.events ?? [];
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const q = search.trim();
+    navigate(q ? `/exhibitor-dashboard/discover?q=${encodeURIComponent(q)}` : "/exhibitor-dashboard/discover");
+  };
   const completeness = businessQuery.data ? getExhibitorProfileCompletion(business) : null;
+  const showChecklist = hasPendingExhibitorOnboarding(onboardingQuery.data);
   const netStallSpend = canViewFinancials ? stallPaymentSummary?.netSpend : null;
   const formatCurrency = formatExhibitorCurrency;
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <h1 className="sr-only">Exhibitor Dashboard</h1>
+      <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-primary p-4 text-primary-foreground sm:p-5">
+        <p className="text-sm text-primary-foreground/80">Welcome back,</p>
+        <h1 className="sr-only">Exhibitor Dashboard</h1>
+        <h2 id="exhibitor-welcome" className="text-xl font-semibold tracking-tight sm:text-2xl">{greetingName}</h2>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-primary-foreground/10 p-3">
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground/80"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active Bookings</p>
+            <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError ? "—" : activeBookings.length}</p>
+          </div>
+          <div className="rounded-xl bg-primary-foreground/10 p-3">
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground/80"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open Exhibitions</p>
+            <p className="mt-1 text-2xl font-semibold">{upcomingQuery.isError ? "—" : upcomingQuery.data?.total ?? "…"}</p>
+          </div>
+        </div>
+      </section>
+
+      <form onSubmit={submitSearch} role="search" className="flex items-center gap-2 rounded-2xl border border-border bg-card p-2 shadow-sm">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search exhibitions..." aria-label="Search exhibitions" className="h-11 border-0 bg-muted pl-9" />
+        </div>
+        <Button asChild type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label="Open filters">
+          <Link to="/exhibitor-dashboard/discover?filters=open"><SlidersHorizontal className="h-4 w-4" /></Link>
+        </Button>
+      </form>
 
       {(businessQuery.isError || participationsQuery.isError || (canViewFinancials && paymentsQuery.isError) || (!businessQuery.isSelectionRequired && analyticsQuery.isError)) && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3.5 space-y-2">
@@ -66,7 +115,7 @@ export default function Dashboard() {
         <div className="bg-muted/50 border border-border rounded-lg p-3.5 text-sm text-muted-foreground">
           Choose an active business from the selector above to view its profile completion.
         </div>
-      ) : completeness !== null && completeness < 100 && (
+      ) : !showChecklist && completeness !== null && completeness < 100 && (
         <div className="bg-warning/10 border border-warning/20 rounded-lg p-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <AlertCircle className="w-4 h-4 text-warning flex-shrink-0" />
@@ -82,6 +131,32 @@ export default function Dashboard() {
           </Button>
         </div>
       )}
+
+      {!businessQuery.isSelectionRequired && <KycStatusBanner business={business} />}
+      <OnboardingChecklist onboarding={onboardingQuery.data} />
+
+      <section aria-labelledby="upcoming-exhibitions" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 id="upcoming-exhibitions" className="text-base font-semibold">Upcoming Exhibitions</h2>
+          <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline md:min-h-0">
+            {upcomingQuery.data ? `${upcomingQuery.data.total} found` : "View all"} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        {upcomingQuery.isLoading ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, index) => <ExhibitionBrowseCardSkeleton key={index} />)}</div>
+        ) : upcomingQuery.isError ? (
+          <ErrorState title="Couldn't load exhibitions" description="Nothing has been changed. Please retry." onRetry={() => void upcomingQuery.refetch()} />
+        ) : upcoming.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            <Calendar className="mx-auto mb-2 h-8 w-8 opacity-50" aria-hidden="true" />
+            No exhibitions are open for applications right now. Check back soon.
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {upcoming.map((event) => <ExhibitionBrowseCard key={event.id} event={event} />)}
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Net Stall Spend" value={!canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />

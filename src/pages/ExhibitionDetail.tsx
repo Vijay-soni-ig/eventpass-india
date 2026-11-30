@@ -20,6 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePublicExhibition, usePublicExhibitionExhibitors, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { useAuth } from "@/hooks/useAuth";
+import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { useApplyToExhibition } from "@/hooks/exhibitor/useParticipations";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getActiveExhibitorBusinessId, setActiveExhibitorBusinessId } from "@/lib/apiClient";
@@ -45,6 +46,7 @@ import { getPublicEventPath } from "@/lib/publicUrls";
 import { usePublicEvent } from "@/hooks/usePublicEvents";
 
 const ExhibitionDetail = () => {
+  const contact = useSiteContact();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -241,9 +243,9 @@ const ExhibitionDetail = () => {
           <p className="text-muted-foreground mb-6">
             The exhibition you're looking for doesn't exist.
           </p>
-          <Link to="/exhibitions">
-            <Button>Browse Exhibitions</Button>
-          </Link>
+          <Button asChild>
+            <Link to="/exhibitions">Browse Exhibitions</Link>
+          </Button>
         </div>
         <Footer />
       </div>
@@ -441,19 +443,21 @@ const ExhibitionDetail = () => {
               <Card className="mt-4 p-4">
                 <h4 className="font-semibold mb-3">Need Help?</h4>
                 <div className="space-y-2">
+                  {contact.supportPhone && (
+                    <a
+                      href={telHref(contact.supportPhone)}
+                      className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+                    >
+                      <Phone className="w-4 h-4" />
+                      {contact.supportPhone}
+                    </a>
+                  )}
                   <a
-                    href="tel:+918001234567"
-                    className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                  >
-                    <Phone className="w-4 h-4" />
-                    +91 800-123-4567
-                  </a>
-                  <a
-                    href="mailto:support@exhibittix.com"
+                    href={`mailto:${contact.supportEmail}`}
                     className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
                   >
                     <Mail className="w-4 h-4" />
-                    support@exhibittix.com
+                    {contact.supportEmail}
                   </a>
                 </div>
               </Card>

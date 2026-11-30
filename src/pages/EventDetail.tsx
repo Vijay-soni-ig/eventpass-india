@@ -9,6 +9,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
+import { SaveButton } from "@/components/SaveButton";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 
@@ -122,7 +123,10 @@ export default function EventDetail() {
     <main>
       <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4 flex items-center justify-between gap-3">
         <Link to="/events" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="w-4 h-4" />All events</Link>
-        <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
+        <div className="flex items-center gap-1">
+          {data.linkedExhibitionId && <SaveButton exhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} quiet />}
+          <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
+        </div>
       </div></section>
 
       <section className={`container mx-auto px-4 py-8 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>

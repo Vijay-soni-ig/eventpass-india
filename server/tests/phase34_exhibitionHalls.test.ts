@@ -173,8 +173,14 @@ test("two drafts of the same hall still can't both go live", async () => {
     publishFloorPlan(ctx.exhibitionId, two.id, two.version),
   ]);
   const ok = results.filter((r) => r.status === "fulfilled").length;
-  assert.equal(ok, 1, "exactly one of the racing publishes wins");
-  assert.equal((await ctx.plans()).filter((p) => p.status === "published").length, 1);
+  // Truly concurrent: the loser sees the winner's commit under the advisory lock and is
+  // rejected (1 success). If the requests happen to serialize completely, the second one
+  // legitimately replaces the first (2 successes). Either way the invariant is the same:
+  // never fewer than one success, and exactly one published plan for the hall afterwards.
+  assert.ok(ok >= 1 && ok <= 2, `at least one publish must succeed (got ${ok})`);
+  const plans = await ctx.plans();
+  assert.equal(plans.filter((p) => p.status === "published").length, 1, "exactly one plan is live for the hall");
+  if (ok === 2) assert.equal(plans.filter((p) => p.status === "archived").length, 1, "a serialized second publish archives the first");
 });
 
 test("a stall can only be placed in one hall at a time", async () => {

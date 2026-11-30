@@ -335,7 +335,7 @@ export interface GenerateStallsInput {
   startNumber: number;
   padding: number;
   count: number;
-  stallType: "premium" | "standard" | "basic";
+  stallType: "premium" | "standard" | "basic" | "corner" | "island";
   size?: string;
   price: number;
   x: number;

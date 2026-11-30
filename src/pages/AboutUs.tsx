@@ -259,17 +259,17 @@ const AboutUs = () => {
             ExhibitTix has you covered.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to="/exhibitions">
-              <Button size="lg" className="gap-2 group">
+            <Button asChild size="lg" className="gap-2 group">
+              <Link to="/exhibitions">
                 Browse Exhibitions
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </Button>
-            </Link>
-            <Link to={listExhibitionHref}>
-              <Button variant="outline" size="lg">
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg">
+              <Link to={listExhibitionHref}>
                 List Your Exhibition
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>

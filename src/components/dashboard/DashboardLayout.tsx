@@ -10,7 +10,6 @@ interface DashboardLayoutProps {
   mobileNavItems: NavItem[];
   homePath: string;
   brandLabel: string;
-  brandGlyph: string;
   workspaceName: string;
   profilePath: string;
   settingsPath: string;
@@ -26,7 +25,6 @@ export function DashboardLayout({
   mobileNavItems,
   homePath,
   brandLabel,
-  brandGlyph,
   workspaceName,
   profilePath,
   settingsPath,
@@ -42,7 +40,6 @@ export function DashboardLayout({
         navItems={navItems}
         homePath={homePath}
         brandLabel={brandLabel}
-        brandGlyph={brandGlyph}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <DashboardHeader

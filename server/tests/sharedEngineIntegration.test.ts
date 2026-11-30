@@ -35,6 +35,8 @@ after(async () => {
   }
   await prisma.stall.updateMany({ where: { id: "seed-stall-a05" }, data: { status: "available", exhibitionExhibitorId: null } });
   await prisma.exhibitionExhibitor.updateMany({ where: { id: "seed-participation-biz3" }, data: { status: "applied", boothNumber: null } });
+  // Restore the seeded KYC state (biz3 is seeded as KYC-pending).
+  await prisma.exhibitorBusiness.updateMany({ where: { id: "seed-exhibitor-biz-3" }, data: { kycWorkflowStatus: "pending", kycStatus: "pending" } });
 
   await stop();
   await prisma.$disconnect();
@@ -80,6 +82,9 @@ test("a ticket booking and a stall payment both created under the same active Pr
   // --- Stall side (biz3: applied -> approved -> select stall -> pay) ---
   const organizerToken = await login("org1.owner@eventpass.test");
   const biz3Token = await login("biz3.owner@eventpass.test");
+  // Stall reservation/payment require approved KYC; this test is about the pricing
+  // engine, so approve the seeded business explicitly (restored in after()).
+  await prisma.exhibitorBusiness.update({ where: { id: "seed-exhibitor-biz-3" }, data: { kycWorkflowStatus: "verified", kycStatus: "verified" } });
 
   const approve = await fetch(`${baseUrl}/api/exhibitions/seed-exhibition-1/exhibitors/seed-participation-biz3`, {
     method: "PATCH",

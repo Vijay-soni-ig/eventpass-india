@@ -30,7 +30,7 @@ const PUBLIC_ROUTES = [
 async function createVisitorSession(page: Page) {
   const email = `e2e-route-loading-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: "DevPassword123!",
       fullName: "E2E Route Loading Visitor",
@@ -133,7 +133,7 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/exhibitor/participations/MyParticipations.tsx");
     await page.goto("/exhibitor-dashboard/participations", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "My Participations", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Bookings", exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 

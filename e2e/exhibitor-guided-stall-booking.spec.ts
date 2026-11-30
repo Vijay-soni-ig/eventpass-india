@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
+import { markExhibitorKycVerified } from "./helpers/kyc";
 
 const PASSWORD = "TestPassword123!";
 const ORGANIZER_EMAIL = "org1.owner@eventpass.test";
@@ -53,7 +54,7 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   expect(addOn.id).toBeTruthy();
 
   const signup = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email: `phase3-${suffix}@example.com`,
       password: PASSWORD,
       fullName: "Phase 3 Booking Exhibitor",
@@ -69,6 +70,7 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   });
   expect(application.status(), await application.text()).toBe(201);
   const participation = (await application.json()).participation;
+  await markExhibitorKycVerified(`phase3-${suffix}@example.com`);
 
   const approval = await page.request.patch(
     `/api/exhibitions/${EXHIBITION_ID}/exhibitors/${participation.id}`,
@@ -79,37 +81,48 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   await login(page, `phase3-${suffix}@example.com`, PASSWORD);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/exhibitor-dashboard/participations");
-  await expect(page.getByRole("heading", { name: "My Participations" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My Bookings" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Select Stall" }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Select a Stall" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: new RegExp(stall.code) }).click();
 
-  await expect(page.getByText("Stall reserved — proceed to payment")).toBeVisible();
-  await page.getByRole("button", { name: "Review booking" }).click();
-  const addOnPicker = page.getByRole("dialog");
-  await expect(addOnPicker.getByRole("heading", { name: "Optional booking add-ons" })).toBeVisible();
-  await addOnPicker.getByLabel("Quantity").fill("2");
-  await addOnPicker.getByRole("button", { name: "Continue to booking review" }).click();
-  const review = page.getByRole("dialog");
-  await expect(review.getByRole("heading", { name: "Review your stall booking" })).toBeVisible();
-  await expect(review.getByText("Price breakdown")).toBeVisible();
-  await expect(review.getByText("Power connection", { exact: false })).toBeVisible();
-  await expect(review.getByText("₹500.00", { exact: true })).toBeVisible();
-  await expect(review.getByText("Booking subtotal")).toBeVisible();
-  await expect(review.getByText("Booking subtotal").locator("xpath=..")).toContainText("₹13,000.00");
-  await expect(review.getByText("Total payable")).toBeVisible();
+  // Reserving a stall opens the 3-step booking flow straight away.
+  const booking = page.getByRole("dialog");
+  await expect(booking.getByRole("heading", { name: "Complete Booking" })).toBeVisible();
+  await expect(booking.getByRole("heading", { name: "Exhibition Details" })).toBeVisible();
+  await expect(booking.getByText("Bengaluru Tech & Startup Expo 2026")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await expect(review.getByText("Bengaluru Tech & Startup Expo 2026")).toBeVisible();
-  await expect(review.getByText("Full refund up to 7 days before the event; no refunds within 7 days.")).toBeVisible();
-  await expect(review.getByText("Standard exhibitor and visitor terms apply.")).toBeVisible();
-  const continueButton = review.getByRole("button", { name: "Continue to payment" });
-  await expect(continueButton).toBeDisabled();
-  await review.getByLabel("I have read and agree to the booking terms.").check();
-  await expect(continueButton).toBeEnabled();
-  await continueButton.click();
+  await booking.getByRole("button", { name: "Continue", exact: true }).click();
+
+  // Step 2: optional add-ons with a running total.
+  await expect(booking.getByText("Power connection", { exact: false }).first()).toBeVisible();
+  const addPower = booking.getByRole("button", { name: /Add one Power connection/ }).first();
+  await addPower.click();
+  await addPower.click();
+  await expect(booking.getByText("Estimated total")).toBeVisible();
+  await expect(booking.getByText("Estimated total").locator("xpath=..")).toContainText("₹13,000");
+  await expectNoHorizontalOverflow(page);
+  await booking.getByRole("button", { name: "Continue", exact: true }).click();
+
+  // Step 3: server-priced payment summary, policies and terms. Payment needs the terms accepted.
+  await expect(booking.getByRole("heading", { name: "Payment Summary" })).toBeVisible();
+  await expect(booking.getByText("Power connection", { exact: false }).first()).toBeVisible();
+  await expect(booking.getByText("₹500.00", { exact: true })).toBeVisible();
+  await expect(booking.getByText("Subtotal", { exact: true }).locator("xpath=..")).toContainText("₹13,000.00");
+  await expect(booking.getByText("Total", { exact: true }).locator("xpath=..")).toContainText("₹13,000.00");
+  await expectNoHorizontalOverflow(page);
+  await expect(booking.getByText("Full refund up to 7 days before the event; no refunds within 7 days.")).toBeVisible();
+  await expect(booking.getByText("Standard exhibitor and visitor terms apply.")).toBeVisible();
+  const payButton = booking.getByRole("button", { name: /^Pay ₹13,000/ });
+  await expect(payButton).toBeDisabled();
+  await booking.getByLabel("I have read and agree to the booking terms.").check();
+  await expect(payButton).toBeEnabled();
+  await payButton.click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();
   await page.getByRole("button", { name: "Simulate Success" }).click();
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  // Only the server-verified payment confirms the booking.
+  await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations\/[^/]+\/confirmed$/);
+  await expect(page.getByRole("heading", { name: "Booking Confirmed!" })).toBeVisible();
 });

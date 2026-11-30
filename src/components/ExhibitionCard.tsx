@@ -4,6 +4,7 @@ import { Calendar, MapPin, ArrowRight, ImageOff } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SaveButton } from "@/components/SaveButton";
+import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import type { Exhibition } from "@/types/exhibitor";
 
 interface ExhibitionCardProps {
@@ -47,7 +48,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
   // 001E: linked exhibitions use the canonical Universal Event detail.
   // The legacy Exhibition route remains available only for genuinely unlinked legacy records.
   const isUniversalEvent = Boolean(exhibition.eventId);
-  const detailPath = isUniversalEvent ? `/events/${exhibition.eventId}` : `/exhibition/${exhibition.id}`;
+  const detailPath = getPublicDetailPath(exhibition);
   // Some seeded/uploaded cover images 404 (the row has a URL but the file
   // behind it is missing) — a plain image element with no error handling
   // shows the browser's broken-image icon in that case. Track the failure and
@@ -94,7 +95,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
             <Link to={detailPath} className="block w-full h-full" onClick={onPrimaryClick} aria-label={`View ${exhibition.name}`}>
               {image}
             </Link>
-            <SaveButton exhibitionId={exhibition.id} iconOnly />
+            {canSaveListing(exhibition) && <SaveButton exhibitionId={exhibition.id} returnTo={detailPath} iconOnly />}
           </div>
 
           <CardContent className="flex-1 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -119,12 +120,12 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
 
             <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 shrink-0">
               {priceNode}
-              <Link to={detailPath}>
-                <Button size="sm" className="gap-1.5 min-h-[44px] group/btn">
+              <Button asChild size="sm" className="gap-1.5 min-h-[44px] group/btn">
+                <Link to={detailPath}>
                   {isUniversalEvent ? "View Event" : "Book Now"}
                   <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" aria-hidden="true" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </CardContent>
         </div>
@@ -143,7 +144,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
           {image}
         </Link>
 
-        <SaveButton exhibitionId={exhibition.id} iconOnly />
+        {canSaveListing(exhibition) && <SaveButton exhibitionId={exhibition.id} returnTo={detailPath} iconOnly />}
       </div>
 
       <CardContent className="p-4">
@@ -175,12 +176,12 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
         <div className="mb-3">{priceNode}</div>
 
         {/* Book Now CTA */}
-        <Link to={detailPath} className="block">
-          <Button className="w-full min-h-[44px] gap-1.5 group/btn">
+        <Button asChild className="w-full min-h-[44px] gap-1.5 group/btn">
+          <Link to={detailPath}>
             {isUniversalEvent ? "View Event" : "Book Now"}
             <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" aria-hidden="true" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
       </CardContent>
     </Card>
   );

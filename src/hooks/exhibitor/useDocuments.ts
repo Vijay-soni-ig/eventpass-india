@@ -9,7 +9,7 @@ export interface ExhibitorDocument {
   fileUrl: string;
   createdAt: string;
   archivedAt: string | null;
-  category: "gst_certificate" | "pan_card" | "identity_proof" | "authorization_letter" | "bank_proof" | "general";
+  category: "gst_certificate" | "pan_card" | "business_registration" | "identity_proof" | "authorization_letter" | "bank_proof" | "general";
   reviewStatus: "not_required" | "not_submitted" | "pending_review" | "approved" | "rejected";
   rejectionReason: string | null;
 }
@@ -33,7 +33,7 @@ export function useUploadDocument() {
       formData.append("category", category);
       return api.post<{ document: ExhibitorDocument }>("/api/documents", formData).then((r) => r.document);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["documents"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
   });
 }
 
@@ -41,7 +41,7 @@ export function useDeleteDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/documents/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["documents"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
   });
 }
 
@@ -49,7 +49,7 @@ export function useRestoreDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/api/documents/${encodeURIComponent(id)}/restore`, {}),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["documents"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
   });
 }
 
@@ -59,7 +59,7 @@ export function useSubmitExhibitorKyc() {
     mutationFn: () => api.post<{ status: string; submittedCount: number }>("/api/documents/kyc/submit", {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["documents"] });
-      queryClient.invalidateQueries({ queryKey: ["business"] });
+      queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] });
     },
   });
 }

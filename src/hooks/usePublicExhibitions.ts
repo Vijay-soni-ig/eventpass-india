@@ -30,6 +30,50 @@ export interface PublicExhibitorsResponse {
 // instead of leaving the visitor on "Loading..." far longer than necessary.
 const PUBLIC_QUERY_OPTIONS = { retry: 1, retryDelay: 500 } as const;
 
+/** Public Event list item as returned by GET /api/public/events. */
+export interface PublicEventListItem {
+  id: string;
+  title: string;
+  description: string | null;
+  eventType: string;
+  category: { id: string; name: string; slug: string } | null;
+  startDate: string | null;
+  endDate: string | null;
+  venue: string | null;
+  city: string | null;
+  coverImageUrl: string | null;
+  organizer: { id: string; name: string; slug: string | null; logoUrl: string | null };
+  exhibition: { id: string } | null;
+}
+
+/**
+ * Event list item -> the Exhibition-shaped card contract used across public
+ * discovery. `id` is the linked Exhibition id when there is one, otherwise the
+ * Event id; `eventId` is always the Event id (used for the canonical /event/:id link).
+ */
+export function mapPublicEventToExhibition(event: PublicEventListItem): Exhibition {
+  return {
+    id: event.exhibition?.id ?? event.id,
+    eventId: event.id,
+    ownerId: event.organizer.id,
+    name: event.title,
+    category: event.category?.name ?? null,
+    description: event.description,
+    venue: event.venue,
+    city: event.city,
+    startDate: event.startDate,
+    endDate: event.endDate,
+    coverImageUrl: event.coverImageUrl,
+    floorPlanUrl: null,
+    status: "live",
+    visibility: "public",
+    refundPolicy: null,
+    terms: null,
+    createdAt: event.startDate ?? new Date(0).toISOString(),
+    updatedAt: event.startDate ?? new Date(0).toISOString(),
+  };
+}
+
 export function usePublicExhibitions() {
   return useQuery({
     // 001E homepage read cutover: the homepage keeps its established
@@ -38,43 +82,8 @@ export function usePublicExhibitions() {
     // participate in homepage discovery without requiring an Exhibition row.
     queryKey: ["public-events", { source: "homepage" }],
     queryFn: async () => {
-      const response = await api.get<{
-        events: Array<{
-          id: string;
-          title: string;
-          description: string | null;
-          eventType: string;
-          category: { id: string; name: string; slug: string } | null;
-          startDate: string | null;
-          endDate: string | null;
-          venue: string | null;
-          city: string | null;
-          coverImageUrl: string | null;
-          organizer: { id: string; name: string; slug: string | null; logoUrl: string | null };
-          exhibition: { id: string } | null;
-        }>;
-      }>("/api/public/events?sort=newest&limit=50");
-
-      return response.events.map((event): Exhibition => ({
-        id: event.exhibition?.id ?? event.id,
-        eventId: event.id,
-        ownerId: event.organizer.id,
-        name: event.title,
-        category: event.category?.name ?? null,
-        description: event.description,
-        venue: event.venue,
-        city: event.city,
-        startDate: event.startDate,
-        endDate: event.endDate,
-        coverImageUrl: event.coverImageUrl,
-        floorPlanUrl: null,
-        status: "live",
-        visibility: "public",
-        refundPolicy: null,
-        terms: null,
-        createdAt: event.startDate ?? new Date(0).toISOString(),
-        updatedAt: event.startDate ?? new Date(0).toISOString(),
-      }));
+      const response = await api.get<{ events: PublicEventListItem[] }>("/api/public/events?sort=newest&limit=50");
+      return response.events.map(mapPublicEventToExhibition);
     },
     ...PUBLIC_QUERY_OPTIONS,
   });

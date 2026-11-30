@@ -85,7 +85,9 @@ test("Organizer category read returns active categories in deterministic order",
   const archived = await createAdminCategory(admin.token, `Read Archived ${ts}`, false);
 
   const organizer = await bootstrapOrganizer("organizer");
-  const res = await fetch(`${baseUrl}/api/event-categories`, {
+  // Scoped to this run's own category names: the default page size is 25, so an unscoped
+  // read misses these rows on a database that already holds many categories.
+  const res = await fetch(`${baseUrl}/api/event-categories?search=${encodeURIComponent(String(ts))}`, {
     headers: { Authorization: `Bearer ${organizer.token}` },
   });
 
@@ -115,7 +117,7 @@ test("Organizer category read can explicitly include archived categories", async
   const archived = await createAdminCategory(admin.token, `Read Archived Explicit ${ts}`, false);
   const organizer = await bootstrapOrganizer("organizer-all");
 
-  const res = await fetch(`${baseUrl}/api/event-categories?active=false`, {
+  const res = await fetch(`${baseUrl}/api/event-categories?active=false&search=${encodeURIComponent(String(ts))}`, {
     headers: { Authorization: `Bearer ${organizer.token}` },
   });
 

@@ -192,17 +192,17 @@ const RefundPolicy = () => {
             Our support team is available to help you with any refund-related queries.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to="/contact">
-              <Button size="lg" className="gap-2">
+            <Button asChild size="lg" className="gap-2">
+              <Link to="/contact">
                 Contact Support
                 <ArrowRight className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Link to="/help">
-              <Button variant="outline" size="lg">
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg">
+              <Link to="/help">
                 View Help Center
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>

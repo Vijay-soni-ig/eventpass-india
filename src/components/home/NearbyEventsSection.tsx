@@ -8,10 +8,15 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SaveButton } from "@/components/SaveButton";
 import { useCity } from "@/hooks/useCityContext";
-import { useDiscover } from "@/hooks/useDiscover";
+import { usePublicEvents } from "@/hooks/usePublicEvents";
+import { mapPublicEventToExhibition } from "@/hooks/usePublicExhibitions";
 import { getMinTicketPrice } from "@/components/ExhibitionCard";
+import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import { PRIMARY_CITIES } from "@/lib/discovery";
 import type { Exhibition } from "@/types/exhibitor";
+
+// Only upcoming / ongoing events: the public events API does not hide past ones.
+const todayIso = () => new Date().toISOString().slice(0, 10);
 
 function formatDate(dateString: string | null) {
   if (!dateString) return "Date TBA";
@@ -42,11 +47,12 @@ export function NearbyEventsSection() {
     if (city && !selectedCity) setSelectedCity(city);
   }, [city, selectedCity]);
 
-  const { data, isLoading, isError, refetch } = useDiscover(
-    { type: "events", city: selectedCity || undefined, page: 1, limit: 9, sort: "soonest" },
-    { enabled: !!selectedCity },
+  // Canonical Event discovery (includes standalone events), not the deprecated /discover endpoint.
+  const { data, isLoading, isError, refetch } = usePublicEvents(
+    { city: selectedCity || undefined, dateFrom: todayIso(), page: 1, limit: 9, sort: "soonest" },
+    !!selectedCity,
   );
-  const items = (data?.items as Exhibition[] | undefined) ?? [];
+  const items: Exhibition[] = (data?.events ?? []).map((event) => mapPublicEventToExhibition(event));
   const total = data?.total ?? items.length;
 
   return (
@@ -95,14 +101,15 @@ export function NearbyEventsSection() {
             {items.map((exhibition) => {
               const minPrice = getMinTicketPrice(exhibition);
               const isFree = minPrice === 0;
+              const detailPath = getPublicDetailPath(exhibition);
               return (
                 <Card key={exhibition.id} className="overflow-hidden border-border/50">
                   <CardContent className="p-3 flex gap-3">
                     <EventCardImage exhibition={exhibition} />
                     <div className="flex-1 min-w-0 flex flex-col">
                       <div className="flex items-start justify-between gap-2">
-                        <Link to={`/exhibition/${exhibition.id}`} className="font-display text-sm font-semibold leading-snug line-clamp-2 hover:text-primary transition-colors">{exhibition.name}</Link>
-                        <SaveButton exhibitionId={exhibition.id} iconOnly />
+                        <Link to={detailPath} className="font-display text-sm font-semibold leading-snug line-clamp-2 hover:text-primary transition-colors">{exhibition.name}</Link>
+                        {canSaveListing(exhibition) && <SaveButton exhibitionId={exhibition.id} returnTo={detailPath} iconOnly />}
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-2">
                         <Calendar className="w-3 h-3 shrink-0 text-primary" aria-hidden="true" />
@@ -113,8 +120,8 @@ export function NearbyEventsSection() {
                         <span className="truncate">{exhibition.venue ? `${exhibition.venue} · ${exhibition.city}` : exhibition.city}</span>
                       </div>
                       <div className="flex items-center justify-between mt-auto pt-2">
-                        <span className={isFree ? "text-xs font-semibold text-success" : "text-xs font-semibold text-foreground"}>{isFree ? "Free" : `₹${minPrice.toLocaleString("en-IN")}`}</span>
-                        <Link to={`/exhibition/${exhibition.id}`} className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5">View Event <ArrowRight className="w-3 h-3" aria-hidden="true" /></Link>
+                        {exhibition.eventId ? <span /> : <span className={isFree ? "text-xs font-semibold text-success" : "text-xs font-semibold text-foreground"}>{isFree ? "Free" : `₹${minPrice.toLocaleString("en-IN")}`}</span>}
+                        <Link to={detailPath} className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5">View Event <ArrowRight className="w-3 h-3" aria-hidden="true" /></Link>
                       </div>
                     </div>
                   </CardContent>

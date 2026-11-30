@@ -14,8 +14,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ['Manrope', 'sans-serif'],
-        body: ['Inter', 'sans-serif'],
+        display: ['Poppins', 'Arial', 'sans-serif'],
+        body: ['Inter', 'Arial', 'sans-serif'],
       },
       colors: {
         brand: {

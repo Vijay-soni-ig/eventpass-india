@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Search, Menu, X, User, ChevronDown, Ticket, LogOut, MapPin, Building2, Bookmark, Sun, Moon } from "lucide-react";
+import { Search, Menu, X, User, ChevronDown, LogOut, MapPin, Building2, Bookmark, Sun, Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -127,12 +127,8 @@ const Header = () => {
             {/* Logo + City */}
             <div className="flex items-center gap-3 shrink-0">
               <Link to="/" className="flex min-h-11 items-center gap-2">
-                <div className="w-9 h-9 rounded-lg gradient-hero flex items-center justify-center shadow-glow">
-                  <Ticket className="w-4 h-4 text-primary-foreground" />
-                </div>
-                <span className="font-display text-lg lg:text-xl font-bold text-foreground">
-                  Exhibit<span className="text-primary">Tix</span>
-                </span>
+                <img src="/brand/logo-horizontal.svg" alt="ExhibitTix" width={144} height={32} className="h-8 w-auto dark:hidden lg:h-9" />
+                <img src="/brand/logo-horizontal-reversed.svg" alt="ExhibitTix" width={144} height={32} className="hidden h-8 w-auto dark:block lg:h-9" />
               </Link>
 
               {/* City Indicator — the single primary location control for
@@ -244,12 +240,12 @@ const Header = () => {
                   <ProfileMenu user={user} onSignOut={handleSignOut} />
                   </>
                 ) : (
-                  <Link to="/auth" className="hidden sm:block">
-                    <Button size="sm" className="gap-1.5 min-h-[40px] px-4">
+                  <Button asChild size="sm" className="gap-1.5 min-h-[40px] px-4">
+                    <Link to="/auth" className="hidden sm:inline-flex">
                       <User className="w-4 h-4" />
                       Login / Sign Up
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 )
               )}
 

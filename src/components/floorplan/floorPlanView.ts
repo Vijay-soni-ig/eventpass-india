@@ -5,7 +5,7 @@ import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
 // and the exhibitor stall picker so both read the same way.
 
 export type ColorMode = "status" | "price";
-export type TypeFilter = "all" | "premium" | "standard" | "basic";
+export type TypeFilter = "all" | "premium" | "standard" | "basic" | "corner" | "island";
 
 export interface MapView {
   mode: ColorMode;

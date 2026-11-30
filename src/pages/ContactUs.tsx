@@ -13,80 +13,43 @@ import { api, ApiError } from "@/lib/apiClient";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
-
-const EMAIL_ADDRESS = "support@exhibittix.com";
-const PHONE_NUMBER = "+91 800-123-4567";
-const PHONE_TEL = "tel:+918001234567";
-const ADDRESS = "123 Tech Park, SG Highway, Ahmedabad, Gujarat 380015";
+import { telHref, useSiteContact, type SiteContact } from "@/hooks/useSiteContact";
 
 // Same Google "search query" map-link format already established in
 // VenueInfo.tsx — no new maps SDK/API key, no invented coordinates.
-const MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`;
+const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
-// Same contact details already published in Footer.tsx / HelpCenter.tsx /
-// ExhibitionDetail.tsx etc. — reused verbatim, not re-authored, since there's
-// no single shared constants source for them today (a real future cleanup,
-// out of scope for this pass — see report).
-const contactInfo = [
-  {
-    icon: Mail,
-    title: "Email Us",
-    detail: EMAIL_ADDRESS,
-    subDetail: "We respond within 24 hours",
-    href: `mailto:${EMAIL_ADDRESS}`,
-    external: false,
-  },
-  {
-    icon: Phone,
-    title: "Call Us",
-    detail: PHONE_NUMBER,
-    subDetail: "Mon-Sat, 9 AM - 7 PM IST",
-    href: PHONE_TEL,
-    external: false,
-  },
-  {
-    icon: MapPin,
-    title: "Visit Us",
-    detail: "123 Tech Park, SG Highway",
-    subDetail: "Ahmedabad, Gujarat 380015",
-    href: MAP_URL,
-    external: true,
-  },
-  {
-    icon: Clock,
-    title: "Business Hours",
-    detail: "Monday - Saturday",
-    subDetail: "9:00 AM - 7:00 PM IST",
-    href: null,
-    external: false,
-  },
-];
+// Email, phone, hours and address come from Super Admin > Settings (see useSiteContact).
+// A phone, hours or address card is shown only when it has been configured — never a placeholder.
+function buildContactInfo(contact: SiteContact) {
+  return [
+    {
+      icon: Mail,
+      title: "Email Us",
+      detail: contact.supportEmail,
+      subDetail: "We respond within 24 hours",
+      href: `mailto:${contact.supportEmail}`,
+      external: false,
+    },
+    ...(contact.supportPhone
+      ? [{ icon: Phone, title: "Call Us", detail: contact.supportPhone, subDetail: contact.supportHours ?? "", href: telHref(contact.supportPhone), external: false }]
+      : []),
+    ...(contact.supportAddress
+      ? [{ icon: MapPin, title: "Visit Us", detail: contact.supportAddress, subDetail: "", href: mapUrl(contact.supportAddress), external: true }]
+      : []),
+    ...(contact.supportHours
+      ? [{ icon: Clock, title: "Business Hours", detail: contact.supportHours, subDetail: "", href: null as string | null, external: false }]
+      : []),
+  ];
+}
 
 const FAQS = [
   { q: "How do I book tickets?", a: "Simply find your exhibition, select tickets, and pay securely online. You'll receive instant confirmation." },
   { q: "Can I cancel my booking?", a: "Yes, you can cancel up to 24 hours before the event for a full refund. Visit your dashboard to manage bookings." },
   { q: "How do I list my exhibition?", a: "Create an exhibitor account, add your exhibition details, set up tickets and pricing, and you're live!" },
   { q: "Is my payment secure?", a: "Absolutely. We use 256-bit SSL encryption and partner with trusted payment gateways like Razorpay." },
-  { q: "How do I contact support?", a: "You can email us, call our helpline, or fill out this contact form. We respond within 24 hours." },
+  { q: "How do I contact support?", a: "You can email us or fill out this contact form. We respond within 24 hours." },
 ];
-
-// Reliable because it reads the actual IST wall-clock time via Intl's
-// timeZone option (works regardless of the visitor's own timezone) rather
-// than approximating with a UTC offset. Mirrors the single Mon-Sat 9-7 IST
-// window already declared above — there's no separate per-day business-hours
-// config anywhere in the codebase to defer to.
-function getBusinessHoursStatus(): { open: boolean; label: string } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Kolkata",
-    hour: "numeric",
-    hour12: false,
-    weekday: "short",
-  }).formatToParts(new Date());
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const weekday = parts.find((p) => p.type === "weekday")?.value ?? "";
-  const isOpen = weekday !== "Sun" && hour >= 9 && hour < 19;
-  return { open: isOpen, label: isOpen ? "Open now" : "Closed now" };
-}
 
 const LIMITS = {
   name: { min: 2, max: 100 },
@@ -149,13 +112,14 @@ const SUBJECT_PLACEHOLDER: Record<FormData["userType"], string> = {
 };
 
 const ContactUs = () => {
+  const contact = useSiteContact();
+  const contactInfo = buildContactInfo(contact);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [honeypot, setHoneypot] = useState("");
-  const businessHours = getBusinessHoursStatus();
 
   const setField = <K extends keyof FormData>(key: K, value: FormData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -201,7 +165,7 @@ const ContactUs = () => {
       const message =
         err instanceof ApiError && err.status && err.status < 500
           ? err.message
-          : `We couldn't send your message. Please try again, or email ${EMAIL_ADDRESS}.`;
+          : `We couldn't send your message. Please try again, or email ${contact.supportEmail}.`;
       setSubmitError(message);
       toast.error("Your message was not sent.");
     } finally {
@@ -232,7 +196,7 @@ const ContactUs = () => {
       {/* Contact Info Cards */}
       <section className="py-10 -mt-6">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={"grid grid-cols-1 sm:grid-cols-2 gap-4 " + (contactInfo.length >= 4 ? "lg:grid-cols-4" : contactInfo.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
             {contactInfo.map((info) => {
               const cardBody = (
                 <CardContent className="p-5 text-center h-full flex flex-col items-center">
@@ -241,20 +205,7 @@ const ContactUs = () => {
                   </div>
                   <h3 className="font-semibold mb-1">{info.title}</h3>
                   <p className="text-foreground font-medium">{info.detail}</p>
-                  <p className="text-sm text-muted-foreground">{info.subDetail}</p>
-                  {info.title === "Business Hours" && (
-                    <Badge
-                      variant="outline"
-                      className={
-                        "mt-2 " +
-                        (businessHours.open
-                          ? "border-emerald/40 text-emerald bg-emerald/10"
-                          : "border-muted-foreground/30 text-muted-foreground")
-                      }
-                    >
-                      {businessHours.label}
-                    </Badge>
-                  )}
+                  {info.subDetail && <p className="text-sm text-muted-foreground">{info.subDetail}</p>}
                 </CardContent>
               );
 
@@ -489,12 +440,12 @@ const ContactUs = () => {
               <div className="mt-6 p-6 rounded-xl bg-primary/10 border border-primary/20">
                 <h3 className="font-semibold mb-2">Need Immediate Help?</h3>
                 <p className="text-sm text-muted-foreground mb-4">
-                  Our support team is available Monday to Saturday, 9 AM to 7 PM IST.
+                  {contact.supportHours ? `Our support team is available ${contact.supportHours}.` : "Send us a message and our support team will get back to you."}
                 </p>
                 <Button variant="outline" className="gap-2" asChild>
-                  <a href="tel:+918001234567">
-                    <Phone className="w-4 h-4" aria-hidden="true" />
-                    Call +91 800-123-4567
+                  <a href={contact.supportPhone ? telHref(contact.supportPhone) : `mailto:${contact.supportEmail}`}>
+                    {contact.supportPhone ? <Phone className="w-4 h-4" aria-hidden="true" /> : <Mail className="w-4 h-4" aria-hidden="true" />}
+                    {contact.supportPhone ? `Call ${contact.supportPhone}` : `Email ${contact.supportEmail}`}
                   </a>
                 </Button>
               </div>

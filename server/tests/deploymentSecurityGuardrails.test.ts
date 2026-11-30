@@ -5,8 +5,12 @@ import { test } from "node:test";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 
+// Checkouts with core.autocrlf=true (Windows) turn these files into CRLF, which the
+// line-anchored regexes below do not expect. Compare on LF so the result is platform-independent.
+const readLf = (file: string, _encoding?: string) => fs.readFileSync(file, "utf8").split("\r\n").join("\n");
+
 test("production Compose requires an explicit single-instance rate-limit topology", () => {
-  const compose = fs.readFileSync(path.join(repoRoot, "docker-compose.production.yml"), "utf8");
+  const compose = readLf(path.join(repoRoot, "docker-compose.production.yml"), "utf8");
 
   assert.match(
     compose,
@@ -16,8 +20,8 @@ test("production Compose requires an explicit single-instance rate-limit topolog
 });
 
 test("staging Compose enables malware scanning and requires a reachable ClamAV host", () => {
-  const compose = fs.readFileSync(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
-  const exampleEnv = fs.readFileSync(path.join(repoRoot, ".env.staging.example"), "utf8");
+  const compose = readLf(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
+  const exampleEnv = readLf(path.join(repoRoot, ".env.staging.example"), "utf8");
 
   assert.match(compose, /UPLOAD_MALWARE_SCAN_ENABLED:\s*["']true["']/);
   assert.match(compose, /CLAMD_HOST:\s*\$\{CLAMD_HOST:\?CLAMD_HOST is required/);
@@ -27,8 +31,8 @@ test("staging Compose enables malware scanning and requires a reachable ClamAV h
 });
 
 test("staging Compose bundles an internal-only ClamAV service matching the example CLAMD_HOST", () => {
-  const compose = fs.readFileSync(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
-  const exampleEnv = fs.readFileSync(path.join(repoRoot, ".env.staging.example"), "utf8");
+  const compose = readLf(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
+  const exampleEnv = readLf(path.join(repoRoot, ".env.staging.example"), "utf8");
 
   assert.match(compose, /^ {2}clamav:\n {4}image: clamav\/clamav:/m);
   assert.match(compose, /^ {2}clamav:[\s\S]*?expose:\s*\n\s*- "3310"/m);
@@ -38,7 +42,7 @@ test("staging Compose bundles an internal-only ClamAV service matching the examp
 });
 
 test("staging public asset references use the trusted API origin when no CDN base is configured", () => {
-  const compose = fs.readFileSync(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
+  const compose = readLf(path.join(repoRoot, "docker-compose.staging.yml"), "utf8");
 
   // The staging frontend and API have different public hostnames. The S3
   // public proxy must therefore be addressed through the API hostname rather

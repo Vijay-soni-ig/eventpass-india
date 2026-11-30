@@ -5,7 +5,7 @@ const PASSWORD = "DevPassword123!";
 async function createExhibitor(request: APIRequestContext) {
   const unique = `ui-exhibitor-settings-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const response = await request.post("/api/auth/signup", {
-    data: { email: `${unique}@example.com`, password: PASSWORD, fullName: "E2E Settings Exhibitor", userType: "exhibitor" },
+    data: { acceptedTerms: true, email: `${unique}@example.com`, password: PASSWORD, fullName: "E2E Settings Exhibitor", userType: "exhibitor" },
   });
   expect(response.status(), `exhibitor signup failed: ${await response.text()}`).toBe(201);
   const payload = await response.json();

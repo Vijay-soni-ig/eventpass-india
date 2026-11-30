@@ -1017,7 +1017,7 @@ const adminStallActionSchema = z.object({
   action: z.enum(["assign", "release"]).optional(),
   exhibitionExhibitorId: z.string().optional(),
   code: z.string().nullable().optional(),
-  stallType: z.enum(["premium", "standard", "basic"]).nullable().optional(),
+  stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).nullable().optional(),
   size: z.string().nullable().optional(),
   price: z.number().nonnegative().optional(),
 });
@@ -2033,6 +2033,14 @@ router.get("/settings", async (_req, res) => {
 const updateSettingsSchema = z.object({
   platformName: z.string().min(1).optional(),
   supportEmail: z.string().email().nullable().optional(),
+  // Public contact details shown in the footer, Contact page, Help Center and dashboard.
+  // Empty/null unpublishes the value; nothing is shown until a Super Admin sets it.
+  supportPhone: z.string().trim().max(32).regex(/^\+?[0-9()\-\s]{6,32}$/, "Enter a valid phone number").nullable().optional(),
+  supportHours: z.string().trim().max(120).nullable().optional(),
+  // Office address and Grievance Officer for the Contact / Privacy / Terms pages. Null = hidden.
+  supportAddress: z.string().trim().max(300).nullable().optional(),
+  grievanceOfficerName: z.string().trim().max(120).nullable().optional(),
+  grievanceOfficerEmail: z.string().trim().max(254).email().nullable().optional(),
   defaultCurrency: z.string().min(1).optional(),
   defaultTimezone: z.string().min(1).optional(),
   dateFormat: z.string().min(1).optional(),

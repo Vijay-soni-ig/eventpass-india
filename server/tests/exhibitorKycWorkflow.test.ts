@@ -47,7 +47,7 @@ after(async () => {
   await stop();
 });
 
-async function uploadKycDocument(name: string, category: "gst_certificate" | "pan_card" = "gst_certificate") {
+async function uploadKycDocument(name: string, category: "gst_certificate" | "pan_card" | "business_registration" = "gst_certificate") {
   const form = new FormData();
   form.append("file", new Blob(["%PDF-1.7\nKYC test document"], { type: "application/pdf" }), name);
   form.append("name", name);
@@ -89,6 +89,8 @@ test("exhibitor KYC requires submission and Super Admin document decisions; reje
   });
   assert.equal(crossBusinessDownload.status, 404);
   const second = await uploadKycDocument("pan-card.pdf", "pan_card");
+  // PAN + business registration are the required KYC evidence (GST is optional).
+  const registration = await uploadKycDocument("business-registration.pdf", "business_registration");
   const firstRecord = await prisma.document.findUniqueOrThrow({ where: { id: first.id } });
   assert.equal(firstRecord.category, "gst_certificate");
   assert.equal(firstRecord.reviewStatus, "not_submitted");
@@ -133,6 +135,14 @@ test("exhibitor KYC requires submission and Super Admin document decisions; reje
     headers: { Authorization: "Bearer " + adminToken },
   });
   assert.equal(startReview.status, 200, await startReview.clone().text());
+  assert.equal((await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: businessId } })).kycWorkflowStatus, "under_review");
+
+  const approveRegistration = await fetch(baseUrl + "/api/platform/exhibitors/" + businessId + "/kyc-documents/" + registration.id + "/review", {
+    method: "PATCH",
+    headers: { Authorization: "Bearer " + adminToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ decision: "approve" }),
+  });
+  assert.equal(approveRegistration.status, 200, await approveRegistration.clone().text());
   assert.equal((await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: businessId } })).kycWorkflowStatus, "under_review");
 
   const lateUploadForm = new FormData();

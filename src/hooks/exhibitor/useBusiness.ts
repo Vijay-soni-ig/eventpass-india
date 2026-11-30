@@ -43,7 +43,7 @@ export function useUpdateBusiness() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Partial<Business>) => api.put<{ business: Business }>("/api/business", data).then((r) => r.business),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["business"] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
   });
 }
 
@@ -55,6 +55,6 @@ export function useUploadLogo() {
       formData.append("logo", file);
       return api.post<{ business: Business }>("/api/business/logo", formData).then((r) => r.business);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["business"] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
   });
 }

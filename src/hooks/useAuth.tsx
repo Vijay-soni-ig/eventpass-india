@@ -20,6 +20,13 @@ export interface OnboardingSummary {
   steps: OnboardingStep[];
 }
 
+export interface SignUpExtras {
+  phone?: string;
+  /** Exhibitor business name; seeds the exhibitor profile. */
+  companyName?: string;
+  acceptedTerms?: boolean;
+}
+
 export interface AppUser {
   id: string;
   email: string;
@@ -35,7 +42,7 @@ export interface AppUser {
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
-  signUp: (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer') => Promise<{ error: Error | null; user: AppUser | null }>;
+  signUp: (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras?: SignUpExtras) => Promise<{ error: Error | null; user: AppUser | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null }>;
   signOut: () => Promise<void>;
   updateProfile: (input: { fullName: string; phone: string }) => Promise<void>;
@@ -62,13 +69,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const signUp = async (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer') => {
+  const signUp = async (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras: SignUpExtras = {}) => {
     try {
       const { token, user } = await api.post<{ token: string; user: AppUser }>('/api/auth/signup', {
         email,
         password,
         fullName,
         userType,
+        ...(extras.phone ? { phone: extras.phone } : {}),
+        ...(extras.companyName ? { companyName: extras.companyName } : {}),
+        ...(extras.acceptedTerms ? { acceptedTerms: true } : {}),
       });
       setActiveExhibitorBusinessId(null);
       setToken(token);

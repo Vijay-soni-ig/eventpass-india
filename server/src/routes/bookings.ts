@@ -11,6 +11,7 @@ import { createOrderForPayment, pricingBreakdownToPaymentData } from "../lib/pay
 import { calculatePricing } from "../lib/pricingEngine";
 import { getPaymentProvider } from "../lib/payments";
 import { generateQrDataUrl } from "../lib/qrcode";
+import { parseExhibitorPassToken } from "../lib/exhibitorPass";
 import { dateString } from "../lib/validation";
 import { logAudit } from "../lib/audit";
 import { canCheckInForExhibitionStatus } from "../lib/scannerEligibility";
@@ -415,6 +416,52 @@ router.get("/tickets/lookup/:qrCode", requireOrganizerAccess, async (req, res) =
   );
   if (!booking) return res.status(404).json({ error: "Booking not found" });
   return res.json({ booking });
+});
+
+// Resolve a scanned exhibitor entry pass (QR) to the booking it stands for. Organizer-scoped
+// exactly like the visitor ticket lookup: the signature is checked first (a forged or malformed
+// token is indistinguishable from an unknown one), then scanner permission is revalidated under
+// the exhibition lock before any business detail is returned.
+router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
+  const stallBookingId = parseExhibitorPassToken(req.params.token);
+  if (!stallBookingId) return res.status(404).json({ error: "Pass not found" });
+  const candidate = await prisma.stallBooking.findUnique({ where: { id: stallBookingId }, select: { exhibitionId: true } });
+  if (!candidate) return res.status(404).json({ error: "Pass not found" });
+
+  const booking = await withLockedExhibitionAccess(candidate.exhibitionId, req.user!, "scanner:use", async (tx, exhibition) =>
+    tx.stallBooking.findFirst({
+      where: { id: stallBookingId, exhibitionId: exhibition.id },
+      select: {
+        id: true,
+        paymentStatus: true,
+        payment: { select: { status: true } },
+        stall: { select: { code: true, stallType: true, size: true } },
+        exhibitionExhibitor: { select: { business: { select: { companyName: true, logoUrl: true } } } },
+        exhibition: { select: { name: true, event: { select: { title: true } } } },
+      },
+    }),
+  );
+  if (!booking) return res.status(404).json({ error: "Pass not found" });
+  // A refunded or unpaid booking no longer entitles the exhibitor to a stall.
+  const valid = booking.payment?.status === "paid";
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "exhibitor.pass_verified",
+    entityType: "StallBooking",
+    entityId: booking.id,
+    metadata: { valid, exhibitionId: candidate.exhibitionId },
+  });
+  return res.json({
+    valid,
+    pass: {
+      bookingId: booking.id,
+      businessName: booking.exhibitionExhibitor?.business.companyName ?? null,
+      logoUrl: booking.exhibitionExhibitor?.business.logoUrl ?? null,
+      stall: booking.stall,
+      exhibitionName: booking.exhibition.event?.title ?? booking.exhibition.name,
+      paymentStatus: booking.payment?.status ?? booking.paymentStatus,
+    },
+  });
 });
 
 const checkInSchema = z.object({

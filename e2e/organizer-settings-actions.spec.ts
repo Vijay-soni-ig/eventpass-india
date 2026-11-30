@@ -5,7 +5,7 @@ const PASSWORD = "DevPassword123!";
 async function createOrganizer(request: APIRequestContext) {
   const unique = `ui-settings-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const response = await request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email: `${unique}@example.com`,
       password: PASSWORD,
       fullName: "E2E Settings Organizer",

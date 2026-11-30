@@ -10,9 +10,12 @@ import {
   Settings,
   ClipboardList,
   FileText,
+  ShieldCheck,
   Target,
   Compass,
   LifeBuoy,
+  Search,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,6 +35,7 @@ const allNavItems: NavItem[] = [
   { label: "Discover", icon: Compass, path: "/exhibitor-dashboard/discover" },
   { label: "My Business", icon: Building2, path: "/exhibitor-dashboard/business", permission: "exhibitorBusiness:view" },
   { label: "My Participations", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
+  { label: "KYC Verification", icon: ShieldCheck, path: "/exhibitor-dashboard/kyc", permission: "document:manage" },
   { label: "Documents", icon: FileText, path: "/exhibitor-dashboard/documents", permission: "document:view" },
   { label: "Leads", icon: Target, path: "/exhibitor-dashboard/leads", permission: "lead:view" },
   { label: "Exhibitions", icon: Calendar, path: "/exhibitor-dashboard/exhibitions", permission: "exhibitionExhibitor:view" },
@@ -44,13 +48,14 @@ const allNavItems: NavItem[] = [
   { label: "Settings", icon: Settings, path: "/exhibitor-dashboard/settings" },
 ];
 
+// Phone bottom bar: the five everyday destinations. Everything else (Leads, Documents,
+// Analytics, Settings, ...) stays reachable from the menu sheet, which lists allNavItems.
 const allMobileNavItems: NavItem[] = [
   { label: "Home", icon: LayoutDashboard, path: "/exhibitor-dashboard" },
+  { label: "Search", icon: Search, path: "/exhibitor-dashboard/discover" },
+  { label: "Bookings", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
   { label: "Support", icon: LifeBuoy, path: "/exhibitor-dashboard/support", permission: "exhibitorBusiness:view" },
-  { label: "Discover", icon: Compass, path: "/exhibitor-dashboard/discover" },
-  { label: "Participations", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
-  { label: "Analytics", icon: BarChart3, path: "/exhibitor-dashboard/analytics", permission: "lead:view" },
-  { label: "Settings", icon: Settings, path: "/exhibitor-dashboard/settings" },
+  { label: "Profile", icon: UserRound, path: "/exhibitor-dashboard/business", permission: "exhibitorBusiness:view" },
 ];
 
 export function DashboardLayout() {
@@ -141,7 +146,6 @@ export function DashboardLayout() {
         mobileNavItems={mobileNavItems}
         homePath={HOME_PATH}
         brandLabel="ExhibitTix Exhibitor"
-        brandGlyph="EX"
         workspaceName={workspaceName}
         profilePath="/exhibitor-dashboard/business/profile"
         settingsPath="/exhibitor-dashboard/settings"

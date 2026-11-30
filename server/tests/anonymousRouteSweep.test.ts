@@ -45,6 +45,10 @@ function registeredRoutes(): Array<{ method: string; path: string }> {
 /** Routes that are meant to answer without a login, grouped by the reason. */
 const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Sign in and sign up", routes: ["POST /api/auth/login", "POST /api/auth/signup"] },
+  {
+    reason: "Password recovery: the user is locked out, so it cannot require a login (answers identically for any email; token-based reset; rate limited)",
+    routes: ["POST /api/auth/forgot-password", "POST /api/auth/reset-password"],
+  },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   {
@@ -65,8 +69,11 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     routes: [
       "GET /api/public/discover",
       "GET /api/public/event-categories",
+      "GET /api/public/site-contact",
+      "GET /api/public/event-filters",
       "GET /api/public/events",
       "GET /api/public/events/:id",
+      "GET /api/public/events/:id/stalls-summary",
       "GET /api/public/events/:id/participants",
       "GET /api/public/events/:id/participants/:participantId/media",
       "GET /api/public/events/:id/participants/:participantId/profile",

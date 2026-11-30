@@ -32,16 +32,16 @@ const StallBookingFlow = () => {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
               {id && (
-                <Link to={`/exhibition/${id}`}>
-                  <Button className="gap-2">
+                <Button asChild className="gap-2">
+                  <Link to={`/exhibition/${id}`}>
                     Go to Exhibition Page
                     <ArrowRight className="w-4 h-4" />
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               )}
-              <Link to="/exhibitor-dashboard/participations">
-                <Button variant="outline">View My Applications</Button>
-              </Link>
+              <Button asChild variant="outline">
+                <Link to="/exhibitor-dashboard/participations">View My Applications</Link>
+              </Button>
             </div>
           </CardContent>
         </Card>

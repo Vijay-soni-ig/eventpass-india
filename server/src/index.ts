@@ -3,9 +3,19 @@ import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
+import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
+import { assertStartupConfig } from "./lib/startupConfig";
 
 assertRateLimitTopology();
 assertMalwareScanConfig();
+// Email links (password reset, team invites) need a real public web URL; fails in production if not.
+assertStartupConfig();
+
+// Fail fast (production) / warn (dev) on a non-UTC database: it breaks hold-expiry inventory maths.
+void assertDatabaseTimezoneUtc().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4000;
 const server = app.listen(PORT, () => {

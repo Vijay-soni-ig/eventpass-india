@@ -41,6 +41,12 @@ services:
       STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY}
       STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
       STORAGE_PUBLIC_BASE_URL: ${STORAGE_PUBLIC_BASE_URL:-}
+      # Public URL of the web app. Password-reset and team-invite emails link to it, so it is
+      # required: without it those links would point at http://localhost:5173.
+      APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required (public https URL of the web app)}
+      # The API process itself sends transactional email (password reset), not only the worker.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     expose:
       - "4000"
     healthcheck:

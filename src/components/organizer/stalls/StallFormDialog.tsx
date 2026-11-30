@@ -22,6 +22,8 @@ const STALL_TYPES: Array<{ value: StallType; label: string }> = [
   { value: "premium", label: "Premium" },
   { value: "standard", label: "Standard" },
   { value: "basic", label: "Basic" },
+  { value: "corner", label: "Corner" },
+  { value: "island", label: "Island" },
 ];
 
 export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibitionId, stall }: StallFormDialogProps) {

@@ -1,6 +1,6 @@
 export type ExhibitionStatus = 'draft' | 'live' | 'paused' | 'completed';
 export type Visibility = 'public' | 'private';
-export type StallType = 'premium' | 'standard' | 'basic';
+export type StallType = 'premium' | 'standard' | 'basic' | 'corner' | 'island';
 export type StallStatus = 'available' | 'reserved' | 'sold';
 export type PaymentStatus = 'created' | 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded' | 'partially_refunded';
 export type CheckInMethod = 'qr' | 'manual';
@@ -80,12 +80,15 @@ export interface Business {
   address: string | null;
   gst: string | null;
   pan: string | null;
+  /** CIN / LLPIN / Shop Act registration number. */
+  registrationNumber: string | null;
   website: string | null;
   logoUrl: string | null;
   brandPrimaryColor: string | null;
   brandSecondaryColor: string | null;
   kycStatus: KycStatus;
   kycWorkflowStatus: "pending" | "submitted" | "under_review" | "verified" | "resubmission_required";
+  suspended?: boolean;
   bankAccountName: string | null;
   bankAccountNumber: string | null;
   bankIfsc: string | null;

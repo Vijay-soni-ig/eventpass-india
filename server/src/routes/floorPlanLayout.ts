@@ -150,7 +150,7 @@ const generateStallsSchema = z
     startNumber: z.number().int().min(0).max(99999).default(1),
     padding: z.number().int().min(0).max(5).default(2),
     count: z.number().int().min(1, "Enter how many stalls to create").max(200, "Create at most 200 stalls at a time"),
-    stallType: z.enum(["premium", "standard", "basic"]).default("standard"),
+    stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).default("standard"),
     size: z.string().trim().max(40).optional(),
     price: z.number().finite().nonnegative().max(100000000),
     x: numberSchema.min(0).max(100000),

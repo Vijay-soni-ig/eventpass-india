@@ -97,14 +97,14 @@ test("exhibitor discovery excludes unpublished and private linked Events", async
 });
 
 test("exhibitor discovery intersects explicit eventType filters with eligible Events", async () => {
-  const conferences = await discover("exhibitorEligible=true&eventType=CONFERENCE");
+  const conferences = await discover("exhibitorEligible=true&eventType=CONFERENCE&sort=newest&limit=50");
   assert.equal(conferences.status, 200);
   assert.equal(conferences.body.events.some((event: { id: string }) => event.id === conferenceEventId), true,
     "an enabled standalone Conference must be included by the matching eventType filter");
   assert.equal(conferences.body.events.some((event: { id: string }) => event.id === linkedEventId), false,
     "a linked Exhibition must not leak into a Conference-filtered result");
 
-  const exhibitions = await discover("exhibitorEligible=true&eventType=EXHIBITION");
+  const exhibitions = await discover("exhibitorEligible=true&eventType=EXHIBITION&sort=newest&limit=50");
   assert.equal(exhibitions.status, 200);
   assert.equal(exhibitions.body.events.some((event: { id: string }) => event.id === linkedEventId), true);
   assert.equal(exhibitions.body.events.some((event: { id: string }) => event.id === conferenceEventId), false);

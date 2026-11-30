@@ -252,26 +252,19 @@ test.describe("Organizer Universal Event flows", () => {
     ).toBeFalsy();
   });
 
-  test("rejects a missing event category when other required details are filled", async ({ page }) => {
+  test("saves a draft without a category and leaves category to be completed before publishing", async ({ page }) => {
     await login(page, "org1.admin@eventpass.test");
     await page.goto("/organizer/events/new");
     await page.getByRole("button").filter({ hasText: "Conference" }).first().click();
-    await page.getByRole("textbox", { name: "Event title *" }).fill("E2E Missing Category");
-    await page.getByRole("textbox", { name: "City *" }).fill("Ahmedabad");
-    await page.getByRole("textbox", { name: "Venue *" }).fill("E2E Convention Centre");
-    await page.getByLabel("Start date *").fill("2027-02-10");
-    await page.getByLabel("End date *").fill("2027-02-11");
+    await page.getByRole("textbox", { name: "Event title *" }).fill(`E2E Draft Without Category ${Date.now()}`);
+    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
+    await page.getByLabel("Start date").fill("2027-02-10");
+    await page.getByLabel("End date").fill("2027-02-11");
 
-    let createRequests = 0;
-    await page.route("**/api/events", async (route) => {
-      if (route.request().method() === "POST") createRequests += 1;
-      await route.continue();
-    });
-
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
-    await expect(page.getByText("Please complete title, category, city, venue and dates")).toBeVisible();
-    expect(createRequests, "a missing category must not send a create request").toBe(0);
-    await expect(page).toHaveURL((url) => url.pathname === "/organizer/events/new");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved. You can finish it any time from My Events.")).toBeVisible();
+    await expect(page).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
   });
 
   test("rejects missing required event details without creating an event", async ({ page }) => {
@@ -286,8 +279,8 @@ test.describe("Organizer Universal Event flows", () => {
       await route.continue();
     });
 
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
-    await expect(page.getByText("Please complete title, category, city, venue and dates")).toBeVisible();
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Give your event a title to save a draft")).toBeVisible();
     expect(createRequests, "invalid required fields must not send a create request").toBe(0);
     await expect(page).toHaveURL(/\/organizer\/events\/new$/);
   });
@@ -302,10 +295,10 @@ test.describe("Organizer Universal Event flows", () => {
     const categoryOption = page.getByRole("option", { name: "E2E Conferences", exact: true });
     await expect(categoryOption).toBeVisible({ timeout: 15_000 });
     await categoryOption.click();
-    await page.getByRole("textbox", { name: "City *" }).fill("Ahmedabad");
-    await page.getByRole("textbox", { name: "Venue *" }).fill("E2E Convention Centre");
-    await page.getByLabel("Start date *").fill("2027-01-16");
-    await page.getByLabel("End date *").fill("2027-01-15");
+    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
+    await page.getByLabel("Start date").fill("2027-01-16");
+    await page.getByLabel("End date").fill("2027-01-15");
 
     let createRequests = 0;
     await page.route("**/api/events", async (route) => {
@@ -313,7 +306,7 @@ test.describe("Organizer Universal Event flows", () => {
       await route.continue();
     });
 
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
+    await page.getByRole("button", { name: "Save draft" }).click();
     await expect(page.getByText("End date cannot be before start date")).toBeVisible();
     expect(createRequests, "invalid date ranges must not send a create request").toBe(0);
     await expect(page).toHaveURL(/\/organizer\/events\/new$/);
@@ -342,10 +335,10 @@ test.describe("Organizer Universal Event flows", () => {
     await categoryOption.click();
     await expect(categoryTrigger).toContainText("E2E Conferences");
 
-    await page.getByRole("textbox", { name: "City *" }).fill("Ahmedabad");
-    await page.getByRole("textbox", { name: "Venue *" }).fill("E2E Convention Centre");
-    await page.getByLabel("Start date *").fill("2027-01-15");
-    await page.getByLabel("End date *").fill("2027-01-16");
+    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
+    await page.getByLabel("Start date").fill("2027-01-15");
+    await page.getByLabel("End date").fill("2027-01-16");
 
     // Observe the actual create request before asserting navigation. A URL-only timeout
     // hides whether the form blocked submission or the API rejected the mutation.
@@ -353,11 +346,11 @@ test.describe("Organizer Universal Event flows", () => {
       (response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/events",
       { timeout: 8_000 },
     ).catch(() => null);
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
+    await page.getByRole("button", { name: "Save draft" }).click();
 
     const createResponse = await createResponsePromise;
     if (!createResponse) {
-      const validationToast = page.getByText(/Please complete title, category, city, venue and dates|End date cannot be before start date/);
+      const validationToast = page.getByText(/Give your event a title to save a draft|End date cannot be before start date/);
       await expect(validationToast, "Form blocked submission; expected a validation message").toBeVisible({ timeout: 2_000 });
       throw new Error("Create Event form did not send POST /api/events; client-side validation blocked submission.");
     }
@@ -407,12 +400,12 @@ test.describe("Organizer Universal Event flows", () => {
     const categoryOption = page.getByRole("option", { name: "E2E Conferences", exact: true });
     await expect(categoryOption).toBeVisible({ timeout: 15_000 });
     await categoryOption.click();
-    await page.getByRole("textbox", { name: "City *" }).fill("Ahmedabad");
-    await page.getByRole("textbox", { name: "Venue *" }).fill("E2E Convention Centre");
-    await page.getByLabel("Start date *").fill("2027-03-10");
-    await page.getByLabel("End date *").fill("2027-03-11");
+    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
+    await page.getByLabel("Start date").fill("2027-03-10");
+    await page.getByLabel("End date").fill("2027-03-11");
 
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
+    await page.getByRole("button", { name: "Save draft" }).click();
 
     await expect(page.getByText("Injected event creation failure", { exact: true })).toBeVisible();
     await expect(page.getByText("Event created as a draft", { exact: true })).toHaveCount(0);
@@ -420,11 +413,11 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByRole("textbox", { name: "Event title *" })).toHaveValue(title);
     await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue("Keep this description after a failed save.");
     await expect(categoryTrigger).toContainText("E2E Conferences");
-    await expect(page.getByRole("textbox", { name: "City *" })).toHaveValue("Ahmedabad");
-    await expect(page.getByRole("textbox", { name: "Venue *" })).toHaveValue("E2E Convention Centre");
-    await expect(page.getByLabel("Start date *")).toHaveValue("2027-03-10");
-    await expect(page.getByLabel("End date *")).toHaveValue("2027-03-11");
-    await expect(page.getByRole("button", { name: "Create Draft Event" })).toBeEnabled();
+    await expect(page.getByRole("textbox", { name: "City" })).toHaveValue("Ahmedabad");
+    await expect(page.getByRole("textbox", { name: "Venue" })).toHaveValue("E2E Convention Centre");
+    await expect(page.getByLabel("Start date")).toHaveValue("2027-03-10");
+    await expect(page.getByLabel("End date")).toHaveValue("2027-03-11");
+    await expect(page.getByRole("button", { name: "Save draft" })).toBeEnabled();
     expect(createRequests, "the form should send one failed create request and remain available for retry").toBe(1);
   });
 

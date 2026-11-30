@@ -38,6 +38,7 @@ const OrganizerDemo = lazy(() => import("./pages/OrganizerDemo"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 
 const ExhibitorOverview = lazy(() => import("./pages/exhibitor/Dashboard"));
+const ExhibitorKycVerification = lazy(() => import("./pages/exhibitor/kyc/KycVerification"));
 const ExhibitorDiscover = lazy(() => import("./pages/exhibitor/discover/DiscoverExhibitions"));
 const ExhibitorDiscoverDetail = lazy(() => import("./pages/exhibitor/discover/ExhibitionDetail"));
 const MyBusiness = lazy(() => import("./pages/exhibitor/business/MyBusiness"));
@@ -48,6 +49,8 @@ const MyParticipations = lazy(() => import("./pages/exhibitor/participations/MyP
 const MyEventApplications = lazy(() => import("./pages/exhibitor/participations/MyEventApplications"));
 const UniversalEventExhibitorApplications = lazy(() => import("./pages/organizer/events/UniversalEventExhibitorApplications"));
 const PaymentHistory = lazy(() => import("./pages/exhibitor/participations/PaymentHistory"));
+const BookingConfirmed = lazy(() => import("./pages/exhibitor/participations/BookingConfirmed"));
+const StallInvoicePage = lazy(() => import("./pages/exhibitor/participations/StallInvoicePage"));
 const Documents = lazy(() => import("./pages/exhibitor/documents/Documents"));
 const Leads = lazy(() => import("./pages/exhibitor/leads/Leads"));
 const LeadDetail = lazy(() => import("./pages/exhibitor/leads/LeadDetail"));
@@ -118,6 +121,8 @@ const PlatformSupport = lazy(() => import("./pages/platform/Support"));
 const PlatformSettings = lazy(() => import("./pages/platform/Settings"));
 
 const Auth = lazy(() => import("./pages/Auth"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const TeamInvitationAccept = lazy(() => import("./pages/TeamInvitationAccept"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const AboutUs = lazy(() => import("./pages/AboutUs"));
@@ -183,6 +188,9 @@ const App = () => (
                 <Route path="/organizer-demo" element={<OrganizerDemo />} />
                 <Route path="/pricing" element={<Pricing />} />
 
+                {/* Printable invoice: guarded like the dashboard but rendered without its chrome so "Save as PDF" captures only the document. */}
+                <Route path="/exhibitor-dashboard/participations/:id/invoice" element={<ExhibitorRoute><StallInvoicePage /></ExhibitorRoute>} />
+
                 <Route element={<ExhibitorRoute><ExhibitorDashboardLayout /></ExhibitorRoute>}>
                   <Route path="/exhibitor-dashboard" element={<ExhibitorOverview />} />
                   <Route path="/exhibitor-dashboard/discover" element={<ExhibitorDiscover />} />
@@ -194,6 +202,8 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/participations" element={<MyParticipations />} />
                   <Route path="/exhibitor-dashboard/event-applications" element={<MyEventApplications />} />
                   <Route path="/exhibitor-dashboard/participations/:id/payments" element={<PaymentHistory />} />
+                  <Route path="/exhibitor-dashboard/participations/:id/confirmed" element={<BookingConfirmed />} />
+                  <Route path="/exhibitor-dashboard/kyc" element={<ExhibitorKycVerification />} />
                   <Route path="/exhibitor-dashboard/documents" element={<Documents />} />
                   <Route path="/exhibitor-dashboard/leads" element={<Leads />} />
                   <Route path="/exhibitor-dashboard/leads/:id" element={<LeadDetail />} />
@@ -275,6 +285,8 @@ const App = () => (
                 </Route>
 
                 <Route path="/auth" element={<Auth />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
                 <Route path="/help" element={<HelpCenter />} />

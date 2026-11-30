@@ -722,7 +722,7 @@ test("primary dashboards do not overflow at mobile and tablet widths", async ({ 
 
   const visitorEmail = `e2e-responsive-visitor-${Date.now()}@example.com`;
   const signup = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email: visitorEmail,
       password: PASSWORD,
       fullName: "E2E Responsive Visitor",
@@ -773,7 +773,7 @@ test.describe("Authenticated dashboard mobile smoke", () => {
     await test.step("visitor dashboard at phone width", async () => {
       const email = `e2e-mobile-visitor-${Date.now()}@example.com`;
       const signup = await request.post("/api/auth/signup", {
-        data: { email, password: PASSWORD, fullName: "E2E Mobile Visitor", userType: "visitor" },
+        data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E Mobile Visitor", userType: "visitor" },
       });
       expect(signup.status(), `visitor signup failed: ${await signup.text()}`).toBe(201);
       const payload = await signup.json();

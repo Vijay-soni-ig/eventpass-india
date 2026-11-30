@@ -15,6 +15,10 @@ import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateL
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
 import { buildExhibitorStallFinancialSummary } from "../lib/exhibitorStallFinancialSummary";
+import { auditBlockedBooking, bookingBlockedBody, getBookingEligibility } from "../lib/exhibitorBookingEligibility";
+import { createExhibitorPassToken } from "../lib/exhibitorPass";
+import { buildStallInvoice } from "../lib/exhibitorInvoice";
+import { generateQrDataUrl } from "../lib/qrcode";
 
 const router = Router();
 
@@ -340,6 +344,21 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     return res.status(400).json({ error: "Your application must be approved before selecting a stall" });
   }
 
+  // KYC gate (preflight): unverified, rejected or suspended businesses may
+  // browse stalls but must not hold inventory. Re-checked under the business
+  // lock inside the transaction below so a revocation cannot race this write.
+  const reserveEligibility = await getBookingEligibility(participation.exhibitorBusinessId);
+  if (!reserveEligibility.eligible) {
+    await auditBlockedBooking({
+      actorUserId: req.user!.id,
+      businessId: participation.exhibitorBusinessId,
+      action: "stall_reserve",
+      participationId: participation.id,
+      eligibility: reserveEligibility,
+    });
+    return res.status(403).json(bookingBlockedBody(reserveEligibility));
+  }
+
   const parsed = selectStallSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -349,6 +368,8 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
         tx, req.user!.id, participation.exhibitorBusinessId, req.user!.platformRole === "super_admin"
       );
       if (!allowed) return { kind: "forbidden" as const };
+      const lockedEligibility = await getBookingEligibility(participation.exhibitorBusinessId, tx);
+      if (!lockedEligibility.eligible) return { kind: "kyc_blocked" as const, eligibility: lockedEligibility };
       // Phase 30 (FP-05): lock the stall row before making any decision — the
       // same lock exhibitorParticipations.ts's /:id/payment route takes on
       // this same row, so the two can never both act on a stale read of each
@@ -395,6 +416,16 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
 
     if (result.kind === "forbidden") {
       return res.status(404).json({ error: "Participation not found" });
+    }
+    if (result.kind === "kyc_blocked") {
+      await auditBlockedBooking({
+        actorUserId: req.user!.id,
+        businessId: participation.exhibitorBusinessId,
+        action: "stall_reserve",
+        participationId: participation.id,
+        eligibility: result.eligibility,
+      });
+      return res.status(403).json(bookingBlockedBody(result.eligibility));
     }
     if (result.expiredFrom) {
       await recordReservationExpiryAudit(participation.exhibitionId, result.stallId, result.expiredFrom);
@@ -632,6 +663,25 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   const stall = participation.stalls[0];
   if (!stall) return res.status(400).json({ error: "No reserved stall found for this participation" });
 
+  // KYC gate (preflight) — before any payment record, booking, or provider
+  // order exists, and before the resume branch below returns stored order
+  // data. A participation that is already "confirmed" only replays its final
+  // state (no new money movement), so it is not blocked. Re-checked under the
+  // business lock inside the booking transaction further down.
+  if (participation.status !== "confirmed") {
+    const payEligibility = await getBookingEligibility(participation.exhibitorBusinessId);
+    if (!payEligibility.eligible) {
+      await auditBlockedBooking({
+        actorUserId: req.user!.id,
+        businessId: participation.exhibitorBusinessId,
+        action: "stall_payment",
+        participationId: participation.id,
+        eligibility: payEligibility,
+      });
+      return res.status(403).json(bookingBlockedBody(payEligibility));
+    }
+  }
+
   const latestBooking = await prisma.stallBooking.findFirst({
     where: { exhibitionExhibitorId: participation.id },
     orderBy: { createdAt: "desc" },
@@ -745,6 +795,8 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       tx, req.user!.id, participation.exhibitorBusinessId, req.user!.platformRole === "super_admin"
     );
     if (!allowed) return { kind: "forbidden" as const };
+    const lockedEligibility = await getBookingEligibility(participation.exhibitorBusinessId, tx);
+    if (!lockedEligibility.eligible) return { kind: "kyc_blocked" as const, eligibility: lockedEligibility };
     // Lock the stall row before deciding whether this payment attempt may
     // start — the same lock POST /:id/stall takes on this same row. If a
     // reservation has quietly passed its 1-hour expiry right as payment is
@@ -800,6 +852,17 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   if (result.kind === "forbidden") {
     await applyPaymentOutcome(payment.id, "cancelled");
     return res.status(404).json({ error: "Participation not found" });
+  }
+  if (result.kind === "kyc_blocked") {
+    await applyPaymentOutcome(payment.id, "cancelled");
+    await auditBlockedBooking({
+      actorUserId: req.user!.id,
+      businessId: participation.exhibitorBusinessId,
+      action: "stall_payment",
+      participationId: participation.id,
+      eligibility: result.eligibility,
+    });
+    return res.status(403).json(bookingBlockedBody(result.eligibility));
   }
   if (result.kind === "addons_changed") {
     await applyPaymentOutcome(payment.id, "cancelled");
@@ -922,6 +985,118 @@ router.get("/:id/payments", async (req, res) => {
   );
   if (result === null) return res.status(404).json({ error: "Participation not found" });
   res.json({ bookings: result });
+});
+
+// -------- 11. Paid-booking documents: entry pass + invoice --------
+
+// A participation outside the caller's businesses, an archived event, and one that simply does
+// not exist all read as 404, so these endpoints cannot be used to probe other exhibitors' bookings.
+async function findPaidStallBooking(
+  tx: Prisma.TransactionClient,
+  participationId: string,
+  businessIds: string[],
+  allowedPaymentStatuses: string[],
+) {
+  if (businessIds.length === 0) return null;
+  const participation = await tx.exhibitionExhibitor.findFirst({
+    where: {
+      id: participationId,
+      exhibitorBusinessId: { in: businessIds },
+      exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] },
+    },
+    select: { id: true, exhibitorBusinessId: true },
+  });
+  if (!participation) return null;
+  const booking = await tx.stallBooking.findFirst({
+    where: { exhibitionExhibitorId: participation.id, payment: { is: { status: { in: allowedPaymentStatuses as Array<"paid" | "partially_refunded" | "refunded"> } } } },
+    orderBy: { createdAt: "desc" },
+    include: {
+      payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
+      stall: true,
+      addOnItems: true,
+      exhibition: { include: { organizer: { select: { name: true, address: true, gst: true, pan: true } }, event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true } } } },
+    },
+  });
+  if (!booking || !booking.payment) return { participation, booking: null };
+  const business = await tx.exhibitorBusiness.findUnique({ where: { id: participation.exhibitorBusinessId }, select: { companyName: true, address: true, gst: true, pan: true } });
+  return { participation, booking, business };
+}
+
+router.get("/:id/pass", async (req, res) => {
+  const found = await withExhibitorReadPermission(req.user!, "exhibitionExhibitor:view", (tx, businessIds) =>
+    findPaidStallBooking(tx, req.params.id, businessIds, ["paid"]),
+  );
+  if (!found) return res.status(404).json({ error: "Participation not found" });
+  if (!found.booking) return res.status(409).json({ error: "Your entry pass is available once your stall payment is confirmed." });
+
+  const { booking, business } = found;
+  const token = createExhibitorPassToken(booking.id);
+  const event = booking.exhibition.event;
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "exhibitor.pass_issued",
+    entityType: "StallBooking",
+    entityId: booking.id,
+    metadata: { participationId: req.params.id, exhibitionId: booking.exhibitionId },
+  });
+  res.json({
+    token,
+    qrImage: await generateQrDataUrl(token),
+    pass: {
+      bookingId: booking.id,
+      stallCode: booking.stall.code,
+      exhibitionName: event?.title ?? booking.exhibition.name,
+      businessName: business?.companyName ?? null,
+      startDate: event?.startDate ?? booking.exhibition.startDate,
+      endDate: event?.endDate ?? booking.exhibition.endDate,
+    },
+  });
+});
+
+router.get("/:id/invoice", async (req, res) => {
+  // Invoices are financial documents: same permission as payment history (owners/admins).
+  const found = await withExhibitorReadPermission(req.user!, "exhibitorPayment:view", (tx, businessIds) =>
+    findPaidStallBooking(tx, req.params.id, businessIds, ["paid", "partially_refunded", "refunded"]),
+  );
+  if (!found) return res.status(404).json({ error: "Participation not found" });
+  if (!found.booking) return res.status(409).json({ error: "An invoice is available once your stall payment is confirmed." });
+
+  const { booking, business } = found;
+  const payment = booking.payment!;
+  const event = booking.exhibition.event;
+  const invoice = buildStallInvoice({
+    paymentId: payment.id,
+    paymentStatus: payment.status,
+    currency: payment.currency,
+    paidAt: payment.updatedAt,
+    baseAmount: payment.baseAmount,
+    platformFeeAmount: payment.platformFeeAmount,
+    feePaidBy: payment.feePaidBy,
+    taxAmount: payment.taxAmount,
+    taxPercent: payment.pricingVersion?.taxPercent ?? null,
+    discountAmount: payment.discountAmount,
+    amount: payment.amount,
+    refundedAmount: payment.refundedAmount,
+    stall: { code: booking.stall.code, stallType: booking.stall.stallType, size: booking.stall.size, price: booking.stall.price },
+    addOns: booking.addOnItems.map((item) => ({ name: item.name, quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal })),
+    exhibition: {
+      name: event?.title ?? booking.exhibition.name,
+      venue: event?.venue ?? booking.exhibition.venue,
+      city: event?.city ?? booking.exhibition.city,
+      startDate: event?.startDate ?? booking.exhibition.startDate,
+      endDate: event?.endDate ?? booking.exhibition.endDate,
+    },
+    seller: { name: booking.exhibition.organizer.name, address: booking.exhibition.organizer.address, gstin: booking.exhibition.organizer.gst, pan: booking.exhibition.organizer.pan },
+    buyer: { name: business?.companyName ?? "Exhibitor", address: business?.address ?? null, gstin: business?.gst ?? null, pan: business?.pan ?? null },
+  });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "exhibitor.invoice_generated",
+    entityType: "Payment",
+    entityId: payment.id,
+    metadata: { participationId: req.params.id, invoiceNumber: invoice.invoiceNumber },
+  });
+  res.json({ invoice });
 });
 
 export default router;

@@ -6,7 +6,11 @@ export interface UniversalEventListItem {
   coverImageUrl: string | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null };
   exhibition: { id: string } | null;
+  /** Only returned for exhibitor discovery (exhibitorEligible=true) of events that sell stalls. */
+  stallSummary?: StallSummary | null;
 }
+/** Stall inventory at a glance: cheapest price, free stalls and total stalls. */
+export interface StallSummary { startingPrice: number | null; available: number; total: number }
 export interface UniversalEventListResponse { events: UniversalEventListItem[]; total: number; page: number; pageSize: number; }
 export interface UniversalEventParticipant {
   id: string; participantType: string; customType: string | null; name: string;
@@ -17,6 +21,6 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   refundPolicy: string | null; terms: string | null;
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;
   category: { id: string; name: string; slug: string; description: string | null } | null;
-  organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null };
+  organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null; publicEmail?: string | null; publicPhone?: string | null };
   moduleEnablements: { moduleType: string; config: unknown }[];
 }

@@ -5,7 +5,7 @@ const PASSWORD = "DevPassword123!";
 async function createExhibitor(request: APIRequestContext) {
   const email = `e2e-exhibitor-onboarding-${Date.now()}@example.com`;
   const response = await request.post("/api/auth/signup", {
-    data: { email, password: PASSWORD, fullName: "E2E Exhibitor", userType: "exhibitor" },
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E Exhibitor", userType: "exhibitor" },
   });
   expect(response.status(), await response.text()).toBe(201);
   return response.json() as Promise<{ token: string }>;

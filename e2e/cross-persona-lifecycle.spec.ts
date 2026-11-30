@@ -58,7 +58,7 @@ test.describe("Cross-persona exhibition lifecycle", () => {
 
     // Persona 1: visitor purchases a free ticket through the real booking API.
     const visitorSignup = await request.post("/api/auth/signup", {
-      data: {
+      data: { acceptedTerms: true,
         email: visitorEmail,
         password: PASSWORD,
         fullName: visitorName,
@@ -209,7 +209,7 @@ test.describe("Cross-persona exhibition lifecycle", () => {
     try {
       const visitorEmail = `universal-lifecycle-${runId}@example.com`;
       const visitorSignup = await request.post("/api/auth/signup", {
-        data: {
+        data: { acceptedTerms: true,
           email: visitorEmail,
           password: PASSWORD,
           fullName: `Universal Visitor ${runId.slice(0, 8)}`,

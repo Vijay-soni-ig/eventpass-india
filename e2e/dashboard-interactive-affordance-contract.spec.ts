@@ -17,7 +17,7 @@ async function signInWithSeededAccount(page: Page, email: string) {
 async function createCompletedOrganizerSession(page: Page) {
   const email = `e2e-dashboard-reset-${Date.now()}@example.com`;
   const signup = await page.request.post("/api/auth/signup", {
-    data: { email, password: PASSWORD, fullName: "E2E Dashboard Reset Organizer", userType: "organizer" },
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: "E2E Dashboard Reset Organizer", userType: "organizer" },
   });
   expect(signup.status(), await signup.text()).toBe(201);
   const payload = await signup.json() as {
@@ -79,7 +79,7 @@ async function createCompletedOrganizerSession(page: Page) {
 async function createVisitorSession(page: Page) {
   const email = `e2e-dashboard-contract-${Date.now()}@example.com`;
   const response = await page.request.post("/api/auth/signup", {
-    data: {
+    data: { acceptedTerms: true,
       email,
       password: PASSWORD,
       fullName: "E2E Dashboard Contract Visitor",

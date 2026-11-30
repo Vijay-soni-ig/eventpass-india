@@ -165,11 +165,11 @@ export default function PublicProfile() {
               <Button variant="outline" size="sm" onClick={copyUrl} className="gap-2">
                 <Copy className="w-4 h-4" /> Copy URL
               </Button>
-              <a href={publicUrl} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" className="gap-2">
+              <Button asChild variant="outline" size="sm" className="gap-2">
+                <a href={publicUrl} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="w-4 h-4" /> Preview
-                </Button>
-              </a>
+                </a>
+              </Button>
             </>
           )}
         </div>
