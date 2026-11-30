@@ -74,7 +74,7 @@ test.describe("Exhibitor stall picker recovery", () => {
     });
 
     await page.goto("/exhibitor-dashboard/participations");
-    await expect(page.getByRole("heading", { name: "My Participations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Bookings" })).toBeVisible();
     await page.getByRole("button", { name: "Select Stall" }).click();
 
     await expect(page.getByRole("heading", { name: "Couldn't load the floor plan" })).toBeVisible();
@@ -133,7 +133,7 @@ test.describe("Exhibitor stall picker recovery", () => {
     });
 
     await page.goto("/exhibitor-dashboard/participations");
-    await expect(page.getByRole("heading", { name: "My Participations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Bookings" })).toBeVisible();
     await expect(page.getByText("Payment in progress — complete it below, or it's awaiting organizer confirmation")).toBeVisible();
 
     await page.getByRole("button", { name: "Complete Payment" }).click();

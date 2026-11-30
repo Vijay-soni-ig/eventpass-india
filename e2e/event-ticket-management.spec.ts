@@ -58,11 +58,11 @@ test.describe("Universal Event ticket management", () => {
     await page.getByRole("textbox", { name: "Event title *" }).fill(title);
     await page.getByRole("combobox").first().click();
     await page.getByRole("option").first().click();
-    await page.getByRole("textbox", { name: "City *" }).fill("Ahmedabad");
-    await page.getByRole("textbox", { name: "Venue *" }).fill("E2E Convention Centre");
-    await page.getByLabel("Start date *").fill("2027-11-10");
-    await page.getByLabel("End date *").fill("2027-11-11");
-    await page.getByRole("button", { name: "Create Draft Event" }).click();
+    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
+    await page.getByLabel("Start date").fill("2027-11-10");
+    await page.getByLabel("End date").fill("2027-11-11");
+    await page.getByRole("button", { name: "Save draft" }).click();
     // "/organizer/events/new" also matches a generic id pattern, so wait for the real event id.
     await expect(page).toHaveURL(/\/organizer\/events\/(?!new$)[^/]+$/);
     const eventId = page.url().split("/").pop() as string;

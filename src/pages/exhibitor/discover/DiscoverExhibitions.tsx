@@ -83,7 +83,7 @@ export default function DiscoverExhibitions() {
   const goToPage = (value: number) => { const next = new URLSearchParams(searchParams); next.set("page", String(value)); setSearchParams(next); };
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-primary">Exhibitor workspace</p>

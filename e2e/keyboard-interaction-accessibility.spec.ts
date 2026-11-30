@@ -121,10 +121,10 @@ test.describe("Keyboard interaction and focus management", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Conference", exact: true })).toBeVisible();
 
-    const submit = page.getByRole("button", { name: "Create Draft Event" });
+    const submit = page.getByRole("button", { name: "Save draft" });
     await submit.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Please complete title, category, city, venue and dates")).toBeVisible();
+    await expect(page.getByText("Give your event a title to save a draft")).toBeVisible();
   });
 
   test("mobile navigation can be opened, traversed, and closed with the keyboard", async ({ page }) => {

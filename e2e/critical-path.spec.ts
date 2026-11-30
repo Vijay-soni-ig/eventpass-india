@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { markExhibitorKycVerified } from "./helpers/kyc";
 
 const ORGANIZER_EMAIL = `e2e-critical-organizer-${Date.now()}@example.com`;
 const PASSWORD = "DevPassword123!";
@@ -94,6 +95,7 @@ test.describe("P0 critical business lifecycle", () => {
     });
     expect(applyResponse.status(), `exhibitor application failed: ${await applyResponse.text()}`).toBe(201);
     const participation = (await applyResponse.json()).participation;
+    await markExhibitorKycVerified(EXHIBITOR_EMAIL);
 
     // 5. Organizer approves the exhibitor.
     const approveResponse = await request.patch(

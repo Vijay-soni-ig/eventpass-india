@@ -38,13 +38,13 @@ test.describe("Exhibitor event discovery", () => {
     expect(discoverBox).not.toBeNull();
     expect(discoverBox!.width).toBeGreaterThan(mainBox!.width * 0.8);
 
-    const exhibitionLink = page.getByRole("link", { name: exhibition.title, exact: true });
+    const exhibitionLink = page.getByRole("link", { name: `View ${exhibition.title}`, exact: true });
     await expect(exhibitionLink).toBeVisible();
     await exhibitionLink.click();
 
     await expect(page.getByRole("heading", { name: exhibition.title, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to Discover" })).toBeVisible();
-    await expect(page.locator("#dashboard-main-content").getByRole("link", { name: "My Participations", exact: true })).toBeVisible();
+    await expect(page.locator("#dashboard-main-content").getByRole("link", { name: "My Bookings", exact: true })).toBeVisible();
   });
 
   test("standalone Event application can be submitted, reviewed, viewed by staff, and withdrawn", async ({ page, browser }) => {
@@ -82,7 +82,7 @@ test.describe("Exhibitor event discovery", () => {
     await expect(page.getByRole("heading", { name: "Discover Events" })).toBeVisible();
     await page.getByRole("textbox", { name: "Search events" }).fill(eventTitle);
     await page.getByRole("button", { name: "Search" }).click();
-    const eventLink = page.getByRole("link", { name: eventTitle, exact: true }).first();
+    const eventLink = page.getByRole("link", { name: `View ${eventTitle}`, exact: true }).first();
     await expect(eventLink).toBeVisible();
     await eventLink.click();
     await expect(page.getByRole("heading", { name: eventTitle, exact: true })).toBeVisible();
@@ -104,7 +104,7 @@ test.describe("Exhibitor event discovery", () => {
       await expect(eventApplicationCard(page).getByText(status, { exact: true })).toBeVisible();
     }
 
-    const organizerContext = await browser.newContext({ baseURL: "http://127.0.0.1:8080" });
+    const organizerContext = await browser.newContext({ baseURL: test.info().project.use.baseURL ?? "http://127.0.0.1:8080" });
     try {
       const organizerPage = await organizerContext.newPage();
       const organizerToken = await login(organizerPage, "org1.owner@eventpass.test");
@@ -122,7 +122,7 @@ test.describe("Exhibitor event discovery", () => {
         await expect(organizerPage.getByText(status, { exact: true })).toBeVisible();
       }
 
-      const staffContext = await browser.newContext({ baseURL: "http://127.0.0.1:8080" });
+      const staffContext = await browser.newContext({ baseURL: test.info().project.use.baseURL ?? "http://127.0.0.1:8080" });
       try {
         const staffPage = await staffContext.newPage();
         const staffToken = await login(staffPage, "biz1.staff@eventpass.test");

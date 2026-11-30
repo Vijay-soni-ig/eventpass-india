@@ -20,14 +20,14 @@ test.describe("ExhibitTix design system visual contract", () => {
       };
     });
 
-    expect(tokens.background).toBe("210 20% 98%");
-    expect(tokens.foreground).toBe("0 0% 1.6%");
+    expect(tokens.background).toBe("240 20% 99%");
+    expect(tokens.foreground).toBe("215 79% 16%");
     expect(tokens.primary).toBe("212 98% 49%");
     expect(tokens.brandNavy).toBe("215 79% 16%");
     expect(tokens.brandBlue).toBe("212 98% 49%");
     expect(tokens.brandCyan).toBe("196 88% 49%");
     expect(tokens.bodyFont).toContain("Inter");
-    expect(tokens.headingFont).toContain("Manrope");
+    expect(tokens.headingFont).toContain("Poppins");
   });
 
   test("dark mode preserves the canonical semantic roles", async ({ page }) => {
@@ -61,6 +61,6 @@ test.describe("ExhibitTix design system visual contract", () => {
     await expect(cta).toBeVisible();
 
     const backgroundColor = await cta.evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(backgroundColor).toBe("rgb(230, 232, 234)");
+    expect(backgroundColor).toBe("rgb(220, 229, 239)");
   });
 });

@@ -94,7 +94,7 @@ test.describe("Authenticated dashboard responsive smoke audit", () => {
       ["/exhibitor-dashboard/discover", "Discover Events"],
       ["/exhibitor-dashboard/business", "My Business"],
       ["/exhibitor-dashboard/business/profile", "Company Profile"],
-      ["/exhibitor-dashboard/participations", "My Participations"],
+      ["/exhibitor-dashboard/participations", "My Bookings"],
       ["/exhibitor-dashboard/leads", "Leads"],
       ["/exhibitor-dashboard/scanner", "QR Scanner"],
     ] as const;
