@@ -22,6 +22,7 @@ import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import type { Stall } from "@/types/exhibitor";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 import { resolveAssetUrl } from "@/lib/utils";
+import { PdfConversionError, isPdfFile, pdfFirstPageToImage } from "@/lib/pdfToImage";
 
 async function getFloorPlanCanvasSize(file: File): Promise<{ width: number; height: number }> {
   const objectUrl = URL.createObjectURL(file);
@@ -103,9 +104,16 @@ export default function FloorPlan() {
   const [tab, setTab] = useState<"editor" | "preview">("editor");
   const [preparingEditor, setPreparingEditor] = useState(false);
 
-  const handleFloorPlanUpload = async (file: File) => {
+  const handleFloorPlanUpload = async (picked: File) => {
     setPreparingEditor(true);
     try {
+      // A PDF is converted to an image here; only images are ever uploaded to the server.
+      let file = picked;
+      if (isPdfFile(picked)) {
+        const converted = await pdfFirstPageToImage(picked);
+        file = converted.file;
+        if (converted.pageCount > 1) toast.info(`Using page 1 of ${converted.pageCount} from the PDF.`);
+      }
       const exhibitionAfterUpload = await uploadFloorPlan.mutateAsync(file);
       const uploadedBackgroundUrl = exhibitionAfterUpload.floorPlanUrl;
 
@@ -142,7 +150,7 @@ export default function FloorPlan() {
       await refetchFloorPlans();
       toast.success(existingDraft ? "Background updated." : "Floor plan created. Place your stalls next.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to prepare the floor plan editor");
+      toast.error(err instanceof PdfConversionError || err instanceof Error ? err.message : "Failed to prepare the floor plan editor");
     } finally {
       setPreparingEditor(false);
     }
@@ -280,17 +288,17 @@ function StartFloorPlan({
           <div className="border border-border rounded-lg p-4 space-y-3">
             <div className="flex items-center gap-2 font-medium">
               <ImagePlus className="w-4 h-4 text-primary" />
-              Upload a venue image
+              Upload a venue plan
             </div>
             <p className="text-sm text-muted-foreground">
-              Use the venue's floor plan (PNG, JPG or WebP) as the background so stalls line up with the real layout.
+              Use the venue's floor plan (PNG, JPG, WebP or PDF) as the background so stalls line up with the real layout.
             </p>
             <Button asChild disabled={busy}>
               <label className="cursor-pointer">
-                {uploading ? "Opening editor..." : "Upload image"}
+                {uploading ? "Opening editor..." : "Upload plan"}
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/png,image/jpeg,image/webp,application/pdf"
                   className="hidden"
                   disabled={busy}
                   onChange={(e) => {
