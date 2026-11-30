@@ -1,5 +1,6 @@
 import DxfParser from "dxf-parser";
 import { LIMITS, VectorImportError, type Entity, type ParsedVector, type Point } from "./types";
+import { shapesFromSegments, type Segment } from "./segments";
 
 // Just the parts of dxf-parser's output this importer reads. Kept local so the parser library
 // can be swapped (it is unmaintained) without touching the rest of the importer.
@@ -64,6 +65,7 @@ function applyTransform(t: Transform, p: DxfPoint): DxfPoint {
 /** Reads DXF entities into shapes and text. DXF is Y-up, so Y is flipped to match the plan canvas (Y down). */
 export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.maxEntities): ParsedVector {
   const entities: Entity[] = [];
+  const segments: Segment[] = [];
   let skipped = 0;
   let visited = 0;
   const count = () => {
@@ -89,6 +91,13 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
           break;
         }
         entities.push({ kind: "shape", points: v.map((p) => flip(place(p))), layer });
+        break;
+      }
+      case "LINE": {
+        // Loose lines are assembled into four-sided loops once everything has been read.
+        const [a, b] = e.vertices ?? [];
+        if (a && b) segments.push({ a: flip(place(a)), b: flip(place(b)), layer });
+        else skipped += 1;
         break;
       }
       case "TEXT":
@@ -135,14 +144,16 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
         break;
       }
       default:
-        // Lines, arcs, circles, splines, hatches... are not stall outlines.
+        // Arcs, circles, splines, hatches... are not stall outlines.
         skipped += 1;
         break;
     }
   };
 
   for (const e of dxf.entities ?? []) visit(e, null, "", 0);
-  return { entities, skipped };
+  const loops = shapesFromSegments(segments);
+  entities.push(...loops.shapes);
+  return { entities, skipped: skipped + loops.unused };
 }
 
 /** Parses text DXF. Binary DXF is not supported. Runs in a Web Worker (pure JS parser). */
