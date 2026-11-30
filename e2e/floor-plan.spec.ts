@@ -505,4 +505,94 @@ test.describe("Floor plan", () => {
     await expect(page.getByRole("heading", { name: "Plan elements (3)" })).toBeVisible();
     await expect(page.locator("#element-x")).toBeVisible();
   });
+
+  test("organizer draws a stall on the plan and it becomes a real stall", async ({ page }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+
+    await page.getByRole("button", { name: "Draw stall" }).click();
+    const canvas = page.locator("div.cursor-crosshair").first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + 40, box!.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + 100, box!.y + 70, { steps: 4 });
+    await page.mouse.move(box!.x + 180, box!.y + 110, { steps: 4 });
+    await page.mouse.up();
+
+    await expect(page.getByText("New stall", { exact: true })).toBeVisible();
+    await page.getByLabel("Stall code").fill("E2E-DRAW-1");
+    await page.getByLabel("Price (\u20b9)").fill("9000");
+    await page.getByRole("button", { name: "Create stall" }).click();
+    await expect(page.getByRole("button", { name: "Stall E2E-DRAW-1" })).toBeVisible();
+
+    // It is a real stall on this plan, available and priced, not just a shape.
+    const stalls = await loadStalls(page, token);
+    expect(stalls.find((s) => s.code === "E2E-DRAW-1")?.status).toBe("available");
+    const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(detail.objects).toHaveLength(1);
+
+    // The next drawn stall suggests the next code and keeps the price.
+    await page.mouse.move(box!.x + 300, box!.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + 400, box!.y + 110, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.getByLabel("Stall code")).toHaveValue("E2E-DRAW-2");
+    await expect(page.getByLabel("Price (\u20b9)")).toHaveValue("9000");
+    // A code already in use cannot be created.
+    await page.getByLabel("Stall code").fill("e2e-draw-1");
+    await expect(page.getByText(/already exists/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create stall" })).toBeDisabled();
+  });
+
+  test("organizer imports stalls from an SVG plan: labels become codes, clashes block the import", async ({ page }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+
+    const stall = (i: number, y: number) => `<rect x="${60 + i * 120}" y="${y}" width="100" height="60"/>`;
+    const label = (i: number, y: number, text: string) => `<text x="${90 + i * 120}" y="${y + 35}">${text}</text>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
+      <g id="walls"><rect x="10" y="10" width="780" height="380"/></g>
+      <g id="stalls">${stall(0, 60)}${stall(1, 60)}${stall(2, 60)}${stall(0, 240)}${stall(1, 240)}</g>
+      <g id="labels">${label(0, 60, "E2E-I1")}${label(1, 60, "E2E-I2")}${label(2, 60, "E2E-I3")}${label(0, 240, "E2E-I4")}${label(1, 240, "E2E-I5")}</g>
+    </svg>`;
+
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+    await expect(page.getByText("Which layers hold the stalls?")).toBeVisible();
+
+    // The stall layer is chosen, the hall outline is not offered as a stall, labels became codes.
+    await expect(page.getByRole("button", { name: "stalls (5)" })).toHaveAttribute("aria-pressed", "true");
+    const codes = page.getByLabel("Stall code");
+    await expect(codes).toHaveCount(5);
+    const values = await codes.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+    expect(values.filter((v) => v.startsWith("E2E-I")).sort()).toEqual(["E2E-I1", "E2E-I2", "E2E-I3", "E2E-I4", "E2E-I5"]);
+
+    // A price is required, and a clashing code blocks the import.
+    const create = page.getByRole("button", { name: /^Create 5 stalls/ });
+    await expect(page.getByText("Enter a price (0 or more) for the imported stalls.")).toBeVisible();
+    await expect(create).toBeDisabled();
+    await page.getByLabel("Price for all (\u20b9)").fill("12000");
+    await expect(create).toBeEnabled();
+    await codes.nth(1).fill(values[0]);
+    await expect(page.getByText(/Fix 1 stall code/)).toBeVisible();
+    await expect(create).toBeDisabled();
+    await codes.nth(1).fill(values[1]);
+    await expect(create).toBeEnabled();
+
+    await create.click();
+    await expect(page.getByRole("button", { name: "Stall E2E-I1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stall E2E-I4" })).toBeVisible();
+
+    // All five are real stalls on this plan.
+    const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(detail.objects).toHaveLength(5);
+    const created = (await loadStalls(page, token)).filter((s) => (s.code ?? "").startsWith("E2E-I"));
+    expect(created.map((s) => s.status)).toEqual(["available", "available", "available", "available", "available"]);
+  });
 });
