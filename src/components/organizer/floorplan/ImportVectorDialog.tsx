@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
-import { parseSvg } from "./vectorImport/svgParse";
+import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
 import { assignLabels, buildCandidates, fitToCanvas, summarizeLayers } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
-import { LIMITS, VectorImportError, type Entity } from "./vectorImport/types";
+import { VectorImportError, type Entity } from "./vectorImport/types";
 
 // Matches the server's cap on one draw-stalls request.
 const MAX_IMPORT = 1000;
@@ -91,18 +91,14 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     reset();
     setFileName(file.name);
     try {
-      if (file.size > LIMITS.maxBytes) throw new VectorImportError("This file is too large to import (max 10MB).");
-      if (!/\.svg$/i.test(file.name) && file.type !== "image/svg+xml") {
-        throw new VectorImportError("Only SVG files can be imported for now. Export your plan as SVG (DXF support is coming).");
-      }
-      const parsed = parseSvg(await file.text());
+      const parsed = await parseVectorFile(file);
       const found = summarizeLayers(buildCandidates(parsed.entities));
       if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
       setEntities(parsed.entities);
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
     } catch (err) {
-      setError(err instanceof VectorImportError ? err.message : "This file could not be read as an SVG.");
+      setError(err instanceof VectorImportError ? err.message : "This file could not be read.");
     }
   }
 
@@ -137,17 +133,17 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
           <DialogHeader>
             <DialogTitle>Import stalls from a vector plan</DialogTitle>
             <DialogDescription>
-              Upload an SVG of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
+              Choose an SVG or DXF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
               not uploaded.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-1.5">
-            <Label htmlFor="import-file">SVG file</Label>
+            <Label htmlFor="import-file">SVG or DXF file</Label>
             <Input
               id="import-file"
               type="file"
-              accept=".svg,image/svg+xml"
+              accept={IMPORT_ACCEPT}
               disabled={pending}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -283,7 +279,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               {(inexact > 0 || skipped > 0) && (
                 <p className="text-xs text-muted-foreground">
                   {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
-                  {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, lines, open or curved shapes, images).`}
+                  {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, lines, open or curved shapes, images, blocks nested more than one level).`}
                 </p>
               )}
               {problem && (
