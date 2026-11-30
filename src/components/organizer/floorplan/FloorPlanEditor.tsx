@@ -1273,12 +1273,6 @@ function FloorPlanCanvasEditor({
                   Draw stall
                 </Button>
               )}
-              {editable && canManageStalls && (
-                <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-                  <FileUp className="w-4 h-4 mr-1" />
-                  Import plan file
-                </Button>
-              )}
               {editable && localObjects.length > 1 && (
                 <Button type="button" size="sm" variant="outline" onClick={() => selectIds(localObjects.map((o) => o.id))}>
                   <BoxSelect className="w-4 h-4 mr-1" />
@@ -1487,10 +1481,17 @@ function FloorPlanCanvasEditor({
             <div className="bg-card border border-border rounded-xl p-4 space-y-3">
               <h4 className="font-semibold text-sm">Stalls to place</h4>
               {canManageStalls && (
-                <Button size="sm" variant="outline" className="w-full" onClick={() => setGenerateOpen(true)}>
-                  <Boxes className="w-3.5 h-3.5 mr-1.5" />
-                  Generate stalls
-                </Button>
+                <>
+                  <Button size="sm" variant="outline" className="w-full" onClick={() => setGenerateOpen(true)}>
+                    <Boxes className="w-3.5 h-3.5 mr-1.5" />
+                    Generate stalls
+                  </Button>
+                  {/* Here rather than in the canvas toolbar, so it is also reachable on phones, where the canvas is replaced by a list. */}
+                  <Button size="sm" variant="outline" className="w-full" onClick={() => setImportOpen(true)}>
+                    <FileUp className="w-3.5 h-3.5 mr-1.5" />
+                    Import plan file
+                  </Button>
+                </>
               )}
               {unmappedStalls.length === 0 ? (
                 stalls.length === 0 ? (
