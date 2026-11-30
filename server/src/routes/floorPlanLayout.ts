@@ -160,6 +160,25 @@ const generateStallsSchema = z
     columns: z.number().int().min(1).max(200),
     gap: numberSchema.min(0).max(10000).default(10),
   });
+const drawStallsSchema = z.object({
+  expectedVersion: versionSchema,
+  stalls: z
+    .array(
+      z.object({
+        code: z.string().trim().min(1, "Every stall needs a code").max(40),
+        stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).default("standard"),
+        size: z.string().trim().max(40).optional(),
+        price: z.number().finite().nonnegative().max(100000000),
+        x: numberSchema.min(0).max(100000),
+        y: numberSchema.min(0).max(100000),
+        width: numberSchema.positive().max(100000),
+        height: numberSchema.positive().max(100000),
+        rotation: numberSchema.min(-360).max(360).default(0),
+      })
+    )
+    .min(1, "Draw at least one stall")
+    .max(200, "Create at most 200 stalls at a time"),
+});
 const objectBulkSchema = z.object({
   expectedVersion: versionSchema,
   objects: z.array(objectSchema.omit({ expectedVersion: true })).min(1, "Select at least one stall").max(500, "Too many stalls in one request"),
@@ -770,6 +789,74 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/generate-stalls", fl
   }
   await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_generated", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: input.count, firstCode: codes[0], lastCode: codes[codes.length - 1], price: String(input.price), expectedVersion: input.expectedVersion, newVersion: input.expectedVersion + 1 } });
   return res.status(201).json({ created: input.count, version: input.expectedVersion + 1, stallIds });
+});
+
+// Creates stalls the organizer drew on the plan (e.g. traced over an uploaded image),
+// each with its own code and geometry, AND places them on the draft in one atomic step.
+// Same rules as generate-stalls: entitlement limit, unique codes, both permissions.
+router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorPlanMutationRateLimit, async (req, res) => {
+  const exhibitionId = parseId(req.params.exhibitionId);
+  const floorPlanId = parseId(req.params.floorPlanId);
+  if (!exhibitionId || !floorPlanId) return res.status(400).json({ error: "Invalid id" });
+  const parsed = drawStallsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid stalls" });
+  const exhibition = await loadExhibition(exhibitionId, req.user, "exhibition:update");
+  if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
+  if (!(await loadExhibition(exhibitionId, req.user, "stall:manage"))) return res.status(403).json({ error: "You do not have permission to create stalls" });
+
+  const { expectedVersion, stalls } = parsed.data;
+  const seen = new Set<string>();
+  for (const stall of stalls) {
+    const key = stall.code.toLowerCase();
+    if (seen.has(key)) return res.status(400).json({ error: `The code "${stall.code}" is used more than once.`, code: "STALL_CODE_DUPLICATE" });
+    seen.add(key);
+  }
+  const stallIds = stalls.map(() => crypto.randomUUID());
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockOrganizerForEntitlement(tx, exhibition.organizerId);
+      const plans = await tx.$queryRaw<Array<{ status: string; canvasWidth: number; canvasHeight: number; version: number }>>(Prisma.sql`
+        SELECT status, "canvasWidth", "canvasHeight", version FROM "floor_plans"
+        WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
+      `);
+      if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
+      if (plans[0].status !== "draft") throw Object.assign(new Error("Only draft floor plans can be edited"), { status: 409 });
+      if (plans[0].version !== expectedVersion) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
+      stalls.forEach((s) => assertBounds(s.x, s.y, s.width, s.height, Number(plans[0].canvasWidth), Number(plans[0].canvasHeight)));
+
+      const existing = await tx.stall.findMany({ where: { exhibitionId }, select: { code: true } });
+      const taken = new Set(existing.map((s) => s.code?.trim().toLowerCase()).filter((c): c is string => !!c));
+      const clash = stalls.find((s) => taken.has(s.code.toLowerCase()));
+      if (clash) throw new DuplicateGeneratedStallCodeError(`Another stall in this exhibition already uses the code "${clash.code}".`);
+
+      await assertCanCreateStall(tx, exhibition.organizerId, stalls.length);
+      await tx.stall.createMany({
+        data: stalls.map((s, i) => ({ id: stallIds[i], exhibitionId, code: s.code, stallType: s.stallType, size: s.size, price: s.price })),
+      });
+      const rows = stalls.map((s, i) => Prisma.sql`(${crypto.randomUUID()}, ${floorPlanId}, ${stallIds[i]}, ${s.x}, ${s.y}, ${s.width}, ${s.height}, ${s.rotation}, 0, true, CURRENT_TIMESTAMP)`);
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "floor_plan_objects" (id, "floorPlanId", "stallId", x, y, width, height, rotation, "zIndex", "labelVisible", "updatedAt")
+        VALUES ${Prisma.join(rows, ", ")}
+      `);
+      const updated = await tx.$executeRaw(Prisma.sql`
+        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
+      `);
+      if (updated === 0) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
+    });
+  } catch (error) {
+    if (error instanceof DuplicateGeneratedStallCodeError) return res.status(409).json({ error: error.message, code: "STALL_CODE_DUPLICATE" });
+    if (error instanceof EntitlementError) {
+      await logEntitlementBlocked(exhibition.organizerId, req.user!.id, error);
+      return sendEntitlementError(res, error);
+    }
+    const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
+    if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to create stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });
+    throw error;
+  }
+  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_drawn", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stalls.length, codes: stalls.map((s) => s.code), expectedVersion, newVersion: expectedVersion + 1 } });
+  return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds });
 });
 
 // ---------------------------------------------------------------------------

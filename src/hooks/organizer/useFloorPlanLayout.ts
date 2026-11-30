@@ -369,6 +369,40 @@ export function useGenerateStalls(exhibitionId: string, floorPlanId: string) {
   });
 }
 
+export interface DrawnStallInput {
+  code: string;
+  stallType: GenerateStallsInput["stallType"];
+  size?: string;
+  price: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+}
+
+// Creates stalls the organizer drew on the plan, each with its own code and shape,
+// and places them in one atomic step (same refresh behaviour as useGenerateStalls).
+export function useDrawStalls(exhibitionId: string, floorPlanId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () => {
+    invalidateBoth(queryClient, exhibitionId, floorPlanId);
+    queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+    queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+  };
+  return useMutation({
+    mutationFn: (data: { expectedVersion: number; stalls: DrawnStallInput[] }) =>
+      serialWrite(floorPlanId, data.expectedVersion, (version) =>
+        api.post<{ created: number; version: number; stallIds: string[] }>(
+          `/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/draw-stalls`,
+          { ...data, expectedVersion: version }
+        )
+      ),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+}
+
 export interface BulkObjectUpdate {
   objectId: string;
   x?: number;

@@ -25,6 +25,7 @@ import {
   AlignVerticalSpaceBetween,
   Undo2,
   Redo2,
+  PencilRuler,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -50,6 +51,7 @@ import {
   useBulkUpdateFloorPlanObjects,
   useBulkDeleteFloorPlanObjects,
   useGenerateStalls,
+  useDrawStalls,
   useUpdateFloorPlanObject,
   useDeleteFloorPlanObject,
   usePublishFloorPlan,
@@ -59,6 +61,7 @@ import {
   type BulkObjectUpdate,
 } from "@/hooks/organizer/useFloorPlanLayout";
 import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStallsDialog";
+import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
 import { ElementPalette } from "./ElementPalette";
 import { ElementPanel } from "./ElementPanel";
 import { MobileElementList } from "./MobileElementList";
@@ -264,6 +267,8 @@ const ZOOM_STEP = 1.25;
 const MAX_BULK_PLACE = 500;
 // A drag shorter than this (in screen pixels) is a click, not a selection box.
 const MARQUEE_MIN_PX = 4;
+// Smallest rectangle (canvas px, each way) that counts as a drawn stall rather than a stray click.
+const MIN_DRAWN_STALL = 20;
 
 function arrowDelta(key: string, shiftKey: boolean): { dx: number; dy: number } | null {
   const step = shiftKey ? NUDGE_STEP_LARGE : NUDGE_STEP;
@@ -315,6 +320,11 @@ function FloorPlanCanvasEditor({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
+  // "Draw stall" mode: drag a rectangle on the plan (e.g. over the uploaded image) to create a stall there.
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawRect, setDrawRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [drawnShape, setDrawnShape] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [lastDrawn, setLastDrawn] = useState<DrawStallValues | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
@@ -372,6 +382,7 @@ function FloorPlanCanvasEditor({
   const bulkUpdateObjects = useBulkUpdateFloorPlanObjects(exhibitionId, plan.id);
   const bulkDeleteObjects = useBulkDeleteFloorPlanObjects(exhibitionId, plan.id);
   const generateStalls = useGenerateStalls(exhibitionId, plan.id);
+  const drawStalls = useDrawStalls(exhibitionId, plan.id);
   const updateObject = useUpdateFloorPlanObject(exhibitionId, plan.id);
   const deleteObject = useDeleteFloorPlanObject(exhibitionId, plan.id);
   const publishPlan = usePublishFloorPlan(exhibitionId, plan.id);
@@ -664,6 +675,32 @@ function FloorPlanCanvasEditor({
     );
   }
 
+  function handleDrawSubmit(values: DrawStallValues) {
+    if (!drawnShape) return;
+    drawStalls.mutate(
+      {
+        expectedVersion: versionRef.current,
+        stalls: [
+          {
+            code: values.code,
+            stallType: values.stallType,
+            size: values.size,
+            price: values.price,
+            ...drawnShape,
+          },
+        ],
+      },
+      {
+        onSuccess: () => {
+          setLastDrawn(values);
+          setDrawnShape(null);
+          toast.success(`Stall ${values.code} created and placed on the plan.`);
+        },
+        onError: (err) => toast.error(errorMessage(err, "Failed to create the stall")),
+      }
+    );
+  }
+
   function handleEditPublished() {
     cloneFloorPlan.mutate(plan.id, {
       onSuccess: () =>
@@ -856,9 +893,46 @@ function FloorPlanCanvasEditor({
     };
   }
 
+  const drawState = useRef<{ startX: number; startY: number } | null>(null);
+
+  function snapPoint(p: { x: number; y: number }) {
+    return { x: snapToGrid(p.x, snap), y: snapToGrid(p.y, snap) };
+  }
+
+  function handleDrawMove(e: MouseEvent) {
+    const d = drawState.current;
+    if (!d) return;
+    const p = snapPoint(toCanvasPoint(e.clientX, e.clientY));
+    setDrawRect({ x1: d.startX, y1: d.startY, x2: p.x, y2: p.y });
+  }
+
+  function handleDrawUp(e: MouseEvent) {
+    const d = drawState.current;
+    drawState.current = null;
+    window.removeEventListener("mousemove", handleDrawMove);
+    window.removeEventListener("mouseup", handleDrawUp);
+    setDrawRect(null);
+    if (!d) return;
+    const p = snapPoint(toCanvasPoint(e.clientX, e.clientY));
+    const width = Math.abs(p.x - d.startX);
+    const height = Math.abs(p.y - d.startY);
+    if (width < MIN_DRAWN_STALL || height < MIN_DRAWN_STALL) {
+      toast.info(`Drag a larger rectangle (at least ${MIN_DRAWN_STALL} px each way) to draw a stall.`);
+      return;
+    }
+    setDrawnShape({ x: round2(Math.min(d.startX, p.x)), y: round2(Math.min(d.startY, p.y)), width: round2(width), height: round2(height) });
+  }
+
   function handleCanvasMouseDown(e: React.MouseEvent) {
     if (!editable || e.button !== 0) return;
     e.preventDefault();
+    if (drawMode && canManageStalls && !drawnShape) {
+      const start = snapPoint(toCanvasPoint(e.clientX, e.clientY));
+      drawState.current = { startX: start.x, startY: start.y };
+      window.addEventListener("mousemove", handleDrawMove);
+      window.addEventListener("mouseup", handleDrawUp);
+      return;
+    }
     const point = toCanvasPoint(e.clientX, e.clientY);
     marqueeState.current = {
       startX: point.x,
@@ -926,6 +1000,7 @@ function FloorPlanCanvasEditor({
       // Never leave drag/selection listeners behind if the editor unmounts mid-drag.
       dragState.current = null;
       marqueeState.current = null;
+      drawState.current = null;
     };
   }, []);
 
@@ -1169,6 +1244,18 @@ function FloorPlanCanvasEditor({
                   Snap to grid
                 </Button>
               )}
+              {editable && canManageStalls && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={drawMode ? "secondary" : "outline"}
+                  aria-pressed={drawMode}
+                  onClick={() => setDrawMode((v) => !v)}
+                >
+                  <PencilRuler className="w-4 h-4 mr-1" />
+                  Draw stall
+                </Button>
+              )}
               {editable && localObjects.length > 1 && (
                 <Button type="button" size="sm" variant="outline" onClick={() => selectIds(localObjects.map((o) => o.id))}>
                   <BoxSelect className="w-4 h-4 mr-1" />
@@ -1201,6 +1288,11 @@ function FloorPlanCanvasEditor({
                 </Button>
               )}
             </div>
+            {editable && drawMode && canManageStalls && (
+              <p className="text-xs text-muted-foreground px-1">
+                Draw stall is on: drag a rectangle on an empty part of the plan to create a stall there. Turn it off to move or select stalls again.
+              </p>
+            )}
             {editable && (localObjects.length > 1 || elementsEditor.localElements.length > 1) && (
               <p className="text-xs text-muted-foreground px-1">
                 Tip: drag on an empty area to select several stalls (or, where there are none, several plan elements), or Shift-click to add one.
@@ -1216,7 +1308,7 @@ function FloorPlanCanvasEditor({
                 <div style={{ width: canvasWidth * scale, height: canvasHeight * scale }}>
                   <div
                     ref={canvasRef}
-                    className="relative bg-card border border-border rounded-lg"
+                    className={cn("relative bg-card border border-border rounded-lg", drawMode && canManageStalls && "cursor-crosshair")}
                     style={{
                       width: canvasWidth,
                       height: canvasHeight,
@@ -1327,6 +1419,26 @@ function FloorPlanCanvasEditor({
                         </div>
                       );
                     })}
+                    {drawRect && (
+                      <div
+                        aria-hidden
+                        className="absolute pointer-events-none border-2 border-dashed border-primary bg-primary/10"
+                        style={{
+                          left: Math.min(drawRect.x1, drawRect.x2),
+                          top: Math.min(drawRect.y1, drawRect.y2),
+                          width: Math.abs(drawRect.x2 - drawRect.x1),
+                          height: Math.abs(drawRect.y2 - drawRect.y1),
+                          zIndex: 100000,
+                        }}
+                      />
+                    )}
+                    {drawnShape && (
+                      <div
+                        aria-hidden
+                        className="absolute pointer-events-none border-2 border-dashed border-primary bg-primary/10"
+                        style={{ left: drawnShape.x, top: drawnShape.y, width: drawnShape.width, height: drawnShape.height, zIndex: 100000 }}
+                      />
+                    )}
                     {marquee && (
                       <div
                         aria-hidden
@@ -1501,6 +1613,19 @@ function FloorPlanCanvasEditor({
           </div>
         </div>
       </div>
+
+      {drawnShape && (
+        <DrawStallDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !drawStalls.isPending) setDrawnShape(null);
+          }}
+          existingCodes={existingCodes}
+          defaults={lastDrawn}
+          pending={drawStalls.isPending}
+          onSubmit={handleDrawSubmit}
+        />
+      )}
 
       {generateOpen && (
         <GenerateStallsDialog
