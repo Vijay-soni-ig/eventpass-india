@@ -280,3 +280,27 @@ export function fitToFrame(candidates: RectCandidate[], frameWidth: number, fram
   });
   return { scale, stalls };
 }
+
+const formatMetres = (value: number) => {
+  const half = Math.round(value * 2) / 2; // nearest half metre, which is how stalls are sold
+  return Number.isInteger(half) ? String(half) : half.toFixed(1);
+};
+
+/**
+ * Real-world size labels ("3 x 2.5 m") for stalls whose drawing units are unknown. The organizer says
+ * how long the shorter side of a typical stall really is; every stall is then scaled from the drawing's
+ * median shorter side. Returns an empty map when the input is unusable.
+ */
+export function sizeLabels(candidates: RectCandidate[], typicalShorterSideMetres: number): Map<string, string> {
+  const labels = new Map<string, string>();
+  if (!(typicalShorterSideMetres > 0) || !Number.isFinite(typicalShorterSideMetres) || candidates.length === 0) return labels;
+  const typical = median(candidates.map((c) => Math.min(c.width, c.height)));
+  if (!(typical > 0)) return labels;
+  const metresPerUnit = typicalShorterSideMetres / typical;
+  for (const c of candidates) {
+    const a = c.width * metresPerUnit;
+    const b = c.height * metresPerUnit;
+    labels.set(c.id, `${formatMetres(Math.min(a, b))} x ${formatMetres(Math.max(a, b))} m`);
+  }
+  return labels;
+}
