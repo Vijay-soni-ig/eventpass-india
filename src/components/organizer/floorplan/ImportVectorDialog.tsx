@@ -279,7 +279,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               {(inexact > 0 || skipped > 0) && (
                 <p className="text-xs text-muted-foreground">
                   {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
-                  {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, lines, open or curved shapes, images, blocks nested more than one level).`}
+                  {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, arcs, open or curved shapes, lines that do not close into a box, images, blocks nested more than one level).`}
                 </p>
               )}
               {problem && (

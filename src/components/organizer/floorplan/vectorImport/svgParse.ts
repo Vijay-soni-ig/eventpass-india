@@ -1,4 +1,5 @@
 import { LIMITS, VectorImportError, type Entity, type ParsedVector, type Point } from "./types";
+import { shapesFromSegments, type Segment } from "./segments";
 
 type Matrix = [number, number, number, number, number, number]; // a b c d e f
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -143,6 +144,7 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
   const root = doc.documentElement;
   if (!root || root.tagName.toLowerCase() !== "svg") throw new VectorImportError("This file is not a valid SVG.");
   const entities: Entity[] = [];
+  const segments: Segment[] = [];
   let skipped = 0;
   let visited = 0;
 
@@ -192,10 +194,21 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
         }
         return; // children (tspan) are part of the text
       }
+      case "line": {
+        // Loose lines are assembled into four-sided loops once everything has been read.
+        segments.push({ a: apply(m, [attr("x1"), attr("y1")]), b: apply(m, [attr("x2"), attr("y2")]), layer: layerOf(el) });
+        break;
+      }
+      case "polyline": {
+        const n = nums(el.getAttribute("points") ?? "");
+        const pts: Point[] = [];
+        for (let k = 0; k + 1 < n.length; k += 2) pts.push(apply(m, [n[k], n[k + 1]]));
+        if (pts.length < 2) skipped += 1;
+        for (let k = 0; k + 1 < pts.length; k += 1) segments.push({ a: pts[k], b: pts[k + 1], layer: layerOf(el) });
+        break;
+      }
       case "circle":
       case "ellipse":
-      case "line":
-      case "polyline":
       case "image":
         skipped += 1;
         break;
@@ -205,7 +218,9 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
     for (const child of Array.from(el.children)) walk(child, m);
   };
   walk(root, IDENTITY);
-  return { entities, skipped };
+  const loops = shapesFromSegments(segments);
+  entities.push(...loops.shapes);
+  return { entities, skipped: skipped + loops.unused };
 }
 
 /** Parses SVG text. DOMParser builds an inert document: scripts never run and nothing is rendered. */
