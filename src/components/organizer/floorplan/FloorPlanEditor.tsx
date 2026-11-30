@@ -1275,7 +1275,7 @@ function FloorPlanCanvasEditor({
                     {replacingBackground ? "Uploading..." : resolvedBackground ? "Replace background" : "Add background"}
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
                       className="hidden"
                       disabled={replacingBackground}
                       onChange={(e) => {
