@@ -1,0 +1,58 @@
+# Floor plan extraction: roadmap status
+
+Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor plans into selectable, bookable stalls against what is built. Design detail for Phase 2 is in `FP-PHASE2_VECTOR_IMPORT_DESIGN.md`; how the feature behaves is in `../INTERACTIVE_FLOOR_PLAN_V1.md`.
+
+## Principles that held throughout
+
+- Extraction only ever produces a **draft**. Every path ends in the same `POST …/draw-stalls` route (draft-only, plan version check, entitlement limit, unique codes, `exhibition:update` + `stall:manage`, tenant 404, audit log). Nothing is live until the organizer publishes through the unchanged publish path.
+- A selectable shape is a real `Stall` row; double-booking protection stays in the backend and database.
+- **All parsing and detection runs in the browser.** The server never parses an untrusted PDF, CAD file or image beyond the existing upload checks, and plan files used for import are not uploaded. This replaced the original "async job on the server" idea and removed the need for a job queue, sandbox or malware surface for Phases 1-3.
+
+## Status by phase
+
+| Phase | Planned | State | PRs |
+|---|---|---|---|
+| 1 | Image/PDF as background, draw/snap/label tools that create real stalls | Done | Draw stall #1053, PDF backgrounds #1054, size labels from one measurement #1063, import reachable on phones #1064 |
+| 2 | DXF/SVG import into draft stalls | Done (ASCII DXF and SVG) | SVG #1057, DXF #1058, loose lines → stalls #1059, hardening #1061, e2e coverage #1062 |
+| 3 | Image/PDF auto-detect with review screen | Done for clean line-art plans, **without OCR** | Raster detection #1060 |
+| 4 | Vision-AI assist and tuning on real plans | **Not started**, blocked (below) | - |
+
+### What each phase includes now
+
+- **Draw stall**: drag a rectangle, enter code/type/price, the stall and its map shape are created in one transaction; next code suggested; type/size/price carried over.
+- **Import plan file** (SVG, DXF, PNG, JPG, WebP, PDF): layer picker, shape detection (rotated, path-based, block inserts and arrays for DXF, loose lines that close into boxes even with shared walls), label-to-code matching, review screen with code validation (duplicates, existing codes, empty, too long), optional real-size labels from one measurement, up to 1000 stalls per atomic request.
+- **Raster detection**: Otsu threshold, hairline gap sealing, enclosed-region labelling, rectangle test (upright or rotated). Stalls land where they sit in the image so they line up with the same image used as the plan background. Codes are auto-numbered.
+- Safety caps: 10MB files, 50,000 elements, 5,000 stall-like shapes, 5,000 loops, 60-megapixel images, 15s DXF worker timeout.
+
+## Decisions made along the way
+
+1. Browser-side parsing for everything (above).
+2. `draw-stalls` cap raised from 200 to 1000 so a hall import stays one all-or-nothing request.
+3. Vitest + jsdom added (frontend had no unit test runner) with a CI step. Vitest 3.2.7 with `tinypool` overridden to 2.2.0: vitest 2.x and an unpatched tinypool fail the repository's audit gate; vitest 4.1.12 is audit-clean but fails to collect tests on Node 25 locally, so the override was the working combination. Revisit when moving to vitest 4+ on all supported Node versions.
+4. `dxf-parser` 1.1.2 pinned (MIT, pure JS, unmaintained since 2022) behind a thin adapter so it can be replaced.
+5. An independent code review of the import code found real issues (loop explosion on crossing lines, quadratic scans, a stale-file race, non-finite coordinates); all were fixed with regression tests in #1061.
+
+## Not done, and why
+
+| Item | Why it is not done | What unblocks it |
+|---|---|---|
+| **Accuracy on real plans** | Nothing here has been run on real organizer files, only synthetic fixtures and small test plans. The original estimate said to test 10-20 real plans before promising anything; that still stands. | 10-20 real plans (DXF, SVG, PDF, images) from organizers, ideally with the expected stall count. A small measurement script can then report detected vs expected. |
+| **OCR of printed stall numbers on images/PDFs** | Needs a heavy wasm engine plus language data that must be self-hosted (the default downloads from a CDN at runtime), and OCR quality on small stall numbers can only be judged on real plans. Image imports therefore auto-number codes. | Real sample plans to judge value; decision on bundle size (several MB, lazy-loaded). |
+| **Phase 4 vision-AI assist** | Sends the organizer's plan to an external model: needs a provider and cost decision, an API key, and a privacy position (plans leave the system). Also needs real plans to tune against. | Product decision on provider/cost/privacy, plus samples. |
+| **DWG, binary DXF** | Proprietary/binary formats; the UI asks the organizer to export ASCII DXF or SVG. | Only if organizers actually only have DWG (then a server-side converter is a separate security design). |
+| **Curved/arc-only stalls, non-rectangular outlines** | Curves are approximated by their end points and non-rectangles fall back to their bounding box (flagged in the review screen). | Evidence from real plans that it matters. |
+| **Storing a real plan scale (metres per unit) on the plan** | Needs a schema migration. Size labels from one measurement cover the visible need without it. | A product need beyond size labels (e.g. area-based pricing). |
+| **Undoing an import** | Created stalls are real commercial rows, so "undo" means deleting stalls; deliberately not offered as a one-click action. Organizers can remove stalls from the stall list and the plan editor. | A product decision on bulk delete of never-booked stalls. |
+
+## Known limitations of the import (also shown in the UI)
+
+- Detection works best on clean line drawings with closed stall outlines. Photographs, shaded/decorative plans, plans with large gaps in outlines, and scanned plans will find little or nothing; the message points to Draw stall or SVG/DXF.
+- Only exact four-line loops are assembled from loose lines; a wall split into collinear pieces is not joined.
+- Blocks are resolved one level deep; deeper nesting is skipped.
+- Stalls are placed over the whole plan canvas; existing stalls on the plan may overlap them and need dragging apart.
+
+## How to continue
+
+1. Collect real organizer plans and measure (this decides whether OCR or Phase 4 is worth building).
+2. If images dominate, build OCR behind a lazy-loaded option; if DXF/SVG dominate, invest in the parsers' edge cases first.
+3. Revisit vitest 4+ once the supported Node versions are settled.
