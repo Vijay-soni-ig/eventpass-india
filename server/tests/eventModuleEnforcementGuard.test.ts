@@ -99,3 +99,13 @@ test("every enforced module name is a real EventModule enum value", () => {
     assert.ok(values.has(moduleName), `${moduleName} is not in the EventModule enum`);
   }
 });
+
+test("floorPlanLayout.ts gates every :exhibitionId route on the linked Event's FLOOR_PLAN module", () => {
+  const source = read("floorPlanLayout.ts");
+  assert.match(source, /router\.param\(\s*["']exhibitionId["']/, "the exhibitionId param gate was removed");
+  assert.match(source, /isEventModuleEnabled\([^)]*["']FLOOR_PLAN["']/, "the gate no longer checks the FLOOR_PLAN module");
+  const handlers = source.match(/^router\.(get|post|put|patch|delete)\(/gm) ?? [];
+  const withoutParam = source.match(/^router\.(get|post|put|patch|delete)\(\s*["'](?!\/:exhibitionId)/gm) ?? [];
+  assert.ok(handlers.length > 0);
+  assert.deepEqual(withoutParam, [], "a floor-plan route without :exhibitionId would bypass the module gate");
+});

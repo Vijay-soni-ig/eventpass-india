@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
+import { isEventModuleEnabled } from "../lib/eventModuleService";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { publishFloorPlan } from "../lib/floorPlanPublish";
@@ -17,6 +18,38 @@ import { floorPlanMutationRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
+
+/**
+ * An Exhibition linked to an Event is governed by that Event's FLOOR_PLAN module: when the organizer
+ * turns the module off, direct API calls must be refused too, not just hidden in the UI.
+ *
+ * Runs once for every route in this file that has an :exhibitionId. Two deliberate rules:
+ *  - It only answers (409) for callers who can already see the exhibition. Anyone else falls through
+ *    to the handler's own 404/403, so a disabled module never reveals that another tenant's
+ *    exhibition exists.
+ *  - An Exhibition with no linked Event (legacy, eventId null) has no module to consult and is unchanged.
+ */
+const FLOOR_PLAN_GATE_PERMISSIONS = ["exhibition:view", "exhibition:update", "stall:manage"] as const;
+router.param("exhibitionId", async (req, res, next, value) => {
+  try {
+    const exhibitionId = idSchema.safeParse(String(value));
+    if (!exhibitionId.success || !req.user) return next();
+    const organizerIdLists = await Promise.all(FLOOR_PLAN_GATE_PERMISSIONS.map((permission) => organizerIdsWithPermission(req.user!, permission)));
+    const organizerIds = [...new Set(organizerIdLists.flat())];
+    if (organizerIds.length === 0) return next();
+    const exhibition = await prisma.exhibition.findFirst({
+      where: { id: exhibitionId.data, organizerId: { in: organizerIds } },
+      select: { eventId: true },
+    });
+    if (!exhibition?.eventId) return next();
+    if (!(await isEventModuleEnabled(exhibition.eventId, "FLOOR_PLAN"))) {
+      return res.status(409).json({ error: "The FLOOR_PLAN module is not enabled for this event", code: "EVENT_MODULE_DISABLED" });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+});
 
 // Exhibition, stall, and floor-plan IDs are stored as Prisma String IDs.
 // Production-created records normally use UUIDs, but development/test seed data
