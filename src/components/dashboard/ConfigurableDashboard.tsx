@@ -1,3 +1,4 @@
+import { packDefaultDashboardWidgets } from "./defaultDashboardLayout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, BarChart3, CheckCircle2, Eye, EyeOff, GripVertical, Minus, Plus, RefreshCw, Settings2, TrendingUp, Users, Wallet, X } from "lucide-react";
@@ -188,13 +189,7 @@ export function ConfigurableDashboard() {
       creationAttemptedFor.current === organizerId
     ) return;
 
-    const widgets = availableWidgets.slice(0, 5).map((widget, index) => ({
-      widgetType: widget.id,
-      x: (index % 4) * 3,
-      y: Math.floor(index / 4) * 3,
-      width: widget.width,
-      height: widget.height,
-    }));
+    const widgets = packDefaultDashboardWidgets(availableWidgets.slice(0, 5));
     if (!widgets.length) return;
 
     creationAttemptedFor.current = organizerId;
