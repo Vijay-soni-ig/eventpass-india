@@ -1,6 +1,6 @@
 # ExhibitTix Project State
 
-**Snapshot date:** 2026-11-28  
+**Snapshot date:** 2026-12-01 (see "Update 2026-12-01" below; the tree-SHA line is the original 2026-11-22 snapshot)  
 **Repository:** `Vijay-soni-ig/eventpass-india`  
 **Snapshot source:** GitHub repository tree read on 2026-11-22 (tree SHA: `eaf0ce04829f2c7e0ff06607a1ced0619ae33225`). This is not a full current CI, production, or deployment audit.
 
@@ -30,6 +30,11 @@ The repository already has substantial phase reports, production-readiness docum
 ## Update 2026-11-28
 - `main` includes #1027 (A1: Event organizer routes serialized with organizer-membership changes; route-family matrix has no "Review required" row, every family PARTIAL), #1028 (legacy bookings stay readable/check-in compatible with cutover flags on) and #1029 (legacy purchase API refuses new purchases with 409 once linked checkout is cut over). Each passed all 9 exact-head checks, and CI plus Browser E2E completed success on their merge commits on `main` (`99bf742e`, `a239aa2c`, `e10c8af1`). #1030/#1031 followed (docs; remaining A1 route-family tests). See `TASK_TRACKER.md`.
 - Still not verified: any hosted staging/production environment, live Razorpay, monitoring, backup/restore, rollback; cutover flags are off everywhere. Readiness verdict unchanged: NO-GO.
+
+## Update 2026-12-01
+- `main` is `f8034e6` (#1069). No open PRs. Open issues: #925 (P0), #926, #930, #931, #461, #27. All 45 commits since 2026-11-28 have CI and Browser E2E runs concluding success on `main` (run conclusions only; migration-upgrade and Dependency Audit on `main` not checked).
+- Landed since 2026-11-28: webhook event IDs bound to financial payloads (#1051), document-download rate limiting (#1036), organizer gallery tenant scoping (#1048), Razorpay in-widget retry disabled (#1069, CI only), exhibitor mobile booking journey with KYC gate (#1052), Event module enforcement on floor-plan/hall APIs (#1068) and a route-level guard test (#1067), mobile UI hardening, and floor-plan drawing/PDF/SVG/DXF/raster import (#1053-#1066, browser-side; Phase 4 not started).
+- Still not verified: any hosted staging/production environment, live Razorpay, monitoring (workflow reports NOT CONFIGURED), backup/restore, rollback; cutover flags are off everywhere; #925 has no deployed reproduction. Readiness verdict unchanged: **NO-GO**. Details and next action in `TASK_TRACKER.md`.
 
 ## Evidence-backed notes from inspected documentation
 - Phase 21E report records a passing continuous cross-persona lifecycle integration run, 126 tests reported passing at that phase, and one lead-analytics cache invalidation gap fixed.

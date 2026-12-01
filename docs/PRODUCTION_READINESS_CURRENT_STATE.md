@@ -2,6 +2,8 @@
 
 _Last verified: 2026-10-09_
 
+> **STALE since 2026-10-09.** For current status, commit SHA, open issues and CI evidence, use `TASK_TRACKER.md` (updated 2026-12-01) and `PROJECT_STATE.md`. The commit, PR and branch-protection facts below are historical. The external-gate list remains valid: none of those gates has been evidenced as of 2026-12-01.
+
 ## Repository baseline
 
 - Default branch: `main`

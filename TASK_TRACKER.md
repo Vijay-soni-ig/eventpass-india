@@ -1,9 +1,37 @@
 # ExhibitTix Task Tracker
 
-**Updated:** 2026-11-28  
+**Updated:** 2026-12-01  
 **Purpose:** Compact, evidence-backed handoff for continuing work.
 
-## Latest repository state
+## Update 2026-12-01 — status refresh (main `f8034e6`)
+**Status: NO-GO unchanged.** Source: GitHub REST API (PRs, issues, workflow runs) and `git log` on 2026-12-01 ~14:10 IST. This section supersedes the "Latest repository state" block below (written 2026-11-27, `main` `25ae04b`).
+
+**Repository facts**
+- `main` is `f8034e6` (#1069, 2026-12-01 13:48 IST); 45 commits landed since the 2026-11-28 entries. **No open PRs.**
+- Open issues: #925 (P0), #926 (P1), #930, #931, #461 (launch checklist; body last reviewed 2026-11-24, stale), #27.
+- All 45 commits since 2026-11-28 have a workflow run of **CI = success** and **Browser E2E = success** on `main` (run conclusions only; individual jobs were not re-inspected). No failed workflow run on `main` in that window. Migration-upgrade job result on `main` was **not checked**. Dependency Audit on `main` was **not checked**.
+- Production Monitoring workflow still reports **NOT CONFIGURED** (latest run on `3e7695e`, 2026-12-01). The diagnostic succeeding does not mean monitoring works.
+
+**Merged since 2026-11-28 (titles from `git log`; PR-level test claims are the authors', not re-run here)**
+- **Security:** #1036 rate-limit private document downloads; #1048 organizer gallery writes scoped to tenant; #1051 webhook event IDs bound to exact financial payloads; `e83d438` retry unmapped payment outcome webhooks; tests #1035, #1041, #1042 (role-downgrade races, notification read-state and participant-document throttling).
+- **Payments:** #1069 disables the in-widget Razorpay retry so each attempt gets its own order. Verified by CI only; not exercised against Razorpay test or live mode.
+- **Exhibitor journey:** #1052 mobile booking journey, KYC gate at reserve and payment, documents, invoice, exhibitor pass, password reset. Author-reported: server suite 1,462/1,462 on a fresh DB; Playwright not run locally. **Known limits recorded in the PR:** one stall per booking; GST not hard-wired; invoice number is not a statutory series; the real office address and grievance officer must be set in Platform Settings before launch.
+- **Module enforcement:** #1067 test guard that every Event route enforces its module server-side; #1068 enforces the linked Event `FLOOR_PLAN` module on floor-plan and hall APIs.
+- **Mobile UI:** #1037-#1040, #1043-#1047, #1049 (touch targets, stacked tables, 320px nav, booking overflow, platform-admin pages).
+- **Floor plan:** #1053-#1066 draw stalls, PDF backgrounds, SVG/DXF import, raster/PDF stall detection (all parsing in the browser). See `docs/product/FP-EXTRACTION_ROADMAP_STATUS.md`. Phase 4 (vision-AI assist) is not started and blocked on a provider/cost/privacy decision and real sample plans. Not a launch gate.
+- **Other:** #1026 exhibitor lead drafts preserved during refetch.
+
+**Open items, unchanged in substance**
+- **#925 (P0, BLOCKED):** last evidence is the 2026-11-29 local reproduction: Sales loaded with no error and the summary reconciled for four exhibitor owners; no deployed reproduction exists. Needs one check on hosted staging as an Exhibitor Owner (see #461 section 6).
+- **#926 (P1, PARTIAL):** remaining: reading pass over payment webhook/refund state transitions and uploads, rate-limit topology, hosted storage/IAM, deployed security acceptance.
+- **#930 / #931:** hosted-staging acceptance only; both `LINKED_EXHIBITION_EVENT_*` flags remain off in every environment.
+- **Infrastructure BLOCKED:** no hosted staging or production, no monitoring, backup/restore or rollback drill, no live Razorpay. `exhibittix.com` did not resolve on 2026-10-03; not re-checked.
+
+**Estimates:** the 24-50 focused-hour figure in the entries below dates from 2026-11-23 and has not been re-baselined; it excludes external waits (provider KYC, DNS, beta soak). Planning estimate on 2026-12-01, assuming no new features and accounts/decisions supplied this week: staging live and #925 checked ~Dec 8-12; release-candidate GO/NO-GO ~Dec 18-24; closed beta late Dec to early Jan; public launch ~mid to late Jan 2027. This is a plan, not evidence.
+
+**Next single action:** provision hosted staging (isolated PostgreSQL, S3-compatible storage, TLS/DNS, secrets, monitoring with a tested alert), then run the #461 section 6 staging smoke test and capture dated evidence. In parallel, owner-side: create Razorpay test keys and start live KYC; set the legal/contact details in Platform Settings. Recommended (needs owner decision): hold floor-plan Phase 4 and new features until the staging gate passes.
+
+## Latest repository state (superseded by the 2026-12-01 update above)
 **Updated:** 2026-11-27 (refreshed from GitHub API + a local `npm audit`; CI results for individual PRs are not re-verified here)
 
 - Current `main`: `25ae04b` (PR #1007, merged 2026-11-27). Open PRs at refresh time: #1008 (exhibitor scanner revocation/participation race coverage) and #1009 (bundle internal ClamAV service in the staging compose file). PR #287 was closed without merge earlier.
