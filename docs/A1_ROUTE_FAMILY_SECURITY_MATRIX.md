@@ -191,3 +191,14 @@ Any implementation PR generated from this matrix must pass CI, Browser E2E, and 
 - PR #1015 now routes both terminal events through the same provider, local-reference, provider-payment, optional provider-order, and exact-amount validation. Success uses `finalizeRefundSuccess`; failure uses the payment-row-locked `finalizeRefundFailure`, persists the provider refund ID, and leaves Payment.refundedAmount/status unchanged.
 - Regression coverage exercises a mapped pending refund, early failure callback resolved by signed local Refund.id, duplicate persisted-but-unapplied failure replay, and payment/amount mismatch rejection without consuming the event. Exact-head CI, Browser E2E, Migration Upgrade, and Dependency Audit are pending for this follow-up commit.
 - This remains repository/mock-provider evidence. Live Razorpay event delivery, webhook subscription, provider retry timing, deployed configuration, and production reconciliation remain NOT VERIFIED.
+
+## Razorpay same-order retry finding — 2026-12-01
+
+Source review of `paymentWebhooks.ts`, `paymentService.applyPaymentOutcome` and `PaymentGatewayDialog.tsx` (repository evidence only; **not reproduced against live Razorpay**, which this repository cannot exercise):
+
+- Razorpay's checkout widget, by default, lets a customer retry a failed attempt on the same order. Each attempt has its own payment id.
+- A `payment.failed` webhook for attempt A marks the local Payment `failed`, stores attempt A's provider payment id, fails the order/cancels the reservation (tickets) or reverts the participation (stalls).
+- A later `payment.captured` for attempt B on the same order then fails the webhook identity check (`Payment identity mismatch`, HTTP 400). Razorpay keeps retrying the webhook; if the customer also closes the tab, the funds are captured but neither applied nor refunded. If the browser verify path runs, the payment is applied to an already-released booking and a compensation refund is requested instead.
+- **Mitigation shipped:** checkout now opens with `retry: { enabled: false }` (`razorpayCheckoutOptions.ts`, unit-tested), so each attempt is a fresh order through the existing server retry flow.
+- **Still open (needs an owner decision, not changed):** server-side hardening so a signed, amount/currency-verified capture on the same order but a different payment id is accepted when the local Payment is `failed`, instead of rejected. NOT TESTED; requires a design decision and mock-provider regression tests.
+- Payment webhook family stays **PARTIAL**. Live Razorpay webhook delivery, retry timing and deployed configuration remain NOT VERIFIED.

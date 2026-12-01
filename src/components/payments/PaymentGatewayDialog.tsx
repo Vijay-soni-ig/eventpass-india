@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, ShieldCheck, FlaskConical } from "lucide-react";
 import { useVerifyPayment, useMockCompletePayment, type Payment, type PaymentOrder } from "@/hooks/usePayments";
 import { toast } from "sonner";
+import { buildRazorpayCheckoutOptions } from "./razorpayCheckoutOptions";
 
 declare global {
   interface Window {
@@ -46,26 +47,28 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.onload = () => {
       if (!window.Razorpay) return;
-      const rzp = new window.Razorpay({
-        key: order.publicKey,
-        amount: Math.round(Number(payment.amount) * 100),
-        currency: payment.currency,
-        order_id: order.providerOrderId,
-        handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
-          try {
-            const updated = await verifyPayment.mutateAsync({
-              paymentId: payment.id,
-              providerOrderId: response.razorpay_order_id,
-              providerPaymentId: response.razorpay_payment_id,
-              signature: response.razorpay_signature,
-            });
-            setResult(updated.status);
-            onSettled(updated.status);
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Payment verification failed");
-          }
-        },
-      });
+      const rzp = new window.Razorpay(
+        buildRazorpayCheckoutOptions({
+          publicKey: order.publicKey,
+          providerOrderId: order.providerOrderId,
+          amount: payment.amount,
+          currency: payment.currency,
+          onPaid: async (response) => {
+            try {
+              const updated = await verifyPayment.mutateAsync({
+                paymentId: payment.id,
+                providerOrderId: response.razorpay_order_id,
+                providerPaymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
+              });
+              setResult(updated.status);
+              onSettled(updated.status);
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : "Payment verification failed");
+            }
+          },
+        })
+      );
       rzp.open();
     };
     document.body.appendChild(script);
