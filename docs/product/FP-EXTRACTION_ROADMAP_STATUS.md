@@ -21,7 +21,7 @@ Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor p
 
 - **Draw stall**: drag a rectangle, enter code/type/price, the stall and its map shape are created in one transaction; next code suggested; type/size/price carried over.
 - **Import plan file** (SVG, DXF, PNG, JPG, WebP, PDF): layer picker, shape detection (rotated, path-based, block inserts and arrays for DXF, loose lines that close into boxes even with shared walls), label-to-code matching, review screen with code validation (duplicates, existing codes, empty, too long), optional real-size labels from one measurement, up to 1000 stalls per atomic request.
-- **Raster detection**: Otsu threshold, hairline gap sealing, enclosed-region labelling, rectangle test (upright or rotated). Stalls land where they sit in the image so they line up with the same image used as the plan background. Codes are auto-numbered.
+- **Raster detection**: Otsu threshold, hairline gap sealing, enclosed-region labelling, rectangle test (upright or rotated), plus a second pass for stalls drawn as solid colour blocks. Thin strips (walls, gaps between hatch lines) are rejected. Stalls land where they sit in the image so they line up with the same image used as the plan background. Codes are auto-numbered.
 - Safety caps: 10MB files, 50,000 elements, 5,000 stall-like shapes, 5,000 loops, 60-megapixel images, 15s DXF worker timeout.
 
 ## Decisions made along the way
@@ -47,6 +47,7 @@ Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor p
 ## Known limitations of the import (also shown in the UI)
 
 - Detection works best on clean line drawings with closed stall outlines. Photographs, shaded/decorative plans, plans with large gaps in outlines, and scanned plans will find little or nothing; the message points to Draw stall or SVG/DXF.
+- Measured on 48 real-world plan images (not organizer originals): colour-block stalls are now found, but hatched stalls, very small dense stalls and touching same-colour stalls (merged into one block) are still missed or merged. Rotated colour-block stalls are not detected. Treat the result as a starting draft to review.
 - Only exact four-line loops are assembled from loose lines; a wall split into collinear pieces is not joined.
 - Blocks are resolved one level deep; deeper nesting is skipped.
 - Stalls are placed over the whole plan canvas; existing stalls on the plan may overlap them and need dragging apart.

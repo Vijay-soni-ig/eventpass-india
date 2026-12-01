@@ -12,7 +12,11 @@ export interface DetectOptions {
   minSideFraction?: number;
   /** Minimum share of a region's bounding rectangle that must be filled. Default 0.85. */
   minFill?: number;
+  /** Longest side divided by shortest side. Thin strips (walls, hatch lines between stripes) are not stalls. Default 12. */
+  maxAspect?: number;
 }
+
+const DEFAULT_MAX_ASPECT = 12;
 
 /** Otsu's method: the gray level that best separates ink from paper. */
 export function otsuThreshold(gray: Uint8Array): number {
@@ -42,20 +46,14 @@ export function otsuThreshold(gray: Uint8Array): number {
   return best;
 }
 
-/**
- * Finds stall-shaped regions in a line-art floor plan image: stalls are the enclosed paper-coloured
- * areas bounded by outlines. Works on clean plans (dark lines on a light background, or the reverse);
- * photographs, shaded or decorative plans and outlines with large gaps will find little or nothing,
- * which is why the result always goes through the review screen.
- *
- * Returns four-corner outlines in image pixels (Y down), ready for the same pipeline as vector files.
- */
-export function detectStallShapes(image: RasterImage, options: DetectOptions = {}): ShapeEntity[] {
+/** Stalls drawn as outlines: enclosed paper-coloured regions bounded by ink (or light lines on a dark ground). */
+function detectOutlinedStalls(image: RasterImage, options: DetectOptions = {}): ShapeEntity[] {
   const { width, height, data } = image;
   const total = width * height;
   if (width < 8 || height < 8 || data.length < total * 4) return [];
   const minSide = Math.max(4, Math.max(width, height) * (options.minSideFraction ?? 0.006));
   const minFill = options.minFill ?? 0.85;
+  const maxAspect = options.maxAspect ?? DEFAULT_MAX_ASPECT;
 
   // 1. Gray, with transparent pixels counted as paper.
   const gray = new Uint8Array(total);
@@ -183,14 +181,20 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
     const fillRotated = r.area / rotated;
     let corners: Point[];
     let fill: number;
+    let shortSide: number;
+    let longSide: number;
     if (fillRotated > fillUpright + 0.05) {
       fill = fillRotated;
+      shortSide = Math.min(rotatedW, rotatedH);
+      longSide = Math.max(rotatedW, rotatedH);
       const cos = Math.cos(k.angle);
       const sin = Math.sin(k.angle);
       const at = (u: number, v: number): Point => [k.cx + u * cos - v * sin, k.cy + u * sin + v * cos];
       corners = [at(k.minU - 0.5, k.minV - 0.5), at(k.maxU + 0.5, k.minV - 0.5), at(k.maxU + 0.5, k.maxV + 0.5), at(k.minU - 0.5, k.maxV + 0.5)];
     } else {
       fill = fillUpright;
+      shortSide = Math.min(r.maxX - r.minX + 1, r.maxY - r.minY + 1);
+      longSide = Math.max(r.maxX - r.minX + 1, r.maxY - r.minY + 1);
       corners = [
         [r.minX, r.minY],
         [r.maxX + 1, r.minY],
@@ -198,7 +202,195 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
         [r.minX, r.maxY + 1],
       ];
     }
-    if (fill >= minFill) shapes.push({ kind: "shape", points: corners, layer: "(image)" });
+    // A diagonal sliver has a big upright box but is only a few pixels thick; walls and hatch gaps are long thin strips.
+    if (fill >= minFill && shortSide >= minSide && longSide <= shortSide * maxAspect) shapes.push({ kind: "shape", points: corners, layer: "(image)" });
   }
   return shapes;
+}
+
+/** How far a pixel's colour may sit from its region's seed colour (sum of channel differences) and still join the region. */
+const COLOUR_TOLERANCE = 48;
+/** Smallest side of a colour-block stall, as a fraction of the image's longer side (keeps lettering out). */
+const COLOUR_MIN_SIDE_FRACTION = 0.012;
+/** Colour regions larger or smaller than this many times the typical stall are zones, icons or specks, not stalls. */
+const SIZE_OUTLIER_FACTOR = 10;
+/** Pixel visits allowed while checking candidates, as a multiple of the image size, so a pathological image cannot stall the page. */
+const SCAN_BUDGET_FACTOR = 40;
+
+/**
+ * Finds stalls drawn as solid blocks of colour (grey, blue, teal fills with a number on them) rather than as outlines.
+ * Pixels are grouped into regions of similar colour; a region is a stall when it is upright, rectangular once the
+ * specks inside it (the stall number) are counted as part of it, and not the background.
+ */
+function detectFilledStalls(image: RasterImage, minSide: number, maxAspect: number): ShapeEntity[] {
+  const { width, height, data } = image;
+  const total = width * height;
+  const rgb = new Uint8Array(total * 3);
+  for (let i = 0, p = 0; i < total; i += 1, p += 4) {
+    const transparent = data[p + 3] < 128;
+    rgb[i * 3] = transparent ? 255 : data[p];
+    rgb[i * 3 + 1] = transparent ? 255 : data[p + 1];
+    rgb[i * 3 + 2] = transparent ? 255 : data[p + 2];
+  }
+
+  const labels = new Int32Array(total); // 0 = unlabelled
+  const stack = new Int32Array(total);
+  // Parallel arrays (index = region id) rather than one object per region: text makes tens of thousands of tiny regions.
+  const area: number[] = [0];
+  const minXs: number[] = [0];
+  const maxXs: number[] = [0];
+  const minYs: number[] = [0];
+  const maxYs: number[] = [0];
+  const onBorder: boolean[] = [true];
+
+  for (let start = 0; start < total; start += 1) {
+    if (labels[start] !== 0) continue;
+    const id = area.length;
+    const sr = rgb[start * 3];
+    const sg = rgb[start * 3 + 1];
+    const sb = rgb[start * 3 + 2];
+    let count = 0;
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    let border = false;
+    let top = 0;
+    stack[top++] = start;
+    labels[start] = id;
+    while (top > 0) {
+      const i = stack[--top];
+      const x = i % width;
+      const y = (i - x) / width;
+      count += 1;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) border = true;
+      for (let n = 0; n < 4; n += 1) {
+        let j: number;
+        if (n === 0) {
+          if (x === 0) continue;
+          j = i - 1;
+        } else if (n === 1) {
+          if (x === width - 1) continue;
+          j = i + 1;
+        } else if (n === 2) {
+          if (y === 0) continue;
+          j = i - width;
+        } else {
+          if (y === height - 1) continue;
+          j = i + width;
+        }
+        if (labels[j] !== 0) continue;
+        const d = Math.abs(rgb[j * 3] - sr) + Math.abs(rgb[j * 3 + 1] - sg) + Math.abs(rgb[j * 3 + 2] - sb);
+        if (d > COLOUR_TOLERANCE) continue;
+        labels[j] = id;
+        stack[top++] = j;
+      }
+    }
+    area.push(count);
+    minXs.push(minX);
+    maxXs.push(maxX);
+    minYs.push(minY);
+    maxYs.push(maxY);
+    onBorder.push(border);
+  }
+
+  const maxArea = total * 0.25;
+  let budget = total * SCAN_BUDGET_FACTOR;
+  const found: Array<{ minX: number; minY: number; maxX: number; maxY: number }> = [];
+  for (let id = 1; id < area.length; id += 1) {
+    if (onBorder[id] || area[id] > maxArea) continue;
+    const w = maxXs[id] - minXs[id] + 1;
+    const h = maxYs[id] - minYs[id] + 1;
+    if (Math.min(w, h) < minSide || Math.max(w, h) > Math.min(w, h) * maxAspect) continue;
+    const box = w * h;
+    // Most of the box must be this colour; the rest may only be text or a thin edge.
+    if (area[id] < box * 0.5) continue;
+    budget -= box;
+    if (budget < 0) break;
+    const speck = Math.max(30, box * 0.08);
+    let covered = 0;
+    for (let y = minYs[id]; y <= maxYs[id]; y += 1) {
+      const row = y * width;
+      for (let x = minXs[id]; x <= maxXs[id]; x += 1) {
+        const l = labels[row + x];
+        if (l === id || area[l] <= speck) covered += 1;
+      }
+    }
+    if (covered >= box * 0.9) found.push({ minX: minXs[id], minY: minYs[id], maxX: maxXs[id], maxY: maxYs[id] });
+    if (found.length > MAX_COLOUR_REGIONS) return [];
+  }
+
+  return found.map((f) => ({
+    kind: "shape" as const,
+    points: [
+      [f.minX, f.minY],
+      [f.maxX + 1, f.minY],
+      [f.maxX + 1, f.maxY + 1],
+      [f.minX, f.maxY + 1],
+    ] as Point[],
+    layer: "(image)",
+  }));
+}
+
+/** More colour blocks than any real hall has: the image is not a clean plan. */
+const MAX_COLOUR_REGIONS = 5000;
+
+const boxOf = (s: ShapeEntity) => {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of s.points) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return { minX, minY, maxX, maxY, area: Math.max(0, maxX - minX) * Math.max(0, maxY - minY) };
+};
+
+/**
+ * Finds stall-shaped regions in a floor plan image. Two kinds of plan are handled: outlined stalls (enclosed paper-coloured
+ * areas bounded by lines, dark lines on a light background or the reverse) and stalls drawn as solid colour blocks.
+ * Photographs, hatched or shaded stalls, dashed outlines and plans with large gaps in the outlines will find little or
+ * nothing, which is why the result always goes through the review screen.
+ *
+ * Returns four-corner outlines in image pixels (Y down), ready for the same pipeline as vector files.
+ */
+export function detectStallShapes(image: RasterImage, options: DetectOptions = {}): ShapeEntity[] {
+  const { width, height, data } = image;
+  if (width < 8 || height < 8 || data.length < width * height * 4) return [];
+  const minSide = Math.max(4, Math.max(width, height) * (options.minSideFraction ?? 0.006));
+  const maxAspect = options.maxAspect ?? DEFAULT_MAX_ASPECT;
+
+  const outlined = detectOutlinedStalls(image, options);
+  // Letters and icons are solid colour too, so colour blocks must be clearly bigger than text to count as stalls.
+  const filledMinSide = Math.max(minSide, 8, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
+  const filled = detectFilledStalls(image, filledMinSide, maxAspect);
+  if (filled.length === 0) return outlined;
+
+  // A filled block that sits on a stall already found from its outline is the same stall.
+  const known = outlined.map(boxOf);
+  const fresh = filled.filter((s) => {
+    const b = boxOf(s);
+    return !known.some((k) => {
+      const ix = Math.min(k.maxX, b.maxX) - Math.max(k.minX, b.minX);
+      const iy = Math.min(k.maxY, b.maxY) - Math.max(k.minY, b.minY);
+      return ix > 0 && iy > 0 && ix * iy > 0.5 * Math.min(k.area, b.area);
+    });
+  });
+
+  // Colour blocks far bigger or smaller than the typical stall are zones, legends and icons.
+  const sizes = outlined.concat(fresh).map((s) => boxOf(s).area).sort((a, b) => a - b);
+  if (sizes.length < 6) return outlined.concat(fresh);
+  const median = sizes[Math.floor(sizes.length / 2)];
+  const kept = fresh.filter((s) => {
+    const a = boxOf(s).area;
+    return a <= median * SIZE_OUTLIER_FACTOR && a >= median / SIZE_OUTLIER_FACTOR;
+  });
+  return outlined.concat(kept);
 }
