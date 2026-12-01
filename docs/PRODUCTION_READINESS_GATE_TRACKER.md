@@ -2,6 +2,8 @@
 
 Updated: 2026-09-23 (security regression closure refresh)
 
+> **STALE since 2026-09-23.** The "Current `main` branch" SHA and the PR-evidence rows below are historical. For current status use `TASK_TRACKER.md` (updated 2026-12-01). The deployment gates below are all still unevidenced as of 2026-12-01.
+
 This tracker separates repository-verifiable engineering gates from deployment and account-level gates that cannot be truthfully marked complete from source control alone.
 
 ## Repository gates
