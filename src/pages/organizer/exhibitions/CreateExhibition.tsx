@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useCreateExhibition } from "@/hooks/exhibitor/useExhibitions";
+import { cities } from "@/data/exhibitions";
 
 const steps = [
   { id: 1, title: "Basic Info", icon: Calendar },
@@ -237,11 +238,9 @@ export default function CreateExhibition() {
                     <SelectValue placeholder="Select city" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Bangalore">Bangalore</SelectItem>
-                    <SelectItem value="Mumbai">Mumbai</SelectItem>
-                    <SelectItem value="Delhi">Delhi</SelectItem>
-                    <SelectItem value="Chennai">Chennai</SelectItem>
-                    <SelectItem value="Hyderabad">Hyderabad</SelectItem>
+                    {cities.map((city) => (
+                      <SelectItem key={city} value={city}>{city}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}

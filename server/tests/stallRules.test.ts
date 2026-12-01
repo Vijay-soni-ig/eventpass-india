@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../src/lib/stallRules";
+import { assignDefaultStallCodes, isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../src/lib/stallRules";
 
 const free = { status: "available" as const, bookingCount: 0, hasExhibitor: false };
 
@@ -47,4 +47,14 @@ test("commercial fields are editable only on a free, never-booked stall", () => 
 
 test("floor-plan geometry stays editable on any stall", () => {
   assert.equal(stallEditBlock({ status: "sold", bookingCount: 3, hasExhibitor: true }, ["posX", "posY", "width", "height"]), null);
+});
+
+test("assignDefaultStallCodes numbers uncoded stalls S-01.. and keeps existing codes", () => {
+  const out = assignDefaultStallCodes([{ price: 1 }, { code: "A-01", price: 2 }, { code: "  ", price: 3 }]);
+  assert.deepEqual(out.map((s) => s.code), ["S-01", "A-01", "S-02"]);
+});
+
+test("assignDefaultStallCodes skips codes already used in the exhibition, case-insensitively", () => {
+  const out = assignDefaultStallCodes([{ price: 1 }, { price: 1 }], ["s-01", null, "S-03"]);
+  assert.deepEqual(out.map((s) => s.code), ["S-02", "S-04"]);
 });

@@ -54,6 +54,10 @@ const BookingFlow = () => {
   const requestedQuantityValue = Number(searchParams.get("quantity"));
   const requestedQuantity = Number.isSafeInteger(requestedQuantityValue) && requestedQuantityValue > 0 ? Math.min(maxQuantity, requestedQuantityValue) : 1;
   const requestedVisitDate = searchParams.get("visitDate")?.trim() || "";
+  // The quantity was already chosen on the ticket picker: show it as a summary instead of asking again.
+  const quantityPreselected = searchParams.has("quantity");
+  const [editingQuantity, setEditingQuantity] = useState(false);
+  const showQuantityStepper = !quantityPreselected || editingQuantity;
   const { data: exhibition, isLoading } = usePublicExhibition(id);
   const selectedTicketType = exhibition?.ticketTypes?.find((t) => t.id === ticketId);
   // Phase 23.1 — ExhibitionDetail already knows the real remaining stock
@@ -341,8 +345,8 @@ const BookingFlow = () => {
             {step === "tickets" && (
               <Card className="border-0 shadow-lg">
                 <CardHeader className="pb-2">
-                  <CardTitle className="font-display text-xl">Select Quantity & Date</CardTitle>
-                  <p className="text-muted-foreground text-sm">Choose how many tickets and when you'd like to visit</p>
+                  <CardTitle className="font-display text-xl">{quantityPreselected ? "Choose your visit date" : "Select Quantity & Date"}</CardTitle>
+                  <p className="text-muted-foreground text-sm">{quantityPreselected ? "Pick the day you'd like to visit" : "Choose how many tickets and when you'd like to visit"}</p>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* Selected Ticket Display */}
@@ -364,6 +368,7 @@ const BookingFlow = () => {
                   </div>
 
                   {/* Quantity Selector */}
+                  {showQuantityStepper ? (
                   <div className="bg-muted/50 rounded-xl p-5">
                     <Label className="text-base font-medium mb-4 block">Number of Tickets</Label>
                     <div className="flex items-center gap-4">
@@ -393,6 +398,14 @@ const BookingFlow = () => {
                         : "Maximum 10 tickets per booking"}
                     </p>
                   </div>
+                  ) : (
+                    <div className="bg-muted/50 rounded-xl p-5 flex items-center justify-between gap-4">
+                      <p className="text-base font-medium">{quantity} {quantity === 1 ? "ticket" : "tickets"}</p>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setEditingQuantity(true)}>
+                        Change
+                      </Button>
+                    </div>
+                  )}
 
                   {/* Date Selector */}
                   <div className="bg-muted/50 rounded-xl p-5">
