@@ -33,6 +33,22 @@ function grid(img: RasterImage, cols: number, rows: number, ink = 0) {
   for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) outline(img, 60 + c * 120, 60 + r * 100, 100, 60, ink);
 }
 
+function fillRect(img: RasterImage, x: number, y: number, w: number, h: number, rgb: [number, number, number]) {
+  for (let yy = y; yy < y + h; yy += 1) for (let xx = x; xx < x + w; xx += 1) img.data.set([rgb[0], rgb[1], rgb[2], 255], (yy * img.width + xx) * 4);
+}
+
+/** Solid coloured stalls with a few dark specks standing in for the stall number. */
+function filledGrid(img: RasterImage, cols: number, rows: number, rgb: [number, number, number] = [90, 150, 200]) {
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const x = 60 + c * 120;
+      const y = 60 + r * 100;
+      fillRect(img, x, y, 100, 60, rgb);
+      for (let k = 0; k < 4; k += 1) fillRect(img, x + 40 + k * 5, y + 25, 3, 8, [20, 20, 20]);
+    }
+  }
+}
+
 const bounds = (points: Array<[number, number]>) => {
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
@@ -105,6 +121,48 @@ describe("detectStallShapes", () => {
     expect(candidates).toHaveLength(1);
     expect(Math.abs(candidates[0].rotation - 20)).toBeLessThan(3);
     expect(candidates[0].width).toBeGreaterThan(150);
+  });
+
+  it("finds stalls drawn as solid colour blocks, ignoring the number printed on them", () => {
+    const img = blank(800, 500);
+    filledGrid(img, 5, 3);
+    const shapes = detectStallShapes(img);
+    expect(shapes).toHaveLength(15);
+    for (const s of shapes) {
+      const { w, h } = bounds(s.points);
+      expect(w).toBeGreaterThan(95);
+      expect(w).toBeLessThan(105);
+      expect(h).toBeGreaterThan(55);
+      expect(h).toBeLessThan(65);
+    }
+  });
+
+  it("does not report a filled stall twice when it also has an outline", () => {
+    const img = blank(800, 500);
+    filledGrid(img, 4, 2);
+    for (let r = 0; r < 2; r += 1) for (let c = 0; c < 4; c += 1) outline(img, 60 + c * 120, 60 + r * 100, 100, 60);
+    expect(detectStallShapes(img)).toHaveLength(8);
+  });
+
+  it("does not treat a thin wall strip as a stall", () => {
+    const img = blank(800, 500);
+    filledGrid(img, 4, 2);
+    fillRect(img, 20, 300, 760, 6, [90, 150, 200]);
+    expect(detectStallShapes(img)).toHaveLength(8);
+  });
+
+  it("does not report thin slivers between hatch lines as stalls", () => {
+    const img = blank(800, 500);
+    outline(img, 100, 100, 300, 200);
+    for (let i = -200; i < 300; i += 12) line(img, 100 + i, 300, 100 + i + 200, 100, 2, 0);
+    expect(detectStallShapes(img).length).toBeLessThan(3);
+  });
+
+  it("drops a coloured zone covering a large part of the image", () => {
+    const img = blank(800, 500);
+    filledGrid(img, 4, 1);
+    fillRect(img, 60, 200, 700, 250, [220, 200, 120]);
+    expect(detectStallShapes(img)).toHaveLength(4);
   });
 
   it("finds nothing in blank, tiny or non-rectangular drawings", () => {
