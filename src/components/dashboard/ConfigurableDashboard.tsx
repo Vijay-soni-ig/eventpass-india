@@ -196,7 +196,7 @@ export function ConfigurableDashboard() {
     createDashboard.mutate({
       ownerType: "ORGANIZER",
       ownerId: organizerId,
-      name: "Organizer Dashboard",
+      name: "Overview",
       isDefault: true,
       widgets,
     });

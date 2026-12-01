@@ -15,7 +15,7 @@ import { can, organizerRoleToRole } from "../lib/permissions";
 import { dateString } from "../lib/validation";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
-import { COMMERCIAL_STALL_FIELDS, isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../lib/stallRules";
+import { COMMERCIAL_STALL_FIELDS, assignDefaultStallCodes, isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../lib/stallRules";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import {
   lockOrganizerForEntitlement,
@@ -268,7 +268,7 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
           startDate: resolvedStartDate ?? undefined,
           endDate: resolvedEndDate ?? undefined,
           ticketTypes: { create: ticketTypes },
-          stalls: { create: stalls },
+          stalls: { create: assignDefaultStallCodes(stalls) },
         },
       });
 
@@ -1016,11 +1016,11 @@ router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
       // also makes the duplicate-code check below race-safe.
       await lockOrganizerForEntitlement(tx, existing.organizerId);
       await assertCanCreateStall(tx, existing.organizerId, 1);
-      if (data.code) {
-        const codes = await tx.stall.findMany({ where: { exhibitionId: existing.id }, select: { code: true } });
-        if (isDuplicateStallCode(codes.map((c) => c.code), data.code)) throw new DuplicateStallCodeError(data.code);
-      }
-      return tx.stall.create({ data: { ...data, exhibitionId: existing.id } });
+      const codes = await tx.stall.findMany({ where: { exhibitionId: existing.id }, select: { code: true } });
+      const existingCodes = codes.map((c) => c.code);
+      if (data.code && isDuplicateStallCode(existingCodes, data.code)) throw new DuplicateStallCodeError(data.code);
+      const [numbered] = assignDefaultStallCodes([data], existingCodes);
+      return tx.stall.create({ data: { ...numbered, exhibitionId: existing.id } });
     });
     await logAudit({
       actorUserId: req.user!.id,

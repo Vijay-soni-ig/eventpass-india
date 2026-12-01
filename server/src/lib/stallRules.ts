@@ -61,3 +61,31 @@ export function isDuplicateStallCode(existingCodes: Array<string | null>, candid
   const wanted = candidate.trim().toLowerCase();
   return existingCodes.some((c) => c !== null && c.trim().toLowerCase() === wanted);
 }
+
+/**
+ * Gives every stall without a code the next free "S-01", "S-02" ... code, skipping codes that are
+ * already taken (case-insensitive). Stalls that already carry a code are left untouched. Without a
+ * code the organizer, exhibitor and visitor screens fall back to the first characters of the
+ * database ID, which no one can read out or find on a floor plan.
+ */
+export function assignDefaultStallCodes<T extends { code?: string | null }>(
+  stalls: T[],
+  existingCodes: Array<string | null> = [],
+): Array<T & { code: string }> {
+  const taken = new Set<string>();
+  for (const code of [...existingCodes, ...stalls.map((s) => s.code ?? null)]) {
+    const normalized = normalizeStallCode(code);
+    if (normalized) taken.add(normalized.toLowerCase());
+  }
+  let next = 1;
+  return stalls.map((stall) => {
+    const own = normalizeStallCode(stall.code);
+    if (own) return { ...stall, code: own };
+    let candidate: string;
+    do {
+      candidate = `S-${String(next++).padStart(2, "0")}`;
+    } while (taken.has(candidate.toLowerCase()));
+    taken.add(candidate.toLowerCase());
+    return { ...stall, code: candidate };
+  });
+}
