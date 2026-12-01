@@ -403,7 +403,9 @@ async function seedUniversalLeadCapture() {
     update: { status: "confirmed", confirmedAt: new Date() },
     create: { exhibitionId: exhibition.id, exhibitorBusinessId: biz1Membership.exhibitorBusinessId, status: "confirmed", confirmedAt: new Date() },
   });
-  for (const moduleType of ["TICKETING", "CHECK_IN", "LEADS", "PARTICIPANTS", "SPEAKERS", "SPONSORS", "PARTNERS", "VENDORS"]) {
+  // FLOOR_PLAN: seed-exhibition-1 is linked to this event and the floor-plan specs drive its floor-plan API. Every real
+  // exhibition-linked event gets FLOOR_PLAN by default (DEFAULT_EXHIBITION_MODULES), and the API now enforces it.
+  for (const moduleType of ["TICKETING", "FLOOR_PLAN", "CHECK_IN", "LEADS", "PARTICIPANTS", "SPEAKERS", "SPONSORS", "PARTNERS", "VENDORS"]) {
     await prisma.eventModuleEnablement.upsert({ where: { eventId_moduleType: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", moduleType } }, update: { enabled: true }, create: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", moduleType, enabled: true } });
   }
   const ticketType = await prisma.eventTicketType.upsert({
