@@ -42,6 +42,10 @@ export interface PlatformDashboardMetrics {
   range: { from: string; to: string; granularity: "day" | "week" | "month" };
   kpis: {
     revenue: PlatformPeriodMetric;
+    grossRevenue: PlatformPeriodMetric;
+    refunds: PlatformPeriodMetric;
+    netRevenue: PlatformPeriodMetric;
+    platformEarnings: PlatformPeriodMetric;
     transactions: PlatformPeriodMetric;
     activeExhibitions: { current: number; startingSoon: number };
     organizers: { total: number; active: number };

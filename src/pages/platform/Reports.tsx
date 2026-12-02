@@ -121,7 +121,7 @@ function RevenueReport({
     <div className="space-y-4">
       <ReportCard
         title="Revenue Report"
-        description="Gross revenue from successful (paid) payments across every organizer"
+        description="Gross, refunds, net revenue and platform fees across every organizer"
         action={
           <ExportButton
             rows={data.revenueSeries}
@@ -134,12 +134,17 @@ function RevenueReport({
           />
         }
       />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Total Revenue" value={formatCurrency(data.kpis.revenue.current)} />
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <StatCard title="Gross Revenue" value={formatCurrency(data.kpis.grossRevenue.current)} />
+        <StatCard title="Refunds" value={formatCurrency(data.kpis.refunds.current)} />
+        <StatCard title="Net Revenue" value={formatCurrency(data.kpis.netRevenue.current)} />
+        <StatCard title="Platform Fees Earned" value={formatCurrency(data.kpis.platformEarnings.current)} />
         <StatCard title="Successful Payments" value={data.kpis.transactions.current.toLocaleString("en-IN")} />
         <StatCard title="Average Transaction" value={formatCurrency(Math.round(avgTransaction))} />
-        <StatCard title="Transaction Count" value={data.kpis.transactions.current.toLocaleString("en-IN")} />
       </div>
+      <p className="text-xs text-muted-foreground">
+        Gross is money collected on payments created in this period; net is gross minus refunds issued on those payments. Platform fees are before refunds and exclude gateway fees and taxes.
+      </p>
       <RevenueOverview data={data.revenueSeries} />
     </div>
   );
@@ -617,7 +622,7 @@ function PlatformActivityReport({ range }: { range: DashboardRange }) {
 }
 
 const CATEGORIES = [
-  { key: "revenue", label: "Revenue", icon: DollarSign, description: "Gross revenue and transaction trends" },
+  { key: "revenue", label: "Revenue", icon: DollarSign, description: "Gross, refunds, net and platform fees" },
   { key: "payments", label: "Payments", icon: CreditCard, description: "Payment attempts by status" },
   { key: "exhibitions", label: "Exhibitions", icon: Calendar, description: "Every exhibition and its status" },
   { key: "organizers", label: "Organizers", icon: Landmark, description: "Organizer tenants on the platform" },
@@ -646,7 +651,7 @@ export default function PlatformReports() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Total Revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.revenue.current) : "—"} icon={DollarSign} />
+        <StatCard title="Net Revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.netRevenue.current) : "—"} icon={DollarSign} />
         <StatCard title="Total Organizers" value={dashboard.data?.kpis.organizers.total ?? "—"} icon={Landmark} />
         <StatCard title="Total Exhibitions" value={dashboard.data?.kpis.activeExhibitions.current ?? "—"} icon={Calendar} />
         <StatCard title="Total Visitors" value={dashboard.data?.kpis.visitors.current ?? "—"} icon={Users} />

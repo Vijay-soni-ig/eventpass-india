@@ -582,6 +582,14 @@ export interface PlatformDashboardMetrics {
   range: { from: Date; to: Date; granularity: DashboardGranularity };
   kpis: {
     revenue: PlatformPeriodMetric;
+    /** Money actually collected: paid + partially refunded + refunded payments, before refunds. */
+    grossRevenue: PlatformPeriodMetric;
+    /** Refunded amounts on payments created in the period. */
+    refunds: PlatformPeriodMetric;
+    /** grossRevenue - refunds. */
+    netRevenue: PlatformPeriodMetric;
+    /** Platform fee share (Payment.platformRevenueAmount) on collected payments, before refunds. */
+    platformEarnings: PlatformPeriodMetric;
     transactions: PlatformPeriodMetric;
     activeExhibitions: { current: number; startingSoon: number };
     organizers: { total: number; active: number };
@@ -733,6 +741,8 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     draftApproachingEventCount,
     draftApproachingLegacyCount,
     recentActivityRows,
+    collectedCurrentAgg,
+    collectedPreviousAgg,
   ] = await Promise.all([
     prisma.organizer.count(),
     prisma.organizer.count({ where: { suspended: false } }),
@@ -890,10 +900,26 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       orderBy: { createdAt: "desc" },
       include: { actorUser: { select: { email: true } } },
     }),
+    prisma.payment.aggregate({
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to } },
+      _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
+    }),
+    prisma.payment.aggregate({
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to } },
+      _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
+    }),
   ]);
 
   const revenueCurrent = Number(revenueCurrentAgg._sum.amount ?? 0);
   const revenuePrevious = Number(revenuePreviousAgg._sum.amount ?? 0);
+  const grossCurrent = Number(collectedCurrentAgg._sum.amount ?? 0);
+  const grossPrevious = Number(collectedPreviousAgg._sum.amount ?? 0);
+  const refundsCurrent = Number(collectedCurrentAgg._sum.refundedAmount ?? 0);
+  const refundsPrevious = Number(collectedPreviousAgg._sum.refundedAmount ?? 0);
+  const netCurrent = grossCurrent - refundsCurrent;
+  const netPrevious = grossPrevious - refundsPrevious;
+  const earningsCurrent = Number(collectedCurrentAgg._sum.platformRevenueAmount ?? 0);
+  const earningsPrevious = Number(collectedPreviousAgg._sum.platformRevenueAmount ?? 0);
   const visitorsCurrent = visitorsCurrentRows.length;
   const visitorsPrevious = visitorsPreviousRows.length;
 
@@ -1000,6 +1026,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     range: { from, to, granularity },
     kpis: {
       revenue: { current: revenueCurrent, previous: revenuePrevious, changePct: pctChange(revenueCurrent, revenuePrevious) },
+      grossRevenue: { current: grossCurrent, previous: grossPrevious, changePct: pctChange(grossCurrent, grossPrevious) },
+      refunds: { current: refundsCurrent, previous: refundsPrevious, changePct: pctChange(refundsCurrent, refundsPrevious) },
+      netRevenue: { current: netCurrent, previous: netPrevious, changePct: pctChange(netCurrent, netPrevious) },
+      platformEarnings: { current: earningsCurrent, previous: earningsPrevious, changePct: pctChange(earningsCurrent, earningsPrevious) },
       transactions: { current: transactionsCurrent, previous: transactionsPrevious, changePct: pctChange(transactionsCurrent, transactionsPrevious) },
       activeExhibitions: { current: activeExhibitionsCurrent, startingSoon: startingSoonCount },
       organizers: { total: totalOrganizers, active: activeOrganizers },
