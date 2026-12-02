@@ -194,13 +194,17 @@ test.describe("Universal Event ticket management", () => {
       await visitorPage.getByLabel("Email").fill(visitor.email);
       await visitorPage.getByRole("button", { name: "Continue to payment" }).click();
       await expect(visitorPage.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+      // The confirmation itself shows the server-issued QR, the date and an add-to-calendar action,
+      // and moves focus to its heading.
+      await expect(visitorPage.getByRole("heading", { name: "Ticket confirmed" })).toBeFocused();
+      await expect(visitorPage.getByRole("img", { name: new RegExp(`^QR code for ${title}`) })).toBeVisible({ timeout: 15_000 });
+      await expect(visitorPage.getByRole("button", { name: "Add to calendar" })).toBeVisible();
+      await expect(visitorPage.getByText("You're on the list.", { exact: false })).toBeVisible();
 
-      await visitorPage.getByRole("link", { name: "Go to My Tickets" }).click();
-      await expect(visitorPage.getByRole("heading", { name: "Event Tickets" })).toBeVisible();
-      // The My Tickets page repeats the event title in its page heading and ticket card.
-      await expect(visitorPage.getByRole("heading", { name: title }).last()).toBeVisible();
-      await visitorPage.getByRole("link", { name: "View Ticket" }).click();
+      await visitorPage.getByRole("link", { name: "View my ticket" }).click();
       await expect(visitorPage.getByRole("img", { name: new RegExp(`^QR code for ${title}`) })).toBeVisible();
+      await expect(visitorPage.getByRole("button", { name: "Add to calendar" })).toBeVisible();
+      await expect(visitorPage.getByRole("heading", { name: "Changes and refunds" })).toBeVisible();
 
       // Paid checkout must traverse the real rendered flow and let the server
       // settle the payment through the deterministic mock provider in CI.
@@ -225,10 +229,11 @@ test.describe("Universal Event ticket management", () => {
 
       // Confirmation is a server-backed paid checkout result, not a client-only
       // dialog state; the ticket must be visible to the visitor afterwards.
-      await visitorPage.getByRole("link", { name: "Go to My Tickets" }).click();
-      await expect(visitorPage.getByRole("heading", { name: "Event Tickets" })).toBeVisible();
-      // My Tickets repeats the event title in its page heading and ticket card.
-      await expect(visitorPage.getByRole("heading", { name: title }).last()).toBeVisible();
+      await expect(visitorPage.getByText("Payment received and verified.", { exact: false })).toBeVisible();
+      await visitorPage.goto("/my-tickets");
+      await expect(visitorPage.getByRole("heading", { name: "My tickets" })).toBeVisible();
+      // Both of this visitor's tickets are in one Upcoming list.
+      await expect(visitorPage.getByRole("link", { name: `Show ticket for ${title}` })).toHaveCount(2);
     } finally {
       await visitorContext.close();
     }

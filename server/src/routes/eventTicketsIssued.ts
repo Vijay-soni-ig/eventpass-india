@@ -15,7 +15,7 @@ router.get("/mine", async (req, res) => {
       t."ticket_code" AS "ticketCode", t."status", t."issued_at" AS "issuedAt",
       t."checked_in_at" AS "checkedInAt", t."cancelled_at" AS "cancelledAt", t."refunded_at" AS "refundedAt",
       e."title" AS "eventTitle", e."startDate" AS "eventStartDate", e."endDate" AS "eventEndDate",
-      e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
+      e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl", e."timezone" AS "timezone",
       tt."name" AS "ticketTypeName", o."quantity" AS "orderQuantity", r."visitDate" AS "visitDate",
       o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
@@ -37,6 +37,7 @@ router.get("/:id", async (req, res) => {
       t."checked_in_at" AS "checkedInAt", t."cancelled_at" AS "cancelledAt", t."refunded_at" AS "refundedAt",
       e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
       e."endDate" AS "eventEndDate", e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
+      e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy",
       tt."name" AS "ticketTypeName", tt."description" AS "ticketTypeDescription",
       o."status" AS "orderStatus", r."visitDate" AS "visitDate", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"

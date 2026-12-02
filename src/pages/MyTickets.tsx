@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Ticket, Calendar, MapPin, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,110 +8,67 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
-import UniversalTicketsSection from "@/components/tickets/UniversalTicketsSection";
-import type { TicketBooking } from "@/types/exhibitor";
+import { api } from "@/lib/apiClient";
+import { MY_TICKET_BADGE, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 
-type Tab = "all" | "upcoming" | "past" | "cancelled" | "refunded";
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "upcoming", label: "Upcoming" },
-  { key: "past", label: "Past" },
-  { key: "cancelled", label: "Cancelled" },
-  { key: "refunded", label: "Refunded" },
+const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
+  { key: "upcoming", label: "Upcoming", empty: "No upcoming tickets. Tickets you buy appear here with their QR codes." },
+  { key: "past", label: "Past", empty: "Tickets for events that have ended, or that you've checked in with, appear here." },
+  { key: "cancelled", label: "Cancelled and refunded", empty: "No cancelled, refunded or failed orders." },
 ];
 
-// Same real states Dashboard.tsx already established (Phase 23-era): only a
-// `paid` booking is a real, scannable ticket. "Past" specifically means
-// already checked in — not merely date-passed, since there is no ticket-level
-// "expired" status in the schema to base that on (see the audit this phase
-// started with). Kept identical here so the two ticket surfaces (this page,
-// and BookingFlow's confirmation screen) never silently disagree about what
-// counts as "upcoming".
-function ticketBucket(b: TicketBooking): Tab {
-  if (b.paymentStatus === "cancelled") return "cancelled";
-  if (b.paymentStatus === "refunded" || b.paymentStatus === "partially_refunded") return "refunded";
-  if (b.paymentStatus === "paid" && b.checkInStatus) return "past";
-  if (b.paymentStatus === "paid") return "upcoming";
-  return "all"; // created/pending/failed — real, but not upcoming/past/cancelled/refunded
+function formatDay(value: string | null) {
+  if (!value) return "Date to be announced";
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-function TicketThumbQr({ bookingId }: { bookingId: string }) {
+function ExhibitionQrThumb({ bookingId }: { bookingId: string }) {
   const { data } = useTicketQr(bookingId);
   return data?.qrImage ? (
-    <img src={data.qrImage} alt="" aria-hidden="true" className="w-16 h-16" />
+    <img src={data.qrImage} alt="" aria-hidden="true" className="h-16 w-16" />
   ) : (
-    <QrCode className="w-10 h-10 text-muted-foreground animate-pulse" aria-hidden="true" />
+    <QrCode className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
   );
 }
 
-function formatDate(dateString: string | null) {
-  if (!dateString) return "Date TBA";
-  return new Date(dateString).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-}
-
-function TicketCard({ booking }: { booking: TicketBooking }) {
-  const bucket = ticketBucket(booking);
-  const showQr = booking.paymentStatus === "paid";
+function TicketRow({ ticket }: { ticket: MyTicket }) {
+  const badge = MY_TICKET_BADGE[ticket.status];
+  const showQr = ticket.status === "active";
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col sm:flex-row">
-        {booking.exhibition?.coverImageUrl && (
-          <div className="sm:w-40 shrink-0">
-            <img
-              src={booking.exhibition.coverImageUrl}
-              alt=""
-              aria-hidden="true"
-              className="w-full h-32 sm:h-full object-cover"
-            />
+        {ticket.coverImageUrl && (
+          <div className="shrink-0 sm:w-40">
+            <img src={ticket.coverImageUrl} alt="" aria-hidden="true" className="h-32 w-full object-cover sm:h-full" />
           </div>
         )}
         <CardContent className="flex-1 p-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <StatusBadge status={booking.paymentStatus} />
-                {bucket === "past" && <StatusBadge status="checked_in" label="Checked in" />}
-              </div>
-              <h3 className="font-display text-lg font-semibold mb-1 truncate">
-                {booking.exhibition?.name ?? "Exhibition"}
-              </h3>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div className="min-w-0 flex-1">
+              <StatusBadge status={badge.status} label={badge.label} className="mb-2" />
+              <h3 className="mb-1 truncate font-display text-lg font-semibold">{ticket.title}</h3>
               <div className="space-y-1 text-sm text-muted-foreground">
-                <p className="flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 shrink-0" />
-                  {formatDate(booking.visitDate)}
-                </p>
-                {(booking.exhibition?.venue || booking.exhibition?.city) && (
-                  <p className="flex items-center gap-2">
-                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">
-                      {[booking.exhibition?.venue, booking.exhibition?.city].filter(Boolean).join(", ")}
-                    </span>
-                  </p>
+                <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDay(ticket.date)}</p>
+                {(ticket.venue || ticket.city) && (
+                  <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{[ticket.venue, ticket.city].filter(Boolean).join(", ")}</span></p>
                 )}
-                <p className="flex items-center gap-2">
-                  <Ticket className="w-3.5 h-3.5 shrink-0" />
-                  {booking.ticketType?.name ?? "Ticket"} × {booking.quantity}
-                </p>
+                <p className="flex items-center gap-2"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{ticket.ticketName}{ticket.quantity > 1 ? ` × ${ticket.quantity}` : ""}</p>
               </div>
             </div>
-
             {showQr && (
-              <div className="w-20 h-20 rounded-xl border-2 border-dashed border-border flex items-center justify-center overflow-hidden shrink-0">
-                <TicketThumbQr bookingId={booking.id} />
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white">
+                {ticket.source === "exhibition" ? <ExhibitionQrThumb bookingId={ticket.id} /> : <QrCode className="h-10 w-10 text-foreground" aria-hidden="true" />}
               </div>
             )}
           </div>
-
           <div className="mt-4 flex items-center justify-between gap-3">
-            <span className="font-mono text-xs text-muted-foreground">
-              Ref {booking.id.slice(0, 8).toUpperCase()}
-            </span>
+            <span className="font-mono text-xs text-muted-foreground">Ref {ticket.reference}</span>
             <Button asChild size="sm">
-              <Link to={`/my-tickets/${booking.id}`}>View Ticket</Link>
+              <Link to={ticket.href} aria-label={`${showQr ? "Show ticket" : "View ticket"} for ${ticket.title}`}>{showQr ? "Show ticket" : "View ticket"}</Link>
             </Button>
           </div>
         </CardContent>
@@ -119,28 +77,28 @@ function TicketCard({ booking }: { booking: TicketBooking }) {
   );
 }
 
-function TicketCardSkeleton() {
+function TicketRowSkeleton() {
   return (
-    <div className="rounded-xl border border-border overflow-hidden">
-      <div className="flex flex-col sm:flex-row">
-        <Skeleton className="sm:w-40 h-32 rounded-none" />
-        <div className="flex-1 p-5 space-y-3">
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-6 w-2/3" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-9 w-24 ml-auto" />
-        </div>
+    <div className="overflow-hidden rounded-xl border border-border">
+      <div className="space-y-3 p-5">
+        <Skeleton className="h-5 w-20" />
+        <Skeleton className="h-6 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="ml-auto h-9 w-24" />
       </div>
     </div>
   );
 }
 
 export default function MyTickets() {
-  const [tab, setTab] = useState<Tab>("all");
-  const { data: bookings = [], isLoading, isError, refetch } = useMyTicketBookings();
+  const [tab, setTab] = useState<MyTicketBucket>("upcoming");
+  const bookingsQuery = useMyTicketBookings();
+  const eventTicketsQuery = useQuery({
+    queryKey: ["event-tickets", "mine"],
+    queryFn: () => api.get<{ tickets: EventTicketRow[] }>("/api/event-tickets/mine").then((r) => r.tickets),
+  });
 
-  // Private page — must not be indexed. Same zero-dependency pattern as
-  // TicketDetail.tsx / ExhibitionDetail.tsx's per-page meta overrides.
+  // Private page: must not be indexed.
   useEffect(() => {
     const meta = document.createElement("meta");
     meta.name = "robots";
@@ -151,84 +109,59 @@ export default function MyTickets() {
     };
   }, []);
 
-  const filtered = useMemo(() => {
-    if (tab === "all") return bookings;
-    return bookings.filter((b) => ticketBucket(b) === tab);
-  }, [bookings, tab]);
-
-  const counts = useMemo(() => {
-    const c: Record<Tab, number> = { all: bookings.length, upcoming: 0, past: 0, cancelled: 0, refunded: 0 };
-    for (const b of bookings) {
-      const bucket = ticketBucket(b);
-      if (bucket !== "all") c[bucket] += 1;
-    }
-    return c;
-  }, [bookings]);
+  const tickets = useMemo(
+    () => mergeMyTickets(eventTicketsQuery.data ?? [], bookingsQuery.data ?? [], todayInIndia()),
+    [eventTicketsQuery.data, bookingsQuery.data],
+  );
+  const isLoading = bookingsQuery.isLoading || eventTicketsQuery.isLoading;
+  const isError = bookingsQuery.isError || eventTicketsQuery.isError;
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main>
-
-      <div className="container mx-auto py-8">
+      <main className="container mx-auto py-8">
         <div className="mb-6">
-          <h1 className="font-display text-3xl font-semibold mb-2">My tickets</h1>
-          <p className="text-muted-foreground">Your event tickets and exhibition bookings, with their QR codes.</p>
-        </div>
-
-        {/* Tickets bought through the universal event checkout. Renders nothing when there are none. */}
-        <UniversalTicketsSection />
-
-        <div className="flex flex-wrap gap-2 mb-6 border-b border-border pb-2" role="tablist" aria-label="Ticket filters">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={`px-4 py-3 md:py-2 rounded-lg text-sm font-medium transition-colors ${
-                tab === t.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted"
-              }`}
-            >
-              {t.label}
-              {counts[t.key] > 0 && <span className="ml-1.5 text-xs text-muted-foreground">({counts[t.key]})</span>}
-            </button>
-          ))}
+          <h1 className="mb-2 font-display text-3xl font-semibold">My tickets</h1>
+          <p className="text-muted-foreground">Every ticket you've bought, with its QR code for entry.</p>
         </div>
 
         {isError ? (
-          <ErrorState title="Couldn't load your tickets" description="Please try again." onRetry={() => refetch()} />
+          <ErrorState
+            title="Couldn't load your tickets"
+            description="Your tickets are safe. Please try again."
+            onRetry={() => { void bookingsQuery.refetch(); void eventTicketsQuery.refetch(); }}
+          />
         ) : isLoading ? (
-          <div className="space-y-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <TicketCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : filtered.length === 0 ? (
+          <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <TicketRowSkeleton key={i} />)}</div>
+        ) : tickets.length === 0 ? (
           <EmptyState
             icon={Ticket}
-            title={bookings.length === 0 ? "No exhibition bookings yet" : `No ${tab === "all" ? "" : tab} bookings`}
-            description={
-              bookings.length === 0
-                ? "You haven't booked any exhibitions yet. Start exploring!"
-                : "Nothing to show in this filter yet."
-            }
-            action={
-              <Button asChild>
-                <Link to="/exhibitions">Explore Exhibitions</Link>
-              </Button>
-            }
+            title="No tickets yet"
+            description="When you book an event, your ticket and its QR code appear here."
+            action={<Button asChild><Link to="/events">Find events</Link></Button>}
           />
         ) : (
-          <div className="space-y-4">
-            {filtered.map((booking) => (
-              <TicketCard key={booking.id} booking={booking} />
-            ))}
-          </div>
+          <Tabs value={tab} onValueChange={(value) => setTab(value as MyTicketBucket)}>
+            <TabsList className="mb-6 flex h-auto w-full flex-wrap justify-start sm:w-auto">
+              {TABS.map((t) => {
+                const count = tickets.filter((ticket) => ticket.bucket === t.key).length;
+                return <TabsTrigger key={t.key} value={t.key}>{t.label}{count > 0 && <span className="ml-1.5 text-xs text-muted-foreground">({count})</span>}</TabsTrigger>;
+              })}
+            </TabsList>
+            {TABS.map((t) => {
+              const inTab = tickets.filter((ticket) => ticket.bucket === t.key);
+              return (
+                <TabsContent key={t.key} value={t.key} className="mt-0">
+                  {inTab.length === 0 ? (
+                    <EmptyState icon={Ticket} title={`No ${t.label.toLowerCase()} tickets`} description={t.empty} />
+                  ) : (
+                    <div className="space-y-4">{inTab.map((ticket) => <TicketRow key={ticket.key} ticket={ticket} />)}</div>
+                  )}
+                </TabsContent>
+              );
+            })}
+          </Tabs>
         )}
-      </div>
-
       </main>
       <Footer />
     </div>

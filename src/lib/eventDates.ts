@@ -1,0 +1,24 @@
+// Event and Exhibition dates are date-only (@db.Date): "2026-12-12T00:00:00.000Z" means the
+// calendar day 12 Dec 2026, whatever the viewer's time zone. Format in UTC so the day never
+// shifts, and in en-IN order (12 Dec 2026), never US mm/dd.
+
+const weekday = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" });
+const dayMonth = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayFormat = { format: (d: Date) => `${weekday.format(d)}, ${dayMonth.format(d)} ${d.getUTCFullYear()}` };
+const shortDayFormat = { format: (d: Date) => `${weekday.format(d)}, ${dayMonth.format(d)}` };
+
+const asDate = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00Z`);
+
+/** "Sat, 12 Dec 2026" or "Sat, 12 Dec – Mon, 14 Dec 2026". */
+export function formatEventDays(start: string | null | undefined, end?: string | null): string {
+  if (!start) return "Date to be announced";
+  const first = asDate(start);
+  if (!end || end.slice(0, 10) === start.slice(0, 10)) return dayFormat.format(first);
+  const last = asDate(end);
+  const sameYear = first.getUTCFullYear() === last.getUTCFullYear();
+  return `${sameYear ? shortDayFormat.format(first) : dayFormat.format(first)} – ${dayFormat.format(last)}`;
+}
+
+export function mapsSearchUrl(location: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+}

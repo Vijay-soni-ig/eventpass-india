@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
+import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
 import { api, ApiError } from "@/lib/apiClient";
@@ -331,7 +332,7 @@ export default function EventTicketCheckout() {
 
               {step === "payment" && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p><Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></div>}
 
-              {step === "confirmed" && <div className="py-10 text-center"><div className="mx-auto h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center"><Check className="h-7 w-7 text-primary"/></div><h2 className="text-2xl font-semibold mt-4">Ticket confirmed</h2><p className="text-muted-foreground mt-2">Your payment has been verified. Your ticket will appear in your account.</p><div className="rounded-lg border p-4 mt-6 text-left max-w-md mx-auto"><p className="text-xs text-muted-foreground">Order ID</p><p className="font-mono text-sm break-all">{confirmedOrderId}</p></div><Button asChild className="mt-6"><Link to="/my-tickets">Go to My Tickets</Link></Button></div>}
+              {step === "confirmed" && <OrderConfirmation orderId={confirmedOrderId} isFree={total <= 0} event={data.event} visitDate={linkedCheckoutEnabled ? visitDate || null : null} />}
             </CardContent>
           </Card>
         </div>

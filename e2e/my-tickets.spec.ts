@@ -57,13 +57,13 @@ test.describe("My Tickets", () => {
 
     await page.goto("/my-tickets");
     await expect.poll(() => ticketListRequests, { message: "My Tickets should request the universal event-ticket API" }).toBeGreaterThan(0);
-    await expect(page.getByRole("heading", { name: "Couldn’t load your event tickets" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Couldn't load your tickets" })).toBeVisible({ timeout: 15_000 });
     const retry = page.getByRole("button", { name: "Try again" });
     await expect(retry).toBeVisible();
     const failedRequests = ticketListRequests;
     allowTicketListRecovery = true;
     await retry.click();
-    await expect(page.getByRole("heading", { name: "Couldn’t load your event tickets" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Couldn't load your tickets" })).toHaveCount(0);
     await expect.poll(() => ticketListRequests).toBe(failedRequests + 1);
   });
 
@@ -152,11 +152,11 @@ test.describe("My Tickets", () => {
 
     await expect(page.getByRole("heading", { name: "My Tickets" })).toBeVisible();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
-    // This visitor has no exhibition bookings, and the page must not claim they have no tickets at all.
-    await expect(page.getByText("No exhibition bookings yet")).toBeVisible();
+    // Event tickets and exhibition bookings share one list; this visitor's event ticket is upcoming.
+    await expect(page.getByRole("tab", { name: /Upcoming/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("No tickets yet")).toHaveCount(0);
 
-    const view = page.getByRole("link", { name: "View Ticket" });
+    const view = page.getByRole("link", { name: `Show ticket for ${EVENT_TITLE}` });
     await expect(view).toHaveAttribute("href", /\/my-tickets\/event\/.+/);
     let qrRequests = 0;
     await page.route(/\/api\/event-tickets\/[^/]+\/qr$/, async (route) => {
