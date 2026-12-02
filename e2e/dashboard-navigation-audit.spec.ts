@@ -165,10 +165,10 @@ test.describe("Dashboard sidebar navigation audit", () => {
     await expect(quickActions).toBeVisible();
 
     const expectedDestinations = [
-      { label: "Create Event", path: "/organizer/events/new" },
-      { label: "Manage Exhibitors", path: "/organizer/exhibitors" },
-      { label: "Manage Tickets", path: "/organizer/tickets" },
-      { label: "Check-in Scanner", path: "/organizer/checkin" },
+      { label: "Create event", path: "/organizer/events/new" },
+      { label: "Manage exhibitors", path: "/organizer/exhibitors" },
+      { label: "Manage tickets", path: "/organizer/tickets" },
+      { label: "Check-in scanner", path: "/organizer/checkin" },
       { label: "Payments", path: "/organizer/payments" },
       // The legacy analytics shortcut intentionally redirects to the canonical event analytics route.
       { label: "Analytics", path: "/organizer/event-analytics" },

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Calendar, MapPin, Ticket, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -137,10 +138,7 @@ export default function CreateExhibition() {
         <Button variant="ghost" size="icon" aria-label="Back to exhibitions" onClick={() => navigate("/organizer/exhibitions")}>
           <ArrowLeft className="w-5 h-5" />
         </Button>
-        <div>
-          <h1 className="text-2xl font-semibold">Create Exhibition</h1>
-          <p className="text-muted-foreground">Set up your exhibition in a few simple steps</p>
-        </div>
+        <PageHeader title="Create exhibition" description="Set up your exhibition in a few simple steps" />
       </div>
 
       {/* Progress Steps */}
@@ -179,7 +177,7 @@ export default function CreateExhibition() {
       <div className="bg-card border border-border rounded-xl p-6">
         {currentStep === 1 && (
           <div className="space-y-6">
-            <h3 className="font-semibold text-lg">Basic Information</h3>
+            <h3 className="font-semibold text-lg">Basic information</h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2 md:col-span-2">
@@ -203,8 +201,8 @@ export default function CreateExhibition() {
                   <SelectContent>
                     <SelectItem value="Technology">Technology</SelectItem>
                     <SelectItem value="Fashion">Fashion</SelectItem>
-                    <SelectItem value="Food">Food & Beverage</SelectItem>
-                    <SelectItem value="Art">Art & Design</SelectItem>
+                    <SelectItem value="Food">Food & beverage</SelectItem>
+                    <SelectItem value="Art">Art & design</SelectItem>
                     <SelectItem value="Startup">Startup</SelectItem>
                     <SelectItem value="Energy">Energy</SelectItem>
                   </SelectContent>
@@ -298,9 +296,9 @@ export default function CreateExhibition() {
         {currentStep === 3 && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-lg">Ticket Types</h3>
+              <h3 className="font-semibold text-lg">Ticket types</h3>
               <Button variant="outline" size="sm" onClick={addTicketType}>
-                Add Ticket Type
+                Add ticket type
               </Button>
             </div>
 
@@ -309,7 +307,7 @@ export default function CreateExhibition() {
                 <div key={index} className="bg-secondary/50 rounded-lg p-4 space-y-4">
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor={`ticket-name-${index}`}>Ticket Name</Label>
+                      <Label htmlFor={`ticket-name-${index}`}>Ticket name</Label>
                       <Input
                         id={`ticket-name-${index}`}
                         placeholder="e.g., VIP Pass"
@@ -380,9 +378,9 @@ export default function CreateExhibition() {
         {currentStep === 4 && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-lg">Stall Configuration</h3>
+              <h3 className="font-semibold text-lg">Stall configuration</h3>
               <Button variant="outline" size="sm" onClick={addStallType}>
-                Add Stall Type
+                Add stall type
               </Button>
             </div>
 
@@ -391,7 +389,7 @@ export default function CreateExhibition() {
                 <div key={index} className="bg-secondary/50 rounded-lg p-4 space-y-4">
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor={`stall-type-${index}`}>Stall Type</Label>
+                      <Label htmlFor={`stall-type-${index}`}>Stall type</Label>
                       {/* The API accepts exactly premium | standard | basic; a free-text box let
                           organizers type values (e.g. "Standard") the server rejects with a 400. */}
                       <Select

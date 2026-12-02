@@ -46,7 +46,7 @@ export function EventWorkspaceNav({
     { label: "Details", path: `${base}/details`, show: true },
     { label: "Content", path: `${base}/content`, show: true },
     { label: "Applications", path: `${base}/applications`, show: canViewApplications },
-    { label: "Floor Plan", path: `${base}/floor-plan`, show: canManageStalls },
+    { label: "Floor plan", path: `${base}/floor-plan`, show: canManageStalls },
     { label: "Participants", path: `${base}/participants`, show: canManageParticipants },
     { label: "Tickets", path: `${base}/tickets`, show: canManageTickets },
     { label: "Attendees", path: `${base}/attendees`, show: canViewBookings },

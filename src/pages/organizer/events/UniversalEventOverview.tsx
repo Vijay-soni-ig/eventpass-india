@@ -72,7 +72,7 @@ export default function UniversalEventOverview() {
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold truncate">{event.title}</h1>
+            <h1 className="font-display text-page-title truncate">{event.title}</h1>
             <Badge variant="secondary">{event.eventType}</Badge>
             <Badge>{event.status}</Badge>
             {event.exhibition && <Badge variant="outline">Exhibition module</Badge>}

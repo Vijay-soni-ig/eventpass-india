@@ -63,7 +63,7 @@ test.describe("Organizer Universal Event flows", () => {
     await retry.click();
     await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
     await expect(page.getByRole("heading", { name: "Couldn't load event analytics" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Event Analytics", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event analytics", exact: true })).toBeVisible();
   });
 
   test("keeps a non-Exhibition event on the universal list, overview and editor routes", async ({ page }) => {
@@ -698,7 +698,7 @@ test.describe("Organizer Universal Event flows", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByText(/No events yet|Event Analytics/).first()).toBeVisible();
+    await expect(page.getByText(/No events yet|Event analytics/).first()).toBeVisible();
   });
 
 

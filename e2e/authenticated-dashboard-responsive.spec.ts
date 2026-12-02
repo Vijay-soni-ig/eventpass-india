@@ -60,7 +60,7 @@ async function auditAuthenticatedRoute(page: Page, route: string, heading: strin
 test.describe("Authenticated dashboard responsive smoke audit", () => {
   test("organizer dashboard fits phone, tablet, and desktop viewports", async ({ page }) => {
     await loginAs(page, "org1.owner@eventpass.test");
-    await auditAuthenticatedRoute(page, "/organizer", "Organizer Dashboard");
+    await auditAuthenticatedRoute(page, "/organizer", "Organizer dashboard");
   });
 
   test("exhibitor dashboard fits phone, tablet, and desktop viewports", async ({ page }) => {

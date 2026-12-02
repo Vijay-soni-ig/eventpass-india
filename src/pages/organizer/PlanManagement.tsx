@@ -60,7 +60,7 @@ export default function OrganizerPlanManagement() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <Button asChild variant="ghost" size="sm" className="-ml-3 mb-2"><Link to="/organizer"><ArrowLeft className="mr-2 h-4 w-4" />Back to dashboard</Link></Button>
-          <h1 className="text-2xl font-semibold tracking-tight">Plan &amp; billing</h1>
+          <h1 className="font-display text-page-title">Plan &amp; billing</h1>
           <p className="mt-1 text-sm text-muted-foreground">Review your current plan, monitor usage, and explore upgrade options for your event business.</p>
         </div>
         <Button asChild variant="outline"><Link to="/pricing">Compare all plans <ExternalLink className="ml-2 h-4 w-4" /></Link></Button>

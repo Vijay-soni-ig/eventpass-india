@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -162,10 +163,7 @@ export default function EditEvent() {
   return <div className="mx-auto max-w-4xl space-y-6">
     <div className="flex items-center gap-4">
       <Button variant="ghost" size="icon" onClick={() => navigate(`/organizer/events/${event.id}`)} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Button>
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold">Edit Event</h1>
-        <p className="text-muted-foreground">Update the event details and lifecycle state.</p>
-      </div>
+      <PageHeader title="Edit event" description="Update the event details and lifecycle state." />
     </div>
 
     <UniversalEventWorkspaceNav eventId={event.id} />

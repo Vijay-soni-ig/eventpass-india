@@ -63,7 +63,7 @@ async function auditKeyboardFocus(page: Page, route: string, heading: string) {
 test.describe("Authenticated dashboard keyboard accessibility smoke audit", () => {
   test("organizer dashboard exposes visible keyboard focus", async ({ page }) => {
     await loginAs(page, "org1.owner@eventpass.test");
-    await auditKeyboardFocus(page, "/organizer", "Organizer Dashboard");
+    await auditKeyboardFocus(page, "/organizer", "Organizer dashboard");
   });
 
   test("exhibitor dashboard exposes visible keyboard focus", async ({ page }) => {
@@ -83,7 +83,7 @@ test.describe("Authenticated dashboard keyboard accessibility smoke audit", () =
 
   test("organizer event creation exposes visible keyboard focus", async ({ page }) => {
     await loginAs(page, "org1.owner@eventpass.test");
-    await auditKeyboardFocus(page, "/organizer/events/new", "Create Event");
+    await auditKeyboardFocus(page, "/organizer/events/new", "Create event");
   });
 
   test("organizer team permissions page exposes visible keyboard focus", async ({ page }) => {

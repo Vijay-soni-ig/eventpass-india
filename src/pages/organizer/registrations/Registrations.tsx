@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Settings2, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -130,16 +131,17 @@ export default function OrganizerRegistrations() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Registrations</h1>
-          <p className="text-muted-foreground">Manage visitor registrations, approvals, capacity and cancellations.</p>
-        </div>
-        <Select value={eventId} onValueChange={(value) => { setParams({ eventId: value }); setPage(1); }}>
+      <PageHeader
+        title="Registrations" description="Manage visitor registrations, approvals, capacity and cancellations."
+        actions={
+          <>
+            <Select value={eventId} onValueChange={(value) => { setParams({ eventId: value }); setPage(1); }}>
           <SelectTrigger aria-label="Event" className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{data?.total ?? 0}</p><p className="text-sm text-muted-foreground">Matching registrations</p></div>

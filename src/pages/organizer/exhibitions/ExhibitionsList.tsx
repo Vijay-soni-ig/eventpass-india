@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Link, useNavigate } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
 import { Plus, Search, Filter, Calendar, MapPin, MoreHorizontal, Eye, Edit, Copy, Trash2 } from "lucide-react";
@@ -88,20 +89,21 @@ export default function ExhibitionsList() {
   return (
     <div className="space-y-6">
       <EventTypeTabs />
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Exhibitions</h1>
-          <p className="text-muted-foreground">Manage every exhibition your organization runs</p>
-        </div>
-        {canCreate && (
+      <PageHeader
+        title="Exhibitions" description="Manage every exhibition your organization runs"
+        actions={
+          <>
+            {canCreate && (
           <Button asChild>
             <Link to="/organizer/exhibitions/new">
               <Plus className="w-4 h-4 mr-2" />
-              Create Exhibition
+              Create exhibition
             </Link>
           </Button>
         )}
-      </div>
+          </>
+        }
+      />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -120,7 +122,7 @@ export default function ExhibitionsList() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             <SelectItem value="live">Live</SelectItem>
             <SelectItem value="draft">Draft</SelectItem>
             <SelectItem value="paused">Paused</SelectItem>
@@ -212,7 +214,7 @@ export default function ExhibitionsList() {
                         <DropdownMenuItem asChild>
                           <Link to={`/organizer/exhibitions/${exhibition.id}`}>
                             <Eye className="w-4 h-4 mr-2" />
-                            View Details
+                            View details
                           </Link>
                         </DropdownMenuItem>
                         {canCreate && (

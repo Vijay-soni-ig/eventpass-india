@@ -1,4 +1,5 @@
 import { useParams, Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { ArrowLeft, Mail, Phone, Calendar, User, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -38,15 +39,12 @@ export default function OrganizerLeadDetail() {
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>
-        <div>
-          <h1 className="text-2xl font-semibold">{name}</h1>
-          <p className="text-muted-foreground">Lead detail</p>
-        </div>
+        <PageHeader title={<>{name}</>} description="Lead detail" />
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
-          <h3 className="font-semibold">Visitor Contact</h3>
+          <h3 className="font-semibold">Visitor contact</h3>
           <div className="flex items-center gap-3 text-sm">
             <User className="w-4 h-4 text-muted-foreground" />
             <span>{name}</span>
@@ -70,7 +68,7 @@ export default function OrganizerLeadDetail() {
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
-          <h3 className="font-semibold">Exhibition Context</h3>
+          <h3 className="font-semibold">Exhibition context</h3>
           <div className="flex items-center gap-3 text-sm">
             <Calendar className="w-4 h-4 text-muted-foreground" />
             <span>{lead.exhibitionExhibitor.exhibition.name}</span>

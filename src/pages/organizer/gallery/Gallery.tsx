@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { toast } from "sonner";
 import { Images, Plus, Star, Trash2, Pencil, Lock, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -162,13 +163,12 @@ export default function Gallery() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Gallery</h1>
-          <p className="text-muted-foreground">Showcase event photos, booths, and highlights on your public profile</p>
-        </div>
-        <Button onClick={() => fileInputRef.current?.click()} className="gap-2" disabled={uploadItem.isPending}>
-          <Plus className="w-4 h-4" /> Upload Images
+      <PageHeader
+        title="Gallery" description="Showcase event photos, booths, and highlights on your public profile"
+        actions={
+          <>
+            <Button onClick={() => fileInputRef.current?.click()} className="gap-2" disabled={uploadItem.isPending}>
+          <Plus className="w-4 h-4" /> Upload images
         </Button>
         <input
           ref={fileInputRef}
@@ -178,7 +178,9 @@ export default function Gallery() {
           onChange={handleFileChosen}
           aria-label="Upload gallery image"
         />
-      </div>
+          </>
+        }
+      />
 
       <Tabs value={filter} onValueChange={(v) => setFilter(v as GalleryFilter)}>
         <TabsList>

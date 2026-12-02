@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { AlertCircle, BarChart3, CheckCircle2, Clock3, Keyboard, QrCode, ShieldCheck, UserRound, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,16 +82,17 @@ export default function UniversalCheckInScanner() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Event Ticket Check-in</h1>
-          <p className="text-muted-foreground">Scan a paid universal EventTix QR ticket at the entrance.</p>
-        </div>
-        <div className="flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm">
+      <PageHeader
+        title="Event ticket check-in" description="Scan a paid universal EventTix QR ticket at the entrance."
+        actions={
+          <>
+            <div className="flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm">
           <ShieldCheck className="h-4 w-4 text-success-ink" />
           Server validated
         </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="rounded-xl border border-border bg-card p-5">
         <div className="mb-3 flex items-center gap-2">
@@ -149,7 +151,7 @@ export default function UniversalCheckInScanner() {
               <div className="flex aspect-square flex-col items-center justify-center rounded-lg bg-secondary p-6">
                 <Keyboard className="mb-4 h-12 w-12 text-muted-foreground" />
                 <Input value={manualPayload} onChange={(event) => setManualPayload(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") manualSubmit(); }} placeholder="Paste the full ETX1 QR payload" aria-label="QR payload" />
-                <Button className="mt-3 w-full max-w-xs" disabled={!selectedEventId || !manualPayload.trim() || processing} onClick={manualSubmit}>Validate & Check In</Button>
+                <Button className="mt-3 w-full max-w-xs" disabled={!selectedEventId || !manualPayload.trim() || processing} onClick={manualSubmit}>Validate & check in</Button>
                 <p className="mt-3 max-w-md text-center text-xs text-muted-foreground">The signed QR payload is validated on the server. Ticket IDs and status are never trusted from the browser.</p>
               </div>
             </TabsContent>

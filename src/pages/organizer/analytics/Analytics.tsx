@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState, useEffect } from "react";
 import { Users, QrCode, Store, Target, TrendingUp } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -53,12 +54,11 @@ export default function OrganizerAnalytics() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Exhibition Analytics</h1>
-          <p className="text-muted-foreground">Visitor activity, sales, and exhibitor performance for one exhibition</p>
-        </div>
-        <Select value={exhibitionId} onValueChange={setExhibitionId}>
+      <PageHeader
+        title="Exhibition analytics" description="Visitor activity, sales, and exhibitor performance for one exhibition"
+        actions={
+          <>
+            <Select value={exhibitionId} onValueChange={setExhibitionId}>
           <SelectTrigger aria-label="Exhibition" className="w-full sm:w-64">
             <SelectValue placeholder="Select exhibition" />
           </SelectTrigger>
@@ -70,7 +70,9 @@ export default function OrganizerAnalytics() {
             ))}
           </SelectContent>
         </Select>
-      </div>
+          </>
+        }
+      />
 
       {isLoading ? (
         <LoadingState label="Loading analytics..." />
@@ -96,7 +98,7 @@ export default function OrganizerAnalytics() {
           {/* Stall occupancy — a ratio, best read as a progress bar, not a chart */}
           <div className="bg-card border border-border rounded-xl p-6">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold">Stall Occupancy</h3>
+              <h3 className="font-semibold">Stall occupancy</h3>
               <span className="text-sm text-muted-foreground">
                 {data.stallOccupancy.sold} sold · {data.stallOccupancy.reserved} reserved · {data.stallOccupancy.available} available
               </span>
@@ -110,7 +112,7 @@ export default function OrganizerAnalytics() {
 
           <div className="grid lg:grid-cols-2 gap-6">
             <div className="bg-card border border-border rounded-xl p-6">
-              <h3 className="font-semibold mb-1">Visitors vs Check-ins Over Time</h3>
+              <h3 className="font-semibold mb-1">Visitors vs check-ins over time</h3>
               <p className="text-xs text-muted-foreground mb-4">Registrations vs. who actually showed up — the gap is your no-show rate</p>
               {data.visitorsOverTime.length === 0 ? (
                 <EmptyState icon={Users} title="No visitor activity yet" />
@@ -137,7 +139,7 @@ export default function OrganizerAnalytics() {
             </div>
 
             <div className="bg-card border border-border rounded-xl p-6">
-              <h3 className="font-semibold mb-1">Peak Entry Periods</h3>
+              <h3 className="font-semibold mb-1">Peak entry periods</h3>
               <p className="text-xs text-muted-foreground mb-4">Busiest gate hours — plan staffing and queue management around these</p>
               {data.peakEntryPeriods.length === 0 ? (
                 <EmptyState icon={QrCode} title="No check-ins yet" />
@@ -157,7 +159,7 @@ export default function OrganizerAnalytics() {
 
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border">
-              <h3 className="font-semibold">Ticket Sales</h3>
+              <h3 className="font-semibold">Ticket sales</h3>
             </div>
             <div className="overflow-x-auto">
               <StackTable className="w-full">
@@ -199,7 +201,7 @@ export default function OrganizerAnalytics() {
 
           {data.topExhibitors && (
             <div className="bg-card border border-border rounded-xl p-6">
-              <h3 className="font-semibold mb-1">Top Exhibitors by Leads</h3>
+              <h3 className="font-semibold mb-1">Top exhibitors by leads</h3>
               <p className="text-xs text-muted-foreground mb-4">Who's generating the most visitor interest — worth highlighting or learning from</p>
               {data.topExhibitors.length === 0 ? (
                 <EmptyState icon={Target} title="No leads captured yet" />

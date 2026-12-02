@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Users, Search, Filter, CheckCircle, XCircle, Mail, Phone } from "lucide-react";
@@ -55,10 +56,7 @@ export default function OrganizerVisitors() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Visitors</h1>
-        <p className="text-muted-foreground">Everyone who has registered for a ticket at your exhibitions</p>
-      </div>
+      <PageHeader title="Visitors" description="Everyone who has registered for a ticket at your exhibitions" />
 
       {rows.length === 0 ? (
         <EmptyState icon={Users} title="No visitors yet" description="Once visitors book tickets to your exhibitions, they'll appear here." />
@@ -100,7 +98,7 @@ export default function OrganizerVisitors() {
                 <SelectValue placeholder="Exhibition" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Exhibitions</SelectItem>
+                <SelectItem value="all">All exhibitions</SelectItem>
                 {exhibitionOptions.map(([id, name]) => (
                   <SelectItem key={id} value={id}>
                     {name}
@@ -113,8 +111,8 @@ export default function OrganizerVisitors() {
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="checked">Checked In</SelectItem>
+                <SelectItem value="all">All status</SelectItem>
+                <SelectItem value="checked">Checked in</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
               </SelectContent>
             </Select>

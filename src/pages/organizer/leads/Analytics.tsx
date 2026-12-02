@@ -1,4 +1,5 @@
 import { Target, TrendingUp, CheckCircle2, XCircle } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, ResponsiveContainer, Tooltip, Line, LineChart } from "recharts";
 import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -31,10 +32,7 @@ export default function OrganizerLeadAnalytics() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Lead Analytics</h1>
-        <p className="text-muted-foreground">Aggregate lead performance across every exhibitor at your exhibitions</p>
-      </div>
+      <PageHeader title="Lead analytics" description="Aggregate lead performance across every exhibitor at your exhibitions" />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Leads" value={data.totalLeads} icon={Target} />
@@ -45,7 +43,7 @@ export default function OrganizerLeadAnalytics() {
 
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-card border border-border rounded-xl p-6">
-          <h3 className="font-semibold mb-4">Leads by Exhibitor</h3>
+          <h3 className="font-semibold mb-4">Leads by exhibitor</h3>
           {byExhibitorChart.length === 0 ? (
             <EmptyState icon={Target} title="No leads captured yet" />
           ) : (
@@ -82,7 +80,7 @@ export default function OrganizerLeadAnalytics() {
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6">
-          <h3 className="font-semibold mb-4">Leads by Day</h3>
+          <h3 className="font-semibold mb-4">Leads by day</h3>
           {byDayChart.length === 0 ? (
             <EmptyState icon={Target} title="No leads captured yet" />
           ) : (
@@ -100,7 +98,7 @@ export default function OrganizerLeadAnalytics() {
       </div>
 
       <div className="bg-card border border-border rounded-xl p-6">
-        <h3 className="font-semibold mb-4">By Status</h3>
+        <h3 className="font-semibold mb-4">By status</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {(["new", "contacted", "interested", "negotiation", "converted", "lost"] as const).map((status) => (
             <div key={status} className="rounded-lg border border-border p-3 text-center">

@@ -106,7 +106,7 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
     <section>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-semibold text-lg">Frequently Asked Questions</h2>
+          <h2 className="font-semibold text-lg">Frequently asked questions</h2>
           <p className="text-sm text-muted-foreground">Answer what visitors commonly ask before they book.</p>
         </div>
         {canEdit && !adding && !editingId && (
@@ -205,12 +205,12 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
     <section>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-semibold text-lg">What to Expect</h2>
+          <h2 className="font-semibold text-lg">What to expect</h2>
           <p className="text-sm text-muted-foreground">What will visitors experience at this exhibition? (up to 8)</p>
         </div>
         {canEdit && !adding && !editingId && items.length < 8 && (
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setAdding(true); setForm({ title: "", description: "", iconKey: "" }); }}>
-            <Plus className="w-4 h-4" /> Add Highlight
+            <Plus className="w-4 h-4" /> Add highlight
           </Button>
         )}
       </div>
@@ -318,7 +318,7 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
     <section>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-semibold text-lg">Who Should Attend</h2>
+          <h2 className="font-semibold text-lg">Who should attend</h2>
           <p className="text-sm text-muted-foreground">Who is this exhibition most useful for? (up to 10)</p>
         </div>
         {canEdit && !adding && !editingId && items.length < 10 && (
@@ -420,12 +420,12 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
     <section>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="font-semibold text-lg">Dates &amp; Schedule</h2>
+          <h2 className="font-semibold text-lg">Dates &amp; schedule</h2>
           <p className="text-sm text-muted-foreground">Optional — add this only if you have specific daily timings.</p>
         </div>
         {canEdit && !adding && !editingId && (
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setAdding(true); setForm({ date: "", startTime: "", endTime: "", title: "", description: "" }); }}>
-            <Plus className="w-4 h-4" /> Add Day
+            <Plus className="w-4 h-4" /> Add day
           </Button>
         )}
       </div>

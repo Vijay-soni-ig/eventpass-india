@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Building2, Plus, MapPin, Layers3, Trash2, RotateCcw, DoorOpen, LogIn, CarFront, Pencil, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -351,10 +352,7 @@ export default function VenueManagement() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Venues</h1>
-        <p className="text-muted-foreground">Manage reusable venues, buildings, floors, zones and spaces for your organization.</p>
-      </div>
+      <PageHeader title="Venues" description="Manage reusable venues, buildings, floors, zones and spaces for your organization." />
 
       <div className="rounded-xl border bg-card p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -407,7 +405,7 @@ export default function VenueManagement() {
           </div>
         </div>
         <div className="mt-5 flex justify-end">
-          <Button disabled={!canManage} onClick={() => void createVenue()}><Plus className="w-4 h-4 mr-2" />Add Venue</Button>
+          <Button disabled={!canManage} onClick={() => void createVenue()}><Plus className="w-4 h-4 mr-2" />Add venue</Button>
         </div>
       </div>
 
@@ -465,7 +463,7 @@ export default function VenueManagement() {
                 <div className="mt-3 flex gap-2">
                   <Input disabled={!canManage} value={parkingNames[venue.id] || ""} onChange={(event) => setParkingNames((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Parking area name" />
                   <Input disabled={!canManage} type="number" min={1} value={parkingCapacity[venue.id] || ""} onChange={(event) => setParkingCapacity((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Spaces" className="w-28" />
-                  <Button disabled={!canManage} variant="outline" onClick={() => void createParking(venue.id)}>Add Parking</Button>
+                  <Button disabled={!canManage} variant="outline" onClick={() => void createParking(venue.id)}>Add parking</Button>
                 </div>
               </div>
 
@@ -479,7 +477,7 @@ export default function VenueManagement() {
                 <div className="mt-3 flex gap-2">
                   <Input disabled={!canManage} value={seatingNames[venue.id] || ""} onChange={(event) => setSeatingNames((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Seating area name" />
                   <Input disabled={!canManage} type="number" min={1} value={seatingCapacity[venue.id] || ""} onChange={(event) => setSeatingCapacity((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Seats" className="w-24" />
-                  <Button disabled={!canManage} variant="outline" onClick={() => void createSeating(venue.id)}>Add Seating</Button>
+                  <Button disabled={!canManage} variant="outline" onClick={() => void createSeating(venue.id)}>Add seating</Button>
                 </div>
               </div>
 
@@ -496,7 +494,7 @@ export default function VenueManagement() {
                 </div>
                 <div className="mt-3 flex gap-2">
                   <Input disabled={!canManage} value={facilityNames[venue.id] || ""} onChange={(event) => setFacilityNames((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Facility name" />
-                  <Button disabled={!canManage} variant="outline" onClick={() => void createFacility(venue.id)}>Add Facility</Button>
+                  <Button disabled={!canManage} variant="outline" onClick={() => void createFacility(venue.id)}>Add facility</Button>
                 </div>
               </div>
 
@@ -514,7 +512,7 @@ export default function VenueManagement() {
                       <Input disabled={!canManage} type="datetime-local" value={availabilityStarts[venue.id] || ""} onChange={(event) => setAvailabilityStarts((current) => ({ ...current, [venue.id]: event.target.value }))} />
                       <Input disabled={!canManage} type="datetime-local" value={availabilityEnds[venue.id] || ""} onChange={(event) => setAvailabilityEnds((current) => ({ ...current, [venue.id]: event.target.value }))} />
                     </div>
-                    <Button disabled={!canManage} variant="outline" onClick={() => void createAvailability(venue.id)}>Add Availability Block</Button>
+                    <Button disabled={!canManage} variant="outline" onClick={() => void createAvailability(venue.id)}>Add availability block</Button>
                   </div>
                 </div>
                 <div className="rounded-lg border p-4">
@@ -530,7 +528,7 @@ export default function VenueManagement() {
                       <Input disabled={!canManage} type="datetime-local" value={maintenanceStarts[venue.id] || ""} onChange={(event) => setMaintenanceStarts((current) => ({ ...current, [venue.id]: event.target.value }))} />
                       <Input disabled={!canManage} type="datetime-local" value={maintenanceEnds[venue.id] || ""} onChange={(event) => setMaintenanceEnds((current) => ({ ...current, [venue.id]: event.target.value }))} />
                     </div>
-                    <Button disabled={!canManage} variant="outline" onClick={() => void createMaintenance(venue.id)}>Schedule Maintenance</Button>
+                    <Button disabled={!canManage} variant="outline" onClick={() => void createMaintenance(venue.id)}>Schedule maintenance</Button>
                   </div>
                 </div>
               </div>
@@ -555,35 +553,35 @@ export default function VenueManagement() {
                                       {space.capacityRules.length === 0 && canManage ? <div className="mt-2 flex w-full gap-2">
                                         <Input value={capacityNames[space.id] || ""} onChange={(event) => setCapacityNames((current) => ({ ...current, [space.id]: event.target.value }))} placeholder="Capacity rule" />
                                         <Input type="number" min={1} value={capacityValues[space.id] || ""} onChange={(event) => setCapacityValues((current) => ({ ...current, [space.id]: event.target.value }))} placeholder="Max" className="w-24" />
-                                        <Button variant="outline" onClick={() => void createCapacityRule(space.id)}>Add Capacity</Button>
+                                        <Button variant="outline" onClick={() => void createCapacityRule(space.id)}>Add capacity</Button>
                                       </div> : null}
                                     </div>
                                   ))}
                                 </div>
                                 <div className="mt-2 flex gap-2">
                                   <Input disabled={!canManage} value={spaceNames[zone.id] || ""} onChange={(event) => setSpaceNames((current) => ({ ...current, [zone.id]: event.target.value }))} placeholder="Space name" />
-                                  <Button disabled={!canManage} variant="outline" onClick={() => void createSpace(zone.id)}>Add Space</Button>
+                                  <Button disabled={!canManage} variant="outline" onClick={() => void createSpace(zone.id)}>Add space</Button>
                                 </div>
                               </div>
                             ))}
                           </div>
                           <div className="mt-3 flex gap-2 pl-6">
                             <Input disabled={!canManage} value={zoneNames[floor.id] || ""} onChange={(event) => setZoneNames((current) => ({ ...current, [floor.id]: event.target.value }))} placeholder="Zone name" />
-                            <Button disabled={!canManage} variant="outline" onClick={() => void createZone(floor.id)}>Add Zone</Button>
+                            <Button disabled={!canManage} variant="outline" onClick={() => void createZone(floor.id)}>Add zone</Button>
                           </div>
                         </div>
                       ))}
                     </div>
                     <div className="mt-3 flex gap-2">
                       <Input disabled={!canManage} value={floorNames[building.id] || ""} onChange={(event) => setFloorNames((current) => ({ ...current, [building.id]: event.target.value }))} placeholder="Floor name" />
-                      <Button disabled={!canManage} variant="outline" onClick={() => void createFloor(building.id, building.floors)}>Add Floor</Button>
+                      <Button disabled={!canManage} variant="outline" onClick={() => void createFloor(building.id, building.floors)}>Add floor</Button>
                     </div>
                   </div>
                 ))}
 
                 <div className="flex gap-2">
                   <Input disabled={!canManage} value={buildingNames[venue.id] || ""} onChange={(event) => setBuildingNames((current) => ({ ...current, [venue.id]: event.target.value }))} placeholder="Building name" />
-                  <Button disabled={!canManage} variant="outline" onClick={() => void createBuilding(venue.id)}>Add Building</Button>
+                  <Button disabled={!canManage} variant="outline" onClick={() => void createBuilding(venue.id)}>Add building</Button>
                 </div>
               </div>
             </section>

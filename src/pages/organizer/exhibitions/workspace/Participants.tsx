@@ -181,7 +181,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-semibold">Event Participants</h2>
+        <h2 className="text-xl font-semibold">Event participants</h2>
         <p className="text-sm text-muted-foreground">Manage speakers, sponsors, vendors, partners, staff, and custom participants from one event-scoped workspace.</p>
       </div>
 
