@@ -73,15 +73,17 @@ export function PlanUsageCard() {
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>You've reached your {plan.name} plan limit</AlertTitle>
           <AlertDescription>
-            {overLimit.map((u) => RESOURCE_LABEL[u.resource]).join(", ")} {overLimit.length === 1 ? "is" : "are"} at capacity. Contact an admin to
-            upgrade your plan.
+            {overLimit.map((u) => RESOURCE_LABEL[u.resource]).join(", ")} {overLimit.length === 1 ? "is" : "are"} at capacity, so new ones can't be added until you upgrade or free some up.
+            <Button asChild size="sm" className="mt-3 block w-fit"><Link to="/organizer/plan">See plans and request an upgrade</Link></Button>
           </AlertDescription>
         </Alert>
       ) : nearOrOverLimit.length > 0 ? (
         <Alert>
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Approaching your plan limit</AlertTitle>
-          <AlertDescription>{nearOrOverLimit.map((u) => RESOURCE_LABEL[u.resource]).join(", ")} {nearOrOverLimit.length === 1 ? "is" : "are"} close to capacity.</AlertDescription>
+          <AlertDescription>{nearOrOverLimit.map((u) => RESOURCE_LABEL[u.resource]).join(", ")} {nearOrOverLimit.length === 1 ? "is" : "are"} close to capacity.
+            <Link to="/organizer/plan" className="ml-1 font-medium underline underline-offset-2">Review your plan</Link>
+          </AlertDescription>
         </Alert>
       ) : null}
     </div>
