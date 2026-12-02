@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Calendar, MapPin, Search, ArrowRight } from "lucide-react";
+import { Calendar, MapPin, Search, ArrowRight, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,8 @@ export default function EventDiscovery() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [search, setSearch] = useState(q);
   const [cityDraft, setCityDraft] = useState(city);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount = [q, eventType, city, categoryId, dateFrom, dateTo, sort !== "soonest" ? sort : ""].filter(Boolean).length;
 
   const categoriesQuery = usePublicEventCategories();
   const categories = categoriesQuery.data?.categories ?? [];
@@ -129,7 +131,11 @@ export default function EventDiscovery() {
               </Button>
             )}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          <Button type="button" variant="outline" size="sm" className="mb-3 w-full justify-between sm:hidden" aria-expanded={filtersOpen} aria-controls="event-filter-grid" onClick={() => setFiltersOpen((open) => !open)}>
+            <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{filtersOpen ? "Hide filters" : "Show filters"}</span>
+            {activeFilterCount > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{activeFilterCount}</span>}
+          </Button>
+          <div id="event-filter-grid" className={`${filtersOpen ? "grid" : "hidden"} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3`}>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground" htmlFor="event-type-filter">Event type</label>
               <Select value={eventType || "ALL"} onValueChange={(value) => update("eventType", value === "ALL" ? "" : value)}>
