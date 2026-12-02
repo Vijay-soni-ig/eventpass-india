@@ -132,7 +132,7 @@ export default function CreateExhibition() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" aria-label="Back to exhibitions" onClick={() => navigate("/organizer/exhibitions")}>
           <ArrowLeft className="w-5 h-5" />
@@ -178,7 +178,7 @@ export default function CreateExhibition() {
 
       <div className="bg-card border border-border rounded-xl p-6">
         {currentStep === 1 && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-6">
             <h3 className="font-semibold text-lg">Basic Information</h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -227,7 +227,7 @@ export default function CreateExhibition() {
         )}
 
         {currentStep === 2 && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-6">
             <h3 className="font-semibold text-lg">Venue</h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -296,7 +296,7 @@ export default function CreateExhibition() {
         )}
 
         {currentStep === 3 && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-lg">Ticket Types</h3>
               <Button variant="outline" size="sm" onClick={addTicketType}>
@@ -378,7 +378,7 @@ export default function CreateExhibition() {
         )}
 
         {currentStep === 4 && (
-          <div className="space-y-6 animate-fade-in">
+          <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-lg">Stall Configuration</h3>
               <Button variant="outline" size="sm" onClick={addStallType}>

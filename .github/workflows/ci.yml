@@ -99,6 +99,9 @@ jobs:
       - name: Verify accessibility contract
         run: node scripts/verify-accessibility-contract.mjs
 
+      - name: Verify design-token contract
+        run: node scripts/verify-design-tokens.mjs
+
       - name: Build backend
         run: npm --prefix server run build
 

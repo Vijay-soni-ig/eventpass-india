@@ -70,7 +70,7 @@ export default function BankTax() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
       <div>
         <h1 className="text-2xl font-semibold">Bank Setup</h1>

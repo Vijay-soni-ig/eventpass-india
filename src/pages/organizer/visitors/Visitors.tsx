@@ -54,7 +54,7 @@ export default function OrganizerVisitors() {
   const checkedIn = rows.filter((b) => b.checkInStatus).length;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Visitors</h1>
         <p className="text-muted-foreground">Everyone who has registered for a ticket at your exhibitions</p>
@@ -95,7 +95,7 @@ export default function OrganizerVisitors() {
               />
             </div>
             <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-              <SelectTrigger className="w-full sm:w-48">
+              <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
                 <Filter className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Exhibition" />
               </SelectTrigger>
@@ -109,7 +109,7 @@ export default function OrganizerVisitors() {
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-36">
+              <SelectTrigger aria-label="Filter by status" className="w-full sm:w-36">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>

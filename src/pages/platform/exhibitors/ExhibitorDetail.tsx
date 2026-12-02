@@ -205,7 +205,7 @@ export default function PlatformExhibitorDetail() {
   const totalPaid = payments.filter((p) => p.status === "paid").reduce((s, p) => s + Number(p.amount), 0);
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page={exhibitor.companyName ?? "Exhibitor"} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild className="shrink-0">

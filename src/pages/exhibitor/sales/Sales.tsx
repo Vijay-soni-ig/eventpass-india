@@ -36,7 +36,7 @@ export default function Sales() {
 
   if (bookings.length === 0) {
     return (
-      <div className="space-y-6 animate-slide-up">
+      <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-semibold">Sales</h1>
           <p className="text-muted-foreground">Your own stall payments across every exhibition</p>
@@ -51,7 +51,7 @@ export default function Sales() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Sales</h1>
         <p className="text-muted-foreground">Your stall-payment ledger across all exhibitions. Only successfully collected payments count toward spend.</p>

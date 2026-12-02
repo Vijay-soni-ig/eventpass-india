@@ -142,7 +142,7 @@ export default function OrganizerPlanManagement() {
           </section>
 
           {entry.trialConsumed && entry.subscription?.status === "trialing" && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+            <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
               <p className="font-medium">Your free first exhibition has been used.</p>
               <p className="mt-1 text-muted-foreground">Review the available commercial plans and contact our team to discuss the right option for your next event.</p>
             </div>

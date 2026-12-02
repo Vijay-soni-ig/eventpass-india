@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Bell, Check, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -268,8 +268,8 @@ export default function Notifications() {
                 <TabsTrigger value="unread">Unread</TabsTrigger>
                 <TabsTrigger value="read">Read</TabsTrigger>
               </TabsList>
-            </Tabs>
 
+            <TabsContent value={filter} className="mt-4">
             {isLoading ? (
               <LoadingState label="Loading notifications..." />
             ) : isError ? (
@@ -285,6 +285,8 @@ export default function Notifications() {
                 {items.map((n) => <NotificationRow key={n.id} n={n} onRead={(id) => markRead.mutate(id)} />)}
               </div>
             )}
+            </TabsContent>
+            </Tabs>
 
             {totalPages > 1 && (
               <Pagination>

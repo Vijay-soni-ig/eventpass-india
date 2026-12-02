@@ -41,7 +41,7 @@ export default function Attendees() {
   const converted = convertedData?.pagination.total ?? 0;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Attendees</h1>
@@ -102,7 +102,7 @@ export default function Attendees() {
           />
         </div>
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as typeof statusFilter); setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-40">
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-40">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Status" />
           </SelectTrigger>
@@ -139,7 +139,7 @@ export default function Attendees() {
                 <tr key={lead.id} className="hover:bg-secondary/30">
                   <td className="p-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
                         <span className="text-primary font-medium">
                           {(lead.visitorName ?? "?")
                             .split(" ")

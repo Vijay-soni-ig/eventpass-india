@@ -21,8 +21,8 @@ const statusLabel: Record<ParticipationStatus, string> = {
 
 const statusColor: Record<ParticipationStatus, string> = {
   applied: "bg-secondary text-secondary-foreground",
-  approved: "bg-primary/20 text-primary",
-  rejected: "bg-destructive/20 text-destructive",
+  approved: "bg-info/10 text-info-ink",
+  rejected: "bg-destructive/20 text-destructive-ink",
   stall_pending: "bg-warning/20 text-warning-ink",
   stall_reserved: "bg-warning/20 text-warning-ink",
   payment_pending: "bg-warning/20 text-warning-ink",
@@ -51,7 +51,7 @@ export default function ExhibitionsList() {
   });
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Exhibitions</h1>
         <p className="text-muted-foreground">Exhibitions your business participates in</p>
@@ -68,7 +68,7 @@ export default function ExhibitionsList() {
           />
         </div>
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-48">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Status" />
           </SelectTrigger>

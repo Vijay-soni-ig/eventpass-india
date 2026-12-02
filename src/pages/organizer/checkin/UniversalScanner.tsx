@@ -80,7 +80,7 @@ export default function UniversalCheckInScanner() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Event Ticket Check-in</h1>
@@ -205,7 +205,7 @@ export default function UniversalCheckInScanner() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground">
+      <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-muted-foreground">
         <strong className="text-foreground">Operational note:</strong> Universal check-in is intentionally online-only. Do not mark a visitor as checked in while offline because the server is the source of truth and two scanners must never both grant entry.
       </div>
     </div>

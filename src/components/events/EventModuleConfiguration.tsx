@@ -65,12 +65,12 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
     <div>
       <h2 className="text-lg font-semibold">Event modules</h2>
       <p className="text-sm text-muted-foreground">Enable only the capabilities this event needs. Disabled modules are also blocked at the API layer.</p>
-      {eventIsStandalone && <div className="mt-3 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200">
+      {eventIsStandalone && <div className="mt-3 flex items-start gap-2 rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-sm text-info-ink">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
         <span>Stall booking still requires Exhibition-owned inventory. Event-native exhibitor participation and lead capture are available for standalone Universal Events.</span>
       </div>}
-      {isArchived && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">This event is archived. Restore it before changing modules.</div>}
-      {!canUpdate && <p className="text-sm text-amber-700 dark:text-amber-400">You have view-only access to this event. Module changes require event update permission.</p>}
+      {isArchived && <div className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">This event is archived. Restore it before changing modules.</div>}
+      {!canUpdate && <p className="text-sm text-warning-ink">You have view-only access to this event. Module changes require event update permission.</p>}
     </div>
     <div className="grid gap-3 md:grid-cols-2">
       {MODULES.map((module) => {

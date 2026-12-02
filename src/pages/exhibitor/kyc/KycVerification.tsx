@@ -157,7 +157,7 @@ export default function KycVerification() {
     });
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">KYC Verification</h1>

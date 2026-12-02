@@ -30,7 +30,7 @@ export default function OrganizerLeadAnalytics() {
   const byDayChart = data.byDay.map((d) => ({ date: new Date(d.date).toLocaleDateString("en-IN", { month: "short", day: "numeric" }), count: d.count }));
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Lead Analytics</h1>
         <p className="text-muted-foreground">Aggregate lead performance across every exhibitor at your exhibitions</p>

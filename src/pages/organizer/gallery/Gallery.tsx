@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -161,7 +161,7 @@ export default function Gallery() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Gallery</h1>
@@ -188,7 +188,7 @@ export default function Gallery() {
             </TabsTrigger>
           ))}
         </TabsList>
-      </Tabs>
+      <TabsContent value={filter} className="mt-0 space-y-6">
 
       {selectedIds.size > 0 && (
         <div className="flex items-center justify-between rounded-xl border border-border bg-muted/50 p-3">
@@ -320,6 +320,8 @@ export default function Gallery() {
           ))}
         </div>
       )}
+      </TabsContent>
+      </Tabs>
 
       {/* Upload metadata dialog */}
       <Dialog open={isUploadOpen} onOpenChange={(open) => !open && setIsUploadOpen(false)}>

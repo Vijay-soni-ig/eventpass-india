@@ -118,7 +118,7 @@ export default function Documents() {
   if (isError) return <ErrorState description="Couldn't load documents." onRetry={() => refetch()} />;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Documents</h1>
         <p className="text-muted-foreground">GST certificates, ID proofs, and other verification documents</p>

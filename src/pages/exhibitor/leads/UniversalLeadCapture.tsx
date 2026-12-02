@@ -111,7 +111,7 @@ export default function UniversalLeadCapture() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Capture Visitor Lead</h1>
         <p className="text-muted-foreground">Scan a checked-in visitor's universal ticket and attribute the lead to your confirmed event or exhibition participation.</p>
@@ -168,7 +168,7 @@ export default function UniversalLeadCapture() {
                   <div className="space-y-2">
                     <Label>Lead Priority</Label>
                     <Select value={priority} onValueChange={(value) => setPriority(value as typeof priority)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Lead priority"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="LOW">Low</SelectItem>
                         <SelectItem value="MEDIUM">Medium</SelectItem>

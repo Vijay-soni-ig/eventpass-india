@@ -50,7 +50,7 @@ export default function BookingConfirmed() {
   const { pass, qrImage } = passQuery.data!;
   const invoice = invoiceQuery.data;
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 animate-fade-in">
+    <div className="mx-auto w-full max-w-md space-y-5">
       <div className="space-y-2 text-center">
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success/10">
           <CheckCircle2 className="h-10 w-10 text-success-ink" aria-hidden="true" />

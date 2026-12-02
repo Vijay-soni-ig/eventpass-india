@@ -151,7 +151,7 @@ export default function UniversalEventTickets() {
   const listError = ticketsQuery.error instanceof ApiError ? ticketsQuery.error : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 animate-slide-up">
+    <div className="mx-auto max-w-5xl space-y-6">
       <UniversalEventWorkspaceNav eventId={event.id} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>

@@ -149,7 +149,7 @@ export function RefundDialog({
                 <div className="space-y-1.5">
                   <Label>Reason</Label>
                   <Select value={reason} onValueChange={(v) => setReason(v as RefundReason)}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Refund reason">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

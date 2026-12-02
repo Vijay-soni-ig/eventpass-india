@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 // IS the exhibitor-scoped equivalent of visitor engagement: Leads.
 export default function Tickets() {
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Tickets</h1>
         <p className="text-muted-foreground">Visitor ticket types and sales</p>

@@ -43,7 +43,7 @@ export default function CreateEvent() {
     });
   };
 
-  return <div className="mx-auto max-w-4xl space-y-6 animate-slide-up">
+  return <div className="mx-auto max-w-4xl space-y-6">
     <div className="flex items-center gap-4"><Button variant="ghost" size="icon" onClick={() => navigate("/organizer/events")} aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button>
       <div><h1 className="text-2xl font-semibold">Create Event</h1><p className="text-muted-foreground">Choose a type, then add the shared event details.</p></div>
     </div>

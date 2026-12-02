@@ -159,7 +159,7 @@ export default function EditEvent() {
 
   const saving = updateEvent.isPending || updateExhibition.isPending;
 
-  return <div className="mx-auto max-w-4xl space-y-6 animate-slide-up">
+  return <div className="mx-auto max-w-4xl space-y-6">
     <div className="flex items-center gap-4">
       <Button variant="ghost" size="icon" onClick={() => navigate(`/organizer/events/${event.id}`)} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Button>
       <div className="min-w-0">
@@ -186,7 +186,7 @@ export default function EditEvent() {
 
     <EventModuleConfiguration eventId={event.id} />
 
-    {!canUpdate && <div className="rounded-lg border border-amber-300/50 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+    {!canUpdate && <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning-ink">
       You have view-only access to this event. Event changes require event update permission.
     </div>}
 

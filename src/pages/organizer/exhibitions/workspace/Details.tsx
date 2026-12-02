@@ -103,7 +103,7 @@ export default function Details() {
             onValueChange={(v) => setSettings({ ...settings, status: v as ExhibitionStatus })}
             disabled={!canEdit}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label="Status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

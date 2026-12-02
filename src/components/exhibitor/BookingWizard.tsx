@@ -172,7 +172,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                           <p className="font-medium leading-tight">{item.name}</p>
                           {item.description && <p className="line-clamp-2 text-xs text-muted-foreground">{item.description}</p>}
                           <p className="mt-0.5 text-sm font-semibold">{money(item.price)}</p>
-                          <p className="text-[11px] text-muted-foreground">Max {item.maxQuantityPerBooking} per booking</p>
+                          <p className="text-xs text-muted-foreground">Max {item.maxQuantityPerBooking} per booking</p>
                         </div>
                         <div className="flex items-center gap-2" role="group" aria-label={`${item.name} quantity`}>
                           <Button type="button" variant="outline" size="icon" className="h-11 w-11 rounded-full" disabled={quantity <= 0 || initiating} onClick={() => setQuantity(item, quantity - 1)} aria-label={`Remove one ${item.name}`}>

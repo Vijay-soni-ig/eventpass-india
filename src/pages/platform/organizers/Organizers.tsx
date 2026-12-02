@@ -32,7 +32,7 @@ export default function PlatformOrganizers() {
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Organizers" />
       <div>
         <h1 className="text-2xl font-semibold">Organizers</h1>
@@ -45,7 +45,7 @@ export default function PlatformOrganizers() {
           <Input aria-label="Search organizers" placeholder="Search organizers..." className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <Select value={suspended} onValueChange={(value) => { setSuspended(value); setPage(1); }}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by status" className="w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -55,7 +55,7 @@ export default function PlatformOrganizers() {
           </SelectContent>
         </Select>
         <Select value={kycStatus} onValueChange={(value) => { setKycStatus(value); setPage(1); }}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by KYC status" className="w-40">
             <SelectValue placeholder="KYC" />
           </SelectTrigger>
           <SelectContent>

@@ -95,7 +95,7 @@ export default function MyBusiness() {
   if (businessQuery.isSelectionRequired) return <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Choose an active business from the selector above to manage its profile and team.</div>;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">My Business</h1>
         <p className="text-muted-foreground">Manage your company profile, banking, and team</p>

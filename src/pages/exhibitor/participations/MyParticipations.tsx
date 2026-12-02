@@ -288,7 +288,7 @@ export default function MyParticipations() {
   if (isError) return <ErrorState description="Couldn't load your applications." onRetry={() => refetch()} />;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h1 className="text-2xl font-semibold">My Bookings</h1><p className="text-muted-foreground">Track exhibition bookings and standalone event applications.</p></div>
         <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">View Event Applications</Link></Button>

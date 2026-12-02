@@ -33,6 +33,9 @@
     --success-ink: 147 72% 22%;
     --warning-ink: 32 90% 24%;
     --destructive-ink: 0 70% 38%;
+    /* Information (neutral notices, "open" states). Royal #0566DC from the brand palette is the text-safe blue. */
+    --info: 212 98% 49%;
+    --info-ink: 213 96% 44%;
     --emerald: 147 72% 40%;
     --emerald-foreground: 0 0% 100%;
 
@@ -63,6 +66,13 @@
     --shadow-xl: 0 16px 48px hsl(var(--foreground) / 0.12);
     --shadow-glow: 0 0 40px hsl(var(--brand-blue) / 0.15);
     --shadow-accent: 0 4px 20px hsl(var(--brand-blue) / 0.25);
+
+    /* Motion: one set of durations and easings for every transition and animation. */
+    --duration-fast: 150ms;   /* hover, focus, colour changes */
+    --duration-base: 200ms;   /* toggles, menus, small movement */
+    --duration-slow: 300ms;   /* page and panel entrance */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
     --font-display: 'Poppins', Arial, sans-serif;
     --font-body: 'Inter', Arial, sans-serif;
@@ -103,6 +113,8 @@
     --success-ink: 147 72% 62%;
     --warning-ink: 40 94% 62%;
     --destructive-ink: 0 84% 72%;
+    --info: 212 98% 58%;
+    --info-ink: 212 98% 72%;
     --warning: 40 94% 58%;
     --emerald: 147 72% 46%;
     --emerald-foreground: 216 80% 14%;
@@ -166,7 +178,7 @@
     color: hsl(var(--background));
     padding: 0.625rem 0.875rem;
     font-weight: 700;
-    transition: transform 120ms ease;
+    transition: transform var(--duration-fast) var(--ease-standard);
   }
 
   .skip-link:focus {
@@ -195,7 +207,7 @@
   .card-premium {
     @apply bg-card rounded-xl border border-border/50;
     box-shadow: var(--shadow-sm);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: box-shadow var(--duration-slow) var(--ease-standard), border-color var(--duration-slow) var(--ease-standard), transform var(--duration-slow) var(--ease-standard);
   }
 
   .card-premium:hover {
@@ -211,14 +223,13 @@
 }
 
 @layer utilities {
-  .animate-fade-up { animation: fadeUp 0.6s ease-out forwards; opacity: 0; }
-  .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; opacity: 0; }
-  .animate-scale-in { animation: scaleIn 0.3s ease-out forwards; opacity: 0; }
-  .animate-slide-in { animation: slideIn 0.5s ease-out forwards; opacity: 0; }
-  .animate-float { animation: float 3s ease-in-out infinite; }
+  .animate-fade-up { animation: fadeUp var(--duration-slow) var(--ease-standard) forwards; opacity: 0; }
+  .animate-fade-in { animation: fadeIn var(--duration-slow) var(--ease-standard) forwards; opacity: 0; }
+  .animate-scale-in { animation: scaleIn var(--duration-base) var(--ease-standard) forwards; opacity: 0; }
+  .animate-slide-in { animation: slideIn var(--duration-slow) var(--ease-standard) forwards; opacity: 0; }
 
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(24px); }
+    from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -227,20 +238,16 @@
     to { opacity: 1; transform: scale(1); }
   }
   @keyframes slideIn {
-    from { opacity: 0; transform: translateX(-24px); }
+    from { opacity: 0; transform: translateX(-8px); }
     to { opacity: 1; transform: translateX(0); }
   }
-  @keyframes float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
-  }
 
-  .stagger-1 { animation-delay: 0.1s; }
-  .stagger-2 { animation-delay: 0.2s; }
-  .stagger-3 { animation-delay: 0.3s; }
-  .stagger-4 { animation-delay: 0.4s; }
-  .stagger-5 { animation-delay: 0.5s; }
-  .stagger-6 { animation-delay: 0.6s; }
+  .stagger-1 { animation-delay: 40ms; }
+  .stagger-2 { animation-delay: 80ms; }
+  .stagger-3 { animation-delay: 120ms; }
+  .stagger-4 { animation-delay: 160ms; }
+  .stagger-5 { animation-delay: 200ms; }
+  .stagger-6 { animation-delay: 240ms; }
 
   .text-gradient {
     @apply bg-clip-text text-transparent;

@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test:unit": "vitest run",
     "verify:links": "node scripts/verify-route-links.mjs",
+    "verify:tokens": "node scripts/verify-design-tokens.mjs",
     "preview": "vite preview",
     "seo:verify:production": "node scripts/verify-production-seo.mjs"
   },

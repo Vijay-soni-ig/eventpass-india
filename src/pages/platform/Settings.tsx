@@ -77,7 +77,7 @@ export default function PlatformSettings() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="System Settings" />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

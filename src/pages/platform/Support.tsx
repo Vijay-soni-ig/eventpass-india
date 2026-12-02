@@ -121,7 +121,7 @@ function CreateTicketDialog({
           <div>
             <Label className="text-xs">Organizer</Label>
             <Select value={organizerId} onValueChange={setOrganizerId}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Organizer">
                 <SelectValue placeholder="No organizer linked" />
               </SelectTrigger>
               <SelectContent>
@@ -148,7 +148,7 @@ function CreateTicketDialog({
             <div>
               <Label className="text-xs">Category</Label>
               <Select value={category} onValueChange={(v) => setCategory(v as SupportTicketCategory)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Category">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -163,7 +163,7 @@ function CreateTicketDialog({
             <div>
               <Label className="text-xs">Priority</Label>
               <Select value={priority} onValueChange={(v) => setPriority(v as SupportTicketPriority)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Priority">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -245,7 +245,7 @@ function TicketDetailDrawer({ ticketId, onClose }: { ticketId: string; onClose: 
                     value={ticket.status}
                     onValueChange={(v) => update.mutate({ id: ticket.id, status: v as SupportTicketStatus }, { onError })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Ticket status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -263,7 +263,7 @@ function TicketDetailDrawer({ ticketId, onClose }: { ticketId: string; onClose: 
                     value={ticket.priority}
                     onValueChange={(v) => update.mutate({ id: ticket.id, priority: v as SupportTicketPriority }, { onError })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Ticket priority">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -426,7 +426,7 @@ export default function PlatformSupport() {
   ];
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Support" />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -456,7 +456,7 @@ export default function PlatformSupport() {
             <Input aria-label="Search support tickets" placeholder="Search tickets..." className="pl-9" value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
           </div>
           <Select value={kindFilter} onValueChange={(v) => { setPage(1); setKindFilter(v as SupportTicketKind | "all"); }}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="Filter by type" className="w-40">
               <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
@@ -466,7 +466,7 @@ export default function PlatformSupport() {
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={(v) => { setPage(1); setStatusFilter(v as SupportTicketStatus | "all"); }}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="Filter by status" className="w-40">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -479,7 +479,7 @@ export default function PlatformSupport() {
             </SelectContent>
           </Select>
           <Select value={priorityFilter} onValueChange={(v) => { setPage(1); setPriorityFilter(v as SupportTicketPriority | "all"); }}>
-            <SelectTrigger className="w-36">
+            <SelectTrigger aria-label="Filter by priority" className="w-36">
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>
@@ -492,7 +492,7 @@ export default function PlatformSupport() {
             </SelectContent>
           </Select>
           <Select value={assignedFilter} onValueChange={(v) => { setPage(1); setAssignedFilter(v as AssignedFilter); }}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="Filter by assignee" className="w-40">
               <SelectValue placeholder="Assigned" />
             </SelectTrigger>
             <SelectContent>

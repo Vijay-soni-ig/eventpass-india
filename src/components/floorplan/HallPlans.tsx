@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
 interface HallPlansProps {
@@ -36,9 +36,11 @@ export function HallPlans({ floorPlans, children }: HallPlansProps) {
             );
           })}
         </TabsList>
+        {/* Keyed by plan so each hall starts with its own zoom, filters and selection. */}
+        <TabsContent value={keyOf(selected)} className="mt-4">
+          <div key={selected.id}>{children(selected)}</div>
+        </TabsContent>
       </Tabs>
-      {/* Keyed by plan so each hall starts with its own zoom, filters and selection. */}
-      <div key={selected.id}>{children(selected)}</div>
     </div>
   );
 }

@@ -26,7 +26,7 @@ export default function PlatformExhibitors() {
   const { data: exhibitors = [], isLoading, isError, refetch } = usePlatformExhibitors(filters);
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Exhibitors" />
       <div>
         <h1 className="text-2xl font-semibold">Exhibitors</h1>
@@ -39,7 +39,7 @@ export default function PlatformExhibitors() {
           <Input aria-label="Search exhibitors by business or email" placeholder="Search by business or email..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={kycStatus} onValueChange={setKycStatus}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by KYC status" className="w-40">
             <SelectValue placeholder="KYC" />
           </SelectTrigger>
           <SelectContent>
@@ -49,7 +49,7 @@ export default function PlatformExhibitors() {
           </SelectContent>
         </Select>
         <Select value={suspended} onValueChange={setSuspended}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by status" className="w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

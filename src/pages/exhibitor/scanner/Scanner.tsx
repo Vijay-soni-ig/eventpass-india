@@ -267,7 +267,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
   const duplicateCount = recentScans.filter((s) => s.status === "duplicate").length;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">QR Scanner</h1>
@@ -286,7 +286,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
                 <h3 className="font-semibold">Filter by Exhibition (optional)</h3>
               </div>
               <Select value={selectedExhibition} onValueChange={setSelectedExhibition}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Exhibition">
                   <SelectValue placeholder="All exhibitions" />
                 </SelectTrigger>
                 <SelectContent>
@@ -354,7 +354,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
           {/* Last Scan Result */}
           {lastScan && (
             <div
-              className={`rounded-xl p-6 border-2 transition-all animate-scale-in ${
+              className={`rounded-xl p-6 border-2 transition-all ${
                 lastScan.status === "success"
                   ? "bg-success/10 border-success/30"
                   : lastScan.status === "offline-queued"
