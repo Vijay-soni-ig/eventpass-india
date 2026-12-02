@@ -1,3 +1,4 @@
+import { plantEmailLoginCode } from "./helpers/emailCode";
 import { test, expect } from "@playwright/test";
 
 const EVENT_ID = "e2e-public-event-001";
@@ -324,7 +325,7 @@ test.describe("Universal public Event", () => {
     expect(submittedReservation?.quantity).toBe(1);
   });
 
-  test("preserves selected ticket, quantity and registration context when ticket checkout redirects an unsigned visitor to sign in", async ({ page }) => {
+  test("a guest keeps ticket, quantity and registration context when they choose to sign in instead", async ({ page }) => {
     const registrationId = "00000000-0000-4000-8000-000000000125";
     const ticketResponse = await page.request.get(`/api/public/events/${EVENT_ID}/tickets`);
     expect(ticketResponse.ok()).toBeTruthy();
@@ -336,6 +337,11 @@ test.describe("Universal public Event", () => {
     await page.getByRole("button", { name: /E2E Free Visitor Pass/i }).first().click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
 
+    // Guests are no longer bounced to sign-up: they stay in checkout and can confirm their email.
+    await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue to payment" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Have an account? Sign in" }).click();
+
     const authUrl = new URL(page.url());
     expect(authUrl.pathname).toBe("/auth");
     const redirect = new URL(authUrl.searchParams.get("redirect") ?? "", "http://localhost");
@@ -343,6 +349,38 @@ test.describe("Universal public Event", () => {
     expect(redirect.searchParams.get("registration")).toBe(registrationId);
     expect(redirect.searchParams.get("ticket")).toBe(selectedTicketId);
     expect(redirect.searchParams.get("quantity")).toBe("1");
+  });
+
+  test("a guest gets a free ticket by confirming their email with a code, without creating a password", async ({ page }) => {
+    const guestEmail = `e2e-guest-${Date.now()}@example.com`;
+    await page.goto(`/event/${EVENT_ID}/tickets`);
+    await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
+    await page.getByRole("button", { name: /E2E Free Visitor Pass/i }).first().click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+
+    await page.getByLabel("Full name").fill("E2E Guest Visitor");
+    await page.getByLabel("Email", { exact: true }).fill(guestEmail);
+    const sendCode = page.getByRole("button", { name: "Email me a code" });
+    await expect(sendCode).toBeDisabled();
+    await page.getByLabel(/I agree to the Terms of Service/).check();
+    await sendCode.click();
+    await expect(page.getByText(`Enter the code we sent to ${guestEmail}`)).toBeVisible();
+
+    // A wrong code is refused by the server and nothing is reserved.
+    await page.getByLabel(/Enter the code we sent/).fill("000000");
+    await expect(page.getByRole("alert")).toContainText("isn't right");
+
+    const code = await plantEmailLoginCode(guestEmail);
+    await page.getByLabel(/Enter the code we sent/).fill(code);
+
+    // Verifying signs the guest in and carries straight on through the normal reservation and order.
+    await expect(page.getByRole("heading", { name: /You're on the list|Ticket confirmed/ })).toBeVisible({ timeout: 20_000 });
+    const token = await page.evaluate(() => localStorage.getItem("eventpass_token"));
+    expect(token).toBeTruthy();
+    const mine = await page.request.get("/api/event-tickets/mine", { headers: { Authorization: `Bearer ${token}` } });
+    expect(mine.ok()).toBeTruthy();
+    const tickets = (await mine.json()).tickets as Array<{ eventId: string; attendeeEmail: string }>;
+    expect(tickets.some((t) => t.eventId === EVENT_ID && t.attendeeEmail === guestEmail)).toBe(true);
   });
 
 });

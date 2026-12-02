@@ -13,6 +13,7 @@ import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog
 import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
+import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerification";
 import { api, ApiError } from "@/lib/apiClient";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
@@ -72,6 +73,9 @@ export default function EventTicketCheckout() {
   const [gateway, setGateway] = useState<{ payment: Payment; order: PaymentOrder } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
+  // Set when a guest has just confirmed their email: carry straight on to reservation once the
+  // signed-in user is in context, so they don't have to press Continue a second time.
+  const [continueAfterSignIn, setContinueAfterSignIn] = useState(false);
   const reservationKey = useRef(crypto.randomUUID());
   const orderKey = useRef(crypto.randomUUID());
 
@@ -157,11 +161,7 @@ export default function EventTicketCheckout() {
       return;
     }
 
-    if (!user) {
-      toast("Please sign in", { description: "An account is required to reserve and purchase an event ticket." });
-      navigate(`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`);
-      return;
-    }
+    // Guests continue to the details step and confirm their email there (UX review P1 #2).
     setStep("details");
   };
 
@@ -171,10 +171,8 @@ export default function EventTicketCheckout() {
       toast.error("Pricing is unavailable", { description: "Refresh the current fee and tax quote before continuing." });
       return;
     }
-    if (!user) {
-      navigate(`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`);
-      return;
-    }
+    // Reservations are authenticated; a guest must confirm their email first.
+    if (!user) return;
     const reservationTicketTypeId = linkedCheckoutEnabled ? selected.eventTicketTypeId : selected.id;
     if (!reservationTicketTypeId) {
       toast.error("Ticket mapping unavailable", { description: "This Exhibition ticket is not linked to the Event checkout catalog." });
@@ -236,6 +234,14 @@ export default function EventTicketCheckout() {
       setSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!continueAfterSignIn || !user || step !== "details") return;
+    setContinueAfterSignIn(false);
+    void createReservationAndOrder();
+    // createReservationAndOrder reads the latest state on this render; run once per sign-in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [continueAfterSignIn, user, step]);
 
   const handleBackToSelection = async () => {
     if (submitting || cancellingReservation) return;
@@ -319,7 +325,7 @@ export default function EventTicketCheckout() {
               </>}
 
               {step === "details" && <>
-                <div className="flex items-center gap-3 rounded-lg bg-primary/5 border border-primary/10 p-4"><User className="h-5 w-5 text-primary"/><div><p className="font-medium">{user ? "Signed in" : "Sign in required"}</p><p className="text-sm text-muted-foreground">{user ? user.email : "You will be redirected to sign in before reservation."}</p></div></div>
+                {user && <div className="flex items-center gap-3 rounded-lg bg-primary/5 border border-primary/10 p-4"><User className="h-5 w-5 text-primary"/><div><p className="font-medium">Signed in</p><p className="text-sm text-muted-foreground">{user.email}</p></div></div>}
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div><Label htmlFor="attendee-name">Full name</Label><Input id="attendee-name" className="mt-2" value={attendee.name} onChange={(e) => setAttendee({...attendee,name:e.target.value})} maxLength={200} disabled={Boolean(activeReservationId)}/></div>
                   <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)}/></div>
@@ -327,7 +333,8 @@ export default function EventTicketCheckout() {
                 </div>
                 {activeReservationId && <p className="text-xs text-muted-foreground">Your reservation is held. Retry payment with these details, or release the hold before changing your ticket or attendee information.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>Your ticket is held for 10 minutes while you complete payment.</div>
-                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button><Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !attendee.email.includes("@")}>{submitting ? "Reserving…" : "Continue to payment"}</Button></div>
+                {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
+                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !attendee.email.includes("@")}>{submitting ? "Reserving…" : "Continue to payment"}</Button>}</div>
               </>}
 
               {step === "payment" && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p><Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></div>}

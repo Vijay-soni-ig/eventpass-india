@@ -3033,6 +3033,22 @@ model AuthSession {
 
 // Single-use, short-lived password reset credential. Only the SHA-256 hash of
 // the emailed token is stored, so a database read cannot be replayed.
+// One-time email codes for passwordless visitor checkout (guest checkout). Keyed by email
+// because the account may not exist yet. Only the hash is stored; a code is single-use,
+// expires after 10 minutes and locks after 5 wrong attempts.
+model EmailLoginCode {
+  id        String    @id @default(uuid())
+  email     String
+  codeHash  String    @map("code_hash")
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("email_login_codes")
+}
+
 model PasswordResetToken {
   id         String    @id @default(uuid())
   userId     String    @map("user_id")

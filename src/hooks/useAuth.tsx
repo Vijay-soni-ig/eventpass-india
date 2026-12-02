@@ -39,11 +39,21 @@ export interface AppUser {
   roles: RoleContext;
 }
 
+export interface EmailCodeSignIn {
+  email: string;
+  code: string;
+  fullName?: string;
+  phone?: string;
+  acceptedTerms?: boolean;
+}
+
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
   signUp: (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras?: SignUpExtras) => Promise<{ error: Error | null; user: AppUser | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null }>;
+  /** Guest checkout: proves the email with a one-time code and signs in (creating a visitor account on first use). */
+  signInWithEmailCode: (input: EmailCodeSignIn) => Promise<AppUser>;
   signOut: () => Promise<void>;
   updateProfile: (input: { fullName: string; phone: string }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -104,6 +114,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const signInWithEmailCode = async (input: EmailCodeSignIn) => {
+    const { token, user } = await api.post<{ token: string; user: AppUser }>('/api/auth/email-code/verify', {
+      email: input.email,
+      code: input.code,
+      ...(input.fullName ? { fullName: input.fullName } : {}),
+      ...(input.phone ? { phone: input.phone } : {}),
+      ...(input.acceptedTerms ? { acceptedTerms: true } : {}),
+    });
+    setActiveExhibitorBusinessId(null);
+    setToken(token);
+    setUser(user);
+    return user;
+  };
+
   const signOut = async () => {
     try {
       if (getToken()) await api.post<void>('/api/auth/logout');
@@ -129,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signOut, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithEmailCode, signOut, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );
