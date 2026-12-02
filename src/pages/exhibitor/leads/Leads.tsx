@@ -1,5 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Filter, Download, Plus, Target, Mail, Phone, Calendar, Users, Clock, TrendingUp, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
@@ -141,6 +141,8 @@ export default function Leads() {
   const [eventPage, setEventPage] = useState(1);
   const pageSize = 25;
   const [showAdd, setShowAdd] = useState(false);
+  const [leadSource, setLeadSource] = useState<"exhibition" | "event">("exhibition");
+  const [leadSourceTouched, setLeadSourceTouched] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingEvents, setIsExportingEvents] = useState(false);
   const [followUpDue, setFollowUpDue] = useState<"OVERDUE" | "TODAY" | "UPCOMING" | "ALL">("ALL");
@@ -173,6 +175,12 @@ export default function Leads() {
   const updateFollowUp = useUpdateEventLeadFollowUp();
   const followUps = followUpData?.followUps ?? [];
   const followUpPagination = followUpData?.pagination;
+  // Land on whichever list actually has leads, until the user picks a tab themselves.
+  useEffect(() => {
+    if (leadSourceTouched || isLoading || eventLeadsLoading || isError) return;
+    if (leads.length === 0 && eventLeads.length > 0) setLeadSource("event");
+  }, [leadSourceTouched, isLoading, eventLeadsLoading, isError, leads.length, eventLeads.length]);
+
   const combinedAnalytics = analytics || eventAnalytics ? {
     totalLeads: (analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0),
     conversionRate: ((analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0)) > 0
@@ -283,6 +291,21 @@ export default function Leads() {
         </Select>
       </div>
 
+      <div role="tablist" aria-label="Lead source" className="flex gap-1 border-b">
+        {([["exhibition", "Exhibition leads"], ["event", "Event leads"]] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={leadSource === key}
+            onClick={() => { setLeadSourceTouched(true); setLeadSource(key); }}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${leadSource === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {leadSource === "exhibition" && (<>
       {isLoading ? (
         <LoadingState label="Loading leads..." />
       ) : isError ? (
@@ -378,17 +401,19 @@ export default function Leads() {
           </div>
         </div>
       )}
+      </>)}
 
+      {leadSource === "event" && (<>
       <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold">Universal event leads</h2>
+            <h2 className="text-lg font-semibold">Event leads</h2>
             <p className="text-sm text-muted-foreground">Ticket-captured visitors are available here with CRM follow-up and pipeline management.</p>
           </div>
           {canExport && <Button variant="outline" onClick={handleEventExport} disabled={isExportingEvents || eventLeads.length === 0}><Download className="mr-2 h-4 w-4" />{isExportingEvents ? "Exporting..." : "Export event leads"}</Button>}
         </div>
         {eventLeadsLoading ? <LoadingState label="Loading event leads..." /> : eventLeadsError ? (
-          <ErrorState description="Couldn't load universal event leads." onRetry={() => refetchEventLeads()} />
+          <ErrorState description="Couldn't load event leads." onRetry={() => refetchEventLeads()} />
         ) : eventLeads.length === 0 ? (
           <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No universal event leads match these filters.</div>
         ) : (
@@ -515,6 +540,7 @@ export default function Leads() {
           )}
         </section>
       )}
+      </>)}
 
       {showAdd && <AddLeadDialog onClose={() => setShowAdd(false)} />}
     </div>
