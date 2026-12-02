@@ -189,8 +189,8 @@ const Index = () => {
           <div className="absolute inset-0 bg-gradient-to-b from-foreground/70 via-foreground/50 to-background" />
         </div>
         <div className="relative container mx-auto px-4 pt-14 pb-20 md:pt-20 md:pb-28">
-          <h1 className="font-display text-3xl md:text-5xl font-bold text-background text-center max-w-3xl mx-auto mb-3">
-            Discover Events Near You
+          <h1 className="font-display text-3xl md:text-5xl font-semibold text-background text-center max-w-3xl mx-auto mb-3">
+            Discover events near you
           </h1>
           <p className="text-background/80 text-center max-w-xl mx-auto mb-6">
             Find exhibitions, trade fairs, conferences and other events across India. Book tickets, explore exhibitors, and get in with a QR code.
@@ -342,7 +342,7 @@ const Index = () => {
           <section className="container mx-auto px-4 py-10">
             <div className="flex items-end justify-between mb-5">
               <div>
-                <h2 className="font-display text-2xl font-semibold">Featured Events</h2>
+                <h2 className="font-display text-2xl font-semibold">Featured events</h2>
                 <p className="text-muted-foreground text-sm mt-0.5">Discover events worth checking out.</p>
               </div>
               <div className="flex items-center gap-3">
@@ -366,7 +366,7 @@ const Index = () => {
             <section className="container mx-auto px-4 py-10">
               <div className="flex items-end justify-between mb-5">
                 <div>
-                  <h2 className="font-display text-2xl font-semibold">Explore by Category</h2>
+                  <h2 className="font-display text-2xl font-semibold">Explore by category</h2>
                   <p className="text-muted-foreground text-sm mt-0.5">Find exhibitions based on what interests you.</p>
                 </div>
               </div>
@@ -402,7 +402,7 @@ const Index = () => {
                 <div>
                   <h2 className="font-display text-2xl font-semibold flex items-center gap-2">
                     <CalendarClock className="w-5 h-5 text-primary" aria-hidden="true" />
-                    Upcoming Events
+                    Upcoming events
                   </h2>
                   <p className="text-muted-foreground text-sm mt-0.5">Discover what's coming up next.</p>
                 </div>
@@ -455,7 +455,7 @@ const Index = () => {
             <section className="container mx-auto px-4 py-10">
               <div className="flex items-end justify-between mb-5">
                 <div>
-                  <h2 className="font-display text-2xl font-semibold">Popular Event Cities</h2>
+                  <h2 className="font-display text-2xl font-semibold">Popular event cities</h2>
                   <p className="text-muted-foreground text-sm mt-0.5">
                     Explore events across India.
                   </p>
@@ -500,8 +500,8 @@ const Index = () => {
       <section className="container mx-auto px-4 pb-14">
         <div className="gradient-hero rounded-2xl p-8 md:p-12 text-center">
           <Building2 className="w-10 h-10 text-primary-foreground mx-auto mb-4" aria-hidden="true" />
-          <h2 className="font-display text-2xl md:text-3xl font-bold text-primary-foreground mb-3">
-            Run an Event?
+          <h2 className="font-display text-2xl md:text-3xl font-semibold text-primary-foreground mb-3">
+            Run an event?
           </h2>
           <p className="text-primary-foreground max-w-xl mx-auto mb-6">
             Create events, manage stalls and exhibitors, sell tickets, check in visitors and track event results from one platform.

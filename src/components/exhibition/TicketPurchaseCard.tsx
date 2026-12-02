@@ -57,7 +57,7 @@ export function TicketPurchaseCard({ exhibition, isCompleted }: { exhibition: Ex
             </div>
           ) : (
             <>
-              <h3 className="font-display text-lg mb-4">Select Ticket Type</h3>
+              <h3 className="font-display text-lg mb-4">Select ticket type</h3>
 
               {/* Phase 23.4: each ticket option already declared role="radio"
                   but had no wrapping radiogroup — an ARIA structural gap

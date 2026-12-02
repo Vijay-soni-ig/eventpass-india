@@ -171,7 +171,7 @@ export default function TicketDetail() {
         {/* Event information */}
         {exhibition && (
           <div className="rounded-xl border border-border p-6 mb-6">
-            <h2 className="font-display text-lg font-semibold mb-3">Event Information</h2>
+            <h2 className="font-display text-lg font-semibold mb-3">Event information</h2>
             {exhibition.description && <p className="text-sm text-muted-foreground mb-4">{exhibition.description}</p>}
             <Button asChild variant="outline" size="sm">
               <Link to={`/exhibition/${exhibition.id}`}>View Exhibition Details</Link>

@@ -7,7 +7,7 @@ test.describe("Homepage positioning", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Discover Events Near You" })).toBeVisible();
     await expect(page.getByText("Find exhibitions, trade fairs, conferences and other events across India.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Featured Events", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
     for (const tile of ["Secure Payments", "Digital QR Tickets", "Easy Check-in"]) {
       await expect(page.getByRole("heading", { name: tile })).toBeVisible();
     }

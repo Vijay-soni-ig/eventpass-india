@@ -134,7 +134,7 @@ const OrganizerPublicProfile = () => {
         <Header />
         <main>
         <div className="container mx-auto py-20 text-center">
-          <h1 className="font-display text-3xl mb-4">Organizer Not Found</h1>
+          <h1 className="font-display text-3xl mb-4">Organizer not found</h1>
           <p className="text-muted-foreground mb-6">
             This organizer profile doesn't exist or isn't public.
           </p>

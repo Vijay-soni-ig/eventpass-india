@@ -15,7 +15,7 @@ export function RefundPolicySection({ refundPolicy, terms }: { refundPolicy: str
       <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
         {refundPolicy && (
           <div>
-            <h3 className="text-sm font-semibold text-foreground mb-1">Refund &amp; Cancellation</h3>
+            <h3 className="text-sm font-semibold text-foreground mb-1">Refund &amp; cancellation</h3>
             <p className="text-muted-foreground text-sm whitespace-pre-line leading-relaxed">{refundPolicy}</p>
           </div>
         )}

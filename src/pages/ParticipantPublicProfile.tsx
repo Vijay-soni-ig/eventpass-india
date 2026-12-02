@@ -83,7 +83,7 @@ export default function ParticipantPublicProfile() {
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
             {participant.photoUrl ? <img src={participant.photoUrl} alt={participant.name} className="h-28 w-28 rounded-2xl object-cover ring-1 ring-border" /> : <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-muted"><Users className="h-10 w-10 text-muted-foreground" /></div>}
             <div className="min-w-0">
-              <h1 className="font-display text-3xl font-bold md:text-4xl">{participant.name}</h1>
+              <h1 className="font-display text-3xl font-semibold md:text-4xl">{participant.name}</h1>
               {(participant.title || participant.organization) && <p className="mt-2 text-base text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}
               {safeHref(participant.website) && <a href={safeHref(participant.website)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">Visit website <ExternalLink className="h-3 w-3" /></a>}
             </div>

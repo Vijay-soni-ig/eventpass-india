@@ -40,7 +40,7 @@ export function RelatedExhibitions({ currentExhibitionId, category, city }: Rela
   if (isLoading) {
     return (
       <section>
-        <h2 className="font-display text-2xl font-semibold mb-5">You May Also Like</h2>
+        <h2 className="font-display text-2xl font-semibold mb-5">You may also like</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {Array.from({ length: 4 }).map((_, i) => (
             <RelatedCardSkeleton key={i} />
@@ -58,7 +58,7 @@ export function RelatedExhibitions({ currentExhibitionId, category, city }: Rela
 
   return (
     <section>
-      <h2 className="font-display text-2xl font-semibold mb-5">You May Also Like</h2>
+      <h2 className="font-display text-2xl font-semibold mb-5">You may also like</h2>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {items.map((exhibition) => (
           <ExhibitionCard key={exhibition.id} exhibition={exhibition} />

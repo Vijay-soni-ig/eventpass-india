@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -15,19 +15,7 @@ const PrivacyPolicy = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="py-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            Legal
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
-            Privacy Policy
-          </h1>
-          <p className="text-primary-foreground text-lg">
-            Last updated: January 1, 2024
-          </p>
-        </div>
-      </section>
+      <MarketingHero eyebrow="Legal" title="Privacy policy" description="Last updated: January 1, 2024" />
 
       {/* Content */}
       <section className="section-padding">
@@ -44,8 +32,8 @@ const PrivacyPolicy = () => {
               this policy. If you do not agree, please do not use our services.
             </p>
 
-            <h2>2. Information We Collect</h2>
-            <h3>2.1 Personal Information</h3>
+            <h2>2. Information we collect</h2>
+            <h3>2.1 Personal information</h3>
             <p>We may collect the following personal information:</p>
             <ul>
               <li>Name, email address, and phone number</li>
@@ -55,7 +43,7 @@ const PrivacyPolicy = () => {
               <li>Booking history and transaction details</li>
             </ul>
 
-            <h3>2.2 Automatically Collected Information</h3>
+            <h3>2.2 Automatically collected information</h3>
             <p>When you use our platform, we automatically collect:</p>
             <ul>
               <li>Device information (type, operating system, browser)</li>
@@ -64,13 +52,13 @@ const PrivacyPolicy = () => {
               <li>Cookies and similar tracking technologies</li>
             </ul>
 
-            <h3>2.3 Information from Third Parties</h3>
+            <h3>2.3 Information from third parties</h3>
             <p>
               We may receive information from payment processors, social media platforms (if you sign in 
               using them), and marketing partners.
             </p>
 
-            <h2>3. How We Use Your Information</h2>
+            <h2>3. How we use your information</h2>
             <p>We use the collected information to:</p>
             <ul>
               <li>Process bookings and payments</li>
@@ -84,32 +72,32 @@ const PrivacyPolicy = () => {
               <li>Comply with legal obligations</li>
             </ul>
 
-            <h2>4. Information Sharing</h2>
-            <h3>4.1 With Exhibition Organizers</h3>
+            <h2>4. Information sharing</h2>
+            <h3>4.1 With exhibition organizers</h3>
             <p>
               When you book tickets, we share necessary information (name, contact details, booking details) 
               with the exhibition organizer to facilitate your visit.
             </p>
 
-            <h3>4.2 With Service Providers</h3>
+            <h3>4.2 With service providers</h3>
             <p>
               We share information with third-party service providers who assist us with payment processing, 
               email delivery, analytics, and customer support.
             </p>
 
-            <h3>4.3 Legal Requirements</h3>
+            <h3>4.3 Legal requirements</h3>
             <p>
               We may disclose information if required by law, court order, or government regulation, or 
               to protect our rights and safety.
             </p>
 
-            <h3>4.4 Business Transfers</h3>
+            <h3>4.4 Business transfers</h3>
             <p>
               In case of merger, acquisition, or sale of assets, your information may be transferred to 
               the acquiring entity.
             </p>
 
-            <h2>5. Data Security</h2>
+            <h2>5. Data security</h2>
             <p>
               We implement industry-standard security measures to protect your information:
             </p>
@@ -125,7 +113,7 @@ const PrivacyPolicy = () => {
               absolute security but strive to use commercially acceptable means to protect your data.
             </p>
 
-            <h2>6. Cookies and Tracking</h2>
+            <h2>6. Cookies and tracking</h2>
             <p>We use cookies and similar technologies to:</p>
             <ul>
               <li>Keep you logged in</li>
@@ -138,7 +126,7 @@ const PrivacyPolicy = () => {
               features of our platform.
             </p>
 
-            <h2>7. Your Rights</h2>
+            <h2>7. Your rights</h2>
             <p>You have the right to:</p>
             <ul>
               <li><strong>Access:</strong> Request a copy of your personal data</li>
@@ -152,39 +140,39 @@ const PrivacyPolicy = () => {
               To exercise these rights, contact us at <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a>.
             </p>
 
-            <h2>8. Data Retention</h2>
+            <h2>8. Data retention</h2>
             <p>
               We retain your personal information for as long as your account is active or as needed to 
               provide services. We may retain certain information for legal compliance, dispute resolution, 
               and business purposes (typically 5-7 years).
             </p>
 
-            <h2>9. Children's Privacy</h2>
+            <h2>9. Children's privacy</h2>
             <p>
               Our services are not intended for children under 13. We do not knowingly collect personal 
               information from children. If you believe a child has provided us with personal information, 
               please contact us.
             </p>
 
-            <h2>10. International Users</h2>
+            <h2>10. International users</h2>
             <p>
               ExhibitTix is based in India. If you access our services from outside India, your information 
               may be transferred to and processed in India, where data protection laws may differ from your country.
             </p>
 
-            <h2>11. Third-Party Links</h2>
+            <h2>11. Third-party links</h2>
             <p>
               Our platform may contain links to third-party websites. We are not responsible for their 
               privacy practices. We encourage you to read their privacy policies.
             </p>
 
-            <h2>12. Changes to This Policy</h2>
+            <h2>12. Changes to this policy</h2>
             <p>
               We may update this Privacy Policy periodically. We will notify you of significant changes 
               via email or through the Platform. Your continued use after changes constitutes acceptance.
             </p>
 
-            <h2>13. Contact Us</h2>
+            <h2>13. Contact us</h2>
             <p>
               For privacy-related questions or to exercise your rights, please contact us:
             </p>
@@ -193,7 +181,7 @@ const PrivacyPolicy = () => {
               {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
             </ul>
 
-            <h2>14. Grievance Officer</h2>
+            <h2>14. Grievance officer</h2>
             <p>
               In accordance with Information Technology Act 2000 and rules made thereunder, grievances
               about how your personal information is handled can be raised with our Grievance Officer:

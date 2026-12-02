@@ -212,7 +212,7 @@ const Dashboard = () => {
             {activeTab === "saved" && (
               <div className="space-y-6">
                 <div>
-                  <h1 className="font-display text-3xl mb-2">Saved Events</h1>
+                  <h1 className="font-display text-3xl mb-2">Saved events</h1>
                   <p className="text-muted-foreground">Events you've bookmarked to come back to later</p>
                 </div>
 
@@ -273,7 +273,7 @@ const Dashboard = () => {
             {activeTab === "support" && (
               <div className="space-y-8">
                 <div>
-                  <h1 className="font-display text-3xl mb-2">Help & Support</h1>
+                  <h1 className="font-display text-3xl mb-2">Help & support</h1>
                   <p className="text-muted-foreground">
                     We're here to help with any questions or issues
                   </p>
@@ -287,7 +287,7 @@ const Dashboard = () => {
                         <Phone className="w-6 h-6 text-primary" />
                       </div>
                       <div>
-                        <h3 className="font-semibold mb-1">Call Us</h3>
+                        <h3 className="font-semibold mb-1">Call us</h3>
                         {contact.supportHours && <p className="text-muted-foreground text-sm mb-3">{contact.supportHours}</p>}
                         <a
                           href={telHref(contact.supportPhone)}
@@ -306,7 +306,7 @@ const Dashboard = () => {
                         <Mail className="w-6 h-6 text-primary" />
                       </div>
                       <div>
-                        <h3 className="font-semibold mb-1">Email Us</h3>
+                        <h3 className="font-semibold mb-1">Email us</h3>
                         <p className="text-muted-foreground text-sm mb-3">
                           We'll respond within 24 hours
                         </p>

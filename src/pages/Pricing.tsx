@@ -162,13 +162,13 @@ const Pricing = () => {
       <Header />
 
       <main>
-        <section className="relative overflow-hidden bg-slate-950 text-white">
+        <section className="relative overflow-hidden bg-brand-navy-deep text-white">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,hsl(var(--primary)/0.18),transparent_35%)]" aria-hidden="true" />
           <div className="container relative mx-auto px-4 py-16 text-center md:py-20">
-            <Badge className="border-primary/30 bg-primary/10 text-primary">
+            <Badge className="border-accent/30 bg-accent/10 text-accent">
               ORGANIZER-FIRST PRICING
             </Badge>
-            <h1 className="mx-auto mt-5 max-w-4xl text-4xl font-bold tracking-tight md:text-6xl">
+            <h1 className="mx-auto mt-5 max-w-4xl text-4xl font-semibold tracking-tight md:text-6xl">
               Pricing that scales with your event business.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/65 md:text-lg">
@@ -285,7 +285,7 @@ const Pricing = () => {
           <div className="mx-auto max-w-3xl">
             <div className="text-center">
               <HelpCircle className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />
-              <h2 className="mt-3 text-3xl font-bold tracking-tight">Pricing questions</h2>
+              <h2 className="mt-3 text-3xl font-semibold tracking-tight">Pricing questions</h2>
               <p className="mt-3 text-muted-foreground">Everything you need to understand the launch model before you talk to the team.</p>
             </div>
 
@@ -300,10 +300,10 @@ const Pricing = () => {
           </div>
         </section>
 
-        <section className="bg-slate-950 text-white">
+        <section className="bg-brand-navy-deep text-white">
           <div className="container mx-auto px-4 py-14 text-center md:py-16">
             <Sparkles className="mx-auto h-6 w-6 text-primary" aria-hidden="true" />
-            <h2 className="mt-4 text-3xl font-bold tracking-tight">Ready to plan your next event?</h2>
+            <h2 className="mt-4 text-3xl font-semibold tracking-tight">Ready to plan your next event?</h2>
             <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/60">
               See the organizer workflow in context and discuss which commercial model fits your event portfolio.
             </p>

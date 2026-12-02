@@ -17,7 +17,7 @@ export function AboutExhibition({ description }: { description: string | null })
 
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-3">About the Exhibition</h2>
+      <h2 className="font-display text-xl font-semibold mb-3">About the exhibition</h2>
       <p className="text-muted-foreground whitespace-pre-line leading-relaxed max-w-[65ch]">{shown}</p>
       {isLong && (
         <button

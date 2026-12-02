@@ -102,15 +102,15 @@ export default function OrganizerDemo() {
       <SeoHead title="Book an ExhibitTix Demo | Exhibition Management Platform" description="Talk to the ExhibitTix team about managing your exhibitions, venues, stalls, exhibitors, visitors, ticketing, check-in and leads." canonicalUrl="/organizer-demo" robots="noindex,nofollow" />
       <Header />
       <main>
-        <section className="bg-slate-950 text-white">
+        <section className="bg-brand-navy-deep text-white">
           <div className="container mx-auto grid gap-10 px-4 py-14 md:py-20 lg:grid-cols-[.9fr_1.1fr] lg:items-center">
             <div>
-              <Link to="/organizers" className="text-sm text-white/60 hover:text-white">← Back to Organizer Platform</Link>
-              <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-primary">
+              <Link to="/organizers" className="text-sm text-white/80 hover:text-white">← Back to Organizer Platform</Link>
+              <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-accent">
                 <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                 ORGANIZER DEMO
               </div>
-              <h1 className="mt-5 max-w-2xl text-4xl font-bold leading-tight tracking-tight md:text-5xl">
+              <h1 className="mt-5 max-w-2xl text-4xl font-semibold leading-tight tracking-tight md:text-5xl">
                 See how ExhibitTix can run your next event.
               </h1>
               <p className="mt-5 max-w-xl text-base leading-7 text-white/65 md:text-lg">
@@ -127,7 +127,7 @@ export default function OrganizerDemo() {
                     <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                     <div>
                       <div className="text-sm font-semibold">{title}</div>
-                      <div className="mt-1 text-sm leading-6 text-white/55">{description}</div>
+                      <div className="mt-1 text-sm leading-6 text-white/70">{description}</div>
                     </div>
                   </div>
                 ))}
@@ -140,7 +140,7 @@ export default function OrganizerDemo() {
                   <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
                     <CheckCircle2 className="h-7 w-7 text-primary" aria-hidden="true" />
                   </div>
-                  <h2 className="mt-5 text-2xl font-bold">Demo request received.</h2>
+                  <h2 className="mt-5 text-2xl font-semibold">Demo request received.</h2>
                   <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">
                     Thanks for reaching out. Our team will review your requirements and contact you about the next step.
                   </p>
@@ -241,7 +241,7 @@ export default function OrganizerDemo() {
         <section className="container mx-auto px-4 py-12 md:py-16">
           <div className="mx-auto max-w-2xl text-center">
             <Phone className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />
-            <h2 className="mt-3 text-2xl font-bold">Prefer to talk first?</h2>
+            <h2 className="mt-3 text-2xl font-semibold">Prefer to talk first?</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               You can also reach the ExhibitTix team through the existing support channels.
             </p>

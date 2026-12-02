@@ -53,7 +53,8 @@
     --brand-blue: 212 98% 49%;
     --brand-cyan: 196 88% 49%;
 
-    --gradient-hero: linear-gradient(135deg, hsl(var(--brand-navy)) 0%, hsl(var(--brand-blue)) 58%, hsl(var(--brand-cyan)) 100%);
+    /* Hero ground: navy-led so white text stays AAA end to end and blue stays the rare accent (brand 60/25/10/5). */
+    --gradient-hero: linear-gradient(135deg, hsl(var(--brand-navy-deep)) 0%, hsl(var(--brand-navy)) 55%, hsl(212 80% 30%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(var(--background)) 100%);
     --gradient-accent: linear-gradient(135deg, hsl(var(--brand-blue)) 0%, hsl(var(--brand-cyan)) 100%);
     --gradient-brand: linear-gradient(135deg, hsl(var(--brand-navy)) 0%, hsl(var(--brand-blue)) 58%, hsl(var(--brand-cyan)) 100%);

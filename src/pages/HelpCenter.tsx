@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { Link } from "react-router-dom";
 import { 
   Search, Ticket, CreditCard, Calendar, Shield, Building2, 
@@ -7,7 +8,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Accordion,
   AccordionContent,
@@ -30,31 +30,31 @@ const HelpCenter = () => {
   const categories = [
     {
       icon: Ticket,
-      title: "Booking Tickets",
+      title: "Booking tickets",
       description: "Learn how to book, manage, and cancel tickets",
       link: "/how-booking-works",
     },
     {
       icon: CreditCard,
-      title: "Payments & Refunds",
+      title: "Payments & refunds",
       description: "Payment methods, refund policies, and invoices",
       link: "/refund-policy",
     },
     {
       icon: Calendar,
-      title: "Event Information",
+      title: "Event information",
       description: "Event timings, venue details, and what to expect",
       link: "/events",
     },
     {
       icon: Shield,
-      title: "Account & Security",
+      title: "Account & security",
       description: "Manage your account, password, and privacy",
       link: "/account/settings",
     },
     {
       icon: Building2,
-      title: "For Exhibitors",
+      title: "For exhibitors",
       description: "Listing events, managing bookings, and analytics",
       link: "/how-exhibitions-work",
     },
@@ -105,17 +105,7 @@ const HelpCenter = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="py-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            Help Center
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
-            How Can We Help?
-          </h1>
-          <p className="text-primary-foreground text-lg max-w-2xl mx-auto mb-8">
-            Find answers to common questions or get in touch with our support team.
-          </p>
+      <MarketingHero eyebrow="Help center" title="How can we help?" description={"Find answers to common questions or get in touch with our support team."}>
 
           {/* Search Bar */}
           <div className="max-w-xl mx-auto">
@@ -131,13 +121,12 @@ const HelpCenter = () => {
               />
             </div>
           </div>
-        </div>
-      </section>
+      </MarketingHero>
 
       {/* Help Categories */}
       <section className="section-padding">
         <div className="container mx-auto">
-          <h2 className="section-title text-center mb-10">Browse by Topic</h2>
+          <h2 className="section-title text-center mb-10">Browse by topic</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {categories.map((category, index) => (
               <CategoryLink key={index} to={category.link}>
@@ -167,7 +156,7 @@ const HelpCenter = () => {
       <section id="faqs" className="section-padding bg-muted/30 scroll-mt-20">
         <div className="container mx-auto">
           <div className="section-header">
-            <h2 className="section-title">Frequently Asked Questions</h2>
+            <h2 className="section-title">Frequently asked questions</h2>
             <p className="section-subtitle">Quick answers to common questions</p>
           </div>
 
@@ -202,7 +191,7 @@ const HelpCenter = () => {
       <section className="section-padding">
         <div className="container mx-auto">
           <div className="text-center mb-10">
-            <h2 className="section-title">Still Need Help?</h2>
+            <h2 className="section-title">Still need help?</h2>
             <p className="section-subtitle">Our support team is here for you</p>
           </div>
 
@@ -212,7 +201,7 @@ const HelpCenter = () => {
                 <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
                   <Mail className="w-6 h-6 text-primary" />
                 </div>
-                <h3 className="font-semibold mb-2">Email Support</h3>
+                <h3 className="font-semibold mb-2">Email support</h3>
                 <p className="text-sm text-muted-foreground mb-1">Get a response within 24 hours</p>
                 <p className="text-sm font-medium mb-4 break-all">{contact.supportEmail}</p>
                 <Button asChild variant="outline" className="w-full"><Link to="/contact">Send us a message</Link></Button>
@@ -225,7 +214,7 @@ const HelpCenter = () => {
                   <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
                     <Phone className="w-6 h-6 text-primary" />
                   </div>
-                  <h3 className="font-semibold mb-2">Phone Support</h3>
+                  <h3 className="font-semibold mb-2">Phone support</h3>
                   {contact.supportHours && <p className="text-sm text-muted-foreground mb-4">{contact.supportHours}</p>}
                   <Button asChild variant="outline" className="w-full"><a href={telHref(contact.supportPhone)}>{contact.supportPhone}</a></Button>
                 </CardContent>

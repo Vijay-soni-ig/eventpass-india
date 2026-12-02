@@ -149,7 +149,7 @@ const BookingFlow = () => {
           <div className="w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
             <AlertCircle className="w-10 h-10 text-destructive" />
           </div>
-          <h1 className="font-display text-3xl mb-4">Booking Error</h1>
+          <h1 className="font-display text-3xl mb-4">Booking error</h1>
           <p className="text-muted-foreground mb-6">
             Unable to process your booking. Please try again.
           </p>
@@ -598,7 +598,7 @@ const BookingFlow = () => {
                   </div>
 
                   <h2 className="font-display text-3xl text-foreground mb-2">
-                    Booking Confirmed! 🎉
+                    Booking confirmed! 🎉
                   </h2>
                   <p className="text-muted-foreground mb-8">
                     Your tickets have been sent to <span className="font-medium text-foreground">{userDetails.email}</span>
@@ -642,7 +642,7 @@ const BookingFlow = () => {
                   <Separator className="my-8" />
 
                   <div className="bg-muted/50 rounded-xl p-6 text-left">
-                    <h4 className="font-semibold mb-4">Booking Details</h4>
+                    <h4 className="font-semibold mb-4">Booking details</h4>
                     <div className="grid sm:grid-cols-2 gap-4 text-sm">
                       <div>
                         <p className="text-muted-foreground">Exhibition</p>

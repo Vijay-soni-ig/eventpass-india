@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { 
   Users, Target, Award, Globe, Shield, Heart, 
   Building2, TrendingUp, CheckCircle2, ArrowRight
@@ -25,17 +26,17 @@ const AboutUs = () => {
   const values = [
     {
       icon: Shield,
-      title: "Trust & Security",
+      title: "Trust & security",
       description: "We prioritize the security of every transaction and the trust of our users above all else.",
     },
     {
       icon: Heart,
-      title: "User-First Approach",
+      title: "User-First approach",
       description: "Every feature we build starts with understanding what our visitors and exhibitors truly need.",
     },
     {
       icon: Globe,
-      title: "Pan-India Reach",
+      title: "Pan-India reach",
       description: "From metros to tier-2 cities, we're making exhibitions accessible to everyone across India.",
     },
     {
@@ -52,21 +53,7 @@ const AboutUs = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="pt-14 pb-12 md:pt-20 md:pb-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            About ExhibitTix
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl lg:text-6xl font-bold text-primary-foreground mb-4">
-            Connecting India with
-            <span className="block">Amazing Exhibitions</span>
-          </h1>
-          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
-            We're on a mission to make exhibition discovery and booking seamless for millions of visitors
-            while empowering exhibitors to reach their audience.
-          </p>
-        </div>
-      </section>
+      <MarketingHero size="large" eyebrow="About ExhibitTix" title="Connecting India with amazing exhibitions" description="We're on a mission to make exhibition discovery and booking seamless for millions of visitors while empowering exhibitors to reach their audience." />
 
       {/* Stats */}
       <section className="py-8 md:py-10 bg-card border-b">
@@ -96,7 +83,7 @@ const AboutUs = () => {
                 Our Story
               </Badge>
               <h2 className="section-title text-left mb-5">
-                Born from a Simple Idea
+                Born from a simple idea
               </h2>
               <div className="space-y-4 text-muted-foreground leading-relaxed max-w-xl">
                 <p>
@@ -150,7 +137,7 @@ const AboutUs = () => {
               <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-4">
                 <Target className="w-6 h-6 text-primary" aria-hidden="true" />
               </div>
-              <h3 className="font-display text-xl font-semibold mb-3">Our Mission</h3>
+              <h3 className="font-display text-xl font-semibold mb-3">Our mission</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
                 To democratize access to exhibitions and cultural events across India by building
                 the most user-friendly platform for discovery, booking, and exhibition management.
@@ -161,7 +148,7 @@ const AboutUs = () => {
               <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-4">
                 <Globe className="w-6 h-6 text-primary" aria-hidden="true" />
               </div>
-              <h3 className="font-display text-xl font-semibold mb-3">Our Vision</h3>
+              <h3 className="font-display text-xl font-semibold mb-3">Our vision</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
                 To become the go-to platform for every exhibition experience in India – from
                 discovery to doorstep. We envision a future where attending an exhibition is
@@ -176,7 +163,7 @@ const AboutUs = () => {
       <section className="py-14 md:py-20">
         <div className="container mx-auto">
           <div className="text-center mb-10 md:mb-12">
-            <h2 className="section-title mb-3">Our Values</h2>
+            <h2 className="section-title mb-3">Our values</h2>
             <p className="section-subtitle">
               The principles that guide everything we do
             </p>
@@ -200,7 +187,7 @@ const AboutUs = () => {
       <section className="py-14 md:py-20 bg-foreground text-background">
         <div className="container mx-auto">
           <div className="text-center mb-10 md:mb-12">
-            <h2 className="section-title mb-3 text-background">Who We Serve</h2>
+            <h2 className="section-title mb-3 text-background">Who we serve</h2>
             <p className="section-subtitle text-background/60">
               Built for both sides of every exhibition
             </p>
@@ -211,7 +198,7 @@ const AboutUs = () => {
               <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
                 <Users className="w-6 h-6 text-primary" aria-hidden="true" />
               </div>
-              <h3 className="font-display text-xl font-semibold mb-4 text-background">For Visitors</h3>
+              <h3 className="font-display text-xl font-semibold mb-4 text-background">For visitors</h3>
               <ul className="space-y-3">
                 {[
                   "Discover exhibitions across 50+ cities",
@@ -231,7 +218,7 @@ const AboutUs = () => {
               <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center mb-5">
                 <Building2 className="w-6 h-6 text-primary" aria-hidden="true" />
               </div>
-              <h3 className="font-display text-xl font-semibold mb-4 text-background">For Exhibitors</h3>
+              <h3 className="font-display text-xl font-semibold mb-4 text-background">For exhibitors</h3>
               <ul className="space-y-3">
                 {[
                   "Reach 2M+ potential visitors",
@@ -254,7 +241,7 @@ const AboutUs = () => {
       {/* CTA */}
       <section className="py-14 md:py-16">
         <div className="container mx-auto text-center">
-          <h2 className="section-title mb-4">Ready to Get Started?</h2>
+          <h2 className="section-title mb-4">Ready to get started?</h2>
           <p className="text-muted-foreground text-lg mb-8 max-w-2xl mx-auto">
             Whether you're looking to discover amazing exhibitions or list your own event,
             ExhibitTix has you covered.

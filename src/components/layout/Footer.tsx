@@ -25,7 +25,7 @@ const Footer = () => {
 
           {/* Quick Links */}
           <div>
-            <h3 className="font-display font-semibold mb-4">For Visitors</h3>
+            <h3 className="font-display font-semibold mb-4">For visitors</h3>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/exhibitions" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Browse Exhibitions</Link></li>
               <li><Link to="/how-booking-works" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">How Booking Works</Link></li>
@@ -36,7 +36,7 @@ const Footer = () => {
 
           {/* For Exhibitors */}
           <div>
-            <h3 className="font-display font-semibold mb-4">For Exhibitors</h3>
+            <h3 className="font-display font-semibold mb-4">For exhibitors</h3>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/exhibitors" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Why List With Us</Link></li>
               <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">How It Works</Link></li>

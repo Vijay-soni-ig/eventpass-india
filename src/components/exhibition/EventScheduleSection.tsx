@@ -33,7 +33,7 @@ export function EventScheduleSection({ schedule }: { schedule: ScheduleItem[] | 
 
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-4">Dates &amp; Schedule</h2>
+      <h2 className="font-display text-xl font-semibold mb-4">Dates &amp; schedule</h2>
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Exhibition schedule by day">
         {items.map((item) => {
           const { weekday, day, month } = formatDay(item.date);

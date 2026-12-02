@@ -75,7 +75,7 @@ export default function EventRegistration() {
         <CardContent className="p-8 text-center space-y-5">
           <CheckCircle2 className="mx-auto h-14 w-14 text-primary"/>
           <div>
-            <h1 className="text-2xl font-bold">{pending ? "Registration submitted" : "You're registered"}</h1>
+            <h1 className="text-2xl font-semibold">{pending ? "Registration submitted" : "You're registered"}</h1>
             <p className="mt-2 text-muted-foreground">{pending ? "Your registration is pending organizer approval." : "Your registration has been confirmed."}</p>
           </div>
           <div className="rounded-lg border bg-muted/30 p-4 text-left text-sm">
@@ -105,7 +105,7 @@ export default function EventRegistration() {
       <div className="grid lg:grid-cols-[1fr_420px] gap-8 items-start">
         <section>
           <p className="text-sm text-primary font-medium flex items-center gap-2"><Users className="h-4 w-4"/>Event registration</p>
-          <h1 className="mt-2 text-3xl font-bold">{event.title}</h1>
+          <h1 className="mt-2 text-3xl font-semibold">{event.title}</h1>
           <p className="mt-3 text-muted-foreground">Register to attend this event. Your details are used only to manage your event registration.</p>
         </section>
         <Card>
