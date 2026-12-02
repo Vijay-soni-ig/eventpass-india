@@ -679,3 +679,22 @@ test("event lead analytics are restricted to the authenticated exhibitor busines
   await prisma.eventLead.deleteMany({ where: { eventId, exhibitorBusinessId: { in: [ownerBusiness.id, otherBusiness.id] } } });
   await prisma.exhibitionExhibitor.deleteMany({ where: { id: { in: [ownerParticipation.id, otherParticipation.id] } } });
 });
+
+test("event lead analytics return empty metrics, not 403, for an exhibitor with no Universal Event participation yet", async () => {
+  const newcomer = await signup("analytics-newcomer");
+  const stranger = await signup("analytics-stranger");
+  const strangerBusiness = await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { ownerId: stranger.userId } });
+
+  const own = await fetch(baseUrl + "/api/event-leads/analytics", { headers: { Authorization: "Bearer " + newcomer.token } });
+  assert.equal(own.status, 200);
+  const body = await own.json();
+  assert.equal(body.totalLeads, 0);
+  assert.equal(body.followUpsDue, 0);
+  assert.equal(body.conversionRate, 0);
+
+  // Authorization is still enforced: asking for someone else's business remains forbidden.
+  const foreign = await fetch(baseUrl + "/api/event-leads/analytics?exhibitorBusinessId=" + strangerBusiness.id, {
+    headers: { Authorization: "Bearer " + newcomer.token },
+  });
+  assert.equal(foreign.status, 403);
+});

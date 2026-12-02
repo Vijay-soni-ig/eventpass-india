@@ -758,7 +758,13 @@ router.get("/analytics", async (req, res) => {
       ? scope.exhibitorIds.filter((id) => id === businessId)
       : scope.exhibitorIds;
     const participationPairs = scope.exhibitorParticipationPairs.filter((pair) => allowedBusinessIds.includes(pair.exhibitorBusinessId));
-    if (allowedBusinessIds.length === 0 || participationPairs.length === 0) return null;
+    // No access to the requested business (or none at all) is an authorization failure.
+    if (allowedBusinessIds.length === 0) return null;
+    // Authorized, but not yet participating in any Universal Event: that is "no leads yet", not "forbidden".
+    // Returning 403 here made the exhibitor Leads page show a permission error for brand-new exhibitors.
+    if (participationPairs.length === 0) {
+      return { totalLeads: 0, newLeads: 0, contactedLeads: 0, convertedLeads: 0, lostLeads: 0, conversionRate: 0, followUpsDue: 0, visitorsInteractedWith: 0 };
+    }
 
     const where: Prisma.EventLeadWhereInput = {
       OR: participationPairs.map((pair) => ({ eventId: pair.eventId, exhibitorBusinessId: pair.exhibitorBusinessId })),
