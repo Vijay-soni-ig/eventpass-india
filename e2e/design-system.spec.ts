@@ -63,4 +63,22 @@ test.describe("ExhibitTix design system visual contract", () => {
     const backgroundColor = await cta.evaluate((element) => getComputedStyle(element).backgroundColor);
     expect(backgroundColor).toBe("rgb(220, 229, 239)");
   });
+
+  for (const path of ["/events", "/exhibitions", "/how-exhibitions-work"]) {
+    test(`dark-mode hero text on ${path} stays white on the navy brand surface`, async ({ page }) => {
+      await page.addInitScript(() => {
+        try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
+      });
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveClass(/dark/);
+
+      const hero = page.locator(".gradient-hero").first();
+      await expect(hero).toBeVisible();
+      const heading = hero.locator("h1, h2").first();
+      await expect(heading).toBeVisible();
+      // --on-brand is white in both themes; primary-foreground and card turn navy in dark mode,
+      // which made this text disappear into the navy hero (UX review P1 #1).
+      await expect(heading).toHaveCSS("color", "rgb(255, 255, 255)");
+    });
+  }
 });

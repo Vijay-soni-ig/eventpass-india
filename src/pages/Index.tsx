@@ -415,7 +415,7 @@ const Index = () => {
                       onClick={() => setUpcomingFilter(f.key)}
                       className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors min-h-[36px] ${
                         upcomingFilter === f.key
-                          ? "bg-primary text-primary-foreground"
+                          ? "bg-primary text-on-brand"
                           : "bg-card border border-border text-foreground/70 hover:text-foreground hover:bg-muted"
                       }`}
                     >
@@ -499,18 +499,18 @@ const Index = () => {
       {/* =================== ORGANIZER CTA =================== */}
       <section className="container mx-auto px-4 pb-14">
         <div className="gradient-hero rounded-2xl p-8 md:p-12 text-center">
-          <Building2 className="w-10 h-10 text-primary-foreground mx-auto mb-4" aria-hidden="true" />
-          <h2 className="font-display text-2xl md:text-3xl font-semibold text-primary-foreground mb-3">
+          <Building2 className="w-10 h-10 text-on-brand mx-auto mb-4" aria-hidden="true" />
+          <h2 className="font-display text-2xl md:text-3xl font-semibold text-on-brand mb-3">
             Run an event?
           </h2>
-          <p className="text-primary-foreground max-w-xl mx-auto mb-6">
+          <p className="text-on-brand max-w-xl mx-auto mb-6">
             Create events, manage stalls and exhibitors, sell tickets, check in visitors and track event results from one platform.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Button asChild size="lg" variant="secondary">
               <Link to="/organizers">Explore for Organizers</Link>
             </Button>
-            <Button asChild size="lg" variant="ghost" className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
+            <Button asChild size="lg" variant="ghost" className="text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand">
               <Link to="/how-exhibitions-work">Learn How It Works</Link>
             </Button>
           </div>

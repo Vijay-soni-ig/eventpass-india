@@ -43,6 +43,7 @@ export default {
           blue: "hsl(var(--brand-blue))",
           cyan: "hsl(var(--brand-cyan))",
         },
+        "on-brand": "hsl(var(--on-brand))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

@@ -26,7 +26,7 @@ interface CityCardProps {
 function CityImageFallback({ city }: { city: string }) {
   return (
     <div className="w-full h-full gradient-hero flex items-center justify-center" aria-hidden="true">
-      <span className="font-display text-2xl font-bold text-primary-foreground/90">
+      <span className="font-display text-2xl font-bold text-on-brand/90">
         {city.charAt(0).toUpperCase()}
       </span>
     </div>
