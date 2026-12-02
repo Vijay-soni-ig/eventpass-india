@@ -49,6 +49,7 @@ const AboutUs = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="About ExhibitTix | Exhibitions & Events in India" description="Learn about ExhibitTix, the platform that connects visitors, exhibitors and organizers of exhibitions and events across India." canonicalUrl="/about" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="pt-14 pb-12 md:pt-20 md:pb-16 gradient-hero">
@@ -274,6 +275,7 @@ const AboutUs = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

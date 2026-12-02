@@ -228,7 +228,9 @@ const ExhibitionDetail = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <LoadingState label="Loading exhibition..." />
+        </main>
         <Footer />
       </div>
     );
@@ -238,6 +240,7 @@ const ExhibitionDetail = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-20 text-center">
           <h1 className="font-display text-3xl mb-4">Exhibition Not Found</h1>
           <p className="text-muted-foreground mb-6">
@@ -247,6 +250,7 @@ const ExhibitionDetail = () => {
             <Link to="/exhibitions">Browse Exhibitions</Link>
           </Button>
         </div>
+        </main>
         <Footer />
       </div>
     );
@@ -274,6 +278,7 @@ const ExhibitionDetail = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
 
       <div className="bg-secondary/30 py-3">
         <div className="container mx-auto">
@@ -474,6 +479,7 @@ const ExhibitionDetail = () => {
         </div>
       </div>
 
+      </main>
       <Footer />
     </div>
   );

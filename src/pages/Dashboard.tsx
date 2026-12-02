@@ -133,6 +133,7 @@ const Dashboard = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
 
       <div className="container mx-auto py-8">
         <div className="grid lg:grid-cols-4 gap-8">
@@ -325,6 +326,7 @@ const Dashboard = () => {
         </div>
       </div>
 
+      </main>
       <Footer />
     </div>
   );

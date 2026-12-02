@@ -28,6 +28,7 @@ const ForExhibitors = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="List Your Exhibition on ExhibitTix | For Organizers" description="List your exhibition on ExhibitTix: publish the event, open stall bookings and sell tickets to visitors across India." canonicalUrl="/exhibitors" />
       <Header />
+      <main>
 
       {/* Hero */}
       <section className="gradient-hero py-20 lg:py-28">
@@ -94,6 +95,7 @@ const ForExhibitors = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

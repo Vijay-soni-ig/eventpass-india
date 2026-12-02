@@ -168,6 +168,7 @@ export default function MyTickets() {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
 
       <div className="container mx-auto py-8">
         <div className="mb-6">
@@ -228,6 +229,7 @@ export default function MyTickets() {
         )}
       </div>
 
+      </main>
       <Footer />
     </div>
   );

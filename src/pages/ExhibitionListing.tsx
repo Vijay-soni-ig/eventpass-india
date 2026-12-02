@@ -314,6 +314,7 @@ const ExhibitionListing = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Browse Exhibitions in India | ExhibitTix" description="Find trade fairs, expos and exhibitions across India, and book tickets or stalls." canonicalUrl="/exhibitions" />
       <Header />
+      <main>
 
       <section className="gradient-hero pt-10 pb-8 md:pt-12 md:pb-10">
         <div className="container mx-auto">
@@ -605,6 +606,7 @@ const ExhibitionListing = () => {
         )}
       </div>
 
+      </main>
       <Footer />
     </div>
   );

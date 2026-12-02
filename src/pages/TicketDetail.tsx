@@ -47,9 +47,11 @@ export default function TicketDetail() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-8 max-w-2xl">
           <LoadingState label="Loading your ticket..." centered />
         </div>
+        </main>
         <Footer />
       </div>
     );
@@ -59,6 +61,7 @@ export default function TicketDetail() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-8 max-w-2xl">
           {/* Deliberately generic — the backend returns the same 404 whether
               this ticket doesn't exist or belongs to someone else, so this
@@ -75,6 +78,7 @@ export default function TicketDetail() {
             </Link>
           </div>
         </div>
+        </main>
         <Footer />
       </div>
     );
@@ -87,6 +91,7 @@ export default function TicketDetail() {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
 
       <div className="container mx-auto py-8 max-w-2xl">
         <Link to="/my-tickets" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-2 md:mb-6 md:min-h-0">
@@ -208,6 +213,7 @@ export default function TicketDetail() {
         </div>
       </div>
 
+      </main>
       <Footer />
     </div>
   );

@@ -35,6 +35,7 @@ const RefundPolicy = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Refund & Cancellation Policy | ExhibitTix" description="How refunds and cancellations work for tickets and stall bookings on ExhibitTix." canonicalUrl="/refund-policy" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -207,6 +208,7 @@ const RefundPolicy = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

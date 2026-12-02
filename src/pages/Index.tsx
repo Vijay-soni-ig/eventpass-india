@@ -180,6 +180,7 @@ const Index = () => {
         canonicalUrl="/"
       />
       <Header />
+      <main>
 
       {/* =================== HERO + SEARCH =================== */}
       <section className="relative overflow-hidden">
@@ -516,6 +517,7 @@ const Index = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );
