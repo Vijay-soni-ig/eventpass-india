@@ -130,6 +130,62 @@ export const NON_CONSUMING_TICKET_STATUSES = ["failed", "refunded"] as const;
 // running or preparing, occupying one of the plan's exhibition slots.
 // Only marking an exhibition "completed" frees the slot for a new one.
 const NON_ACTIVE_EXHIBITION_STATUSES = ["completed"] as const;
+const NON_ACTIVE_EVENT_STATUSES = ["COMPLETED", "CANCELLED"] as const;
+
+/**
+ * Standalone Universal Events (conference, workshop, ...) have no Exhibition
+ * row, so counting only `exhibition` rows let organizers create unlimited
+ * standalone events past `plan.eventLimit` on paid plans. Exhibition-typed Events always have a paired Exhibition
+ * row and are already counted through it, so only events with NO linked
+ * exhibition and a non-EXHIBITION type are added here (no double counting).
+ */
+function standaloneEventWhere(organizerId: string): Prisma.EventWhereInput {
+  return { organizerId, exhibition: { is: null }, eventType: { not: "EXHIBITION" } };
+}
+
+/**
+ * `active` is the ongoing-capacity count compared against `plan.eventLimit`
+ * (non-completed exhibitions + non-completed/cancelled/archived standalone
+ * events). `everCreated` deliberately stays exhibition-only: the Starter
+ * free-trial slot is still defined as the "free first exhibition". Whether
+ * trialing organizers should also be capped on standalone events is a
+ * commercial-policy decision and is intentionally not changed here.
+ */
+async function countOrganizerEvents(client: PrismaClientOrTx, organizerId: string): Promise<{ active: number; everCreated: number }> {
+  const [activeExhibitions, allExhibitions, activeStandalone] = await Promise.all([
+    client.exhibition.count({ where: { organizerId, status: { notIn: [...NON_ACTIVE_EXHIBITION_STATUSES] } } }),
+    client.exhibition.count({ where: { organizerId } }),
+    client.event.count({ where: { ...standaloneEventWhere(organizerId), archivedAt: null, status: { notIn: [...NON_ACTIVE_EVENT_STATUSES] } } }),
+  ]);
+  return { active: activeExhibitions + activeStandalone, everCreated: allExhibitions };
+}
+
+/**
+ * Standalone Universal Event creation (POST /api/events). Applies the same
+ * ongoing-capacity check as exhibitions against `plan.eventLimit`, counting
+ * exhibitions and standalone events together. A Starter+trialing organizer is
+ * intentionally NOT capped here: the free-trial slot is defined as the free
+ * first *exhibition*, and whether trial organizers should also be limited on
+ * standalone events is a commercial-policy decision left to the business.
+ */
+export async function assertCanCreateStandaloneEvent(tx: Prisma.TransactionClient, organizerId: string): Promise<void> {
+  const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
+  assertSubscriptionEligible(subscription, plan.name);
+  if (plan.code === "starter" && subscription.status === "trialing") return;
+  if (plan.eventLimit === null) return;
+  const { active } = await countOrganizerEvents(tx, organizerId);
+  if (active >= plan.eventLimit) {
+    throw new EntitlementError({
+      code: "PLAN_LIMIT_EXCEEDED",
+      resource: "exhibition",
+      message: `Your ${plan.name} plan allows ${plan.eventLimit} active event${plan.eventLimit === 1 ? "" : "s"}.`,
+      currentUsage: active,
+      limit: plan.eventLimit,
+      plan: plan.name,
+      action: "upgrade",
+    });
+  }
+}
 
 /**
  * Exhibition creation — two write paths call this: POST /api/exhibitions
@@ -156,7 +212,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
   assertSubscriptionEligible(subscription, plan.name);
 
   if (plan.code === "starter" && subscription.status === "trialing") {
-    const everCreated = await tx.exhibition.count({ where: { organizerId } });
+    const { everCreated } = await countOrganizerEvents(tx, organizerId);
     if (everCreated >= 1) {
       throw new EntitlementError({
         code: "PLAN_LIMIT_EXCEEDED",
@@ -173,7 +229,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
 
   if (plan.eventLimit === null) return { wasTrialFirstExhibition: false }; // Enterprise / unlimited
 
-  const activeCount = await tx.exhibition.count({ where: { organizerId, status: { notIn: [...NON_ACTIVE_EXHIBITION_STATUSES] } } });
+  const { active: activeCount } = await countOrganizerEvents(tx, organizerId);
   if (activeCount >= plan.eventLimit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
@@ -368,9 +424,8 @@ export interface OrganizerEntitlementSummary {
 export async function getOrganizerEntitlement(organizerId: string): Promise<OrganizerEntitlementSummary> {
   const { subscription, plan } = await loadEntitlementContext(prisma, organizerId);
 
-  const [exhibitionCount, everCreatedCount, exhibitorCount, visitorCount, stallCount, teamMemberCount] = await Promise.all([
-    prisma.exhibition.count({ where: { organizerId, status: { notIn: [...NON_ACTIVE_EXHIBITION_STATUSES] } } }),
-    prisma.exhibition.count({ where: { organizerId } }),
+  const [{ active: exhibitionCount, everCreated: everCreatedCount }, exhibitorCount, visitorCount, stallCount, teamMemberCount] = await Promise.all([
+    countOrganizerEvents(prisma, organizerId),
     prisma.exhibitionExhibitor.count({ where: { exhibition: { organizerId }, status: { in: [...CONSUMING_EXHIBITOR_STATUSES] } } }),
     prisma.ticketBooking.count({ where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } } }),
     prisma.stall.count({ where: { exhibition: { organizerId } } }),
