@@ -90,7 +90,10 @@ test.describe("Organizer Universal Event flows", () => {
 
     await eventCard.getByRole("link", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp("/organizer/events/" + EVENT_ID + "$"));
-    await expect(page.getByText("Universal Event workspace")).toBeVisible();
+    // One event hub (UX review P1 #7): live numbers, and no internal "Universal Event workspace" wording.
+    await expect(page.getByRole("region", { name: "Event numbers" })).toBeVisible();
+    await expect(page.getByTestId("event-kpi-tickets")).toContainText("Tickets sold");
+    await expect(page.getByText("Universal Event workspace")).toHaveCount(0);
     await expect(page.getByText("Conference", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open exhibition workspace" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Manage participants" })).toHaveCount(0);
@@ -135,6 +138,32 @@ test.describe("Organizer Universal Event flows", () => {
 
     await page.goto("/organizer/exhibitions");
     await expect(page.getByRole("heading", { name: "Exhibitions" })).toBeVisible();
+  });
+
+  test("an exhibition event has one hub: exhibition sections are tabs of the event, and lead back to it", async ({ page }) => {
+    await login(page);
+    const LINKED_EVENT = "e2e-linked-event-001";
+    const LINKED_EXHIBITION = "e2e-linked-exhibition-001";
+
+    // The exhibition screens link back to the event's overview instead of a separate list.
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/overview`);
+    await expect(page.getByRole("link", { name: "Event overview", exact: true })).toHaveAttribute("href", `/organizer/events/${LINKED_EVENT}`);
+    await expect(page.getByRole("link", { name: "Back to event overview" })).toHaveAttribute("href", `/organizer/events/${LINKED_EVENT}`);
+
+    // With the Exhibition module on, its sections are tabs on the event hub. The seed leaves module
+    // rows unset for this event, so the module list is answered here; the server still enforces it.
+    await page.route(`**/api/events/${LINKED_EVENT}/modules`, (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ modules: [{ id: "m-exh", eventId: LINKED_EVENT, moduleType: "EXHIBITION", enabled: true }] }),
+    }));
+    await page.goto(`/organizer/events/${LINKED_EVENT}`);
+    const sections = page.getByRole("navigation", { name: "Event workspace sections" });
+    await expect(sections.getByRole("link", { name: "Applications" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/applications`);
+    await expect(sections.getByRole("link", { name: "Floor plan" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/floor-plan`);
+    await expect(sections.getByRole("link", { name: "Exhibition tools" })).toHaveCount(0);
+    await expect(page.getByTestId("event-kpi-stalls")).toContainText("Stalls booked");
+    await expect(page.getByText("Universal Event workspace")).toHaveCount(0);
   });
 
   test("hides event edit and lifecycle actions from read-only organizer roles", async ({ page }) => {
@@ -403,8 +432,8 @@ test.describe("Organizer Universal Event flows", () => {
 
     // Do not match the /new route while the create mutation is navigating.
     await expect(page).toHaveURL((url) => url.pathname.startsWith("/organizer/events/") && url.pathname !== "/organizer/events/new", { timeout: 30_000 });
-    await expect(page.getByText("Universal Event workspace")).toBeVisible();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Event numbers" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Publish", exact: true }).click();

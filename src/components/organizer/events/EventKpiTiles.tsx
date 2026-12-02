@@ -1,0 +1,45 @@
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { useEventSummary } from "@/hooks/useEvents";
+import { eventKpis } from "@/lib/eventKpis";
+
+/** Live numbers on the event hub overview, from GET /api/events/:id/summary (tenant-scoped server-side). */
+export default function EventKpiTiles({ eventId }: { eventId: string }) {
+  const { data, isLoading, isError, refetch, isFetching } = useEventSummary(eventId);
+
+  if (isLoading) {
+    return (
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading event numbers">
+        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 w-full" />)}
+      </div>
+    );
+  }
+  if (isError || !data) {
+    return (
+      <Card role="alert">
+        <CardContent className="pt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-muted-foreground">Event numbers couldn't be loaded.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>{isFetching ? "Retrying..." : "Try again"}</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const tiles = eventKpis(data);
+  return (
+    <section aria-label="Event numbers">
+      <dl className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        {tiles.map((tile) => (
+          <Card key={tile.key} data-testid={`event-kpi-${tile.key}`}>
+            <CardContent className="pt-5 pb-5">
+              <dt className="text-sm text-muted-foreground">{tile.label}</dt>
+              <dd className="mt-1 font-display text-2xl font-semibold tabular-nums">{tile.value}</dd>
+              {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
+            </CardContent>
+          </Card>
+        ))}
+      </dl>
+    </section>
+  );
+}

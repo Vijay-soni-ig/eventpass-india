@@ -171,11 +171,8 @@ export default function EditEvent() {
     {linkedExhibition && <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
       <p className="font-medium">Exhibition event</p>
       <p className="mt-1 text-muted-foreground">
-        Core event details are now editable from this Universal Event workspace. Exhibition-specific operational content such as floor plans, stalls, exhibitor applications and public content remains in the compatibility tools while those modules are being migrated.
+        Edit the name, dates and venue here. Applications, the floor plan, exhibitors and the public page are in the tabs above.
       </p>
-      <Button asChild variant="link" className="px-0">
-        <Link to={`/organizer/exhibitions/${linkedExhibition.id}`}>Open Exhibition tools <ExternalLink className="ml-2 h-4 w-4" /></Link>
-      </Button>
     </div>}
 
     {participantsEnabled && <div className="flex flex-wrap gap-2">

@@ -1,4 +1,4 @@
-import { CalendarDays, Settings, Ticket, Users, Wrench, Building2 } from "lucide-react";
+import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -20,16 +20,20 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
   const canManageTickets = hasOrganizerPermission(user?.roles, "ticketType:manage");
   const canManageParticipants = hasOrganizerPermission(user?.roles, "event:update");
   const canManageEventExhibitors = hasOrganizerPermission(user?.roles, "eventExhibitor:manage");
+  const canViewApplications = hasOrganizerPermission(user?.roles, "exhibitionExhibitor:view");
+  const canManageStalls = hasOrganizerPermission(user?.roles, "stall:manage");
+  const canManageExhibition = hasOrganizerPermission(user?.roles, "exhibition:update");
+  // One hub per event (UX review P1 #7): when the Exhibition module is on, its sections show up
+  // here as tabs. They still render in the exhibition screens, which link back to this hub.
+  const exhibitionBase = event?.exhibition && enabled.has("EXHIBITION") ? `/organizer/exhibitions/${event.exhibition.id}` : null;
 
   const items = [
     { label: "Overview", to: `/organizer/events/${eventId}`, icon: CalendarDays, show: true },
     { label: "Event settings", to: `/organizer/events/${eventId}/edit`, icon: Settings, show: true },
-    {
-      label: "Exhibition tools",
-      to: event?.exhibition ? `/organizer/exhibitions/${event.exhibition.id}` : "",
-      icon: Wrench,
-      show: Boolean(event?.exhibition && enabled.has("EXHIBITION")),
-    },
+    { label: "Applications", to: `${exhibitionBase}/applications`, icon: Building2, show: Boolean(exhibitionBase) && canViewApplications },
+    { label: "Floor plan", to: `${exhibitionBase}/floor-plan`, icon: LayoutGrid, show: Boolean(exhibitionBase) && canManageStalls },
+    { label: "Exhibitors", to: `${exhibitionBase}/participants`, icon: Store, show: Boolean(exhibitionBase) && canManageExhibition },
+    { label: "Public page", to: `${exhibitionBase}/content`, icon: FileText, show: Boolean(exhibitionBase) && canManageExhibition },
     {
       label: "Exhibitor applications",
       to: `/organizer/events/${eventId}/exhibitor-applications`,
