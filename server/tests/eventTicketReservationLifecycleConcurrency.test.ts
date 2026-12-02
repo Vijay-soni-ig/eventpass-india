@@ -294,7 +294,13 @@ test("reservation cancellation and order creation serialize on the reservation r
   if (persisted.order) {
     assert.equal(orderResponse.status, 201, "the order request must be the winning operation");
     assert.equal(cancelResponse.status, 409, "an existing order prevents reservation cancellation");
-    assert.equal(persisted.status, "ACTIVE", "an ordered reservation must remain active for payment reconciliation");
+    // A free ticket's order is settled at once, which converts the reservation; a priced order
+    // keeps it ACTIVE until payment reconciliation. Either way it must never read CANCELLED.
+    assert.equal(
+      persisted.status,
+      persisted.order.status === "PAID" ? "CONVERTED" : "ACTIVE",
+      "an ordered reservation is converted once paid, and otherwise stays active for payment reconciliation",
+    );
     assert.equal(orderCount, 1);
   } else {
     assert.equal(cancelResponse.status, 200, "cancellation is the winning operation");
