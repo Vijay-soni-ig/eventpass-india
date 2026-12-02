@@ -45,10 +45,10 @@ export default function PlatformDashboard() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <KpiCard
-              label="Total Revenue"
-              value={formatCurrencyCompact(data.kpis.revenue.current)}
-              changePct={data.kpis.revenue.changePct}
-              supporting="vs previous period"
+              label="Net Revenue"
+              value={formatCurrencyCompact(data.kpis.netRevenue.current)}
+              changePct={data.kpis.netRevenue.changePct}
+              supporting={`Gross ${formatCurrencyCompact(data.kpis.grossRevenue.current)} · refunds ${formatCurrencyCompact(data.kpis.refunds.current)}`}
               icon={DollarSign}
               href="/platform/payments"
             />
