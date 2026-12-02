@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useParams, useSearchParams, useNavigate, Link } from "react-router-dom";
 import {
   Calendar,
@@ -75,11 +75,20 @@ const BookingFlow = () => {
   const [step, setStep] = useState<BookingStep>("tickets");
   const [quantity, setQuantity] = useState(Math.max(1, Math.min(maxQuantity, draft?.quantity ?? requestedQuantity)));
   const [visitDate, setVisitDate] = useState(draft?.visitDate ?? requestedVisitDate);
+  // Prefill from the signed-in account so visitors don't retype what we already know.
   const [userDetails, setUserDetails] = useState({
-    name: "",
-    email: "",
-    phone: "",
+    name: user?.fullName ?? "",
+    email: user?.email ?? "",
+    phone: user?.phone ?? "",
   });
+  useEffect(() => {
+    if (!user) return;
+    setUserDetails((current) => ({
+      name: current.name || user.fullName || "",
+      email: current.email || user.email || "",
+      phone: current.phone || user.phone || "",
+    }));
+  }, [user]);
   const [bookingId, setBookingId] = useState("");
   const [fullBookingId, setFullBookingId] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);

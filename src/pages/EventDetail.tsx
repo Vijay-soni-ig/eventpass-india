@@ -19,6 +19,7 @@ function dateRange(start: string | null, end: string | null) {
   if (!end || new Date(start).toDateString() === new Date(end).toDateString()) return a;
   return `${a} – ${new Date(end).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`;
 }
+const VISITOR_VISIBLE_MODULES = new Set(["REGISTRATION", "TICKETING", "EXHIBITORS", "FLOOR_PLAN", "SPEAKERS", "SESSIONS", "SPONSORS", "SEATING", "PARTICIPANTS"]);
 const moduleLabels: Record<string, string> = { REGISTRATION: "Registration", TICKETING: "Tickets", EXHIBITORS: "Exhibitors", STALL_BOOKING: "Stall booking", FLOOR_PLAN: "Floor plan", CHECK_IN: "Check-in", LEADS: "Lead capture", SPEAKERS: "Speakers", SESSIONS: "Sessions", SPONSORS: "Sponsors", VENDORS: "Vendors", VOLUNTEERS: "Volunteers", SEATING: "Seating", ANALYTICS: "Analytics", PARTICIPANTS: "Participants" };
 const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
 
@@ -44,7 +45,9 @@ export default function EventDetail() {
 
   const { event } = data;
   const isCompleted = eventStatusIsCompleted(event.status, event.endDate);
-  const modules = event.moduleEnablements.map(m => moduleLabels[m.moduleType] ?? m.moduleType.replace(/_/g, " "));
+  // Only modules a visitor can act on or see; operational ones (check-in, analytics, lead capture, stall booking,
+  // vendors, volunteers) are organizer/exhibitor tooling and must not appear as "what's available" to the public.
+  const modules = event.moduleEnablements.filter(m => VISITOR_VISIBLE_MODULES.has(m.moduleType)).map(m => moduleLabels[m.moduleType] ?? m.moduleType.replace(/_/g, " "));
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
     const key = participantLabels[participant.participantType] ?? "Participants";
