@@ -173,6 +173,12 @@ function OrganizerOnboarding() {
 export default function Onboarding() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState label="Preparing your setup..." />;
-  if (!user || user.onboarding?.role !== "organizer") return <Navigate to={user ? resolveHomeRoute(user.roles) : "/auth"} replace />;
+  if (!user) return <Navigate to="/auth" replace />;
+  if (user.onboarding?.role !== "organizer") {
+    // A freshly signed-up exhibitor has no business role yet, so resolveHomeRoute() would send them to the
+    // visitor dashboard. Match the sign-in redirect and keep them in the exhibitor portal.
+    const exhibitorOnboarding = user.onboarding?.role === "exhibitor" && user.onboarding.required && !user.onboarding.completed;
+    return <Navigate to={exhibitorOnboarding ? "/exhibitor-dashboard" : resolveHomeRoute(user.roles)} replace />;
+  }
   return <OrganizerOnboarding />;
 }

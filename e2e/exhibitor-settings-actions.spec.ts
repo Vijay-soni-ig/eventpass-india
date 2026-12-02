@@ -20,7 +20,7 @@ test.describe("Exhibitor settings interactions", () => {
   test("profile, notification preference and appearance persist", async ({ page, request }) => {
     const exhibitor = await createExhibitor(request);
     await signIn(page, exhibitor.token);
-    await page.goto("/exhibitor/settings");
+    await page.goto("/exhibitor-dashboard/settings");
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 
     await page.getByLabel("Full name").fill("E2E Updated Exhibitor");
@@ -52,7 +52,7 @@ test.describe("Exhibitor settings interactions", () => {
   test("profile save failure is surfaced and unsaved values remain editable", async ({ page, request }) => {
     const exhibitor = await createExhibitor(request);
     await signIn(page, exhibitor.token);
-    await page.goto("/exhibitor/settings");
+    await page.goto("/exhibitor-dashboard/settings");
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 
     await page.route("**/api/auth/me", async (route) => {
