@@ -104,7 +104,7 @@ export default function EventsList() {
     </div>
     {isLoading ? <LoadingState label="Loading events..." centered /> : isError ? <ErrorState centered description="Couldn't load your events." onRetry={() => refetch()} /> : events.length === 0 ? (
       <EmptyState icon={Calendar} title={archived ? "No archived events" : "No events found"}
-        description={archived ? "Archived events will appear here." : "Create your first event. Exhibitions are managed separately."}
+        description={archived ? "Archived events will appear here." : "Create your first event to start selling tickets or taking registrations."}
         action={!archived && canCreate ? <Button asChild><Link to="/organizer/events/new">Create your first event</Link></Button> : undefined} />
     ) : <>
       <div className="grid gap-4">{events.map((event) => <div key={event.id} className="rounded-xl border border-border bg-card p-5">

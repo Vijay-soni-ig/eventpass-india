@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, ChevronDown, ExternalLink, MapPin, RotateCcw, Trash2, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
+import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
+import { formatEventRange } from "@/lib/eventKpis";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { eventSummaryQueryKey, fetchEventSummary, useArchiveEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventStatus, type EventSummary } from "@/hooks/useEvents";
 
@@ -120,7 +122,7 @@ export default function UniversalEventOverview() {
             {event.exhibition && <Badge variant="outline">Exhibition module</Badge>}
             {event.archivedAt && <Badge variant="destructive">Archived</Badge>}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">Universal Event workspace</p>
+          <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${[event.venue, event.city].filter(Boolean).join(", ")}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} />}
@@ -177,23 +179,7 @@ export default function UniversalEventOverview() {
         );
       })()}
 
-      {event.exhibition && (
-        <Card className="border-primary/20 bg-primary/5">
-          <CardContent className="pt-6 text-sm">
-            <p className="font-medium">Exhibition capabilities are enabled for this event.</p>
-            <p className="mt-1 text-muted-foreground">Operational exhibition tools remain available through the compatibility workspace while the Universal Event workspace becomes the primary event entry point.</p>
-            <Button asChild variant="link" className="px-0">
-              <Link to={`/organizer/exhibitions/${event.exhibition.id}`}>Open exhibition tools</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card><CardContent className="pt-6"><div className="flex gap-3"><Calendar className="h-5 w-5 text-primary" /><div><p className="font-medium">Dates</p><p className="text-sm text-muted-foreground">{event.startDate ? new Date(event.startDate).toLocaleDateString() : "TBA"}{event.endDate ? ` – ${new Date(event.endDate).toLocaleDateString()}` : ""}</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex gap-3"><MapPin className="h-5 w-5 text-primary" /><div><p className="font-medium">Location</p><p className="text-sm text-muted-foreground">{[event.venue, event.city].filter(Boolean).join(", ") || "TBA"}</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex gap-3"><Users className="h-5 w-5 text-primary" /><div><p className="font-medium">Participants</p><p className="text-sm text-muted-foreground">Use the participant workspace for event people.</p></div></div></CardContent></Card>
-      </div>
+      {!event.archivedAt && <EventKpiTiles eventId={event.id} />}
 
       <Card>
         <CardHeader><CardTitle>Enabled modules</CardTitle></CardHeader>

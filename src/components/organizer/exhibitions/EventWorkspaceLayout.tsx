@@ -70,6 +70,8 @@ export default function EventWorkspaceLayout() {
     );
   }
 
+  // Exhibitions linked to an Event belong to that event's hub (UX review P1 #7).
+  const eventHub = exhibition.eventId ? `/organizer/events/${exhibition.eventId}` : null;
   const currentSection = (location.pathname.split("/").pop() as EventWorkspaceSection) || "overview";
   const pageLabel = SECTION_LABELS[currentSection] ?? "Overview";
 
@@ -98,14 +100,14 @@ export default function EventWorkspaceLayout() {
   return (
     <div className="space-y-6 animate-slide-up">
       <DashboardBreadcrumb
-        items={[{ label: "Exhibitions", to: "/organizer/exhibitions" }]}
+        items={eventHub ? [{ label: "Events", to: "/organizer/events" }, { label: exhibition.name, to: eventHub }] : [{ label: "Exhibitions", to: "/organizer/exhibitions" }]}
         page={pageLabel === "Overview" ? exhibition.name : `${exhibition.name} / ${pageLabel}`}
       />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-2 sm:items-center sm:gap-4 min-w-0">
           <Button variant="ghost" size="icon" className="shrink-0" asChild>
-            <Link to="/organizer/exhibitions">
+            <Link to={eventHub ?? "/organizer/exhibitions"} aria-label={eventHub ? "Back to event overview" : "Back to exhibitions"}>
               <ArrowLeft className="w-5 h-5" />
             </Link>
           </Button>
@@ -119,6 +121,9 @@ export default function EventWorkspaceLayout() {
                 <MapPin className="w-3.5 h-3.5" />
                 {exhibition.venue || "No venue set"}, {exhibition.city || "—"}
               </span>
+              {eventHub && (
+                <Link to={eventHub} className="text-primary hover:underline">Event overview</Link>
+              )}
               {exhibition.startDate && exhibition.endDate && (
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
