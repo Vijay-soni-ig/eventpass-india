@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -35,9 +36,7 @@ const StallFloorPlan = ({ exhibitionTitle, stalls, onApply, canApply, applyPendi
       'relative flex items-center justify-center w-20 h-20 md:w-24 md:h-24 rounded-md border-2 cursor-pointer transition-all duration-200 hover:scale-105';
 
     const statusStyles = {
-      available: 'bg-emerald-500/20 border-emerald-500 hover:bg-emerald-500/30',
-      sold: 'bg-destructive/20 border-destructive/50 cursor-not-allowed opacity-60',
-      reserved: 'bg-amber-500/20 border-amber-500 hover:bg-amber-500/30',
+      ...STALL_STATUS_CLASSES,
     } as const;
 
     const selectedStyles = selectedStall?.id === stall.id ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : '';
@@ -72,15 +71,15 @@ const StallFloorPlan = ({ exhibitionTitle, stalls, onApply, canApply, applyPendi
           {/* Legend */}
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500"></div>
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`}></div>
               <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-amber-500/40 border border-amber-500"></div>
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`}></div>
               <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-destructive/40 border border-destructive/50"></div>
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`}></div>
               <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
             </div>
           </div>
