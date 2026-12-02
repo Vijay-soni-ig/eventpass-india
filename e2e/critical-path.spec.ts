@@ -358,7 +358,7 @@ test("legacy linked Exhibition BookingFlow stays within 320px through tickets, d
   await assertNoHorizontalOverflow("payment dialog");
   await page.getByRole("button", { name: "Simulate Success" }).click();
 
-  await expect(page.getByRole("heading", { name: /Booking Confirmed/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Booking confirmed/i })).toBeVisible();
   await expect(page.getByRole("img", { name: "Ticket QR code" })).toBeVisible();
   await assertNoHorizontalOverflow("confirmation");
 });

@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { Mail, Phone, MapPin, Clock, Send, Building2, Ticket, Loader2, Check, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { toast } from "sonner";
@@ -25,20 +25,20 @@ function buildContactInfo(contact: SiteContact) {
   return [
     {
       icon: Mail,
-      title: "Email Us",
+      title: "Email us",
       detail: contact.supportEmail,
       subDetail: "We respond within 24 hours",
       href: `mailto:${contact.supportEmail}`,
       external: false,
     },
     ...(contact.supportPhone
-      ? [{ icon: Phone, title: "Call Us", detail: contact.supportPhone, subDetail: contact.supportHours ?? "", href: telHref(contact.supportPhone), external: false }]
+      ? [{ icon: Phone, title: "Call us", detail: contact.supportPhone, subDetail: contact.supportHours ?? "", href: telHref(contact.supportPhone), external: false }]
       : []),
     ...(contact.supportAddress
-      ? [{ icon: MapPin, title: "Visit Us", detail: contact.supportAddress, subDetail: "", href: mapUrl(contact.supportAddress), external: true }]
+      ? [{ icon: MapPin, title: "Visit us", detail: contact.supportAddress, subDetail: "", href: mapUrl(contact.supportAddress), external: true }]
       : []),
     ...(contact.supportHours
-      ? [{ icon: Clock, title: "Business Hours", detail: contact.supportHours, subDetail: "", href: null as string | null, external: false }]
+      ? [{ icon: Clock, title: "Business hours", detail: contact.supportHours, subDetail: "", href: null as string | null, external: false }]
       : []),
   ];
 }
@@ -180,19 +180,7 @@ const ContactUs = () => {
       <main>
 
       {/* Hero */}
-      <section className="pt-12 pb-10 md:pt-16 md:pb-12 gradient-hero">
-        <div className="container mx-auto text-center px-4">
-          <Badge className="mb-3 bg-primary-foreground/20 text-primary-foreground border-0">
-            Get in Touch
-          </Badge>
-          <h1 className="font-display text-3xl md:text-5xl font-bold text-primary-foreground mb-3">
-            Contact Us
-          </h1>
-          <p className="text-primary-foreground text-base md:text-lg max-w-2xl mx-auto">
-            Have questions? We're here to help. Send us a message and our team will get back to you as soon as possible.
-          </p>
-        </div>
-      </section>
+      <MarketingHero eyebrow="Get in touch" title="Contact us" description="Have questions? We're here to help. Send us a message and our team will get back to you as soon as possible." />
 
       {/* Contact Info Cards */}
       <section className="py-10 -mt-6">
@@ -241,7 +229,7 @@ const ContactUs = () => {
         <div className="container mx-auto px-4">
           <div className="grid lg:grid-cols-2 gap-10 lg:gap-12">
             <div>
-              <h2 className="section-title text-left mb-3">Send Us a Message</h2>
+              <h2 className="section-title text-left mb-3">Send us a message</h2>
               <p className="text-muted-foreground mb-6">
                 Fill out the form below and our team will get back to you within 24 hours.
                 For urgent queries, please call us directly.
@@ -416,7 +404,7 @@ const ContactUs = () => {
 
             {/* FAQ Preview */}
             <div>
-              <h2 className="section-title text-left mb-3">Quick Help</h2>
+              <h2 className="section-title text-left mb-3">Quick help</h2>
               <p className="text-muted-foreground mb-6">
                 Find answers to common questions before reaching out.
               </p>
@@ -439,7 +427,7 @@ const ContactUs = () => {
               </Accordion>
 
               <div className="mt-6 p-6 rounded-xl bg-primary/10 border border-primary/20">
-                <h3 className="font-semibold mb-2">Need Immediate Help?</h3>
+                <h3 className="font-semibold mb-2">Need immediate help?</h3>
                 <p className="text-sm text-muted-foreground mb-4">
                   {contact.supportHours ? `Our support team is available ${contact.supportHours}.` : "Send us a message and our support team will get back to you."}
                 </p>

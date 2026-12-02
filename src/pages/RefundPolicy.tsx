@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { Clock, CheckCircle2, XCircle, AlertCircle, ArrowRight, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -38,19 +38,7 @@ const RefundPolicy = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="py-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            Policies
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
-            Refund & Cancellation Policy
-          </h1>
-          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
-            We keep our refund policy simple and transparent. Here's everything you need to know.
-          </p>
-        </div>
-      </section>
+      <MarketingHero eyebrow="Policies" title="Refund and cancellation policy" description="We keep our refund policy simple and transparent. Here's everything you need to know." />
 
       {/* Quick Overview */}
       <section className="section-padding">
@@ -59,7 +47,7 @@ const RefundPolicy = () => {
             <Card className="border-0 shadow-lg bg-primary/5 border-primary/20 mb-12">
               <CardContent className="p-8 text-center">
                 <Clock className="w-12 h-12 text-primary mx-auto mb-4" />
-                <h2 className="font-display text-2xl font-bold mb-2">24-Hour Free Cancellation</h2>
+                <h2 className="font-display text-2xl font-semibold mb-2">24-hour free cancellation</h2>
                 <p className="text-muted-foreground text-lg">
                   Cancel up to 24 hours before the event for a full refund. No questions asked.
                 </p>
@@ -74,7 +62,7 @@ const RefundPolicy = () => {
                     <div className="w-10 h-10 rounded-lg bg-emerald/10 flex items-center justify-center">
                       <CheckCircle2 className="w-5 h-5 text-emerald" />
                     </div>
-                    <h3 className="font-display text-lg font-semibold">Full Refund Eligible</h3>
+                    <h3 className="font-display text-lg font-semibold">Full refund eligible</h3>
                   </div>
                   <ul className="space-y-3">
                     {refundableScenarios.map((item, index) => (
@@ -94,7 +82,7 @@ const RefundPolicy = () => {
                     <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center">
                       <XCircle className="w-5 h-5 text-destructive" />
                     </div>
-                    <h3 className="font-display text-lg font-semibold">Not Eligible for Refund</h3>
+                    <h3 className="font-display text-lg font-semibold">Not eligible for refund</h3>
                   </div>
                   <ul className="space-y-3">
                     {nonRefundableScenarios.map((item, index) => (
@@ -109,7 +97,7 @@ const RefundPolicy = () => {
             </div>
 
             {/* Refund Timeline */}
-            <h2 className="section-title text-center mb-8">Refund Timeline</h2>
+            <h2 className="section-title text-center mb-8">Refund timeline</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
               {refundTimeline.map((item, index) => (
                 <Card key={index} className="card-premium text-center">
@@ -128,7 +116,7 @@ const RefundPolicy = () => {
             {/* How to Cancel */}
             <Card className="border-0 shadow-lg mb-12">
               <CardContent className="p-8">
-                <h2 className="font-display text-xl font-semibold mb-6">How to Cancel Your Booking</h2>
+                <h2 className="font-display text-xl font-semibold mb-6">How to cancel your booking</h2>
                 <ol className="space-y-4">
                   <li className="flex gap-4">
                     <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0">1</span>
@@ -168,7 +156,7 @@ const RefundPolicy = () => {
                 <div className="flex items-start gap-4">
                   <AlertCircle className="w-6 h-6 text-primary shrink-0" />
                   <div>
-                    <h3 className="font-semibold mb-2">Important Notes</h3>
+                    <h3 className="font-semibold mb-2">Important notes</h3>
                     <ul className="space-y-2 text-sm text-muted-foreground">
                       <li>• Refunds are processed to the original payment method only</li>
                       <li>• Bank processing times vary (UPI: 1-2 days, Cards: 5-7 days, Net Banking: 3-5 days)</li>
@@ -188,7 +176,7 @@ const RefundPolicy = () => {
       <section className="section-padding bg-muted/30">
         <div className="container mx-auto text-center">
           <HelpCircle className="w-12 h-12 text-primary mx-auto mb-4" />
-          <h2 className="section-title mb-4">Need Help with Refund?</h2>
+          <h2 className="section-title mb-4">Need help with refund?</h2>
           <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
             Our support team is available to help you with any refund-related queries.
           </p>

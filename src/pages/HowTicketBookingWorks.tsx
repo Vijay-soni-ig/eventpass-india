@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { 
   Search, Ticket, CreditCard, QrCode, ArrowRight, CheckCircle2,
   Shield, Clock, Smartphone, Star
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -15,7 +15,7 @@ const HowTicketBookingWorks = () => {
     {
       number: "01",
       icon: Search,
-      title: "Discover Exhibitions",
+      title: "Discover exhibitions",
       description: "Browse through hundreds of exhibitions across 50+ cities in India. Filter by category, city, date, or search for specific events.",
       details: [
         "Search by exhibition name or keyword",
@@ -27,7 +27,7 @@ const HowTicketBookingWorks = () => {
     {
       number: "02",
       icon: Ticket,
-      title: "Select Your Tickets",
+      title: "Select your tickets",
       description: "Choose from various ticket types based on your preferences. Each ticket comes with different benefits and access levels.",
       details: [
         "Compare ticket options and benefits",
@@ -39,7 +39,7 @@ const HowTicketBookingWorks = () => {
     {
       number: "03",
       icon: CreditCard,
-      title: "Secure Payment",
+      title: "Secure payment",
       description: "Pay securely using your preferred payment method. We support UPI, cards, net banking, and more.",
       details: [
         "Multiple payment options (UPI, Cards, Net Banking)",
@@ -51,7 +51,7 @@ const HowTicketBookingWorks = () => {
     {
       number: "04",
       icon: QrCode,
-      title: "Get Your QR Ticket",
+      title: "Get your QR ticket",
       description: "Receive instant confirmation with a unique QR code. Just show it at the venue for contactless entry.",
       details: [
         "Instant email with QR code",
@@ -64,9 +64,9 @@ const HowTicketBookingWorks = () => {
 
   const benefits = [
     { icon: Shield, title: "100% Secure", description: "All transactions are encrypted and secure" },
-    { icon: Clock, title: "Instant Confirmation", description: "Get tickets delivered immediately" },
+    { icon: Clock, title: "Instant confirmation", description: "Get tickets delivered immediately" },
     { icon: Smartphone, title: "Mobile-First", description: "Book and access tickets on any device" },
-    { icon: Star, title: "Best Prices", description: "No hidden fees, transparent pricing" },
+    { icon: Star, title: "Best prices", description: "No hidden fees, transparent pricing" },
   ];
 
   return (
@@ -76,19 +76,7 @@ const HowTicketBookingWorks = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="py-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            For Visitors
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
-            How Ticket Booking Works
-          </h1>
-          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
-            Book exhibition tickets in 4 simple steps. It's quick, secure, and hassle-free.
-          </p>
-        </div>
-      </section>
+      <MarketingHero eyebrow="For visitors" title="How ticket booking works" description="Book exhibition tickets in 4 simple steps. It's quick, secure, and hassle-free." />
 
       {/* Steps Section */}
       <section className="section-padding">
@@ -103,12 +91,12 @@ const HowTicketBookingWorks = () => {
               >
                 <div className={index % 2 === 1 ? "lg:order-2" : ""}>
                   <div className="flex items-center gap-4 mb-4">
-                    <span className="text-6xl font-bold text-primary/20">{step.number}</span>
+                    <span className="font-display text-6xl font-semibold text-brand-blue">{step.number}</span>
                     <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center">
                       <step.icon className="w-7 h-7 text-primary" />
                     </div>
                   </div>
-                  <h3 className="font-display text-2xl md:text-3xl font-bold mb-4">{step.title}</h3>
+                  <h3 className="font-display text-2xl md:text-3xl font-semibold mb-4">{step.title}</h3>
                   <p className="text-muted-foreground text-lg mb-6">{step.description}</p>
                   <ul className="space-y-3">
                     {step.details.map((detail, i) => (
@@ -138,7 +126,7 @@ const HowTicketBookingWorks = () => {
       <section className="section-padding bg-muted/30">
         <div className="container mx-auto">
           <div className="section-header">
-            <h2 className="section-title">Why Book with ExhibitTix</h2>
+            <h2 className="section-title">Why book with ExhibitTix</h2>
             <p className="section-subtitle">Trusted by millions of visitors across India</p>
           </div>
 
@@ -159,7 +147,7 @@ const HowTicketBookingWorks = () => {
       {/* CTA */}
       <section className="section-padding">
         <div className="container mx-auto text-center">
-          <h2 className="section-title mb-6">Ready to Book Your First Exhibition?</h2>
+          <h2 className="section-title mb-6">Ready to book your first exhibition?</h2>
           <p className="text-muted-foreground text-lg mb-8 max-w-2xl mx-auto">
             Discover amazing exhibitions happening near you and book tickets in minutes.
           </p>

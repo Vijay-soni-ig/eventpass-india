@@ -59,7 +59,7 @@ export function NearbyEventsSection() {
     <section className="container mx-auto px-4 py-10">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
         <div>
-          <h2 className="font-display text-2xl font-semibold">Explore Events by City</h2>
+          <h2 className="font-display text-2xl font-semibold">Explore events by city</h2>
           <p className="text-muted-foreground text-sm mt-0.5">Find published events by their listed city. No precise location access is needed.</p>
         </div>
         <Link to={selectedCity ? `/exhibitions?city=${encodeURIComponent(selectedCity)}` : "/exhibitions"} className="text-sm text-primary hover:underline flex items-center gap-1 shrink-0">

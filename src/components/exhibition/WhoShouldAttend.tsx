@@ -14,7 +14,7 @@ export function WhoShouldAttend({ audiences }: { audiences: Audience[] | undefin
 
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-3">Who Should Attend</h2>
+      <h2 className="font-display text-xl font-semibold mb-3">Who should attend</h2>
       <ul className="flex flex-wrap gap-2">
         {items.map((item) => (
           <li

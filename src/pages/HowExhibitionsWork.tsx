@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { MarketingHero } from "@/components/layout/MarketingHero";
 import { 
   Building2, FileText, Ticket, BarChart3, ArrowRight, CheckCircle2,
   Users, CreditCard, Headphones, Zap
@@ -19,7 +20,7 @@ const HowExhibitionsWork = () => {
     {
       number: "01",
       icon: FileText,
-      title: "Create Your Listing",
+      title: "Create your listing",
       description: "Sign up as an exhibitor and create your exhibition listing with all the details visitors need to know.",
       details: [
         "Add exhibition name, description, and images",
@@ -31,7 +32,7 @@ const HowExhibitionsWork = () => {
     {
       number: "02",
       icon: Ticket,
-      title: "Set Up Tickets & Stalls",
+      title: "Set up tickets & stalls",
       description: "Configure ticket types with different pricing tiers. Optionally, set up stall spaces for other exhibitors.",
       details: [
         "Create multiple ticket categories",
@@ -43,7 +44,7 @@ const HowExhibitionsWork = () => {
     {
       number: "03",
       icon: CreditCard,
-      title: "Go Live & Sell",
+      title: "Go live & sell",
       description: "Once approved, your exhibition is live! Start selling tickets and stall spaces immediately.",
       details: [
         "Instant visibility to 2M+ visitors",
@@ -55,7 +56,7 @@ const HowExhibitionsWork = () => {
     {
       number: "04",
       icon: BarChart3,
-      title: "Track & Manage",
+      title: "Track & manage",
       description: "Use your dashboard to track sales, manage bookings, and get insights into your audience.",
       details: [
         "Real-time sales analytics",
@@ -67,10 +68,10 @@ const HowExhibitionsWork = () => {
   ];
 
   const benefits = [
-    { icon: Users, title: "2M+ Reach", description: "Access millions of potential visitors" },
-    { icon: Zap, title: "Quick Setup", description: "Go live in under 30 minutes" },
-    { icon: CreditCard, title: "Fast Payouts", description: "Receive payments within 48 hours" },
-    { icon: Headphones, title: "Dedicated Support", description: "Personal account manager" },
+    { icon: Users, title: "2M+ reach", description: "Access millions of potential visitors" },
+    { icon: Zap, title: "Quick setup", description: "Go live in under 30 minutes" },
+    { icon: CreditCard, title: "Fast payouts", description: "Receive payments within 48 hours" },
+    { icon: Headphones, title: "Dedicated support", description: "Personal account manager" },
   ];
 
   const pricingFeatures = [
@@ -89,19 +90,7 @@ const HowExhibitionsWork = () => {
       <main>
 
       {/* Hero Section */}
-      <section className="py-16 gradient-hero">
-        <div className="container mx-auto text-center">
-          <Badge className="mb-4 bg-primary-foreground/20 text-primary-foreground border-0">
-            For Exhibitors
-          </Badge>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
-            How to List Your Exhibition
-          </h1>
-          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
-            Start selling tickets and reach millions of visitors. It's free to list.
-          </p>
-        </div>
-      </section>
+      <MarketingHero eyebrow="For exhibitors" title="How to list your exhibition" description="Start selling tickets and reach millions of visitors. It's free to list." />
 
       {/* Steps Section */}
       <section className="section-padding">
@@ -114,12 +103,12 @@ const HowExhibitionsWork = () => {
               >
                 <div className={index % 2 === 1 ? "lg:order-2" : ""}>
                   <div className="flex items-center gap-4 mb-4">
-                    <span className="text-6xl font-bold text-primary/20">{step.number}</span>
+                    <span className="font-display text-6xl font-semibold text-brand-blue">{step.number}</span>
                     <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center">
                       <step.icon className="w-7 h-7 text-primary" />
                     </div>
                   </div>
-                  <h3 className="font-display text-2xl md:text-3xl font-bold mb-4">{step.title}</h3>
+                  <h3 className="font-display text-2xl md:text-3xl font-semibold mb-4">{step.title}</h3>
                   <p className="text-muted-foreground text-lg mb-6">{step.description}</p>
                   <ul className="space-y-3">
                     {step.details.map((detail, i) => (
@@ -149,7 +138,7 @@ const HowExhibitionsWork = () => {
       <section className="section-padding bg-muted/30">
         <div className="container mx-auto">
           <div className="section-header">
-            <h2 className="section-title">Why Exhibitors Love Us</h2>
+            <h2 className="section-title">Why exhibitors love us</h2>
             <p className="section-subtitle">Join 10,000+ exhibitors who trust ExhibitTix</p>
           </div>
 
@@ -175,7 +164,7 @@ const HowExhibitionsWork = () => {
               <Badge variant="outline" className="mb-4 border-primary/30 text-primary">
                 Transparent Pricing
               </Badge>
-              <h2 className="section-title text-left mb-6">Free to List, Pay Only When You Sell</h2>
+              <h2 className="section-title text-left mb-6">Free to list, pay only when you sell</h2>
               <p className="text-muted-foreground text-lg mb-8">
                 We believe in success-based pricing. List your exhibition for free and only pay a small 
                 commission when you make a sale. No hidden fees, no surprises.
@@ -228,8 +217,8 @@ const HowExhibitionsWork = () => {
       {/* CTA */}
       <section className="py-16 gradient-hero">
         <div className="container mx-auto text-center">
-          <h2 className="font-display text-3xl md:text-4xl font-bold text-primary-foreground mb-6">
-            Ready to Reach Millions of Visitors?
+          <h2 className="font-display text-3xl md:text-4xl font-semibold text-primary-foreground mb-6">
+            Ready to reach millions of visitors?
           </h2>
           <p className="text-primary-foreground text-lg mb-8 max-w-2xl mx-auto">
             Join thousands of successful exhibitors. Create your listing in minutes.

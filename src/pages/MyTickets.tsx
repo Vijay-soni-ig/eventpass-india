@@ -172,7 +172,7 @@ export default function MyTickets() {
 
       <div className="container mx-auto py-8">
         <div className="mb-6">
-          <h1 className="font-display text-3xl font-semibold mb-2">My Tickets</h1>
+          <h1 className="font-display text-3xl font-semibold mb-2">My tickets</h1>
           <p className="text-muted-foreground">Your event tickets and exhibition bookings, with their QR codes.</p>
         </div>
 

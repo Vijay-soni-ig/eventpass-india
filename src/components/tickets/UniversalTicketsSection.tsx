@@ -25,7 +25,7 @@ export default function UniversalTicketsSection() {
   const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Date TBA";
   return (
     <section className="mb-10" aria-labelledby="universal-tickets-heading">
-      <div className="mb-4"><h2 id="universal-tickets-heading" className="font-display text-2xl font-semibold">Event Tickets</h2><p className="text-sm text-muted-foreground">Your tickets for universal events on ExhibitTix.</p></div>
+      <div className="mb-4"><h2 id="universal-tickets-heading" className="font-display text-2xl font-semibold">Event tickets</h2><p className="text-sm text-muted-foreground">Your tickets for universal events on ExhibitTix.</p></div>
       <div className="space-y-4">
         {tickets.map((ticket) => (
           <Card key={ticket.id} className="overflow-hidden">

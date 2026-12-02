@@ -137,10 +137,10 @@ export default function EventDetail() {
           <div className="aspect-[21/9] bg-muted">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <div className="w-full h-full flex items-center justify-center"><Calendar className="w-12 h-12 text-muted-foreground/40" /></div>}</div>
           <div className="p-6 md:p-8">
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
-            <h1 className="font-display text-3xl md:text-4xl font-bold">{event.title}</h1>
+            <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
             <div className="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
               <div className="flex gap-3"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
-              <div className="flex gap-3"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary hover:underline">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
+              <div className="flex gap-3"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
               <div className="flex gap-3"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
             </div>
           </div>

@@ -65,7 +65,7 @@ const AccountSettings = () => {
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
       <main className="flex-1 container mx-auto px-4 py-8">
-        <h1 className="font-display text-3xl mb-1">Account Settings</h1>
+        <h1 className="font-display text-3xl mb-1">Account settings</h1>
         <p className="text-muted-foreground mb-8">Manage your personal details and password.</p>
 
         <div className="grid gap-6 lg:grid-cols-2">

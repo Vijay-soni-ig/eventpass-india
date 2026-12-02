@@ -16,7 +16,7 @@ export function EventFAQ({ faqs }: { faqs: FAQItem[] | undefined }) {
 
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-4">Frequently Asked Questions</h2>
+      <h2 className="font-display text-xl font-semibold mb-4">Frequently asked questions</h2>
       <Accordion type="single" collapsible className="space-y-3">
         {items.map((item) => (
           <AccordionItem key={item.id} value={item.id} className="card-premium border rounded-xl px-4">

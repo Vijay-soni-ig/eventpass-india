@@ -27,7 +27,7 @@ export function WhatToExpect({ highlights }: { highlights: Highlight[] | undefin
 
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-4">What to Expect</h2>
+      <h2 className="font-display text-xl font-semibold mb-4">What to expect</h2>
       <div className="grid sm:grid-cols-2 gap-4">
         {items.map((item) => {
           const Icon = (item.iconKey && ICON_MAP[item.iconKey]) || Sparkles;

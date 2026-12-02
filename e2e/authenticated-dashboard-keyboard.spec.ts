@@ -73,7 +73,7 @@ test.describe("Authenticated dashboard keyboard accessibility smoke audit", () =
 
   test("visitor ticket page exposes visible keyboard focus", async ({ page }) => {
     await createVisitorSession(page);
-    await auditKeyboardFocus(page, "/my-tickets", "My Tickets");
+    await auditKeyboardFocus(page, "/my-tickets", "My tickets");
   });
 
   test("platform admin dashboard exposes visible keyboard focus", async ({ page }) => {

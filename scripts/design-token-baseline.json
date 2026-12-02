@@ -54,15 +54,5 @@
   },
   "src/pages/Onboarding.tsx": {
     "color-literal": 2
-  },
-  "src/pages/OrganizerDemo.tsx": {
-    "raw-palette": 1
-  },
-  "src/pages/Organizers.tsx": {
-    "raw-palette": 6,
-    "tiny-text": 17
-  },
-  "src/pages/Pricing.tsx": {
-    "raw-palette": 2
   }
 }

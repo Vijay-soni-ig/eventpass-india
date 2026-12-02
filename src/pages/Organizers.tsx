@@ -25,7 +25,7 @@ const capabilities = [
   {
     icon: CalendarDays,
     eyebrow: "01",
-    title: "Event Management",
+    title: "Event management",
     description:
       "Create, publish and manage every event from one organizer workspace. Keep event details, modules, teams and operational settings connected.",
     bullets: ["Event creation and publishing", "Event status and configuration", "Organizer team access"],
@@ -33,7 +33,7 @@ const capabilities = [
   {
     icon: Map,
     eyebrow: "02",
-    title: "Venue & Stall Management",
+    title: "Venue & stall management",
     description:
       "Turn halls and floor plans into structured, sellable inventory. See availability, pricing, reservations and occupancy in one place.",
     bullets: ["Halls and interactive floor plans", "Stall inventory and pricing", "Reservations and allocation"],
@@ -42,7 +42,7 @@ const capabilities = [
   {
     icon: Building2,
     eyebrow: "03",
-    title: "Exhibitor Management",
+    title: "Exhibitor management",
     description:
       "Manage the exhibitor journey from application and participation through stall allocation, payments and ongoing communication.",
     bullets: ["Applications and approvals", "Participation and allocation", "Payments and exhibitor records"],
@@ -50,7 +50,7 @@ const capabilities = [
   {
     icon: Ticket,
     eyebrow: "04",
-    title: "Visitor & Ticketing",
+    title: "Visitor & ticketing",
     description:
       "Give visitors a simple path from registration to payment, QR ticket and venue entry while keeping capacity and ticket data synchronized.",
     bullets: ["Registration and ticket types", "Orders and payments", "QR tickets and check-in"],
@@ -58,7 +58,7 @@ const capabilities = [
   {
     icon: Users,
     eyebrow: "05",
-    title: "Lead Management",
+    title: "Lead management",
     description:
       "Connect visitor interactions with exhibitors so valuable conversations become trackable leads instead of disappearing after the event.",
     bullets: ["Visitor-to-exhibitor interactions", "Lead capture and qualification", "Follow-up visibility"],
@@ -115,21 +115,21 @@ const faqs = [
 function OrganizerDashboardPreview() {
   return (
     <div
-      className="relative rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-2xl md:p-4"
+      className="relative rounded-2xl border border-white/15 bg-brand-navy-deep p-3 shadow-2xl md:p-4"
       aria-label="Illustration of the ExhibitTix organizer dashboard"
     >
-      <div className="rounded-xl border border-white/10 bg-slate-900 overflow-hidden">
+      <div className="rounded-xl border border-white/10 bg-brand-navy overflow-hidden">
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="h-7 w-7 rounded-lg bg-primary flex items-center justify-center">
               <LayoutDashboard className="h-3.5 w-3.5 text-primary-foreground" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-[10px] font-medium text-white/50">ORGANIZER WORKSPACE</div>
+              <div className="text-xs font-medium text-white/70">ORGANIZER WORKSPACE</div>
               <div className="text-xs font-semibold text-white">Organizer event dashboard</div>
             </div>
           </div>
-          <span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-medium text-emerald-300">
+          <span className="rounded-full bg-success/25 px-2 py-1 text-xs font-medium text-white">
             Published
           </span>
         </div>
@@ -142,7 +142,7 @@ function OrganizerDashboardPreview() {
             ["Leads", "Live"],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-              <div className="text-[9px] text-white/45">{label}</div>
+              <div className="text-xs text-white/70">{label}</div>
               <div className="mt-1 text-sm font-semibold text-white">{value}</div>
             </div>
           ))}
@@ -151,7 +151,7 @@ function OrganizerDashboardPreview() {
         <div className="grid gap-3 p-3 pt-0 md:grid-cols-[1.15fr_.85fr]">
           <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[10px] font-medium text-white/70">Ticket sales</span>
+              <span className="text-xs font-medium text-white/70">Ticket sales</span>
               <LineChart className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             </div>
             <div className="flex h-28 items-end gap-1.5">
@@ -167,24 +167,23 @@ function OrganizerDashboardPreview() {
 
           <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[10px] font-medium text-white/70">Floor plan</span>
+              <span className="text-xs font-medium text-white/70">Floor plan</span>
               <Map className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               {Array.from({ length: 16 }).map((_, index) => (
                 <div
                   key={index}
-                  className={`aspect-square rounded-sm border text-[7px] flex items-center justify-center ${
+                  aria-hidden="true"
+                  className={`aspect-square rounded-sm border ${
                     [1, 2, 5, 6, 9, 10, 14].includes(index)
                       ? "border-primary/40 bg-primary/20 text-primary"
-                      : "border-white/10 bg-white/[0.03] text-white/35"
+                      : "border-white/10 bg-white/[0.03] text-white/70"
                   }`}
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </div>
+                />
               ))}
             </div>
-            <div className="mt-3 flex items-center gap-3 text-[8px] text-white/45">
+            <div className="mt-3 flex items-center gap-3 text-xs text-white/70">
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-primary/70" />Booked</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-white/10" />Available</span>
             </div>
@@ -202,7 +201,7 @@ function CapabilityPreview({ index }: { index: number }) {
         <div className="mb-3 flex items-center justify-between">
           <div>
             <div className="text-xs font-semibold">Hall · Floor Plan</div>
-            <div className="text-[10px] text-muted-foreground">Stall inventory · Live</div>
+            <div className="text-xs text-muted-foreground">Stall inventory · Live</div>
           </div>
           <Map className="h-4 w-4 text-primary" aria-hidden="true" />
         </div>
@@ -210,7 +209,7 @@ function CapabilityPreview({ index }: { index: number }) {
           {Array.from({ length: 24 }).map((_, i) => (
             <div
               key={i}
-              className={`aspect-square rounded border text-[8px] flex items-center justify-center ${
+              className={`aspect-square rounded border text-xs flex items-center justify-center ${
                 [2, 3, 7, 8, 9, 13, 14, 15, 18, 19, 21, 22].includes(i)
                   ? "border-primary/30 bg-primary/10 text-primary"
                   : "border-border bg-muted/40 text-muted-foreground"
@@ -233,13 +232,13 @@ function CapabilityPreview({ index }: { index: number }) {
           </div>
           <div>
             <div className="text-xs font-semibold">Visitor ticket</div>
-            <div className="text-[10px] text-muted-foreground">Ticket status · Ready for entry</div>
+            <div className="text-xs text-muted-foreground">Ticket status · Ready for entry</div>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">1</div><div className="text-[9px] text-muted-foreground">Ticket</div></div>
-          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">QR</div><div className="text-[9px] text-muted-foreground">Entry</div></div>
-          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">Live</div><div className="text-[9px] text-muted-foreground">Status</div></div>
+          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">1</div><div className="text-xs text-muted-foreground">Ticket</div></div>
+          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">QR</div><div className="text-xs text-muted-foreground">Entry</div></div>
+          <div className="rounded-lg bg-muted p-2"><div className="text-sm font-semibold">Live</div><div className="text-xs text-muted-foreground">Status</div></div>
         </div>
       </div>
     );
@@ -254,7 +253,7 @@ function CapabilityPreview({ index }: { index: number }) {
         </div>
         {["New lead", "Qualified", "Follow-up"].map((label) => (
           <div key={label} className="mb-2 flex items-center justify-between rounded-lg bg-muted/70 p-2.5 last:mb-0">
-            <span className="text-[10px] font-medium">{label}</span>
+            <span className="text-xs font-medium">{label}</span>
             <span className="text-xs font-semibold text-muted-foreground">Tracked</span>
           </div>
         ))}
@@ -276,7 +275,7 @@ function CapabilityPreview({ index }: { index: number }) {
             ["Lead capture", "Tracked"],
           ].map(([label, value]) => (
             <div key={label}>
-              <div className="mb-1 flex justify-between text-[10px]"><span>{label}</span><span className="font-semibold">{value}</span></div>
+              <div className="mb-1 flex justify-between text-xs"><span>{label}</span><span className="font-semibold">{value}</span></div>
               <div className="h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary" style={{ width: value === "Tracked" ? "72%" : "64%" }} /></div>
             </div>
           ))}
@@ -295,7 +294,7 @@ function CapabilityPreview({ index }: { index: number }) {
         ].map(({ Icon, label, value }) => (
           <div key={String(label)} className="rounded-xl bg-muted/60 p-3">
             <Icon className="mb-2 h-4 w-4 text-primary" aria-hidden="true" />
-            <div className="text-[9px] text-muted-foreground">{label}</div>
+            <div className="text-xs text-muted-foreground">{label}</div>
             <div className="mt-0.5 text-sm font-semibold">{value}</div>
           </div>
         ))}
@@ -311,15 +310,15 @@ export default function Organizers() {
       <Header />
 
       <main>
-        <section className="relative overflow-hidden bg-slate-950 text-white">
+        <section className="relative overflow-hidden bg-brand-navy-deep text-white">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,hsl(var(--primary)/0.18),transparent_34%),radial-gradient(circle_at_85%_55%,hsl(var(--primary)/0.10),transparent_30%)]" />
           <div className="container relative mx-auto grid items-center gap-12 px-4 py-16 md:py-24 lg:grid-cols-[.9fr_1.1fr] lg:py-28">
             <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-primary">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-accent">
                 <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                 BUILT FOR EXHIBITION ORGANIZERS
               </div>
-              <h1 className="max-w-2xl text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">
+              <h1 className="max-w-2xl text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
                 Everything you need to run a successful exhibition.
               </h1>
               <p className="mt-6 max-w-xl text-base leading-7 text-white/65 md:text-lg">
@@ -336,7 +335,7 @@ export default function Organizers() {
                   <a href="#platform">Explore the Platform</a>
                 </Button>
               </div>
-              <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/45">
+              <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/70">
                 {["Events", "Stalls", "Exhibitors", "Ticketing", "Leads", "Analytics"].map((item) => (
                   <span key={item} className="flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -420,7 +419,7 @@ export default function Organizers() {
                         <span className="text-xs font-semibold tracking-[0.16em] text-primary">{capability.eyebrow}</span>
                         <span className="h-px w-8 bg-primary/30" />
                         {capability.featured && (
-                          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary">
+                          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
                             CORE WORKFLOW
                           </span>
                         )}
@@ -428,7 +427,7 @@ export default function Organizers() {
                       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10">
                         <Icon className="h-6 w-6 text-primary" aria-hidden="true" />
                       </div>
-                      <h3 className="text-2xl font-bold md:text-3xl">{capability.title}</h3>
+                      <h3 className="text-2xl font-semibold md:text-3xl">{capability.title}</h3>
                       <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground">{capability.description}</p>
                       <ul className="mt-6 space-y-3">
                         {capability.bullets.map((bullet) => (
@@ -475,11 +474,11 @@ export default function Organizers() {
           </div>
         </section>
 
-        <section className="bg-slate-950 text-white">
+        <section className="bg-brand-navy-deep text-white">
           <div className="container mx-auto px-4 py-16 md:py-20">
             <div className="mx-auto max-w-3xl text-center">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Business visibility</p>
-              <h2 className="text-3xl font-bold tracking-tight md:text-5xl">Know what happened at your exhibition.</h2>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent">Business visibility</p>
+              <h2 className="text-3xl font-semibold tracking-tight md:text-5xl">Know what happened at your exhibition.</h2>
               <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/60">
                 See the numbers that matter to an organizer, without stitching reports together after the event.
               </p>
@@ -498,7 +497,7 @@ export default function Organizers() {
               ].map(([metric, detail]) => (
                 <div key={metric} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                   <div className="text-sm font-semibold">{metric}</div>
-                  <div className="mt-1 text-xs text-white/45">{detail}</div>
+                  <div className="mt-1 text-xs text-white/70">{detail}</div>
                 </div>
               ))}
             </div>
@@ -556,7 +555,7 @@ export default function Organizers() {
             <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full border border-white/10" aria-hidden="true" />
             <div className="absolute -bottom-32 -left-16 h-72 w-72 rounded-full border border-white/10" aria-hidden="true" />
             <div className="relative mx-auto max-w-2xl">
-              <h2 className="text-3xl font-bold tracking-tight md:text-5xl">See what your next exhibition could look like.</h2>
+              <h2 className="text-3xl font-semibold tracking-tight md:text-5xl">See what your next exhibition could look like.</h2>
               <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-primary-foreground md:text-base">
                 Get a personalized walkthrough of ExhibitTix and see how your event operations can work from one platform.
               </p>

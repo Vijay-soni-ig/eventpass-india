@@ -242,7 +242,7 @@ const ExhibitionDetail = () => {
         <Header />
         <main>
         <div className="container mx-auto py-20 text-center">
-          <h1 className="font-display text-3xl mb-4">Exhibition Not Found</h1>
+          <h1 className="font-display text-3xl mb-4">Exhibition not found</h1>
           <p className="text-muted-foreground mb-6">
             The exhibition you're looking for doesn't exist.
           </p>
@@ -333,7 +333,7 @@ const ExhibitionDetail = () => {
             {publishedFloorPlans && publishedFloorPlans.length > 0 ? (
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-display text-xl font-semibold">Exhibitor Stall Layout</h2>
+                  <h2 className="font-display text-xl font-semibold">Exhibitor stall layout</h2>
                   <Tabs value={floorPlanView} onValueChange={(v) => setFloorPlanView(v as "map" | "list")}>
                     <TabsList>
                       <TabsTrigger value="map">Map view</TabsTrigger>
@@ -367,7 +367,7 @@ const ExhibitionDetail = () => {
             ) : (
               (exhibition.stalls ?? []).length > 0 && (
                 <div>
-                  <h2 className="font-display text-xl font-semibold mb-3">Exhibitor Stall Layout</h2>
+                  <h2 className="font-display text-xl font-semibold mb-3">Exhibitor stall layout</h2>
                   <StallFloorPlan
                     exhibitionId={exhibition.id}
                     exhibitionTitle={exhibition.name}
@@ -397,7 +397,7 @@ const ExhibitionDetail = () => {
               {/* Exhibitor CTA */}
               {canApply && !isCompleted && (
                 <Card id="exhibitor-cta" className="mt-4 p-4 border-primary/20 bg-primary/5">
-                  <h4 className="font-semibold mb-2">Are you an Exhibitor?</h4>
+                  <h4 className="font-semibold mb-2">Are you an exhibitor?</h4>
                   <p className="text-sm text-muted-foreground mb-3">
                     Apply to exhibit — the organizer will review your application, and you'll pick a stall once approved.
                   </p>
@@ -446,7 +446,7 @@ const ExhibitionDetail = () => {
 
               {/* Help Card */}
               <Card className="mt-4 p-4">
-                <h4 className="font-semibold mb-3">Need Help?</h4>
+                <h4 className="font-semibold mb-3">Need help?</h4>
                 <div className="space-y-2">
                   {contact.supportPhone && (
                     <a
