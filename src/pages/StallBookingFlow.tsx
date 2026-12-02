@@ -18,6 +18,7 @@ const StallBookingFlow = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
       <div className="container mx-auto py-20">
         <Card className="max-w-lg mx-auto">
           <CardContent className="p-8 text-center space-y-4">
@@ -46,6 +47,7 @@ const StallBookingFlow = () => {
           </CardContent>
         </Card>
       </div>
+      </main>
       <Footer />
     </div>
   );

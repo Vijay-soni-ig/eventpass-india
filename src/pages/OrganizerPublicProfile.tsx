@@ -120,7 +120,9 @@ const OrganizerPublicProfile = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <LoadingState label="Loading organizer profile..." />
+        </main>
         <Footer />
       </div>
     );
@@ -130,6 +132,7 @@ const OrganizerPublicProfile = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-20 text-center">
           <h1 className="font-display text-3xl mb-4">Organizer Not Found</h1>
           <p className="text-muted-foreground mb-6">
@@ -139,6 +142,7 @@ const OrganizerPublicProfile = () => {
             <Link to="/exhibitions">Browse Exhibitions</Link>
           </Button>
         </div>
+        </main>
         <Footer />
       </div>
     );
@@ -151,6 +155,7 @@ const OrganizerPublicProfile = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
+      <main>
 
       {/* Cover */}
       <div className="relative aspect-[3/1] bg-muted">
@@ -285,6 +290,7 @@ const OrganizerPublicProfile = () => {
         </Tabs>
       </div>
 
+      </main>
       <Footer />
     </div>
   );

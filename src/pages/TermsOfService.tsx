@@ -10,6 +10,7 @@ const TermsOfService = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Terms of Service | ExhibitTix" description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer." canonicalUrl="/terms" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -162,6 +163,7 @@ const TermsOfService = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

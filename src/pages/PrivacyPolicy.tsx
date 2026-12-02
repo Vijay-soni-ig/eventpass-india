@@ -12,6 +12,7 @@ const PrivacyPolicy = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Privacy Policy | ExhibitTix" description="How ExhibitTix collects, uses and protects your personal information." canonicalUrl="/privacy" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -210,6 +211,7 @@ const PrivacyPolicy = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

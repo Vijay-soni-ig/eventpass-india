@@ -102,6 +102,7 @@ const HelpCenter = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Help Centre | ExhibitTix" description="Answers to common questions about booking tickets, exhibiting and organizing events on ExhibitTix." canonicalUrl="/help" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -234,6 +235,7 @@ const HelpCenter = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

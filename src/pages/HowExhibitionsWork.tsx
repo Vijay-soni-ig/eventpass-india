@@ -86,6 +86,7 @@ const HowExhibitionsWork = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="How to List Your Exhibition | ExhibitTix" description="A step-by-step guide to listing an exhibition on ExhibitTix, from creating the event to opening stall bookings and ticket sales." canonicalUrl="/how-exhibitions-work" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -249,6 +250,7 @@ const HowExhibitionsWork = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

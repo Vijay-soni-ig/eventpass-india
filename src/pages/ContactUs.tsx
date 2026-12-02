@@ -177,6 +177,7 @@ const ContactUs = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Contact ExhibitTix | Support & Enquiries" description="Send the ExhibitTix team a message, or reach us by email or phone, for help with tickets, stall bookings and exhibitions." canonicalUrl="/contact" />
       <Header />
+      <main>
 
       {/* Hero */}
       <section className="pt-12 pb-10 md:pt-16 md:pb-12 gradient-hero">
@@ -454,6 +455,7 @@ const ContactUs = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

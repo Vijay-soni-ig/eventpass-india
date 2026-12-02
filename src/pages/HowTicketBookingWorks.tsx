@@ -73,6 +73,7 @@ const HowTicketBookingWorks = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="How Ticket Booking Works | ExhibitTix" description="How to find an event, choose tickets, pay and receive a QR ticket on ExhibitTix." canonicalUrl="/how-booking-works" />
       <Header />
+      <main>
 
       {/* Hero Section */}
       <section className="py-16 gradient-hero">
@@ -171,6 +172,7 @@ const HowTicketBookingWorks = () => {
         </div>
       </section>
 
+      </main>
       <Footer />
     </div>
   );

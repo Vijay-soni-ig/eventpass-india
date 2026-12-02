@@ -104,7 +104,9 @@ const BookingFlow = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-20 text-center text-muted-foreground">Loading...</div>
+        </main>
         <Footer />
       </div>
     );
@@ -133,6 +135,7 @@ const BookingFlow = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
+        <main>
         <div className="container mx-auto py-20 text-center">
           <div className="w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
             <AlertCircle className="w-10 h-10 text-destructive" />
@@ -143,6 +146,7 @@ const BookingFlow = () => {
           </p>
           <Button onClick={() => navigate("/exhibitions")}>Browse Exhibitions</Button>
         </div>
+        </main>
         <Footer />
       </div>
     );
@@ -283,6 +287,7 @@ const BookingFlow = () => {
   return (
     <div className="min-h-screen bg-muted/30">
       <Header />
+      <main>
 
       {/* Progress Bar - Clean & Prominent */}
       <div className="bg-card border-b sticky top-16 lg:top-20 z-40">
@@ -750,6 +755,7 @@ const BookingFlow = () => {
         />
       )}
 
+      </main>
       <Footer />
     </div>
   );
