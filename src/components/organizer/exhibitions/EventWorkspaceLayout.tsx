@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, Outlet, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, MapPin, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { useExhibition, useUpdateExhibition } from "@/hooks/exhibitor/useExhibit
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { toast } from "sonner";
+import { PublishDialog } from "./PublishDialog";
 import type { Exhibition } from "@/types/exhibitor";
 
 export interface EventWorkspaceContext {
@@ -54,6 +56,7 @@ export default function EventWorkspaceLayout() {
 
   const { data: exhibition, isLoading, isError, refetch } = useExhibition(id);
   const updateExhibition = useUpdateExhibition();
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   if (isLoading) return <LoadingState label="Loading exhibition..." />;
 
@@ -75,7 +78,7 @@ export default function EventWorkspaceLayout() {
     updateExhibition.mutate(
       { id: exhibition.id, status: nextStatus },
       {
-        onSuccess: () => toast.success(nextStatus === "live" ? "Exhibition published" : "Exhibition unpublished"),
+        onSuccess: () => { setPublishDialogOpen(false); toast.success(nextStatus === "live" ? "Exhibition published" : "Exhibition unpublished"); },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update status"),
       }
     );
@@ -129,7 +132,7 @@ export default function EventWorkspaceLayout() {
         {canEdit && (exhibition.status === "live" || exhibition.status === "draft") && (
           <Button
             variant={exhibition.status === "live" ? "outline" : "default"}
-            onClick={handlePublishToggle}
+            onClick={() => setPublishDialogOpen(true)}
             disabled={updateExhibition.isPending}
             className="shrink-0"
           >
@@ -137,6 +140,15 @@ export default function EventWorkspaceLayout() {
           </Button>
         )}
       </div>
+
+      <PublishDialog
+        open={publishDialogOpen}
+        onOpenChange={setPublishDialogOpen}
+        exhibition={exhibition}
+        mode={exhibition.status === "live" ? "unpublish" : "publish"}
+        pending={updateExhibition.isPending}
+        onConfirm={handlePublishToggle}
+      />
 
       <EventWorkspaceNav
         exhibitionId={exhibition.id}
