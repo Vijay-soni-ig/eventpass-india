@@ -15,6 +15,7 @@ import { useExhibitorMembers } from "@/hooks/exhibitor/useExhibitorMembers";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const statuses: EventLeadStatus[] = ["NEW", "CONTACTED", "INTERESTED", "QUALIFIED", "NEGOTIATION", "CONVERTED", "LOST"];
 const priorities: EventLeadPriority[] = ["LOW", "MEDIUM", "HIGH"];
@@ -45,11 +46,18 @@ export default function EventLeadDetail({ leadId }: { leadId: string }) {
 
   useEffect(() => { setNotes(lead?.notes ?? ""); }, [lead?.id, lead?.notes]);
 
+  const confirm = useConfirm();
   if (isLoading) return <LoadingState label="Loading event lead..." />;
   if (isError || !lead) return <ErrorState title="Lead not found" description="This lead doesn't exist or you don't have access to it." onRetry={() => refetch()} />;
 
-  const handleArchive = () => {
-    if (!window.confirm("Archive this lead? It will be removed from the active CRM list and analytics.")) return;
+  const handleArchive = async () => {
+    const ok = await confirm({
+      title: "Archive this lead?",
+      description: "It leaves your active lead list and stops counting in lead analytics. Notes and follow-ups are kept.",
+      confirmLabel: "Archive lead",
+      destructive: true,
+    });
+    if (!ok) return;
     archive.mutate(lead.id, {
       onSuccess: () => { toast.success("Lead archived"); navigate("/exhibitor-dashboard/leads"); },
       onError: (error) => toast.error(error instanceof Error ? error.message : "Could not archive lead"),

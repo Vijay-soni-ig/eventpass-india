@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useEvents } from "@/hooks/useEvents";
 import { useCancelWhatsAppCampaign, useCreateWhatsAppCampaign, useSendWhatsAppCampaign, useWhatsAppCampaigns, type WhatsAppCampaign } from "@/hooks/organizer/useWhatsAppCampaigns";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const labels = { CONFIRMED_REGISTRATIONS: "Confirmed registrations", TICKET_HOLDERS: "Ticket holders" };
 
@@ -25,6 +26,7 @@ export default function Marketing() {
   const create = useCreateWhatsAppCampaign();
   const send = useSendWhatsAppCampaign();
   const cancel = useCancelWhatsAppCampaign();
+  const confirm = useConfirm();
 
   const reset = () => { setName(""); setMessage(""); setAudience("CONFIRMED_REGISTRATIONS"); setOpen(false); };
   const save = async () => {
@@ -33,12 +35,25 @@ export default function Marketing() {
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not create campaign."); }
   };
   const doSend = async (c: WhatsAppCampaign) => {
-    if (!window.confirm(`Queue “${c.name}” for opted-in ${labels[c.audience].toLowerCase()}?`)) return;
+    const ok = await confirm({
+      title: `Send “${c.name}”?`,
+      description: `The WhatsApp message is queued for every opted-in contact in ${labels[c.audience].toLowerCase()}. Messages can't be recalled once they are delivered.`,
+      confirmLabel: "Queue campaign",
+      cancelLabel: "Not yet",
+    });
+    if (!ok) return;
     try { const r = await send.mutateAsync(c.id); toast.success(`Campaign queued for ${r.queuedRecipients} recipient(s).`); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not queue campaign."); }
   };
   const doCancel = async (c: WhatsAppCampaign) => {
-    if (!window.confirm(`Cancel “${c.name}”?`)) return;
+    const ok = await confirm({
+      title: `Cancel “${c.name}”?`,
+      description: "Messages that haven't gone out yet are stopped. Anything already delivered stays delivered.",
+      confirmLabel: "Cancel campaign",
+      cancelLabel: "Keep campaign",
+      destructive: true,
+    });
+    if (!ok) return;
     try { await cancel.mutateAsync(c.id); toast.success("Campaign cancelled."); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not cancel campaign."); }
   };

@@ -6,6 +6,7 @@
 //   color-literal  Hex, rgb() or hsl() colour literals in components. Add a token in src/index.css instead.
 //   tiny-text      Arbitrary font sizes below 12px (text-[10px]). Use text-xs (12px) or larger; captions are text-caption.
 //   arbitrary-motion  Inline transition/animation durations (duration-[...], duration-500/700/1000). Use duration-fast|base|slow.
+//   native-dialog  window.confirm/alert/prompt. Use useConfirm() from components/ui/confirm-dialog (or a toast).
 //
 // Existing debt is frozen in scripts/design-token-baseline.json: a file may only go down, never up,
 // and new files start at zero. After removing debt, run `node scripts/verify-design-tokens.mjs --update`
@@ -23,6 +24,7 @@ const rules = {
   "color-literal": /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-zA-Z-])|\brgba?\(\s*\d|\bhsla?\(\s*\d/g,
   "tiny-text": /\btext-\[(?:[0-9]|1[01])(?:\.\d+)?px\]|\btext-\[0\.[0-6]\d*rem\]/g,
   "arbitrary-motion": /\bduration-\[[^\]]+\]|\bduration-(?:500|700|1000)\b/g,
+  "native-dialog": /\bwindow\.(?:confirm|alert|prompt)\(/g,
 };
 
 async function walk(dir) {

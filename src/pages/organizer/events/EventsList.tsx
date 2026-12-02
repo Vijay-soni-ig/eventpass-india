@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useArchiveEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const EVENT_TYPES = [
   ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
@@ -32,23 +33,41 @@ export default function EventsList() {
   const { data, isLoading, isError, refetch } = useEvents({ search, eventType: eventType === "all" ? undefined : eventType, status: status === "all" ? undefined : status, sort, archived, excludeExhibitions: true, page, limit: 20 });
   const archiveEvent = useArchiveEvent(); const restoreEvent = useRestoreEvent(); const publishEvent = usePublishEvent();
   const events = data?.events ?? [];
+  const confirm = useConfirm();
 
-  const handleArchive = (id: string) => {
-    if (!window.confirm("Archive this event? It will be removed from active event lists and public discovery until restored.")) return;
+  const handleArchive = async (id: string) => {
+    const ok = await confirm({
+      title: "Archive this event?",
+      description: "It leaves your active event list and public discovery, and its public page stops loading. Tickets, orders and payments are kept, and you can restore it later from Archived.",
+      confirmLabel: "Archive event",
+      destructive: true,
+    });
+    if (!ok) return;
     archiveEvent.mutate(id, {
       onSuccess: () => toast.success("Event archived"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
     });
   };
-  const handlePublish = (id: string, title: string) => {
-    if (!window.confirm(`Publish "${title}"? It will become publicly visible.`)) return;
+  const handlePublish = async (id: string, title: string) => {
+    const ok = await confirm({
+      title: `Publish “${title}”?`,
+      description: "Visitors can find it in discovery and open its public page. Ticket sales and registration open for the modules you enabled.",
+      confirmLabel: "Publish event",
+      cancelLabel: "Not yet",
+    });
+    if (!ok) return;
     publishEvent.mutate(id, {
       onSuccess: () => toast.success("Event published"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
     });
   };
-  const handleRestore = (id: string) => {
-    if (!window.confirm("Restore this event? If it is published and public, it may become publicly visible again.")) return;
+  const handleRestore = async (id: string) => {
+    const ok = await confirm({
+      title: "Restore this event?",
+      description: "It comes back to your active event list. If it was published and public, it is visible to visitors again straight away.",
+      confirmLabel: "Restore event",
+    });
+    if (!ok) return;
     restoreEvent.mutate(id, {
       onSuccess: () => toast.success("Event restored"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to restore event"),

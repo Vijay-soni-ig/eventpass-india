@@ -15,6 +15,7 @@ import EventWorkspaceLayout from "@/components/organizer/exhibitions/EventWorksp
 import { DashboardLayout as PlatformDashboardLayout } from "@/components/platform/layout/DashboardLayout";
 import { RouteSeoDefaults } from "@/components/SeoHead";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 
 const Index = lazy(() => import("./pages/Index"));
 const EventDiscovery = lazy(() => import("./pages/EventDiscovery"));
@@ -147,6 +148,7 @@ const App = () => (
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="exhibittix-theme">
       <CityProvider>
         <TooltipProvider>
+          <ConfirmProvider>
           <Sonner />
           <BrowserRouter>
             <RouteSeoDefaults />
@@ -299,6 +301,7 @@ const App = () => (
               </Routes>
             </Suspense>
           </BrowserRouter>
+          </ConfirmProvider>
         </TooltipProvider>
       </CityProvider>
       </ThemeProvider>

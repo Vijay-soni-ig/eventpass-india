@@ -1,7 +1,12 @@
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, ExternalLink, MapPin, RotateCcw, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronDown, ExternalLink, MapPin, RotateCcw, Trash2, Users } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { lifecycleConfirmCopy, type LifecycleTarget } from "@/lib/eventLifecycleConfirm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -10,7 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
-import { useArchiveEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent } from "@/hooks/useEvents";
+import { eventSummaryQueryKey, fetchEventSummary, useArchiveEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventStatus, type EventSummary } from "@/hooks/useEvents";
 
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 const MODULE_LABELS: Record<string, string> = {
@@ -33,6 +38,19 @@ const MODULE_LABELS: Record<string, string> = {
   SEATING: "Seating",
 };
 
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  EXHIBITION: "Exhibition", CONFERENCE: "Conference", WORKSHOP: "Workshop", SEMINAR: "Seminar", CONCERT: "Concert",
+  FESTIVAL: "Festival", SPORTS: "Sports", COMMUNITY: "Community", OTHER: "Other",
+};
+
+const STATUS_BADGE: Record<EventStatus, { status: string; label: string }> = {
+  DRAFT: { status: "draft", label: "Draft" },
+  PUBLISHED: { status: "live", label: "Published" },
+  PAUSED: { status: "paused", label: "Paused" },
+  COMPLETED: { status: "completed", label: "Completed" },
+  CANCELLED: { status: "cancelled", label: "Cancelled" },
+};
+
 export default function UniversalEventOverview() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -46,11 +64,35 @@ export default function UniversalEventOverview() {
   const updateEvent = useUpdateEvent();
   const archiveEvent = useArchiveEvent();
   const restoreEvent = useRestoreEvent();
+  const confirm = useConfirm();
+  const queryClient = useQueryClient();
 
-  const changeLifecycle = (status: "PAUSED" | "COMPLETED" | "CANCELLED") => {
+  const changeLifecycle = async (status: LifecycleTarget) => {
+    if (!event) return;
     const labels = { PAUSED: "pause", COMPLETED: "complete", CANCELLED: "cancel" };
-    if (!window.confirm(`Are you sure you want to ${labels[status]} this event?`)) return;
-    updateEvent.mutate({ id: event?.id ?? "", data: { status } }, {
+    // Load fresh counts so the dialog states who is affected; never block the action on them.
+    let summary: EventSummary | null = null;
+    try {
+      summary = await queryClient.fetchQuery({ queryKey: eventSummaryQueryKey(event.id), queryFn: () => fetchEventSummary(event.id), staleTime: 0 });
+    } catch {
+      summary = null;
+    }
+    const copy = lifecycleConfirmCopy(status, event.title, summary);
+    const ok = await confirm({
+      title: copy.title,
+      description: copy.description,
+      details: <ul className="list-disc space-y-1 pl-5">{copy.consequences.map((line) => <li key={line}>{line}</li>)}</ul>,
+      confirmLabel: copy.confirmLabel,
+      cancelLabel: status === "CANCELLED" ? "Keep event" : "Not now",
+      destructive: copy.destructive,
+      typeToConfirm: copy.typeToConfirm,
+    });
+    if (!ok) return;
+    updateEvent.mutate({ id: event.id, data: { status } }, {
+      onSuccess: () => {
+        toast.success(status === "CANCELLED" ? "Event cancelled" : status === "PAUSED" ? "Event paused" : "Event marked as completed");
+        queryClient.invalidateQueries({ queryKey: eventSummaryQueryKey(event.id) });
+      },
       onError: (error) => toast.error(error instanceof Error ? error.message : `Failed to ${labels[status]} event`),
     });
   };
@@ -73,8 +115,8 @@ export default function UniversalEventOverview() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-display text-page-title truncate">{event.title}</h1>
-            <Badge variant="secondary">{event.eventType}</Badge>
-            <Badge>{event.status}</Badge>
+            <Badge variant="secondary">{EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}</Badge>
+            <StatusBadge status={STATUS_BADGE[event.status]?.status ?? "inactive"} label={STATUS_BADGE[event.status]?.label ?? event.status} />
             {event.exhibition && <Badge variant="outline">Exhibition module</Badge>}
             {event.archivedAt && <Badge variant="destructive">Archived</Badge>}
           </div>
@@ -85,15 +127,26 @@ export default function UniversalEventOverview() {
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
             <Link to={`/organizer/events/${event.id}/edit`}>Edit event <ExternalLink className="ml-2 h-4 w-4" /></Link>
           </Button>}
-          {canDelete && !event.archivedAt && <Button variant="ghost" className="text-destructive" onClick={() => {
-            if (!window.confirm("Archive this event? It will be removed from active event lists and public discovery until restored.")) return;
+          {canDelete && !event.archivedAt && <Button variant="ghost" className="text-destructive" onClick={async () => {
+            const ok = await confirm({
+              title: "Archive this event?",
+              description: "It leaves your active event list and public discovery, and its public page stops loading. Tickets, orders and payments are kept, and you can restore it later from Archived.",
+              confirmLabel: "Archive event",
+              destructive: true,
+            });
+            if (!ok) return;
             archiveEvent.mutate(event.id, {
               onSuccess: () => toast.success("Event archived"),
               onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
             });
           }} disabled={archiveEvent.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>}
-          {canDelete && event.archivedAt && <Button variant="outline" onClick={() => {
-            if (!window.confirm("Restore this event? If it is published and public, it may become publicly visible again.")) return;
+          {canDelete && event.archivedAt && <Button variant="outline" onClick={async () => {
+            const ok = await confirm({
+              title: "Restore this event?",
+              description: "It comes back to your active event list. If it was published and public, it is visible to visitors again straight away.",
+              confirmLabel: "Restore event",
+            });
+            if (!ok) return;
             restoreEvent.mutate(event.id, {
               onSuccess: () => toast.success("Event restored"),
               onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to restore event"),
@@ -156,29 +209,31 @@ export default function UniversalEventOverview() {
       {!event.archivedAt && <div className="flex flex-wrap gap-3">
         {canUpdate && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED" && (
           <Button onClick={() => publishEvent.mutate(event.id, { onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event") })} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
-            {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume / Publish" : "Publish"}
+            {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume event" : "Publish"}
           </Button>
         )}
-        {canUpdate && event.status === "PUBLISHED" && (
-          <>
-            <Button variant="outline" onClick={() => changeLifecycle("PAUSED")} disabled={updateEvent.isPending}>Pause</Button>
-            <Button variant="outline" onClick={() => changeLifecycle("COMPLETED")} disabled={updateEvent.isPending}>Complete</Button>
-            <Button variant="destructive" onClick={() => changeLifecycle("CANCELLED")} disabled={updateEvent.isPending}>Cancel</Button>
-          </>
-        )}
-        {canUpdate && event.status === "PAUSED" && (
-          <>
-            <Button variant="outline" onClick={() => changeLifecycle("CANCELLED")} disabled={updateEvent.isPending}>Cancel</Button>
-            <Button variant="outline" onClick={() => changeLifecycle("COMPLETED")} disabled={updateEvent.isPending}>Complete</Button>
-          </>
-        )}
-        {enabledModules.some((module) => module.moduleType === "REGISTRATION") &&
-          <Button asChild><Link to={`/event/${event.id}/register`}>Preview registration</Link></Button>}
         {canManageTickets && enabledModules.some((module) => module.moduleType === "TICKETING") &&
-          <Button asChild><Link to={`/organizer/events/${event.id}/tickets`}>Manage tickets</Link></Button>}
+          <Button asChild variant={event.status === "PUBLISHED" ? "default" : "outline"}><Link to={`/organizer/events/${event.id}/tickets`}>Manage tickets</Link></Button>}
+        {enabledModules.some((module) => module.moduleType === "REGISTRATION") &&
+          <Button asChild variant="outline"><Link to={`/event/${event.id}/register`}>Preview registration</Link></Button>}
         {enabledModules.some((module) => module.moduleType === "TICKETING") &&
           <Button asChild variant="outline"><Link to={`/event/${event.id}/tickets`}>Preview ticketing</Link></Button>}
         {participantsEnabled && <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage participants</Link></Button>}
+        {/* Lifecycle changes are rare and consequential, so they sit in a menu, not as a row of buttons.
+            Allowed transitions mirror ALLOWED_EVENT_STATUS_TRANSITIONS in server/src/routes/events.ts. */}
+        {canUpdate && (event.status === "PUBLISHED" || event.status === "PAUSED") && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" disabled={updateEvent.isPending}>More actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("PAUSED")}>Pause event</DropdownMenuItem>}
+              {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("COMPLETED")}>Mark as completed</DropdownMenuItem>}
+              {event.status === "PUBLISHED" && <DropdownMenuSeparator />}
+              <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void changeLifecycle("CANCELLED")}>Cancel event…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>}
       {event.archivedAt && (
         <Card className="border-destructive/40">
