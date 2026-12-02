@@ -177,9 +177,9 @@ export default function Leads() {
   const followUpPagination = followUpData?.pagination;
   // Land on whichever list actually has leads, until the user picks a tab themselves.
   useEffect(() => {
-    if (leadSourceTouched || isLoading || eventLeadsLoading) return;
+    if (leadSourceTouched || isLoading || eventLeadsLoading || isError) return;
     if (leads.length === 0 && eventLeads.length > 0) setLeadSource("event");
-  }, [leadSourceTouched, isLoading, eventLeadsLoading, leads.length, eventLeads.length]);
+  }, [leadSourceTouched, isLoading, eventLeadsLoading, isError, leads.length, eventLeads.length]);
 
   const combinedAnalytics = analytics || eventAnalytics ? {
     totalLeads: (analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0),
