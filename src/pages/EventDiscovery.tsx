@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Calendar, MapPin, Search, ArrowRight, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,10 @@ import { usePublicEventCategories, usePublicEvents } from "@/hooks/usePublicEven
 import { getPublicEventPath } from "@/lib/publicUrls";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
+import { EVENT_TYPE_LABELS, eventCountLabel, eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
 
-const EVENT_TYPES = ["ALL", "CONFERENCE", "WORKSHOP", "SEMINAR", "CONCERT", "FESTIVAL", "SPORTS", "COMMUNITY", "OTHER"];
+// EXHIBITION is the platform's core event type and must stay filterable here (/exhibitions renders this page too).
+const EVENT_TYPES = ["ALL", ...Object.keys(EVENT_TYPE_LABELS)];
 
 function dateLabel(value: string | null) {
   if (!value) return "Date TBA";
@@ -47,23 +49,22 @@ export default function EventDiscovery() {
   const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, sort, page, limit: 20 });
 
   const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / 20));
-  const typeLabel = useMemo(() => eventType ? eventType.charAt(0) + eventType.slice(1).toLowerCase() : "All events", [eventType]);
   const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q);
   const landingTitle = city && eventType
-    ? `${eventType.charAt(0) + eventType.slice(1).toLowerCase()} events in ${city} | ExhibitTix`
+    ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
       ? `Events in ${city} | ExhibitTix`
       : eventType
-        ? `${eventType.charAt(0) + eventType.slice(1).toLowerCase()} events in India | ExhibitTix`
+        ? `${eventTypeLabel(eventType)} events in India | ExhibitTix`
         : categoryId
           ? `Events by category | ExhibitTix`
           : "Discover Events | ExhibitTix";
   const landingDescription = city && eventType
-    ? `Discover upcoming ${eventType.toLowerCase()} events in ${city} on ExhibitTix.`
+    ? `Discover upcoming ${eventTypeLabel(eventType).toLowerCase()} events in ${city} on ExhibitTix.`
     : city
       ? `Discover upcoming events in ${city} on ExhibitTix.`
       : eventType
-        ? `Discover upcoming ${eventType.toLowerCase()} events across India on ExhibitTix.`
+        ? `Discover upcoming ${eventTypeLabel(eventType).toLowerCase()} events across India on ExhibitTix.`
         : categoryId
           ? "Discover events by category on ExhibitTix."
           : "Discover conferences, workshops, festivals, concerts, exhibitions and community events across India.";
@@ -140,7 +141,7 @@ export default function EventDiscovery() {
               <label className="text-xs font-medium text-muted-foreground" htmlFor="event-type-filter">Event type</label>
               <Select value={eventType || "ALL"} onValueChange={(value) => update("eventType", value === "ALL" ? "" : value)}>
                 <SelectTrigger id="event-type-filter" className="w-full"><SelectValue placeholder="All event types" /></SelectTrigger>
-                <SelectContent>{EVENT_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "ALL" ? "All event types" : type.charAt(0) + type.slice(1).toLowerCase()}</SelectItem>)}</SelectContent>
+                <SelectContent>{EVENT_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "ALL" ? "All event types" : eventTypeLabel(type)}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
@@ -180,7 +181,7 @@ export default function EventDiscovery() {
       </Card>
 
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-muted-foreground">{query.data?.total ?? 0} {typeLabel.toLowerCase()}</p>
+        <p className="text-sm text-muted-foreground" aria-live="polite">{eventCountLabel(query.data?.total ?? 0, eventType || null)}</p>
       </div>
 
       {query.isLoading ? <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">{Array.from({length:8}).map((_,i)=><div key={i} className="rounded-xl border overflow-hidden"><Skeleton className="aspect-video"/><div className="p-4 space-y-3"><Skeleton className="h-5 w-3/4"/><Skeleton className="h-4 w-1/2"/><Skeleton className="h-4 w-full"/></div></div>)}</div>
@@ -191,13 +192,17 @@ export default function EventDiscovery() {
           <Link to={getPublicEventPath(event.id)} className="block">
             <div className="aspect-video bg-muted overflow-hidden">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async"/> : <div className="w-full h-full flex items-center justify-center"><Calendar className="w-8 h-8 text-muted-foreground/40"/></div>}</div>
             <CardContent className="p-4">
-              <p className="text-xs font-medium text-primary mb-1">{event.category?.name ?? event.eventType}</p>
+              <p className="text-xs font-medium text-primary mb-1">{event.category?.name ?? eventTypeLabel(event.eventType)}</p>
               <h2 className="font-semibold line-clamp-2 min-h-12 group-hover:text-primary">{event.title}</h2>
               <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
                 <div className="flex gap-2"><Calendar className="w-4 h-4 shrink-0 text-primary"/><span>{dateLabel(event.startDate)}</span></div>
                 <div className="flex gap-2"><MapPin className="w-4 h-4 shrink-0 text-primary"/><span className="truncate">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</span></div>
               </div>
-              <div className="mt-4 flex items-center justify-between"><span className="text-xs text-muted-foreground">{event.organizer.name}</span><span className="text-sm font-medium text-primary">View event <ArrowRight className="inline w-3 h-3"/></span></div>
+              {(() => {
+                const price = ticketPriceLabel(event.ticketSummary);
+                return price && <p className={`mt-3 text-sm font-semibold ${price.soldOut ? "text-destructive-ink" : "text-foreground"}`} data-testid="event-card-price">{price.text}</p>;
+              })()}
+              <div className="mt-4 flex items-center justify-between gap-3"><span className="text-xs text-muted-foreground truncate">{event.organizer.name}</span><span className="text-sm font-medium text-primary shrink-0">View event <ArrowRight className="inline w-3 h-3"/></span></div>
             </CardContent>
           </Link>
         </Card>)}
