@@ -105,6 +105,10 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   const continueToAuth = page.getByRole("button", { name: "Continue", exact: true });
   await expect(continueToAuth).toBeEnabled();
   await continueToAuth.click();
+  // Guests can confirm their email instead of signing up; this visitor has an account, so they
+  // choose to sign in, and checkout context must survive the round-trip.
+  await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
+  await page.getByRole("link", { name: "Have an account? Sign in" }).click();
   await expect(page).toHaveURL(/\/auth\?redirect=/);
 
   // Sign in through the actual browser form; the selected ticket and visit date
