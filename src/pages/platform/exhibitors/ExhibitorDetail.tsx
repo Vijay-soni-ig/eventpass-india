@@ -99,11 +99,11 @@ function EditExhibitorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit Exhibitor Profile</DialogTitle>
+          <DialogTitle>Edit exhibitor profile</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
-            <Label className="text-xs">Company Name</Label>
+            <Label className="text-xs">Company name</Label>
             <Input value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -136,7 +136,7 @@ function EditExhibitorDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={update.isPending}>
-            Save Changes
+            Save changes
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -215,7 +215,7 @@ export default function PlatformExhibitorDetail() {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{exhibitor.companyName ?? "Unnamed business"}</h1>
+            <h1 className="font-display text-page-title">{exhibitor.companyName ?? "Unnamed business"}</h1>
             <StatusBadge status={exhibitor.suspended ? "suspended" : "active"} />
           </div>
           <p className="text-muted-foreground">{exhibitor.owner.fullName ?? exhibitor.owner.email}</p>

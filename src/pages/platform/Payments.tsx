@@ -1,4 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { CreditCard, Download, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -90,10 +92,8 @@ export default function PlatformPayments() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Payments</h1>
-        <p className="text-muted-foreground">Every payment across every organizer and exhibitor</p>
-      </div>
+      <PlatformBreadcrumb page="Payments" />
+      <PageHeader title="Payments" description="Every payment across every organizer and exhibitor" />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
       <div className="relative flex-1">
@@ -113,7 +113,7 @@ export default function PlatformPayments() {
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All Status</SelectItem>
+          <SelectItem value="all">All status</SelectItem>
           {statusOptions.map((s) => (
             <SelectItem key={s} value={s} className="capitalize">
               {s}

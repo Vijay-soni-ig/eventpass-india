@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "react-router-dom";
 import { Search, ShieldCheck, ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -20,11 +21,8 @@ export default function PlatformKycReviewQueue() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="KYC Review" />
-      <div>
-        <h1 className="text-2xl font-semibold">Exhibitor KYC Review</h1>
-        <p className="text-muted-foreground">Review submitted exhibitor verification documents and track resubmissions.</p>
-      </div>
+      <PlatformBreadcrumb page="KYC review" />
+      <PageHeader title="Exhibitor KYC review" description="Review submitted exhibitor verification documents and track resubmissions." />
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

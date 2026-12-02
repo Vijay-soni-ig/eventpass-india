@@ -54,7 +54,7 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
   const adminPage = await adminContext.newPage();
   await login(adminPage, PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PASSWORD);
   await adminPage.goto("/platform/exhibitors/kyc-review");
-  await expect(adminPage.getByRole("heading", { name: "Exhibitor KYC Review" })).toBeVisible();
+  await expect(adminPage.getByRole("heading", { name: "Exhibitor KYC review" })).toBeVisible();
   await adminPage.getByRole("textbox", { name: "Search exhibitor KYC queue" }).fill(email);
   const queueRow = adminPage.locator("div.rounded-xl.border").filter({ hasText: email }).first();
   await expect(queueRow).toBeVisible();

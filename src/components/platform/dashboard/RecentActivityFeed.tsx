@@ -46,7 +46,7 @@ export function RecentActivityFeed({ entries }: { entries: ActivityEntry[] }) {
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="p-4 border-b border-border flex items-center justify-between">
-        <h3 className="font-semibold text-sm">Recent Activity</h3>
+        <h3 className="font-semibold text-sm">Recent activity</h3>
         <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
           <Link to="/platform/audit-logs">
             View audit logs <ArrowRight className="w-3 h-3 ml-1" />

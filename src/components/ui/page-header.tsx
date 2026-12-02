@@ -34,7 +34,7 @@ export function PageHeader({
   titleClassName,
 }: PageHeaderProps) {
   return (
-    <header className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
+    <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
       <div className="flex min-w-0 items-start gap-3">
         {leading}
         <div className="min-w-0 space-y-1">
@@ -45,6 +45,6 @@ export function PageHeader({
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{actions}</div>}
-    </header>
+    </div>
   );
 }

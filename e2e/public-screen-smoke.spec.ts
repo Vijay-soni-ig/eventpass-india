@@ -148,7 +148,7 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/platform/EventCategories.tsx");
     await page.goto("/platform/event-categories", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "Event Categories", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event categories", exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
@@ -193,7 +193,7 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/platform/Dashboard.tsx");
     await page.goto("/platform", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "Platform Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform dashboard", exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Landmark, ArrowRight } from "lucide-react";
@@ -34,10 +35,7 @@ export default function PlatformOrganizers() {
   return (
     <div className="space-y-6">
       <PlatformBreadcrumb page="Organizers" />
-      <div>
-        <h1 className="text-2xl font-semibold">Organizers</h1>
-        <p className="text-muted-foreground">Every organizer tenant on the platform</p>
-      </div>
+      <PageHeader title="Organizers" description="Every organizer tenant on the platform" />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -49,7 +47,7 @@ export default function PlatformOrganizers() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             <SelectItem value="false">Active</SelectItem>
             <SelectItem value="true">Suspended</SelectItem>
           </SelectContent>

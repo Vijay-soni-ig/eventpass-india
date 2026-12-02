@@ -57,11 +57,15 @@ At PR 1: 21 files, 109 frozen uses (60 of them the floor-plan data palette).
 
 | Batch | Scope | Status |
 |---|---|---|
-| PR 1 | Tokens, docs, guard, shared component fixes, axe fixes, motion | In review |
-| PR 2 | Visitor and public pages | Not started |
-| PR 3 | Organizer dashboard | Not started |
-| PR 4 | Exhibitor portal | Not started |
-| PR 5 | Platform admin | Not started |
+| PR 1 | Tokens, docs, guard, shared component fixes, axe fixes, motion | Merged (#1093) |
+| PR 2 | Visitor and public pages: one `MarketingHero`, brand navy dark sections, sentence case, rebuilt 404 | Merged (#1094) |
+| PR 3 | Organizer dashboard: `PageHeader` on 27 screens, sentence case | Merged (#1095) |
+| PR 4 | Exhibitor portal: `PageHeader` on 20 screens, shared `StatCard` KPIs, sentence case | Merged (#1096) |
+| PR 5 | Platform admin: `PageHeader` on 13 screens, breadcrumbs on every list page, sentence case | Merged |
 
 **Visual verification boundary:** screenshots were reviewed for the audited routes at two widths.
 Dark mode, floor-plan interactions and every dialog were not screenshot-reviewed.
+
+**Known follow-ups:** header profile-menu labels ("Saved Events", "Organizer Dashboard") are still Title Case and pinned by
+`profile-menu.spec.ts`; floor-plan palette module (finding 17). `exhibitor-settings-actions`,
+`exhibitor-onboarding-routing` and `exhibitor-stall-picker-recovery` specs fail on `main` too and are not in CI.

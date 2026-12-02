@@ -12,7 +12,7 @@ export function TopOrganizersTable({ organizers }: { organizers: PlatformTopOrga
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="p-4 border-b border-border flex items-center justify-between">
         <div>
-          <h3 className="font-semibold text-sm">Top Organizers</h3>
+          <h3 className="font-semibold text-sm">Top organizers</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Ranked by revenue in the selected period</p>
         </div>
         <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">

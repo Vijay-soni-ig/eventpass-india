@@ -84,7 +84,7 @@ test.describe("Authenticated dashboard responsive smoke audit", () => {
 
   test("platform admin dashboard fits phone, tablet, and desktop viewports", async ({ page }) => {
     await loginAs(page, "platform.admin@eventpass.test");
-    await auditAuthenticatedRoute(page, "/platform", "Platform Dashboard");
+    await auditAuthenticatedRoute(page, "/platform", "Platform dashboard");
   });
 
   test("exhibitor business, booking, leads, and scanner pages fit phone, tablet, and desktop viewports", async ({ page }) => {

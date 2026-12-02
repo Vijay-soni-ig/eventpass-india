@@ -107,16 +107,16 @@ function EditProfileDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Edit Organizer Profile</DialogTitle>
+          <DialogTitle>Edit organizer profile</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
-            <Label className="text-xs">Organizer Name</Label>
+            <Label className="text-xs">Organizer name</Label>
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Business Type</Label>
+              <Label className="text-xs">Business type</Label>
               <Input value={form.businessType} onChange={(e) => setForm({ ...form, businessType: e.target.value })} />
             </div>
             <div>
@@ -144,7 +144,7 @@ function EditProfileDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={update.isPending}>
-            Save Changes
+            Save changes
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -209,7 +209,7 @@ export default function PlatformOrganizerDetail() {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{organizer.name}</h1>
+            <h1 className="font-display text-page-title">{organizer.name}</h1>
             <StatusBadge status={organizer.suspended ? "suspended" : "active"} />
           </div>
           <p className="text-muted-foreground">Joined {new Date(organizer.createdAt).toLocaleDateString()}</p>

@@ -39,7 +39,7 @@ export function RevenueOverview({ data }: { data: RevenuePoint[] }) {
   return (
     <div className="bg-card border border-border rounded-xl p-5 h-full">
       <div className="flex items-center justify-between mb-1">
-        <h3 className="font-semibold text-sm">Revenue Overview</h3>
+        <h3 className="font-semibold text-sm">Revenue overview</h3>
         <div className="flex gap-1 bg-muted rounded-md p-0.5">
           {(["revenue", "transactions"] as const).map((m) => (
             <button

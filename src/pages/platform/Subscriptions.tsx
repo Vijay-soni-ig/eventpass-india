@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Repeat, Download, ArrowRight } from "lucide-react";
@@ -70,7 +71,7 @@ function SubscriptionDetailDrawer({ organizerId, organizerName, onClose }: { org
 
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border">
-              <h3 className="font-semibold text-sm">Subscription History</h3>
+              <h3 className="font-semibold text-sm">Subscription history</h3>
             </div>
             {subscriptionEvents.length === 0 ? (
               <EmptyState title="No subscription events recorded yet" />
@@ -124,10 +125,10 @@ export default function PlatformSubscriptions() {
   const totalSubscriptions = (summary?.active ?? 0) + (summary?.trialing ?? 0) + (summary?.expired ?? 0) + (summary?.cancelled ?? 0);
 
   const kpis: { key: QuickFilter | "total"; label: string; value: number | undefined }[] = [
-    { key: "total", label: "Total Subscriptions", value: totalSubscriptions },
+    { key: "total", label: "Total subscriptions", value: totalSubscriptions },
     { key: "active", label: "Active", value: summary?.active },
     { key: "trialing", label: "Trial", value: summary?.trialing },
-    { key: "expiringSoon", label: "Expiring Soon", value: summary?.expiringSoon },
+    { key: "expiringSoon", label: "Expiring soon", value: summary?.expiringSoon },
   ];
   const secondaryKpis = [
     { label: "Expired", value: summary?.expired ?? 0 },
@@ -164,12 +165,12 @@ export default function PlatformSubscriptions() {
         { key: "organizer", label: "Organizer" },
         { key: "plan", label: "Plan" },
         { key: "status", label: "Status" },
-        { key: "billingCycle", label: "Billing Cycle" },
-        { key: "startDate", label: "Start Date" },
+        { key: "billingCycle", label: "Billing cycle" },
+        { key: "startDate", label: "Start date" },
         { key: "renewalOrExpiry", label: "Renewal / Expiry" },
         { key: "usage", label: "Usage" },
         { key: "amount", label: "Amount" },
-        { key: "lastUpdated", label: "Last Updated" },
+        { key: "lastUpdated", label: "Last updated" },
       ]
     );
     downloadCsv("subscriptions.csv", csv);
@@ -179,21 +180,22 @@ export default function PlatformSubscriptions() {
     <div className="space-y-4">
       <PlatformBreadcrumb page="Subscriptions" />
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Subscriptions</h1>
-          <p className="text-muted-foreground">Manage plans, subscription status, usage and entitlements across all organizers.</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Subscriptions" description="Manage plans, subscription status, usage and entitlements across all organizers."
+        actions={
+          <>
+            <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleExport} disabled={rows.length === 0}>
             <Download className="w-4 h-4 mr-2" />
-            Export Page CSV
+            Export page CSV
           </Button>
           <Button variant="outline" onClick={() => refetch()}>
             Refresh
           </Button>
         </div>
-      </div>
+          </>
+        }
+      />
 
       {isLoading ? (
         <LoadingState label="Loading subscriptions..." />
@@ -236,7 +238,7 @@ export default function PlatformSubscriptions() {
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="all">All status</SelectItem>
                 {STATUS_OPTIONS.map((s) => (
                   <SelectItem key={s} value={s} className="capitalize">
                     {s}
@@ -249,7 +251,7 @@ export default function PlatformSubscriptions() {
                 <SelectValue placeholder="Plan" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Plans</SelectItem>
+                <SelectItem value="all">All plans</SelectItem>
                 {plans.map(([id, name]) => (
                   <SelectItem key={id} value={id}>
                     {name}
@@ -272,7 +274,7 @@ export default function PlatformSubscriptions() {
               action={
                 hasActiveFilters ? (
                   <Button variant="outline" size="sm" onClick={clearFilters}>
-                    Clear Filters
+                    Clear filters
                   </Button>
                 ) : undefined
               }

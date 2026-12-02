@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
+import { PageHeader } from "@/components/ui/page-header";
 import { ScrollText, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -16,10 +18,8 @@ export default function PlatformAuditLogs() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Audit Logs</h1>
-        <p className="text-muted-foreground">Every privileged and cross-cutting action recorded on the platform</p>
-      </div>
+      <PlatformBreadcrumb page="Audit logs" />
+      <PageHeader title="Audit logs" description="Every privileged and cross-cutting action recorded on the platform" />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

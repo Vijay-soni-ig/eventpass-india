@@ -10,7 +10,7 @@ export function PersonalizationPerformance({ from, to }: { from: string; to: str
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Sparkles className="w-4 h-4 text-primary" aria-hidden="true" /> Personalization Performance
+          <Sparkles className="w-4 h-4 text-primary" aria-hidden="true" /> Personalization performance
         </CardTitle>
       </CardHeader>
       <CardContent>
