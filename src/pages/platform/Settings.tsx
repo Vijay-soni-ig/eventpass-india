@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { ShieldAlert, SlidersHorizontal, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,14 +79,13 @@ export default function PlatformSettings() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="System Settings" />
+      <PlatformBreadcrumb page="System settings" />
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">System Settings</h1>
-          <p className="text-muted-foreground">Configure platform-wide preferences and operational controls.</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="System settings" description="Configure platform-wide preferences and operational controls."
+        actions={
+          <>
+            <div className="flex items-center gap-2">
           {dirty && <span className="text-xs text-warning-ink font-medium">Unsaved changes</span>}
           <Button variant="outline" onClick={handleReset} disabled={!dirty}>
             Reset
@@ -94,7 +94,9 @@ export default function PlatformSettings() {
             {update.isPending ? "Saving..." : "Save Changes"}
           </Button>
         </div>
-      </div>
+          </>
+        }
+      />
 
       <p className="text-xs text-muted-foreground bg-secondary/40 border border-border rounded-lg p-3">
         Only General, Platform, and Maintenance settings are shown here because they are the only platform-wide configuration this application
@@ -123,11 +125,11 @@ export default function PlatformSettings() {
           {section === "general" && (
             <div className="bg-card border border-border rounded-xl p-5 space-y-4 max-w-xl">
               <div>
-                <Label htmlFor="platform-name" className="text-xs">Platform Name</Label>
+                <Label htmlFor="platform-name" className="text-xs">Platform name</Label>
                 <Input id="platform-name" value={form.platformName} onChange={(e) => set("platformName", e.target.value)} />
               </div>
               <div>
-                <Label htmlFor="platform-support-email" className="text-xs">Support Email</Label>
+                <Label htmlFor="platform-support-email" className="text-xs">Support email</Label>
                 <Input
                   id="platform-support-email"
                   type="email"
@@ -193,16 +195,16 @@ export default function PlatformSettings() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="platform-default-currency" className="text-xs">Default Currency</Label>
+                  <Label htmlFor="platform-default-currency" className="text-xs">Default currency</Label>
                   <Input id="platform-default-currency" value={form.defaultCurrency} onChange={(e) => set("defaultCurrency", e.target.value.toUpperCase())} maxLength={3} />
                 </div>
                 <div>
-                  <Label htmlFor="platform-default-timezone" className="text-xs">Default Timezone</Label>
+                  <Label htmlFor="platform-default-timezone" className="text-xs">Default timezone</Label>
                   <Input id="platform-default-timezone" value={form.defaultTimezone} onChange={(e) => set("defaultTimezone", e.target.value)} />
                 </div>
               </div>
               <div>
-                <Label htmlFor="platform-date-format" className="text-xs">Date Format</Label>
+                <Label htmlFor="platform-date-format" className="text-xs">Date format</Label>
                 <Input id="platform-date-format" value={form.dateFormat} onChange={(e) => set("dateFormat", e.target.value)} />
               </div>
             </div>
@@ -248,7 +250,7 @@ export default function PlatformSettings() {
               </div>
               {form.maintenanceMode && (
                 <div>
-                  <Label className="text-xs">Maintenance Message</Label>
+                  <Label className="text-xs">Maintenance message</Label>
                   <Input
                     value={form.maintenanceMessage ?? ""}
                     onChange={(e) => set("maintenanceMessage", e.target.value || null)}

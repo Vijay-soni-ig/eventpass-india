@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
+import { PageHeader } from "@/components/ui/page-header";
 import { Plus, Search, Archive, Pencil, RotateCcw, ChevronsUpDown, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,13 +130,15 @@ export default function EventCategories() {
   };
 
   return <div className="space-y-6">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-semibold">Event Categories</h1>
-        <p className="text-muted-foreground">Manage the global event taxonomy used by organizers.</p>
-      </div>
-      <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add category</Button>
-    </div>
+    <PlatformBreadcrumb page="Event categories" />
+    <PageHeader
+      title="Event categories" description="Manage the global event taxonomy used by organizers."
+      actions={
+        <>
+          <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add category</Button>
+        </>
+      }
+    />
 
     <Card>
       <CardContent className="flex flex-col gap-3 pt-6 lg:flex-row">

@@ -24,16 +24,16 @@ export function PlatformHealth({ activeOrganizers, activeExhibitions }: Platform
   const failedOrRefundedCount = (failedPayments?.length ?? 0) + (refundedPayments?.length ?? 0);
 
   const items = [
-    { label: "Active Organizers", value: activeOrganizers, href: "/platform/organizers", icon: Landmark, tone: "" },
-    { label: "Active Exhibitions", value: activeExhibitions, href: "/platform/exhibitions", icon: Calendar, tone: "" },
+    { label: "Active organizers", value: activeOrganizers, href: "/platform/organizers", icon: Landmark, tone: "" },
+    { label: "Active exhibitions", value: activeExhibitions, href: "/platform/exhibitions", icon: Calendar, tone: "" },
     {
-      label: "Open Support Tickets",
+      label: "Open support tickets",
       value: openTickets?.summary.open ?? "—",
       href: "/platform/support",
       icon: LifeBuoy,
       tone: (openTickets?.summary.open ?? 0) > 0 ? "text-warning-ink" : "",
     },
-    { label: "Active Subscriptions", value: subscriptions?.summary.active ?? "—", href: "/platform/subscriptions", icon: Repeat, tone: "" },
+    { label: "Active subscriptions", value: subscriptions?.summary.active ?? "—", href: "/platform/subscriptions", icon: Repeat, tone: "" },
     {
       label: "Failed / Refunded Payments",
       value: failedOrRefundedCount,
@@ -42,7 +42,7 @@ export function PlatformHealth({ activeOrganizers, activeExhibitions }: Platform
       tone: failedOrRefundedCount > 0 ? "text-destructive" : "",
     },
     {
-      label: "Maintenance Mode",
+      label: "Maintenance mode",
       value: settings ? (settings.maintenanceMode ? "Enabled" : "Disabled") : "—",
       href: "/platform/settings",
       icon: Wrench,
@@ -52,7 +52,7 @@ export function PlatformHealth({ activeOrganizers, activeExhibitions }: Platform
 
   return (
     <div className="bg-card border border-border rounded-xl p-5">
-      <h3 className="font-semibold text-sm mb-1">Platform Health</h3>
+      <h3 className="font-semibold text-sm mb-1">Platform health</h3>
       <p className="text-xs text-muted-foreground mb-4">Operational status across support, subscriptions, and payments — click through to act</p>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         {items.map((item) => (

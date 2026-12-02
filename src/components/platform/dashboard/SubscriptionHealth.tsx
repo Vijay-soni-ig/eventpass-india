@@ -13,8 +13,8 @@ interface SubscriptionSummary {
 
 export function SubscriptionHealth({ summary }: { summary: SubscriptionSummary }) {
   const rows = [
-    { label: "Active Plans", value: summary.active, tone: "text-success-ink" },
-    { label: "On Trial", value: summary.trialing, tone: "text-primary" },
+    { label: "Active plans", value: summary.active, tone: "text-success-ink" },
+    { label: "On trial", value: summary.trialing, tone: "text-primary" },
     { label: "Expiring in 7 Days", value: summary.expiringSoon, tone: "text-warning-ink" },
     { label: "Expired", value: summary.expired, tone: "text-destructive" },
   ];
@@ -22,7 +22,7 @@ export function SubscriptionHealth({ summary }: { summary: SubscriptionSummary }
   return (
     <div className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center justify-between mb-1">
-        <h3 className="font-semibold text-sm">Subscription Health</h3>
+        <h3 className="font-semibold text-sm">Subscription health</h3>
         <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
           <Link to="/platform/organizers">
             Manage subscriptions <ArrowRight className="w-3 h-3 ml-1" />

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Calendar, ArrowRight } from "lucide-react";
@@ -30,10 +31,7 @@ export default function PlatformExhibitions() {
   return (
     <div className="space-y-6">
       <PlatformBreadcrumb page="Exhibitions" />
-      <div>
-        <h1 className="text-2xl font-semibold">Exhibitions</h1>
-        <p className="text-muted-foreground">Every exhibition across every organizer</p>
-      </div>
+      <PageHeader title="Exhibitions" description="Every exhibition across every organizer" />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -46,7 +44,7 @@ export default function PlatformExhibitions() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             {STATUS_OPTIONS.map((s) => (
               <SelectItem key={s} value={s} className="capitalize">
                 {s}

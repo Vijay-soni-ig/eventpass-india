@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, DollarSign, CreditCard, Calendar, Landmark, Store, Users, Repeat, Activity } from "lucide-react";
@@ -569,7 +570,7 @@ function SubscriptionsReport() {
       </div>
       <TrendUnavailableNote />
       <Button asChild variant="outline" size="sm">
-        <Link to="/platform/subscriptions">View full Subscriptions page</Link>
+        <Link to="/platform/subscriptions">View full subscriptions page</Link>
       </Button>
     </div>
   );
@@ -615,7 +616,7 @@ function PlatformActivityReport({ range }: { range: DashboardRange }) {
         {Object.keys(byPrefix).length === 0 && <StatCard title="Total events" value={0} />}
       </div>
       <Button asChild variant="outline" size="sm">
-        <Link to="/platform/audit-logs">View full Audit Logs page</Link>
+        <Link to="/platform/audit-logs">View full audit logs page</Link>
       </Button>
     </div>
   );
@@ -629,7 +630,7 @@ const CATEGORIES = [
   { key: "exhibitors", label: "Exhibitors", icon: Store, description: "Registered exhibitor businesses" },
   { key: "visitors", label: "Visitors", icon: Users, description: "Ticket-buying visitor accounts" },
   { key: "subscriptions", label: "Subscriptions", icon: Repeat, description: "Plan distribution and MRR" },
-  { key: "activity", label: "Platform Activity", icon: Activity, description: "Audit log events" },
+  { key: "activity", label: "Platform activity", icon: Activity, description: "Audit log events" },
 ] as const;
 
 export default function PlatformReports() {
@@ -642,13 +643,14 @@ export default function PlatformReports() {
     <div className="space-y-6">
       <PlatformBreadcrumb page="Reports" />
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Reports</h1>
-          <p className="text-muted-foreground">Analyze platform activity, revenue, subscriptions and operations.</p>
-        </div>
-        <DateRangeControl range={range} onChange={setRange} onRefresh={() => dashboard.refetch()} isRefreshing={dashboard.isFetching} />
-      </div>
+      <PageHeader
+        title="Reports" description="Analyze platform activity, revenue, subscriptions and operations."
+        actions={
+          <>
+            <DateRangeControl range={range} onChange={setRange} onRefresh={() => dashboard.refetch()} isRefreshing={dashboard.isFetching} />
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Net Revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.netRevenue.current) : "—"} icon={DollarSign} />

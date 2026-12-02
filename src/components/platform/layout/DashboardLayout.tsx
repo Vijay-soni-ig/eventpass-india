@@ -28,23 +28,23 @@ export const platformNavItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/platform" },
   { label: "Organizers", icon: Landmark, path: "/platform/organizers" },
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions" },
-  { label: "Event Categories", icon: Tags, path: "/platform/event-categories" },
+  { label: "Event categories", icon: Tags, path: "/platform/event-categories" },
   { label: "Exhibitors", icon: Store, path: "/platform/exhibitors" },
-  { label: "KYC Review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
+  { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
   { label: "Visitors", icon: Users, path: "/platform/visitors" },
   { label: "Payments", icon: CreditCard, path: "/platform/payments" },
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports" },
   { label: "Support", icon: LifeBuoy, path: "/platform/support" },
-  { label: "Audit Logs", icon: ScrollText, path: "/platform/audit-logs" },
-  { label: "System Settings", icon: Settings, path: "/platform/settings" },
+  { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs" },
+  { label: "System settings", icon: Settings, path: "/platform/settings" },
 ];
 
 const mobileNavItems: NavItem[] = [
   { label: "Home", icon: LayoutDashboard, path: "/platform" },
   { label: "Organizers", icon: Landmark, path: "/platform/organizers" },
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions" },
-  { label: "KYC Review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
+  { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
   { label: "Payments", icon: CreditCard, path: "/platform/payments" },
   { label: "Settings", icon: Settings, path: "/platform/settings" },
 ];

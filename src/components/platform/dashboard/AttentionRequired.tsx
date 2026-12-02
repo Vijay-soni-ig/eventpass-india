@@ -24,7 +24,7 @@ function relativeTime(iso: string) {
 export function AttentionRequired({ items }: { items: PlatformAttentionItem[] }) {
   return (
     <div className="bg-card border border-border rounded-xl p-5">
-      <h3 className="font-semibold text-sm mb-1">Needs Attention</h3>
+      <h3 className="font-semibold text-sm mb-1">Needs attention</h3>
       <p className="text-xs text-muted-foreground mb-4">Real, actionable conditions detected across the platform right now</p>
 
       {items.length === 0 ? (

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Search, LifeBuoy, Plus, Send, StickyNote, ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -111,7 +112,7 @@ function CreateTicketDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Support Ticket</DialogTitle>
+          <DialogTitle>New support ticket</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
@@ -186,7 +187,7 @@ function CreateTicketDialog({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={create.isPending}>
-            Create Ticket
+            Create ticket
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -417,28 +418,29 @@ export default function PlatformSupport() {
   }, [data?.pageInfo.totalPages, page]);
   const kpis = [
     { label: "Open", value: summary?.open ?? 0 },
-    { label: "In Progress", value: summary?.inProgress ?? 0 },
+    { label: "In progress", value: summary?.inProgress ?? 0 },
     { label: "Waiting", value: summary?.waiting ?? 0 },
     { label: "Resolved", value: summary?.resolved ?? 0 },
     { label: "Unassigned", value: summary?.unassigned ?? 0 },
-    { label: "High Priority", value: summary?.highPriority ?? 0 },
-    { label: "Demo Requests", value: summary?.demoRequests ?? 0 },
+    { label: "High priority", value: summary?.highPriority ?? 0 },
+    { label: "Demo requests", value: summary?.demoRequests ?? 0 },
   ];
 
   return (
     <div className="space-y-6">
       <PlatformBreadcrumb page="Support" />
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Support</h1>
-          <p className="text-muted-foreground">Manage organizer, exhibitor and platform support requests.</p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
+      <PageHeader
+        title="Support" description="Manage organizer, exhibitor and platform support requests."
+        actions={
+          <>
+            <Button onClick={() => setCreateOpen(true)}>
           <Plus className="w-4 h-4 mr-2" />
-          New Ticket
+          New ticket
         </Button>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
         {kpis.map((k) => (
@@ -460,8 +462,8 @@ export default function PlatformSupport() {
               <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="demo_request">Demo Requests</SelectItem>
+              <SelectItem value="all">All types</SelectItem>
+              <SelectItem value="demo_request">Demo requests</SelectItem>
               <SelectItem value="support">Support</SelectItem>
             </SelectContent>
           </Select>
@@ -470,7 +472,7 @@ export default function PlatformSupport() {
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="all">All status</SelectItem>
               {STATUS_OPTIONS.map((s) => (
                 <SelectItem key={s} value={s} className="capitalize">
                   {s.replace(/_/g, " ")}
@@ -483,7 +485,7 @@ export default function PlatformSupport() {
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Priority</SelectItem>
+              <SelectItem value="all">All priority</SelectItem>
               {PRIORITY_OPTIONS.map((p) => (
                 <SelectItem key={p} value={p} className="capitalize">
                   {p}
@@ -496,7 +498,7 @@ export default function PlatformSupport() {
               <SelectValue placeholder="Assigned" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Assignees</SelectItem>
+              <SelectItem value="all">All assignees</SelectItem>
               <SelectItem value="mine">Assigned to me</SelectItem>
               <SelectItem value="unassigned">Unassigned</SelectItem>
             </SelectContent>
@@ -535,7 +537,7 @@ export default function PlatformSupport() {
           action={
             <Button size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              New Ticket
+              New ticket
             </Button>
           }
         />

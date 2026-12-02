@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { DollarSign, Receipt, Calendar, Landmark, Store, Users } from "lucide-react";
 import { ErrorState } from "@/components/ui/error-state";
 import { usePlatformDashboard } from "@/hooks/platform/usePlatformAdmin";
@@ -29,13 +30,14 @@ export default function PlatformDashboard() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Platform Dashboard</h1>
-          <p className="text-muted-foreground">Cross-tenant overview of the entire ExhibitTix platform</p>
-        </div>
-        <DateRangeControl range={range} onChange={setRange} onRefresh={() => refetch()} isRefreshing={isFetching} />
-      </div>
+      <PageHeader
+        title="Platform dashboard" description="Cross-tenant overview of the entire ExhibitTix platform"
+        actions={
+          <>
+            <DateRangeControl range={range} onChange={setRange} onRefresh={() => refetch()} isRefreshing={isFetching} />
+          </>
+        }
+      />
 
       {isLoading ? (
         <DashboardSkeleton />

@@ -24,7 +24,7 @@ test.describe("Platform admin authentication routing", () => {
 
     await page.goto("/auth");
     await expect(page).toHaveURL(/\/platform$/);
-    await expect(page.getByRole("heading", { name: "Platform Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Platform dashboard", exact: true })).toBeVisible();
   });
 
   test("platform admin can manage event categories end-to-end", async ({ page, request }) => {
@@ -36,7 +36,7 @@ test.describe("Platform admin authentication routing", () => {
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), body.token);
     await page.goto("/platform/event-categories");
     await expect(page).toHaveURL(/\/platform\/event-categories$/);
-    await expect(page.getByRole("heading", { name: "Event Categories" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event categories" })).toBeVisible();
 
     const suffix = Date.now().toString();
     const categoryName = `E2E Category ${suffix}`;
@@ -135,7 +135,7 @@ test.describe("Platform admin authentication routing", () => {
 
     await page.goto("/platform/event-categories");
     await expect(page.getByRole("heading", { name: /access denied/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Event Categories" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Event categories" })).toHaveCount(0);
   });
 
   test("legacy platformAdmin flag cannot bypass the canonical platformRole route guard", async ({ page, request }) => {
@@ -166,7 +166,7 @@ test.describe("Platform admin authentication routing", () => {
 
     await page.goto("/platform/event-categories");
     await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Event Categories" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Event categories" })).toHaveCount(0);
   });
 
   test("legacy platformAdmin flag cannot bypass organizer route authorization", async ({ page, request }) => {
@@ -255,7 +255,7 @@ test.describe("Platform admin authentication routing", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect.poll(() => settingsRequests, { timeout: 5_000 }).toBeGreaterThan(attemptsBeforeRetry);
     // Require the recovered settings form, not merely another request or a stale error.
-    await expect(page.getByRole("heading", { name: "System Settings" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Couldn't load platform settings.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
   });
@@ -270,7 +270,7 @@ test.describe("Platform admin authentication routing", () => {
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), body.token);
 
     await page.goto("/platform/settings");
-    await expect(page.getByRole("heading", { name: "System Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
 
     const platformName = page.getByLabel("Platform Name");
     const supportEmail = page.getByLabel("Support Email");
@@ -315,7 +315,7 @@ test.describe("Platform admin authentication routing", () => {
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), body.token);
 
     await page.goto("/platform/settings");
-    await expect(page.getByRole("heading", { name: "System Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
     const platformName = page.getByLabel("Platform Name");
     const originalName = await platformName.inputValue();
     await page.route("**/api/platform/settings**", async (route) => {
@@ -421,7 +421,7 @@ test.describe("Platform admin authentication routing", () => {
     allowRecovery = true;
     await retry.click();
     await expect.poll(() => listRequests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
-    await expect(page.getByRole("heading", { name: "Event Categories" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event categories" })).toBeVisible();
     await expect(page.getByText("Injected category list failure")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add category" })).toBeVisible();
   });

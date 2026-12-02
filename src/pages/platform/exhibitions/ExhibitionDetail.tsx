@@ -113,7 +113,7 @@ function AssignStallDialog({
           <DialogTitle>Assign Stall {stall?.code ?? ""}</DialogTitle>
         </DialogHeader>
         <div className="space-y-2">
-          <Label className="text-xs">Exhibitor Participation</Label>
+          <Label className="text-xs">Exhibitor participation</Label>
           <Select value={participationId} onValueChange={setParticipationId}>
             <SelectTrigger aria-label="Exhibitor participation">
               <SelectValue placeholder="Select an exhibitor" />
@@ -202,7 +202,7 @@ function EditTicketDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={update.isPending || (!!ticket && form.quantity < ticket.sold)}>
-            Save Changes
+            Save changes
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -253,7 +253,7 @@ export default function PlatformExhibitionDetail() {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{exhibition.name}</h1>
+            <h1 className="font-display text-page-title">{exhibition.name}</h1>
             <StatusBadge status={exhibition.status} />
           </div>
           <p className="text-muted-foreground">
@@ -515,7 +515,7 @@ export default function PlatformExhibitionDetail() {
 
               <div className="bg-card border border-border rounded-xl p-6">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold">Stall Occupancy</h3>
+                  <h3 className="font-semibold">Stall occupancy</h3>
                   <span className="text-sm text-muted-foreground">
                     {analytics.stallOccupancy.sold} sold · {analytics.stallOccupancy.reserved} reserved · {analytics.stallOccupancy.available} available
                   </span>
@@ -532,7 +532,7 @@ export default function PlatformExhibitionDetail() {
               </div>
 
               <div className="bg-card border border-border rounded-xl p-6">
-                <h3 className="font-semibold mb-1">Visitors vs Check-ins Over Time</h3>
+                <h3 className="font-semibold mb-1">Visitors vs check-ins over time</h3>
                 {analytics.visitorsOverTime.length === 0 ? (
                   <EmptyState icon={Users} title="No visitor activity yet" />
                 ) : (

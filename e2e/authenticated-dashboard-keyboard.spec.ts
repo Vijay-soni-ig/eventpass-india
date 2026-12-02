@@ -78,7 +78,7 @@ test.describe("Authenticated dashboard keyboard accessibility smoke audit", () =
 
   test("platform admin dashboard exposes visible keyboard focus", async ({ page }) => {
     await loginAs(page, "platform.admin@eventpass.test");
-    await auditKeyboardFocus(page, "/platform", "Platform Dashboard");
+    await auditKeyboardFocus(page, "/platform", "Platform dashboard");
   });
 
   test("organizer event creation exposes visible keyboard focus", async ({ page }) => {
@@ -103,6 +103,6 @@ test.describe("Authenticated dashboard keyboard accessibility smoke audit", () =
 
   test("platform event categories page exposes visible keyboard focus", async ({ page }) => {
     await loginAs(page, "platform.admin@eventpass.test");
-    await auditKeyboardFocus(page, "/platform/event-categories", "Event Categories");
+    await auditKeyboardFocus(page, "/platform/event-categories", "Event categories");
   });
 });

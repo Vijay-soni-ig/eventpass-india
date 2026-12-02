@@ -98,7 +98,7 @@ export default function PlatformVisitorDetail() {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{visitor.fullName ?? "Unnamed visitor"}</h1>
+            <h1 className="font-display text-page-title">{visitor.fullName ?? "Unnamed visitor"}</h1>
             <StatusBadge status={visitor.suspended ? "suspended" : "active"} />
           </div>
           <p className="text-muted-foreground">{visitor.email}</p>
