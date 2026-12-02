@@ -34,7 +34,7 @@ test.describe("Exhibitor core screens", () => {
 
     await page.goto("/exhibitor-dashboard");
 
-    await expect(page.getByRole("heading", { name: "Exhibitor Dashboard", exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Exhibitor dashboard", exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Net Stall Spend", { exact: true })).toBeVisible();
     await expect(page.getByText("Confirmed Stalls", { exact: true })).toBeVisible();
 
@@ -46,7 +46,7 @@ test.describe("Exhibitor core screens", () => {
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/sales$/);
     await expect(page.getByRole("heading", { name: "Sales", exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByText("Stall Payment History", { exact: true })
+      page.getByText("Stall payment history", { exact: true })
         .or(page.getByRole("heading", { name: "No stall payments yet", exact: true })),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Financial access restricted", exact: true })).toHaveCount(0);
@@ -78,7 +78,7 @@ test.describe("Exhibitor core screens", () => {
     await login(page);
 
     const routes = [
-      { path: "/exhibitor-dashboard", heading: "Exhibitor Dashboard" },
+      { path: "/exhibitor-dashboard", heading: "Exhibitor dashboard" },
       { path: "/exhibitor-dashboard/sales", heading: "Sales" },
       { path: "/exhibitor-dashboard/documents", heading: "Documents" },
     ];
@@ -110,7 +110,7 @@ test.describe("Exhibitor core screens", () => {
 
     await page.getByRole("tab", { name: "Manual", exact: true }).click();
     await expect(page.getByPlaceholder("Enter ticket QR code...")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Check In", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Check in", exact: true })).toBeDisabled();
   });
 
 });

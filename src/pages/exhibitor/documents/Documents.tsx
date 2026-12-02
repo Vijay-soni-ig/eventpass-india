@@ -120,7 +120,7 @@ export default function Documents() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Documents</h1>
+        <h1 className="font-display text-page-title">Documents</h1>
         <p className="text-muted-foreground">GST certificates, ID proofs, and other verification documents</p>
         <div className="mt-4 flex gap-2" role="group" aria-label="Document status filter">
           <Button size="sm" variant={!showArchived ? "default" : "outline"} onClick={() => setShowArchived(false)}>Active documents</Button>

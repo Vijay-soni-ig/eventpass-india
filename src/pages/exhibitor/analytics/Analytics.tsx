@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { TrendingUp, Target, Users, Clock, Calendar } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -23,10 +24,7 @@ export default function Analytics() {
   ) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Analytics</h1>
-          <p className="text-muted-foreground">Lead and participation performance across your exhibitions</p>
-        </div>
+        <PageHeader title="Analytics" description="Lead and participation performance across your exhibitions" />
         <EmptyState
           icon={TrendingUp}
           title="Select a business to view analytics"
@@ -55,10 +53,7 @@ export default function Analytics() {
   if (data.totalLeads === 0 && confirmedParticipations.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Analytics</h1>
-          <p className="text-muted-foreground">Lead and participation performance across your exhibitions</p>
-        </div>
+        <PageHeader title="Analytics" description="Lead and participation performance across your exhibitions" />
         <EmptyState
           icon={TrendingUp}
           title="No analytics yet"

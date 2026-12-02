@@ -19,21 +19,21 @@ test.describe("Exhibitor My Business navigation", () => {
     await page.goto("/exhibitor-dashboard");
 
     const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation" });
-    await workspaceNav.getByRole("link", { name: "My Business", exact: true }).click();
+    await workspaceNav.getByRole("link", { name: "My business", exact: true }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business$/);
-    await expect(page.getByRole("heading", { name: "My Business", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My business", exact: true })).toBeVisible();
 
     await expect(page.getByRole("link", { name: /Company Profile/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Bank Setup/ })).toBeVisible();
 
     await page.getByRole("link", { name: /Company Profile/ }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/profile$/);
-    await expect(page.getByRole("heading", { name: "Company Profile", exact: true })).toBeVisible();
-    await expect(workspaceNav.getByRole("link", { name: "My Business", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Company profile", exact: true })).toBeVisible();
+    await expect(workspaceNav.getByRole("link", { name: "My business", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "Back to My Business" })).toBeVisible();
     await page.getByRole("link", { name: "Back to My Business" }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business$/);
-    await expect(page.getByRole("heading", { name: "My Business", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My business", exact: true })).toBeVisible();
 
     await page.getByRole("link", { name: /Bank Setup/ }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/bank$/);
@@ -53,11 +53,11 @@ test.describe("Exhibitor My Business navigation", () => {
     await login(page, "biz1.owner@eventpass.test");
     await page.goto("/exhibitor-dashboard/business/profile");
 
-    await expect(page.getByRole("heading", { name: "Company Profile", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My Business", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Company profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My business", exact: true })).toHaveAttribute("aria-current", "page");
 
     await page.reload();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/profile$/);
-    await expect(page.getByRole("heading", { name: "Company Profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Company profile", exact: true })).toBeVisible();
   });
 });

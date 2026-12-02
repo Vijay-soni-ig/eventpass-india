@@ -87,17 +87,17 @@ export default function DiscoverExhibitions() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-primary">Exhibitor workspace</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Discover Events</h1>
+          <h1 className="font-display text-page-title">Discover events</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Find public events and exhibitions, review event information and apply to participate with your business.
           </p>
         </div>
         <div className="flex flex-wrap gap-4">
           <Link to="/exhibitor-dashboard/participations" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline md:min-h-0">
-            My Bookings <ArrowRight className="h-4 w-4" />
+            My bookings <ArrowRight className="h-4 w-4" />
           </Link>
           <Link to="/exhibitor-dashboard/event-applications" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline md:min-h-0">
-            Event Applications <ArrowRight className="h-4 w-4" />
+            Event applications <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </div>

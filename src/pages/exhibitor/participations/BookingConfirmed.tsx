@@ -29,11 +29,11 @@ export default function BookingConfirmed() {
     if (status === 409) {
       return (
         <div className="mx-auto max-w-md space-y-4 py-10 text-center">
-          <h1 className="text-xl font-semibold">Booking not confirmed yet</h1>
+          <h1 className="font-display text-page-title">Booking not confirmed yet</h1>
           <p className="text-sm text-muted-foreground">Your entry pass appears here as soon as your stall payment is confirmed. If you have just paid, wait a moment and refresh.</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Button variant="outline" onClick={() => void passQuery.refetch()}>Refresh</Button>
-            <Button asChild><Link to="/exhibitor-dashboard/participations">View Bookings</Link></Button>
+            <Button asChild><Link to="/exhibitor-dashboard/participations">View bookings</Link></Button>
           </div>
         </div>
       );
@@ -55,7 +55,7 @@ export default function BookingConfirmed() {
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success/10">
           <CheckCircle2 className="h-10 w-10 text-success-ink" aria-hidden="true" />
         </div>
-        <h1 className="text-2xl font-semibold">Booking Confirmed!</h1>
+        <h1 className="font-display text-page-title">Booking confirmed!</h1>
         <p className="text-sm text-muted-foreground">Your stall has been successfully booked</p>
       </div>
 
@@ -74,11 +74,11 @@ export default function BookingConfirmed() {
 
       <div className="grid grid-cols-2 gap-3">
         {canSeeFinancials ? (
-          <Button asChild variant="outline" className="h-12"><Link to={`/exhibitor-dashboard/participations/${id}/invoice`}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />Download Invoice</Link></Button>
+          <Button asChild variant="outline" className="h-12"><Link to={`/exhibitor-dashboard/participations/${id}/invoice`}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />Download invoice</Link></Button>
         ) : (
           <Button variant="outline" className="h-12" disabled title="Invoices are available to business owners and admins"><FileText className="mr-2 h-4 w-4" aria-hidden="true" />Invoice</Button>
         )}
-        <Button asChild className="h-12"><Link to="/exhibitor-dashboard/participations"><QrCode className="mr-2 h-4 w-4" aria-hidden="true" />View Bookings</Link></Button>
+        <Button asChild className="h-12"><Link to="/exhibitor-dashboard/participations"><QrCode className="mr-2 h-4 w-4" aria-hidden="true" />View bookings</Link></Button>
       </div>
     </div>
   );

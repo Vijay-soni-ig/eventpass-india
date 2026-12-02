@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "react-router-dom";
 import { ArrowRight, Building2, CheckCircle2, Clock, CreditCard, FileText, Loader2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -158,13 +159,14 @@ export default function KycVerification() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">KYC Verification</h1>
-          <p className="text-muted-foreground">Verify your business so organizers can trust your profile and approve your applications.</p>
-        </div>
-        <StatusBadge status={getKycMeta(status).badge} label={`KYC: ${getKycMeta(status).label}`} />
-      </div>
+      <PageHeader
+        title="KYC verification" description="Verify your business so organizers can trust your profile and approve your applications."
+        actions={
+          <>
+            <StatusBadge status={getKycMeta(status).badge} label={`KYC: ${getKycMeta(status).label}`} />
+          </>
+        }
+      />
 
       {inReview ? (
         <div className="bg-card border border-border rounded-xl p-8 text-center space-y-3">

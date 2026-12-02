@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { CreditCard, Store, TrendingUp, ArrowUpRight, ArrowDownRight, Clock } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -37,10 +38,7 @@ export default function Sales() {
   if (bookings.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Sales</h1>
-          <p className="text-muted-foreground">Your own stall payments across every exhibition</p>
-        </div>
+        <PageHeader title="Sales" description="Your own stall payments across every exhibition" />
         <EmptyState
           icon={CreditCard}
           title="No stall payments yet"
@@ -52,10 +50,7 @@ export default function Sales() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Sales</h1>
-        <p className="text-muted-foreground">Your stall-payment ledger across all exhibitions. Only successfully collected payments count toward spend.</p>
-      </div>
+      <PageHeader title="Sales" description="Your stall-payment ledger across all exhibitions. Only successfully collected payments count toward spend." />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Gross Paid" value={formatCurrency(summary?.grossPaid ?? 0)} icon={CreditCard} />
@@ -78,7 +73,7 @@ export default function Sales() {
 
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         <div className="p-4 border-b border-border">
-          <h3 className="font-semibold">Stall Payment History</h3>
+          <h3 className="font-semibold">Stall payment history</h3>
           <p className="text-sm text-muted-foreground mt-1">
             {summary?.paidBookingCount ?? 0} paid bookings · {summary?.failedBookingCount ?? 0} failed or cancelled attempts
           </p>

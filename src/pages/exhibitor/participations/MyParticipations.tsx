@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText } from "lucide-react";
@@ -289,10 +290,14 @@ export default function MyParticipations() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-2xl font-semibold">My Bookings</h1><p className="text-muted-foreground">Track exhibition bookings and standalone event applications.</p></div>
-        <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">View Event Applications</Link></Button>
-      </div>
+      <PageHeader
+        title="My bookings" description="Track exhibition bookings and standalone event applications."
+        actions={
+          <>
+            <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">View event applications</Link></Button>
+          </>
+        }
+      />
 
       <BookingBlockedNotice block={bookingBlock} />
 
@@ -303,7 +308,7 @@ export default function MyParticipations() {
           description="Browse exhibitions and apply to participate as an exhibitor."
           action={
             <Button asChild>
-              <Link to="/exhibitions">Browse Exhibitions</Link>
+              <Link to="/exhibitions">Browse exhibitions</Link>
             </Button>
           }
         />
@@ -344,7 +349,7 @@ export default function MyParticipations() {
                     {canManage && p.status === "approved" && (
                       <Button size="sm" onClick={() => setStallPickerFor(p)}>
                         <Store className="w-4 h-4 mr-2" />
-                        {bookingBlock ? "View Stalls" : "Select Stall"}
+                        {bookingBlock ? "View stalls" : "Select stall"}
                       </Button>
                     )}
                     {canManage && (p.status === "stall_reserved" || p.status === "payment_pending") && (

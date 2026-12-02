@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { QrCode, CheckCircle, XCircle, RefreshCw, User, Keyboard, ShieldAlert, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -268,13 +269,14 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">QR Scanner</h1>
-          <p className="text-muted-foreground">Check-in attendees using QR codes or manual entry</p>
-        </div>
-        <OfflineIndicator />
-      </div>
+      <PageHeader
+        title="QR scanner" description="Check-in attendees using QR codes or manual entry"
+        actions={
+          <>
+            <OfflineIndicator />
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Scanner Section */}
@@ -283,7 +285,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
           <div className="bg-card border border-border rounded-xl p-6 space-y-4">
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold">Filter by Exhibition (optional)</h3>
+                <h3 className="font-semibold">Filter by exhibition (optional)</h3>
               </div>
               <Select value={selectedExhibition} onValueChange={setSelectedExhibition}>
                 <SelectTrigger aria-label="Exhibition">
@@ -340,7 +342,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
                       className="text-center"
                     />
                     <Button onClick={handleManualCheckIn} className="w-full" disabled={!manualCode.trim() || isProcessing}>
-                      Check In
+                      Check in
                     </Button>
                   </div>
                 </div>
@@ -420,7 +422,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
           {/* Recent Scans */}
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border flex items-center justify-between">
-              <h3 className="font-semibold">Recent Scans</h3>
+              <h3 className="font-semibold">Recent scans</h3>
               <Button variant="ghost" size="sm" onClick={() => setRecentScans([])} disabled={recentScans.length === 0}>
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Clear

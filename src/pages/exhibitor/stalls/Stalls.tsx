@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Store, Search, Filter, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,16 +79,17 @@ export default function Stalls() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Stalls</h1>
-          <p className="text-muted-foreground">Stalls allocated to your business</p>
-        </div>
-        <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0}>
+      <PageHeader
+        title="Stalls" description="Stalls allocated to your business"
+        actions={
+          <>
+            <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0}>
           <Download className="w-4 h-4 mr-2" />
           Export
         </Button>
-      </div>
+          </>
+        }
+      />
 
       {rows.length === 0 ? (
         <EmptyState
@@ -113,7 +115,7 @@ export default function Stalls() {
                 <SelectValue placeholder="Exhibition" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Exhibitions</SelectItem>
+                <SelectItem value="all">All exhibitions</SelectItem>
                 {exhibitionOptions.map(([id, name]) => (
                   <SelectItem key={id} value={id}>
                     {name}

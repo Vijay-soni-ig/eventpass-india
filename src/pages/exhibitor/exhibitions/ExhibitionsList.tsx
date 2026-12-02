@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "react-router-dom";
 import { Search, Filter, Calendar, MapPin, Store } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -52,10 +53,7 @@ export default function ExhibitionsList() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Exhibitions</h1>
-        <p className="text-muted-foreground">Exhibitions your business participates in</p>
-      </div>
+      <PageHeader title="Exhibitions" description="Exhibitions your business participates in" />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -73,7 +71,7 @@ export default function ExhibitionsList() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             {(Object.keys(statusLabel) as ParticipationStatus[]).map((s) => (
               <SelectItem key={s} value={s}>
                 {statusLabel[s]}

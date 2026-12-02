@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { Ticket, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,10 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 export default function Tickets() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Tickets</h1>
-        <p className="text-muted-foreground">Visitor ticket types and sales</p>
-      </div>
+      <PageHeader title="Tickets" description="Visitor ticket types and sales" />
       <EmptyState
         icon={Ticket}
         title="Tickets are managed by the event organizer"
@@ -26,7 +24,7 @@ export default function Tickets() {
           <Button asChild>
             <Link to="/exhibitor-dashboard/leads">
               <Target className="w-4 h-4 mr-2" />
-              Go to Leads
+              Go to leads
             </Link>
           </Button>
         }

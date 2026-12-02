@@ -50,7 +50,7 @@ export default function ExhibitorExhibitionDetail() {
   const { event, linkedExhibitionId } = eventQuery.data;
   const standalone = event.eventType !== "EXHIBITION" && !linkedExhibitionId;
   const supported = standalone || (event.eventType === "EXHIBITION" && Boolean(linkedExhibitionId));
-  if (!supported) return <EmptyState icon={Store} title="Applications unavailable" description="This event is not currently accepting exhibitor applications." action={<Button asChild variant="outline"><Link to="/exhibitor-dashboard/discover">Back to Discover</Link></Button>} />;
+  if (!supported) return <EmptyState icon={Store} title="Applications unavailable" description="This event is not currently accepting exhibitor applications." action={<Button asChild variant="outline"><Link to="/exhibitor-dashboard/discover">Back to discover</Link></Button>} />;
 
   const existingLegacy = linkedExhibitionId ? (legacyQuery.data ?? []).find((item) => item.exhibitionId === linkedExhibitionId) : undefined;
   const existingEvent = standalone && businessId
@@ -88,7 +88,7 @@ export default function ExhibitorExhibitionDetail() {
     applyLegacy.mutate(linkedExhibitionId, {
       onSuccess: () => { toast.success("Application submitted successfully."); navigate("/exhibitor-dashboard/participations"); },
       onError: (error) => {
-        if (error instanceof ApiError && error.status === 409) { toast.info("Your business has already applied. Check My Bookings for its status."); navigate("/exhibitor-dashboard/participations"); return; }
+        if (error instanceof ApiError && error.status === 409) { toast.info("Your business has already applied. Check My bookings for its status."); navigate("/exhibitor-dashboard/participations"); return; }
         toast.error(error instanceof Error ? error.message : "Could not submit the application.");
       },
     });
@@ -96,12 +96,12 @@ export default function ExhibitorExhibitionDetail() {
 
   // One primary action for the sticky bar and the header, chosen from the application state.
   const primaryAction = existing
-    ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select Stall" : "View application status"}</Link></Button>
+    ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : "View application status"}</Link></Button>
     : <Button className="h-12 flex-1" onClick={handleApply} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : "Apply to Exhibit"}</Button>;
 
   return (
     <div className="w-full space-y-5 pb-24 lg:pb-0">
-      <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground md:min-h-0"><ArrowLeft className="h-4 w-4" />Back to Discover</Link>
+      <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground md:min-h-0"><ArrowLeft className="h-4 w-4" />Back to discover</Link>
 
       <header className="overflow-hidden rounded-2xl border bg-card">
         <div className="aspect-[16/7] max-h-72 bg-muted">
@@ -109,7 +109,7 @@ export default function ExhibitorExhibitionDetail() {
         </div>
         <div className="space-y-3 p-4 sm:p-6">
           {event.category && <Badge variant="secondary" className="font-normal">{event.category.name}</Badge>}
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{event.title}</h1>
+          <h1 className="font-display text-page-title">{event.title}</h1>
           <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
             <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />{formatDateRange(event.startDate, event.endDate)}</p>
             {(event.venue || event.city) && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{[event.venue, event.city].filter(Boolean).join(", ")}</p>}
@@ -117,7 +117,7 @@ export default function ExhibitorExhibitionDetail() {
           </div>
           <div className="hidden gap-3 lg:flex lg:max-w-md">
             {primaryAction}
-            <Button asChild variant="outline" className="h-12"><Link to={statusPath}>{standalone ? "Event Applications" : "My Bookings"}</Link></Button>
+            <Button asChild variant="outline" className="h-12"><Link to={statusPath}>{standalone ? "Event applications" : "My bookings"}</Link></Button>
           </div>
           {!canApply && !existing && <p className="text-xs text-muted-foreground">Your current business membership does not have permission to submit applications. Ask a business owner or administrator to apply.</p>}
         </div>
@@ -182,7 +182,7 @@ export default function ExhibitorExhibitionDetail() {
 
         <TabsContent value="terms" className="mt-4">
           <Card>
-            <CardHeader><CardTitle>Terms &amp; Conditions</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Terms &amp; conditions</CardTitle></CardHeader>
             <CardContent>
               {terms.length === 0 ? (
                 <p className="text-sm text-muted-foreground">The organizer has not published participation terms for this event.</p>
@@ -202,7 +202,7 @@ export default function ExhibitorExhibitionDetail() {
 
         <TabsContent value="contact" className="mt-4">
           <Card>
-            <CardHeader><CardTitle>Organizer Details</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Organizer details</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-background text-muted-foreground"><Users className="h-5 w-5" aria-hidden="true" /></div>

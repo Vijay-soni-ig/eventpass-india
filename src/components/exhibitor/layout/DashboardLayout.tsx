@@ -33,9 +33,9 @@ const HOME_PATH = "/exhibitor-dashboard";
 const allNavItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/exhibitor-dashboard" },
   { label: "Discover", icon: Compass, path: "/exhibitor-dashboard/discover" },
-  { label: "My Business", icon: Building2, path: "/exhibitor-dashboard/business", permission: "exhibitorBusiness:view" },
-  { label: "My Participations", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
-  { label: "KYC Verification", icon: ShieldCheck, path: "/exhibitor-dashboard/kyc", permission: "document:manage" },
+  { label: "My business", icon: Building2, path: "/exhibitor-dashboard/business", permission: "exhibitorBusiness:view" },
+  { label: "My participations", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
+  { label: "KYC verification", icon: ShieldCheck, path: "/exhibitor-dashboard/kyc", permission: "document:manage" },
   { label: "Documents", icon: FileText, path: "/exhibitor-dashboard/documents", permission: "document:view" },
   { label: "Leads", icon: Target, path: "/exhibitor-dashboard/leads", permission: "lead:view" },
   { label: "Exhibitions", icon: Calendar, path: "/exhibitor-dashboard/exhibitions", permission: "exhibitionExhibitor:view" },

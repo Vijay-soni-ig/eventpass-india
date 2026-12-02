@@ -1,4 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, Search, Filter, Mail, Phone, QrCode, Target } from "lucide-react";
@@ -42,53 +44,24 @@ export default function Attendees() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Attendees</h1>
-          <p className="text-muted-foreground">Visitors you've met at your stall</p>
-        </div>
-        <Button asChild variant="outline">
+      <PageHeader
+        title="Attendees" description="Visitors you've met at your stall"
+        actions={
+          <>
+            <Button asChild variant="outline">
           <Link to="/exhibitor-dashboard/scanner">
             <QrCode className="w-4 h-4 mr-2" />
             Scan a ticket
           </Link>
         </Button>
-      </div>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Users className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{totalLeads}</p>
-              <p className="text-sm text-muted-foreground">Total Met</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center">
-              <Target className="w-5 h-5 text-success-ink" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-success-ink">{converted}</p>
-              <p className="text-sm text-muted-foreground">Converted</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-accent flex items-center justify-center">
-              <Users className="w-5 h-5 text-accent-foreground" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{totalLeads > 0 ? Math.round((converted / totalLeads) * 100) : 0}%</p>
-              <p className="text-sm text-muted-foreground">Conversion Rate</p>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+        <StatCard title="Total met" value={totalLeads} icon={Users} />
+        <StatCard title="Converted" value={converted} icon={Target} />
+        <StatCard title="Conversion rate" value={`${totalLeads > 0 ? Math.round((converted / totalLeads) * 100) : 0}%`} icon={Users} />
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -107,7 +80,7 @@ export default function Attendees() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             {statusOptions.map((s) => (
               <SelectItem key={s} value={s} className="capitalize">
                 {s}

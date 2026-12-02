@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "react-router-dom";
 import { Building2, CalendarDays, MapPin, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ export default function MyEventApplications() {
  if(query.isLoading)return <LoadingState label="Loading event applications..."/>;
  if(query.isError)return <ErrorState description="Could not load your event applications." onRetry={()=>void query.refetch()}/>;
  return <div className="space-y-6">
-  <div><h1 className="text-2xl font-semibold">Event Applications</h1><p className="text-sm text-muted-foreground">Track applications and confirmed participation for standalone events.</p></div>
+  <PageHeader title="Event applications" description="Track applications and confirmed participation for standalone events." />
   {query.data?.length ? <div className="space-y-3">{query.data.map(item=><Card key={item.id}><CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
    <div className="min-w-0 space-y-2"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{item.event?.title ?? "Event"}</h2><Badge variant={variant(item.status)}>{item.status}</Badge></div><p className="text-sm text-muted-foreground">{item.business?.companyName ?? "Your business"} · Organized by {item.event?.organizer?.name ?? "Organizer"}</p><div className="flex flex-wrap gap-3 text-xs text-muted-foreground">{item.event?.city && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5"/>{item.event.city}</span>}{item.event?.startDate && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5"/>{new Date(item.event.startDate).toLocaleDateString("en-IN")}</span>}</div>{item.applicationNote && <p className="text-sm">Your note: {item.applicationNote}</p>}{item.reviewNote && <p className="text-sm text-muted-foreground">Organizer response: {item.reviewNote}</p>}<p className="text-xs text-muted-foreground">Submitted {new Date(item.createdAt).toLocaleDateString("en-IN")}</p></div>
    {hasExhibitorPermissionForBusiness(user?.roles,item.exhibitorBusinessId,"eventExhibitor:manage") && ["APPLIED","CONFIRMED"].includes(item.status) && <Button variant="outline" size="sm" className="shrink-0" onClick={()=>setSelected(item.id)} disabled={withdraw.isPending}><XCircle className="mr-2 h-4 w-4"/>Withdraw</Button>}

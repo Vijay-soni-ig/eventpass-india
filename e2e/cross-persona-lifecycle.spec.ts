@@ -347,7 +347,7 @@ test.describe("Cross-persona exhibition lifecycle", () => {
       // successful check-in. Exercise the actual capture UI, not only the API.
       await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), exhibitorToken);
       await page.goto("/exhibitor-dashboard/leads/capture");
-      await expect(page.getByRole("heading", { name: "Capture Visitor Lead" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Capture visitor lead" })).toBeVisible();
       await page.getByRole("combobox", { name: "Event / Exhibition" }).click();
       await page.getByText(title, { exact: false }).click();
       await page.getByRole("tab", { name: "Manual" }).click();

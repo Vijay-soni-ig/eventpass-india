@@ -133,7 +133,7 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/exhibitor/participations/MyParticipations.tsx");
     await page.goto("/exhibitor-dashboard/participations", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "My Bookings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My bookings", exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
@@ -178,7 +178,7 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/exhibitor/Dashboard.tsx");
     await page.goto("/exhibitor-dashboard", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "Confirmed Exhibitions", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
