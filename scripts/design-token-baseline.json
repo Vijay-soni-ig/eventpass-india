@@ -1,0 +1,68 @@
+{
+  "src/components/ExhibitionCard.tsx": {
+    "color-literal": 1,
+    "arbitrary-motion": 1
+  },
+  "src/components/exhibitor/FloorPlanStallPicker.tsx": {
+    "raw-palette": 11
+  },
+  "src/components/floorplan/floorPlanElements.ts": {
+    "raw-palette": 23
+  },
+  "src/components/floorplan/FloorPlanElementShape.tsx": {
+    "tiny-text": 1
+  },
+  "src/components/layout/Header.tsx": {
+    "color-literal": 1
+  },
+  "src/components/notifications/NotificationBell.tsx": {
+    "tiny-text": 1
+  },
+  "src/components/organizer/floorplan/FloorPlanEditor.tsx": {
+    "raw-palette": 8,
+    "color-literal": 2
+  },
+  "src/components/organizer/floorplan/vectorImport/imageLoad.ts": {
+    "color-literal": 1
+  },
+  "src/components/PublishedFloorPlan.tsx": {
+    "raw-palette": 10
+  },
+  "src/components/StallFloorPlan.tsx": {
+    "raw-palette": 10
+  },
+  "src/components/ui/chart.tsx": {
+    "color-literal": 5
+  },
+  "src/components/ui/input-otp.tsx": {
+    "arbitrary-motion": 1
+  },
+  "src/components/ui/progress-ring.tsx": {
+    "arbitrary-motion": 1
+  },
+  "src/components/ui/sheet.tsx": {
+    "arbitrary-motion": 1
+  },
+  "src/lib/pdfToImage.ts": {
+    "color-literal": 1
+  },
+  "src/pages/EventDiscovery.tsx": {
+    "arbitrary-motion": 1
+  },
+  "src/pages/exhibitor/discover/DiscoverExhibitions.tsx": {
+    "tiny-text": 1
+  },
+  "src/pages/Onboarding.tsx": {
+    "color-literal": 2
+  },
+  "src/pages/OrganizerDemo.tsx": {
+    "raw-palette": 1
+  },
+  "src/pages/Organizers.tsx": {
+    "raw-palette": 6,
+    "tiny-text": 17
+  },
+  "src/pages/Pricing.tsx": {
+    "raw-palette": 2
+  }
+}

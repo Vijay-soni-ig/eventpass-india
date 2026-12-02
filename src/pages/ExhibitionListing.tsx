@@ -422,7 +422,7 @@ const ExhibitionListing = () => {
 
           <div className="flex items-center gap-3 shrink-0">
             <Select value={selectedSort} onValueChange={(v) => updateFilter("sort", v)}>
-              <SelectTrigger className="w-44 h-10">
+              <SelectTrigger aria-label="Sort events" className="w-44 h-10">
                 <SelectValue placeholder="Sort by" />
               </SelectTrigger>
               <SelectContent>
@@ -471,7 +471,7 @@ const ExhibitionListing = () => {
           <div className="flex-1" />
 
           <Select value={selectedSort} onValueChange={(v) => updateFilter("sort", v)}>
-            <SelectTrigger className="w-40 h-11">
+            <SelectTrigger aria-label="Sort events" className="w-40 h-11">
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>

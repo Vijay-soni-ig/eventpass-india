@@ -15,7 +15,7 @@ export default function PlatformAuditLogs() {
   });
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Audit Logs</h1>
         <p className="text-muted-foreground">Every privileged and cross-cutting action recorded on the platform</p>

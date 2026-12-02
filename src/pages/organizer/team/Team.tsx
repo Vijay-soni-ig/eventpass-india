@@ -32,7 +32,7 @@ const roleLabels: Record<OrganizerRole, string> = {
 };
 
 const roleColors: Record<OrganizerRole, string> = {
-  owner: "bg-primary/20 text-primary",
+  owner: "bg-primary text-primary-foreground",
   admin: "bg-primary/10 text-primary",
   operations: "bg-warning/20 text-warning-ink",
   finance: "bg-success/20 text-success-ink",
@@ -103,7 +103,7 @@ export default function Team() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Team</h1>
@@ -135,7 +135,7 @@ export default function Team() {
                 <div className="space-y-2">
                   <Label>Role</Label>
                   <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as OrganizerRole)}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -171,7 +171,7 @@ export default function Team() {
           {Object.entries(roleLabels).map(([key, label]) => (
             <div key={key} className={`rounded-lg p-3 ${roleColors[key as OrganizerRole]}`}>
               <p className="font-medium text-sm">{label}</p>
-              <p className="text-xs opacity-80 mt-1">{roleDescriptions[key as OrganizerRole]}</p>
+              <p className="text-xs mt-1">{roleDescriptions[key as OrganizerRole]}</p>
             </div>
           ))}
         </div>

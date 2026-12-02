@@ -115,7 +115,7 @@ function AssignStallDialog({
         <div className="space-y-2">
           <Label className="text-xs">Exhibitor Participation</Label>
           <Select value={participationId} onValueChange={setParticipationId}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="Exhibitor participation">
               <SelectValue placeholder="Select an exhibitor" />
             </SelectTrigger>
             <SelectContent>
@@ -243,7 +243,7 @@ export default function PlatformExhibitionDetail() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page={exhibition.name} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild className="shrink-0">

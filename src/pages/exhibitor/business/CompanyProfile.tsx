@@ -125,7 +125,7 @@ export default function CompanyProfile() {
   if (!canManage) return <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Only business owners and administrators can manage company profile details.</div>;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
       <div className="flex items-center justify-between">
         <div>

@@ -77,7 +77,7 @@ export default function Stalls() {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Stalls</h1>
@@ -108,7 +108,7 @@ export default function Stalls() {
               />
             </div>
             <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-              <SelectTrigger className="w-full sm:w-48">
+              <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
                 <Filter className="w-4 h-4 mr-2" />
                 <SelectValue placeholder="Exhibition" />
               </SelectTrigger>

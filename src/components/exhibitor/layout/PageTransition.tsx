@@ -1,36 +1,37 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { cn } from "@/lib/utils";
 
 interface PageTransitionProps {
   children: ReactNode;
 }
 
+/**
+ * Fades the dashboard page in when the route changes.
+ *
+ * Children render immediately (no hidden delay), and the subtree is not remounted, so
+ * nested routes keep their state. The entrance uses the shared motion tokens and is
+ * skipped entirely when the user prefers reduced motion.
+ */
 export function PageTransition({ children }: PageTransitionProps) {
-  const location = useLocation();
-  const [isVisible, setIsVisible] = useState(false);
-  const [displayChildren, setDisplayChildren] = useState(children);
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setIsVisible(false);
-    const timeout = setTimeout(() => {
-      setDisplayChildren(children);
-      setIsVisible(true);
-    }, 150);
+    const element = ref.current;
+    if (!element || typeof element.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const styles = getComputedStyle(document.documentElement);
+    const duration = parseFloat(styles.getPropertyValue("--duration-slow")) || 300;
+    const easing = styles.getPropertyValue("--ease-standard").trim() || "ease-out";
+    const animation = element.animate(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration, easing },
+    );
+    return () => animation.cancel();
+  }, [pathname]);
 
-    return () => clearTimeout(timeout);
-  }, [location.pathname, children]);
-
-  return (
-    <div
-      className={cn(
-        "transition-all duration-300 ease-out",
-        isVisible
-          ? "opacity-100 translate-y-0"
-          : "opacity-0 translate-y-2"
-      )}
-    >
-      {displayChildren}
-    </div>
-  );
+  return <div ref={ref}>{children}</div>;
 }

@@ -80,7 +80,7 @@ export default function OrganizerExhibitors() {
   }, [rows, exhibitionFilter, statusFilter, search]);
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Exhibitors</h1>
         <p className="text-muted-foreground">Applications and participation across every exhibition you organize</p>
@@ -92,7 +92,7 @@ export default function OrganizerExhibitors() {
           <Input aria-label="Search exhibitors by business name" placeholder="Search by business name..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-          <SelectTrigger className="sm:w-56">
+          <SelectTrigger aria-label="Filter by exhibition" className="sm:w-56">
             <SelectValue placeholder="All exhibitions" />
           </SelectTrigger>
           <SelectContent>
@@ -103,7 +103,7 @@ export default function OrganizerExhibitors() {
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="sm:w-48">
+          <SelectTrigger aria-label="Filter by status" className="sm:w-48">
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>

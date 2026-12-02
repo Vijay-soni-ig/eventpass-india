@@ -19,7 +19,7 @@ export default function PlatformKycReviewQueue() {
   const data = query.data;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="KYC Review" />
       <div>
         <h1 className="text-2xl font-semibold">Exhibitor KYC Review</h1>
@@ -31,7 +31,7 @@ export default function PlatformKycReviewQueue() {
           <Input aria-label="Search exhibitor KYC queue" className="pl-9" placeholder="Search business or owner..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder="Workflow status" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by workflow status" className="w-full sm:w-56"><SelectValue placeholder="Workflow status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Needs attention</SelectItem>
             <SelectItem value="submitted">Submitted</SelectItem>

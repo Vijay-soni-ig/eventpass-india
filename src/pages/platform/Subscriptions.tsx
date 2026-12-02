@@ -176,7 +176,7 @@ export default function PlatformSubscriptions() {
   };
 
   return (
-    <div className="space-y-4 animate-slide-up">
+    <div className="space-y-4">
       <PlatformBreadcrumb page="Subscriptions" />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -232,7 +232,7 @@ export default function PlatformSubscriptions() {
               <Input aria-label="Search subscriptions" placeholder="Search subscriptions..." className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
             </div>
             <Select value={filter === "expiringSoon" ? "all" : filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger aria-label="Filter by status" className="w-40">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -245,7 +245,7 @@ export default function PlatformSubscriptions() {
               </SelectContent>
             </Select>
             <Select value={planFilter} onValueChange={(value) => { setPlanFilter(value); setPage(1); }}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger aria-label="Filter by plan" className="w-40">
                 <SelectValue placeholder="Plan" />
               </SelectTrigger>
               <SelectContent>

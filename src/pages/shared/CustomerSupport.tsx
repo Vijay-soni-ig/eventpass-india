@@ -1,3 +1,4 @@
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LifeBuoy, MessageSquare, Plus, Send } from "lucide-react";
@@ -43,13 +44,6 @@ const statusLabels: Record<SupportStatus, string> = {
   waiting_customer: "Waiting for you",
   resolved: "Resolved",
   closed: "Closed",
-};
-const statusStyles: Record<SupportStatus, string> = {
-  open: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  in_progress: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  waiting_customer: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  resolved: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  closed: "bg-muted text-muted-foreground",
 };
 const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const ownerQuery = (owner: OwnerSelection) => encodeURIComponent(JSON.stringify(owner));
@@ -169,7 +163,7 @@ export default function CustomerSupport({ workspaceType }: { workspaceType: Work
 
   const workspaceLabel = workspaceType === "organizer" ? "Organizer" : "Exhibitor";
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 animate-slide-up">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-primary/10 p-3 text-primary"><LifeBuoy className="h-6 w-6" /></div>
@@ -219,7 +213,7 @@ export default function CustomerSupport({ workspaceType }: { workspaceType: Work
               {ticketsQuery.isLoading ? <div className="p-6"><LoadingState label="Loading support requests..." /></div>
                 : ticketsQuery.isError ? <div className="p-5"><p className="text-sm text-destructive">We couldn't load your requests.</p><Button className="mt-3" size="sm" variant="outline" onClick={() => void ticketsQuery.refetch()}>Try again</Button></div>
                 : tickets.length === 0 ? <div className="px-5 py-12 text-center"><MessageSquare className="mx-auto h-7 w-7 text-muted-foreground" /><p className="mt-3 font-medium">No requests yet</p><p className="mt-1 text-sm text-muted-foreground">Create a request if you need help.</p></div>
-                : <div className="max-h-[620px] divide-y divide-border overflow-y-auto">{tickets.map((ticket) => <button type="button" key={ticket.id} onClick={() => { setShowCreate(false); setSelectedTicketId(ticket.id); }} className={`w-full p-4 text-left transition-colors hover:bg-muted/60 ${selectedTicketId === ticket.id ? "bg-primary/5" : ""}`} aria-pressed={selectedTicketId === ticket.id}><div className="flex items-start justify-between gap-2"><span className="line-clamp-2 text-sm font-medium">{ticket.subject}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[ticket.status]}`}>{statusLabels[ticket.status]}</span></div><div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="capitalize">{ticket.category}</span><span>{formatDate(ticket.updatedAt)}</span></div></button>)}</div>}
+                : <div className="max-h-[620px] divide-y divide-border overflow-y-auto">{tickets.map((ticket) => <button type="button" key={ticket.id} onClick={() => { setShowCreate(false); setSelectedTicketId(ticket.id); }} className={`w-full p-4 text-left transition-colors hover:bg-muted/60 ${selectedTicketId === ticket.id ? "bg-primary/5" : ""}`} aria-pressed={selectedTicketId === ticket.id}><div className="flex items-start justify-between gap-2"><span className="line-clamp-2 text-sm font-medium">{ticket.subject}</span><StatusBadge status={ticket.status} label={statusLabels[ticket.status]} className="shrink-0" /></div><div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="capitalize">{ticket.category}</span><span>{formatDate(ticket.updatedAt)}</span></div></button>)}</div>}
               {ticketsQuery.hasNextPage && <div className="border-t border-border p-3"><Button className="w-full" size="sm" variant="outline" onClick={() => void ticketsQuery.fetchNextPage()} disabled={ticketsQuery.isFetchingNextPage}>{ticketsQuery.isFetchingNextPage ? "Loading..." : "Load more requests"}</Button></div>}
             </section>
 
@@ -228,7 +222,7 @@ export default function CustomerSupport({ workspaceType }: { workspaceType: Work
                 : detailQuery.isLoading ? <div className="p-6"><LoadingState label="Loading conversation..." /></div>
                 : detailQuery.isError ? <div className="p-6"><ErrorState title="Couldn't load this request" description="The request may be unavailable. Try again." onRetry={() => void detailQuery.refetch()} /></div>
                 : detailQuery.data ? <>
-                  <div className="border-b border-border p-4 sm:p-5"><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setSelectedTicketId("")} className="rounded-md p-1 text-muted-foreground hover:bg-muted lg:hidden" aria-label="Back to requests"><ArrowLeft className="h-4 w-4" /></button><h2 className="min-w-0 flex-1 text-lg font-semibold">{detailQuery.data.subject}</h2><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyles[detailQuery.data.status]}`}>{statusLabels[detailQuery.data.status]}</span></div><p className="mt-2 text-xs text-muted-foreground">#{detailQuery.data.id.slice(0, 8)} · {detailQuery.data.category} · Updated {formatDate(detailQuery.data.updatedAt)}</p></div>
+                  <div className="border-b border-border p-4 sm:p-5"><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setSelectedTicketId("")} className="rounded-md p-1 text-muted-foreground hover:bg-muted lg:hidden" aria-label="Back to requests"><ArrowLeft className="h-4 w-4" /></button><h2 className="min-w-0 flex-1 text-lg font-semibold">{detailQuery.data.subject}</h2><StatusBadge status={detailQuery.data.status} label={statusLabels[detailQuery.data.status]} /></div><p className="mt-2 text-xs text-muted-foreground">#{detailQuery.data.id.slice(0, 8)} · {detailQuery.data.category} · Updated {formatDate(detailQuery.data.updatedAt)}</p></div>
                   <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">{detailQuery.data.messages.map((message) => <article key={message.id} className="rounded-lg border border-border bg-muted/30 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">{message.authorUser?.fullName || "Support team"}</span><time className="text-xs text-muted-foreground">{formatDate(message.createdAt)}</time></div><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p></article>)}</div>
                   {detailQuery.data.status === "closed" ? <div className="border-t border-border p-4 text-sm text-muted-foreground">This request is closed and can no longer receive replies.</div> : <form onSubmit={submitReply} className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-end"><div className="min-w-0 flex-1 space-y-2"><label htmlFor="support-reply" className="text-sm font-medium">Your reply</label><Textarea id="support-reply" value={reply} onChange={(event) => setReply(event.target.value)} maxLength={5000} rows={3} placeholder="Write a reply..." /></div><Button type="submit" disabled={replyMutation.isPending || !reply.trim()}><Send className="mr-2 h-4 w-4" />{replyMutation.isPending ? "Sending..." : "Send reply"}</Button></form>}
                 </> : null}

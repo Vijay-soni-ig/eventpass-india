@@ -51,7 +51,7 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
               {item.section && item.section !== navItems[index - 1]?.section && (
                 collapsed
                   ? <div aria-hidden="true" className="mx-2 mb-1 mt-2 border-t border-border" />
-                  : <p className="px-2.5 pb-0.5 pt-2 text-[11px] leading-4 font-medium uppercase tracking-wide text-muted-foreground">{item.section}</p>
+                  : <p className="px-2.5 pb-0.5 pt-2 text-xs leading-4 font-medium uppercase tracking-wide text-muted-foreground">{item.section}</p>
               )}
               <NavLink
                 to={item.path}

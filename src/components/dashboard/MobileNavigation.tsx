@@ -42,7 +42,7 @@ export function MobileNavigation({
                   <div className={cn("p-1.5 rounded-lg transition-all duration-200", isActive && "bg-primary/10")}>
                     <item.icon className="w-5 h-5" />
                   </div>
-                  <span className="text-[11px] font-medium">{item.label}</span>
+                  <span className="text-xs font-medium">{item.label}</span>
                 </>
               )}
             </NavLink>

@@ -132,7 +132,7 @@ export function SubscriptionPanel({
             onValueChange={(planId) => changePlan.mutate({ organizerId, planId }, { onError })}
             disabled={subscription.status === "cancelled" || subscription.status === "expired"}
           >
-            <SelectTrigger className="w-48">
+            <SelectTrigger className="w-48" aria-label="Subscription plan">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

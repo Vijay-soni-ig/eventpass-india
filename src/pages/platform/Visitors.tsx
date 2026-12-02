@@ -22,7 +22,7 @@ export default function PlatformVisitors() {
   });
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Visitors" />
       <div>
         <h1 className="text-2xl font-semibold">Visitors</h1>
@@ -35,7 +35,7 @@ export default function PlatformVisitors() {
           <Input aria-label="Search visitors by name or email" placeholder="Search by name or email..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={suspended} onValueChange={setSuspended}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by status" className="w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

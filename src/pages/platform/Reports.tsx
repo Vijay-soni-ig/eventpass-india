@@ -639,7 +639,7 @@ export default function PlatformReports() {
   const dashboard = usePlatformDashboard({ from: range.from.toISOString(), to: range.to.toISOString(), granularity: range.granularity });
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Reports" />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

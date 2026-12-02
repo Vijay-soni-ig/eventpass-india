@@ -28,7 +28,7 @@ export default function PlatformExhibitions() {
   const { data: exhibitions = [], isLoading, isError, refetch } = usePlatformExhibitions(filters);
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <PlatformBreadcrumb page="Exhibitions" />
       <div>
         <h1 className="text-2xl font-semibold">Exhibitions</h1>
@@ -42,7 +42,7 @@ export default function PlatformExhibitions() {
         </div>
         <Input aria-label="Filter exhibitions by city" placeholder="City" className="w-40" value={city} onChange={(e) => setCity(e.target.value)} />
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Filter by status" className="w-40">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

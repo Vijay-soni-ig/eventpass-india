@@ -47,14 +47,14 @@ export default function EventAnalytics() {
   if (eventsError) return <ErrorState title="Couldn't load events" description="Please try again." onRetry={() => refetchEvents()} />;
   if (!events.length) return <EmptyState icon={BarChart3} title="No events yet" description="Create and publish an event to see universal event analytics." />;
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Event Analytics</h1>
           <p className="text-muted-foreground">Registration, ticket, check-in and ticket-revenue performance for universal events.</p>
         </div>
         <Select value={eventId} onValueChange={setEventId}>
-          <SelectTrigger className="w-full sm:w-72"><SelectValue placeholder="Select event" /></SelectTrigger>
+          <SelectTrigger aria-label="Event" className="w-full sm:w-72"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
       </div>

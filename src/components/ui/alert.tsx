@@ -10,6 +10,10 @@ const alertVariants = cva(
       variant: {
         default: "bg-background text-foreground",
         destructive: "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
+        // Tinted notices. Text uses the -ink tokens so it stays WCAG AA on the tint.
+        info: "border-info/30 bg-info/5 text-info-ink [&>svg]:text-info-ink",
+        success: "border-success/30 bg-success/10 text-success-ink [&>svg]:text-success-ink",
+        warning: "border-warning/40 bg-warning/10 text-warning-ink [&>svg]:text-warning-ink",
       },
     },
     defaultVariants: {

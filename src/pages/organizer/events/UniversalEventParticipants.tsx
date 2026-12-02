@@ -25,7 +25,7 @@ export default function UniversalEventParticipants() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <UniversalEventWorkspaceNav eventId={event.id} />
       <div>
         <h1 className="text-2xl font-semibold">{event.title} · Participants</h1>

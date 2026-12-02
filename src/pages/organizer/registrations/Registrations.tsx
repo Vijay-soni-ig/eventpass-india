@@ -129,14 +129,14 @@ export default function OrganizerRegistrations() {
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)));
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Registrations</h1>
           <p className="text-muted-foreground">Manage visitor registrations, approvals, capacity and cancellations.</p>
         </div>
         <Select value={eventId} onValueChange={(value) => { setParams({ eventId: value }); setPage(1); }}>
-          <SelectTrigger className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
+          <SelectTrigger aria-label="Event" className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
       </div>
@@ -151,7 +151,7 @@ export default function OrganizerRegistrations() {
       <div className="rounded-xl border bg-card p-4 flex flex-col gap-3 md:flex-row">
         <Input aria-label="Search registrations by name, email or company" className="md:max-w-md" placeholder="Search name, email or company..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
         <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-          <SelectTrigger className="w-full md:w-48"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by status" className="w-full md:w-48"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All statuses</SelectItem>
             <SelectItem value="PENDING">Pending</SelectItem>

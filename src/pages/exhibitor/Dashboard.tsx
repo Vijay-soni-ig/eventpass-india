@@ -66,7 +66,7 @@ export default function Dashboard() {
   const formatCurrency = formatExhibitorCurrency;
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="space-y-5">
       <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-primary p-4 text-primary-foreground sm:p-5">
         <p className="text-sm text-primary-foreground">Welcome back,</p>
         <h1 className="sr-only">Exhibitor Dashboard</h1>

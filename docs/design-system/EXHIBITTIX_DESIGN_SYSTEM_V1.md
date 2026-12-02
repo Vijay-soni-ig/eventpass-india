@@ -1,90 +1,171 @@
-# ExhibitTix Design System v1.0
+# ExhibitTix Design System
 
-## Status
-**Canonical brand direction:** Deep Navy + Electric Blue + Cyan.
+The single source of truth for how every ExhibitTix screen looks and moves: public pages, visitor,
+organizer, exhibitor and platform admin. It follows the ExhibitTix Brand Guidelines v1.0
+(November 2026) and is enforced in code by `scripts/verify-design-tokens.mjs` (CI) and
+`e2e/design-system.spec.ts` (browser).
 
-This version is derived from the supplied Exhibitix logo and replaces the previous teal-first visual foundation.
+**Where things live**
 
-## Brand tokens
+| What | File |
+|---|---|
+| Colour, shadow, gradient, motion, font tokens (light + dark) | `src/index.css` (`:root` and `.dark`) |
+| Tailwind names for those tokens, type scale, motion utilities | `tailwind.config.ts` |
+| Shared components | `src/components/ui/*` |
+| Token guard and frozen legacy debt | `scripts/verify-design-tokens.mjs`, `scripts/design-token-baseline.json` |
+| Current audit and migration status | `docs/design-system/DS-05_UI_CONSISTENCY_AUDIT.md` |
 
-| Token | HEX | HSL | Primary usage |
+Rule zero: **never write a raw colour, font size, radius, shadow or duration in a component.**
+Use a token. If the token you need does not exist, add it to `src/index.css` and this document first.
+
+## 1. Colour
+
+### Brand palette (brand guidelines, section 03)
+
+| Brand name | HEX | Token | Use |
 |---|---|---|---|
-| Brand Navy | #09254B | 215 79% 16% | Brand identity, headings, navigation |
-| Brand Navy Deep | #071E40 | 216 80% 14% | Dark surfaces, strong brand sections |
-| Brand Blue | #0374F8 | 212 98% 49% | Primary actions, links, focus |
-| Brand Cyan | #0FB1EC | 196 88% 49% | Accent, highlights, gradients |
-| Black | #040404 | 0 0% 1.6% | Primary text / maximum contrast |
-| Neutral 700 | #4B5563 | 215 14% 34% | Secondary text |
-| Neutral 500 | #92989E | 215 5% 61% | Decorative/disabled text only |
-| Border | #E5E7E9 | 210 8% 91% | Borders and dividers |
-| Surface | #F9FAFB | 210 20% 98% | App background |
-| White | #FFFFFF | 0 0% 100% | Cards and primary surfaces |
+| ExhibitTix Navy | #09264D | `--brand-navy`, `--foreground` | Text, headings, sidebar, dark brand surfaces |
+| Navy Deep | #071E40 | `--brand-navy-deep` | Darkest surfaces (footer, dark marketing sections) |
+| ExhibitTix Blue | #0374F8 | `--brand-blue`, `--ring` | Large text, shapes, gradients, focus rings. **Not for body-size text** (4.3:1) |
+| Royal (action blue) | #0264D4 | `--primary` | Primary buttons, links, active nav. Darkened for WCAG AA (5.6:1 on white) |
+| Cyan | #0FB1EC | `--accent`, `--brand-cyan` | Highlights on dark, chart accents, tints. **Never text on light** (2.5:1) |
+| White | #FCFCFD | `--background` | Page ground |
+| Mist | #F2F6FB | `--muted` | Panels, table headers, subtle sections |
+| Cloud | #DCE4EF | `--border`, `--secondary` | Borders, dividers, secondary buttons |
+| Slate | #4B5D78 | `--muted-foreground` | Secondary text, captions (6.7:1) |
 
-## Semantic rules
+Proportion: White and Mist about 60%, Navy 25%, Blue 10%, Cyan 5%. Blue is the spark, keep it rare.
 
-### Primary
-Use Brand Blue for primary CTAs and interactive actions: Create Event, Save, Continue, Publish, Buy Ticket, Book Stall, Submit.
+### Semantic status colours
 
-### Brand / navigation
-Use Brand Navy for logo treatment, sidebar/navigation surfaces, major headings, and high-importance brand sections.
+Status colours never reuse the brand blue for meaning. Each has a fill token and a text-safe `-ink` token.
 
-### Accent
-Use Brand Cyan sparingly for highlights, selected states, marketing accents, data visualization accents, and brand gradients.
+| Meaning | Fill / tint | Text on white or on its tint | Examples |
+|---|---|---|---|
+| Success | `success` | `success-ink` | paid, confirmed, verified, live, checked in |
+| Warning / pending | `warning` | `warning-ink` | pending, reserved, payment pending, view-only notices |
+| Error / destructive | `destructive` | `destructive-ink` | failed, cancelled, rejected, expired, overdue |
+| Information | `info` | `info-ink` | open, available, approved (awaiting next step), notices |
+| Neutral | `secondary` / `muted` | `secondary-foreground` / `muted-foreground` | draft, refunded, closed, inactive |
 
-### Semantic status colors
-Brand colors must not replace semantic status colors.
-- Success: green
-- Warning/Pending: amber
-- Error/Failed/Cancelled: red
-- Information: blue
-- Draft/Neutral: gray
-- Refunded: neutral/purple where needed
+Tint recipe: `bg-<status>/10` or `/20`, `border-<status>/30`, `text-<status>-ink`. Never put
+`text-primary`, `text-success` or `text-warning` (fill tokens) on a tint; use the `-ink` token.
 
-## Accessibility
+### Allowed exceptions
 
-Validated pairings:
+Floor-plan stall and element colours (`src/components/floorplan/floorPlanElements.ts` and the
+stall-state maps in the floor-plan components) are a data-visualisation palette that must stay
+distinguishable on the canvas. They are frozen in the baseline and should move to a shared
+floor-plan palette module, not to brand tokens.
 
-| Foreground | Background | Contrast | Result |
-|---|---|---:|---|
-| #0374F8 | #FFFFFF | 4.32:1 | AA for normal text; prefer larger/bold text or darker blue where possible |
-| #09254B | #FFFFFF | 15.24:1 | AAA |
-| #0FB1EC | #040404 | 8.32:1 | AAA |
-| #4B5563 | #FFFFFF | 7.56:1 | AAA |
-| #040404 | #FFFFFF | 20.50:1 | AAA |
-| #92989E | #FFFFFF | 2.91:1 | Do not use for normal text |
+### Dark mode
 
-#92989E is retained as a brand-derived neutral for decorative, disabled, or non-text uses. Use #4B5563 or darker for readable secondary text.
+Every token has a `.dark` value. Components must not add `dark:` colour overrides; if something
+looks wrong in dark mode, fix the token.
 
-## Gradients
+## 2. Typography (brand guidelines, section 04)
 
-Preferred brand gradient: linear-gradient(135deg, #09254B 0%, #0374F8 58%, #0FB1EC 100%).
+- **Poppins** (`font-display`): headings, page titles, card titles. SemiBold (600) for headings,
+  Medium (500) for subheads and labels. Do not use Bold (700) for headings.
+- **Inter** (`font-body`, the default): all body and UI text. Regular 400, Medium 500 for emphasis.
+- **Sentence case** for every heading, button and label ("Create event", not "Create Event").
+  Short uppercase eyebrows with wide tracking are the only exception.
 
-Use gradients primarily for marketing hero sections, featured event surfaces, brand moments, and selected promotional components. Do not apply gradients to every dashboard card or button.
+| Role | Class | Size / line height | Where |
+|---|---|---|---|
+| Display | `text-display` | 56 / 62 | Marketing hero H1 (desktop) |
+| Heading 1 | `text-h1` | 40 / 46 | Marketing hero H1 on tablet, marketing section titles |
+| Heading 2 | `text-h2` | 28 / 34 | Marketing section titles on phone, large in-page headings |
+| Page title | `text-page-title` | 24 / 32 | H1 of every app screen (via `PageHeader`) |
+| Section / card title | `text-lg font-semibold` or `text-base font-semibold` | 18 or 16 | H2/H3 inside app screens |
+| Subhead | `text-subhead` | 18 / 26, 500 | Lead paragraphs, card subheads |
+| Body | `text-base` (marketing) / `text-sm` (app) | 16 / 26, 14 / 20 | Copy |
+| Caption | `text-caption` or `text-xs` | 13 / 18, 12 / 16 | Meta, helper text |
 
-## Typography
-- Display/headings: Manrope
-- Body/UI: Inter
+Nothing smaller than 12px (`text-xs`) for readable text. Keep paragraphs under ~70 characters wide
+(`max-w-prose` / `max-w-2xl`).
 
-Keep the existing typography foundation unless a separate typography audit identifies a production issue.
+## 3. Spacing and layout
 
-## Component rules
-Shared components must consume semantic tokens instead of hard-coded brand colors.
+Tailwind's 4px scale only. No arbitrary spacing values.
 
-Examples: Button primary -> bg-primary; Focus ring -> ring; Link -> text-primary; Sidebar -> sidebar-*; Status -> semantic status token; Card -> bg-card and border-border.
+| Context | Rule |
+|---|---|
+| App page stack | `space-y-6` between page sections |
+| Card padding | `p-4` compact, `p-6` default |
+| Form field stack | `space-y-2` label to input, `space-y-4` between fields |
+| Inline controls | `gap-2` (buttons), `gap-3` (filters) |
+| Marketing sections | `section-padding` (`py-16 md:py-24`) inside `container` |
+| Phone gutter | 16px (`px-4`) |
 
-## Migration rule
-Existing teal tokens and classes should be removed or aliased only after affected screens are migrated.
+## 4. Radius
 
-Do not perform a blind global string replacement. Review gradients, charts, illustrations, floor-plan states, status indicators, and data visualization separately.
+`--radius` is 10px. Use the scale, not arbitrary values.
 
-## Scope
-This v1.0 system applies across Super Admin, Organizer, Exhibitor, Visitor, public event discovery, event details, ticketing, exhibition/floor plan, check-in, leads, analytics, and marketing pages.
+| Class | Size | Use |
+|---|---|---|
+| `rounded-md` | 8px | Inputs inside dense tables, small controls |
+| `rounded-lg` | 10px | Buttons, inputs, alerts, small cards |
+| `rounded-xl` | 14px | Cards, panels, dialogs |
+| `rounded-2xl` | 18px | Marketing feature cards and hero media only |
+| `rounded-full` | pill | Badges, avatars, icon buttons in toolbars |
 
-## Acceptance criteria
-1. No new feature introduces a separate brand primary.
-2. Shared UI components use semantic tokens.
-3. Teal is no longer the default brand primary.
-4. Status colors remain semantically distinct from brand colors.
-5. Normal text meets WCAG AA contrast requirements.
-6. Dark mode has equivalent semantic roles.
-7. Public and dashboard experiences use the same core tokens while allowing different visual density.
+## 5. Elevation
+
+Shadows are navy-tinted tokens (`--shadow-xs` … `--shadow-xl`), mapped to `shadow-xs|sm|md|lg|xl`.
+Cards at rest: border + `shadow-sm` at most. `shadow-lg` and above are for overlays (dialogs,
+popovers, sheets) and hover states on clickable marketing cards.
+
+## 6. Motion
+
+| Token | Value | Tailwind | Use |
+|---|---|---|---|
+| `--duration-fast` | 150ms | `duration-fast` | Hover, focus, colour changes |
+| `--duration-base` | 200ms | `duration-base` | Toggles, menus, small movement |
+| `--duration-slow` | 300ms | `duration-slow` | Page and panel entrance |
+| `--ease-standard` | cubic-bezier(0.2, 0, 0, 1) | `ease-standard` | Everything entering or changing |
+| `--ease-exit` | cubic-bezier(0.4, 0, 1, 1) | `ease-exit` | Elements leaving |
+
+Rules:
+- Dashboard route changes fade in once through `PageTransition` (in the shared dashboard shell).
+  Pages must not add their own entrance animation (`animate-slide-up` etc.) on top.
+- Movement is at most 8px. No infinite decorative animation. Spinners and skeleton shimmer are the
+  only looping motion.
+- `prefers-reduced-motion: reduce` disables animation and transitions globally (`src/index.css`)
+  and `PageTransition` skips its entrance. Do not override this.
+- Prefer transitioning specific properties (`transition-colors`, `transition-shadow`) over
+  `transition-all`.
+
+## 7. Components
+
+Use these shared components. Do not rebuild them per page.
+
+| Need | Component |
+|---|---|
+| App screen header (H1, description, actions, optional breadcrumb/eyebrow/back) | `PageHeader` (`ui/page-header`) |
+| Buttons | `Button` variants: `default` (one primary action per area), `outline`, `secondary`, `ghost`, `destructive`, `link` |
+| Status pill for any record state | `StatusBadge` (maps status to semantic colour) |
+| Category / count / label pill | `Badge` (`default`, `secondary`, `outline`, `success`, `warning`, `info`, `accent`, `destructive`) |
+| Inline notice | `Alert` variants `default`, `info`, `success`, `warning`, `destructive` |
+| KPI tile | `StatCard` |
+| Loading / empty / error | `LoadingState` or `Skeleton`, `EmptyState`, `ErrorState` |
+| Data table that stacks on phones | `Table` + `data-stack` (`stack-table`) |
+| Switch between views or filters of one list | `Tabs` with a `TabsContent` that wraps the list (so every tab controls a panel) |
+| Form fields | `Input`, `Textarea`, `Select` (every `SelectTrigger` needs a visible `Label` with `id`, or an `aria-label`), `Checkbox`, `Switch` |
+| Confirm a destructive action | `AlertDialog` (never `window.confirm`) |
+| Toasts | `sonner` `toast.success / toast.error` |
+
+## 8. Accessibility
+
+- Normal text meets WCAG AA (4.5:1); use the `-ink` tokens and `muted-foreground` for secondary text.
+- Every interactive control has an accessible name; icon-only buttons need `aria-label`.
+- Focus is always visible (`--ring`).
+- Touch targets are at least 44px on phones (the Button sizes already do this).
+
+## 9. Adding to the system
+
+1. Add or change the token in `src/index.css` (light and dark) and expose it in `tailwind.config.ts`.
+2. Document it here.
+3. If it replaces legacy usage, migrate the call sites and run
+   `node scripts/verify-design-tokens.mjs --update` to lower the baseline.
+4. Update `e2e/design-system.spec.ts` only when a canonical token value intentionally changes.

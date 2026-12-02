@@ -43,7 +43,7 @@ export default function PaymentHistory() {
   if (isError) return <ErrorState description="Couldn't load payment history." onRetry={() => refetch()} />;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <DashboardBreadcrumb
         items={[{ label: "My Participations", to: "/exhibitor-dashboard/participations" }]}
         page="Payment History"

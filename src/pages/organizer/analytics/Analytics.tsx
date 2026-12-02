@@ -52,14 +52,14 @@ export default function OrganizerAnalytics() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Exhibition Analytics</h1>
           <p className="text-muted-foreground">Visitor activity, sales, and exhibitor performance for one exhibition</p>
         </div>
         <Select value={exhibitionId} onValueChange={setExhibitionId}>
-          <SelectTrigger className="w-full sm:w-64">
+          <SelectTrigger aria-label="Exhibition" className="w-full sm:w-64">
             <SelectValue placeholder="Select exhibition" />
           </SelectTrigger>
           <SelectContent>

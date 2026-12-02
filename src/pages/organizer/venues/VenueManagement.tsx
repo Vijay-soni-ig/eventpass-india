@@ -350,7 +350,7 @@ export default function VenueManagement() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Venues</h1>
         <p className="text-muted-foreground">Manage reusable venues, buildings, floors, zones and spaces for your organization.</p>
@@ -383,7 +383,7 @@ export default function VenueManagement() {
           <div className="space-y-2">
             <Label>Country *</Label>
             <Select disabled={!canManage} value={venueForm.country} onValueChange={(value) => setVenueForm({ ...venueForm, country: value, state: "" })}>
-              <SelectTrigger aria-invalid={!!venueErrors.country}><SelectValue placeholder="Select country" /></SelectTrigger>
+              <SelectTrigger aria-label="Country" aria-invalid={!!venueErrors.country}><SelectValue placeholder="Select country" /></SelectTrigger>
               <SelectContent className="max-h-80">{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent>
             </Select>
             {venueErrors.country && <p className="text-xs text-destructive">{venueErrors.country}</p>}
@@ -392,7 +392,7 @@ export default function VenueManagement() {
             <Label>State / Province *</Label>
             {venueForm.country === "India" ? (
               <Select disabled={!canManage} value={venueForm.state} onValueChange={(value) => setVenueForm({ ...venueForm, state: value })}>
-                <SelectTrigger aria-invalid={!!venueErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger>
+                <SelectTrigger aria-label="State or province" aria-invalid={!!venueErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger>
                 <SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent>
               </Select>
             ) : (
@@ -442,8 +442,8 @@ export default function VenueManagement() {
                     <div className="space-y-2 md:col-span-2"><Label>Venue name *</Label><Input value={editVenueForm.name} maxLength={160} onChange={(e) => setEditVenueForm({ ...editVenueForm, name: e.target.value })} aria-invalid={!!editVenueErrors.name} />{editVenueErrors.name && <p className="text-xs text-destructive">{editVenueErrors.name}</p>}</div>
                     <div className="space-y-2 md:col-span-2"><Label>Address *</Label><Input value={editVenueForm.address} maxLength={500} onChange={(e) => setEditVenueForm({ ...editVenueForm, address: e.target.value })} aria-invalid={!!editVenueErrors.address} />{editVenueErrors.address && <p className="text-xs text-destructive">{editVenueErrors.address}</p>}</div>
                     <div className="space-y-2"><Label>City *</Label><Input value={editVenueForm.city} maxLength={120} onChange={(e) => setEditVenueForm({ ...editVenueForm, city: e.target.value })} aria-invalid={!!editVenueErrors.city} />{editVenueErrors.city && <p className="text-xs text-destructive">{editVenueErrors.city}</p>}</div>
-                    <div className="space-y-2"><Label>Country *</Label><Select value={editVenueForm.country} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, country: value, state: "" })}><SelectTrigger aria-invalid={!!editVenueErrors.country}><SelectValue /></SelectTrigger><SelectContent className="max-h-80">{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent></Select>{editVenueErrors.country && <p className="text-xs text-destructive">{editVenueErrors.country}</p>}</div>
-                    <div className="space-y-2"><Label>State / Province *</Label>{editVenueForm.country === "India" ? <Select value={editVenueForm.state} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, state: value })}><SelectTrigger aria-invalid={!!editVenueErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger><SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent></Select> : <Input value={editVenueForm.state} maxLength={120} onChange={(e) => setEditVenueForm({ ...editVenueForm, state: e.target.value })} aria-invalid={!!editVenueErrors.state} placeholder="State / province / region" />}{editVenueErrors.state && <p className="text-xs text-destructive">{editVenueErrors.state}</p>}</div>
+                    <div className="space-y-2"><Label>Country *</Label><Select value={editVenueForm.country} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, country: value, state: "" })}><SelectTrigger aria-label="Country" aria-invalid={!!editVenueErrors.country}><SelectValue /></SelectTrigger><SelectContent className="max-h-80">{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent></Select>{editVenueErrors.country && <p className="text-xs text-destructive">{editVenueErrors.country}</p>}</div>
+                    <div className="space-y-2"><Label>State / Province *</Label>{editVenueForm.country === "India" ? <Select value={editVenueForm.state} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, state: value })}><SelectTrigger aria-label="State or province" aria-invalid={!!editVenueErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger><SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent></Select> : <Input value={editVenueForm.state} maxLength={120} onChange={(e) => setEditVenueForm({ ...editVenueForm, state: e.target.value })} aria-invalid={!!editVenueErrors.state} placeholder="State / province / region" />}{editVenueErrors.state && <p className="text-xs text-destructive">{editVenueErrors.state}</p>}</div>
                     <div className="space-y-2"><Label>Postal / ZIP code</Label><Input value={editVenueForm.postalCode} maxLength={30} onChange={(e) => setEditVenueForm({ ...editVenueForm, postalCode: e.target.value })} aria-invalid={!!editVenueErrors.postalCode} />{editVenueErrors.postalCode && <p className="text-xs text-destructive">{editVenueErrors.postalCode}</p>}</div>
                   </div>
                   <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setEditingVenueId(null)}>Cancel</Button><Button onClick={() => void saveVenue(venue.id)}><Save className="mr-2 h-4 w-4" />Save changes</Button></div>

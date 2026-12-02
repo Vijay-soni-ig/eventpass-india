@@ -258,7 +258,7 @@ export function ConfigurableDashboard() {
 
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center rounded-2xl border border-border bg-card px-6 py-10 text-center shadow-sm sm:px-10">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-warning/15 text-warning-ink">
           <AlertTriangle className="h-7 w-7" aria-hidden="true" />
         </div>
         <h2 className="text-lg font-semibold tracking-tight">
@@ -373,7 +373,7 @@ export function ConfigurableDashboard() {
             <input id="dashboard-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" />
           </div>
           <Select value={eventId || "all"} onValueChange={(value) => setEventId(value === "all" ? "" : value)}>
-            <SelectTrigger className="w-52" disabled={!eventFilterAvailable}><SelectValue placeholder={eventFilterAvailable ? "All events" : "Event filter not applicable"} /></SelectTrigger>
+            <SelectTrigger aria-label="Filter dashboard by event" className="w-52" disabled={!eventFilterAvailable}><SelectValue placeholder={eventFilterAvailable ? "All events" : "Event filter not applicable"} /></SelectTrigger>
             <SelectContent><SelectItem value="all">All events</SelectItem>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
           </Select>
           {requiresWorkspaceSelection && selectedDashboardOwnerId && (

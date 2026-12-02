@@ -227,7 +227,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
                 <Input value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title" />
                 <Textarea value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
                 <Select value={form.iconKey || "none"} onValueChange={(v) => setForm({ ...form, iconKey: v === "none" ? "" : v })}>
-                  <SelectTrigger><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
+                  <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No icon</SelectItem>
                     {HIGHLIGHT_ICON_OPTIONS.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}
@@ -262,7 +262,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
           <Input value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Live Product Demonstrations" autoFocus />
           <Textarea value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
           <Select value={form.iconKey || "none"} onValueChange={(v) => setForm({ ...form, iconKey: v === "none" ? "" : v })}>
-            <SelectTrigger><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
+            <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No icon</SelectItem>
               {HIGHLIGHT_ICON_OPTIONS.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}

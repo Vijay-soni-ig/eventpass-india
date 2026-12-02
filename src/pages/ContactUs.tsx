@@ -364,7 +364,7 @@ const ContactUs = () => {
                         <span
                           className={
                             "text-xs " +
-                            (formData.message.length > LIMITS.message.max * 0.9 ? "text-amber-600" : "text-muted-foreground")
+                            (formData.message.length > LIMITS.message.max * 0.9 ? "text-warning-ink" : "text-muted-foreground")
                           }
                         >
                           {formData.message.length} / {LIMITS.message.max}

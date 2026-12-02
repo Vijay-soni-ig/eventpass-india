@@ -100,7 +100,7 @@ export default function OrganizerPayments() {
   if (isError) return <ErrorState description="Could not load payments." onRetry={refetch} />;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Payments</h1>
         <p className="text-muted-foreground">Event ticket, exhibition ticket and stall payments across the organizers you manage</p>
@@ -112,7 +112,7 @@ export default function OrganizerPayments() {
           <Input aria-label="Search payments by name or exhibition" placeholder="Search by name or exhibition..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="sm:w-48">
+          <SelectTrigger aria-label="Filter by status" className="sm:w-48">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

@@ -22,19 +22,19 @@ const statusStyles: Record<StatusType, string> = {
   refunded: "bg-secondary text-secondary-foreground border-secondary",
   cancelled: "bg-destructive/20 text-destructive-ink border-destructive/30",
   expired: "bg-destructive/20 text-destructive-ink border-destructive/30",
-  available: "bg-primary/10 text-primary border-primary/30",
-  trialing: "bg-primary/10 text-primary border-primary/30",
+  available: "bg-info/10 text-info-ink border-info/30",
+  trialing: "bg-info/10 text-info-ink border-info/30",
   partially_refunded: "bg-warning/20 text-warning-ink border-warning/30",
   inactive: "bg-muted text-muted-foreground border-muted",
-  open: "bg-primary/10 text-primary border-primary/30",
+  open: "bg-info/10 text-info-ink border-info/30",
   in_progress: "bg-warning/20 text-warning-ink border-warning/30",
-  waiting_customer: "bg-secondary text-secondary-foreground border-secondary",
+  waiting_customer: "bg-accent/15 text-accent-foreground border-accent/30",
   resolved: "bg-success/20 text-success-ink border-success/30",
   closed: "bg-muted text-muted-foreground border-muted",
   urgent: "bg-destructive/20 text-destructive-ink border-destructive/30",
   overdue: "bg-destructive/20 text-destructive-ink border-destructive/30",
   high: "bg-warning/20 text-warning-ink border-warning/30",
-  medium: "bg-primary/10 text-primary border-primary/30",
+  medium: "bg-info/10 text-info-ink border-info/30",
   low: "bg-muted text-muted-foreground border-muted",
 };
 
@@ -50,7 +50,8 @@ export function StatusBadge({ status, className, label }: StatusBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border capitalize",
+        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border",
+        !label && "capitalize",
         style,
         className
       )}

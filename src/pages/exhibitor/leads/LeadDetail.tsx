@@ -128,7 +128,7 @@ function LegacyLeadDetail() {
   const visitorPhone = lead.visitorPhone ?? lead.ticketBooking?.attendeePhone;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <DashboardBreadcrumb items={[{ label: "Leads", to: "/exhibitor-dashboard/leads" }]} page={visitorName} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
@@ -182,7 +182,7 @@ function LegacyLeadDetail() {
           <div className="space-y-2">
             <Label className="text-xs">Status</Label>
             <Select value={lead.status} onValueChange={(v) => handleStatusChange(v as LeadStatus)} disabled={!canManage}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Lead status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,7 +197,7 @@ function LegacyLeadDetail() {
           <div className="space-y-2">
             <Label className="text-xs">Priority</Label>
             <Select value={lead.priority} onValueChange={(v) => handlePriorityChange(v as LeadPriority)} disabled={!canManage}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Lead priority">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -212,7 +212,7 @@ function LegacyLeadDetail() {
           <div className="space-y-2">
             <Label className="text-xs">Assigned To</Label>
             <Select value={lead.assignedToUserId ?? "unassigned"} onValueChange={handleAssign} disabled={!canManage}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Assigned to">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

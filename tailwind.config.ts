@@ -13,6 +13,25 @@ export default {
       },
     },
     extend: {
+      // Type scale from the ExhibitTix brand guidelines (section 04, Hierarchy).
+      // Marketing pages use display/h1/h2; app screens use page-title for the H1 and subhead for card titles.
+      fontSize: {
+        display: ["3.5rem", { lineHeight: "3.875rem", letterSpacing: "-0.02em", fontWeight: "600" }], // 56/62
+        h1: ["2.5rem", { lineHeight: "2.875rem", letterSpacing: "-0.02em", fontWeight: "600" }], // 40/46
+        h2: ["1.75rem", { lineHeight: "2.125rem", letterSpacing: "-0.01em", fontWeight: "600" }], // 28/34
+        "page-title": ["1.5rem", { lineHeight: "2rem", letterSpacing: "-0.01em", fontWeight: "600" }], // 24/32 app screens
+        subhead: ["1.125rem", { lineHeight: "1.625rem", fontWeight: "500" }], // 18/26
+        caption: ["0.8125rem", { lineHeight: "1.125rem" }], // 13/18
+      },
+      transitionDuration: {
+        fast: "var(--duration-fast)",
+        base: "var(--duration-base)",
+        slow: "var(--duration-slow)",
+      },
+      transitionTimingFunction: {
+        standard: "var(--ease-standard)",
+        exit: "var(--ease-exit)",
+      },
       fontFamily: {
         display: ['Poppins', 'Arial', 'sans-serif'],
         body: ['Inter', 'Arial', 'sans-serif'],
@@ -58,6 +77,8 @@ export default {
         "success-ink": "hsl(var(--success-ink))",
         "warning-ink": "hsl(var(--warning-ink))",
         "destructive-ink": "hsl(var(--destructive-ink))",
+        info: "hsl(var(--info))",
+        "info-ink": "hsl(var(--info-ink))",
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
@@ -115,11 +136,15 @@ export default {
         "accordion-up": "accordion-up 0.2s ease-out",
         shimmer: "shimmer 2s infinite linear",
         pulse: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-        "slide-up": "slide-up 0.3s ease-out",
-        "slide-down": "slide-down 0.3s ease-out",
+        "slide-up": "slide-up var(--duration-slow) var(--ease-standard)",
+        "slide-down": "slide-down var(--duration-slow) var(--ease-standard)",
       },
       boxShadow: {
         'xs': 'var(--shadow-xs)',
+        'sm': 'var(--shadow-sm)',
+        'md': 'var(--shadow-md)',
+        'lg': 'var(--shadow-lg)',
+        'xl': 'var(--shadow-xl)',
         'card': 'var(--shadow-md)',
         'card-hover': 'var(--shadow-lg)',
         'glow': 'var(--shadow-glow)',

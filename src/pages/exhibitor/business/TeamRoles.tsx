@@ -43,7 +43,7 @@ const roleLabels: Record<ExhibitorRole, string> = {
 };
 
 const roleColors: Record<ExhibitorRole, string> = {
-  owner: "bg-primary/20 text-primary",
+  owner: "bg-primary text-primary-foreground",
   admin: "bg-primary/10 text-primary",
   staff: "bg-secondary text-secondary-foreground",
 };
@@ -120,7 +120,7 @@ export default function TeamRoles() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
       <div className="flex items-center justify-between">
         <div>
@@ -152,7 +152,7 @@ export default function TeamRoles() {
                 <div className="space-y-2">
                   <Label>Role</Label>
                   <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as ExhibitorRole)}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -188,7 +188,7 @@ export default function TeamRoles() {
           {Object.entries(roleLabels).map(([key, label]) => (
             <div key={key} className={`rounded-lg p-3 ${roleColors[key as ExhibitorRole]}`}>
               <p className="font-medium text-sm">{label}</p>
-              <p className="text-xs opacity-80 mt-1">{roleDescriptions[key as ExhibitorRole]}</p>
+              <p className="text-xs mt-1">{roleDescriptions[key as ExhibitorRole]}</p>
             </div>
           ))}
         </div>

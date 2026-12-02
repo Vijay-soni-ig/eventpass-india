@@ -30,7 +30,7 @@ export default function OrganizerLeadDetail() {
   const phone = lead.visitorPhone ?? lead.ticketBooking?.attendeePhone;
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <DashboardBreadcrumb items={[{ label: "Leads", to: "/organizer/leads" }]} page={name} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>

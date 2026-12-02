@@ -28,7 +28,7 @@ export default function PlatformDashboard() {
   });
 
   return (
-    <div className="space-y-5 animate-slide-up">
+    <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Platform Dashboard</h1>

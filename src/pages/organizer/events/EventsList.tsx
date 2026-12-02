@@ -54,7 +54,7 @@ export default function EventsList() {
     });
   };
 
-  return <div className="space-y-6 animate-slide-up">
+  return <div className="space-y-6">
     <EventTypeTabs />
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div><h1 className="text-2xl font-semibold">Events</h1><p className="text-muted-foreground">Create and manage every event your organization runs.</p></div>
@@ -65,15 +65,15 @@ export default function EventsList() {
         <Input aria-label="Search events" className="pl-9" placeholder="Search events..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
       </div>
       <Select value={eventType} onValueChange={(value) => { setEventType(value); setPage(1); }}>
-        <SelectTrigger className="w-full sm:w-48"><Filter className="mr-2 h-4 w-4" /><SelectValue placeholder="Event type" /></SelectTrigger>
+        <SelectTrigger aria-label="Filter by event type" className="w-full sm:w-48"><Filter className="mr-2 h-4 w-4" /><SelectValue placeholder="Event type" /></SelectTrigger>
         <SelectContent><SelectItem value="all">All event types</SelectItem>{EVENT_TYPES.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
       </Select>
       <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-        <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
+        <SelectTrigger aria-label="Filter by status" className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
         <SelectContent><SelectItem value="all">All statuses</SelectItem><SelectItem value="DRAFT">Draft</SelectItem><SelectItem value="PUBLISHED">Published</SelectItem><SelectItem value="PAUSED">Paused</SelectItem><SelectItem value="COMPLETED">Completed</SelectItem><SelectItem value="CANCELLED">Cancelled</SelectItem></SelectContent>
       </Select>
       <Select value={sort} onValueChange={(value) => { setSort(value); setPage(1); }}>
-        <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Sort" /></SelectTrigger>
+        <SelectTrigger aria-label="Sort events" className="w-full sm:w-44"><SelectValue placeholder="Sort" /></SelectTrigger>
         <SelectContent><SelectItem value="createdAt_desc">Newest</SelectItem><SelectItem value="startDate_asc">Soonest</SelectItem><SelectItem value="startDate_desc">Latest</SelectItem><SelectItem value="title_asc">Title A–Z</SelectItem><SelectItem value="title_desc">Title Z–A</SelectItem></SelectContent>
       </Select>
       <Button variant={archived ? "default" : "outline"} onClick={() => { setArchived(!archived); setPage(1); }}>{archived ? "Showing archived" : "Show archived"}</Button>
