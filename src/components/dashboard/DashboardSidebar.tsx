@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -12,6 +12,8 @@ export interface NavItem {
    *  Settings). When set, the portal's DashboardLayout filters the item out
    *  for users who lack this permission in any of their memberships there. */
   permission?: Permission;
+  /** Extra path prefixes that should also highlight this item. */
+  alsoActivePrefixes?: string[];
 }
 
 interface DashboardSidebarProps {
@@ -23,6 +25,7 @@ interface DashboardSidebarProps {
 }
 
 export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, brandLabel }: DashboardSidebarProps) {
+  const { pathname } = useLocation();
   return (
     <aside
       className={cn(
@@ -46,15 +49,16 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
               <NavLink
                 to={item.path}
                 end={item.path === homePath}
-                className={({ isActive }) =>
-                  cn(
+                className={({ isActive }) => {
+                  const active = isActive || (item.alsoActivePrefixes ?? []).some((prefix) => pathname.startsWith(prefix));
+                  return cn(
                     "flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-md text-sm transition-all duration-200 lg:min-h-0",
                     "hover:bg-muted active:scale-[0.98]",
-                    isActive
+                    active
                       ? "bg-primary/10 text-primary font-medium"
                       : "text-muted-foreground hover:text-foreground hover:-translate-x-0.5"
-                  )
-                }
+                  );
+                }}
               >
                 <item.icon className="w-4 h-4 flex-shrink-0" />
                 {!collapsed && <span>{item.label}</span>}
