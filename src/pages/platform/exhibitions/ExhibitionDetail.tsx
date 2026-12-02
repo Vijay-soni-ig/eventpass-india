@@ -521,6 +521,7 @@ export default function PlatformExhibitionDetail() {
                   </span>
                 </div>
                 <Progress
+                  aria-label="Stall occupancy"
                   value={
                     analytics.stallOccupancy.total > 0
                       ? ((analytics.stallOccupancy.sold + analytics.stallOccupancy.reserved) / analytics.stallOccupancy.total) * 100

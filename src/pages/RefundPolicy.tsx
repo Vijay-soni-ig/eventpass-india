@@ -45,7 +45,7 @@ const RefundPolicy = () => {
           <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
             Refund & Cancellation Policy
           </h1>
-          <p className="text-primary-foreground/80 text-lg max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
             We keep our refund policy simple and transparent. Here's everything you need to know.
           </p>
         </div>

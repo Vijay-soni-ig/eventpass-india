@@ -24,7 +24,7 @@ export function OrganizerCard({ organizer }: { organizer: NonNullable<Exhibition
           <p className="font-semibold text-foreground flex items-center gap-1.5">
             {organizer.name}
             {organizer.kycStatus === "verified" && (
-              <span className="inline-flex items-center gap-1 text-xs font-normal text-success">
+              <span className="inline-flex items-center gap-1 text-xs font-normal text-success-ink">
                 <BadgeCheck className="w-4 h-4" aria-hidden="true" />
                 Verified
               </span>

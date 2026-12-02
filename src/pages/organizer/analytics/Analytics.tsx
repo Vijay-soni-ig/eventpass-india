@@ -102,6 +102,7 @@ export default function OrganizerAnalytics() {
               </span>
             </div>
             <Progress
+              aria-label="Stall occupancy"
               value={data.stallOccupancy.total > 0 ? ((data.stallOccupancy.sold + data.stallOccupancy.reserved) / data.stallOccupancy.total) * 100 : 0}
               className="h-2"
             />

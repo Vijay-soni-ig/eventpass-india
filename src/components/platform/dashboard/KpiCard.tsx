@@ -36,7 +36,7 @@ export function KpiCard({ label, value, supporting, changePct, icon: Icon, href 
             <span
               className={cn(
                 "inline-flex items-center gap-0.5 font-medium",
-                changePct > 0 && "text-success",
+                changePct > 0 && "text-success-ink",
                 changePct < 0 && "text-destructive",
                 changePct === 0 && "text-muted-foreground"
               )}

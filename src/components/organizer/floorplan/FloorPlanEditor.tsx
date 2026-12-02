@@ -1127,13 +1127,13 @@ function FloorPlanCanvasEditor({
             }
             done={stalls.length > 0 && unmappedStalls.length === 0}
           >
-            {stalls.length > 0 && <Progress className="h-1.5" value={(placedCount / stalls.length) * 100} />}
+            {stalls.length > 0 && <Progress className="h-1.5" value={(placedCount / stalls.length) * 100} aria-label="Stalls placed on the floor plan" />}
           </Step>
           <Step number={3} title="Publish" detail={isPublished ? "Live for visitors" : "Not published yet"} done={isPublished} />
         </ol>
 
         {isDraft && hasLivePlan && (
-          <p className="text-sm bg-warning/10 text-warning border border-warning/20 rounded-lg p-3">
+          <p className="text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
             You're editing a draft. Exhibitors and visitors still see the previously published plan until you publish this one.
           </p>
         )}

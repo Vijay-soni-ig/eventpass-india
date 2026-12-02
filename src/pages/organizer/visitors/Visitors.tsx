@@ -70,7 +70,7 @@ export default function OrganizerVisitors() {
               <p className="text-sm text-muted-foreground">Total Registered</p>
             </div>
             <div className="bg-card border border-border rounded-xl p-4">
-              <p className="text-2xl font-bold text-success">{checkedIn}</p>
+              <p className="text-2xl font-bold text-success-ink">{checkedIn}</p>
               <p className="text-sm text-muted-foreground">Checked In</p>
             </div>
             <div className="bg-card border border-border rounded-xl p-4">
@@ -162,7 +162,7 @@ export default function OrganizerVisitors() {
                     </td>
                     <td className="p-4">
                       {b.checkInStatus ? (
-                        <div className="flex items-center gap-2 text-success">
+                        <div className="flex items-center gap-2 text-success-ink">
                           <CheckCircle className="w-4 h-4" />
                           <span className="text-sm">
                             Checked in{b.checkInTime ? ` ${new Date(b.checkInTime).toLocaleString()}` : ""}

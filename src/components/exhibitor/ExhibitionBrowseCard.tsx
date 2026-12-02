@@ -40,7 +40,7 @@ export function ExhibitionBrowseCard({ event }: { event: UniversalEventListItem 
           </div>
           <div className="text-right">
             <p className="text-xs text-muted-foreground">Available</p>
-            <p className={summary.available > 0 ? "text-sm font-semibold text-success" : "text-sm font-semibold text-muted-foreground"}>
+            <p className={summary.available > 0 ? "text-sm font-semibold text-success-ink" : "text-sm font-semibold text-muted-foreground"}>
               {summary.available > 0 ? `${summary.available} ${summary.available === 1 ? "stall" : "stalls"}` : "Sold out"}
             </p>
           </div>

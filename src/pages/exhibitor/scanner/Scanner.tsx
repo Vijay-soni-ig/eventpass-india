@@ -364,9 +364,9 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
             >
               <div className="flex items-center gap-4 mb-4">
                 {lastScan.status === "success" ? (
-                  <CheckCircle className="w-12 h-12 text-success" />
+                  <CheckCircle className="w-12 h-12 text-success-ink" />
                 ) : lastScan.status === "offline-queued" ? (
-                  <Clock className="w-12 h-12 text-warning" />
+                  <Clock className="w-12 h-12 text-warning-ink" />
                 ) : (
                   <XCircle className="w-12 h-12 text-destructive" />
                 )}
@@ -438,11 +438,11 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
                   <div key={index} className="p-4 flex items-center justify-between hover:bg-muted/50 transition-colors">
                     <div className="flex items-center gap-3">
                       {scan.status === "success" ? (
-                        <CheckCircle className="w-5 h-5 text-success" />
+                        <CheckCircle className="w-5 h-5 text-success-ink" />
                       ) : scan.status === "offline-queued" ? (
-                        <Clock className="w-5 h-5 text-warning" />
+                        <Clock className="w-5 h-5 text-warning-ink" />
                       ) : (
-                        <XCircle className="w-5 h-5 text-warning" />
+                        <XCircle className="w-5 h-5 text-warning-ink" />
                       )}
                       <div>
                         <p className="font-medium">{scan.booking.attendeeName ?? "Unknown"}</p>
@@ -459,11 +459,11 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
           {/* Stats */}
           <div className="grid grid-cols-3 gap-4">
             <div className="bg-card border border-border rounded-xl p-4 text-center">
-              <p className="text-3xl font-bold text-success">{successCount}</p>
+              <p className="text-3xl font-bold text-success-ink">{successCount}</p>
               <p className="text-sm text-muted-foreground">Server Confirmed</p>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 text-center">
-              <p className="text-3xl font-bold text-warning">{duplicateCount}</p>
+              <p className="text-3xl font-bold text-warning-ink">{duplicateCount}</p>
               <p className="text-sm text-muted-foreground">Duplicates</p>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 text-center">

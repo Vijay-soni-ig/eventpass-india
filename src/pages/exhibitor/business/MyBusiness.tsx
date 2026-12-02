@@ -142,7 +142,7 @@ export default function MyBusiness() {
       {/* Bank Setup Warning */}
       {!bankVerified && (
         <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-warning-ink flex-shrink-0 mt-0.5" />
           <div>
             <p className="font-medium text-foreground">{bankDetailsProvided ? "Bank details saved — verification pending" : "Bank details not provided"}</p>
             <p className="text-sm text-muted-foreground">
@@ -189,7 +189,7 @@ export default function MyBusiness() {
                         key={item.label}
                         className={cn(
                           "flex items-center gap-1.5 text-sm",
-                          item.done ? "text-success" : "text-muted-foreground"
+                          item.done ? "text-success-ink" : "text-muted-foreground"
                         )}
                       >
                         {item.done ? <Check className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
@@ -202,12 +202,12 @@ export default function MyBusiness() {
                 {section.stats && (
                   <div className="flex gap-4">
                     <div className="text-sm">
-                      <span className="text-success font-medium">{section.stats.active}</span>
+                      <span className="text-success-ink font-medium">{section.stats.active}</span>
                       <span className="text-muted-foreground"> active</span>
                     </div>
                     {section.stats.invited > 0 && (
                       <div className="text-sm">
-                        <span className="text-warning font-medium">{section.stats.invited}</span>
+                        <span className="text-warning-ink font-medium">{section.stats.invited}</span>
                         <span className="text-muted-foreground"> pending invite</span>
                       </div>
                     )}

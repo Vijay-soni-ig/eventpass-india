@@ -31,7 +31,7 @@ export function PlatformHealth({ activeOrganizers, activeExhibitions }: Platform
       value: openTickets?.summary.open ?? "—",
       href: "/platform/support",
       icon: LifeBuoy,
-      tone: (openTickets?.summary.open ?? 0) > 0 ? "text-warning" : "",
+      tone: (openTickets?.summary.open ?? 0) > 0 ? "text-warning-ink" : "",
     },
     { label: "Active Subscriptions", value: subscriptions?.summary.active ?? "—", href: "/platform/subscriptions", icon: Repeat, tone: "" },
     {
@@ -46,7 +46,7 @@ export function PlatformHealth({ activeOrganizers, activeExhibitions }: Platform
       value: settings ? (settings.maintenanceMode ? "Enabled" : "Disabled") : "—",
       href: "/platform/settings",
       icon: Wrench,
-      tone: settings?.maintenanceMode ? "text-destructive" : "text-success",
+      tone: settings?.maintenanceMode ? "text-destructive" : "text-success-ink",
     },
   ];
 

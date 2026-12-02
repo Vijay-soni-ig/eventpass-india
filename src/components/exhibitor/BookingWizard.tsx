@@ -237,7 +237,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                     </label>
                   </section>
                 )}
-                <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success">
+                <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   100% secure payment. Your stall stays reserved until its hold expires, and the booking is confirmed only after the server verifies your payment.
                 </p>

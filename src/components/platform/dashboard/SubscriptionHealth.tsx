@@ -13,9 +13,9 @@ interface SubscriptionSummary {
 
 export function SubscriptionHealth({ summary }: { summary: SubscriptionSummary }) {
   const rows = [
-    { label: "Active Plans", value: summary.active, tone: "text-success" },
+    { label: "Active Plans", value: summary.active, tone: "text-success-ink" },
     { label: "On Trial", value: summary.trialing, tone: "text-primary" },
-    { label: "Expiring in 7 Days", value: summary.expiringSoon, tone: "text-warning" },
+    { label: "Expiring in 7 Days", value: summary.expiringSoon, tone: "text-warning-ink" },
     { label: "Expired", value: summary.expired, tone: "text-destructive" },
   ];
 

@@ -369,7 +369,7 @@ export default function MyParticipations() {
                 <p className="text-sm text-muted-foreground">{statusCopy[p.status]}</p>
 
                 {p.status === "payment_pending" && (
-                  <div className="flex items-center gap-2 text-sm bg-warning/10 text-warning border border-warning/20 rounded-lg p-3">
+                  <div className="flex items-center gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
                     <Clock className="w-4 h-4 flex-shrink-0" />
                     Your participation is not confirmed yet. Continue through booking review and payment checkout; confirmation is recorded only after the server verifies payment.
                   </div>

@@ -193,7 +193,7 @@ export default function ExhibitionsList() {
                           {stallsOccupied}/{stallsTotal}
                         </span>
                       </div>
-                      <Progress value={stallsTotal > 0 ? (stallsOccupied / stallsTotal) * 100 : 0} className="h-2" />
+                      <Progress aria-label="Stalls occupied" value={stallsTotal > 0 ? (stallsOccupied / stallsTotal) * 100 : 0} className="h-2" />
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-semibold text-primary">{formatCurrency(revenueFor(exhibition.id))}</p>

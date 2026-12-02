@@ -96,7 +96,7 @@ const HowExhibitionsWork = () => {
           <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
             How to List Your Exhibition
           </h1>
-          <p className="text-primary-foreground/80 text-lg max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
             Start selling tickets and reach millions of visitors. It's free to list.
           </p>
         </div>
@@ -230,7 +230,7 @@ const HowExhibitionsWork = () => {
           <h2 className="font-display text-3xl md:text-4xl font-bold text-primary-foreground mb-6">
             Ready to Reach Millions of Visitors?
           </h2>
-          <p className="text-primary-foreground/80 text-lg mb-8 max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-lg mb-8 max-w-2xl mx-auto">
             Join thousands of successful exhibitors. Create your listing in minutes.
           </p>
           <div className="flex flex-wrap justify-center gap-4">

@@ -187,7 +187,7 @@ const ContactUs = () => {
           <h1 className="font-display text-3xl md:text-5xl font-bold text-primary-foreground mb-3">
             Contact Us
           </h1>
-          <p className="text-primary-foreground/80 text-base md:text-lg max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-base md:text-lg max-w-2xl mx-auto">
             Have questions? We're here to help. Send us a message and our team will get back to you as soon as possible.
           </p>
         </div>

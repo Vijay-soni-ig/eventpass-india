@@ -105,9 +105,9 @@ export default function EventDiscovery() {
     <Header />
     <section className="gradient-hero py-12">
       <div className="container mx-auto px-4">
-        <p className="text-primary-foreground/80 text-sm font-medium mb-2">Discover on ExhibitTix</p>
+        <p className="text-primary-foreground text-sm font-medium mb-2">Discover on ExhibitTix</p>
         <h1 className="font-display text-3xl md:text-4xl font-bold text-primary-foreground mb-3">Find events worth attending</h1>
-        <p className="text-primary-foreground/80 max-w-2xl">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
+        <p className="text-primary-foreground max-w-2xl">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
         <form className="mt-7 flex flex-col sm:flex-row gap-3 max-w-3xl" onSubmit={(e) => { e.preventDefault(); update("q", search.trim()); }}>
           <Input aria-label="Search events" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, venues or cities..." className="h-12 bg-background" maxLength={200} />
           <Button type="submit" size="lg" className="h-12 gap-2"><Search className="w-4 h-4" />Search</Button>

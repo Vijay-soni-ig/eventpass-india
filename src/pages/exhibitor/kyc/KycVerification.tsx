@@ -169,7 +169,7 @@ export default function KycVerification() {
       {inReview ? (
         <div className="bg-card border border-border rounded-xl p-8 text-center space-y-3">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-warning/10">
-            <Clock className="h-8 w-8 text-warning" aria-hidden="true" />
+            <Clock className="h-8 w-8 text-warning-ink" aria-hidden="true" />
           </div>
           <h2 className="text-xl font-semibold">KYC under review</h2>
           <p className="mx-auto max-w-xl text-muted-foreground">
@@ -183,7 +183,7 @@ export default function KycVerification() {
         </div>
       ) : verified ? (
         <div role="status" className="bg-success/10 border border-success/20 rounded-xl p-4 flex items-center gap-3">
-          <ShieldCheck className="h-5 w-5 text-success shrink-0" aria-hidden="true" />
+          <ShieldCheck className="h-5 w-5 text-success-ink shrink-0" aria-hidden="true" />
           <div>
             <p className="text-sm font-medium">Your business is verified</p>
             <p className="text-xs text-muted-foreground">Thanks — your documents have been approved.</p>
@@ -233,7 +233,7 @@ export default function KycVerification() {
               {doc ? (
                 <div className="rounded-lg border border-border p-3 space-y-2">
                   <div className="flex items-start gap-2">
-                    <CheckCircle2 className={cn("h-4 w-4 mt-0.5 shrink-0", doc.reviewStatus === "rejected" ? "text-destructive" : "text-success")} aria-hidden="true" />
+                    <CheckCircle2 className={cn("h-4 w-4 mt-0.5 shrink-0", doc.reviewStatus === "rejected" ? "text-destructive" : "text-success-ink")} aria-hidden="true" />
                     <p className="min-w-0 flex-1 truncate text-sm font-medium" title={doc.name}>{doc.name}</p>
                     {canRemove && (
                       <Button type="button" variant="ghost" size="icon" className="h-11 w-11 md:h-8 md:w-8 shrink-0" aria-label={`Remove ${doc.name}`} disabled={deleteDocument.isPending} onClick={() => handleRemove(doc)}>

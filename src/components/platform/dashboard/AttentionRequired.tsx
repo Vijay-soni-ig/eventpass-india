@@ -6,7 +6,7 @@ import type { PlatformAttentionItem } from "@/hooks/platform/usePlatformAdmin";
 
 const SEVERITY_CONFIG = {
   critical: { icon: AlertTriangle, className: "text-destructive bg-destructive/10" },
-  warning: { icon: AlertCircle, className: "text-warning bg-warning/10" },
+  warning: { icon: AlertCircle, className: "text-warning-ink bg-warning/10" },
   info: { icon: Info, className: "text-primary bg-primary/10" },
 } as const;
 
@@ -29,7 +29,7 @@ export function AttentionRequired({ items }: { items: PlatformAttentionItem[] })
 
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
-          <CheckCircle2 className="w-9 h-9 text-success/70" />
+          <CheckCircle2 className="w-9 h-9 text-success-ink/70" />
           <p className="font-medium text-sm">Everything looks good</p>
           <p className="text-xs text-muted-foreground">No critical actions require your attention.</p>
         </div>

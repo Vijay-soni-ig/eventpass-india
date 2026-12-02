@@ -30,7 +30,7 @@ export function KycStatusBanner({ business, className }: KycStatusBannerProps) {
     submitted: {
       icon: Clock,
       tone: "bg-warning/10 border-warning/20",
-      iconTone: "text-warning",
+      iconTone: "text-warning-ink",
       title: "KYC under review",
       body: "Your documents have been submitted. Our team will verify them within 24–48 hours. You'll receive an email once your KYC is reviewed.",
       action: "View documents",
@@ -38,7 +38,7 @@ export function KycStatusBanner({ business, className }: KycStatusBannerProps) {
     under_review: {
       icon: Clock,
       tone: "bg-warning/10 border-warning/20",
-      iconTone: "text-warning",
+      iconTone: "text-warning-ink",
       title: "KYC under review",
       body: "Our team is verifying your documents, usually within 24–48 hours. You'll receive an email once your KYC is reviewed.",
       action: "View documents",

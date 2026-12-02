@@ -129,7 +129,7 @@ export function EventHero({ exhibition, eventPhaseLabel, isCompleted }: EventHer
                 <p className="font-medium text-foreground group-hover:underline flex items-center gap-1">
                   {organizer.name}
                   {organizer.kycStatus === "verified" && (
-                    <BadgeCheck className="w-4 h-4 text-success" aria-label="Verified Organizer" />
+                    <BadgeCheck className="w-4 h-4 text-success-ink" aria-label="Verified Organizer" />
                   )}
                 </p>
               </div>

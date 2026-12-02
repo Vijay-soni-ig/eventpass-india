@@ -60,7 +60,7 @@ const AboutUs = () => {
             Connecting India with
             <span className="block">Amazing Exhibitions</span>
           </h1>
-          <p className="text-primary-foreground/80 text-lg max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
             We're on a mission to make exhibition discovery and booking seamless for millions of visitors
             while empowering exhibitors to reach their audience.
           </p>

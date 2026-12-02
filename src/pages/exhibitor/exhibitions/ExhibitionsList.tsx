@@ -23,10 +23,10 @@ const statusColor: Record<ParticipationStatus, string> = {
   applied: "bg-secondary text-secondary-foreground",
   approved: "bg-primary/20 text-primary",
   rejected: "bg-destructive/20 text-destructive",
-  stall_pending: "bg-warning/20 text-warning",
-  stall_reserved: "bg-warning/20 text-warning",
-  payment_pending: "bg-warning/20 text-warning",
-  confirmed: "bg-success/20 text-success",
+  stall_pending: "bg-warning/20 text-warning-ink",
+  stall_reserved: "bg-warning/20 text-warning-ink",
+  payment_pending: "bg-warning/20 text-warning-ink",
+  confirmed: "bg-success/20 text-success-ink",
   cancelled: "bg-muted text-muted-foreground",
 };
 

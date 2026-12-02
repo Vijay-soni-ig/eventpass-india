@@ -152,7 +152,7 @@ export default function CompanyProfile() {
                 key={item.label}
                 className={`flex items-center gap-1.5 ${item.done ? "" : "text-muted-foreground"}`}
               >
-                {item.done ? <Check className="w-4 h-4 text-success" /> : "○"} {item.label}
+                {item.done ? <Check className="w-4 h-4 text-success-ink" /> : "○"} {item.label}
               </span>
             ))}
           </div>

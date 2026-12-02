@@ -152,7 +152,7 @@ export default function CreateExhibition() {
                 className={cn(
                   "w-10 h-10 rounded-full flex items-center justify-center transition-colors flex-shrink-0",
                   currentStep > step.id
-                    ? "bg-success text-success-foreground"
+                    ? "bg-success text-success-ink-foreground"
                     : currentStep === step.id
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-muted-foreground"

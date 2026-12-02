@@ -502,7 +502,7 @@ const Index = () => {
           <h2 className="font-display text-2xl md:text-3xl font-bold text-primary-foreground mb-3">
             Run an Event?
           </h2>
-          <p className="text-primary-foreground/80 max-w-xl mx-auto mb-6">
+          <p className="text-primary-foreground max-w-xl mx-auto mb-6">
             Create events, manage stalls and exhibitors, sell tickets, check in visitors and track event results from one platform.
           </p>
           <div className="flex flex-wrap justify-center gap-3">

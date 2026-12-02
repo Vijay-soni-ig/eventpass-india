@@ -53,7 +53,7 @@ export default function BookingConfirmed() {
     <div className="mx-auto w-full max-w-md space-y-5 animate-fade-in">
       <div className="space-y-2 text-center">
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success/10">
-          <CheckCircle2 className="h-10 w-10 text-success" aria-hidden="true" />
+          <CheckCircle2 className="h-10 w-10 text-success-ink" aria-hidden="true" />
         </div>
         <h1 className="text-2xl font-semibold">Booking Confirmed!</h1>
         <p className="text-sm text-muted-foreground">Your stall has been successfully booked</p>
@@ -69,7 +69,7 @@ export default function BookingConfirmed() {
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Exhibition</dt><dd className="text-right font-medium">{pass.exhibitionName}</dd></div>
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Booking ID</dt><dd className="font-mono text-xs">{pass.bookingId.slice(0, 8).toUpperCase()}</dd></div>
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Stall</dt><dd className="font-medium">{pass.stallCode ?? "—"}</dd></div>
-        {invoice && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Amount Paid</dt><dd className="font-semibold text-success">{money(invoice.total)}</dd></div>}
+        {invoice && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Amount Paid</dt><dd className="font-semibold text-success-ink">{money(invoice.total)}</dd></div>}
       </dl>
 
       <div className="grid grid-cols-2 gap-3">

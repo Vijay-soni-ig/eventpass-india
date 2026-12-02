@@ -22,7 +22,7 @@ test.describe("ExhibitTix design system visual contract", () => {
 
     expect(tokens.background).toBe("240 20% 99%");
     expect(tokens.foreground).toBe("215 79% 16%");
-    expect(tokens.primary).toBe("212 98% 49%");
+    expect(tokens.primary).toBe("212 98% 42%");
     expect(tokens.brandNavy).toBe("215 79% 16%");
     expect(tokens.brandBlue).toBe("212 98% 49%");
     expect(tokens.brandCyan).toBe("196 88% 49%");

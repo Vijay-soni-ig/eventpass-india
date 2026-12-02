@@ -93,7 +93,7 @@ export default function EventsList() {
             {isDraft(event) && (() => {
               const gaps = getPublishGaps(event);
               return gaps.length === 0
-                ? <p className="mt-2 text-xs font-medium text-success">Ready to publish</p>
+                ? <p className="mt-2 text-xs font-medium text-success-ink">Ready to publish</p>
                 : <p className="mt-2 text-xs text-muted-foreground">Draft — still needs: {gaps.map((gap) => gap.label.toLowerCase()).join(", ")}</p>;
             })()}
           </div>

@@ -220,7 +220,7 @@ export default function UniversalLeadCapture() {
           {result ? (
             <div className={`rounded-xl border-2 p-6 ${result.status === "success" ? "border-success/30 bg-success/10" : result.status === "duplicate" ? "border-warning/30 bg-warning/10" : "border-destructive/30 bg-destructive/10"}`}>
               <div className="flex items-center gap-3">
-                {result.status === "success" ? <CheckCircle2 className="w-10 h-10 text-success" /> : <AlertCircle className="w-10 h-10 text-warning" />}
+                {result.status === "success" ? <CheckCircle2 className="w-10 h-10 text-success-ink" /> : <AlertCircle className="w-10 h-10 text-warning-ink" />}
                 <div>
                   <p className="font-semibold text-lg">
                     {result.status === "success" ? "Lead Captured" : result.status === "duplicate" ? "Lead Already Captured" : "Capture Failed"}

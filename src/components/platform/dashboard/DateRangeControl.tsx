@@ -66,7 +66,7 @@ export function DateRangeControl({ range, onChange, onRefresh, isRefreshing }: D
         value={range.preset}
         onValueChange={(v) => onChange(rangeForPreset(v as DatePreset, range.from, range.to))}
       >
-        <SelectTrigger className="w-44 h-11 md:h-9">
+        <SelectTrigger aria-label="Date range" className="w-44 h-11 md:h-9">
           <SelectValue>{PRESET_LABELS[range.preset]}</SelectValue>
         </SelectTrigger>
         <SelectContent>

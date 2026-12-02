@@ -311,7 +311,7 @@ export default function PlatformSubscriptions() {
                               <p className="text-xs text-muted-foreground">
                                 {usage.currentUsage.toLocaleString("en-IN")} / {usage.limit} {RESOURCE_LABEL[usage.resource] ?? usage.resource}
                               </p>
-                              <Progress value={Math.min(100, (usage.currentUsage / (usage.limit as number)) * 100)} className="h-1.5" />
+                              <Progress aria-label={`${RESOURCE_LABEL[usage.resource] ?? usage.resource} used`} value={Math.min(100, (usage.currentUsage / (usage.limit as number)) * 100)} className="h-1.5" />
                             </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">Unlimited</span>

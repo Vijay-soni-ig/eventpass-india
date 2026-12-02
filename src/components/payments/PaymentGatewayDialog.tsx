@@ -100,7 +100,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
 
         {result === "paid" && (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <CheckCircle2 className="w-12 h-12 text-success" />
+            <CheckCircle2 className="w-12 h-12 text-success-ink" />
             <p className="font-medium">Payment verified successfully</p>
           </div>
         )}
@@ -115,7 +115,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
         {!result && isMock && (
           <div className="space-y-4">
             <div className="flex items-start gap-3 bg-warning/10 border border-warning/20 rounded-lg p-3 text-sm">
-              <FlaskConical className="w-4 h-4 flex-shrink-0 mt-0.5 text-warning" />
+              <FlaskConical className="w-4 h-4 flex-shrink-0 mt-0.5 text-warning-ink" />
               <p>
                 No live payment gateway is configured. This simulates the gateway's own outcome — the server still
                 verifies a signed callback exactly as it would for a real provider.

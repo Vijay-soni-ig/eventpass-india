@@ -170,7 +170,7 @@ const OrganizerPublicProfile = () => {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl md:text-3xl">{organizer.name}</h1>
               {isVerified && (
-                <span className="inline-flex items-center gap-1 text-sm font-medium text-success">
+                <span className="inline-flex items-center gap-1 text-sm font-medium text-success-ink">
                   <BadgeCheck className="w-4 h-4" />
                   Verified Organizer
                 </span>

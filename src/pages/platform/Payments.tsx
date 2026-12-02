@@ -34,7 +34,7 @@ export default function PlatformPayments() {
       </div>
 
       <Select value={status} onValueChange={setStatus}>
-        <SelectTrigger className="w-full sm:w-48">
+        <SelectTrigger className="w-full sm:w-48" aria-label="Status">
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent>
