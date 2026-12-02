@@ -226,7 +226,7 @@ const HowExhibitionsWork = () => {
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild variant="hero" size="lg" className="gap-2">
               <Link to={listExhibitionHref}>
-                Create Exhibition
+                Create exhibition
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </Button>

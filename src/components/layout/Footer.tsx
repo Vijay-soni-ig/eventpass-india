@@ -40,10 +40,10 @@ const Footer = () => {
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/exhibitors" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Why List With Us</Link></li>
               <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">How It Works</Link></li>
-              <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Create Exhibition</Link></li>
+              <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Create exhibition</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (
-                <li><Link to="/exhibitor-dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Exhibitor Dashboard</Link></li>
+                <li><Link to="/exhibitor-dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Exhibitor dashboard</Link></li>
               )}
             </ul>
           </div>

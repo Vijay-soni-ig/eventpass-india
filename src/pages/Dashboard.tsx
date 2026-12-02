@@ -171,7 +171,7 @@ const Dashboard = () => {
                     }`}
                   >
                     <Bookmark className="w-5 h-5" />
-                    <span className="font-medium">Saved Events</span>
+                    <span className="font-medium">Saved events</span>
                     {(savedData?.total ?? 0) > 0 && (
                       <Badge variant="accent" className="ml-auto">
                         {savedData?.total}

@@ -487,7 +487,7 @@ export default function CreateExhibition() {
             {currentStep === steps.length
               ? createExhibition.isPending
                 ? "Creating..."
-                : "Create Exhibition"
+                : "Create exhibition"
               : "Next"}
             {currentStep < steps.length && <ArrowRight className="w-4 h-4 ml-2" />}
           </Button>

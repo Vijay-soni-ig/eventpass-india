@@ -108,7 +108,7 @@ const Header = () => {
               For Exhibitors
             </Link>
             <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)]">
-              List Your Exhibition
+              List your exhibition
             </Link>
           </div>
         </div>
@@ -362,7 +362,7 @@ const Header = () => {
                   onClick={() => setIsMenuOpen(false)}
                 >
                   <Building2 className="w-4 h-4" />
-                  List Your Exhibition
+                  List your exhibition
                 </Link>
                 {user ? (
                   <>
