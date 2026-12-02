@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
 import { Plus, Search, Filter, Calendar, MapPin, MoreHorizontal, Eye, Edit, Copy, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,6 +87,7 @@ export default function ExhibitionsList() {
 
   return (
     <div className="space-y-6 animate-slide-up">
+      <EventTypeTabs />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Exhibitions</h1>

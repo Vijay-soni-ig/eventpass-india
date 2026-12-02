@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
 import { Calendar, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,7 @@ export default function EventsList() {
   };
 
   return <div className="space-y-6 animate-slide-up">
+    <EventTypeTabs />
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div><h1 className="text-2xl font-semibold">Events</h1><p className="text-muted-foreground">Create and manage every event your organization runs.</p></div>
       {canCreate && <Button asChild><Link to="/organizer/events/new"><Plus className="mr-2 h-4 w-4" />Create Event</Link></Button>}
