@@ -8,7 +8,10 @@ export interface UniversalEventListItem {
   exhibition: { id: string } | null;
   /** Only returned for exhibitor discovery (exhibitorEligible=true) of events that sell stalls. */
   stallSummary?: StallSummary | null;
+  /** Discovery list only: cheapest and dearest ticket still in stock, or null when no ticket is on sale. */
+  ticketSummary?: TicketSummary | null;
 }
+export interface TicketSummary { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" }
 /** Stall inventory at a glance: cheapest price, free stalls and total stalls. */
 export interface StallSummary { startingPrice: number | null; available: number; total: number }
 export interface UniversalEventListResponse { events: UniversalEventListItem[]; total: number; page: number; pageSize: number; }

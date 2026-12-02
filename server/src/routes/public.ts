@@ -915,6 +915,65 @@ router.get("/event-categories", publicSearchRateLimit, async (_req, res) => {
   return res.json({ categories });
 });
 
+type PublicTicketSummary = { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" };
+
+/**
+ * Price and sold-out state for discovery cards, from the same catalogue and inventory rules as
+ * GET /events/:id/tickets: linked exhibitions read their visible legacy ticket types, standalone
+ * events read ACTIVE ticket types inside their sale window. Read-only: expired reservations are
+ * excluded by getTicketInventoryUsage's expiresAt check rather than written back here.
+ * Prices cover tickets that still have stock; when everything is gone, the card says sold out.
+ * Events without ticketing (or with no ticket on sale) get null, so the card shows no price.
+ */
+async function getPublicTicketSummaries(events: Array<{ id: string; exhibitionId: string | null }>): Promise<Map<string, PublicTicketSummary>> {
+  const result = new Map<string, PublicTicketSummary>();
+  if (events.length === 0) return result;
+  const now = new Date();
+  const exhibitionIds = events.map((event) => event.exhibitionId).filter((id): id is string => Boolean(id));
+  const standaloneIds = events.filter((event) => !event.exhibitionId).map((event) => event.id);
+
+  const [legacyTypes, eventTypes] = await Promise.all([
+    exhibitionIds.length
+      ? prisma.ticketType.findMany({ where: { exhibitionId: { in: exhibitionIds }, visible: true }, select: { id: true, exhibitionId: true, price: true, quantity: true } })
+      : [],
+    standaloneIds.length
+      ? prisma.eventTicketType.findMany({
+          where: {
+            eventId: { in: standaloneIds },
+            status: "ACTIVE",
+            AND: [
+              { OR: [{ saleStartsAt: null }, { saleStartsAt: { lte: now } }] },
+              { OR: [{ saleEndsAt: null }, { saleEndsAt: { gt: now } }] },
+            ],
+          },
+          select: { id: true, eventId: true, legacyTicketTypeId: true, price: true, capacity: true },
+        })
+      : [],
+  ]);
+
+  const rows: Array<{ eventId: string; price: number; remaining: number }> = [];
+  const eventIdByExhibition = new Map(events.filter((event) => event.exhibitionId).map((event) => [event.exhibitionId as string, event.id]));
+  for (const exhibitionId of exhibitionIds) {
+    const eventId = eventIdByExhibition.get(exhibitionId)!;
+    const stocked = await withRemainingStock(legacyTypes.filter((type) => type.exhibitionId === exhibitionId), eventId);
+    for (const type of stocked) rows.push({ eventId, price: Number(type.price), remaining: type.remaining });
+  }
+  for (const type of eventTypes) {
+    const usage = await getTicketInventoryUsage(prisma, { legacyTicketTypeId: type.legacyTicketTypeId, eventTicketTypeId: type.id }, now);
+    rows.push({ eventId: type.eventId, price: Number(type.price), remaining: Math.max(0, type.capacity - usage.totalConsumedQuantity) });
+  }
+
+  for (const event of events) {
+    const own = rows.filter((row) => row.eventId === event.id);
+    if (own.length === 0) continue;
+    const inStock = own.filter((row) => row.remaining > 0);
+    const priced = inStock.length > 0 ? inStock : own;
+    const prices = priced.map((row) => row.price);
+    result.set(event.id, { minPrice: Math.min(...prices), maxPrice: Math.max(...prices), soldOut: inStock.length === 0, currency: "INR" });
+  }
+  return result;
+}
+
 router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -1008,6 +1067,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
         coverImageUrl: true,
         organizer: { select: { id: true, name: true, slug: true, logoUrl: true } },
         exhibition: { select: { id: true } },
+        moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } },
       },
       orderBy: sort === "newest"
         ? { createdAt: "desc" }
@@ -1023,8 +1083,12 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const stallSummaries = exhibitorEligible
     ? await getStallSummaries(events.map((event) => event.exhibition?.id).filter((id): id is string => Boolean(id)))
     : null;
-  const publicEvents = events.map((event) => ({
+  const ticketSummaries = await getPublicTicketSummaries(
+    events.filter((event) => event.moduleEnablements.length > 0).map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })),
+  );
+  const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
+    ticketSummary: ticketSummaries.get(event.id) ?? null,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,

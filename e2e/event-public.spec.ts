@@ -29,6 +29,23 @@ test.describe("Universal public Event", () => {
     await expect(page).not.toHaveURL(/\/exhibition\//);
   });
 
+  test("discovery cards show ticket prices and the list can be narrowed to exhibitions", async ({ page }) => {
+    await page.goto("/events");
+    // The seeded universal conference sells only free tickets.
+    const card = page.locator("a", { has: page.getByRole("heading", { name: EVENT_TITLE }) });
+    await expect(card.getByTestId("event-card-price")).toHaveText("Free");
+    await expect(page.getByText(/^\d+ events?$/)).toBeVisible();
+
+    await page.getByLabel("Event type").click();
+    await page.getByRole("option", { name: "Exhibition", exact: true }).click();
+    await expect(page).toHaveURL(/eventType=EXHIBITION/);
+    const linkedCard = page.locator("a", { has: page.getByRole("heading", { name: "E2E Linked Exhibition Event 2026" }) });
+    await expect(linkedCard).toBeVisible();
+    await expect(linkedCard.getByTestId("event-card-price")).toHaveText("From ₹250");
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toHaveCount(0);
+    await expect(page.getByText(/^\d+ exhibitions?$/)).toBeVisible();
+  });
+
   test("reads linked Exhibition tickets through the canonical Event surface", async ({ page, request }) => {
     const detail = await request.get("/api/public/events/e2e-linked-event-001");
     expect(detail.ok()).toBeTruthy();
