@@ -1,6 +1,7 @@
 import { Request, Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { prisma } from "../lib/prisma";
 import { signToken, verifyToken } from "../lib/jwt";
@@ -15,6 +16,9 @@ import { resolveAuthAttemptLimit } from "../lib/authRateLimitConfig";
 import { isOrganizerRegistrationAllowed } from "../lib/platformPolicy";
 import { compareLoginPassword } from "../lib/authCredentials";
 import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
+import { requestEmailLoginCode, verifyEmailLoginCode } from "../lib/emailLoginCode";
+import { logAudit } from "../lib/audit";
+import { randomBytes } from "crypto";
 
 function requestIp(req: Request): string {
   return req.ip ?? "";
@@ -277,6 +281,104 @@ const forgotPasswordSchema = z.object({
 });
 
 // Always answers the same way, whether or not the email has an account.
+// -------- Guest checkout: sign in with a one-time email code --------
+// Only visitor accounts can sign in this way. Organizer, exhibitor and platform-admin accounts
+// keep password sign-in, so a code sent to their inbox can't open a privileged workspace.
+
+const emailCodeRequestSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+
+router.post("/email-code", authRateLimit, async (req, res) => {
+  const parsed = emailCodeRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Please enter a valid email address" });
+  try {
+    const result = await requestEmailLoginCode(parsed.data.email);
+    if (!result.sent) {
+      return res.status(429).json({ error: "We've just sent a code to this address. Wait a minute, then ask for a new one.", code: "EMAIL_CODE_THROTTLED" });
+    }
+  } catch (error) {
+    console.error("Email code request failed:", error);
+    return res.status(503).json({ error: "We couldn't send a code right now. Please try again." });
+  }
+  // Same response whether or not an account exists.
+  res.status(202).json({ message: "If the address can receive email, a 6-digit code is on its way." });
+});
+
+const emailCodeVerifySchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from the email"),
+  fullName: z.string().trim().min(1).max(200).optional(),
+  phone: signupPhoneSchema.optional(),
+  acceptedTerms: z.boolean().optional(),
+});
+
+router.post("/email-code/verify", authRateLimit, async (req, res) => {
+  const parsed = emailCodeVerifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { email, code, fullName, phone, acceptedTerms } = parsed.data;
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  // Check what a new account needs before spending the code.
+  if (!existing && (!fullName || acceptedTerms !== true)) {
+    return res.status(400).json({ error: "Add your name and accept the Terms of Service and Privacy Policy to continue", code: "EMAIL_CODE_DETAILS_REQUIRED" });
+  }
+
+  const verified = await verifyEmailLoginCode(email, code);
+  if (!verified.ok) {
+    const message = verified.reason === "locked"
+      ? "Too many wrong codes. Ask for a new code."
+      : verified.reason === "expired"
+        ? "This code has expired or was already used. Ask for a new code."
+        : "That code isn't right. Check the email and try again.";
+    return res.status(400).json({ error: message, code: `EMAIL_CODE_${verified.reason.toUpperCase()}` });
+  }
+
+  let user = existing;
+  let created = false;
+  if (user) {
+    if (user.suspended) return res.status(403).json({ error: "This account has been suspended" });
+    const roles = await getRoleContext(user);
+    if (user.userType !== "visitor" || roles.platformAdmin || roles.organizer.length > 0 || roles.exhibitor.length > 0) {
+      return res.status(409).json({
+        error: "This email belongs to an organizer or exhibitor account. Sign in with your password to buy tickets.",
+        code: "EMAIL_CODE_PASSWORD_REQUIRED",
+      });
+    }
+  } else {
+    try {
+      user = await prisma.user.create({
+        data: {
+          email,
+          // No password yet: an unguessable hash nobody knows. "Forgot password" sets a real one.
+          passwordHash: await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+          fullName: fullName!,
+          userType: "visitor",
+          phone: phone || null,
+          termsAcceptedAt: new Date(),
+        },
+      });
+      created = true;
+    } catch (error) {
+      // A concurrent request created the same account first (email is unique).
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        user = await prisma.user.findUnique({ where: { email } });
+      } else {
+        throw error;
+      }
+    }
+    if (!user) return res.status(409).json({ error: "Please try again." });
+  }
+
+  await logAudit({
+    actorUserId: user.id,
+    action: created ? "auth.email_code_signup" : "auth.email_code_login",
+    entityType: "User",
+    entityId: user.id,
+    metadata: { method: "email_code" },
+  });
+  const token = await issueSession(user.id);
+  res.status(created ? 201 : 200).json({ token, user: await withRoles(user), created });
+});
+
 router.post("/forgot-password", authRateLimit, async (req, res) => {
   const parsed = forgotPasswordSchema.safeParse(req.body);
   if (!parsed.success) {

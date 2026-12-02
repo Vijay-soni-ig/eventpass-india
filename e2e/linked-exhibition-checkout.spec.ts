@@ -103,6 +103,9 @@ test("enabled linked Exhibition checkout stays on Event reservations and require
   await expect(continueButton).toBeEnabled();
   await continueButton.click();
 
+  // Guests stay in checkout and confirm their email; signing in instead keeps the visit date.
+  await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
+  await page.getByRole("link", { name: "Have an account? Sign in" }).click();
   await expect(page).toHaveURL(/\/auth\?redirect=/);
   const redirect = new URL(page.url()).searchParams.get("redirect") ?? "";
   expect(redirect).toContain("visitDate=2027-06-01");

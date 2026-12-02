@@ -143,6 +143,47 @@ export async function sendEmail(params: {
 }
 
 /**
+ * Sends a transactional email to an address that may not belong to an account yet
+ * (for example a guest checkout code). Same provider, mock and staging-allowlist rules as sendEmail.
+ */
+export async function sendEmailToAddress(params: { to: string; content: { title: string; body: string; actionUrl?: string } }): Promise<SendResult> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  if (!apiKey || !from) {
+    if (process.env.NOTIFICATION_EMAIL_PROVIDER === "mock" && process.env.NODE_ENV !== "production") {
+      return { success: true, providerMessageId: `mock-email-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` };
+    }
+    return { success: false, error: "Email provider is not configured" };
+  }
+  if (process.env.NODE_ENV === "staging") {
+    const allowedRecipients = (process.env.NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    if (!allowedRecipients.includes(params.to.toLowerCase())) {
+      return { success: false, suppressed: true, error: "Recipient is not included in the staging email allowlist" };
+    }
+  }
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: [params.to],
+        subject: params.content.title,
+        text: params.content.actionUrl ? `${params.content.body}\n\n${params.content.actionUrl}` : params.content.body,
+      }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string };
+    if (!response.ok) return { success: false, error: body.message ?? "Email provider rejected the message" };
+    return { success: true, providerMessageId: body.id };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Email delivery failed" };
+  }
+}
+
+/**
  * Production Web Push delivery using browser subscriptions and VAPID.
  * Expired subscriptions are revoked automatically; transient provider failures
  * are returned to the dispatcher so its existing retry/dead-letter machinery applies.
