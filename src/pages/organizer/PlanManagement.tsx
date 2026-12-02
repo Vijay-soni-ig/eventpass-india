@@ -7,7 +7,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { useOrganizerSubscriptions } from "@/hooks/organizer/useSubscription";
 
 const RESOURCE_LABEL: Record<string, string> = {
-  exhibition: "Active exhibitions",
+  exhibition: "Active events",
   exhibitor: "Exhibitors",
   visitor: "Visitors",
   stall: "Stalls",

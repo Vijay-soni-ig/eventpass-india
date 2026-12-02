@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useOrganizerSubscriptions, type EntitlementUsage } from "@/hooks/organizer/useSubscription";
 
 const RESOURCE_LABEL: Record<EntitlementUsage["resource"], string> = {
-  exhibition: "Active exhibitions",
+  exhibition: "Active events",
   exhibitor: "Exhibitors",
   visitor: "Visitors",
   stall: "Stalls",
