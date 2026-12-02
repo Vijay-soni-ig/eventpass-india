@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 const PASSWORD = "DevPassword123!";
-const EXHIBITOR_EMAIL = "biz1.staff@eventpass.test";
+const EXHIBITOR_EMAIL = "biz1.owner@eventpass.test";
 
 async function loginAs(page: Page, email: string) {
   const response = await page.request.post("/api/auth/login", { data: { email, password: PASSWORD } });
@@ -33,10 +33,11 @@ test.describe("Exhibitor stall picker recovery", () => {
     });
 
     let floorPlanRequests = 0;
+    let recovered = false;
     await page.route("**/api/exhibitor/participations/seed-participation-approved/floor-plans", async (route) => {
       floorPlanRequests += 1;
-      // The picker refreshes availability on open as well as on initial query mount.
-      if (floorPlanRequests <= 2) {
+      // Fail until the test clicks "Try again": the number of automatic refreshes before that is an implementation detail.
+      if (!recovered) {
         await route.fulfill({
           status: 503,
           contentType: "application/json",
@@ -79,10 +80,11 @@ test.describe("Exhibitor stall picker recovery", () => {
 
     await expect(page.getByRole("heading", { name: "Couldn't load the floor plan" })).toBeVisible();
     await expect(page.getByText("No stalls available")).toHaveCount(0);
+    recovered = true;
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByRole("heading", { name: "Couldn't load the floor plan" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /A-01/ })).toBeVisible();
-    expect(floorPlanRequests).toBeGreaterThanOrEqual(3);
+    expect(floorPlanRequests).toBeGreaterThanOrEqual(2);
   });
 
   test("payment settlement refreshes the exhibitor participation state from the server", async ({ page }) => {
@@ -134,14 +136,16 @@ test.describe("Exhibitor stall picker recovery", () => {
 
     await page.goto("/exhibitor-dashboard/participations");
     await expect(page.getByRole("heading", { name: "My bookings" })).toBeVisible();
-    await expect(page.getByText("Payment in progress — complete it below, or it's awaiting organizer confirmation")).toBeVisible();
+    await expect(page.getByText("Your participation is not confirmed yet", { exact: false })).toBeVisible();
 
-    await page.getByRole("button", { name: "Complete Payment" }).click();
+    await page.getByRole("button", { name: "Review booking & pay" }).click();
+    await expect(page.getByRole("dialog", { name: "Complete booking" })).toBeVisible();
+    await page.getByRole("button", { name: /^Pay ₹/ }).click();
     await expect(page.getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();
     await page.getByRole("button", { name: "Simulate Success" }).click();
 
-    await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Complete Payment" })).toHaveCount(0);
+    // A verified payment sends the exhibitor to the confirmation page and re-reads participations from the server.
+    await expect(page).toHaveURL(/\/participations\/seed-participation-payment-e2e\/confirmed$/);
     expect(participationReads).toBeGreaterThanOrEqual(2);
   });
 
