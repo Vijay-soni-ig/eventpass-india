@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { QrCode, Keyboard, CheckCircle2, AlertCircle, Users, MapPin } from "lucide-react";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
 import { Button } from "@/components/ui/button";
@@ -112,10 +113,7 @@ export default function UniversalLeadCapture() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Capture Visitor Lead</h1>
-        <p className="text-muted-foreground">Scan a checked-in visitor's universal ticket and attribute the lead to your confirmed event or exhibition participation.</p>
-      </div>
+      <PageHeader title="Capture visitor lead" description="Scan a checked-in visitor's universal ticket and attribute the lead to your confirmed event or exhibition participation." />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_.9fr] gap-6">
         <div className="space-y-6">
@@ -166,7 +164,7 @@ export default function UniversalLeadCapture() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Lead Priority</Label>
+                    <Label>Lead priority</Label>
                     <Select value={priority} onValueChange={(value) => setPriority(value as typeof priority)}>
                       <SelectTrigger aria-label="Lead priority"><SelectValue /></SelectTrigger>
                       <SelectContent>

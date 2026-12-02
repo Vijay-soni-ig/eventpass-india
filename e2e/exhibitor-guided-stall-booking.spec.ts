@@ -81,9 +81,9 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   await login(page, `phase3-${suffix}@example.com`, PASSWORD);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/exhibitor-dashboard/participations");
-  await expect(page.getByRole("heading", { name: "My Bookings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My bookings" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await page.getByRole("button", { name: "Select Stall" }).click();
+  await page.getByRole("button", { name: "Select stall" }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Select a Stall" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: new RegExp(stall.code) }).click();

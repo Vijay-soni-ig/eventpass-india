@@ -117,7 +117,7 @@ export function BookingWizard({ participation, business, contactName, review, in
             <Button type="button" variant="ghost" size="icon" className="h-11 w-11 -ml-3" onClick={goBack} disabled={initiating} aria-label={step === 1 ? "Close booking" : "Back"}>
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <DialogTitle className="text-lg">Complete Booking</DialogTitle>
+            <DialogTitle className="text-lg">Complete booking</DialogTitle>
           </div>
           <DialogDescription className="sr-only">Review your stall, choose optional add-ons and pay to confirm.</DialogDescription>
           <Stepper step={step} />
@@ -127,12 +127,12 @@ export function BookingWizard({ participation, business, contactName, review, in
           {step === 1 && (
             <>
               <section className="space-y-1 rounded-xl border border-border p-4">
-                <h3 className="text-sm font-semibold">Exhibition Details</h3>
+                <h3 className="text-sm font-semibold">Exhibition details</h3>
                 <p className="font-medium">{exhibition?.name ?? "Exhibition"}</p>
                 <p className="text-sm text-muted-foreground">{[exhibition?.venue, exhibition?.city].filter(Boolean).join(", ") || "Venue to be announced"}</p>
               </section>
               <section className="space-y-2 rounded-xl border border-border p-4">
-                <h3 className="text-sm font-semibold">Selected Stall</h3>
+                <h3 className="text-sm font-semibold">Selected stall</h3>
                 {stall ? (
                   <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/60 p-3">
                     <div>
@@ -144,7 +144,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                 ) : <p className="text-sm text-muted-foreground">No stall is reserved for this booking.</p>}
               </section>
               <section className="space-y-2 rounded-xl border border-border p-4">
-                <h3 className="text-sm font-semibold">Business Details</h3>
+                <h3 className="text-sm font-semibold">Business details</h3>
                 <Row label="Business Name" value={business?.companyName ?? "—"} />
                 <Row label="GSTIN" value={business?.gst ? <span className="font-mono text-xs">{business.gst}</span> : <span className="text-muted-foreground">Not provided</span>} />
                 <Row label="Contact" value={contactName ?? "—"} />
@@ -197,7 +197,7 @@ export function BookingWizard({ participation, business, contactName, review, in
             ) : (
               <>
                 <section className="space-y-2 rounded-xl border border-border p-4">
-                  <h3 className="text-sm font-semibold">Payment Summary</h3>
+                  <h3 className="text-sm font-semibold">Payment summary</h3>
                   <Row label={`Stall ${stall?.code ?? ""}`.trim()} value={money(stall?.price)} />
                   {(review.booking.addOnItems ?? []).map((item) => (
                     <Row key={item.id} label={`${item.name} × ${item.quantity}`} value={money(item.lineTotal)} />
@@ -215,7 +215,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                 </section>
 
                 <section className="space-y-1 rounded-xl border border-border p-4">
-                  <h3 className="text-sm font-semibold">Payment Method</h3>
+                  <h3 className="text-sm font-semibold">Payment method</h3>
                   <p className="text-sm text-muted-foreground">Choose UPI, card or net banking on the secure payment screen that opens next.</p>
                 </section>
 

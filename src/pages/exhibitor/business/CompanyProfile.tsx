@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useRef, useState } from "react";
 import { Building2, Upload, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -57,10 +58,10 @@ export default function CompanyProfile() {
   }, [business, isDirty]);
 
   const items = [
-    { label: "Company Name", done: !!formData.companyName.trim() },
-    { label: "Business Type", done: !!formData.businessType.trim() },
+    { label: "Company name", done: !!formData.companyName.trim() },
+    { label: "Business type", done: !!formData.businessType.trim() },
     { label: "Address", done: !!formData.address.trim() },
-    { label: "Logo Upload", done: !!business?.logoUrl },
+    { label: "Logo upload", done: !!business?.logoUrl },
   ];
   const completion = getExhibitorProfileCompletion({
     companyName: formData.companyName,
@@ -127,22 +128,23 @@ export default function CompanyProfile() {
   return (
     <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Company Profile</h1>
-          <p className="text-muted-foreground">Manage your company information and branding</p>
-        </div>
-        <StatusBadge
+      <PageHeader
+        title="Company profile" description="Manage your company information and branding"
+        actions={
+          <>
+            <StatusBadge
           status={getKycMeta(business?.kycWorkflowStatus).badge}
           label={`KYC: ${getKycMeta(business?.kycWorkflowStatus).label}`}
         />
-      </div>
+          </>
+        }
+      />
 
       {/* Progress Card */}
       <div className="bg-card border border-border rounded-xl p-6 flex items-center gap-6">
         <ProgressRing value={completion} size={100} />
         <div className="flex-1">
-          <h3 className="font-semibold mb-2">Profile Completion</h3>
+          <h3 className="font-semibold mb-2">Profile completion</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Complete your profile to help organizers learn more about your business.
           </p>
@@ -188,7 +190,7 @@ export default function CompanyProfile() {
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Private Limited">Private Limited</SelectItem>
+                <SelectItem value="Private Limited">Private limited</SelectItem>
                 <SelectItem value="LLP">LLP</SelectItem>
                 <SelectItem value="Proprietorship">Proprietorship</SelectItem>
                 <SelectItem value="Partnership">Partnership</SelectItem>
@@ -238,7 +240,7 @@ export default function CompanyProfile() {
 
         {/* Logo Upload */}
         <div className="border-t border-border pt-6">
-          <h3 className="font-semibold mb-4">Brand Assets</h3>
+          <h3 className="font-semibold mb-4">Brand assets</h3>
           <div className="flex items-start gap-6">
             <div className="w-24 h-24 rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-secondary/50 overflow-hidden">
               {business?.logoUrl ? (

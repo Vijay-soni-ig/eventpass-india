@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -122,26 +123,25 @@ export default function TeamRoles() {
   return (
     <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Team</h1>
-          <p className="text-muted-foreground">Manage who can access your exhibitor workspace</p>
-        </div>
-        {canManage && (
+      <PageHeader
+        title="Team" description="Manage who can access your exhibitor workspace"
+        actions={
+          <>
+            {canManage && (
           <Dialog open={isInviteOpen} onOpenChange={setIsInviteOpen}>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="w-4 h-4 mr-2" />
-                Invite Member
+                Invite member
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Invite Team Member</DialogTitle>
+                <DialogTitle>Invite team member</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2">
-                  <Label>Email Address</Label>
+                  <Label>Email address</Label>
                   <Input
                     type="email"
                     placeholder="colleague@company.com"
@@ -176,7 +176,9 @@ export default function TeamRoles() {
             </DialogContent>
           </Dialog>
         )}
-      </div>
+          </>
+        }
+      />
 
       {/* Role Permissions Info */}
       <div className="bg-card border border-border rounded-xl p-6">

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { Bell, Lock, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
@@ -206,12 +207,7 @@ export default function OrganizerSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-muted-foreground">
-          Manage your account, security, and preferences.
-        </p>
-      </div>
+      <PageHeader title="Settings" description="Manage your account, security, and preferences." />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

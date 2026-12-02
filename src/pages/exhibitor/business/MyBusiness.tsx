@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   Building2,
   CreditCard,
@@ -31,10 +32,10 @@ export default function MyBusiness() {
   const members = membersQuery.data ?? [];
 
   const profileItems = [
-    { label: "Company Name", done: !!business?.companyName?.trim() },
-    { label: "Business Type", done: !!business?.businessType?.trim() },
+    { label: "Company name", done: !!business?.companyName?.trim() },
+    { label: "Business type", done: !!business?.businessType?.trim() },
     { label: "Address", done: !!business?.address?.trim() },
-    { label: "Logo & Branding", done: !!business?.logoUrl },
+    { label: "Logo & branding", done: !!business?.logoUrl },
   ];
   const profileCompletion = getExhibitorProfileCompletion(business);
 
@@ -96,17 +97,14 @@ export default function MyBusiness() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">My Business</h1>
-        <p className="text-muted-foreground">Manage your company profile, banking, and team</p>
-      </div>
+      <PageHeader title="My business" description="Manage your company profile, banking, and team" />
 
       {/* Overall Progress Card */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex flex-col md:flex-row items-center gap-6">
           <ProgressRing value={overallCompletion} size={120} />
           <div className="flex-1 text-center md:text-left">
-            <h2 className="text-xl font-semibold mb-2">Business Setup Progress</h2>
+            <h2 className="text-xl font-semibold mb-2">Business setup progress</h2>
             <p className="text-muted-foreground mb-4">
               {overallCompletion === 100
                 ? "Great! Your business profile information is complete. Bank verification and payout processing are separate and are not available yet."
@@ -149,7 +147,7 @@ export default function MyBusiness() {
               Payout processing and bank verification are not available yet. Saving bank details does not verify the account or initiate a payout.
             </p>
             <Button asChild variant="outline" size="sm" className="mt-3">
-              <Link to="/exhibitor-dashboard/business/bank">Review Bank Details</Link>
+              <Link to="/exhibitor-dashboard/business/bank">Review bank details</Link>
             </Button>
           </div>
         </div>

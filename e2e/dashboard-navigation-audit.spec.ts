@@ -263,7 +263,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
 
     await page.goto("/exhibitor-dashboard");
     await page.waitForLoadState("networkidle");
-    await expect(page.getByText("Confirmed Exhibitions")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
     const confirmedRows = page.locator('a[href="/exhibitor-dashboard/participations"]');
     const browse = page.getByRole("link", { name: /Browse Exhibitions/ });
     // Wait for the participation query to settle before deciding whether this is the
@@ -327,7 +327,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
     expect(before).toBeTruthy();
 
     await page.goto("/exhibitor-dashboard/business/profile");
-    await expect(page.getByRole("heading", { name: "Company Profile" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Company profile" })).toBeVisible();
 
     await page.getByRole("combobox", { name: "Business type" }).click();
     await page.getByRole("option", { name: "Proprietorship" }).click();
@@ -352,7 +352,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
   test("company profile save failure is visible and preserves unsaved edits", async ({ page }) => {
     await loginAs(page, "biz1.owner@eventpass.test");
     await page.goto("/exhibitor-dashboard/business/profile");
-    await expect(page.getByRole("heading", { name: "Company Profile" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Company profile" })).toBeVisible();
 
     let injectedFailureCount = 0;
     await page.route("**/*", async (route) => {
@@ -667,7 +667,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
     await expect(page.getByText(/payout processing is not available yet/i)).toHaveCount(0);
 
     await page.goto("/exhibitor-dashboard/business/profile");
-    await expect(page.getByRole("heading", { name: "Company Profile" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Company profile" })).toBeVisible();
     await expect(page.getByText(/enable all features including payouts/i)).toHaveCount(0);
     await expect(page.getByText(/payouts will be processed/i)).toHaveCount(0);
     await expect(page.getByText(/details will be reviewed before payouts begin/i)).toHaveCount(0);

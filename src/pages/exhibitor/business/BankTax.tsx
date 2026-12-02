@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useRef, useState } from "react";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -60,22 +61,14 @@ export default function BankTax() {
   }
   if (!canManage) {
     return (
-      <div className="rounded-xl border border-border bg-muted/40 p-6">
-        <h1 className="text-xl font-semibold">Bank Setup</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Only business owners and administrators can view or update bank and tax details.
-        </p>
-      </div>
+      <PageHeader title="Bank setup" description="Only business owners and administrators can view or update bank and tax details." />
     );
   }
 
   return (
     <div className="space-y-6">
       <Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link>
-      <div>
-        <h1 className="text-2xl font-semibold">Bank Setup</h1>
-        <p className="text-muted-foreground">Manage your banking and tax details</p>
-      </div>
+      <PageHeader title="Bank setup" description="Manage your banking and tax details" />
 
       {/* Payout processing is not available yet; don't imply verification or transfers. */}
       <div className="rounded-xl p-4 flex items-start gap-3 border border-border bg-muted/50 text-sm text-muted-foreground">
@@ -94,7 +87,7 @@ export default function BankTax() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
-            <Label htmlFor="bankAccountName">Account Holder Name</Label>
+            <Label htmlFor="bankAccountName">Account holder name</Label>
             <Input
               id="bankAccountName"
               value={formData.bankAccountName}
@@ -103,7 +96,7 @@ export default function BankTax() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="bankAccountNumber">Account Number</Label>
+            <Label htmlFor="bankAccountNumber">Account number</Label>
             <Input
               id="bankAccountNumber"
               value={formData.bankAccountNumber}
@@ -121,7 +114,7 @@ export default function BankTax() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="taxCategory">Tax Category</Label>
+            <Label htmlFor="taxCategory">Tax category</Label>
             <Input
               id="taxCategory"
               value={formData.taxCategory}
@@ -130,7 +123,7 @@ export default function BankTax() {
           </div>
 
           <div className="space-y-2 md:col-span-2">
-            <Label htmlFor="invoicePreference">Invoice Preference</Label>
+            <Label htmlFor="invoicePreference">Invoice preference</Label>
             <Input
               id="invoicePreference"
               value={formData.invoicePreference}

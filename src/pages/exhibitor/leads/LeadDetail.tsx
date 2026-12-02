@@ -138,7 +138,7 @@ function LegacyLeadDetail() {
         </Button>
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{visitorName}</h1>
+            <h1 className="font-display text-page-title">{visitorName}</h1>
             <StatusBadge status={lead.status} />
           </div>
           <p className="text-muted-foreground">{lead.exhibitionExhibitor.exhibition.name}</p>
@@ -210,7 +210,7 @@ function LegacyLeadDetail() {
             </Select>
           </div>
           <div className="space-y-2">
-            <Label className="text-xs">Assigned To</Label>
+            <Label className="text-xs">Assigned to</Label>
             <Select value={lead.assignedToUserId ?? "unassigned"} onValueChange={handleAssign} disabled={!canManage}>
               <SelectTrigger aria-label="Assigned to">
                 <SelectValue />

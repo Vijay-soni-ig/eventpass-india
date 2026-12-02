@@ -101,7 +101,7 @@ export default function EventLeadDetail({ leadId }: { leadId: string }) {
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild><Link to="/exhibitor-dashboard/leads"><ArrowLeft className="w-5 h-5" /></Link></Button>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold">{visitorName}</h1><StatusBadge status={lead.status.toLowerCase()} /></div>
+          <div className="flex flex-wrap items-center gap-3"><h1 className="font-display text-page-title">{visitorName}</h1><StatusBadge status={lead.status.toLowerCase()} /></div>
           <p className="text-muted-foreground">{lead.event.title}{lead.stall ? " · Stall " + lead.stall.code : ""}</p>
         </div>
         {canManage && lead.status !== "ARCHIVED" && <Button variant="destructive" onClick={handleArchive} disabled={archive.isPending}>{archive.isPending ? "Archiving..." : "Archive lead"}</Button>}

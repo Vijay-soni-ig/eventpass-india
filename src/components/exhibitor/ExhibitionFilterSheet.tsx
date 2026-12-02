@@ -90,7 +90,7 @@ export function ExhibitionFilterSheet({ open, onOpenChange, applied, q, categori
             <SheetTitle>Filters</SheetTitle>
             <SheetDescription className="sr-only">Narrow the exhibitions you can apply to.</SheetDescription>
           </div>
-          <Button type="button" variant="ghost" size="sm" className="min-h-11 md:min-h-8" onClick={() => setDraft(EMPTY_FILTERS)}>Clear All</Button>
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 md:min-h-8" onClick={() => setDraft(EMPTY_FILTERS)}>Clear all</Button>
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">

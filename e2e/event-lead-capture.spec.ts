@@ -33,7 +33,7 @@ test.describe("Universal exhibitor lead capture", () => {
     const token = await login(page, BIZ1_EMAIL);
     await page.goto("/exhibitor-dashboard/leads/capture");
 
-    await expect(page.getByRole("heading", { name: "Capture Visitor Lead" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Capture visitor lead" })).toBeVisible();
     await page.getByRole("combobox", { name: "Event / Exhibition" }).click();
     await page.getByText("E2E Lead Capture Expo 2026").click();
 

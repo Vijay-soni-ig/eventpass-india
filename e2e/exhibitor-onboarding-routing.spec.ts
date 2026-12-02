@@ -17,7 +17,7 @@ test.describe("Exhibitor onboarding routing", () => {
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
     await page.goto("/auth");
     await expect(page).toHaveURL(/\/exhibitor-dashboard$/);
-    await expect(page.getByText("Confirmed Exhibitions")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
   });
 
   test("direct organizer onboarding URL redirects exhibitor to their home route", async ({ page, request }) => {
@@ -25,6 +25,6 @@ test.describe("Exhibitor onboarding routing", () => {
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
     await page.goto("/onboarding");
     await expect(page).toHaveURL(/\/exhibitor-dashboard$/);
-    await expect(page.getByText("Confirmed Exhibitions")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
   });
 });

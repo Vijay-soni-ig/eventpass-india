@@ -67,17 +67,17 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-primary p-4 text-primary-foreground sm:p-5">
+      <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-brand-navy p-4 text-primary-foreground sm:p-5">
         <p className="text-sm text-primary-foreground">Welcome back,</p>
-        <h1 className="sr-only">Exhibitor Dashboard</h1>
+        <h1 className="sr-only">Exhibitor dashboard</h1>
         <h2 id="exhibitor-welcome" className="text-xl font-semibold tracking-tight sm:text-2xl">{greetingName}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active Bookings</p>
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active bookings</p>
             <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError ? "—" : activeBookings.length}</p>
           </div>
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open Exhibitions</p>
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open exhibitions</p>
             <p className="mt-1 text-2xl font-semibold">{upcomingQuery.isError ? "—" : upcomingQuery.data?.total ?? "…"}</p>
           </div>
         </div>
@@ -137,7 +137,7 @@ export default function Dashboard() {
 
       <section aria-labelledby="upcoming-exhibitions" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 id="upcoming-exhibitions" className="text-base font-semibold">Upcoming Exhibitions</h2>
+          <h2 id="upcoming-exhibitions" className="text-base font-semibold">Upcoming exhibitions</h2>
           <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline md:min-h-0">
             {upcomingQuery.data ? `${upcomingQuery.data.total} found` : "View all"} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
@@ -167,7 +167,7 @@ export default function Dashboard() {
 
       <div className="bg-card border border-border rounded-lg p-4">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-medium">Confirmed Exhibitions</h2>
+          <h2 className="text-sm font-medium">Confirmed exhibitions</h2>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
             <Link to="/exhibitor-dashboard/exhibitions">
               View All <ArrowRight className="w-3 h-3 ml-1" />
@@ -201,7 +201,7 @@ export default function Dashboard() {
             <div className="text-center py-6 text-muted-foreground">
               <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
               <p className="text-sm">No confirmed exhibitions yet</p>
-              <Button asChild size="sm" className="mt-3 h-11 md:h-8" variant="outline"><Link to="/exhibitor-dashboard/discover">Discover Exhibitions</Link></Button>
+              <Button asChild size="sm" className="mt-3 h-11 md:h-8" variant="outline"><Link to="/exhibitor-dashboard/discover">Discover exhibitions</Link></Button>
             </div>
           )}
         </div>

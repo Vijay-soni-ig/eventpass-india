@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -39,7 +40,7 @@ export default function StallInvoicePage() {
           description={status === 409 ? "An invoice is available once your stall payment is confirmed." : status === 403 ? "Invoices are available to business owners and admins." : status === 404 ? "This booking does not exist or is not part of your business." : "Please try again."}
           onRetry={status === 409 || status === 403 || status === 404 ? undefined : () => void query.refetch()}
         />
-        <div className="mt-4 text-center"><Button asChild variant="outline"><Link to="/exhibitor-dashboard/participations">Back to My Bookings</Link></Button></div>
+        <div className="mt-4 text-center"><Button asChild variant="outline"><Link to="/exhibitor-dashboard/participations">Back to my bookings</Link></Button></div>
       </div>
     );
   }
@@ -54,10 +55,7 @@ export default function StallInvoicePage() {
 
       <article className="mx-auto max-w-3xl space-y-6 rounded-xl border bg-white p-6 text-foreground shadow-sm print:max-w-none print:rounded-none print:border-0 print:shadow-none sm:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Invoice</h1>
-            <p className="text-sm text-muted-foreground">Stall booking — {invoice.exhibition.name}</p>
-          </div>
+          <PageHeader title="Invoice" description={<>Stall booking — {invoice.exhibition.name}</>} />
           <div className="text-right text-sm">
             <p className="font-mono font-medium">{invoice.invoiceNumber}</p>
             <p className="text-muted-foreground">Issued {day(invoice.issuedAt)}</p>

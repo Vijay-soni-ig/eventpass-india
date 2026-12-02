@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,7 @@ export default function PaymentHistory() {
   return (
     <div className="space-y-6">
       <DashboardBreadcrumb
-        items={[{ label: "My Participations", to: "/exhibitor-dashboard/participations" }]}
+        items={[{ label: "My participations", to: "/exhibitor-dashboard/participations" }]}
         page="Payment History"
       />
       <div className="flex items-center gap-4">
@@ -54,10 +55,7 @@ export default function PaymentHistory() {
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>
-        <div>
-          <h1 className="text-2xl font-semibold">Payment History</h1>
-          <p className="text-muted-foreground">Stall payments for this participation</p>
-        </div>
+        <PageHeader title="Payment history" description="Stall payments for this participation" />
       </div>
 
       {bookings.length === 0 ? (

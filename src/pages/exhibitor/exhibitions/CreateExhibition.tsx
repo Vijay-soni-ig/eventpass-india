@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Calendar, MapPin, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,16 +72,11 @@ export default function CreateExhibition() {
     <div className="min-h-screen bg-muted/30 py-12">
       <div className="container mx-auto max-w-2xl">
         <div className="bg-card border border-border rounded-2xl shadow-lg p-8 space-y-6">
-          <div>
-            <h1 className="font-display text-2xl font-semibold mb-1">List Your Exhibition</h1>
-            <p className="text-muted-foreground text-sm">
-              Tell us about your exhibition — you can add tickets and stalls once it's created.
-            </p>
-          </div>
+          <PageHeader title="List your exhibition" description="Tell us about your exhibition — you can add tickets and stalls once it's created." />
 
           <div className="space-y-4">
             <div>
-              <Label htmlFor="name">Exhibition Name</Label>
+              <Label htmlFor="name">Exhibition name</Label>
               <Input
                 id="name"
                 value={formData.name}
@@ -141,7 +137,7 @@ export default function CreateExhibition() {
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="startDate">Start Date</Label>
+                <Label htmlFor="startDate">Start date</Label>
                 <div className="relative mt-1.5">
                   <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <Input
@@ -154,7 +150,7 @@ export default function CreateExhibition() {
                 </div>
               </div>
               <div>
-                <Label htmlFor="endDate">End Date</Label>
+                <Label htmlFor="endDate">End date</Label>
                 <div className="relative mt-1.5">
                   <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <Input
@@ -171,7 +167,7 @@ export default function CreateExhibition() {
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
             <Button variant="outline" className="flex-1" disabled={submitting} onClick={() => handleSubmit("draft")}>
-              Save as Draft
+              Save as draft
             </Button>
             <Button className="flex-1" disabled={submitting} onClick={() => handleSubmit("live")}>
               <Check className="w-4 h-4 mr-2" />

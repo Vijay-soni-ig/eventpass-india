@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Filter, Download, Plus, Target, Mail, Phone, Calendar, Users, Clock, TrendingUp, QrCode } from "lucide-react";
@@ -74,7 +75,7 @@ function AddLeadDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add Lead</DialogTitle>
+          <DialogTitle>Add lead</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
           <div className="space-y-2">
@@ -213,17 +214,16 @@ export default function Leads() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Leads</h1>
-          <p className="text-muted-foreground">Visitors who showed interest at your exhibition or event</p>
-        </div>
-        <div className="flex gap-3">
+      <PageHeader
+        title="Leads" description="Visitors who showed interest at your exhibition or event"
+        actions={
+          <>
+            <div className="flex gap-3">
           {canCapture && (
             <Button variant="outline" asChild>
               <Link to="/exhibitor-dashboard/leads/capture">
                 <QrCode className="w-4 h-4 mr-2" />
-                Capture Visitor
+                Capture visitor
               </Link>
             </Button>
           )}
@@ -236,11 +236,13 @@ export default function Leads() {
           {canCapture && (
             <Button onClick={() => setShowAdd(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              Add Lead
+              Add lead
             </Button>
           )}
         </div>
-      </div>
+          </>
+        }
+      />
 
       {combinedAnalytics && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -268,7 +270,7 @@ export default function Leads() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             {statusOptions.map((s) => (
               <SelectItem key={s} value={s} className="capitalize">
                 {s}
@@ -281,7 +283,7 @@ export default function Leads() {
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Priority</SelectItem>
+            <SelectItem value="all">All priority</SelectItem>
             {priorityOptions.map((p) => (
               <SelectItem key={p} value={p} className="capitalize">
                 {p}
@@ -319,7 +321,7 @@ export default function Leads() {
             canCapture ? (
               <Button onClick={() => setShowAdd(true)}>
                 <Plus className="w-4 h-4 mr-2" />
-                Add Lead
+                Add lead
               </Button>
             ) : undefined
           }
