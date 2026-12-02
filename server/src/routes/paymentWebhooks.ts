@@ -7,6 +7,15 @@ import { finalizeRefundFailure, finalizeRefundSuccess, requestRefund } from "../
 const router = Router();
 
 /**
+ * A captured payment that needs a compensation refund but has no user to
+ * attribute the refund to would otherwise stay unrefunded and unnoticed.
+ * Emit a structured, PII-free event so log alerts can pick it up.
+ */
+function logCompensationSkipped(paymentId: string, source: "ticket" | "stall" | "inline") {
+  console.error(JSON.stringify({ event: "late_payment_compensation_skipped", paymentId, source, reason: "no_requesting_user" }));
+}
+
+/**
  * A captured payment cannot be silently discarded just because its webhook
  * is replayed. The normal payment outcome path can mark a late ticket order
  * FAILED while leaving the payment financially PAID; this helper ensures the
@@ -45,7 +54,10 @@ async function ensureLatePaymentCompensation(paymentId: string) {
   if (!lateTicketCapture && !lateStallCapture) return;
 
   const requestedByUserId = order?.userId ?? payment.stallBooking?.buyerUserId;
-  if (!requestedByUserId) return;
+  if (!requestedByUserId) {
+    logCompensationSkipped(payment.id, lateTicketCapture ? "ticket" : "stall");
+    return;
+  }
 
   await requestRefund({
     paymentId: payment.id,
@@ -243,6 +255,8 @@ router.post("/:provider", async (req, res) => {
           idempotencyKey: `late-payment-compensation:${payment.id}`,
           requestedByUserId,
         });
+      } else {
+        logCompensationSkipped(payment.id, "inline");
       }
     }
     if (event.outcome === "paid") {
