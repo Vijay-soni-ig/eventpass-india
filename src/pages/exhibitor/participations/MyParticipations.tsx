@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   AlertDialog,
@@ -34,6 +34,7 @@ import { usePublicExhibition } from "@/hooks/usePublicExhibitions";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
+import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
@@ -75,6 +76,8 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
   } = useParticipationFloorPlans(participation.id);
   const selectStall = useSelectStall();
   const [view, setView] = useState<"map" | "list">("map");
+  // Tapping a stall only selects it; reserving is a separate, explicit step.
+  const [listSelectedId, setListSelectedId] = useState<string | null>(null);
 
   // Refetch-before-reserve: pull fresh availability the moment the picker
   // opens rather than trusting whatever was cached from page load — the
@@ -86,7 +89,10 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const availableStalls = (exhibition?.stalls ?? []).filter((s) => s.status === "available");
+  const availableStalls = (exhibition?.stalls ?? [])
+    .filter((s) => s.status === "available")
+    .sort((a, b) => Number(a.price) - Number(b.price));
+  const listSelected = availableStalls.find((s) => s.id === listSelectedId) ?? null;
   const hasMap = !!floorPlans && floorPlans.length > 0;
   const isLoading = exhibitionLoading || floorPlanLoading;
 
@@ -124,7 +130,8 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{bookingBlock ? "Stall availability" : "Select a Stall"}</DialogTitle>
+          <DialogTitle>{bookingBlock ? "Stall availability" : "Choose a stall"}</DialogTitle>
+          {!bookingBlock && <DialogDescription>Pick a stall to see its details. Reserving holds it for you for 1 hour while you review and pay.</DialogDescription>}
         </DialogHeader>
         <BookingBlockedNotice block={bookingBlock} />
         {hasMap && !isLoading && (
@@ -165,24 +172,53 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
         ) : availableStalls.length === 0 ? (
           <EmptyState icon={Store} title="No stalls available" description="Check back later or contact the organizer." />
         ) : (
-          <div className="grid grid-cols-2 gap-3 max-h-96 overflow-y-auto">
-            {availableStalls.map((stall) => (
-              <button
-                key={stall.id}
-                onClick={() => handleSelect(stall.id)}
-                disabled={selectStall.isPending}
-                className="text-left rounded-lg border-2 border-border hover:border-primary/50 p-4 transition-colors disabled:opacity-50"
-              >
-                <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
-                <p className="text-xs text-muted-foreground">{stall.stallType} {stall.size}</p>
-                <p className="text-sm font-medium mt-1">₹{Number(stall.price).toLocaleString("en-IN")}</p>
-              </button>
-            ))}
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">{availableStalls.length} available, cheapest first</p>
+            <div className="grid max-h-80 grid-cols-2 gap-3 overflow-y-auto" role="group" aria-label="Available stalls">
+              {availableStalls.map((stall) => (
+                <button
+                  key={stall.id}
+                  type="button"
+                  onClick={() => setListSelectedId(stall.id)}
+                  aria-pressed={listSelectedId === stall.id}
+                  disabled={selectStall.isPending}
+                  className={`rounded-lg border-2 p-4 text-left transition-colors disabled:opacity-50 ${listSelectedId === stall.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                >
+                  <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
+                  <p className="text-xs capitalize text-muted-foreground">{[stall.stallType, stall.size].filter(Boolean).join(" · ")}</p>
+                  <p className="mt-1 text-sm font-medium">₹{Number(stall.price).toLocaleString("en-IN")}</p>
+                </button>
+              ))}
+            </div>
+            {listSelected && (
+              <div className="rounded-lg border border-border bg-card p-4 shadow-sm" aria-live="polite">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h4 className="font-semibold">Stall {listSelected.code ?? listSelected.id.slice(0, 6)}</h4>
+                    <p className="text-sm capitalize text-muted-foreground">{[listSelected.stallType, listSelected.size].filter(Boolean).join(" · ") || "Exhibition stall"}</p>
+                  </div>
+                  <p className="text-xl font-semibold text-primary">₹{Number(listSelected.price).toLocaleString("en-IN")}</p>
+                </div>
+                <Button className="mt-3 h-12 w-full gap-2" onClick={() => handleSelect(listSelected.id)} disabled={selectStall.isPending || !!bookingBlock}>
+                  <Store className="h-4 w-4" aria-hidden="true" />
+                  {selectStall.isPending ? "Reserving..." : "Reserve this stall"}
+                </Button>
+                <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
     </Dialog>
   );
+}
+
+function HoldCountdown({ expiresAt }: { expiresAt: string | null | undefined }) {
+  const left = useCountdown(expiresAt);
+  if (left === null) return null;
+  return left === 0
+    ? <span className="ml-auto text-xs font-medium text-destructive-ink">Hold ended</span>
+    : <span className="ml-auto text-xs text-muted-foreground">Held <span className="tabular-nums font-medium text-foreground">{formatCountdown(left)}</span></span>;
 }
 
 export default function MyParticipations() {
@@ -387,6 +423,7 @@ export default function MyParticipations() {
                       Stall <span className="font-mono font-medium">{reservedStall.code ?? reservedStall.id.slice(0, 6)}</span>
                       {p.boothNumber ? ` · Stall ${p.boothNumber}` : ""} — ₹{Number(reservedStall.price).toLocaleString("en-IN")}
                     </span>
+                    {p.status === "stall_reserved" && <HoldCountdown expiresAt={p.holdExpiresAt} />}
                   </div>
                 )}
 

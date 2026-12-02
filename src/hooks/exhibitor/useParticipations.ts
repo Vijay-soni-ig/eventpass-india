@@ -19,6 +19,8 @@ export interface Participation {
   exhibitionId: string;
   exhibitorBusinessId: string;
   status: ParticipationStatus;
+  /** While stall_reserved: when the unpaid hold lapses and the stall is released (server clock). */
+  holdExpiresAt?: string | null;
   boothNumber: string | null;
   invitedAt: string;
   confirmedAt: string | null;

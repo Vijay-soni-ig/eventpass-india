@@ -260,3 +260,33 @@ test("reservation expiry: regression — a normal reserve-then-pay-then-confirm 
   const final = await getExhibition(organizerToken, firstExhibitionId);
   assert.equal(stallStatus(final.body, stallId), "sold");
 });
+
+test("reservation expiry: the participation list reports when an unpaid hold lapses, so the UI can count down", async () => {
+  const { organizerId, token: organizerToken, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "phase30-hold-deadline", ts);
+  organizerIds.push(organizerId);
+  const stall = await createStall(baseUrl, organizerToken, firstExhibitionId, 12000);
+  assert.equal(stall.status, 201);
+  const stallId = stall.body.stall.id as string;
+  const exhibitor = await applyAsExhibitor(baseUrl, firstExhibitionId, "phase30-hold-deadline-x", ts);
+  assert.equal((await approveParticipation(baseUrl, organizerToken, firstExhibitionId, exhibitor.participationId)).status, 200);
+
+  const list = async () => {
+    const res = await fetch(`${baseUrl}/api/exhibitor/participations`, { headers: { Authorization: `Bearer ${exhibitor.token}` } });
+    const body = await res.json();
+    return (body.participations as Array<{ id: string; status: string; holdExpiresAt: string | null }>).find((p) => p.id === exhibitor.participationId)!;
+  };
+
+  assert.equal((await list()).holdExpiresAt, null, "an approved participation without a stall has no hold");
+
+  const select = await selectStall(baseUrl, exhibitor.token, exhibitor.participationId, stallId);
+  assert.equal(select.status, 200, JSON.stringify(select.body));
+  const reserved = await prisma.stall.findUniqueOrThrow({ where: { id: stallId }, select: { reservedAt: true } });
+  const held = await list();
+  assert.equal(held.status, "stall_reserved");
+  assert.equal(held.holdExpiresAt, new Date(reserved.reservedAt!.getTime() + RESERVATION_EXPIRY_MS).toISOString());
+
+  // Once payment starts, the hold no longer lapses on this clock.
+  const payment = await initiatePayment(baseUrl, exhibitor.token, exhibitor.participationId);
+  assert.equal(payment.status, 201, JSON.stringify(payment.body));
+  assert.equal((await list()).holdExpiresAt, null);
+});

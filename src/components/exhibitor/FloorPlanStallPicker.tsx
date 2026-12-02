@@ -202,9 +202,9 @@ export default function FloorPlanStallPicker({
             </div>
             <Button className="mt-3 h-12 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
               <Store className="w-4 h-4" />
-              {selecting ? "Reserving..." : "Proceed to Book"}
+              {selecting ? "Reserving..." : "Reserve this stall"}
             </Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">Reserves this stall for you while you review and pay.</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
           </div>
         )}
       </div>

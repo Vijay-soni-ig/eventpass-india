@@ -84,15 +84,23 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   await expect(page.getByRole("heading", { name: "My bookings" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Select stall" }).click();
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Select a Stall" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Choose a stall" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
+  // Tapping a stall only selects it; nothing is reserved until the exhibitor confirms.
   await page.getByRole("button", { name: new RegExp(stall.code) }).click();
+  const reserve = page.getByRole("button", { name: "Reserve this stall" });
+  await expect(reserve).toBeVisible();
+  await expect(page.getByText("We hold it for 1 hour while you review and pay.")).toBeVisible();
+  await reserve.click();
 
   // Reserving a stall opens the 3-step booking flow straight away.
   const booking = page.getByRole("dialog");
   await expect(booking.getByRole("heading", { name: "Complete Booking" })).toBeVisible();
   await expect(booking.getByRole("heading", { name: "Exhibition Details" })).toBeVisible();
   await expect(booking.getByText("Bengaluru Tech & Startup Expo 2026")).toBeVisible();
+  // The server's hold deadline is shown as a live countdown (about 1 hour after reserving).
+  await expect(booking.getByText(/Stall held for you for (59|60):\d\d/)).toBeVisible();
+  await expect(booking.getByRole("list", { name: "Booking progress" })).toContainText(/Review.*Add-ons.*Payment/);
   await expectNoHorizontalOverflow(page);
   await booking.getByRole("button", { name: "Continue", exact: true }).click();
 
@@ -117,8 +125,11 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   await expect(booking.getByText("Standard exhibitor and visitor terms apply.")).toBeVisible();
   const payButton = booking.getByRole("button", { name: /^Pay ₹13,000/ });
   await expect(payButton).toBeDisabled();
+  // A disabled Pay button says why.
+  await expect(booking.getByText(/to pay\.$/)).toBeVisible();
   await booking.getByLabel("I have read and agree to the booking terms.").check();
   await expect(payButton).toBeEnabled();
+  await expect(booking.getByText(/to pay\.$/)).toHaveCount(0);
   await payButton.click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();
   await page.getByRole("button", { name: "Simulate Success" }).click();
