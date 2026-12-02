@@ -57,11 +57,11 @@ At PR 1: 21 files, 109 frozen uses (60 of them the floor-plan data palette).
 
 | Batch | Scope | Status |
 |---|---|---|
-| PR 1 | Tokens, docs, guard, shared component fixes, axe fixes, motion | In review |
-| PR 2 | Visitor and public pages: one `MarketingHero`, brand navy dark sections, sentence case, rebuilt 404 | Ready, waits on PR 1 |
-| PR 3 | Organizer dashboard: `PageHeader` on 27 screens, sentence case | Ready, waits on PR 1 |
-| PR 4 | Exhibitor portal: `PageHeader` on 20 screens, shared `StatCard` KPIs, sentence case | Ready, waits on PR 1 |
-| PR 5 | Platform admin: `PageHeader` on 13 screens, breadcrumbs on every list page, sentence case | Ready, waits on PR 1 |
+| PR 1 | Tokens, docs, guard, shared component fixes, axe fixes, motion | Merged (#1093) |
+| PR 2 | Visitor and public pages: one `MarketingHero`, brand navy dark sections, sentence case, rebuilt 404 | Merged (#1094) |
+| PR 3 | Organizer dashboard: `PageHeader` on 27 screens, sentence case | Merged (#1095) |
+| PR 4 | Exhibitor portal: `PageHeader` on 20 screens, shared `StatCard` KPIs, sentence case | Merged (#1096) |
+| PR 5 | Platform admin: `PageHeader` on 13 screens, breadcrumbs on every list page, sentence case | Merged |
 
 **Visual verification boundary:** screenshots were reviewed for the audited routes at two widths.
 Dark mode, floor-plan interactions and every dialog were not screenshot-reviewed.
