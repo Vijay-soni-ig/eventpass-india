@@ -43,8 +43,8 @@ export function TicketPurchaseCard({ exhibition, isCompleted }: { exhibition: Ex
     <>
       <Card className="overflow-hidden" ref={ticketCardRef}>
         <div className="gradient-hero p-6">
-          <p className="text-card/70 text-sm mb-1">Tickets from</p>
-          <p className="text-3xl font-bold text-card">₹{minPrice.toLocaleString("en-IN")}</p>
+          <p className="text-on-brand/80 text-sm mb-1">Tickets from</p>
+          <p className="text-3xl font-bold text-on-brand">₹{minPrice.toLocaleString("en-IN")}</p>
         </div>
 
         <CardContent className="p-6">

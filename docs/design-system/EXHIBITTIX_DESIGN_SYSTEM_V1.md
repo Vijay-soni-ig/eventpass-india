@@ -63,6 +63,11 @@ floor-plan palette module, not to brand tokens.
 Every token has a `.dark` value. Components must not add `dark:` colour overrides; if something
 looks wrong in dark mode, fix the token.
 
+Text on fixed brand surfaces (`gradient-hero`, `bg-brand-navy`, `bg-brand-navy-deep`) uses
+`text-on-brand` (`--on-brand`, white in both themes). Those surfaces stay navy in dark mode, while
+`primary-foreground` and `card` turn navy there, so `text-primary-foreground` or `text-card` on a
+brand surface is unreadable in dark mode. Keep `text-primary-foreground` for content on `bg-primary`.
+
 ## 2. Typography (brand guidelines, section 04)
 
 - **Poppins** (`font-display`): headings, page titles, card titles. SemiBold (600) for headings,

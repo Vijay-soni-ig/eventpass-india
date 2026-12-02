@@ -318,8 +318,8 @@ const ExhibitionListing = () => {
 
       <section className="gradient-hero pt-10 pb-8 md:pt-12 md:pb-10">
         <div className="container mx-auto">
-          <h1 className="font-display text-3xl md:text-4xl text-card mb-2">Discover exhibitions</h1>
-          <p className="text-card/80 max-w-2xl">
+          <h1 className="font-display text-3xl md:text-4xl text-on-brand mb-2">Discover exhibitions</h1>
+          <p className="text-on-brand/85 max-w-2xl">
             Find trade fairs, expos, and exhibitions across India.
           </p>
         </div>

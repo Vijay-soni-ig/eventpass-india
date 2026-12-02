@@ -17,6 +17,10 @@
     /* Brand: Deep Navy + Electric Blue + Cyan */
     --primary: 212 98% 42%; /* Electric Blue, darkened from #0275F7 (4.29:1 on white) to pass WCAG AA text contrast (5.56:1) */
     --primary-foreground: 0 0% 100%;
+    /* Text and icons on fixed brand surfaces (gradient-hero, bg-brand-navy). White in both themes,
+       because those surfaces stay dark navy in dark mode too. Never use primary-foreground there:
+       in dark mode it turns navy for text on the bright primary button. */
+    --on-brand: 0 0% 100%;
 
     --secondary: 213 36% 90%; /* Cloud #DCE4EF */
     --secondary-foreground: 215 79% 16%;
@@ -100,6 +104,7 @@
 
     --primary: 212 98% 58%;
     --primary-foreground: 216 80% 14%;
+    --on-brand: 0 0% 100%;
 
     --secondary: 215 55% 26%;
     --secondary-foreground: 210 20% 98%;

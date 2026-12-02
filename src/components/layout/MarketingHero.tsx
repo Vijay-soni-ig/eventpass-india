@@ -32,7 +32,7 @@ export function MarketingHero({
   return (
     <section
       className={cn(
-        "gradient-hero text-primary-foreground",
+        "gradient-hero text-on-brand",
         size === "large" ? "py-16 md:py-24" : "py-12 md:py-16",
         className,
       )}
@@ -43,7 +43,7 @@ export function MarketingHero({
         )}
         <h1
           className={cn(
-            "font-display font-semibold text-primary-foreground",
+            "font-display font-semibold text-on-brand",
             size === "large" ? "text-h2 md:text-h1 lg:text-display" : "text-h2 md:text-h1",
             centered ? "mx-auto max-w-4xl" : "max-w-3xl",
           )}
@@ -53,7 +53,7 @@ export function MarketingHero({
         {description && (
           <p
             className={cn(
-              "mt-4 max-w-2xl text-base text-primary-foreground/85 md:text-lg",
+              "mt-4 max-w-2xl text-base text-on-brand/85 md:text-lg",
               centered && "mx-auto",
             )}
           >

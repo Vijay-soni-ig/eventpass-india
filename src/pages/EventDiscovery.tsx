@@ -107,9 +107,9 @@ export default function EventDiscovery() {
     <Header />
     <section className="gradient-hero py-12">
       <div className="container mx-auto px-4">
-        <p className="text-primary-foreground text-sm font-medium mb-2">Discover on ExhibitTix</p>
-        <h1 className="font-display text-3xl md:text-4xl font-semibold text-primary-foreground mb-3">Find events worth attending</h1>
-        <p className="text-primary-foreground max-w-2xl">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
+        <p className="text-on-brand text-sm font-medium mb-2">Discover on ExhibitTix</p>
+        <h1 className="font-display text-3xl md:text-4xl font-semibold text-on-brand mb-3">Find events worth attending</h1>
+        <p className="text-on-brand max-w-2xl">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
         <form className="mt-7 flex flex-col sm:flex-row gap-3 max-w-3xl" onSubmit={(e) => { e.preventDefault(); update("q", search.trim()); }}>
           <Input aria-label="Search events" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, venues or cities..." className="h-12 bg-background" maxLength={200} />
           <Button type="submit" size="lg" className="h-12 gap-2"><Search className="w-4 h-4" />Search</Button>
@@ -133,7 +133,7 @@ export default function EventDiscovery() {
           </div>
           <Button type="button" variant="outline" size="sm" className="mb-3 w-full justify-between sm:hidden" aria-expanded={filtersOpen} aria-controls="event-filter-grid" onClick={() => setFiltersOpen((open) => !open)}>
             <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{filtersOpen ? "Hide filters" : "Show filters"}</span>
-            {activeFilterCount > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">{activeFilterCount}</span>}
+            {activeFilterCount > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-on-brand">{activeFilterCount}</span>}
           </Button>
           <div id="event-filter-grid" className={`${filtersOpen ? "grid" : "hidden"} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3`}>
             <div className="space-y-1.5">

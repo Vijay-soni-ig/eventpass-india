@@ -217,10 +217,10 @@ const HowExhibitionsWork = () => {
       {/* CTA */}
       <section className="py-16 gradient-hero">
         <div className="container mx-auto text-center">
-          <h2 className="font-display text-3xl md:text-4xl font-semibold text-primary-foreground mb-6">
+          <h2 className="font-display text-3xl md:text-4xl font-semibold text-on-brand mb-6">
             Ready to reach millions of visitors?
           </h2>
-          <p className="text-primary-foreground text-lg mb-8 max-w-2xl mx-auto">
+          <p className="text-on-brand text-lg mb-8 max-w-2xl mx-auto">
             Join thousands of successful exhibitors. Create your listing in minutes.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
@@ -230,7 +230,7 @@ const HowExhibitionsWork = () => {
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </Button>
-            <Button asChild variant="outline" size="lg" className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10">
+            <Button asChild variant="outline" size="lg" className="border-primary-foreground/30 text-on-brand hover:bg-primary-foreground/10">
               <Link to="/contact">
                 Talk to Sales
               </Link>

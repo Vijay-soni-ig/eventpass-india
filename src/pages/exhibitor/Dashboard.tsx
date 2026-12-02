@@ -67,17 +67,17 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-brand-navy p-4 text-primary-foreground sm:p-5">
-        <p className="text-sm text-primary-foreground">Welcome back,</p>
+      <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-brand-navy p-4 text-on-brand sm:p-5">
+        <p className="text-sm text-on-brand">Welcome back,</p>
         <h1 className="sr-only">Exhibitor dashboard</h1>
         <h2 id="exhibitor-welcome" className="text-xl font-semibold tracking-tight sm:text-2xl">{greetingName}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active bookings</p>
+            <p className="flex items-center gap-1.5 text-xs text-on-brand"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active bookings</p>
             <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError ? "—" : activeBookings.length}</p>
           </div>
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open exhibitions</p>
+            <p className="flex items-center gap-1.5 text-xs text-on-brand"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open exhibitions</p>
             <p className="mt-1 text-2xl font-semibold">{upcomingQuery.isError ? "—" : upcomingQuery.data?.total ?? "…"}</p>
           </div>
         </div>
