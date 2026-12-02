@@ -49,6 +49,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     reason: "Password recovery: the user is locked out, so it cannot require a login (answers identically for any email; token-based reset; rate limited)",
     routes: ["POST /api/auth/forgot-password", "POST /api/auth/reset-password"],
   },
+  {
+    reason: "Guest checkout email code: proving email ownership is how a guest signs in (generic 202 for any address; HMAC-hashed, single-use, attempt-limited and throttled codes; auth rate limited)",
+    routes: ["POST /api/auth/email-code", "POST /api/auth/email-code/verify"],
+  },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   {
