@@ -14,6 +14,8 @@ export interface NavItem {
   permission?: Permission;
   /** Extra path prefixes that should also highlight this item. */
   alsoActivePrefixes?: string[];
+  /** Optional group heading. A heading is shown whenever this differs from the previous item's section. */
+  section?: string;
 }
 
 interface DashboardSidebarProps {
@@ -44,8 +46,13 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
       {/* Navigation */}
       <nav aria-label="Workspace navigation" className="min-h-0 flex-1 overflow-hidden py-3">
         <ul className="space-y-0.5 px-2">
-          {navItems.map((item) => (
+          {navItems.map((item, index) => (
             <li key={item.path}>
+              {item.section && item.section !== navItems[index - 1]?.section && (
+                collapsed
+                  ? <div aria-hidden="true" className="mx-2 mb-1 mt-2 border-t border-border" />
+                  : <p className="px-2.5 pb-0.5 pt-2 text-[11px] leading-4 font-medium uppercase tracking-wide text-muted-foreground">{item.section}</p>
+              )}
               <NavLink
                 to={item.path}
                 end={item.path === homePath}
