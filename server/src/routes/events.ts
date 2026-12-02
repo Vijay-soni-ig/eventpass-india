@@ -11,6 +11,13 @@ import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
 import { httpUrl } from "../lib/httpUrl";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
+import {
+  EntitlementError,
+  assertCanCreateStandaloneEvent,
+  lockOrganizerForEntitlement,
+  logEntitlementBlocked,
+  sendEntitlementError,
+} from "../lib/entitlementService";
 
 const router = Router();
 
@@ -359,6 +366,10 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   try {
     event = await prisma.$transaction(async (tx) => {
       const resolvedVenueId = await validateVenueForOrganizer(tx, organizerId, venueId);
+      // Plan limits apply to standalone Universal Events too, not only to
+      // Exhibitions; same lock + re-count pattern as POST /api/exhibitions.
+      await lockOrganizerForEntitlement(tx, organizerId);
+      await assertCanCreateStandaloneEvent(tx, organizerId);
       resolvedCategoryId = await resolveCanonicalCategoryId(tx, categoryId, category);
       const created = await tx.event.create({
       data: {
@@ -390,6 +401,10 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
       return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } } });
     });
   } catch (err) {
+    if (err instanceof EntitlementError) {
+      await logEntitlementBlocked(organizerId, req.user!.id, err);
+      return sendEntitlementError(res, err);
+    }
     if (err instanceof Error && (err.message.includes("active Event Category") || err.message.includes("venueId must reference"))) {
       return res.status(400).json({ error: err.message });
     }
