@@ -47,40 +47,40 @@ export function getProfileMenu(user: AppUser): ProfileMenuSections {
 
   const host: ProfileMenuItem[] = [];
   if (isPlatformAdmin) {
-    host.push({ label: "Platform Dashboard", to: "/platform", icon: ShieldCheck });
+    host.push({ label: "Platform dashboard", to: "/platform", icon: ShieldCheck });
   }
   if (isOrganizer) {
-    host.push({ label: "Organizer Dashboard", to: "/organizer", icon: LayoutDashboard });
+    host.push({ label: "Organizer dashboard", to: "/organizer", icon: LayoutDashboard });
     // Create/manage links follow the role's real permissions, so e.g. a
     // scanner or marketing member isn't offered a page that refuses them.
     if (hasOrganizerPermission(roles, "event:create")) {
-      host.push({ label: "Create an Event", to: "/organizer/events/new", icon: PlusCircle });
+      host.push({ label: "Create an event", to: "/organizer/events/new", icon: PlusCircle });
     }
     if (hasOrganizerPermission(roles, "event:update")) {
-      host.push({ label: "Manage Events", to: "/organizer/events", icon: CalendarCog });
+      host.push({ label: "Manage events", to: "/organizer/events", icon: CalendarCog });
     }
   }
   if (isExhibitor) {
-    host.push({ label: "Exhibitor Dashboard", to: "/exhibitor-dashboard", icon: Building2 });
+    host.push({ label: "Exhibitor dashboard", to: "/exhibitor-dashboard", icon: Building2 });
   }
 
   // A plain visitor has no host role at all: offer the one real way in. The
   // create page bootstraps their organizer workspace on first publish, after
   // which the dashboard links above appear.
   if (!isPlatformAdmin && !isOrganizer && !isExhibitor) {
-    host.push({ label: "Become an Organizer", to: HOST_ONBOARDING_PATH, icon: PlusCircle });
+    host.push({ label: "Become an organizer", to: HOST_ONBOARDING_PATH, icon: PlusCircle });
   }
 
   return {
     account: [
-      { label: "Booking History", to: "/my-tickets", icon: History },
+      { label: "Booking history", to: "/my-tickets", icon: History },
       { label: "Inbox", to: "/notifications", icon: Inbox },
-      { label: "Saved Events", to: "/saved-events", icon: Bookmark },
+      { label: "Saved events", to: "/saved-events", icon: Bookmark },
     ],
     host,
     footer: [
-      { label: "Need Help?", to: "/help", icon: HelpCircle },
-      { label: "Account Settings", to: "/account/settings", icon: Settings },
+      { label: "Need help?", to: "/help", icon: HelpCircle },
+      { label: "Account settings", to: "/account/settings", icon: Settings },
     ],
   };
 }

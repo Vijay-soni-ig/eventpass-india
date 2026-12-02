@@ -73,7 +73,7 @@ async function createCompletedOrganizerSession(page: Page) {
   await page.getByLabel("Public email").fill(email);
   await page.getByRole("button", { name: "Save organizer page" }).click();
   await expect(page).toHaveURL(/\/organizer$/);
-  await expect(page.getByRole("heading", { name: "Organizer Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Organizer dashboard" })).toBeVisible();
 }
 
 async function createVisitorSession(page: Page) {

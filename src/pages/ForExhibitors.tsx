@@ -36,12 +36,12 @@ const ForExhibitors = () => {
             <Button asChild variant="accent" size="xl" className="gap-2">
               <Link to={listExhibitionHref}>
                 <Building2 className="w-5 h-5" />
-                Create Exhibition
+                Create exhibition
               </Link>
             </Button>
             <Button asChild variant="hero" size="xl">
               <Link to="/exhibitor-dashboard">
-                Exhibitor Dashboard
+                Exhibitor dashboard
               </Link>
             </Button>
           </div>
@@ -77,7 +77,7 @@ const ForExhibitors = () => {
           </p>
           <Button asChild variant="default" size="xl" className="gap-2">
             <Link to={listExhibitionHref}>
-              Create Exhibition
+              Create exhibition
               <ArrowRight className="w-5 h-5" />
             </Link>
           </Button>

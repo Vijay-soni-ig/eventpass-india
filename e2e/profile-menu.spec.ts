@@ -28,14 +28,14 @@ test.describe("Header profile menu", () => {
     const menu = await openProfileMenu(page);
 
     await expect(menu.getByText("Organizer · Owner")).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Organizer Dashboard" })).toHaveAttribute("href", "/organizer");
+    await expect(menu.getByRole("menuitem", { name: "Organizer dashboard" })).toHaveAttribute("href", "/organizer");
     await expect(menu.getByRole("menuitem", { name: "Create an Event" })).toHaveAttribute("href", "/organizer/events/new");
     await expect(menu.getByRole("menuitem", { name: "Manage Events" })).toHaveAttribute("href", "/organizer/events");
-    await expect(menu.getByRole("menuitem", { name: "Exhibitor Dashboard" })).toHaveCount(0);
-    await expect(menu.getByRole("menuitem", { name: "Platform Dashboard" })).toHaveCount(0);
-    await expect(menu.getByRole("menuitem", { name: "Become an Organizer" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Exhibitor dashboard" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Platform dashboard" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Become an organizer" })).toHaveCount(0);
 
-    await menu.getByRole("menuitem", { name: "Organizer Dashboard" }).click();
+    await menu.getByRole("menuitem", { name: "Organizer dashboard" }).click();
     await expect(page).toHaveURL(/\/organizer$/);
   });
 
@@ -44,7 +44,7 @@ test.describe("Header profile menu", () => {
     const menu = await openProfileMenu(page);
 
     await expect(menu.getByText("Organizer · Scanner")).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Organizer Dashboard" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Organizer dashboard" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Create an Event" })).toHaveCount(0);
     await expect(menu.getByRole("menuitem", { name: "Manage Events" })).toHaveCount(0);
   });
@@ -54,9 +54,9 @@ test.describe("Header profile menu", () => {
     const menu = await openProfileMenu(page);
 
     await expect(menu.getByText("Exhibitor · Owner")).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Exhibitor Dashboard" })).toHaveAttribute("href", "/exhibitor-dashboard");
-    await expect(menu.getByRole("menuitem", { name: "Organizer Dashboard" })).toHaveCount(0);
-    await expect(menu.getByRole("menuitem", { name: "Become an Organizer" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Exhibitor dashboard" })).toHaveAttribute("href", "/exhibitor-dashboard");
+    await expect(menu.getByRole("menuitem", { name: "Organizer dashboard" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Become an organizer" })).toHaveCount(0);
     // CSS locator on purpose: the open menu hides the rest of the page from role queries.
     await expect(page.locator('footer a[href="/exhibitor-dashboard"]')).toHaveCount(1);
   });
@@ -66,26 +66,26 @@ test.describe("Header profile menu", () => {
     const menu = await openProfileMenu(page);
 
     await expect(menu.getByText("Platform Admin")).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Platform Dashboard" })).toHaveAttribute("href", "/platform");
-    await expect(menu.getByRole("menuitem", { name: "Organizer Dashboard" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Platform dashboard" })).toHaveAttribute("href", "/platform");
+    await expect(menu.getByRole("menuitem", { name: "Organizer dashboard" })).toHaveCount(0);
   });
 
   test("plain visitor is offered Become an Organizer and reaches the create page", async ({ page }) => {
     await loginAs(page, "visitor01@eventpass.test");
     const menu = await openProfileMenu(page);
 
-    await expect(menu.getByRole("menuitem", { name: "Booking History" })).toHaveAttribute("href", "/my-tickets");
+    await expect(menu.getByRole("menuitem", { name: "Booking history" })).toHaveAttribute("href", "/my-tickets");
     await expect(menu.getByRole("menuitem", { name: "Inbox" })).toHaveAttribute("href", "/notifications");
-    await expect(menu.getByRole("menuitem", { name: "Saved Events" })).toHaveAttribute("href", "/saved-events");
-    await expect(menu.getByRole("menuitem", { name: "Organizer Dashboard" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Saved events" })).toHaveAttribute("href", "/saved-events");
+    await expect(menu.getByRole("menuitem", { name: "Organizer dashboard" })).toHaveCount(0);
 
     // The footer must not advertise a dashboard this account can't open.
     await expect(page.locator("footer")).toBeVisible();
     await expect(page.locator('footer a[href="/exhibitor-dashboard"]')).toHaveCount(0);
 
-    await menu.getByRole("menuitem", { name: "Become an Organizer" }).click();
+    await menu.getByRole("menuitem", { name: "Become an organizer" }).click();
     await expect(page).toHaveURL(/\/host\/exhibitions\/new$/);
-    await expect(page.getByRole("heading", { name: "List Your Exhibition" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "List your exhibition" })).toBeVisible();
   });
 
   test("every account menu link resolves to a real page", async ({ page }) => {
@@ -106,9 +106,9 @@ test.describe("Header profile menu", () => {
     }
   });
 
-  test("logged-out List Your Exhibition link signs in first and returns to the create page", async ({ page }) => {
+  test("logged-out List your exhibition link signs in first and returns to the create page", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "List Your Exhibition" }).first()).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "List your exhibition" }).first()).toHaveAttribute(
       "href",
       "/auth?redirect=%2Fhost%2Fexhibitions%2Fnew",
     );
