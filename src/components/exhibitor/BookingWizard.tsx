@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Check, Minus, Package, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Check, Clock, Minus, Package, Plus, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -35,9 +37,12 @@ function Stepper({ step }: { step: 1 | 2 | 3 }) {
                 current && "border-primary bg-primary text-primary-foreground",
                 !done && !current && "border-border bg-muted text-muted-foreground",
               )}
+              aria-hidden="true"
             >
-              {done ? <Check className="h-4 w-4" aria-hidden="true" /> : number}
-              <span className="sr-only">{label}{done ? " (done)" : current ? " (current)" : ""}</span>
+              {done ? <Check className="h-4 w-4" /> : number}
+            </span>
+            <span className={cn("text-xs font-medium", current ? "text-foreground" : "text-muted-foreground")}>
+              {label}<span className="sr-only">{done ? " (done)" : current ? " (current)" : ""}</span>
             </span>
             {number < STEPS.length && <span className={cn("h-0.5 flex-1 rounded", done ? "bg-primary" : "bg-border")} aria-hidden="true" />}
           </li>
@@ -82,6 +87,9 @@ export function BookingWizard({ participation, business, contactName, review, in
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [termsAccepted, setTermsAccepted] = useState(false);
   const step: 1 | 2 | 3 = resuming || review ? 3 : localStep;
+  // The unpaid hold runs on the server's clock; once payment starts the hold no longer lapses this way.
+  const holdLeft = useCountdown(step < 3 ? participation.holdExpiresAt : null);
+  const holdExpired = holdLeft === 0;
 
   // Add-ons are locked once the booking is prepared (the server stops serving them), so only
   // fetch while choosing them; step 3 uses the saved add-on lines from the booking itself.
@@ -121,6 +129,19 @@ export function BookingWizard({ participation, business, contactName, review, in
           </div>
           <DialogDescription className="sr-only">Review your stall, choose optional add-ons and pay to confirm.</DialogDescription>
           <Stepper step={step} />
+          {holdLeft !== null && (
+            holdExpired ? (
+              <p role="alert" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">
+                <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Your hold on this stall has ended. Close this and choose a stall again; it may still be available.
+              </p>
+            ) : (
+              <p className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-sm", holdLeft < 5 * 60 * 1000 ? "bg-warning/15 text-warning-ink" : "bg-muted text-muted-foreground")}>
+                <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Stall held for you for <span className="font-semibold tabular-nums" aria-hidden="true">{formatCountdown(holdLeft)}</span><span className="sr-only">{Math.ceil(holdLeft / 60000)} more minutes</span></span>
+              </p>
+            )
+          )}
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
@@ -145,8 +166,8 @@ export function BookingWizard({ participation, business, contactName, review, in
               </section>
               <section className="space-y-2 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Business details</h3>
-                <Row label="Business Name" value={business?.companyName ?? "—"} />
-                <Row label="GSTIN" value={business?.gst ? <span className="font-mono text-xs">{business.gst}</span> : <span className="text-muted-foreground">Not provided</span>} />
+                <Row label="Business name" value={business?.companyName ?? <Link to="/exhibitor-dashboard/business/profile" className="text-primary hover:underline">Add business name</Link>} />
+                <Row label="GSTIN" value={business?.gst ? <span className="font-mono text-xs">{business.gst}</span> : <Link to="/exhibitor-dashboard/business/bank" className="text-primary hover:underline">Add GSTIN for a GST invoice</Link>} />
                 <Row label="Contact" value={contactName ?? "—"} />
               </section>
             </>
@@ -239,7 +260,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                 )}
                 <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  100% secure payment. Your stall stays reserved until its hold expires, and the booking is confirmed only after the server verifies your payment.
+                  Secure payment. Your booking is confirmed only after the payment is verified.
                 </p>
               </>
             )
@@ -254,7 +275,7 @@ export function BookingWizard({ participation, business, contactName, review, in
             </div>
           )}
           {step === 1 && (
-            <Button className="h-12 w-full" onClick={() => setLocalStep(2)} disabled={!stall}>Continue</Button>
+            <Button className="h-12 w-full" onClick={() => setLocalStep(2)} disabled={!stall || holdExpired}>Continue</Button>
           )}
           {step === 2 && (
             <Button
@@ -263,14 +284,17 @@ export function BookingWizard({ participation, business, contactName, review, in
                 setProceeded(true);
                 void onInitiate(selections).then((ok) => { if (!ok) setProceeded(false); });
               }}
-              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating}
+              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating || holdExpired}
             >
               {initiating ? "Preparing booking..." : "Continue"}
             </Button>
           )}
           {step === 3 && (
             <>
-              <Button className="h-12 w-full" onClick={onPay} disabled={!review || (needsTerms && !termsAccepted)}>
+              {review && needsTerms && !termsAccepted && (
+                <p id="pay-blocked-reason" className="text-center text-xs text-muted-foreground">Tick “I have read and agree to the booking terms” above to pay.</p>
+              )}
+              <Button className="h-12 w-full" onClick={onPay} disabled={!review || (needsTerms && !termsAccepted)} aria-describedby={review && needsTerms && !termsAccepted ? "pay-blocked-reason" : undefined}>
                 {review ? `Pay ${money(review.payment.amount)}` : "Loading..."}
               </Button>
               <Button type="button" variant="ghost" className="h-11 w-full" onClick={onClose}>Review later</Button>

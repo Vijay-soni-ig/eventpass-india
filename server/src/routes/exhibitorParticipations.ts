@@ -10,7 +10,7 @@ import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { createPaymentRecord, createProviderOrderForPayment, applyPaymentOutcome } from "../lib/paymentService";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
-import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit, releaseExpiredReservations } from "../lib/stallReservationExpiry";
+import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit, releaseExpiredReservations, RESERVATION_EXPIRY_MS } from "../lib/stallReservationExpiry";
 import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateLimit, exhibitorPaymentMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
@@ -120,11 +120,19 @@ router.get("/", async (req, res) => {
         })
       : [],
   );
+  // When an unpaid stall hold lapses (stallReservationExpiry.ts). Only a stall_reserved hold
+  // expires on this clock; payment_pending is governed by the payment attempt instead.
+  const holdExpiresAt = (participation: (typeof participations)[number]) => {
+    if (participation.status !== "stall_reserved") return null;
+    const reservedAt = participation.stalls.find((stall) => stall.status === "reserved" && stall.reservedAt)?.reservedAt;
+    return reservedAt ? new Date(reservedAt.getTime() + RESERVATION_EXPIRY_MS).toISOString() : null;
+  };
   const canonicalParticipations = participations.map((participation) => {
     const event = participation.exhibition.event;
-    if (!event) return participation;
+    if (!event) return { ...participation, holdExpiresAt: holdExpiresAt(participation) };
     return {
       ...participation,
+      holdExpiresAt: holdExpiresAt(participation),
       exhibition: {
         ...participation.exhibition,
         eventId: event.id,
