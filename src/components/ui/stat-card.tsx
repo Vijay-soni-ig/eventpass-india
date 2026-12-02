@@ -20,7 +20,7 @@ export function StatCard({ title, value, change, changeType = "neutral", icon: I
           {change && (
             <p className={cn(
               "text-xs",
-              changeType === "positive" && "text-success",
+              changeType === "positive" && "text-success-ink",
               changeType === "negative" && "text-destructive",
               changeType === "neutral" && "text-muted-foreground"
             )}>

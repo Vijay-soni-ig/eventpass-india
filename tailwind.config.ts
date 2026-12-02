@@ -55,6 +55,9 @@ export default {
         },
         success: "hsl(var(--success))",
         warning: "hsl(var(--warning))",
+        "success-ink": "hsl(var(--success-ink))",
+        "warning-ink": "hsl(var(--warning-ink))",
+        "destructive-ink": "hsl(var(--destructive-ink))",
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",

@@ -169,7 +169,7 @@ export default function ExhibitorExhibitionDetail() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold">{priceLabel(type.priceFrom, type.priceTo)}</p>
-                    <p className={type.available > 0 ? "text-sm text-success" : "text-sm text-muted-foreground"}>
+                    <p className={type.available > 0 ? "text-sm text-success-ink" : "text-sm text-muted-foreground"}>
                       {type.available > 0 ? `${type.available} available` : "Sold out"}
                     </p>
                   </div>
@@ -213,7 +213,7 @@ export default function ExhibitorExhibitionDetail() {
               </div>
               {organizerContact.publicPhone && (
                 <a href={`tel:${organizerContact.publicPhone.replace(/[^\d+]/g, "")}`} className="flex min-h-11 items-center gap-3 rounded-xl bg-muted/50 p-3 hover:bg-muted">
-                  <Phone className="h-5 w-5 text-success" aria-hidden="true" />
+                  <Phone className="h-5 w-5 text-success-ink" aria-hidden="true" />
                   <span><span className="block text-xs text-muted-foreground">Phone</span>{organizerContact.publicPhone}</span>
                 </a>
               )}

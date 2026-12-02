@@ -37,7 +37,7 @@ const CATEGORY_OPTIONS: SupportTicketCategory[] = ["account", "exhibition", "exh
 const PRIORITY_TONE: Record<SupportTicketPriority, string> = {
   low: "text-muted-foreground",
   medium: "text-primary",
-  high: "text-warning",
+  high: "text-warning-ink",
   urgent: "text-destructive",
 };
 

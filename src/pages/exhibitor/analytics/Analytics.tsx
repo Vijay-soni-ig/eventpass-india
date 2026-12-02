@@ -111,7 +111,7 @@ export default function Analytics() {
                   <td className="p-4 text-muted-foreground">{p.exhibition?.city}</td>
                   <td className="p-4">{p.boothNumber ?? "—"}</td>
                   <td className="p-4">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-medium capitalize bg-success/20 text-success">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-medium capitalize bg-success/20 text-success-ink">
                       {p.status}
                     </span>
                   </td>

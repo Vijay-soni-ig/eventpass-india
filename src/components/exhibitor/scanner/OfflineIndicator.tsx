@@ -8,7 +8,7 @@ export function OfflineIndicator() {
   return (
     <div
       className={`flex items-center gap-3 px-4 py-2 rounded-lg transition-colors ${
-        isOnline ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
+        isOnline ? "bg-success/10 text-success-ink" : "bg-warning/10 text-warning-ink"
       }`}
     >
       <div className="flex items-center gap-2">

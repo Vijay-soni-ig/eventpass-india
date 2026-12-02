@@ -83,7 +83,7 @@ const HowTicketBookingWorks = () => {
           <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
             How Ticket Booking Works
           </h1>
-          <p className="text-primary-foreground/80 text-lg max-w-2xl mx-auto">
+          <p className="text-primary-foreground text-lg max-w-2xl mx-auto">
             Book exhibition tickets in 4 simple steps. It's quick, secure, and hassle-free.
           </p>
         </div>

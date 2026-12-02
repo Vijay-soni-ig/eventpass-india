@@ -158,11 +158,11 @@ export default function Stalls() {
           <p className="text-sm text-muted-foreground">Total Stalls</p>
         </div>
         <div className="bg-success/10 border border-success/30 rounded-xl p-4 text-center">
-          <p className="text-2xl font-bold text-success">{stallStats.sold}</p>
+          <p className="text-2xl font-bold text-success-ink">{stallStats.sold}</p>
           <p className="text-sm text-muted-foreground">Sold</p>
         </div>
         <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 text-center">
-          <p className="text-2xl font-bold text-warning">{stallStats.reserved}</p>
+          <p className="text-2xl font-bold text-warning-ink">{stallStats.reserved}</p>
           <p className="text-sm text-muted-foreground">Reserved</p>
         </div>
         <div className="bg-primary/10 border border-primary/30 rounded-xl p-4 text-center">
@@ -183,7 +183,7 @@ export default function Stalls() {
           />
         </div>
         <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger className="w-full sm:w-48" aria-label="Exhibition">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Exhibition" />
           </SelectTrigger>
@@ -197,7 +197,7 @@ export default function Stalls() {
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger className="w-full sm:w-36" aria-label="Status">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>

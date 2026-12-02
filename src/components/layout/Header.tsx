@@ -107,7 +107,7 @@ const Header = () => {
               <Building2 className="w-3 h-3" />
               For Exhibitors
             </Link>
-            <Link to={getListExhibitionHref(user)} className="hover:text-primary transition-colors font-medium text-primary">
+            <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)]">
               List Your Exhibition
             </Link>
           </div>

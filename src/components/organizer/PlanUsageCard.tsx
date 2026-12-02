@@ -62,7 +62,7 @@ export function PlanUsageCard() {
                   {u.currentUsage.toLocaleString("en-IN")} / {u.limit === null ? "Unlimited" : u.limit.toLocaleString("en-IN")}
                 </span>
               </div>
-              {u.limit !== null && <Progress value={pct} className="h-1.5" />}
+              {u.limit !== null && <Progress value={pct} className="h-1.5" aria-label={`${RESOURCE_LABEL[u.resource]} used`} />}
             </div>
           );
         })}

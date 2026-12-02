@@ -34,8 +34,8 @@ const roleLabels: Record<OrganizerRole, string> = {
 const roleColors: Record<OrganizerRole, string> = {
   owner: "bg-primary/20 text-primary",
   admin: "bg-primary/10 text-primary",
-  operations: "bg-warning/20 text-warning",
-  finance: "bg-success/20 text-success",
+  operations: "bg-warning/20 text-warning-ink",
+  finance: "bg-success/20 text-success-ink",
   marketing: "bg-accent text-accent-foreground",
   scanner: "bg-secondary text-secondary-foreground",
 };

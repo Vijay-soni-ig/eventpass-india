@@ -26,7 +26,7 @@ export default function Attendees() {
               <td className="p-4">{attendee.ticketType?.name ?? "—"}</td>
               <td className="p-4">
                 {attendee.checkInStatus ? (
-                  <span className="text-success">✓ Checked in</span>
+                  <span className="text-success-ink">✓ Checked in</span>
                 ) : (
                   <span className="text-muted-foreground">Not checked in</span>
                 )}

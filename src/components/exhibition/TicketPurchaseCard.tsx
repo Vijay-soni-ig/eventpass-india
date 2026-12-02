@@ -111,7 +111,7 @@ export function TicketPurchaseCard({ exhibition, isCompleted }: { exhibition: Ex
                         </Badge>
                       ) : (
                         remaining <= 10 && (
-                          <p className="text-xs text-warning font-medium mt-1">Only {remaining} left</p>
+                          <p className="text-xs text-warning-ink font-medium mt-1">Only {remaining} left</p>
                         )
                       )}
                     </div>

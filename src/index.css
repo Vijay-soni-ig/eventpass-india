@@ -15,7 +15,7 @@
     --popover-foreground: 215 79% 16%;
 
     /* Brand: Deep Navy + Electric Blue + Cyan */
-    --primary: 212 98% 49%;
+    --primary: 212 98% 42%; /* Electric Blue, darkened from #0275F7 (4.29:1 on white) to pass WCAG AA text contrast (5.56:1) */
     --primary-foreground: 0 0% 100%;
 
     --secondary: 213 36% 90%; /* Cloud #DCE4EF */
@@ -29,6 +29,10 @@
 
     --success: 147 72% 40%;
     --warning: 40 94% 50%;
+    /* Text-safe (WCAG AA) versions of the status colours, for text on white or on a light tint of the same colour. */
+    --success-ink: 147 72% 22%;
+    --warning-ink: 32 90% 24%;
+    --destructive-ink: 0 70% 38%;
     --emerald: 147 72% 40%;
     --emerald-foreground: 0 0% 100%;
 
@@ -65,7 +69,7 @@
 
     --sidebar-background: 215 79% 16%;
     --sidebar-foreground: 0 0% 100%;
-    --sidebar-primary: 212 98% 49%;
+    --sidebar-primary: 212 98% 42%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 215 69% 22%;
     --sidebar-accent-foreground: 0 0% 100%;
@@ -96,6 +100,9 @@
     --accent-foreground: 216 80% 14%;
 
     --success: 147 72% 46%;
+    --success-ink: 147 72% 62%;
+    --warning-ink: 40 94% 62%;
+    --destructive-ink: 0 84% 72%;
     --warning: 40 94% 58%;
     --emerald: 147 72% 46%;
     --emerald-foreground: 216 80% 14%;

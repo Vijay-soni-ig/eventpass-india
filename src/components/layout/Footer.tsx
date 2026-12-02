@@ -86,7 +86,7 @@ const Footer = () => {
 
         {/* Bottom Bar */}
         <div className="border-t border-white/10 mt-8 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-white/40 text-sm">
+          <p className="text-white/65 text-sm">
             © 2026 ExhibitTix. All rights reserved.
           </p>
           <div className="flex items-center gap-4 text-sm md:gap-6">

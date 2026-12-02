@@ -68,16 +68,16 @@ export default function Dashboard() {
   return (
     <div className="space-y-5 animate-fade-in">
       <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-primary p-4 text-primary-foreground sm:p-5">
-        <p className="text-sm text-primary-foreground/80">Welcome back,</p>
+        <p className="text-sm text-primary-foreground">Welcome back,</p>
         <h1 className="sr-only">Exhibitor Dashboard</h1>
         <h2 id="exhibitor-welcome" className="text-xl font-semibold tracking-tight sm:text-2xl">{greetingName}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground/80"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active Bookings</p>
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active Bookings</p>
             <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError ? "—" : activeBookings.length}</p>
           </div>
           <div className="rounded-xl bg-primary-foreground/10 p-3">
-            <p className="flex items-center gap-1.5 text-xs text-primary-foreground/80"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open Exhibitions</p>
+            <p className="flex items-center gap-1.5 text-xs text-primary-foreground"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open Exhibitions</p>
             <p className="mt-1 text-2xl font-semibold">{upcomingQuery.isError ? "—" : upcomingQuery.data?.total ?? "…"}</p>
           </div>
         </div>
@@ -118,7 +118,7 @@ export default function Dashboard() {
       ) : !showChecklist && completeness !== null && completeness < 100 && (
         <div className="bg-warning/10 border border-warning/20 rounded-lg p-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <AlertCircle className="w-4 h-4 text-warning flex-shrink-0" />
+            <AlertCircle className="w-4 h-4 text-warning-ink flex-shrink-0" />
             <div>
               <p className="text-sm font-medium text-foreground">Complete your profile</p>
               <p className="text-xs text-muted-foreground">

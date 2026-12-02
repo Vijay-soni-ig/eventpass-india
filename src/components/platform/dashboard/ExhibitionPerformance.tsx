@@ -59,12 +59,12 @@ export function ExhibitionPerformance({ breakdown }: { breakdown: StatusRow[] })
         />
       ) : (
         <div className="flex items-center gap-6">
-          <div className="w-40 h-40 flex-shrink-0">
+          <div className="w-40 h-40 flex-shrink-0" role="img" aria-label="Exhibition status breakdown chart">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={breakdown} dataKey="count" nameKey="status" innerRadius={45} outerRadius={70} paddingAngle={2} strokeWidth={0}>
                   {breakdown.map((row) => (
-                    <Cell key={row.status} fill={STATUS_COLORS[row.status] ?? "hsl(var(--muted-foreground))"} />
+                    <Cell key={row.status} aria-label={`${row.status}: ${row.count}`} fill={STATUS_COLORS[row.status] ?? "hsl(var(--muted-foreground))"} />
                   ))}
                 </Pie>
                 <Tooltip content={<ChartTooltip />} />

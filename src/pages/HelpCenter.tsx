@@ -112,7 +112,7 @@ const HelpCenter = () => {
           <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
             How Can We Help?
           </h1>
-          <p className="text-primary-foreground/80 text-lg max-w-2xl mx-auto mb-8">
+          <p className="text-primary-foreground text-lg max-w-2xl mx-auto mb-8">
             Find answers to common questions or get in touch with our support team.
           </p>
 

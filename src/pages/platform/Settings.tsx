@@ -86,7 +86,7 @@ export default function PlatformSettings() {
           <p className="text-muted-foreground">Configure platform-wide preferences and operational controls.</p>
         </div>
         <div className="flex items-center gap-2">
-          {dirty && <span className="text-xs text-warning font-medium">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-warning-ink font-medium">Unsaved changes</span>}
           <Button variant="outline" onClick={handleReset} disabled={!dirty}>
             Reset
           </Button>
@@ -238,7 +238,7 @@ export default function PlatformSettings() {
                   <p className="text-sm font-medium">Maintenance Mode</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Status:{" "}
-                    <span className={cn("font-medium", form.maintenanceMode ? "text-destructive" : "text-success")}>
+                    <span className={cn("font-medium", form.maintenanceMode ? "text-destructive" : "text-success-ink")}>
                       {form.maintenanceMode ? "Enabled" : "Disabled"}
                     </span>
                   </p>

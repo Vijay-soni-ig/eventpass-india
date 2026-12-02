@@ -80,7 +80,7 @@ function AddLeadDialog({ onClose }: { onClose: () => void }) {
           <div className="space-y-2">
             <Label>Exhibition</Label>
             <Select value={exhibitionExhibitorId} onValueChange={setExhibitionExhibitorId}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Select exhibition">
                 <SelectValue placeholder="Select exhibition" />
               </SelectTrigger>
               <SelectContent>
@@ -255,7 +255,7 @@ export default function Leads() {
           />
         </div>
         <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); setEventPage(1); }}>
-          <SelectTrigger className="w-full sm:w-44">
+          <SelectTrigger className="w-full sm:w-44" aria-label="Status">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Status" />
           </SelectTrigger>
@@ -269,7 +269,7 @@ export default function Leads() {
           </SelectContent>
         </Select>
         <Select value={priority} onValueChange={(value) => { setPriority(value); setPage(1); setEventPage(1); }}>
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger className="w-full sm:w-36" aria-label="Priority">
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
           <SelectContent>
@@ -440,7 +440,7 @@ export default function Leads() {
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Select value={followUpDue} onValueChange={(value) => { setFollowUpDue(value as typeof followUpDue); setFollowUpPage(1); }}>
-                <SelectTrigger className="w-full sm:w-40"><SelectValue placeholder="Due date" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-40" aria-label="Due date"><SelectValue placeholder="Due date" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All open tasks</SelectItem>
                   <SelectItem value="OVERDUE">Overdue</SelectItem>
@@ -449,7 +449,7 @@ export default function Leads() {
                 </SelectContent>
               </Select>
               <Select value={followUpsAssignedToMe ? "mine" : "all"} onValueChange={(value) => { setFollowUpsAssignedToMe(value === "mine"); setFollowUpPage(1); }}>
-                <SelectTrigger className="w-full sm:w-40"><SelectValue placeholder="Assignee" /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-40" aria-label="Assignee"><SelectValue placeholder="Assignee" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All team tasks</SelectItem>
                   <SelectItem value="mine">Assigned to me</SelectItem>

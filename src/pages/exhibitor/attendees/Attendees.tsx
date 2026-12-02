@@ -70,10 +70,10 @@ export default function Attendees() {
         <div className="bg-card border border-border rounded-xl p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center">
-              <Target className="w-5 h-5 text-success" />
+              <Target className="w-5 h-5 text-success-ink" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-success">{converted}</p>
+              <p className="text-2xl font-bold text-success-ink">{converted}</p>
               <p className="text-sm text-muted-foreground">Converted</p>
             </div>
           </div>

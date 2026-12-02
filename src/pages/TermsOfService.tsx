@@ -20,7 +20,7 @@ const TermsOfService = () => {
           <h1 className="font-display text-4xl md:text-5xl font-bold text-primary-foreground mb-4">
             Terms of Service
           </h1>
-          <p className="text-primary-foreground/80 text-lg">
+          <p className="text-primary-foreground text-lg">
             Last updated: January 1, 2024
           </p>
         </div>

@@ -557,7 +557,7 @@ export default function Organizers() {
             <div className="absolute -bottom-32 -left-16 h-72 w-72 rounded-full border border-white/10" aria-hidden="true" />
             <div className="relative mx-auto max-w-2xl">
               <h2 className="text-3xl font-bold tracking-tight md:text-5xl">See what your next exhibition could look like.</h2>
-              <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-primary-foreground/80 md:text-base">
+              <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-primary-foreground md:text-base">
                 Get a personalized walkthrough of ExhibitTix and see how your event operations can work from one platform.
               </p>
               <Button asChild size="lg" variant="secondary" className="mt-8 gap-2">

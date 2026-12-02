@@ -120,7 +120,7 @@ export function NearbyEventsSection() {
                         <span className="truncate">{exhibition.venue ? `${exhibition.venue} · ${exhibition.city}` : exhibition.city}</span>
                       </div>
                       <div className="flex items-center justify-between mt-auto pt-2">
-                        {exhibition.eventId ? <span /> : <span className={isFree ? "text-xs font-semibold text-success" : "text-xs font-semibold text-foreground"}>{isFree ? "Free" : `₹${minPrice.toLocaleString("en-IN")}`}</span>}
+                        {exhibition.eventId ? <span /> : <span className={isFree ? "text-xs font-semibold text-success-ink" : "text-xs font-semibold text-foreground"}>{isFree ? "Free" : `₹${minPrice.toLocaleString("en-IN")}`}</span>}
                         <Link to={detailPath} className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5">View Event <ArrowRight className="w-3 h-3" aria-hidden="true" /></Link>
                       </div>
                     </div>

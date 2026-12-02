@@ -87,7 +87,7 @@ export default function Tickets() {
           />
         </div>
         <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger className="w-full sm:w-48" aria-label="Exhibition">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Exhibition" />
           </SelectTrigger>
@@ -152,7 +152,7 @@ export default function Tickets() {
                     </td>
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        <Progress value={progress} className="w-20 h-2" />
+                        <Progress value={progress} className="w-20 h-2" aria-label="Tickets sold" />
                         <span className="text-sm text-muted-foreground">{Math.round(progress)}%</span>
                       </div>
                     </td>

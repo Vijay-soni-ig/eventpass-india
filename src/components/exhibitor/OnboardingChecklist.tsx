@@ -45,7 +45,7 @@ export function OnboardingChecklist({ onboarding }: OnboardingChecklistProps) {
               )}
             >
               {step.completed ? (
-                <span className="w-5 h-5 rounded-full bg-success/20 text-success flex items-center justify-center shrink-0">
+                <span className="w-5 h-5 rounded-full bg-success/20 text-success-ink flex items-center justify-center shrink-0">
                   <Check className="w-3 h-3" aria-hidden="true" />
                   <span className="sr-only">Completed</span>
                 </span>

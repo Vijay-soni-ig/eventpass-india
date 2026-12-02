@@ -22,8 +22,8 @@ interface ScanResult {
 }
 
 function resultIcon(state: ScanState) {
-  if (state === "success") return <CheckCircle2 className="h-12 w-12 text-success" />;
-  if (state === "duplicate") return <AlertCircle className="h-12 w-12 text-warning" />;
+  if (state === "success") return <CheckCircle2 className="h-12 w-12 text-success-ink" />;
+  if (state === "duplicate") return <AlertCircle className="h-12 w-12 text-warning-ink" />;
   return <XCircle className="h-12 w-12 text-destructive" />;
 }
 
@@ -87,7 +87,7 @@ export default function UniversalCheckInScanner() {
           <p className="text-muted-foreground">Scan a paid universal EventTix QR ticket at the entrance.</p>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm">
-          <ShieldCheck className="h-4 w-4 text-success" />
+          <ShieldCheck className="h-4 w-4 text-success-ink" />
           Server validated
         </div>
       </div>
@@ -183,7 +183,7 @@ export default function UniversalCheckInScanner() {
               {summary?.recentScans?.length ? summary.recentScans.map((scan) => (
                 <div key={scan.id} className="flex items-center justify-between gap-3 p-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-success-ink" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{scan.eventTicket.attendeeName}</p>
                       <p className="truncate text-xs text-muted-foreground">{scan.eventTicket.eventTicketType.name} · {scan.eventTicket.ticketCode}</p>

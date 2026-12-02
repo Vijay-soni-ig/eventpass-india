@@ -240,7 +240,7 @@ export default function FloorPlan() {
       ) : (
         <>
           {hasDraft && hasPublished && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-warning/10 text-warning border border-warning/20 rounded-lg p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
               <span>You have unpublished draft changes. Exhibitors and visitors still see the published version.</span>
               <Button size="sm" variant="outline" onClick={() => setTab("editor")}>
                 Continue editing
@@ -327,7 +327,7 @@ function StartFloorPlan({
         </div>
       </div>
       {!hasStalls && (
-        <p className="text-xs text-warning">
+        <p className="text-xs text-warning-ink">
           This exhibition has no stalls yet. You can set up the plan now and place stalls once they are created.
         </p>
       )}

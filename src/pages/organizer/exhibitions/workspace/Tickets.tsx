@@ -183,7 +183,7 @@ export default function Tickets() {
                       <span className="text-sm text-muted-foreground">Loading…</span>
                     ) : (
                       <div className="flex items-center gap-3">
-                        <Progress value={ticket.quantity > 0 ? (sold / ticket.quantity) * 100 : 0} className="w-24 h-2" />
+                        <Progress aria-label="Tickets sold" value={ticket.quantity > 0 ? (sold / ticket.quantity) * 100 : 0} className="w-24 h-2" />
                         <span className="text-sm text-muted-foreground">
                           {ticket.quantity > 0 ? Math.round((sold / ticket.quantity) * 100) : 0}%
                         </span>

@@ -148,7 +148,7 @@ export default function Details() {
                   />
                 </label>
               </Button>
-              {exhibition.coverImageUrl && <span className="text-sm text-success">Cover image uploaded</span>}
+              {exhibition.coverImageUrl && <span className="text-sm text-success-ink">Cover image uploaded</span>}
             </div>
             {exhibition.coverImageUrl && (
               <img

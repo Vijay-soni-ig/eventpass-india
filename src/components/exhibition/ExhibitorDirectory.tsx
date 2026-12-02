@@ -98,7 +98,7 @@ export function ExhibitorDirectory({ exhibitionId }: { exhibitionId: string }) {
                   <p className="font-medium truncate flex items-center gap-1">
                     {exhibitor.business.companyName ?? "Unnamed exhibitor"}
                     {exhibitor.business.kycStatus === "verified" && (
-                      <BadgeCheck className="w-3.5 h-3.5 text-success shrink-0" aria-label="Verified exhibitor" />
+                      <BadgeCheck className="w-3.5 h-3.5 text-success-ink shrink-0" aria-label="Verified exhibitor" />
                     )}
                   </p>
                   {exhibitor.business.businessType && (

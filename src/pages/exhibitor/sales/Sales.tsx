@@ -109,7 +109,7 @@ export default function Sales() {
                     <td className="p-4 text-muted-foreground">{new Date(booking.createdAt).toLocaleDateString()}</td>
                     <td className="p-4 font-medium">
                       {successfullyCollected ? (
-                        <span className="text-success flex items-center gap-1">
+                        <span className="text-success-ink flex items-center gap-1">
                           {refunded > 0 ? <ArrowDownRight className="w-3 h-3" /> : <ArrowUpRight className="w-3 h-3" />}
                           {formatCurrency(net)}
                         </span>
