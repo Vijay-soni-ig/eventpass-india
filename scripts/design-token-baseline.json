@@ -3,9 +3,6 @@
     "color-literal": 1,
     "arbitrary-motion": 1
   },
-  "src/components/exhibitor/FloorPlanStallPicker.tsx": {
-    "raw-palette": 11
-  },
   "src/components/floorplan/floorPlanElements.ts": {
     "raw-palette": 23
   },
@@ -19,17 +16,10 @@
     "tiny-text": 1
   },
   "src/components/organizer/floorplan/FloorPlanEditor.tsx": {
-    "raw-palette": 8,
     "color-literal": 2
   },
   "src/components/organizer/floorplan/vectorImport/imageLoad.ts": {
     "color-literal": 1
-  },
-  "src/components/PublishedFloorPlan.tsx": {
-    "raw-palette": 10
-  },
-  "src/components/StallFloorPlan.tsx": {
-    "raw-palette": 10
   },
   "src/components/ui/chart.tsx": {
     "color-literal": 5

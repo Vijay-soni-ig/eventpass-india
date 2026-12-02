@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { STALL_LEGEND_SWATCH, STALL_STATUS_FILL } from "@/components/floorplan/stallStatusPalette";
 import {
   Plus,
   Trash2,
@@ -115,11 +116,7 @@ interface FloorPlanEditorProps {
 
 // Mirrors the stall-status color convention already used in StallFloorPlan.tsx
 // so the organizer editor and the public map read the same visual language.
-const STATUS_STYLES: Record<StallStatus, string> = {
-  available: "bg-emerald-500/20 border-emerald-500",
-  reserved: "bg-amber-500/20 border-amber-500",
-  sold: "bg-destructive/20 border-destructive/50",
-};
+const STATUS_STYLES: Record<StallStatus, string> = STALL_STATUS_FILL;
 
 const NUDGE_STEP = 5;
 const NUDGE_STEP_LARGE = 20;
@@ -1622,15 +1619,15 @@ function FloorPlanCanvasEditor({
             <p className="text-sm font-medium">Legend</p>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 text-sm">
-                <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500" />
+                <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
                 <span className="text-muted-foreground">Available</span>
               </div>
               <div className="flex items-center gap-2 text-sm">
-                <div className="w-4 h-4 rounded bg-amber-500/40 border border-amber-500" />
+                <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`} />
                 <span className="text-muted-foreground">Reserved</span>
               </div>
               <div className="flex items-center gap-2 text-sm">
-                <div className="w-4 h-4 rounded bg-destructive/40 border border-destructive/50" />
+                <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`} />
                 <span className="text-muted-foreground">Sold</span>
               </div>
             </div>

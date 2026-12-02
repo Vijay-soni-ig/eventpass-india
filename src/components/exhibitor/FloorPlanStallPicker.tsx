@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
@@ -29,9 +30,9 @@ interface FloorPlanStallPickerProps {
 }
 
 const STATUS_STYLES = {
-  available: "bg-emerald-500/20 border-emerald-500 hover:bg-emerald-500/30",
-  reserved: "bg-amber-500/20 border-amber-500 cursor-not-allowed opacity-60",
-  sold: "bg-destructive/20 border-destructive/50 cursor-not-allowed opacity-60",
+  ...STALL_STATUS_CLASSES,
+  // Reserved stalls cannot be picked here.
+  reserved: "bg-warning/20 border-warning cursor-not-allowed opacity-60",
 } as const;
 
 function toNumber(value: string | number): number {
@@ -115,19 +116,19 @@ export default function FloorPlanStallPicker({
       <div className="min-w-0 space-y-4">
         <div className="flex flex-wrap justify-end gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500" />
+            <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
             <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500 ring-2 ring-primary ring-offset-1 ring-offset-background" />
+            <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available} ring-2 ring-primary ring-offset-1 ring-offset-background`} />
             <span className="text-sm text-muted-foreground">Selected</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 rounded bg-amber-500/40 border border-amber-500" />
+            <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`} />
             <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 rounded bg-destructive/40 border border-destructive/50" />
+            <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`} />
             <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
           </div>
         </div>

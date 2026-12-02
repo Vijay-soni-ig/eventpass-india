@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -26,11 +27,7 @@ interface PublishedFloorPlanProps {
   applyPending?: boolean;
 }
 
-const STATUS_STYLES = {
-  available: 'bg-emerald-500/20 border-emerald-500 hover:bg-emerald-500/30',
-  reserved: 'bg-amber-500/20 border-amber-500 hover:bg-amber-500/30',
-  sold: 'bg-destructive/20 border-destructive/50 cursor-not-allowed opacity-60',
-} as const;
+const STATUS_STYLES = STALL_STATUS_CLASSES;
 
 function toNumber(value: string | number): number {
   return typeof value === 'number' ? value : Number(value);
@@ -81,15 +78,15 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           </div>
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-emerald-500/40 border border-emerald-500" />
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
               <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-amber-500/40 border border-amber-500" />
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`} />
               <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-destructive/40 border border-destructive/50" />
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`} />
               <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
             </div>
           </div>
