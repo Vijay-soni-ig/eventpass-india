@@ -23,7 +23,7 @@ after(async () => {
 async function createStandalone(token: string, title: string) {
   const res = await fetch(`${baseUrl}/api/events`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-Test-Enforce-Plan-Limits": "1" },
     body: JSON.stringify({ eventType: "CONFERENCE", title, status: "DRAFT", visibility: "public" }),
   });
   return { status: res.status, body: await res.json() };
@@ -73,4 +73,14 @@ test("organizer usage summary counts standalone events as active events", async 
   const summary = await getOrganizerEntitlement(organizerId);
   const usage = summary.usage.find((u) => u.resource === "exhibition");
   assert.equal(usage?.currentUsage, 2, "1 exhibition + 1 standalone event");
+});
+
+test("a Starter trial organizer gets one free event in total: a standalone event after the first exhibition is blocked", async () => {
+  const { organizerId, token } = await bootstrapOrganizer(baseUrl, "standalone-trial", ts);
+  organizerIds.push(organizerId);
+  const blocked = await createStandalone(token, `Trial event ${ts}`);
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
+  assert.equal(blocked.body.error.code, "PLAN_LIMIT_EXCEEDED");
+  assert.equal(blocked.body.error.plan, "Starter");
+  assert.equal(await prisma.event.count({ where: { organizerId, exhibition: { is: null } } }), 0);
 });
