@@ -1,44 +1,91 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, MapPin, QrCode, Ticket, User } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarPlus, Download, MapPin, Navigation, QrCode, Ticket, User } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { api } from "@/lib/apiClient";
+import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
+import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
+import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 
-type TicketDetail = { id: string; eventTitle: string; eventDescription: string | null; eventStartDate: string | null; eventEndDate: string | null; visitDate: string | null; venue: string | null; city: string | null; coverImageUrl: string | null; ticketTypeName: string; attendeeName: string; attendeeEmail: string; ticketCode: string; status: string; orderStatus: string; orderTotalAmount: string | number; currency: string; };
+type TicketDetail = EventTicketRow & {
+  eventDescription: string | null;
+  attendeeEmail: string;
+  orderStatus: string;
+  orderTotalAmount: string | number;
+  currency: string;
+  refundPolicy: string | null;
+};
 type QrResponse = { qrImage: string; ticketCode: string };
 
 export default function EventTicketDetail() {
   const { ticketId } = useParams();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && data?.ticket.status === "ACTIVE", retry: false });
-  if (isLoading) return <><Header /><div className="container mx-auto py-10 max-w-2xl"><Skeleton className="h-96 w-full" /></div><Footer /></>;
-  if (isError || !data?.ticket) return <><Header /><div className="container mx-auto py-10 max-w-2xl"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="text-center mt-4"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-primary text-sm hover:underline md:min-h-0">Back to My Tickets</Link></div></div><Footer /></>;
+  if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
+  if (isError || !data?.ticket) return <><Header /><div className="container mx-auto max-w-2xl py-10"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
+
   const t = data.ticket;
-  const displayDate = t.visitDate ?? t.eventStartDate;
-  const date = displayDate ? new Date(displayDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date TBA";
-  return <div className="min-h-screen bg-background"><Header /><main className="container mx-auto py-8 max-w-2xl">
-    <Link to="/my-tickets" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-2 md:mb-6 md:min-h-0"><ArrowLeft className="w-4 h-4" />Back to My Tickets</Link>
+  const row = fromEventTicket(t, todayInIndia());
+  const badge = MY_TICKET_BADGE[row.status];
+  const when = formatEventDays(t.visitDate ?? t.eventStartDate, t.visitDate ?? t.eventEndDate);
+  const location = [t.venue, t.city].filter(Boolean).join(", ");
+  const calendarEvent = {
+    id: t.id,
+    title: t.eventTitle,
+    venue: t.venue,
+    city: t.city,
+    startDate: t.visitDate ?? t.eventStartDate,
+    endDate: t.visitDate ?? t.eventEndDate,
+    url: `${window.location.origin}/my-tickets/event/${t.id}`,
+  };
+  const googleUrl = googleCalendarUrl(calendarEvent);
+  const isUpcoming = row.bucket === "upcoming";
+
+  return <div className="min-h-screen bg-background"><Header /><main className="container mx-auto max-w-2xl py-8">
+    <Link to="/my-tickets" className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground print:hidden md:mb-6 md:min-h-0"><ArrowLeft className="h-4 w-4" />Back to My tickets</Link>
     <Card className="overflow-hidden">
-      {t.coverImageUrl && <img src={t.coverImageUrl} alt="" aria-hidden="true" className="w-full h-40 object-cover" />}
-      <div className="p-6 text-center border-b border-dashed border-border">
-        <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-medium">{t.status}</div>
-        <div className="w-56 h-56 mx-auto mt-5 rounded-xl border-2 border-dashed border-border flex items-center justify-center overflow-hidden bg-white">
-          {t.status !== "ACTIVE" ? <QrCode className="w-20 h-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="w-full h-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="px-4 flex flex-col items-center gap-3" role="alert"><p className="text-sm text-muted-foreground text-center">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
+      {t.coverImageUrl && <img src={t.coverImageUrl} alt="" aria-hidden="true" className="h-40 w-full object-cover print:hidden" />}
+      <div className="border-b border-dashed border-border p-6 text-center">
+        <StatusBadge status={badge.status} label={badge.label} />
+        <div className="mx-auto mt-5 flex h-56 w-56 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white">
+          {t.status !== "ACTIVE" ? <QrCode className="h-20 w-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="h-full w-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="flex flex-col items-center gap-3 px-4" role="alert"><p className="text-center text-sm text-muted-foreground">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
         </div>
-        {t.status === "ACTIVE" && <p className="text-xs text-muted-foreground mt-3">Show this QR code at the event entrance.</p>}
+        {t.status === "ACTIVE" && <p className="mt-3 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
+        {t.status === "USED" && <p className="mt-3 text-xs text-muted-foreground">This ticket has been checked in.</p>}
+        {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-3 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}
       </div>
-      <div className="p-6 space-y-5">
+      <div className="space-y-5 p-6">
         <div><h1 className="font-display text-2xl font-semibold">{t.eventTitle}</h1><p className="text-muted-foreground">{t.ticketTypeName}</p></div>
-        <div className="grid sm:grid-cols-2 gap-4 text-sm">
-          <div className="flex gap-2"><User className="w-4 h-4 text-primary mt-0.5" /><div><p className="text-xs text-muted-foreground">Attendee</p><p className="font-medium">{t.attendeeName}</p></div></div>
-          <div className="flex gap-2"><Calendar className="w-4 h-4 text-primary mt-0.5" /><div><p className="text-xs text-muted-foreground">Date</p><p className="font-medium">{date}</p></div></div>
-          <div className="flex gap-2 sm:col-span-2"><MapPin className="w-4 h-4 text-primary mt-0.5" /><div><p className="text-xs text-muted-foreground">Venue</p><p className="font-medium">{[t.venue, t.city].filter(Boolean).join(", ") || "To be announced"}</p></div></div>
-          <div className="flex gap-2 sm:col-span-2"><Ticket className="w-4 h-4 text-primary mt-0.5" /><div><p className="text-xs text-muted-foreground">Ticket reference</p><p className="font-mono font-medium">{t.ticketCode}</p></div></div>
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          <div className="flex gap-2"><User className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Attendee</p><p className="font-medium">{t.attendeeName}</p></div></div>
+          <div className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">{t.visitDate ? "Visit date" : "Date"}</p><p className="font-medium">{when}</p></div></div>
+          <div className="flex gap-2 sm:col-span-2"><MapPin className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Venue</p><p className="font-medium">{location || "To be announced"}</p></div></div>
+          <div className="flex gap-2 sm:col-span-2"><Ticket className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Ticket reference</p><p className="font-mono font-medium">{t.ticketCode}</p></div></div>
+        </div>
+
+        {isUpcoming && (
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {t.status === "ACTIVE" && <Button type="button" variant="outline" onClick={() => window.print()}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Save or print ticket</Button>}
+            {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
+            {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
+            {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Get directions</a></Button>}
+          </div>
+        )}
+
+        <div className="space-y-2 border-t border-border pt-5 text-sm print:hidden">
+          <h2 className="font-semibold">Changes and refunds</h2>
+          <p className="whitespace-pre-line text-muted-foreground">{t.refundPolicy?.trim() || "The organizer hasn't published a refund policy for this event. Contact us and we'll help you reach them."}</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link to={`/event/${t.eventId}`} className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">Event details</Link>
+            <Link to="/refund-policy" className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">ExhibitTix refund policy</Link>
+            <Link to="/contact" className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">Contact support</Link>
+          </div>
         </div>
       </div>
     </Card>

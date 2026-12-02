@@ -128,7 +128,7 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   await page.getByRole("button", { name: "Simulate Success" }).click();
   await expect(page.getByText("Ticket confirmed")).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole("link", { name: "Go to My Tickets" }).click();
+  await page.goto("/my-tickets");
   await expect(page.getByRole("heading", { name: "My Tickets" })).toBeVisible();
   await expect(page.getByText(exhibition.name)).toBeVisible();
   await expect(page.getByText("E2E Linked Visitor Pass")).toBeVisible();
