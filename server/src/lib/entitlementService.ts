@@ -146,32 +146,44 @@ function standaloneEventWhere(organizerId: string): Prisma.EventWhereInput {
 /**
  * `active` is the ongoing-capacity count compared against `plan.eventLimit`
  * (non-completed exhibitions + non-completed/cancelled/archived standalone
- * events). `everCreated` deliberately stays exhibition-only: the Starter
- * free-trial slot is still defined as the "free first exhibition". Whether
- * trialing organizers should also be capped on standalone events is a
- * commercial-policy decision and is intentionally not changed here.
+ * events). `everCreated` is the lifetime count of exhibitions and standalone
+ * events: the Starter free trial covers exactly ONE event in total.
  */
 async function countOrganizerEvents(client: PrismaClientOrTx, organizerId: string): Promise<{ active: number; everCreated: number }> {
-  const [activeExhibitions, allExhibitions, activeStandalone] = await Promise.all([
+  const [activeExhibitions, allExhibitions, activeStandalone, allStandalone] = await Promise.all([
     client.exhibition.count({ where: { organizerId, status: { notIn: [...NON_ACTIVE_EXHIBITION_STATUSES] } } }),
     client.exhibition.count({ where: { organizerId } }),
     client.event.count({ where: { ...standaloneEventWhere(organizerId), archivedAt: null, status: { notIn: [...NON_ACTIVE_EVENT_STATUSES] } } }),
+    client.event.count({ where: standaloneEventWhere(organizerId) }),
   ]);
-  return { active: activeExhibitions + activeStandalone, everCreated: allExhibitions };
+  return { active: activeExhibitions + activeStandalone, everCreated: allExhibitions + allStandalone };
 }
 
 /**
- * Standalone Universal Event creation (POST /api/events). Applies the same
- * ongoing-capacity check as exhibitions against `plan.eventLimit`, counting
- * exhibitions and standalone events together. A Starter+trialing organizer is
- * intentionally NOT capped here: the free-trial slot is defined as the free
- * first *exhibition*, and whether trial organizers should also be limited on
- * standalone events is a commercial-policy decision left to the business.
+ * Standalone Universal Event creation (POST /api/events). Same rules as
+ * exhibitions: a Starter+trialing organizer gets one free event in total;
+ * every other plan is checked against `plan.eventLimit` over exhibitions and
+ * standalone events together.
  */
 export async function assertCanCreateStandaloneEvent(tx: Prisma.TransactionClient, organizerId: string): Promise<void> {
   const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
   assertSubscriptionEligible(subscription, plan.name);
-  if (plan.code === "starter" && subscription.status === "trialing") return;
+  if (plan.code === "starter" && subscription.status === "trialing") {
+    // The free trial covers ONE event in total (exhibition or standalone).
+    const { everCreated } = await countOrganizerEvents(tx, organizerId);
+    if (everCreated >= 1) {
+      throw new EntitlementError({
+        code: "PLAN_LIMIT_EXCEEDED",
+        resource: "exhibition",
+        message: `Your Starter plan's free first event has already been used. Upgrade your plan or contact an admin to create another event.`,
+        currentUsage: everCreated,
+        limit: 1,
+        plan: plan.name,
+        action: "upgrade",
+      });
+    }
+    return;
+  }
   if (plan.eventLimit === null) return;
   const { active } = await countOrganizerEvents(tx, organizerId);
   if (active >= plan.eventLimit) {

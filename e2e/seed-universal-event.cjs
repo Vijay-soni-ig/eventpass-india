@@ -5,6 +5,10 @@ const prisma = new PrismaClient();
 const E2E_CATEGORY_ID = "e2e-category-conferences";
 
 async function main() {
+  // Many e2e flows create several standalone events as the seeded organizers. The Starter free trial allows one
+  // event in total, so give e2e organizers an active Enterprise subscription (e2e database only).
+  await prisma.subscription.updateMany({ data: { planId: "plan-enterprise", status: "active" } });
+
   // A deterministic category so the discovery category filter has something real to filter by.
   await prisma.eventCategory.upsert({
     where: { id: E2E_CATEGORY_ID },

@@ -35,6 +35,32 @@ async function approveKycForAppliedBusiness(response: Response, headers: Headers
   }
 }
 
+/**
+ * TEST FIXTURE DEFAULT: creating a standalone Universal Event now counts against
+ * the organizer's plan (a Starter trial covers one event in total, and every
+ * fixture organizer is bootstrapped with one Exhibition). The many event-API suites
+ * are about event behaviour, not plan limits, so the caller's organizers are
+ * treated as Enterprise (unlimited) before POST /api/events, unless the request
+ * carries "X-Test-Enforce-Plan-Limits". Production code has no bypass.
+ */
+async function relaxPlanLimitsForCaller(headers: Headers): Promise<void> {
+  if (headers.get("X-Test-Enforce-Plan-Limits")) return;
+  try {
+    const token = (headers.get("Authorization") ?? "").replace(/^Bearer /i, "");
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { userId?: string };
+    if (!claims.userId) return;
+    const { prisma } = await import("../src/lib/prisma");
+    const memberships = await prisma.organizerMembership.findMany({ where: { userId: claims.userId }, select: { organizerId: true } });
+    if (memberships.length === 0) return;
+    await prisma.subscription.updateMany({
+      where: { organizerId: { in: memberships.map((m) => m.organizerId) } },
+      data: { planId: "plan-enterprise", status: "active" },
+    });
+  } catch {
+    // Not a JWT, or the user/organizer does not exist — nothing to relax.
+  }
+}
+
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const reqMethod = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const reqPath = (() => {
@@ -44,6 +70,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       return "";
     }
   })();
+  if (reqMethod === "POST" && reqPath === "/api/events") {
+    await relaxPlanLimitsForCaller(new Headers(init?.headers));
+  }
   if (reqMethod === "POST" && reqPath.endsWith("/api/exhibitor/participations")) {
     const response = await originalFetch(input, init);
     if (response.ok) await approveKycForAppliedBusiness(response, new Headers(init?.headers));
