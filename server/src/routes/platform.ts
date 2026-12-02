@@ -1605,20 +1605,55 @@ router.get("/visitors/:id/audit", async (req, res) => {
 
 const paymentStatusSchema = z.enum(["created", "pending", "paid", "failed", "cancelled", "refunded", "partially_refunded"]).optional();
 
-router.get("/payments", async (req, res) => {
-  const parsedStatus = paymentStatusSchema.safeParse(req.query.status);
-  if (!parsedStatus.success) return res.status(400).json({ error: "Invalid status filter" });
+const paymentListQuerySchema = z.object({
+  status: paymentStatusSchema,
+  search: z.string().trim().max(100).optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(),
+  pageSize: z.coerce.number().int().min(1).max(500).optional(),
+});
 
-  const payments = await prisma.payment.findMany({
-    where: parsedStatus.data ? { status: parsedStatus.data } : undefined,
-    include: {
-      ticketBooking: { select: { id: true, exhibition: { select: { name: true } } } },
-      stallBooking: { select: { id: true, exhibition: { select: { name: true } } } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
-  res.json({ payments });
+router.get("/payments", async (req, res) => {
+  const parsed = paymentListQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid payments filter" });
+  const { status, search, from, to, page, pageSize } = parsed.data;
+
+  const createdAt = from || to ? { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } : undefined;
+  const where: Prisma.PaymentWhereInput = {
+    ...(status ? { status } : {}),
+    ...(createdAt ? { createdAt } : {}),
+    ...(search
+      ? {
+          OR: [
+            { id: { contains: search, mode: "insensitive" } },
+            { providerOrderId: { contains: search, mode: "insensitive" } },
+            { providerPaymentId: { contains: search, mode: "insensitive" } },
+            { ticketBooking: { exhibition: { name: { contains: search, mode: "insensitive" } } } },
+            { stallBooking: { exhibition: { name: { contains: search, mode: "insensitive" } } } },
+          ],
+        }
+      : {}),
+  };
+
+  // Callers that pass neither page nor pageSize (dashboard health, reports) keep the original
+  // "latest 200" behaviour; the Payments screen paginates explicitly.
+  const size = pageSize ?? (page ? 25 : 200);
+  const currentPage = page ?? 1;
+  const [payments, total] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      include: {
+        ticketBooking: { select: { id: true, exhibition: { select: { name: true } } } },
+        stallBooking: { select: { id: true, exhibition: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (currentPage - 1) * size,
+      take: size,
+    }),
+    prisma.payment.count({ where }),
+  ]);
+  res.json({ payments, total, page: currentPage, pageSize: size });
 });
 
 // -------- Audit logs --------

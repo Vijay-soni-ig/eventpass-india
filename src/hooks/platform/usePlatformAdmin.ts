@@ -873,6 +873,51 @@ export function usePlatformPayments(status?: string) {
   });
 }
 
+export interface PlatformPaymentFilters {
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PlatformPaymentsPage<T = unknown> {
+  payments: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+function paymentQuery(filters: PlatformPaymentFilters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v !== undefined && v !== "") params.set(k, String(v));
+  });
+  const qs = params.toString();
+  return `/api/platform/payments${qs ? `?${qs}` : ""}`;
+}
+
+/** Paginated, searchable payments list for the admin Payments screen. */
+export function usePlatformPaymentsPage<T = unknown>(filters: PlatformPaymentFilters) {
+  return useQuery({
+    queryKey: ["platform-payments-page", filters],
+    queryFn: () => api.get<PlatformPaymentsPage<T>>(paymentQuery(filters)),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Fetches every page matching the filters (capped) for CSV export. */
+export async function fetchAllPlatformPayments<T = unknown>(filters: Omit<PlatformPaymentFilters, "page" | "pageSize">, cap = 5000): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 1; rows.length < cap; page++) {
+    const res = await api.get<PlatformPaymentsPage<T>>(paymentQuery({ ...filters, page, pageSize: 500 }));
+    rows.push(...res.payments);
+    if (rows.length >= res.total || res.payments.length === 0) break;
+  }
+  return rows.slice(0, cap);
+}
+
 export function usePlatformAuditLogs(filters: { action?: string; entityType?: string; actorUserId?: string } = {}) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([k, v]) => {
