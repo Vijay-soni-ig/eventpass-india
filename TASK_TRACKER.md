@@ -1,7 +1,16 @@
 # ExhibitTix Task Tracker
 
-**Updated:** 2026-12-01  
+**Updated:** 2026-12-02  
 **Purpose:** Compact, evidence-backed handoff for continuing work.
+
+## Update 2026-12-02 — QA round 2 and Universal Event cutover
+**Status: NO-GO unchanged (hosted staging, monitoring, backup drill and live Razorpay are still missing).** Source: merged PRs #1073-#1088, each with 9/9 CI checks green on its exact head.
+
+**Merged:** #1073 WCAG AA contrast and aria fixes; #1074 Events and Exhibitions menus merged; #1075 publish readiness checklist; #1076 admin revenue split (gross, refunds, net, platform earnings); #1077 plan-limit alert links; #1078 `<main>` landmark on public pages; #1079 exhibitor leads no longer 403 without Event participation; #1080 booking form prefill and visitor-visible modules; #1081 admin Payments search, filters, pagination, CSV; #1082 Exhibition vs Event leads tabs; #1083 onboarding branding optional; #1084 mobile event-list filters; #1085 grouped organizer sidebar; #1086 standalone Event plan limit; #1087 Starter free trial allows one event in total (e2e seed and test harness upgraded to an Enterprise plan); #1088 plan usage label "Active events".
+**Read-cutover audit:** `docs/product/UNIVERSAL_EVENT_READ_CUTOVER_AUDIT.md`. One class C item with business impact (plan limit) found and fixed. Participant and ticket-order limits for Universal Events are deliberately not added (P2).
+**Report:** `ExhibitTix-QA-Round2-Report.md` (project files, qa/).
+**Still NOT TESTED / BLOCKED:** hosted staging smoke (#461 section 6, #925), real device and screen reader checks, Lighthouse on a deployed build, hand-run stall booking and refund on staging, live Razorpay (no keys; skipped by owner decision), peer comparison.
+**Next:** unchanged from 2026-12-01: provision hosted staging, then run the staging smoke and capture dated evidence. Repo-side work still open: #926 reading pass over payment webhook and refund state transitions and uploads.
 
 ## Update 2026-12-01 — status refresh (main `f8034e6`)
 **Status: NO-GO unchanged.** Source: GitHub REST API (PRs, issues, workflow runs) and `git log` on 2026-12-01 ~14:10 IST. This section supersedes the "Latest repository state" block below (written 2026-11-27, `main` `25ae04b`).
