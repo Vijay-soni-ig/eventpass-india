@@ -35,7 +35,7 @@ import { ApiError } from "@/lib/apiClient";
 // Subscriptions page's detail drawer — one set of subscription actions,
 // not two copies.
 const USAGE_RESOURCE_LABEL: Record<string, string> = {
-  exhibition: "Active exhibitions",
+  exhibition: "Active events",
   exhibitor: "Exhibitors",
   visitor: "Visitors",
   stall: "Stalls",

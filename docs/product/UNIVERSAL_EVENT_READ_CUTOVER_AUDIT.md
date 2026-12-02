@@ -30,6 +30,6 @@ Starter + trialing organizers are not capped on standalone events: the free-tria
 
 ## Remaining gaps to track
 
-- Plan usage UI labels the combined count "exhibition" (resource key kept for compatibility); rename the label to "events" when the plan pages are reworked.
-- `entitlementService` `exhibitorLimit`, `visitorLimit`, `stallLimit` still count Exhibition-owned rows only; standalone events cannot host stalls and use `EventParticipant` / `EventTicket`, which are not limited by plan today. Decide whether participant and ticket-order limits should exist for Universal Events.
+- Plan usage UI labels the combined count "exhibition" (resource key kept for compatibility); the label now reads "Active events" (resource key unchanged for compatibility).
+- `entitlementService` `exhibitorLimit`, `visitorLimit`, `stallLimit` still count Exhibition-owned rows only; standalone events cannot host stalls and use `EventParticipant` / `EventTicket`, which are not limited by plan today. Participant and ticket-order limits for Universal Events are deliberately not added now (new scope, P2).
 - No dedicated analytics test suite reconciles legacy vs linked counts beyond `eventAnalyticsReconciliation` and `exhibitionAnalyticsReconciliation`; keep those green when touching `analyticsService.ts`.
