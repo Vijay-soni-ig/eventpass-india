@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { toast } from "sonner";
 import { Globe2, Image as ImageIcon, Link2, Plus, Trash2, Copy, ExternalLink, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -154,12 +155,11 @@ export default function PublicProfile() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Public Profile</h1>
-          <p className="text-muted-foreground">Manage how your organization appears to visitors</p>
-        </div>
-        <div className="flex gap-2">
+      <PageHeader
+        title="Public profile" description="Manage how your organization appears to visitors"
+        actions={
+          <>
+            <div className="flex gap-2">
           {publicUrl && (
             <>
               <Button variant="outline" size="sm" onClick={copyUrl} className="gap-2">
@@ -173,12 +173,14 @@ export default function PublicProfile() {
             </>
           )}
         </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Visibility */}
       <div className="bg-card border border-border rounded-xl p-6 flex items-center justify-between">
         <div>
-          <Label htmlFor="public-profile-toggle">Public Profile</Label>
+          <Label htmlFor="public-profile-toggle">Public profile</Label>
           <p className="text-sm text-muted-foreground">
             {form.publicProfileEnabled ? "Your profile is visible to visitors." : "Your profile is hidden from visitors."}
           </p>
@@ -216,7 +218,7 @@ export default function PublicProfile() {
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="cover-upload">Cover Image</Label>
+            <Label htmlFor="cover-upload">Cover image</Label>
             <div className="flex items-center gap-3">
               {organizer.coverImageUrl && <img src={organizer.coverImageUrl} alt={`${organizer.name} cover`} className="w-24 h-16 rounded-lg object-cover border border-border" />}
               <Button variant="outline" size="sm" onClick={() => coverInputRef.current?.click()} disabled={uploadCover.isPending}>
@@ -244,7 +246,7 @@ export default function PublicProfile() {
         </h3>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="profile-slug">Public URL Slug</Label>
+            <Label htmlFor="profile-slug">Public URL slug</Label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground shrink-0">/organizers/</span>
               <Input
@@ -337,17 +339,17 @@ export default function PublicProfile() {
 
       {/* Public contact */}
       <div className="bg-card border border-border rounded-xl p-6 space-y-4">
-        <h3 className="font-semibold">Public Contact</h3>
+        <h3 className="font-semibold">Public contact</h3>
         <p className="text-sm text-muted-foreground">
           Separate from your private account contact details — only what you enter here is ever shown to visitors.
         </p>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="profile-public-email">Public Email</Label>
+            <Label htmlFor="profile-public-email">Public email</Label>
             <Input id="profile-public-email" type="email" value={form.publicEmail} onChange={(e) => setForm((f) => ({ ...f, publicEmail: e.target.value }))} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="profile-public-phone">Public Phone</Label>
+            <Label htmlFor="profile-public-phone">Public phone</Label>
             <Input id="profile-public-phone" value={form.publicPhone} onChange={(e) => setForm((f) => ({ ...f, publicPhone: e.target.value }))} />
           </div>
         </div>

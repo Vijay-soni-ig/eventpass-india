@@ -81,7 +81,7 @@ export default function Details() {
     <div className="bg-card border border-border rounded-xl p-6 space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-2 md:col-span-2">
-          <Label>Exhibition Name</Label>
+          <Label>Exhibition name</Label>
           <Input
             value={settings.name}
             onChange={(e) => setSettings({ ...settings, name: e.target.value })}
@@ -127,7 +127,7 @@ export default function Details() {
 
         {canEdit && (
           <div className="space-y-2 md:col-span-2">
-            <Label>Cover Image</Label>
+            <Label>Cover image</Label>
             <p className="text-xs text-muted-foreground">
               Shown on the event card and detail page — visitors see this before anything else.
             </p>
@@ -177,7 +177,7 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>Start Date</Label>
+          <Label>Start date</Label>
           <Input
             type="date"
             value={settings.startDate}
@@ -186,7 +186,7 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>End Date</Label>
+          <Label>End date</Label>
           <Input
             type="date"
             value={settings.endDate}
@@ -196,7 +196,7 @@ export default function Details() {
         </div>
 
         <div className="space-y-2">
-          <Label>Refund Policy</Label>
+          <Label>Refund policy</Label>
           <Textarea
             rows={2}
             value={settings.refundPolicy}

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Ticket, Search, Filter, Download } from "lucide-react";
@@ -64,16 +65,17 @@ export default function Tickets() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Tickets</h1>
-          <p className="text-muted-foreground">Ticket types across all your exhibitions</p>
-        </div>
-        <Button variant="outline" onClick={handleExport} disabled={filteredTickets.length === 0}>
+      <PageHeader
+        title="Tickets" description="Ticket types across all your exhibitions"
+        actions={
+          <>
+            <Button variant="outline" onClick={handleExport} disabled={filteredTickets.length === 0}>
           <Download className="w-4 h-4 mr-2" />
           Export
         </Button>
-      </div>
+          </>
+        }
+      />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -92,7 +94,7 @@ export default function Tickets() {
             <SelectValue placeholder="Exhibition" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Exhibitions</SelectItem>
+            <SelectItem value="all">All exhibitions</SelectItem>
             {exhibitions.map((e) => (
               <SelectItem key={e.id} value={e.id}>
                 {e.name}

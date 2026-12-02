@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { CreditCard, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -101,10 +102,7 @@ export default function OrganizerPayments() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Payments</h1>
-        <p className="text-muted-foreground">Event ticket, exhibition ticket and stall payments across the organizers you manage</p>
-      </div>
+      <PageHeader title="Payments" description="Event ticket, exhibition ticket and stall payments across the organizers you manage" />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

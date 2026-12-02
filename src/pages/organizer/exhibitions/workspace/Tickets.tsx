@@ -86,7 +86,7 @@ export default function Tickets() {
         <div className="bg-card border border-border rounded-xl p-4">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
             <div className="space-y-1.5 md:col-span-2">
-              <Label className="text-xs">Ticket Name</Label>
+              <Label className="text-xs">Ticket name</Label>
               <Input
                 placeholder="e.g., VIP Pass"
                 value={newTicket.name}

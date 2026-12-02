@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Store, Search, Filter, Download, Grid3X3, Plus, Pencil, Trash2, PackagePlus } from "lucide-react";
@@ -121,12 +122,11 @@ export default function Stalls() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Stalls</h1>
-          <p className="text-muted-foreground">Stall inventory and bookings across all exhibitions</p>
-        </div>
-        <div className="flex gap-3">
+      <PageHeader
+        title="Stalls" description="Stall inventory and bookings across all exhibitions"
+        actions={
+          <>
+            <div className="flex gap-3">
           {canManage && (
             <Button variant="outline" onClick={() => setAddOnsOpen(true)} disabled={!layoutExhibitionId}>
               <PackagePlus className="w-4 h-4 mr-2" />
@@ -136,7 +136,7 @@ export default function Stalls() {
           {canManage && (
             <Button onClick={openAdd} disabled={exhibitions.length === 0}>
               <Plus className="w-4 h-4 mr-2" />
-              Add Stall
+              Add stall
             </Button>
           )}
           <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0} title={filteredStalls.length === 0 ? "No stalls to export" : "Export filtered stalls"}>
@@ -146,11 +146,13 @@ export default function Stalls() {
           <Button asChild disabled={!layoutExhibitionId}>
             <Link to={layoutExhibitionId ? `/organizer/exhibitions/${layoutExhibitionId}/floor-plan` : "/organizer/exhibitions"}>
               <Grid3X3 className="w-4 h-4 mr-2" />
-              Manage Layout
+              Manage layout
             </Link>
           </Button>
         </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-card border border-border rounded-xl p-4 text-center">
@@ -188,7 +190,7 @@ export default function Stalls() {
             <SelectValue placeholder="Exhibition" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Exhibitions</SelectItem>
+            <SelectItem value="all">All exhibitions</SelectItem>
             {exhibitions.map((e) => (
               <SelectItem key={e.id} value={e.id}>
                 {e.name}
@@ -201,7 +203,7 @@ export default function Stalls() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All status</SelectItem>
             <SelectItem value="sold">Sold</SelectItem>
             <SelectItem value="reserved">Reserved</SelectItem>
             <SelectItem value="available">Available</SelectItem>

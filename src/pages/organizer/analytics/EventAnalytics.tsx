@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, ClipboardList, Ticket, Users } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,16 +49,17 @@ export default function EventAnalytics() {
   if (!events.length) return <EmptyState icon={BarChart3} title="No events yet" description="Create and publish an event to see universal event analytics." />;
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Event Analytics</h1>
-          <p className="text-muted-foreground">Registration, ticket, check-in and ticket-revenue performance for universal events.</p>
-        </div>
-        <Select value={eventId} onValueChange={setEventId}>
+      <PageHeader
+        title="Event analytics" description="Registration, ticket, check-in and ticket-revenue performance for universal events."
+        actions={
+          <>
+            <Select value={eventId} onValueChange={setEventId}>
           <SelectTrigger aria-label="Event" className="w-full sm:w-72"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
-      </div>
+          </>
+        }
+      />
       {loading ? <LoadingState label="Loading event analytics..." /> : error || !analytics ? (
         <ErrorState title="Couldn't load event analytics" description="Please try again." onRetry={() => setRetryKey((value) => value + 1)} />
       ) : (
@@ -74,7 +76,7 @@ export default function EventAnalytics() {
             <StatCard title="Net ticket revenue" value={`₹${Number(analytics.orders.netTicketRevenue).toLocaleString("en-IN")}`} icon={BarChart3} />
           </div>
           <div className="bg-card border border-border rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-border"><h2 className="font-semibold">Ticket Types</h2></div>
+            <div className="p-4 border-b border-border"><h2 className="font-semibold">Ticket types</h2></div>
             {analytics.ticketTypes.length ? <div className="overflow-x-auto"><StackTable className="w-full"><thead className="bg-secondary/50"><tr><th className="text-left p-4 text-sm font-medium">Ticket type</th><th className="text-left p-4 text-sm font-medium">Capacity</th><th className="text-left p-4 text-sm font-medium">Price</th><th className="text-left p-4 text-sm font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{analytics.ticketTypes.map((type) => <tr key={type.id}><td className="p-4 font-medium">{type.name}</td><td className="p-4 text-muted-foreground">{type.capacity}</td><td className="p-4">₹{type.price.toLocaleString("en-IN")}</td><td className="p-4 text-muted-foreground">{type.status}</td></tr>)}</tbody></StackTable></div> : <p className="p-6 text-center text-muted-foreground">No ticket types configured.</p>}
           </div>
         </>

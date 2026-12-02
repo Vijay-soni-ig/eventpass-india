@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { Calendar, Ticket, Store, ArrowRight, DollarSign, Users, Plus, Building2, QrCode, Target, CreditCard, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
@@ -14,10 +15,10 @@ import { PlanUsageCard } from "@/components/organizer/PlanUsageCard";
 import { ConfigurableDashboard } from "@/components/dashboard/ConfigurableDashboard";
 
 const QUICK_ACTIONS = [
-  { label: "Create Event", description: "Set up a new event", href: "/organizer/events/new", icon: Plus, permission: "event:create" as const },
-  { label: "Manage Exhibitors", description: "Applications and companies", href: "/organizer/exhibitors", icon: Building2, permission: "exhibitionExhibitor:view" as const },
-  { label: "Manage Tickets", description: "Ticket types and sales", href: "/organizer/tickets", icon: Ticket, permission: "ticketType:manage" as const },
-  { label: "Check-in Scanner", description: "Scan visitor tickets", href: "/organizer/checkin", icon: QrCode, permission: "scanner:use" as const },
+  { label: "Create event", description: "Set up a new event", href: "/organizer/events/new", icon: Plus, permission: "event:create" as const },
+  { label: "Manage exhibitors", description: "Applications and companies", href: "/organizer/exhibitors", icon: Building2, permission: "exhibitionExhibitor:view" as const },
+  { label: "Manage tickets", description: "Ticket types and sales", href: "/organizer/tickets", icon: Ticket, permission: "ticketType:manage" as const },
+  { label: "Check-in scanner", description: "Scan visitor tickets", href: "/organizer/checkin", icon: QrCode, permission: "scanner:use" as const },
   { label: "Payments", description: "Review transactions", href: "/organizer/payments", icon: CreditCard, permission: "payment:view" as const },
   { label: "Analytics", description: "Track event performance", href: "/organizer/analytics", icon: BarChart3, permission: "exhibition:view" as const },
 ];
@@ -56,20 +57,21 @@ export default function OrganizerDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Organizer Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Manage your events, sales, exhibitors, and visitors from one place.</p>
-        </div>
-        {canCreate && (
+      <PageHeader
+        title="Organizer dashboard" description="Manage your events, sales, exhibitors, and visitors from one place."
+        actions={
+          <>
+            {canCreate && (
           <Button asChild>
             <Link to="/organizer/events/new">
               <Plus className="w-4 h-4 mr-2" />
-              Create Event
+              Create event
             </Link>
           </Button>
         )}
-      </div>
+          </>
+        }
+      />
 
       <PlanUsageCard />
 
@@ -107,7 +109,7 @@ export default function OrganizerDashboard() {
       <div className="bg-card border border-border rounded-xl p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <div>
-            <h2 className="text-sm font-semibold">Active Events</h2>
+            <h2 className="text-sm font-semibold">Active events</h2>
             <p className="text-xs text-muted-foreground mt-0.5">Published events from the canonical Event catalog.</p>
           </div>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-8 text-xs text-primary self-start sm:self-auto">
@@ -152,7 +154,7 @@ export default function OrganizerDashboard() {
             action={
               hasOrganizerPermission(user?.roles, "event:create") ? (
                 <Button asChild size="sm">
-                  <Link to="/organizer/events/new">Create Event</Link>
+                  <Link to="/organizer/events/new">Create event</Link>
                 </Button>
               ) : undefined
             }

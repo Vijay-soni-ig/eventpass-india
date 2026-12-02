@@ -159,7 +159,7 @@ export default function UniversalEventTickets() {
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold">Tickets</h1>
+            <h1 className="font-display text-page-title">Tickets</h1>
             <Badge>{event.status}</Badge>
           </div>
           <p className="mt-1 truncate text-sm text-muted-foreground">{event.title}</p>

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Search, Check, X } from "lucide-react";
@@ -81,10 +82,7 @@ export default function OrganizerExhibitors() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Exhibitors</h1>
-        <p className="text-muted-foreground">Applications and participation across every exhibition you organize</p>
-      </div>
+      <PageHeader title="Exhibitors" description="Applications and participation across every exhibition you organize" />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -96,7 +94,7 @@ export default function OrganizerExhibitors() {
             <SelectValue placeholder="All exhibitions" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Exhibitions</SelectItem>
+            <SelectItem value="all">All exhibitions</SelectItem>
             {exhibitions.map((ex) => (
               <SelectItem key={ex.id} value={ex.id}>{ex.name}</SelectItem>
             ))}
@@ -107,12 +105,12 @@ export default function OrganizerExhibitors() {
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="applied">Applied</SelectItem>
             <SelectItem value="approved">Approved</SelectItem>
             <SelectItem value="rejected">Rejected</SelectItem>
-            <SelectItem value="stall_reserved">Stall Reserved</SelectItem>
-            <SelectItem value="payment_pending">Payment Pending</SelectItem>
+            <SelectItem value="stall_reserved">Stall reserved</SelectItem>
+            <SelectItem value="payment_pending">Payment pending</SelectItem>
             <SelectItem value="confirmed">Confirmed</SelectItem>
             <SelectItem value="cancelled">Cancelled</SelectItem>
           </SelectContent>

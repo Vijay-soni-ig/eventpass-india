@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom";
+import { PageHeader } from "@/components/ui/page-header";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvent } from "@/hooks/useEvents";
@@ -27,12 +28,7 @@ export default function UniversalEventParticipants() {
   return (
     <div className="space-y-6">
       <UniversalEventWorkspaceNav eventId={event.id} />
-      <div>
-        <h1 className="text-2xl font-semibold">{event.title} · Participants</h1>
-        <p className="text-muted-foreground">
-          Manage speakers, sponsors, vendors, partners, staff, and custom participants for this event.
-        </p>
-      </div>
+      <PageHeader title={<>{event.title} · Participants</>} description="Manage speakers, sponsors, vendors, partners, staff, and custom participants for this event." />
       <Participants eventId={event.id} canEdit={canEdit} />
     </div>
   );

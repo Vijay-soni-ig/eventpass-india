@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,26 +105,25 @@ export default function Team() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Team</h1>
-          <p className="text-muted-foreground">Manage who can access your organizer workspace</p>
-        </div>
-        {canManage && (
+      <PageHeader
+        title="Team" description="Manage who can access your organizer workspace"
+        actions={
+          <>
+            {canManage && (
           <Dialog open={isInviteOpen} onOpenChange={setIsInviteOpen}>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="w-4 h-4 mr-2" />
-                Invite Member
+                Invite member
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Invite Team Member</DialogTitle>
+                <DialogTitle>Invite team member</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="organizer-team-invite-email">Email Address</Label>
+                  <Label htmlFor="organizer-team-invite-email">Email address</Label>
                   <Input
                     id="organizer-team-invite-email"
                     type="email"
@@ -159,7 +159,9 @@ export default function Team() {
             </DialogContent>
           </Dialog>
         )}
-      </div>
+          </>
+        }
+      />
 
       {/* Role Permissions Info */}
       <div className="bg-card border border-border rounded-xl p-6">

@@ -1,4 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, Filter, Download, Target, BarChart3 } from "lucide-react";
@@ -69,16 +70,15 @@ export default function OrganizerLeads() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Leads</h1>
-          <p className="text-muted-foreground">Leads captured by exhibitors across your exhibitions</p>
-        </div>
-        <div className="flex gap-3">
+      <PageHeader
+        title="Leads" description="Leads captured by exhibitors across your exhibitions"
+        actions={
+          <>
+            <div className="flex gap-3">
           <Button variant="outline" asChild>
             <Link to="/organizer/leads/analytics">
               <BarChart3 className="w-4 h-4 mr-2" />
-              View Analytics
+              View analytics
             </Link>
           </Button>
           <Button variant="outline" onClick={handleExport} disabled={exporting || rows.length === 0}>
@@ -86,7 +86,9 @@ export default function OrganizerLeads() {
             {exporting ? "Exporting..." : "Export CSV"}
           </Button>
         </div>
-      </div>
+          </>
+        }
+      />
 
       {rows.length === 0 ? (
         <EmptyState
@@ -113,7 +115,7 @@ export default function OrganizerLeads() {
                 <SelectValue placeholder="Exhibition" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Exhibitions</SelectItem>
+                <SelectItem value="all">All exhibitions</SelectItem>
                 {exhibitionOptions.map(([id, name]) => (
                   <SelectItem key={id} value={id}>
                     {name}
@@ -126,7 +128,7 @@ export default function OrganizerLeads() {
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="all">All status</SelectItem>
                 {statusOptions.map((s) => (
                   <SelectItem key={s} value={s} className="capitalize">
                     {s}

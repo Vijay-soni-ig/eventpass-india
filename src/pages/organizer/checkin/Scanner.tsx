@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { QrCode, TicketCheck } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import LegacyScanner from "@/pages/exhibitor/scanner/Scanner";
@@ -9,14 +10,11 @@ export default function OrganizerScanner() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Check-in</h1>
-        <p className="text-muted-foreground">Operate universal event ticket entry and legacy exhibition ticket scanning from one workspace.</p>
-      </div>
+      <PageHeader title="Check-in" description="Operate universal event ticket entry and legacy exhibition ticket scanning from one workspace." />
       <Tabs value={mode} onValueChange={setMode}>
         <TabsList className="grid w-full max-w-xl grid-cols-2">
-          <TabsTrigger value="universal"><TicketCheck className="mr-2 h-4 w-4" />Event Tickets</TabsTrigger>
-          <TabsTrigger value="legacy"><QrCode className="mr-2 h-4 w-4" />Exhibition Tickets</TabsTrigger>
+          <TabsTrigger value="universal"><TicketCheck className="mr-2 h-4 w-4" />Event tickets</TabsTrigger>
+          <TabsTrigger value="legacy"><QrCode className="mr-2 h-4 w-4" />Exhibition tickets</TabsTrigger>
         </TabsList>
         <TabsContent value="universal" className="mt-6">
           <UniversalScanner />
