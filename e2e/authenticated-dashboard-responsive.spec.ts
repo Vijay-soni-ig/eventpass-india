@@ -79,7 +79,7 @@ test.describe("Authenticated dashboard responsive smoke audit", () => {
 
   test("visitor ticket page fits phone, tablet, and desktop viewports", async ({ page }) => {
     await createVisitorSession(page);
-    await auditAuthenticatedRoute(page, "/my-tickets", "My Tickets");
+    await auditAuthenticatedRoute(page, "/my-tickets", "My tickets");
   });
 
   test("platform admin dashboard fits phone, tablet, and desktop viewports", async ({ page }) => {
