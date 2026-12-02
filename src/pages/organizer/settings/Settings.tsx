@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/apiClient";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -111,6 +112,7 @@ export default function OrganizerSettings() {
     };
   }, []);
 
+  const confirm = useConfirm();
   if (!user) return null;
 
   const formatSessionDate = (value: string) =>
@@ -120,7 +122,13 @@ export default function OrganizerSettings() {
     }).format(new Date(value));
 
   const revokeSession = async (id: string) => {
-    if (!window.confirm("Sign out this session?")) return;
+    const ok = await confirm({
+      title: "Sign out this session?",
+      description: "That device is signed out straight away and has to sign in again.",
+      confirmLabel: "Sign out session",
+      destructive: true,
+    });
+    if (!ok) return;
 
     setRevokingSession(id);
     try {
@@ -135,7 +143,13 @@ export default function OrganizerSettings() {
   };
 
   const revokeOthers = async () => {
-    if (!window.confirm("Sign out all other active sessions?")) return;
+    const ok = await confirm({
+      title: "Sign out all other sessions?",
+      description: "Every other device signed in to your account is signed out. This device stays signed in.",
+      confirmLabel: "Sign out other sessions",
+      destructive: true,
+    });
+    if (!ok) return;
 
     setRevokingOthers(true);
     try {

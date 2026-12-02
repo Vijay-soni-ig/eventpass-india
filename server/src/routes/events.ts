@@ -183,6 +183,65 @@ router.get("/:id", async (req, res) => {
   res.json({ event });
 });
 
+// Counts an organizer needs before a lifecycle change (cancel, pause, complete) and for the
+// event hub's KPI tiles. Money is only returned to members with payment:view, exactly like
+// organizerEventAnalytics: event visibility is not financial visibility.
+router.get("/:id/summary", async (req, res) => {
+  const event = await loadAuthorizedEvent(req.params.id, req, "event:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+
+  const paymentViewOrganizerIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  const canSeeFinancials = paymentViewOrganizerIds.includes(event.organizerId);
+  const exhibitionId = event.exhibition?.id ?? null;
+
+  const [ticketCounts, registrationCounts, checkIns, paidOrders, gross, refunded, stallBookings, exhibitionTickets] = await Promise.all([
+    prisma.eventTicket.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
+    prisma.eventRegistration.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
+    prisma.eventTicketCheckIn.count({ where: { eventId: event.id } }),
+    prisma.eventTicketOrder.count({ where: { eventId: event.id, status: "PAID" } }),
+    canSeeFinancials
+      ? prisma.eventTicketOrder.aggregate({ where: { eventId: event.id, status: { in: ["PAID", "REFUNDED"] } }, _sum: { totalAmount: true } })
+      : null,
+    canSeeFinancials
+      ? prisma.payment.aggregate({ where: { eventTicketOrder: { is: { eventId: event.id } } }, _sum: { refundedAmount: true } })
+      : null,
+    exhibitionId
+      ? prisma.stallBooking.count({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] } } })
+      : 0,
+    exhibitionId
+      ? prisma.ticketBooking.aggregate({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] } }, _sum: { quantity: true } })
+      : null,
+  ]);
+
+  const tickets = { active: 0, used: 0, cancelled: 0, refunded: 0 };
+  for (const row of ticketCounts) {
+    const key = row.status.toLowerCase() as keyof typeof tickets;
+    if (key in tickets) tickets[key] += row._count._all;
+  }
+  const registrations = { confirmed: 0, pending: 0, cancelled: 0 };
+  for (const row of registrationCounts) {
+    const key = row.status.toLowerCase() as keyof typeof registrations;
+    if (key in registrations) registrations[key] += row._count._all;
+  }
+  const grossPaid = gross ? Number(gross._sum.totalAmount ?? 0) : null;
+  const refundedAmount = refunded ? Number(refunded._sum.refundedAmount ?? 0) : null;
+
+  res.json({
+    summary: {
+      tickets: { ...tickets, sold: tickets.active + tickets.used },
+      registrations,
+      checkIns,
+      paidOrders,
+      money: canSeeFinancials
+        ? { grossPaid, refundedAmount, net: (grossPaid ?? 0) - (refundedAmount ?? 0) }
+        : null,
+      exhibition: exhibitionId
+        ? { confirmedStallBookings: stallBookings, paidVisitorTickets: exhibitionTickets?._sum.quantity ?? 0 }
+        : null,
+    },
+  });
+});
+
 const createEventSchema = z.object({
   eventType: z.enum(EVENT_TYPE_VALUES),
   title: z.string().min(1),

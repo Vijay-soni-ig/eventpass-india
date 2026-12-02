@@ -48,6 +48,28 @@ export function useEvent(id: string | undefined) {
   });
 }
 
+export interface EventSummary {
+  tickets: { sold: number; active: number; used: number; cancelled: number; refunded: number };
+  registrations: { confirmed: number; pending: number; cancelled: number };
+  checkIns: number;
+  paidOrders: number;
+  /** Null when the member has no payment:view permission. */
+  money: { grossPaid: number; refundedAmount: number; net: number } | null;
+  exhibition: { confirmedStallBookings: number; paidVisitorTickets: number } | null;
+}
+
+export const eventSummaryQueryKey = (id: string | undefined) => ["event", id, "summary"] as const;
+export const fetchEventSummary = (id: string) =>
+  api.get<{ summary: EventSummary }>(`/api/events/${id}/summary`).then((r) => r.summary);
+
+export function useEventSummary(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: eventSummaryQueryKey(id),
+    queryFn: () => fetchEventSummary(id as string),
+    enabled: !!id && enabled,
+  });
+}
+
 export function useCreateEvent() {
   const queryClient = useQueryClient();
   return useMutation({

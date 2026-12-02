@@ -91,7 +91,7 @@ test.describe("Organizer Universal Event flows", () => {
     await eventCard.getByRole("link", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp("/organizer/events/" + EVENT_ID + "$"));
     await expect(page.getByText("Universal Event workspace")).toBeVisible();
-    await expect(page.getByText("CONFERENCE", { exact: true })).toBeVisible();
+    await expect(page.getByText("Conference", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open exhibition workspace" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Manage participants" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Preview registration" })).toBeVisible();
@@ -143,9 +143,50 @@ test.describe("Organizer Universal Event flows", () => {
 
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
     await expect(page.getByRole("link", { name: "Edit event" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Pause", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Complete", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
+  });
+
+  test("cancel event opens a design-system dialog that states the consequences and needs the event name", async ({ page }) => {
+    await login(page);
+    await page.goto(`/organizer/events/${EVENT_ID}`);
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+
+    // Lifecycle changes live in one menu instead of a row of buttons with a filled red Cancel.
     await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Cancel event…" }).click();
+
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: `Cancel “${EVENT_TITLE}”?` })).toBeVisible();
+    // The copy must match what the server does: no automatic refunds or attendee messages.
+    await expect(dialog).toContainText("not messaged automatically");
+    await expect(dialog).toContainText("can't be published again");
+
+    const confirmButton = dialog.getByRole("button", { name: "Cancel event" });
+    await expect(confirmButton).toBeDisabled();
+    await dialog.getByLabel(/Type .* to confirm/).fill("wrong name");
+    await expect(confirmButton).toBeDisabled();
+    await dialog.getByLabel(/Type .* to confirm/).fill(EVENT_TITLE);
+    await expect(confirmButton).toBeEnabled();
+
+    // Back out: the shared seed event must stay published for other specs.
+    await dialog.getByRole("button", { name: "Keep event" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Published", { exact: true }).first()).toBeVisible();
+  });
+
+  test("archive asks in a design-system dialog and backing out changes nothing", async ({ page }) => {
+    await login(page);
+    await page.goto(`/organizer/events/${EVENT_ID}`);
+    await page.getByRole("button", { name: "Archive" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByRole("heading", { name: "Archive this event?" })).toBeVisible();
+    await expect(dialog).toContainText("you can restore it later");
+    await dialog.getByRole("button", { name: "Keep as is" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
   });
 
   test("read-only organizer role cannot mutate a Universal Event through the API", async ({ page }) => {
@@ -367,7 +408,7 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(page.getByText("PUBLISHED", { exact: true })).toBeVisible();
+    await expect(page.getByText("Published", { exact: true })).toBeVisible();
 
     await page.getByRole("link", { name: "Edit event" }).click();
     await expect(page.getByRole("heading", { name: "Edit Event" })).toBeVisible();
