@@ -132,55 +132,72 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
     );
   }
 
-  return (
-    <Card className="overflow-hidden group transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border-border/50">
-      {/* Image — its own Link so the card's primary click target reaches
-          the exhibition detail page, without nesting the SaveButton (a
-          separate interactive control, positioned absolute against this
-          same relative wrapper) inside that link. */}
-      <div className="relative aspect-video overflow-hidden bg-muted">
-        <Link to={detailPath} className="block w-full h-full" aria-label={`View ${exhibition.name}`}>
-          {image}
-        </Link>
+  const start = exhibition.startDate ? new Date(exhibition.startDate) : null;
+  const dayLabel = start ? start.toLocaleDateString("en-IN", { day: "2-digit" }) : null;
+  const monthLabel = start ? start.toLocaleDateString("en-IN", { month: "short" }).toUpperCase() : null;
+  const priceChip = isUniversalEvent ? null : isFree ? "Free" : `From ₹${minPrice.toLocaleString("en-IN")}`;
 
-        {canSaveListing(exhibition) && <SaveButton exhibitionId={exhibition.id} returnTo={detailPath} iconOnly />}
+  return (
+    <Card className="group relative overflow-hidden border-border/50 transition-shadow duration-base ease-standard hover:shadow-lg motion-safe:transition-transform motion-safe:hover:-translate-y-0.5">
+      {/* The whole card is one click target: the title link is stretched over
+          the card (after:absolute after:inset-0). The save button sits above
+          it (z-10) so it stays separately clickable. */}
+      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+        {showImage ? (
+          <img
+            src={exhibition.coverImageUrl}
+            alt=""
+            className="h-full w-full object-cover transition-transform duration-slow ease-standard motion-safe:group-hover:scale-105"
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <EventCoverFallback type="EXHIBITION" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-foreground/40 to-transparent" />
+        {badgeType && (
+          <span className={`absolute bottom-3 left-3 text-xs font-semibold px-2.5 py-1 rounded-full ${badgeStyles[badgeType]}`}>
+            {badgeType}
+          </span>
+        )}
+        {priceChip && (
+          <span className="absolute bottom-3 right-3 rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-sm">
+            {priceChip}
+          </span>
+        )}
+        {canSaveListing(exhibition) && (
+          <div className="absolute inset-0 z-10 pointer-events-none [&>button]:pointer-events-auto">
+            <SaveButton exhibitionId={exhibition.id} returnTo={detailPath} iconOnly />
+          </div>
+        )}
       </div>
 
-      <CardContent className="p-4">
-        {/* Title */}
-        <Link to={detailPath} className="block py-2.5 -my-2.5 md:py-0 md:my-0" onClick={onPrimaryClick}>
-          <h3 className="font-display text-base font-semibold leading-snug line-clamp-2 mb-2 text-foreground group-hover:text-primary transition-colors">
-            {exhibition.name}
+      <CardContent className="flex gap-3 p-4">
+        {dayLabel && (
+          <div className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-secondary text-center" aria-hidden="true">
+            <span className="font-display text-lg font-semibold leading-none text-foreground">{dayLabel}</span>
+            <span className="mt-1 text-xs font-medium text-primary">{monthLabel}</span>
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-base font-semibold leading-snug line-clamp-2 text-foreground transition-colors duration-fast group-hover:text-primary">
+            <Link
+              to={detailPath}
+              onClick={onPrimaryClick}
+              className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-offset-2 after:rounded-xl"
+            >
+              {exhibition.name}
+            </Link>
           </h3>
-        </Link>
-
-        {/* Description - 1 line */}
-        <p className="text-muted-foreground text-sm line-clamp-1 mb-3">
-          {exhibition.description}
-        </p>
-
-        {/* Date */}
-        <div className="flex items-center gap-1.5 text-sm text-muted-foreground mb-1.5">
-          <Calendar className="w-3.5 h-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span>{formatDate(exhibition.startDate)}</span>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{formatDate(exhibition.startDate)}</span>
+          </p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{[exhibition.venue, exhibition.city].filter(Boolean).join(", ")}</span>
+          </p>
         </div>
-
-        {/* Location */}
-        <div className="flex items-center gap-1.5 text-sm text-muted-foreground mb-3">
-          <MapPin className="w-3.5 h-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate">{exhibition.venue}, {exhibition.city}</span>
-        </div>
-
-        {/* Price */}
-        <div className="mb-3">{priceNode}</div>
-
-        {/* Book Now CTA */}
-        <Button asChild className="w-full min-h-[44px] gap-1.5 group/btn">
-          <Link to={detailPath}>
-            {isUniversalEvent ? "View Event" : "Book Now"}
-            <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" aria-hidden="true" />
-          </Link>
-        </Button>
       </CardContent>
     </Card>
   );
