@@ -64,6 +64,8 @@ export interface PlanQuote {
   billingInterval: string;
   listPrice: number;
   discountAmount: number;
+  offerPrice: number;
+  referralCreditAmount: number;
   amount: number;
   currency: string;
   offerCode: PlanOfferCode | null;
@@ -96,10 +98,22 @@ export interface PlanPurchaseRecord {
   createdAt: string;
 }
 
+export interface ReferralSummary {
+  code: string;
+  rewardAmount: number;
+  referredBy: string | null;
+  canEnterCode: boolean;
+  organizersReferred: number;
+  creditsAvailable: number;
+  creditsReserved: number;
+  creditsRedeemed: number;
+}
+
 export interface PlanQuotesResponse {
   plans: PlanQuote[];
   founding: FoundingStatus;
   purchases: PlanPurchaseRecord[];
+  referral: ReferralSummary;
   canPurchase: boolean;
 }
 

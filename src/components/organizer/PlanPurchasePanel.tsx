@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Sparkles } from "lucide-react";
+import { Copy, CreditCard, Gift, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { api } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
-import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode } from "@/hooks/organizer/useSubscription";
+import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
 const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -75,7 +77,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
     );
   }
 
-  const { plans, founding, purchases, canPurchase } = quotes.data;
+  const { plans, founding, purchases, canPurchase, referral } = quotes.data;
   const lastPaid = purchases.find((p) => p.status === "paid");
 
   return (
@@ -122,6 +124,9 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
                 {plan.discountAmount > 0 && (
                   <p className="text-sm text-muted-foreground"><span className="line-through">{inr(plan.listPrice)}</span> list price</p>
                 )}
+                {plan.referralCreditAmount > 0 && (
+                  <p className="text-sm text-success-ink">Includes {inr(plan.referralCreditAmount)} referral credit</p>
+                )}
               </CardContent>
               <CardFooter className="flex-col items-stretch gap-2">
                 {plan.purchasable ? (
@@ -149,6 +154,8 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
         </p>
       )}
 
+      {referral && <ReferralCard organizerId={organizerId} referral={referral} canManage={canPurchase} onChanged={refresh} />}
+
       {checkout && (
         <PaymentGatewayDialog
           open
@@ -162,5 +169,67 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
         />
       )}
     </section>
+  );
+}
+
+function ReferralCard({ organizerId, referral, canManage, onChanged }: { organizerId: string; referral: ReferralSummary; canManage: boolean; onChanged: () => void }) {
+  const [code, setCode] = useState("");
+  const apply = useMutation({
+    mutationFn: () => api.post<{ referredBy: string }>(`/api/organizer/subscription/${organizerId}/referral`, { code }),
+    onSuccess: (result) => {
+      toast.success(`Referral from ${result.referredBy} added`);
+      setCode("");
+      onChanged();
+    },
+    onError: (err) => toast.error("Could not add the code", { description: err instanceof Error ? err.message : "Please try again." }),
+  });
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(referral.code);
+      toast.success("Referral code copied");
+    } catch {
+      toast.error("Could not copy. Select the code and copy it instead.");
+    }
+  };
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (code.trim() && !apply.isPending) apply.mutate();
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base"><Gift className="h-5 w-5 text-primary" aria-hidden="true" />Refer an organizer, get {inr(referral.rewardAmount)}</CardTitle>
+        <CardDescription>
+          Share your code. When an organizer who used it pays for their first plan, you get {inr(referral.rewardAmount)} off your next plan.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor={`referral-code-${organizerId}`}>Your referral code</Label>
+          <div className="flex max-w-sm gap-2">
+            <Input id={`referral-code-${organizerId}`} value={referral.code} readOnly className="font-mono tracking-widest" onFocus={(e) => e.currentTarget.select()} />
+            <Button type="button" variant="outline" size="icon" onClick={copy} aria-label="Copy referral code"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
+          </div>
+        </div>
+        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          <div><dt className="text-muted-foreground">Organizers referred</dt><dd className="font-medium">{referral.organizersReferred}</dd></div>
+          <div><dt className="text-muted-foreground">Credit available</dt><dd className="font-medium">{inr(referral.creditsAvailable)}</dd></div>
+          <div><dt className="text-muted-foreground">Credit used</dt><dd className="font-medium">{inr(referral.creditsRedeemed)}</dd></div>
+        </dl>
+        {referral.referredBy && <p className="text-sm text-muted-foreground">You joined with a referral from {referral.referredBy}.</p>}
+        {canManage && referral.canEnterCode && (
+          <form onSubmit={onSubmit} className="flex max-w-sm flex-col gap-2">
+            <Label htmlFor={`referral-enter-${organizerId}`}>Were you referred? Enter their code before your first paid plan.</Label>
+            <div className="flex gap-2">
+              <Input id={`referral-enter-${organizerId}`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCD2345" autoComplete="off" spellCheck={false} maxLength={32} />
+              <Button type="submit" variant="outline" disabled={!code.trim() || apply.isPending}>{apply.isPending ? "Adding…" : "Add"}</Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }

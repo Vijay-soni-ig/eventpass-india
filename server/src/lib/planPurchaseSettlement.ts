@@ -15,6 +15,37 @@ export function addMonths(date: Date, months: number): Date {
   return next;
 }
 
+/** INR credit the referrer earns when a referred organizer pays for its first plan. */
+export const REFERRAL_REWARD_AMOUNT = 5000;
+
+/**
+ * Referral bookkeeping once a purchase is settled as paid: credits reserved
+ * for it are redeemed, and if the buyer was referred and actually paid money
+ * (not a free or fully-credited purchase), its referrer earns one credit.
+ * The unique referredOrganizerId makes the reward once per referred organizer.
+ */
+export async function settleReferralsOnPaid(tx: Prisma.TransactionClient, purchase: { id: string; organizerId: string; purchasedByUserId: string }, cashPaid: number, now: Date) {
+  await tx.referralCredit.updateMany({ where: { reservedForPurchaseId: purchase.id, status: "reserved" }, data: { status: "redeemed", redeemedAt: now } });
+  if (cashPaid <= 0) return;
+  const buyer = await tx.organizer.findUnique({ where: { id: purchase.organizerId }, select: { referredByOrganizerId: true } });
+  if (!buyer?.referredByOrganizerId) return;
+  const created = await tx.referralCredit.createMany({
+    data: [{ referrerOrganizerId: buyer.referredByOrganizerId, referredOrganizerId: purchase.organizerId, earnedFromPurchaseId: purchase.id, amount: REFERRAL_REWARD_AMOUNT }],
+    skipDuplicates: true,
+  });
+  if (created.count === 1) {
+    await tx.auditLog.create({
+      data: {
+        actorUserId: purchase.purchasedByUserId,
+        action: "referral.credit_earned",
+        entityType: "Organizer",
+        entityId: buyer.referredByOrganizerId,
+        metadata: { referredOrganizerId: purchase.organizerId, planPurchaseId: purchase.id, amount: REFERRAL_REWARD_AMOUNT },
+      },
+    });
+  }
+}
+
 /** Switches the organizer's current subscription to the bought plan. Runs inside the caller's transaction. */
 export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purchase: { id: string; organizerId: string; planId: string }, now: Date) {
   const periodEnd = addMonths(now, PURCHASE_PERIOD_MONTHS);
@@ -38,7 +69,7 @@ export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purcha
  */
 export async function applyPlanPurchaseOutcome(
   tx: Prisma.TransactionClient,
-  purchase: { id: string; organizerId: string; planId: string; status: string; purchasedByUserId: string; offerCode: string | null },
+  purchase: { id: string; organizerId: string; planId: string; status: string; purchasedByUserId: string; offerCode: string | null; amount: Prisma.Decimal | number },
   outcome: "paid" | "failed" | "cancelled" | "refunded",
   paymentId: string
 ) {
@@ -46,6 +77,7 @@ export async function applyPlanPurchaseOutcome(
   const now = new Date();
   if (outcome === "paid") {
     const { previous, periodEnd } = await activatePurchasedPlan(tx, purchase, now);
+    await settleReferralsOnPaid(tx, purchase, Number(purchase.amount), now);
     await tx.auditLog.create({
       data: {
         actorUserId: purchase.purchasedByUserId,
@@ -57,6 +89,8 @@ export async function applyPlanPurchaseOutcome(
     });
   } else if (outcome === "failed" || outcome === "cancelled") {
     await tx.planPurchase.update({ where: { id: purchase.id }, data: { status: outcome } });
+    // Credits held for this purchase go back to the organizer.
+    await tx.referralCredit.updateMany({ where: { reservedForPurchaseId: purchase.id, status: "reserved" }, data: { status: "available", reservedForPurchaseId: null } });
   }
 }
 

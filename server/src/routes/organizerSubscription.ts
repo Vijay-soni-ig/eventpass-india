@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { financialMutationRateLimit } from "../middleware/rateLimit";
-import { listPlanPurchases, PlanPurchaseError, PURCHASABLE_PLAN_CODES, quotePlans, startPlanPurchase } from "../lib/planPurchase";
+import { applyReferralCode, listPlanPurchases, PlanPurchaseError, PURCHASABLE_PLAN_CODES, quotePlans, ReferralError, referralSummary, startPlanPurchase } from "../lib/planPurchase";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerEntitlement } from "../lib/entitlementService";
@@ -78,8 +78,12 @@ router.get("/:organizerId/plans", async (req, res) => {
     return res.status(403).json({ error: "You do not have permission to view billing for this organizer" });
   }
   const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
-  const [{ quotes, founding }, purchases] = await Promise.all([quotePlans(req.params.organizerId), listPlanPurchases(req.params.organizerId)]);
-  res.json({ plans: quotes, founding, purchases, canPurchase: purchaseIds.includes(req.params.organizerId) });
+  const [{ quotes, founding }, purchases, referral] = await Promise.all([
+    quotePlans(req.params.organizerId),
+    listPlanPurchases(req.params.organizerId),
+    referralSummary(req.params.organizerId),
+  ]);
+  res.json({ plans: quotes, founding, purchases, referral, canPurchase: purchaseIds.includes(req.params.organizerId) });
 });
 
 const purchaseSchema = z.object({ planCode: z.enum(PURCHASABLE_PLAN_CODES) }).strict();
@@ -105,6 +109,27 @@ router.post("/:organizerId/purchase", financialMutationRateLimit, async (req, re
     if (err instanceof PlanPurchaseError) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error("plan purchase failed", err instanceof Error ? err.message : err);
     return res.status(500).json({ error: "Could not start the purchase. Please try again." });
+  }
+});
+
+
+const referralSchema = z.object({ code: z.string().trim().min(1, "Enter a referral code").max(32) }).strict();
+
+/** Owner-only: record which organizer referred this one (once, before its first paid plan). */
+router.post("/:organizerId/referral", financialMutationRateLimit, async (req, res) => {
+  const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  if (!purchaseIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "Only the organizer's owner can add a referral code" });
+  }
+  const parsed = referralSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    const result = await applyReferralCode({ organizerId: req.params.organizerId, rawCode: parsed.data.code, userId: req.user!.id });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof ReferralError) return res.status(err.status).json({ error: err.message, code: err.code });
+    console.error("referral code failed", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Could not apply the referral code. Please try again." });
   }
 });
 
