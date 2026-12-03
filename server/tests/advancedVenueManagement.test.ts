@@ -146,7 +146,7 @@ test("AVM-02 archive and restore use soft-delete semantics", async () => {
 });
 
 
-test("AVM-02 venue location validation rejects incomplete and coordinate-based payloads", async () => {
+test("AVM-02 venue location validation rejects incomplete payloads (a complete map pin is accepted since the venue map was reinstated)", async () => {
   const { token } = await bootstrapOrganizer("validation");
   const missingLocation = await fetch(`${baseUrl}/api/venues`, {
     method: "POST",
@@ -168,7 +168,7 @@ test("AVM-02 venue location validation rejects incomplete and coordinate-based p
       longitude: 72.5714,
     }),
   });
-  assert.equal(coordinates.status, 400);
+  assert.equal(coordinates.status, 201);
 
   const invalidPostal = await fetch(`${baseUrl}/api/venues`, {
     method: "POST",
