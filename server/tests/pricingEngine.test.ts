@@ -52,12 +52,46 @@ test("calculatePricing is deterministic: identical input produces identical outp
   assert.deepEqual(second, third);
 });
 
-// Test 5 — pricing breakdown totals reconcile.
-test("breakdown reconciles: totalAmount = baseAmount + platformFeeAmount + gatewayFeeAmount + taxAmount - discountAmount", async () => {
-  for (const base of [0, 1, 499, 500, 1999, 10000, 84999.99]) {
-    const b = await calculatePricing(base);
-    const expected = b.baseAmount + b.platformFeeAmount + b.gatewayFeeAmount + b.taxAmount - b.discountAmount;
-    assert.equal(b.totalAmount, Math.round((expected + Number.EPSILON) * 100) / 100, `mismatch for base=${base}`);
+// Test 5 — pricing breakdown totals reconcile. The processing fee is part of
+// the buyer's total only when the buyer pays it; otherwise the organizer
+// absorbs it out of organizerAmount.
+test("breakdown reconciles for both processing-fee payers", async () => {
+  for (const processingFeePaidBy of ["organizer", "buyer"] as const) {
+    for (const base of [0, 1, 499, 500, 1999, 10000, 84999.99]) {
+      const b = await calculatePricing(base, { processingFeePaidBy });
+      const buyerProcessing = processingFeePaidBy === "buyer" ? b.gatewayFeeAmount : 0;
+      const attendeePlatform = b.feePaidBy === "attendee" ? b.platformFeeAmount : 0;
+      const expected = b.baseAmount + attendeePlatform + buyerProcessing + b.taxAmount - b.discountAmount;
+      assert.equal(b.totalAmount, Math.round((expected + Number.EPSILON) * 100) / 100, `mismatch for base=${base} payer=${processingFeePaidBy}`);
+      assert.equal(b.processingFeePaidBy, processingFeePaidBy);
+    }
+  }
+});
+
+// Processing fee (pricing version launch-2026-12: 2.36%).
+test("buyer pays the processing fee: it is added on top, grossed up so the organizer still nets the full price", async () => {
+  const b = await calculatePricing(1000, { processingFeePaidBy: "buyer" });
+  assert.equal(b.baseAmount, 1000);
+  assert.equal(b.totalAmount, 1024.17);
+  assert.equal(b.gatewayFeeAmount, 24.17);
+  assert.equal(b.organizerAmount, 1000);
+  assert.equal(b.platformRevenueAmount, 0);
+});
+
+test("organizer absorbs the processing fee by default: buyer pays the price, the fee comes out of organizerAmount", async () => {
+  const b = await calculatePricing(1000);
+  assert.equal(b.processingFeePaidBy, "organizer");
+  assert.equal(b.totalAmount, 1000);
+  assert.equal(b.gatewayFeeAmount, 23.6);
+  assert.equal(b.organizerAmount, 976.4);
+});
+
+test("free order: no processing fee whoever pays it", async () => {
+  for (const processingFeePaidBy of ["organizer", "buyer"] as const) {
+    const b = await calculatePricing(0, { processingFeePaidBy });
+    assert.equal(b.totalAmount, 0);
+    assert.equal(b.gatewayFeeAmount, 0);
+    assert.equal(b.organizerAmount, 0);
   }
 });
 

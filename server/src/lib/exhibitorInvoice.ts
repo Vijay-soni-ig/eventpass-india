@@ -38,6 +38,8 @@ export interface StallInvoice {
   subtotal: number;
   platformFee: { amount: number; paidBy: string } | null;
   tax: { percent: number | null; amount: number } | null;
+  /** Payment processing fee the exhibitor paid on top; null when the organizer absorbed it. */
+  processingFee: number | null;
   discount: number;
   total: number;
   refunded: number;
@@ -51,6 +53,8 @@ export interface InvoiceSource {
   baseAmount: Money;
   platformFeeAmount: Money;
   feePaidBy: string;
+  gatewayFeeAmount?: Money;
+  processingFeePaidBy?: string;
   taxAmount: Money;
   taxPercent: Money;
   discountAmount: Money;
@@ -81,6 +85,7 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
     lines.push({ description: "Price adjustment", quantity: 1, unitPrice: round2(subtotal - itemised), amount: round2(subtotal - itemised) });
   }
   const fee = round2(num(source.platformFeeAmount));
+  const processingFee = source.processingFeePaidBy === "buyer" ? round2(num(source.gatewayFeeAmount)) : 0;
   const tax = round2(num(source.taxAmount));
   const status = source.paymentStatus === "refunded" ? "refunded" : source.paymentStatus === "partially_refunded" ? "partially_refunded" : "paid";
   return {
@@ -102,6 +107,7 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
     subtotal,
     platformFee: fee > 0 ? { amount: fee, paidBy: source.feePaidBy } : null,
     tax: tax > 0 ? { percent: source.taxPercent === null || source.taxPercent === undefined ? null : num(source.taxPercent), amount: tax } : null,
+    processingFee: processingFee > 0 ? processingFee : null,
     discount: round2(num(source.discountAmount)),
     total: round2(num(source.amount)),
     refunded: round2(num(source.refundedAmount)),

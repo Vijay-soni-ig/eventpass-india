@@ -227,11 +227,14 @@ export function BookingWizard({ participation, business, contactName, review, in
                   {Number(review.payment.platformFeeAmount ?? 0) > 0 && (
                     <Row label={`Platform fee${review.payment.feePaidBy === "organizer" ? " (paid by organizer)" : ""}`} value={money(review.payment.platformFeeAmount)} />
                   )}
+                  {review.payment.processingFeePaidBy === "buyer" && Number(review.payment.gatewayFeeAmount ?? 0) > 0 && (
+                    <Row label="Payment processing fee" value={money(review.payment.gatewayFeeAmount)} />
+                  )}
                   {Number(review.payment.taxAmount ?? 0) > 0 && <Row label="Tax (GST)" value={money(review.payment.taxAmount)} />}
                   {Number(review.payment.discountAmount ?? 0) > 0 && <Row label="Discount" value={`−${money(review.payment.discountAmount)}`} />}
                   <div className="border-t border-border pt-2"><Row strong label="Total" value={`${money(review.payment.amount)} ${review.payment.currency}`} /></div>
-                  {Number(review.payment.gatewayFeeAmount ?? 0) > 0 && (
-                    <p className="text-xs text-muted-foreground">Gateway processing cost is tracked separately and is not added to your payable total.</p>
+                  {review.payment.processingFeePaidBy !== "buyer" && Number(review.payment.gatewayFeeAmount ?? 0) > 0 && (
+                    <p className="text-xs text-muted-foreground">The organizer covers the payment processing fee.</p>
                   )}
                 </section>
 

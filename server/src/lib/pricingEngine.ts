@@ -1,10 +1,14 @@
 import { getActivePricingVersion } from "./pricingVersion";
-import type { FeePayer } from "@prisma/client";
+import type { FeePayer, ProcessingFeePayer } from "@prisma/client";
 
 export interface PricingBreakdown {
   baseAmount: number;
   platformFeeAmount: number;
-  /** Informational cost tracking only — never added to what the customer pays. */
+  /**
+   * Estimated payment-gateway fee for this order. Added to what the customer
+   * pays only when `processingFeePaidBy` is "buyer"; otherwise the organizer
+   * absorbs it and it is deducted from `organizerAmount`.
+   */
   gatewayFeeAmount: number;
   taxAmount: number;
   discountAmount: number;
@@ -16,6 +20,16 @@ export interface PricingBreakdown {
   platformRevenueAmount: number;
   pricingVersionId: string;
   feePaidBy: FeePayer;
+  processingFeePaidBy: ProcessingFeePayer;
+}
+
+export interface PricingOptions {
+  /**
+   * Who pays the payment processing fee for this order. Comes from the
+   * Event's own setting (ticketProcessingFeePaidBy or stallProcessingFeePaidBy),
+   * never from the client. Defaults to the organizer.
+   */
+  processingFeePaidBy?: ProcessingFeePayer;
 }
 
 /**
@@ -45,8 +59,15 @@ function round2(value: number): number {
  * `ticketType.price * quantity` read fresh from the database) — this
  * function never accepts or trusts anything from a client request.
  */
-export async function calculatePricing(baseAmount: number): Promise<PricingBreakdown> {
+export async function calculatePricing(baseAmount: number, options: PricingOptions = {}): Promise<PricingBreakdown> {
   const pricingVersion = await getActivePricingVersion();
+  // "split" has no ratio configured anywhere, and the previous handling
+  // charged the buyer the fee AND deducted it from the organizer while
+  // recording it once. Refuse it outright rather than double-charge.
+  if (pricingVersion.feePaidBy === "split") {
+    throw new Error(`PricingVersion "${pricingVersion.code}" uses feePaidBy=split, which is not supported. Use organizer or attendee.`);
+  }
+  const processingFeePaidBy: ProcessingFeePayer = options.processingFeePaidBy ?? "organizer";
 
   let platformFeeAmount = 0;
   const feePercent = pricingVersion.platformFeePercent ? Number(pricingVersion.platformFeePercent) : 0;
@@ -84,21 +105,30 @@ export async function calculatePricing(baseAmount: number): Promise<PricingBreak
   // schema are ready for one without a future signature change here.
   const discountAmount = 0;
 
-  // No gateway-fee-passthrough configuration exists yet — tracked as 0,
-  // informational only; it is never added to what the customer pays.
-  const gatewayFeeAmount = 0;
+  const attendeePaysFee = pricingVersion.feePaidBy === "attendee";
+  const organizerPaysFee = pricingVersion.feePaidBy === "organizer";
 
-  const attendeePaysFee = pricingVersion.feePaidBy === "attendee" || pricingVersion.feePaidBy === "split";
-  const organizerPaysFee = pricingVersion.feePaidBy === "organizer" || pricingVersion.feePaidBy === "split";
-  // Note: "split" is accepted by the schema/enum as a future-proofing value,
-  // but no split-ratio configuration exists yet, so it currently behaves
-  // identically to charging the full fee to both named parties' potential
-  // share is not double-counted — only the attendee-facing total and the
-  // organizer-payable amount each independently account for the fee when
-  // their respective flag is set. A real split ratio is future scope.
+  // What the buyer pays before any processing fee.
+  const amountBeforeProcessing = round2(baseAmount + (attendeePaysFee ? platformFeeAmount : 0) + taxAmount - discountAmount);
 
-  const totalAmount = round2(baseAmount + (attendeePaysFee ? platformFeeAmount : 0) + taxAmount - discountAmount);
-  const organizerAmount = round2(baseAmount - discountAmount - (organizerPaysFee ? platformFeeAmount : 0));
+  // Payment processing fee. The gateway charges its rate on the full amount
+  // captured, so when the buyer pays it the total is grossed up: the
+  // organizer still nets the same amount as before the fee was added.
+  const processingRate = pricingVersion.processingFeePercent ? Number(pricingVersion.processingFeePercent) / 100 : 0;
+  let gatewayFeeAmount = 0;
+  let totalAmount = amountBeforeProcessing;
+  if (amountBeforeProcessing > 0 && processingRate > 0 && processingRate < 1) {
+    if (processingFeePaidBy === "buyer") {
+      totalAmount = round2(amountBeforeProcessing / (1 - processingRate));
+      gatewayFeeAmount = round2(totalAmount - amountBeforeProcessing);
+    } else {
+      gatewayFeeAmount = round2(amountBeforeProcessing * processingRate);
+    }
+  }
+
+  const organizerAmount = round2(
+    baseAmount - discountAmount - (organizerPaysFee ? platformFeeAmount : 0) - (processingFeePaidBy === "organizer" ? gatewayFeeAmount : 0)
+  );
   const platformRevenueAmount = platformFeeAmount;
 
   return {
@@ -112,5 +142,6 @@ export async function calculatePricing(baseAmount: number): Promise<PricingBreak
     platformRevenueAmount,
     pricingVersionId: pricingVersion.id,
     feePaidBy: pricingVersion.feePaidBy,
+    processingFeePaidBy,
   };
 }

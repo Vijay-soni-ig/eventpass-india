@@ -654,7 +654,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   const participation = businessIds.length
     ? await prisma.exhibitionExhibitor.findFirst({
         where: { id: req.params.id, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
-        include: { stalls: true },
+        include: { stalls: true, exhibition: { select: { event: { select: { stallProcessingFeePaidBy: true } } } } },
       })
     : null;
   if (!participation) return res.status(404).json({ error: "Participation not found" });
@@ -789,7 +789,10 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   // must win before any provider order is created; otherwise concurrent stale
   // retries can create multiple external orders even though only one booking
   // attempt is allowed to win.
-  const { payment } = await createPaymentRecord({ baseAmount });
+  const { payment } = await createPaymentRecord({
+    baseAmount,
+    processingFeePaidBy: participation.exhibition.event?.stallProcessingFeePaidBy,
+  });
 
   // Phase 30 (FP-05): the transaction below returns a discriminated result
   // rather than throwing for its "someone else changed things underneath us"
@@ -1080,6 +1083,8 @@ router.get("/:id/invoice", async (req, res) => {
     baseAmount: payment.baseAmount,
     platformFeeAmount: payment.platformFeeAmount,
     feePaidBy: payment.feePaidBy,
+    gatewayFeeAmount: payment.gatewayFeeAmount,
+    processingFeePaidBy: payment.processingFeePaidBy,
     taxAmount: payment.taxAmount,
     taxPercent: payment.pricingVersion?.taxPercent ?? null,
     discountAmount: payment.discountAmount,

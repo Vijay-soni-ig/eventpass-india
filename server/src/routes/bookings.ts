@@ -222,7 +222,7 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
       visible: true,
       exhibition: { status: "live", visibility: "public", OR: [{ eventId: null }, { event: { archivedAt: null } }] },
     },
-    include: { exhibition: { select: { organizerId: true, eventId: true } } },
+    include: { exhibition: { select: { organizerId: true, eventId: true, event: { select: { ticketProcessingFeePaidBy: true } } } } },
   });
   if (!ticketType) return res.status(404).json({ error: "Ticket type not found" });
   const organizerId = ticketType.exhibition.organizerId;
@@ -279,7 +279,11 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
           }),
           order: null,
         }
-      : await createOrderForPayment({ baseAmount: amount, notes: { exhibitionId, ticketTypeId, buyerUserId: req.user!.id } });
+      : await createOrderForPayment({
+          baseAmount: amount,
+          processingFeePaidBy: ticketType.exhibition.event?.ticketProcessingFeePaidBy,
+          notes: { exhibitionId, ticketTypeId, buyerUserId: req.user!.id },
+        });
 
   // The entitlement check + the actual TicketBooking write (the operation
   // that consumes a "visitor" slot) happen together inside one locked

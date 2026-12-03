@@ -169,7 +169,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         }
       }
 
-      const breakdown = await calculatePricing(Number(current.unitPrice) * current.quantity);
+      const breakdown = await calculatePricing(Number(current.unitPrice) * current.quantity, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy });
       const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: getPaymentProvider().name, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({

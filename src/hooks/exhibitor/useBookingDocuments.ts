@@ -30,6 +30,8 @@ export interface StallInvoice {
   subtotal: number;
   platformFee: { amount: number; paidBy: string } | null;
   tax: { percent: number | null; amount: number } | null;
+  /** Payment processing fee the exhibitor paid on top; null when the organizer covered it. */
+  processingFee?: number | null;
   discount: number;
   total: number;
   refunded: number;
