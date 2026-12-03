@@ -32,6 +32,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/events | Organizer-owned canonical Event, venue allocation, and event modules |
 | /api/event-categories | Canonical category reads |
 | /api/platform/event-categories | Super-admin category management |
+| /api/platform/cities | Super-admin city catalogue management |
 | /api/bookings | Organizer booking ownership + buyer ownership |
 | /api/exhibitor/participations | Exhibition-backed exhibitor participation ownership |
 | /api/event-exhibitor-participations | Standalone Event exhibitor application, review, withdrawal, and business tenant boundary |
