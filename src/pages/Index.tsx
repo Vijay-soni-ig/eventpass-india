@@ -13,11 +13,13 @@ import ExhibitionCard from "@/components/ExhibitionCard";
 import { usePublicExhibitions } from "@/hooks/usePublicExhibitions";
 import { useCity } from "@/hooks/useCityContext";
 import { CityCard } from "@/components/CityCard";
+import { usePublicCities } from "@/hooks/usePublicCities";
+import { mergeCityTiles } from "@/lib/cityMatch";
 import { NearbyEventsSection } from "@/components/home/NearbyEventsSection";
 import { RecommendedEventsSection } from "@/components/home/RecommendedEventsSection";
 import { VisitorPersonalizationPreferences } from "@/components/home/VisitorPersonalizationPreferences";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
-import { deriveExhibitionCities, deriveExhibitionCategories, discoveryValuesEqual } from "@/lib/discovery";
+import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
 import heroBanner from "@/assets/hero-banner.jpg";
 
 const RECENT_SEARCHES_KEY = "exhibittix:recent-searches";
@@ -100,17 +102,10 @@ const Index = () => {
   const cities = useMemo(() => deriveExhibitionCities(exhibitions), [exhibitions]);
   const categories = useMemo(() => deriveExhibitionCategories(exhibitions), [exhibitions]);
 
-  // A real photo from one of that city's own live exhibitions — never a
-  // stock/scraped image (see CityCard.tsx for why, and its on-brand
-  // fallback for when none exists).
-  const cityImages = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const c of cities) {
-      const withImage = exhibitions.find((e) => discoveryValuesEqual(e.city, c.value) && e.coverImageUrl);
-      map.set(c.value, withImage?.coverImageUrl ?? null);
-    }
-    return map;
-  }, [cities, exhibitions]);
+  // Landmark photos come from the admin-managed city catalogue, never from
+  // event covers. Spellings of one city ("Bangalore"/"Bengaluru") become one tile.
+  const { data: catalog = [] } = usePublicCities();
+  const cityTiles = useMemo(() => mergeCityTiles(cities, catalog), [cities, catalog]);
 
   // "Featured" = the API's own default ordering (most recently published
   // live/public exhibitions first, see server/src/routes/public.ts) — not a
@@ -465,14 +460,8 @@ const Index = () => {
                 </Link>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-                {cities.map((c) => (
-                  <CityCard
-                    key={c.value}
-                    city={c.label}
-                    slug={c.value}
-                    count={c.count}
-                    imageUrl={cityImages.get(c.value) ?? null}
-                  />
+                {cityTiles.map((c) => (
+                  <CityCard key={c.value} city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
                 ))}
               </div>
             </section>

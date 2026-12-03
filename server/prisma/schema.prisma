@@ -2079,6 +2079,32 @@ model EventCategory {
   @@map("event_categories")
 }
 
+// Platform-level city catalogue (managed by Super Admin). Drives the homepage
+// "Popular cities" landmark tiles. Events keep their free-text `city`; tiles
+// match by slug or alias, so no event data depends on this table.
+model City {
+  id             String   @id @default(uuid())
+  name           String
+  slug           String   @unique
+  state          String?
+  /// Other spellings seen in event data, e.g. "Bangalore" for Bengaluru. Stored lowercase.
+  aliases        String[] @default([])
+  imageUrl       String?  @map("image_url")
+  imageSmallUrl  String?  @map("image_small_url")
+  imageAlt       String?  @map("image_alt")
+  imageCredit    String?  @map("image_credit")
+  imageSourceUrl String?  @map("image_source_url")
+  imageLicence   String?  @map("image_licence")
+  active         Boolean  @default(true)
+  featured       Boolean  @default(false)
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([active, sortOrder])
+  @@map("cities")
+}
+
 enum VisitorEventInteractionType {
   VIEW
   CLICK

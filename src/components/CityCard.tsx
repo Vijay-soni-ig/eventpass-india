@@ -1,86 +1,65 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, ArrowRight } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ArrowRight } from "lucide-react";
+import type { CatalogCity } from "@/lib/cityMatch";
 
 interface CityCardProps {
   city: string;
-  /** Real value as it appears in exhibition data — used verbatim in the
-   *  query param, same convention as every other city link in the app. */
+  /** Real value as it appears in event data, used verbatim in the query param. */
   slug: string;
   count: number;
-  /** A real exhibition photo from this city (the first live exhibition in
-   *  it that has one) — never a stock/scraped image. `null` when no
-   *  exhibition in this city has a cover image yet. */
-  imageUrl: string | null;
+  /** Catalogue entry (admin-managed landmark photo); null when this city has none yet. */
+  catalog: CatalogCity | null;
 }
 
-// No city-image infrastructure exists anywhere in the app (no CMS field, no
-// static asset mapping — confirmed by a repo-wide search before writing this
-// component). Rather than invent one or reach for an external stock photo
-// (both explicitly disallowed), the fallback is a branded, on-token visual:
-// the same gradient used everywhere else for brand moments (gradient-hero)
-// plus the city's own initial — never a generic broken-image icon, and
-// nothing that claims to depict a place ExhibitTix hasn't actually
-// photographed.
-function CityImageFallback({ city }: { city: string }) {
+// Decorative skyline for cities without a landmark photo yet. It states nothing
+// about the place, and the full city name sits on top of it.
+function CityFallback() {
   return (
-    <div className="w-full h-full gradient-hero flex items-center justify-center" aria-hidden="true">
-      <span className="font-display text-2xl font-bold text-on-brand/90">
-        {city.charAt(0).toUpperCase()}
-      </span>
+    <div className="gradient-hero absolute inset-0" aria-hidden="true">
+      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-3/5 w-full text-on-brand/15" fill="currentColor">
+        <path d="M0 120V84h14V64h10v20h8V50h12v34h10V70h12v14h10V40h14v44h10V60h12v24h12V74h10v10h14V56h10v28h12v36z" />
+      </svg>
     </div>
   );
 }
 
-export function CityCard({ city, slug, count, imageUrl }: CityCardProps) {
+export function CityCard({ city, slug, count, catalog }: CityCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const showImage = !!imageUrl && !imgFailed;
+  const src = catalog?.imageUrl ?? null;
+  const showImage = !!src && !imgFailed;
+  const small = catalog?.imageSmallUrl && catalog.imageSmallUrl !== src ? `${catalog.imageSmallUrl} 480w, ${src} 960w` : undefined;
 
   return (
     <Link
       to={`/exhibitions?city=${encodeURIComponent(slug)}`}
-      className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-      aria-label={`Explore exhibitions in ${city} — ${count} exhibition${count === 1 ? "" : "s"}`}
+      className="group relative block aspect-[4/5] overflow-hidden rounded-xl border border-border/50 bg-muted shadow-sm transition-shadow duration-base ease-standard hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      aria-label={`Explore events in ${city}, ${count} event${count === 1 ? "" : "s"}`}
     >
-      <Card className="card-premium overflow-hidden h-full">
-        <div className="relative aspect-square overflow-hidden bg-muted">
-          {showImage ? (
-            <img
-              src={imageUrl}
-              alt=""
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-              loading="lazy"
-              onError={() => setImgFailed(true)}
-            />
-          ) : (
-            <CityImageFallback city={city} />
-          )}
-
-          {/* Details stay hidden until hover/focus — the image alone is the
-              default state, per design direction. group-focus-within keeps
-              this reachable via keyboard, and the Link's own aria-label
-              carries the same info for anyone who can't hover at all
-              (touch, screen readers). */}
-          <div
-            className="absolute inset-0 flex flex-col justify-end p-2.5 bg-gradient-to-t from-foreground/85 via-foreground/30 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100"
-            aria-hidden="true"
-          >
-            <div className="flex items-center gap-1 font-semibold text-background text-sm">
-              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{city}</span>
-            </div>
-            <p className="text-xs text-background/80">
-              {count} exhibition{count === 1 ? "" : "s"}
-            </p>
-            <p className="flex items-center gap-1 text-xs font-medium text-background mt-1">
-              Explore
-              <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-            </p>
-          </div>
-        </div>
-      </Card>
+      {showImage ? (
+        <img
+          src={src}
+          srcSet={small}
+          sizes="(min-width: 1280px) 16vw, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 46vw"
+          alt={catalog?.imageAlt ?? `${city} landmark`}
+          width={480}
+          height={600}
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-slow ease-standard motion-safe:group-hover:scale-105"
+        />
+      ) : (
+        <CityFallback />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-brand-navy-deep/85 via-brand-navy-deep/20 to-transparent" aria-hidden="true" />
+      <div className="absolute inset-x-0 bottom-0 p-3 text-on-brand">
+        <p className="font-display text-lg font-semibold leading-tight">{city}</p>
+        <p className="mt-0.5 flex items-center justify-between text-sm text-on-brand/85">
+          <span>{count} event{count === 1 ? "" : "s"}</span>
+          <ArrowRight className="h-4 w-4 transition-transform duration-base motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+        </p>
+      </div>
     </Link>
   );
 }
-
