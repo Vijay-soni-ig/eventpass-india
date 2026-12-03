@@ -47,6 +47,8 @@ export type Permission =
   // Connect/replace/disconnect the organizer's own gateway account, which
   // decides where ticket and stall money goes. Owner only.
   | "paymentAccount:manage"
+  // Buy a plan from ExhibitTix (spends the organizer's money). Owner only.
+  | "plan:purchase"
   | "scanner:use"
   | "checkin:override"
   | "organizerMember:manage"
@@ -92,7 +94,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
     "organizerMember:manage", "organizerMember:view", "organizerProfile:manage", "organizerGallery:manage",
     "exhibitionExhibitor:manage", "exhibitionExhibitor:view", "eventExhibitor:manage", "eventExhibitor:view", "registration:view", "registration:manage",
     "dashboard:view", "dashboard:manage", "whatsappCampaign:view", "whatsappCampaign:manage",
-    "paymentAccount:manage",
+    "paymentAccount:manage", "plan:purchase",
   ],
   ORGANIZER_ADMIN: [
     "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view",

@@ -104,6 +104,11 @@ export async function cleanupOrganizers(organizerIds: string[]) {
   await prisma.exhibitorMembership.deleteMany({ where: { exhibitorBusinessId: { in: businessIds } } });
   await prisma.exhibitorBusiness.deleteMany({ where: { id: { in: businessIds } } });
   await prisma.ticketType.deleteMany({ where: { exhibitionId: { in: exhibitionIds } } });
+  const planPurchases = await prisma.planPurchase.findMany({ where: { organizerId: { in: organizerIds } }, select: { paymentId: true } });
+  const planPaymentIds = planPurchases.map((p) => p.paymentId).filter((id): id is string => !!id);
+  await prisma.planPurchase.deleteMany({ where: { organizerId: { in: organizerIds } } });
+  await prisma.paymentEvent.deleteMany({ where: { paymentId: { in: planPaymentIds } } });
+  await prisma.payment.deleteMany({ where: { id: { in: planPaymentIds } } });
   await prisma.subscription.deleteMany({ where: { organizerId: { in: organizerIds } } });
   await prisma.exhibition.deleteMany({ where: { id: { in: exhibitionIds } } });
   await prisma.organizerMembership.deleteMany({ where: { organizerId: { in: organizerIds } } });

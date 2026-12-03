@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, CreditCard, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { useOrganizerSubscriptions } from "@/hooks/organizer/useSubscription";
+import { PlanPurchasePanel } from "@/components/organizer/PlanPurchasePanel";
 
 const RESOURCE_LABEL: Record<string, string> = {
   exhibition: "Active events",
@@ -91,7 +92,7 @@ export default function OrganizerPlanManagement() {
               {entry.subscription && (
                 <div className="sm:text-right">
                   <p className="text-2xl font-semibold">{formatPrice(entry.subscription.plan.price, entry.subscription.plan.currency)}</p>
-                  <p className="text-xs text-muted-foreground">Listed plan price · no charge here</p>
+                  <p className="text-xs text-muted-foreground">Plan price</p>
                 </div>
               )}
             </CardHeader>
@@ -144,31 +145,22 @@ export default function OrganizerPlanManagement() {
           {entry.trialConsumed && entry.subscription?.status === "trialing" && (
             <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
               <p className="font-medium">Your free first exhibition has been used.</p>
-              <p className="mt-1 text-muted-foreground">Review the available commercial plans and contact our team to discuss the right option for your next event.</p>
+              <p className="mt-1 text-muted-foreground">Buy a plan below to run your next event.</p>
             </div>
           )}
 
-          <section aria-labelledby="upgrade-options-heading" className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-            <Card>
-              <CardHeader>
-                <CardTitle id="upgrade-options-heading" className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" />Explore an upgrade</CardTitle>
-                <CardDescription>Compare available plans, then ask our team to review the best fit for your event volume and operating needs.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3 sm:flex-row">
-                <Button asChild><Link to="/pricing">View plans and pricing <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
-                <Button asChild variant="outline"><Link to="/organizer-demo">Request an upgrade review</Link></Button>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" />Billing transparency</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm text-muted-foreground">
-                <p>You can review your current subscription and compare plans here. Your plan will not change just by viewing pricing.</p>
-                <p>Self-service checkout is not enabled yet. Upgrade requests are reviewed by the ExhibitTix team; no payment is taken from this screen.</p>
-              </CardContent>
-            </Card>
-          </section>
+          <PlanPurchasePanel organizerId={entry.organizer.id} />
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" />Need more than Growth?</CardTitle>
+              <CardDescription>Enterprise has no limits, custom terms and a dedicated contact. Compare every plan or talk to us.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 sm:flex-row">
+              <Button asChild variant="outline"><Link to="/pricing">View plans and pricing <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+              <Button asChild variant="outline"><Link to="/organizer-demo">Talk to us about Enterprise</Link></Button>
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

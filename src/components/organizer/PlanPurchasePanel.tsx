@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CreditCard, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
+import { api } from "@/lib/apiClient";
+import type { Payment, PaymentOrder } from "@/hooks/usePayments";
+import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode } from "@/hooks/organizer/useSubscription";
+
+const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+const PLAN_SUMMARY: Record<PlanQuote["code"], string> = {
+  starter: "1 active event · 2,000 visitors · 100 stalls · 5 team seats",
+  growth: "10,000 visitors · 300 stalls · 15 team seats",
+  growth_annual: "Up to 12 events a year · Growth limits",
+};
+
+const PRICE_UNIT: Record<PlanQuote["code"], string> = {
+  starter: "per event",
+  growth: "per event",
+  growth_annual: "per year",
+};
+
+const OFFER_LABEL: Record<PlanOfferCode, string> = {
+  founding_first_growth_free: "First Growth event free",
+  founding_half_price: "Founding offer: 50% off",
+  launch_annual: "Launch price until 31 Mar 2027",
+};
+
+interface PurchaseResponse {
+  purchase: { id: string; amount: number; planName: string };
+  payment: Payment | null;
+  order: PaymentOrder | null;
+  activated: boolean;
+}
+
+/**
+ * Buy a plan from inside the app. Prices and offers come from the server;
+ * the plan only switches after the server verifies the payment (or at once
+ * when an offer makes it free).
+ */
+export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
+  const queryClient = useQueryClient();
+  const quotes = useOrganizerPlanQuotes(organizerId);
+  const [checkout, setCheckout] = useState<{ payment: Payment; order: PaymentOrder; planName: string } | null>(null);
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["organizer-plan-quotes", organizerId] });
+    queryClient.invalidateQueries({ queryKey: ["organizer-subscription-entitlement"] });
+  };
+
+  const buy = useMutation({
+    mutationFn: (planCode: PlanQuote["code"]) => api.post<PurchaseResponse>(`/api/organizer/subscription/${organizerId}/purchase`, { planCode }),
+    onSuccess: (result) => {
+      if (result.activated) {
+        toast.success(`${result.purchase.planName} is now active`);
+        refresh();
+        return;
+      }
+      if (result.payment && result.order) setCheckout({ payment: result.payment, order: result.order, planName: result.purchase.planName });
+    },
+    onError: (err) => toast.error("Could not start the purchase", { description: err instanceof Error ? err.message : "Please try again." }),
+  });
+
+  if (quotes.isLoading) return <p className="text-sm text-muted-foreground" role="status">Loading plans…</p>;
+  if (quotes.isError || !quotes.data) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+        Plans could not be loaded.
+        <Button variant="outline" size="sm" onClick={() => quotes.refetch()}>Try again</Button>
+      </div>
+    );
+  }
+
+  const { plans, founding, purchases, canPurchase } = quotes.data;
+  const lastPaid = purchases.find((p) => p.status === "paid");
+
+  return (
+    <section aria-labelledby="buy-plan-heading" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="buy-plan-heading" className="flex items-center gap-2 text-lg font-semibold"><CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />Upgrade your plan</h2>
+          <p className="text-sm text-muted-foreground">0% commission on every plan. Ticket and stall money always goes to your own Razorpay account.</p>
+        </div>
+        {founding.isFoundingOrganizer ? (
+          <Badge variant="secondary" className="gap-1"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />Founding organizer #{founding.slotNumber}</Badge>
+        ) : founding.slotsLeft > 0 ? (
+          <Badge variant="secondary" className="gap-1"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />{founding.slotsLeft} founding spots left</Badge>
+        ) : null}
+      </div>
+
+      {founding.isFoundingOrganizer && founding.discountEndsAt && (
+        <p className="text-sm text-muted-foreground">
+          As a founding organizer you get 50% off Starter and Growth until {new Date(founding.discountEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+          {founding.freeGrowthUsed ? "." : ", and your first Growth event is free."}
+        </p>
+      )}
+      {!founding.isFoundingOrganizer && founding.slotsLeft > 0 && (
+        <p className="text-sm text-muted-foreground">The first 50 organizers to buy a plan get their first Growth event free, then 50% off Starter and Growth for 24 months.</p>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {plans.map((plan) => {
+          const pending = buy.isPending && buy.variables === plan.code;
+          return (
+            <Card key={plan.code} className="flex flex-col">
+              <CardHeader className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="text-base">{plan.name}</CardTitle>
+                  {plan.offerCode && <Badge>{OFFER_LABEL[plan.offerCode]}</Badge>}
+                </div>
+                <CardDescription>{PLAN_SUMMARY[plan.code]}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex-1">
+                <p className="text-2xl font-semibold">
+                  {plan.amount === 0 ? "Free" : inr(plan.amount)}
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">{plan.amount === 0 ? "for your first event" : PRICE_UNIT[plan.code]}</span>
+                </p>
+                {plan.discountAmount > 0 && (
+                  <p className="text-sm text-muted-foreground"><span className="line-through">{inr(plan.listPrice)}</span> list price</p>
+                )}
+              </CardContent>
+              <CardFooter className="flex-col items-stretch gap-2">
+                {plan.purchasable ? (
+                  <Button onClick={() => buy.mutate(plan.code)} disabled={!canPurchase || buy.isPending}>
+                    {pending ? "Starting…" : plan.amount === 0 ? `Activate ${plan.name}` : `Buy ${plan.name}`}
+                  </Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{plan.blockedReason}</p>
+                )}
+              </CardFooter>
+            </Card>
+          );
+        })}
+      </div>
+
+      {!canPurchase && <p className="text-sm text-muted-foreground">Only the account owner can buy a plan.</p>}
+      <p className="text-xs text-muted-foreground">
+        A purchase covers 12 months. Prices are shown without GST; ExhibitTix is not GST-registered yet. Your plan changes only after the payment is confirmed.
+      </p>
+
+      {lastPaid && (
+        <p className="text-sm text-muted-foreground">
+          Last purchase: {lastPaid.planName}, {lastPaid.amount === 0 ? "free" : inr(lastPaid.amount)}
+          {lastPaid.periodEnd ? `, valid until ${new Date(lastPaid.periodEnd).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
+        </p>
+      )}
+
+      {checkout && (
+        <PaymentGatewayDialog
+          open
+          payment={checkout.payment}
+          order={checkout.order}
+          onClose={() => { setCheckout(null); refresh(); }}
+          onSettled={(status) => {
+            if (status === "paid") toast.success(`${checkout.planName} is now active`);
+            refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}

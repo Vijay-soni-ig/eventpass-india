@@ -588,7 +588,7 @@ export interface PlatformDashboardMetrics {
     refunds: PlatformPeriodMetric;
     /** grossRevenue - refunds. */
     netRevenue: PlatformPeriodMetric;
-    /** Platform fee share (Payment.platformRevenueAmount) on collected payments, before refunds. */
+    /** Platform fee share (Payment.platformRevenueAmount) on collected event payments, before refunds, plus plan fees collected net of refunds. */
     platformEarnings: PlatformPeriodMetric;
     transactions: PlatformPeriodMetric;
     activeExhibitions: { current: number; startingSoon: number };
@@ -743,6 +743,8 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     recentActivityRows,
     collectedCurrentAgg,
     collectedPreviousAgg,
+    planRevenueCurrentAgg,
+    planRevenuePreviousAgg,
   ] = await Promise.all([
     prisma.organizer.count(),
     prisma.organizer.count({ where: { suspended: false } }),
@@ -754,10 +756,12 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.exhibitorBusiness.count({ where: { createdAt: { gte: from, lte: to } } }),
     prisma.organizer.count({ where: { createdAt: { gte: from, lte: to } } }),
     prisma.exhibition.count({ where: { createdAt: { gte: from, lte: to } } }),
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: from, lte: to } }, _sum: { amount: true } }),
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to } }, _sum: { amount: true } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to } } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to } } }),
+    // Event money only (tickets and stalls). Plan purchases are ExhibitTix's
+    // own revenue and are counted in platformEarnings, not GMV.
+    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null } } }),
+    prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } } }),
     prisma.ticketBooking.findMany({
       where: { buyerUserId: { not: null }, createdAt: { gte: from, lte: to } },
       distinct: ["buyerUserId"],
@@ -789,6 +793,7 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       LEFT JOIN payments p
         ON p.status = 'paid'
         AND p."createdAt" BETWEEN ${from} AND ${to}
+        AND NOT EXISTS (SELECT 1 FROM plan_purchases pp WHERE pp."paymentId" = p.id)
         AND date_trunc(${granularity}, p."createdAt") = b.bucket
       GROUP BY b.bucket
       ORDER BY b.bucket
@@ -901,12 +906,21 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       include: { actorUser: { select: { email: true } } },
     }),
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { is: null } },
       _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
     }),
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } },
       _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
+    }),
+    // Plan fees ExhibitTix collected (net of refunds) count toward platform earnings.
+    prisma.payment.aggregate({
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { isNot: null } },
+      _sum: { platformRevenueAmount: true, refundedAmount: true },
+    }),
+    prisma.payment.aggregate({
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { isNot: null } },
+      _sum: { platformRevenueAmount: true, refundedAmount: true },
     }),
   ]);
 
@@ -918,8 +932,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
   const refundsPrevious = Number(collectedPreviousAgg._sum.refundedAmount ?? 0);
   const netCurrent = grossCurrent - refundsCurrent;
   const netPrevious = grossPrevious - refundsPrevious;
-  const earningsCurrent = Number(collectedCurrentAgg._sum.platformRevenueAmount ?? 0);
-  const earningsPrevious = Number(collectedPreviousAgg._sum.platformRevenueAmount ?? 0);
+  const planEarnings = (agg: { _sum: { platformRevenueAmount: unknown; refundedAmount: unknown } }) =>
+    Number(agg._sum.platformRevenueAmount ?? 0) - Number(agg._sum.refundedAmount ?? 0);
+  const earningsCurrent = Number(collectedCurrentAgg._sum.platformRevenueAmount ?? 0) + planEarnings(planRevenueCurrentAgg);
+  const earningsPrevious = Number(collectedPreviousAgg._sum.platformRevenueAmount ?? 0) + planEarnings(planRevenuePreviousAgg);
   const visitorsCurrent = visitorsCurrentRows.length;
   const visitorsPrevious = visitorsPreviousRows.length;
 
