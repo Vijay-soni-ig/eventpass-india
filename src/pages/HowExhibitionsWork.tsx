@@ -70,14 +70,14 @@ const HowExhibitionsWork = () => {
   const benefits = [
     { icon: Users, title: "2M+ reach", description: "Access millions of potential visitors" },
     { icon: Zap, title: "Quick setup", description: "Go live in under 30 minutes" },
-    { icon: CreditCard, title: "Fast payouts", description: "Receive payments within 48 hours" },
+    { icon: CreditCard, title: "0% commission", description: "Keep 100% of your ticket and stall sales" },
     { icon: Headphones, title: "Dedicated support", description: "Personal account manager" },
   ];
 
   const pricingFeatures = [
     "Free exhibition listing",
     "No setup fees",
-    "Competitive transaction fees",
+    "0% commission on tickets and stalls",
     "Free marketing on our platform",
     "Dedicated exhibitor dashboard",
     "24/7 customer support",
@@ -164,10 +164,10 @@ const HowExhibitionsWork = () => {
               <Badge variant="outline" className="mb-4 border-primary/30 text-primary">
                 Transparent Pricing
               </Badge>
-              <h2 className="section-title text-left mb-6">Free to list, pay only when you sell</h2>
+              <h2 className="section-title text-left mb-6">Free to start, no commission ever</h2>
               <p className="text-muted-foreground text-lg mb-8">
-                We believe in success-based pricing. List your exhibition for free and only pay a small 
-                commission when you make a sale. No hidden fees, no surprises.
+                Run a small exhibition free. For bigger events, pay one flat price per event. ExhibitTix
+                never takes a cut of your ticket or stall sales. No hidden fees, no surprises.
               </p>
               <ul className="space-y-3 mb-8">
                 {pricingFeatures.map((feature, index) => (

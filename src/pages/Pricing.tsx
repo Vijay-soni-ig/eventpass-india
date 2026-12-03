@@ -15,150 +15,130 @@ type Plan = {
   price: string;
   cadence: string;
   description: string;
-  transaction: string;
-  ticketFee: string;
-  stallFee: string;
+  limits: string;
   cta: string;
   href: string;
   featured?: boolean;
   features: string[];
 };
 
+// Launch price list, decided 3 Dec 2026. ExhibitTix takes no commission on
+// tickets or stalls on any plan: buyers pay the organizer, and the only
+// per-order cost is the payment gateway's processing fee, which the
+// organizer can pass to the buyer. No GST is added to plan prices until
+// ExhibitTix is GST-registered.
 const plans: Plan[] = [
   {
-    name: "Start Free",
-    eyebrow: "First exhibition",
+    name: "Free",
+    eyebrow: "Small and first events",
     price: "₹0",
-    cadence: "first exhibition",
-    description: "Launch your first exhibition with the core operating workflow in place.",
-    transaction: "3% ticket / 1.5% stall",
-    ticketFee: "3%",
-    stallFee: "1.5%",
-    cta: "Start Your Event",
+    cadence: "forever",
+    description: "Run a small event end to end, with every feature switched on.",
+    limits: "1 active event · 300 visitors · 20 stalls · 2 team seats",
+    cta: "Start free",
     href: "/auth",
     features: [
-      "Event setup and management",
-      "Venue, halls and stall inventory",
-      "Exhibitor management",
-      "Visitor registration and ticketing",
-      "QR check-in",
-      "Lead capture and analytics",
+      "Event page, ticketing and registration",
+      "Floor plan and stall booking",
+      "Exhibitor applications and approvals",
+      "QR check-in and lead capture",
+      "Analytics",
     ],
   },
   {
     name: "Starter",
-    eyebrow: "For growing organizers",
+    eyebrow: "Growing organizers",
     price: "₹14,999",
     cadence: "per event",
-    description: "A complete event operating layer for organizers running exhibitions regularly.",
-    transaction: "2% ticket / 1% stall",
-    ticketFee: "2%",
-    stallFee: "1%",
-    cta: "Book a Demo",
+    description: "For regular exhibitions and conferences of a few thousand visitors.",
+    limits: "2,000 visitors · 100 stalls · 5 team seats",
+    cta: "Book a demo",
     href: "/organizer-demo",
     features: [
-      "Everything in Start Free",
-      "Advanced event operations",
-      "Interactive floor plans",
-      "Stall pricing and allocation",
-      "Team and operational workflows",
-      "Event-level analytics",
+      "Everything in Free",
+      "Higher limits for bigger events",
+      "Email support, reply within 1 business day",
     ],
   },
   {
     name: "Growth",
-    eyebrow: "For established organizers",
+    eyebrow: "Established organizers",
     price: "₹24,999",
     cadence: "per event",
-    description: "More control and lower transaction fees for higher-volume event businesses.",
-    transaction: "1% ticket / 0.5% stall",
-    ticketFee: "1%",
-    stallFee: "0.5%",
-    cta: "Book a Demo",
+    description: "For large trade shows with hundreds of exhibitors.",
+    limits: "10,000 visitors · 300 stalls · 15 team seats",
+    cta: "Book a demo",
     href: "/organizer-demo",
     featured: true,
     features: [
       "Everything in Starter",
-      "Lower transaction fees",
-      "Advanced analytics and reporting",
-      "Broader team workflows",
-      "Operational reporting",
-      "Built for repeat event operations",
+      "Priority email and phone support",
+      "Help setting up your first floor plan",
+    ],
+  },
+  {
+    name: "Growth Annual",
+    eyebrow: "Full event calendars",
+    price: "₹1,49,000",
+    cadence: "per year",
+    description: "Growth for every event you run in a year, at one price.",
+    limits: "Up to 12 events a year · Growth limits per event",
+    cta: "Talk to sales",
+    href: "/organizer-demo",
+    features: [
+      "Everything in Growth",
+      "Onboarding call for your team",
+      "Cheaper than Growth from the 6th event",
     ],
   },
   {
     name: "Enterprise",
-    eyebrow: "For large portfolios",
-    price: "Custom",
-    cadence: "for your requirements",
-    description: "A tailored commercial model for large organizers with specific event volume, operating and implementation requirements.",
-    transaction: "Negotiated",
-    ticketFee: "Negotiated",
-    stallFee: "Negotiated",
-    cta: "Talk to Sales",
-    href: "/organizer-demo",
-    features: [
-      "Tailored commercial structure",
-      "Event portfolio requirements",
-      "Custom transaction economics",
-      "Implementation requirements discussion",
-      "Operational and reporting requirements",
-      "Enterprise sales engagement",
-    ],
-  },
-  {
-    name: "Annual Growth",
-    eyebrow: "For multi-event teams",
-    price: "₹1,49,000",
+    eyebrow: "Large portfolios",
+    price: "From ₹3,00,000",
     cadence: "per year",
-    description: "Unlimited events on the Growth operating model for teams with a full event calendar.",
-    transaction: "0.75% ticket / 0.5% stall",
-    ticketFee: "0.75%",
-    stallFee: "0.5%",
-    cta: "Talk to Sales",
+    description: "Unlimited events and volume, with terms built around your business.",
+    limits: "Unlimited events, visitors, stalls and seats",
+    cta: "Talk to sales",
     href: "/organizer-demo",
     features: [
-      "Everything in Growth",
-      "Unlimited events",
-      "Annual commercial commitment",
-      "Lower ticket transaction fee",
-      "Multi-event operating model",
-      "Enterprise sales engagement",
+      "Everything in Growth Annual",
+      "Named account manager",
+      "Service-level agreement",
     ],
   },
 ];
 
 const faqs = [
   {
-    q: "Who pays for ExhibitTix?",
-    a: "ExhibitTix is organizer-first. The software plan is purchased by the organizer, with applicable transaction fees on ticket and stall payments.",
+    q: "Does ExhibitTix take a commission on tickets or stalls?",
+    a: "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.",
   },
   {
-    q: "Are gateway charges included?",
-    a: "No. Payment gateway charges are separate from the ExhibitTix transaction fee and depend on the payment provider and applicable payment method.",
+    q: "What is the payment processing fee?",
+    a: "The payment gateway charges about 2.36% (2% plus GST) on each paid order. You choose, separately for visitor tickets and exhibitor stalls, whether you absorb it or the buyer pays it. If the buyer pays, checkout shows it as its own line and you receive the full price.",
   },
   {
-    q: "What does 'first exhibition free' mean?",
-    a: "The launch offer lets an organizer use the Start Free package for their first exhibition. Applicable ticket and stall transaction fees still apply.",
+    q: "Do visitors or exhibitors pay ExhibitTix anything?",
+    a: "No. Free tickets and registrations are always free. On paid orders, buyers pay your price plus, if you choose, the processing fee. There are no hidden booking fees.",
   },
   {
-    q: "Can I change plans later?",
-    a: "Yes. Your commercial plan can change as your event portfolio grows. The applicable pricing version and transaction rates are recorded for payment calculations.",
+    q: "Is GST added to plan prices?",
+    a: "Plan prices are shown as charged. If GST becomes applicable to ExhibitTix, it will be shown separately on your invoice before you pay.",
   },
   {
-    q: "Do you charge visitors to use ExhibitTix?",
-    a: "The core SaaS commercial model is organizer-first. Any attendee-facing fee treatment depends on the configured payment and event pricing rules.",
+    q: "What counts as one event?",
+    a: "One event of up to 7 days. A per-event plan covers that event for 12 months from purchase. If you need more capacity mid-event, you can upgrade and what you already paid is credited.",
   },
   {
-    q: "What is included in Enterprise?",
-    a: "Enterprise pricing is tailored to the organizer's operating model, event volume, commercial requirements and implementation needs.",
+    q: "Is there a launch offer?",
+    a: "Yes. Our first 50 founding organizers get their first Growth event free and 50% off any plan for 24 months. Growth Annual is ₹99,000 for the first year if paid before 31 March 2027. Book a demo to apply.",
   },
 ];
 
 const Pricing = () => {
   return (
     <div className="min-h-screen bg-background">
-      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Simple organizer-first pricing for exhibitions and events. Choose per-event or annual software plans with transparent ticket and stall transaction fees." canonicalUrl="/pricing" />
+      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Free for small events, then simple per-event or annual plans. ExhibitTix takes 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
       <Header />
 
       <main>
@@ -172,11 +152,11 @@ const Pricing = () => {
               Pricing that scales with your event business.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/65 md:text-lg">
-              Start with your first exhibition, move to per-event plans as you grow, or choose Annual Growth when you run events throughout the year.
+              Start free, pay per event as you grow, or choose Growth Annual when you run events all year. ExhibitTix never takes a cut of your ticket or stall sales.
             </p>
 
             <div className="mx-auto mt-8 flex max-w-xl flex-wrap items-center justify-center gap-3 text-sm text-white/70">
-              {["Organizer-first SaaS", "Per-event pricing", "Transparent transaction fees"].map((item) => (
+              {["0% commission", "Free plan", "Per-event or annual"].map((item) => (
                 <span key={item} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
                   <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   {item}
@@ -198,7 +178,7 @@ const Pricing = () => {
               >
                 {plan.featured && (
                   <div className="absolute right-4 top-4">
-                    <Badge className="bg-primary text-primary-foreground">Most flexible</Badge>
+                    <Badge className="bg-primary text-primary-foreground">Recommended</Badge>
                   </div>
                 )}
                 <CardHeader className="pb-4">
@@ -220,9 +200,9 @@ const Pricing = () => {
                   </Button>
 
                   <div className="mt-6 rounded-xl bg-muted/50 p-4">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Transaction fees</div>
-                    <div className="mt-2 text-sm font-semibold">{plan.transaction}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">Gateway charges separate</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Includes</div>
+                    <div className="mt-2 text-sm font-semibold">{plan.limits}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">0% commission on tickets and stalls</div>
                   </div>
 
                   <ul className="mt-6 space-y-3">
@@ -240,13 +220,13 @@ const Pricing = () => {
 
           <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-card">
             <StackTable className="w-full text-left text-sm sm:min-w-[720px]">
-              <caption className="sr-only">ExhibitTix launch transaction fee comparison</caption>
+              <caption className="sr-only">ExhibitTix plan comparison</caption>
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-5 py-4 font-semibold">Plan</th>
                   <th className="px-5 py-4 font-semibold">Software price</th>
-                  <th className="px-5 py-4 font-semibold">Ticket transaction</th>
-                  <th className="px-5 py-4 font-semibold">Stall transaction</th>
+                  <th className="px-5 py-4 font-semibold">Includes</th>
+                  <th className="px-5 py-4 font-semibold">Commission</th>
                   <th className="px-5 py-4 font-semibold">Best fit</th>
                 </tr>
               </thead>
@@ -255,8 +235,8 @@ const Pricing = () => {
                   <tr key={plan.name}>
                     <td className="px-5 py-4 font-semibold">{plan.name}</td>
                     <td className="px-5 py-4">{plan.price} <span className="text-muted-foreground">{plan.cadence}</span></td>
-                    <td className="px-5 py-4">{plan.ticketFee}</td>
-                    <td className="px-5 py-4">{plan.stallFee}</td>
+                    <td className="px-5 py-4">{plan.limits}</td>
+                    <td className="px-5 py-4">0%</td>
                     <td className="px-5 py-4 text-muted-foreground">{plan.eyebrow}</td>
                   </tr>
                 ))}
@@ -269,7 +249,7 @@ const Pricing = () => {
           <div className="container mx-auto grid gap-5 px-4 py-12 md:grid-cols-3 md:py-14">
             {[
               [Building2, "One organizer platform", "Events, venues, exhibitors, visitors, tickets, check-in, leads and analytics in one operating workflow."],
-              [ReceiptText, "Clear payment economics", "Software pricing, transaction fees, gateway charges and taxes remain distinct so your event economics stay understandable."],
+              [ReceiptText, "Fees shown on their own line", "Ticket price, GST and the payment processing fee appear separately at checkout, so buyers see exactly what they pay."],
               [ShieldCheck, "Server-authoritative pricing", "Payment calculations use the configured pricing version rather than trusting values supplied by the browser."],
             ].map(([Icon, title, description]) => (
               <div key={title as string} className="rounded-2xl border border-border bg-card p-6">
@@ -286,7 +266,7 @@ const Pricing = () => {
             <div className="text-center">
               <HelpCircle className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />
               <h2 className="mt-3 text-3xl font-semibold tracking-tight">Pricing questions</h2>
-              <p className="mt-3 text-muted-foreground">Everything you need to understand the launch model before you talk to the team.</p>
+              <p className="mt-3 text-muted-foreground">What you pay, what your buyers pay, and what ExhibitTix never charges.</p>
             </div>
 
             <Accordion type="single" collapsible className="mt-8">

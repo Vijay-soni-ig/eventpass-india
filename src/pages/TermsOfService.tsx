@@ -82,10 +82,12 @@ const TermsOfService = () => {
               Exhibitors must provide accurate information about their events. Misleading or false information 
               may result in listing removal and account suspension.
             </p>
-            <h3>5.2 Commission and fees</h3>
+            <h3>5.2 Plans and fees</h3>
             <p>
-              Exhibitors agree to pay the platform commission (currently 5% per ticket) plus payment gateway 
-              charges. Commission rates may change with prior notice.
+              Organizers pay the price of their chosen plan, as listed on the Pricing page. ExhibitTix charges
+              no commission on ticket or stall sales. The payment gateway&apos;s processing fee applies to each
+              paid order; the organizer chooses whether to absorb it or show it to the buyer as a separate
+              line. Prices may change with prior notice and never apply to a plan already paid for.
             </p>
             <h3>5.3 Event cancellation</h3>
             <p>
