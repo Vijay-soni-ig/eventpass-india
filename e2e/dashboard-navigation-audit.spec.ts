@@ -226,7 +226,8 @@ test.describe("Dashboard sidebar navigation audit", () => {
     await expect(planContent).toBeVisible();
     await expect.poll(() => planContent.evaluate((element) => getComputedStyle(element).maxWidth)).toBe("none");
     await expect(page.getByRole("link", { name: /View plans and pricing/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Request an upgrade review" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Talk to us about Enterprise" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Upgrade your plan" })).toBeVisible();
 
     await page.goto("/organizer");
     const managePlan = page.getByRole("link", { name: "Manage plan" });

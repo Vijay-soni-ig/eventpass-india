@@ -54,3 +54,60 @@ export function useOrganizerSubscriptions(options: { enabled?: boolean } = {}) {
     enabled: options.enabled ?? true,
   });
 }
+
+export type PlanOfferCode = "founding_first_growth_free" | "founding_half_price" | "launch_annual";
+
+export interface PlanQuote {
+  planId: string;
+  code: "starter" | "growth" | "growth_annual";
+  name: string;
+  billingInterval: string;
+  listPrice: number;
+  discountAmount: number;
+  amount: number;
+  currency: string;
+  offerCode: PlanOfferCode | null;
+  claimsFoundingSlot: boolean;
+  purchasable: boolean;
+  blockedReason: string | null;
+}
+
+export interface FoundingStatus {
+  isFoundingOrganizer: boolean;
+  slotNumber: number | null;
+  discountEndsAt: string | null;
+  freeGrowthUsed: boolean;
+  slotsLeft: number;
+}
+
+export interface PlanPurchaseRecord {
+  id: string;
+  planCode: string;
+  planName: string;
+  status: "pending" | "paid" | "failed" | "cancelled";
+  listPrice: number;
+  discountAmount: number;
+  amount: number;
+  currency: string;
+  offerCode: PlanOfferCode | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PlanQuotesResponse {
+  plans: PlanQuote[];
+  founding: FoundingStatus;
+  purchases: PlanPurchaseRecord[];
+  canPurchase: boolean;
+}
+
+/** Plans this organizer can buy, priced by the server (launch offers included). */
+export function useOrganizerPlanQuotes(organizerId: string | undefined) {
+  return useQuery({
+    queryKey: ["organizer-plan-quotes", organizerId],
+    queryFn: () => api.get<PlanQuotesResponse>(`/api/organizer/subscription/${organizerId}/plans`),
+    enabled: Boolean(organizerId),
+  });
+}

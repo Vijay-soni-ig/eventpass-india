@@ -15,10 +15,10 @@ router.use(requireAuth);
 async function loadOwnedPayment(paymentId: string, userId: string) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { ticketBooking: true, eventTicketOrder: true, stallBooking: true },
+    include: { ticketBooking: true, eventTicketOrder: true, stallBooking: true, planPurchase: true },
   });
   if (!payment) return null;
-  const ownerId = payment.ticketBooking?.buyerUserId ?? payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId;
+  const ownerId = payment.ticketBooking?.buyerUserId ?? payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId ?? payment.planPurchase?.purchasedByUserId;
   if (ownerId !== userId) return null;
   return payment;
 }

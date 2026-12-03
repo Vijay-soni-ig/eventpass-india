@@ -1,5 +1,8 @@
 import { Router } from "express";
+import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { financialMutationRateLimit } from "../middleware/rateLimit";
+import { listPlanPurchases, PlanPurchaseError, PURCHASABLE_PLAN_CODES, quotePlans, startPlanPurchase } from "../lib/planPurchase";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerEntitlement } from "../lib/entitlementService";
@@ -61,6 +64,48 @@ router.get("/", async (req, res) => {
   }));
 
   res.json({ subscriptions: results });
+});
+
+/**
+ * Plans this organizer can buy, priced on the server with any launch offer,
+ * plus their founding-offer status and recent purchases. Same "payment:view"
+ * scope as the subscription itself; the organizer id in the path must be one
+ * of the caller's own organizers.
+ */
+router.get("/:organizerId/plans", async (req, res) => {
+  const viewIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (!viewIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "You do not have permission to view billing for this organizer" });
+  }
+  const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  const [{ quotes, founding }, purchases] = await Promise.all([quotePlans(req.params.organizerId), listPlanPurchases(req.params.organizerId)]);
+  res.json({ plans: quotes, founding, purchases, canPurchase: purchaseIds.includes(req.params.organizerId) });
+});
+
+const purchaseSchema = z.object({ planCode: z.enum(PURCHASABLE_PLAN_CODES) }).strict();
+
+/**
+ * Starts buying a plan. The body names the plan only; the price comes from
+ * the server. Returns a gateway order to pay, or activated=true when an
+ * offer makes it free. The plan switches only after the payment is
+ * verified (POST /api/payments/:id/verify or the gateway webhook).
+ */
+router.post("/:organizerId/purchase", financialMutationRateLimit, async (req, res) => {
+  const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  if (!purchaseIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "Only the organizer's owner can buy a plan" });
+  }
+  const parsed = purchaseSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Choose Starter, Growth or Growth Annual" });
+
+  try {
+    const result = await startPlanPurchase({ organizerId: req.params.organizerId, planCode: parsed.data.planCode, userId: req.user!.id });
+    res.status(result.activated ? 200 : 201).json(result);
+  } catch (err) {
+    if (err instanceof PlanPurchaseError) return res.status(err.status).json({ error: err.message, code: err.code });
+    console.error("plan purchase failed", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Could not start the purchase. Please try again." });
+  }
 });
 
 export default router;

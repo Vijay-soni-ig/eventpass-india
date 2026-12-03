@@ -83,6 +83,7 @@ model User {
   notificationDeliveries             NotificationDelivery[]
   whatsAppCampaignRecipients         WhatsAppCampaignRecipient[]
   createdWhatsAppCampaigns           WhatsAppCampaign[]
+  planPurchases                      PlanPurchase[]                  @relation("PlanPurchaseBuyer")
 
   @@map("users")
 }
@@ -158,6 +159,8 @@ model Organizer {
   // near the end of this file and docs/product/UNIVERSAL_EVENT_FOUNDATION.md.
   events                Event[]
   subscriptions         Subscription[]
+  planPurchases         PlanPurchase[]
+  foundingOffer         FoundingOrganizer?
   supportTickets        SupportTicket[]
   socialLinks           OrganizerSocialLink[]
   onboardingProfile     OrganizerOnboardingProfile?
@@ -1565,6 +1568,7 @@ model Plan {
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
   subscriptions   Subscription[]
+  purchases       PlanPurchase[]
 
   @@map("plans")
 }
@@ -1575,6 +1579,61 @@ enum SubscriptionStatus {
   cancelled
   expired
   inactive
+}
+
+enum PlanPurchaseStatus {
+  pending
+  paid
+  failed
+  cancelled
+}
+
+/// One organizer buying a plan from ExhibitTix (the platform collects this
+/// money on its own gateway account). The subscription switches only when
+/// the linked Payment is verified as paid, or straight away when the offer
+/// makes the price zero (then paymentId is null).
+model PlanPurchase {
+  id                String             @id @default(uuid())
+  organizerId       String
+  organizer         Organizer          @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  planId            String
+  plan              Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  purchasedByUserId String
+  purchasedBy       User               @relation("PlanPurchaseBuyer", fields: [purchasedByUserId], references: [id], onDelete: Restrict)
+  paymentId         String?            @unique
+  payment           Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  status            PlanPurchaseStatus @default(pending)
+  listPrice         Decimal            @db.Decimal(10, 2)
+  discountAmount    Decimal            @default(0) @db.Decimal(10, 2)
+  amount            Decimal            @db.Decimal(10, 2)
+  currency          String             @default("INR")
+  /// Which launch offer set the price: founding_first_growth_free, founding_half_price, launch_annual, or null.
+  offerCode         String?
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  paidAt            DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([organizerId, createdAt])
+  @@index([planId])
+  @@index([status])
+  @@map("plan_purchases")
+}
+
+/// One of the first 50 organizers (launch offer). Slot numbers are unique,
+/// so the cap holds even under concurrent claims.
+model FoundingOrganizer {
+  organizerId      String    @id
+  organizer        Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  slotNumber       Int       @unique
+  claimedAt        DateTime  @default(now())
+  /// 50% off per-event plans until this date (24 months after the claim).
+  discountEndsAt   DateTime
+  /// Set when the free first Growth event has been used.
+  freeGrowthUsedAt DateTime?
+
+  @@map("founding_organizers")
 }
 
 model Subscription {
@@ -1663,40 +1722,41 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id                     String                  @id @default(uuid())
-  amount                 Decimal                 @db.Decimal(10, 2)
-  currency               String                  @default("INR")
+  id                     String                   @id @default(uuid())
+  amount                 Decimal                  @db.Decimal(10, 2)
+  currency               String                   @default("INR")
   gateway                String?
   gatewayRefId           String?
   provider               String?
-  providerOrderId        String?                 @unique
-  providerPaymentId      String?                 @unique
+  providerOrderId        String?                  @unique
+  providerPaymentId      String?                  @unique
   failureReason          String?
   metadata               Json?
-  status                 PaymentStatus           @default(created)
-  baseAmount             Decimal                 @db.Decimal(10, 2)
-  platformFeeAmount      Decimal                 @default(0) @db.Decimal(10, 2)
-  gatewayFeeAmount       Decimal                 @default(0) @db.Decimal(10, 2)
-  taxAmount              Decimal                 @default(0) @db.Decimal(10, 2)
-  discountAmount         Decimal                 @default(0) @db.Decimal(10, 2)
-  organizerAmount        Decimal                 @db.Decimal(10, 2)
-  platformRevenueAmount  Decimal                 @default(0) @db.Decimal(10, 2)
-  feePaidBy              FeePayer                @default(organizer)
-  processingFeePaidBy    ProcessingFeePayer      @default(organizer)
+  status                 PaymentStatus            @default(created)
+  baseAmount             Decimal                  @db.Decimal(10, 2)
+  platformFeeAmount      Decimal                  @default(0) @db.Decimal(10, 2)
+  gatewayFeeAmount       Decimal                  @default(0) @db.Decimal(10, 2)
+  taxAmount              Decimal                  @default(0) @db.Decimal(10, 2)
+  discountAmount         Decimal                  @default(0) @db.Decimal(10, 2)
+  organizerAmount        Decimal                  @db.Decimal(10, 2)
+  platformRevenueAmount  Decimal                  @default(0) @db.Decimal(10, 2)
+  feePaidBy              FeePayer                 @default(organizer)
+  processingFeePaidBy    ProcessingFeePayer       @default(organizer)
   /// The organizer's own gateway account this payment was opened on. Null = the platform's account.
   paymentAccountId       String?
   paymentAccount         OrganizerPaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
   pricingVersionId       String
-  pricingVersion         PricingVersion          @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
-  refundedAmount         Decimal                 @default(0) @db.Decimal(10, 2)
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
+  pricingVersion         PricingVersion           @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
+  refundedAmount         Decimal                  @default(0) @db.Decimal(10, 2)
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
   ticketBooking          TicketBooking?
   stallBooking           StallBooking?
   events                 PaymentEvent[]
   refunds                Refund[]
   eventTicketOrder       EventTicketOrder?
   eventCancellationItems EventCancellationItem[]
+  planPurchase           PlanPurchase?
 
   @@index([status])
   @@index([providerOrderId])
@@ -2139,74 +2199,74 @@ enum VisitorEventInteractionType {
 }
 
 model Event {
-  id                      String                        @id @default(uuid())
-  organizerId             String
-  organizer               Organizer                     @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  ownerId                 String
-  owner                   User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  venueId                 String?
-  physicalVenue           Venue?                        @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
-  title                   String
+  id                        String                        @id @default(uuid())
+  organizerId               String
+  organizer                 Organizer                     @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  ownerId                   String
+  owner                     User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  venueId                   String?
+  physicalVenue             Venue?                        @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
+  title                     String
   // No uniqueness constraint yet: a per-organizer unique slug is the likely
   // eventual design (mirrors Organizer.slug being globally unique because
   // organizers are the tenant root, whereas events are not), but that scope
   // hasn't been decided against real routing requirements. Left nullable and
   // unconstrained rather than guessing wrong; tighten in a later step once
   // the public event-detail URL scheme for non-exhibition event types exists.
-  slug                    String?
-  description             String?
-  eventType               EventType
-  categoryId              String?
-  category                EventCategory?                @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  status                  EventStatus                   @default(DRAFT)
-  visibility              Visibility                    @default(public)
+  slug                      String?
+  description               String?
+  eventType                 EventType
+  categoryId                String?
+  category                  EventCategory?                @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status                    EventStatus                   @default(DRAFT)
+  visibility                Visibility                    @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —
   // deliberately not upgraded to a full timestamp here.
-  startDate               DateTime?                     @db.Date
-  endDate                 DateTime?                     @db.Date
-  timezone                String                        @default("Asia/Kolkata")
-  venue                   String?
-  city                    String?
-  coverImageUrl           String?
-  seoTitle                String?
-  seoDescription          String?
-  seoImageUrl             String?
-  refundPolicy            String?
-  terms                   String?
+  startDate                 DateTime?                     @db.Date
+  endDate                   DateTime?                     @db.Date
+  timezone                  String                        @default("Asia/Kolkata")
+  venue                     String?
+  city                      String?
+  coverImageUrl             String?
+  seoTitle                  String?
+  seoDescription            String?
+  seoImageUrl               String?
+  refundPolicy              String?
+  terms                     String?
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.
-  ticketProcessingFeePaidBy ProcessingFeePayer          @default(organizer)
-  stallProcessingFeePaidBy  ProcessingFeePayer          @default(organizer)
-  createdAt               DateTime                      @default(now())
-  updatedAt               DateTime                      @updatedAt
-  archivedAt              DateTime?
-  moduleEnablements       EventModuleEnablement[]
-  exhibitorParticipations EventExhibitorParticipation[]
-  registrations           EventRegistration[]
-  registrationSettings    EventRegistrationSettings?
-  ticketTypes             EventTicketType[]
-  ticketReservations      EventTicketReservation[]
-  ticketOrders            EventTicketOrder[]
-  tickets                 EventTicket[]
-  ticketCheckIns          EventTicketCheckIn[]
-  eventLeads              EventLead[]
-  participants            EventParticipant[]
-  participantContacts     EventParticipantContact[]
-  sessions                EventSession[]
-  sponsorPackages         EventSponsorPackage[]
-  sponsorProfiles         EventSponsorProfile[]
-  vendorServices          EventVendorService[]
-  vendorProfiles          EventVendorProfile[]
-  partnerProfiles         EventPartnerProfile[]
-  staffProfiles           EventStaffProfile[]
+  ticketProcessingFeePaidBy ProcessingFeePayer            @default(organizer)
+  stallProcessingFeePaidBy  ProcessingFeePayer            @default(organizer)
+  createdAt                 DateTime                      @default(now())
+  updatedAt                 DateTime                      @updatedAt
+  archivedAt                DateTime?
+  moduleEnablements         EventModuleEnablement[]
+  exhibitorParticipations   EventExhibitorParticipation[]
+  registrations             EventRegistration[]
+  registrationSettings      EventRegistrationSettings?
+  ticketTypes               EventTicketType[]
+  ticketReservations        EventTicketReservation[]
+  ticketOrders              EventTicketOrder[]
+  tickets                   EventTicket[]
+  ticketCheckIns            EventTicketCheckIn[]
+  eventLeads                EventLead[]
+  participants              EventParticipant[]
+  participantContacts       EventParticipantContact[]
+  sessions                  EventSession[]
+  sponsorPackages           EventSponsorPackage[]
+  sponsorProfiles           EventSponsorProfile[]
+  vendorServices            EventVendorService[]
+  vendorProfiles            EventVendorProfile[]
+  partnerProfiles           EventPartnerProfile[]
+  staffProfiles             EventStaffProfile[]
   // ETX-EVENT-001B — opposite side of Exhibition.eventId. Optional because
   // an Event created by a future non-exhibition flow (ETX-EVENT-001C+) will
   // never have one.
-  exhibition              Exhibition?
-  visitorInteractions     VisitorEventInteraction[]
-  venueAllocations        EventVenueAllocation[]
-  whatsAppCampaigns       WhatsAppCampaign[]
-  cancellation            EventCancellation?
+  exhibition                Exhibition?
+  visitorInteractions       VisitorEventInteraction[]
+  venueAllocations          EventVenueAllocation[]
+  whatsAppCampaigns         WhatsAppCampaign[]
+  cancellation              EventCancellation?
 
   @@index([organizerId])
   @@index([ownerId])
@@ -3340,23 +3400,23 @@ enum PaymentAccountStatus {
 /// and are never returned by any API. Disconnecting keeps the row (and its
 /// secrets) so refunds and webhooks for payments already opened on it still work.
 model OrganizerPaymentAccount {
-  id                      String               @id @default(uuid())
-  organizerId             String               @unique
-  organizer               Organizer            @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  provider                String               @default("razorpay")
-  keyId                   String
-  keySecretEncrypted      String
-  webhookSecretEncrypted  String
-  mode                    PaymentAccountMode
-  status                  PaymentAccountStatus @default(connected)
-  verifiedAt              DateTime?
-  connectedAt             DateTime             @default(now())
-  disconnectedAt          DateTime?
-  createdByUserId         String?
-  updatedByUserId         String?
-  createdAt               DateTime             @default(now())
-  updatedAt               DateTime             @updatedAt
-  payments                Payment[]
+  id                     String               @id @default(uuid())
+  organizerId            String               @unique
+  organizer              Organizer            @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  provider               String               @default("razorpay")
+  keyId                  String
+  keySecretEncrypted     String
+  webhookSecretEncrypted String
+  mode                   PaymentAccountMode
+  status                 PaymentAccountStatus @default(connected)
+  verifiedAt             DateTime?
+  connectedAt            DateTime             @default(now())
+  disconnectedAt         DateTime?
+  createdByUserId        String?
+  updatedByUserId        String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  payments               Payment[]
 
   @@map("organizer_payment_accounts")
 }
