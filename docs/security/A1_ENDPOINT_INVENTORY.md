@@ -47,7 +47,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/event-leads | Exhibitor lead ownership |
 | /api/organizer/analytics | Organizer analytics ownership |
 | /api/dashboards | Authenticated platform/organizer/exhibitor dashboard configuration and ownership boundary |
-| /api/organizer/subscription | Organizer subscription ownership; `GET /:organizerId/plans` needs payment:view for that organizer; `POST /:organizerId/purchase` is owner-only (plan:purchase), body names the plan only, price computed server-side, plan switches only after verified payment |
+| /api/organizer/subscription | Organizer subscription ownership; `GET /:organizerId/plans` needs payment:view for that organizer; `POST /:organizerId/purchase` is owner-only (plan:purchase), body names the plan only, price computed server-side, plan switches only after verified payment; `POST /:organizerId/referral` owner-only, once, never own code, only before the first paid plan |
 | /api/organizer/profile | Organizer profile ownership |
 | /api/organizer/gallery | Organizer media ownership |
 | /api/organizers | Public organizer/follow relationship |

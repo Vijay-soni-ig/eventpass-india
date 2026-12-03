@@ -161,6 +161,15 @@ model Organizer {
   subscriptions         Subscription[]
   planPurchases         PlanPurchase[]
   foundingOffer         FoundingOrganizer?
+  /// This organizer's own code to share (created on first view).
+  referralCode          String?                     @unique
+  /// The organizer whose code this one used, set once before its first paid plan.
+  referredByOrganizerId String?
+  referredBy            Organizer?                  @relation("OrganizerReferral", fields: [referredByOrganizerId], references: [id], onDelete: SetNull)
+  referredAt            DateTime?
+  referrals             Organizer[]                 @relation("OrganizerReferral")
+  referralCreditsEarned ReferralCredit[]            @relation("ReferralCreditReferrer")
+  referralCreditGiven   ReferralCredit?             @relation("ReferralCreditReferred")
   supportTickets        SupportTicket[]
   socialLinks           OrganizerSocialLink[]
   onboardingProfile     OrganizerOnboardingProfile?
@@ -1593,32 +1602,63 @@ enum PlanPurchaseStatus {
 /// the linked Payment is verified as paid, or straight away when the offer
 /// makes the price zero (then paymentId is null).
 model PlanPurchase {
-  id                String             @id @default(uuid())
-  organizerId       String
-  organizer         Organizer          @relation(fields: [organizerId], references: [id], onDelete: Restrict)
-  planId            String
-  plan              Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
-  purchasedByUserId String
-  purchasedBy       User               @relation("PlanPurchaseBuyer", fields: [purchasedByUserId], references: [id], onDelete: Restrict)
-  paymentId         String?            @unique
-  payment           Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  status            PlanPurchaseStatus @default(pending)
-  listPrice         Decimal            @db.Decimal(10, 2)
-  discountAmount    Decimal            @default(0) @db.Decimal(10, 2)
-  amount            Decimal            @db.Decimal(10, 2)
-  currency          String             @default("INR")
+  id                   String             @id @default(uuid())
+  organizerId          String
+  organizer            Organizer          @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  planId               String
+  plan                 Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  purchasedByUserId    String
+  purchasedBy          User               @relation("PlanPurchaseBuyer", fields: [purchasedByUserId], references: [id], onDelete: Restrict)
+  paymentId            String?            @unique
+  payment              Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  status               PlanPurchaseStatus @default(pending)
+  listPrice            Decimal            @db.Decimal(10, 2)
+  discountAmount       Decimal            @default(0) @db.Decimal(10, 2)
+  /// Referral credits applied to this purchase (on top of discountAmount).
+  referralCreditAmount Decimal            @default(0) @db.Decimal(10, 2)
+  amount               Decimal            @db.Decimal(10, 2)
+  currency             String             @default("INR")
   /// Which launch offer set the price: founding_first_growth_free, founding_half_price, launch_annual, or null.
-  offerCode         String?
-  periodStart       DateTime?
-  periodEnd         DateTime?
-  paidAt            DateTime?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  offerCode            String?
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  paidAt               DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   @@index([organizerId, createdAt])
   @@index([planId])
   @@index([status])
   @@map("plan_purchases")
+}
+
+enum ReferralCreditStatus {
+  available
+  reserved
+  redeemed
+}
+
+/// INR 5,000 off the referrer's next paid plan, earned when an organizer
+/// that used their code pays for its first plan. One credit per referred
+/// organizer. A credit is reserved while a purchase is awaiting payment and
+/// goes back to available if that payment fails or is cancelled.
+model ReferralCredit {
+  id                    String               @id @default(uuid())
+  referrerOrganizerId   String
+  referrer              Organizer            @relation("ReferralCreditReferrer", fields: [referrerOrganizerId], references: [id], onDelete: Cascade)
+  referredOrganizerId   String               @unique
+  referred              Organizer            @relation("ReferralCreditReferred", fields: [referredOrganizerId], references: [id], onDelete: Cascade)
+  earnedFromPurchaseId  String               @unique
+  amount                Decimal              @db.Decimal(10, 2)
+  status                ReferralCreditStatus @default(available)
+  reservedForPurchaseId String?
+  redeemedAt            DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([referrerOrganizerId, status])
+  @@index([reservedForPurchaseId])
+  @@map("referral_credits")
 }
 
 /// One of the first 50 organizers (launch offer). Slot numbers are unique,
