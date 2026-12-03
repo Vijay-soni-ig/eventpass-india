@@ -57,7 +57,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   {
     reason: "Provider webhooks: authenticated by signature, not by login",
-    routes: ["POST /api/webhooks/payments/:provider", "GET /api/webhooks/whatsapp/"],
+    routes: ["POST /api/webhooks/payments/:provider", "POST /api/webhooks/payments/:provider/accounts/:accountId", "GET /api/webhooks/whatsapp/"],
   },
   { reason: "Public object storage for published media", routes: ["GET /api/storage/public/:key(*)"] },
   {

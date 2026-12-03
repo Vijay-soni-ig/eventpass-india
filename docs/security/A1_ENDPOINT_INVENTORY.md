@@ -38,6 +38,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/event-exhibitor-participations | Standalone Event exhibitor application, review, withdrawal, and business tenant boundary |
 | /api/exhibitor/scanner | Exhibitor scanner/event boundary |
 | /api/organizer/payments | Organizer financial ownership |
+| /api/organizer/payment-account | Organizer-owned Razorpay account: view with payment:view, change owner-only (paymentAccount:manage); organizer id checked against caller membership; secrets write-only and encrypted |
 | /api/payments | Authenticated buyer payment ownership |
 | /api/documents | Exhibitor-business private documents |
 | /api/leads | Exhibitor lead ownership |
@@ -67,7 +68,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/venue-maps | Organizer-owned reusable interactive venue maps |
 | /api/health | Public liveness endpoint |
 | /api/health/ready | Public readiness endpoint |
-| /api/webhooks/payments | Provider webhook signature/idempotency boundary |
+| /api/webhooks/payments | Provider webhook signature/idempotency boundary; /:provider/accounts/:accountId verifies with that account's own secret and only moves payments opened on that account |
 
 ## Reconciliation rule
 
