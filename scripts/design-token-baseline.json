@@ -36,9 +36,6 @@
   "src/lib/pdfToImage.ts": {
     "color-literal": 1
   },
-  "src/pages/EventDiscovery.tsx": {
-    "arbitrary-motion": 1
-  },
   "src/pages/exhibitor/discover/DiscoverExhibitions.tsx": {
     "tiny-text": 1
   },
