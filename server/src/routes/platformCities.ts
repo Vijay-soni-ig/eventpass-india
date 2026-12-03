@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { httpUrl, httpUrlOrEmpty } from "../lib/httpUrl";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { eventMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
@@ -46,7 +47,7 @@ const createSchema = z.object({
   aliases: aliasList.default([]),
   imageAlt: text(200).optional(),
   imageCredit: text(120).optional(),
-  imageSourceUrl: z.string().trim().url().max(300).nullable().optional(),
+  imageSourceUrl: httpUrl(300).nullable().optional(),
   imageLicence: text(120).optional(),
   active: z.boolean().default(true),
   featured: z.boolean().default(false),
@@ -106,7 +107,7 @@ router.post("/:id/image", uploadRateLimit, handleUpload(uploadCityImage, "image"
   const meta = z.object({
     imageAlt: z.string().trim().min(3, "Describe the photo for screen readers").max(200),
     imageCredit: z.string().trim().max(120).optional(),
-    imageSourceUrl: z.string().trim().url().max(300).optional().or(z.literal("")),
+    imageSourceUrl: httpUrlOrEmpty(300).optional(),
     imageLicence: z.string().trim().max(120).optional(),
   }).safeParse(req.body ?? {});
   if (!meta.success) { await cleanup(); return res.status(400).json({ error: meta.error.issues[0].message }); }
