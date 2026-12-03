@@ -1,4 +1,4 @@
-export type ExhibitionStatus = 'draft' | 'live' | 'paused' | 'completed';
+export type ExhibitionStatus = 'draft' | 'live' | 'paused' | 'completed' | 'cancelled';
 export type Visibility = 'public' | 'private';
 export type StallType = 'premium' | 'standard' | 'basic' | 'corner' | 'island';
 export type StallStatus = 'available' | 'reserved' | 'sold';

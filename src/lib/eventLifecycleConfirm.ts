@@ -1,4 +1,4 @@
-import type { EventSummary } from "@/hooks/useEvents";
+import type { EventCancellationPreview, EventSummary } from "@/hooks/useEvents";
 
 export type LifecycleTarget = "PAUSED" | "COMPLETED" | "CANCELLED";
 
@@ -19,14 +19,17 @@ export const formatInr = (amount: number) =>
 
 /**
  * What the organizer is told before a lifecycle change. Copy must match what the server
- * actually does (routes/events.ts PATCH): cancelling closes sales and blocks re-publishing,
- * but it does NOT refund orders or message ticket holders automatically. Refunds are issued
- * from Payments. Don't promise automatic refunds here until the server does them.
+ * actually does. Cancelling (server/src/lib/eventCancellation.ts) closes sales and check-in,
+ * refunds every paid order in full in the background, and messages ticket holders,
+ * registrants and exhibitors. Checked-in tickets and free orders are not refunded.
  */
-export function lifecycleConfirmCopy(target: LifecycleTarget, title: string, summary: EventSummary | null): LifecycleConfirmCopy {
+export function lifecycleConfirmCopy(
+  target: LifecycleTarget,
+  title: string,
+  summary: EventSummary | null,
+  preview: EventCancellationPreview | null = null,
+): LifecycleConfirmCopy {
   const holders = summary ? summary.tickets.active : null;
-  const registrations = summary ? summary.registrations.confirmed + summary.registrations.pending : null;
-  const stalls = summary?.exhibition?.confirmedStallBookings ?? 0;
 
   if (target === "PAUSED") {
     return {
@@ -57,28 +60,39 @@ export function lifecycleConfirmCopy(target: LifecycleTarget, title: string, sum
   }
 
   const consequences: string[] = [];
-  if (summary === null) {
-    consequences.push("We couldn't load how many tickets and registrations this affects. Check Attendees and Payments before you continue.");
+  if (preview === null) {
+    consequences.push("We couldn't load how many orders this affects. Every paid order is still refunded in full, and you can follow progress on this page.");
   } else {
-    consequences.push(
-      holders && holders > 0
-        ? `${plural(holders, "ticket holder")} keep their tickets until you refund them. Refunds are not issued automatically: refund each order from Payments.`
-        : "No active tickets are affected.",
-    );
-    if (summary.money && summary.money.net > 0) {
-      consequences.push(`${formatInr(summary.money.net)} in ticket sales (after refunds so far) may need to be refunded.`);
+    const { orders, totalAmount, stallBookings } = preview.refunds;
+    if (orders === 0) {
+      consequences.push("No paid orders to refund.");
+    } else {
+      const what = stallBookings > 0 && stallBookings === orders
+        ? plural(orders, "stall booking")
+        : stallBookings > 0
+          ? `${plural(orders, "paid order")} (including ${plural(stallBookings, "stall booking")})`
+          : plural(orders, "paid order");
+      consequences.push(
+        totalAmount !== null
+          ? `${what} will be refunded in full: ${formatInr(totalAmount)} in total, back to the original payment method.`
+          : `${what} will be refunded in full to the original payment method.`,
+      );
     }
-    if (registrations && registrations > 0) consequences.push(`${plural(registrations, "registration")} stay on record.`);
-    if (stalls > 0) consequences.push(`${plural(stalls, "paid stall booking")} on the exhibition floor plan are not cancelled or refunded automatically.`);
+    const skipped = preview.notRefunded.checkedIn;
+    if (skipped > 0) consequences.push(`${plural(skipped, "order")} with a ticket already checked in ${skipped === 1 ? "is" : "are"} not refunded automatically.`);
+    const people = preview.notices.attendees;
+    const exhibitors = preview.notices.exhibitors;
+    const notified = [people > 0 ? plural(people, "ticket holder or registrant", "ticket holders and registrants") : null, exhibitors > 0 ? plural(exhibitors, "exhibitor") : null].filter(Boolean);
+    consequences.push(notified.length > 0 ? `${notified.join(" and ")} ${people + exhibitors === 1 ? "gets" : "get"} an in-app message and an email.` : "Nobody has booked yet, so nobody is messaged.");
   }
-  consequences.push("Attendees and exhibitors are not messaged automatically. Tell them yourself, for example from Marketing.");
+  consequences.push("Tickets stop working at check-in straight away.");
   consequences.push("A cancelled event can't be published again.");
 
   return {
     title: `Cancel “${title}”?`,
     description: "Ticket sales and registration close straight away, and the event and its public page are taken offline.",
     consequences,
-    confirmLabel: "Cancel event",
+    confirmLabel: "Cancel event and refund",
     destructive: true,
     typeToConfirm: title,
   };

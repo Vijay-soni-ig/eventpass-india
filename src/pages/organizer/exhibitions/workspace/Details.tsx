@@ -16,6 +16,7 @@ const statusLabels: Record<ExhibitionStatus, string> = {
   live: "Live",
   paused: "Paused",
   completed: "Completed",
+  cancelled: "Cancelled",
 };
 
 export default function Details() {
@@ -61,8 +62,10 @@ export default function Details() {
       return;
     }
 
+    // Cancelled is terminal and only set by the cancel flow; never send it back.
+    const { status, ...rest } = settings;
     updateExhibition.mutate(
-      { id: exhibition.id, ...settings },
+      { id: exhibition.id, ...rest, ...(status === "cancelled" ? {} : { status }) },
       {
         onSuccess: () => toast.success("Exhibition updated"),
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update exhibition"),
@@ -101,13 +104,13 @@ export default function Details() {
           <Select
             value={settings.status}
             onValueChange={(v) => setSettings({ ...settings, status: v as ExhibitionStatus })}
-            disabled={!canEdit}
+            disabled={!canEdit || settings.status === "cancelled"}
           >
             <SelectTrigger aria-label="Status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(statusLabels).map(([value, label]) => (
+              {Object.entries(statusLabels).filter(([value]) => value !== "cancelled" || settings.status === "cancelled").map(([value, label]) => (
                 <SelectItem key={value} value={value}>
                   {label}
                 </SelectItem>

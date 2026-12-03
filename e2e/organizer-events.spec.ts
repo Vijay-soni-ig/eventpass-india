@@ -184,16 +184,17 @@ test.describe("Organizer Universal Event flows", () => {
     // Lifecycle changes live in one menu instead of a row of buttons with a filled red Cancel.
     await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Cancel event…" }).click();
+    await page.getByRole("menuitem", { name: "Cancel event and refund…" }).click();
 
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: `Cancel “${EVENT_TITLE}”?` })).toBeVisible();
-    // The copy must match what the server does: no automatic refunds or attendee messages.
-    await expect(dialog).toContainText("not messaged automatically");
+    // The copy must match what the server does: it refunds paid orders and messages attendees itself.
+    await expect(dialog).toContainText(/refund/);
+    await expect(dialog).not.toContainText("not messaged automatically");
     await expect(dialog).toContainText("can't be published again");
 
-    const confirmButton = dialog.getByRole("button", { name: "Cancel event" });
+    const confirmButton = dialog.getByRole("button", { name: "Cancel event and refund" });
     await expect(confirmButton).toBeDisabled();
     await dialog.getByLabel(/Type .* to confirm/).fill("wrong name");
     await expect(confirmButton).toBeDisabled();

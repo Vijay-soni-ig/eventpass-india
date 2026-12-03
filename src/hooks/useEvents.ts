@@ -135,3 +135,72 @@ export function useSetEventModule() {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Cancellation (server/src/lib/eventCancellation.ts). Cancelling refunds every
+// paid order and notifies attendees and exhibitors in the background.
+// ---------------------------------------------------------------------------
+
+export interface EventCancellationPreview {
+  eventStatus: EventStatus;
+  canCancel: boolean;
+  alreadyCancelled: boolean;
+  refunds: { orders: number; ticketOrders: number; stallBookings: number; /** Null without payment:view. */ totalAmount: number | null; currency: "INR" };
+  notRefunded: { checkedIn: number; free: number };
+  notices: { attendees: number; exhibitors: number };
+}
+
+export interface EventCancellationStatus {
+  id: string;
+  status: "QUEUED" | "RUNNING" | "COMPLETED";
+  createdAt: string;
+  completedAt: string | null;
+  reason: string | null;
+  noticesQueued: boolean;
+  lastError: string | null;
+  counts: { total: number; queued: number; pending: number; refunded: number; failed: number; skipped: number };
+  /** Null without payment:view. */
+  amounts: { queued: number; pending: number; refunded: number; failed: number } | null;
+  issues: Array<{ itemId: string; kind: "EVENT_TICKET_ORDER" | "EXHIBITION_TICKET" | "STALL_BOOKING"; status: "failed" | "skipped"; reason: string | null; amount: number | null; paymentId: string | null }>;
+  canRetry: boolean;
+}
+
+export const fetchEventCancellationPreview = (id: string) =>
+  api.get<{ preview: EventCancellationPreview }>(`/api/events/${id}/cancellation/preview`).then((r) => r.preview);
+
+export const eventCancellationQueryKey = (id: string | undefined) => ["event", id, "cancellation"] as const;
+
+/** Polls while refunds are still being requested or awaiting the payment provider. */
+export function useEventCancellation(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: eventCancellationQueryKey(id),
+    queryFn: () => api.get<{ cancellation: EventCancellationStatus | null }>(`/api/events/${id}/cancellation`).then((r) => r.cancellation),
+    enabled: !!id && enabled,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      if (data.status !== "COMPLETED") return 3_000;
+      return data.counts.pending > 0 ? 30_000 : false;
+    },
+  });
+}
+
+export function useCancelEvent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
+      api.post<{ event: EventRecord; cancellation: { id: string; status: string } }>(`/api/events/${id}/cancel`, reason ? { reason } : {}),
+    onSuccess: (_data, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["event", id] });
+    },
+  });
+}
+
+export function useRetryCancellationRefunds() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ cancellationId: string; requeued: number }>(`/api/events/${id}/cancellation/retry`),
+    onSuccess: (_data, id) => queryClient.invalidateQueries({ queryKey: eventCancellationQueryKey(id) }),
+  });
+}
