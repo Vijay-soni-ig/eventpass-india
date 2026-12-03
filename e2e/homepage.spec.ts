@@ -5,8 +5,8 @@ const TITLE = "ExhibitTix | Events in India: Tickets, Stalls and Check-in";
 test.describe("Homepage positioning", () => {
   test("presents ExhibitTix as an events and exhibitions platform", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Discover Events Near You" })).toBeVisible();
-    await expect(page.getByText("Find exhibitions, trade fairs, conferences and other events across India.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Find your next event in India" })).toBeVisible();
+    await expect(page.getByText("Exhibitions, trade fairs, conferences and workshops in your city. Book tickets online and walk in with a QR code.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
     for (const tile of ["Secure Payments", "Digital QR Tickets", "Easy Check-in"]) {
       await expect(page.getByRole("heading", { name: tile })).toBeVisible();
