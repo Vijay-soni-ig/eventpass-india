@@ -52,33 +52,33 @@ test("downgrading Growth->Starter when usage is already within Starter's limits 
 
 // Test — downgrade with usage ALREADY above the target plan's limit:
 // existing data preserved, future writes blocked.
-test("downgrading Growth->Starter when usage already exceeds Starter's limits preserves existing data but blocks further writes", async () => {
+test("downgrading Growth->Free when usage already exceeds Free's limits preserves existing data but blocks further writes", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "downgrade-over-limit", ts);
   organizerIds.push(organizerId);
   await setSubscription(organizerId, "growth", "active");
 
-  // Add stalls well past Starter's 25-stall limit (Growth allows up to 150).
+  // Add stalls well past Free's 20-stall limit (Growth allows up to 300).
   for (let i = 0; i < 29; i++) {
     const r = await createStall(baseUrl, token, (await prisma.exhibition.findFirstOrThrow({ where: { organizerId } })).id);
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }
   const stallCountBefore = await prisma.stall.count({ where: { exhibition: { organizerId } } });
-  assert.equal(stallCountBefore, 29, "sanity check: 29 stalls exist, already above Starter's 25 limit");
+  assert.equal(stallCountBefore, 29, "sanity check: 29 stalls exist, already above Free's 20 limit");
 
-  const changed = await changePlanAsAdmin(organizerId, "plan-starter");
+  const changed = await changePlanAsAdmin(organizerId, "plan-free");
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
 
   // Existing 29 stalls must remain exactly as they were — no deletion, no mutation.
   const stallCountAfter = await prisma.stall.count({ where: { exhibition: { organizerId } } });
   assert.equal(stallCountAfter, 29, "downgrading must never delete or hide existing over-limit data");
 
-  // But a NEW stall creation must now be blocked (29 already >= Starter's 25).
+  // But a NEW stall creation must now be blocked (29 already >= Free's 20).
   const exhibitionId = (await prisma.exhibition.findFirstOrThrow({ where: { organizerId } })).id;
   const blocked = await createStall(baseUrl, token, exhibitionId);
   assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
   assert.equal(blocked.body.error.code, "PLAN_LIMIT_EXCEEDED");
   assert.equal(blocked.body.error.currentUsage, 29);
-  assert.equal(blocked.body.error.limit, 25);
+  assert.equal(blocked.body.error.limit, 20);
 
   // Reads remain available regardless (the organizer can still see/manage their existing 29 stalls).
   const readBack = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -93,7 +93,7 @@ test("the platform admin usage summary shows an over-limit organizer's true usag
   for (let i = 0; i < 4; i++) {
     await inviteTeamMember(baseUrl, token, organizerId, `phase20c-dg-vis-${i}-${ts}@example.com`);
   }
-  await changePlanAsAdmin(organizerId, "plan-starter");
+  await changePlanAsAdmin(organizerId, "plan-free");
 
   const adminToken = await login(baseUrl, "platform.admin@eventpass.test");
   const res = await fetch(`${baseUrl}/api/platform/organizers/${organizerId}/subscription`, { headers: { Authorization: `Bearer ${adminToken}` } });
@@ -101,6 +101,6 @@ test("the platform admin usage summary shows an over-limit organizer's true usag
   assert.equal(res.status, 200);
   const teamUsage = body.usage.find((u: { resource: string }) => u.resource === "team_member");
   assert.equal(teamUsage.currentUsage, 5, "owner + 4 invites");
-  assert.equal(teamUsage.limit, 3, "now reflects the downgraded Starter limit");
-  assert.ok(teamUsage.currentUsage > teamUsage.limit, "admin view must make the over-limit state visible (5 > 3)");
+  assert.equal(teamUsage.limit, 2, "now reflects the downgraded Free limit");
+  assert.ok(teamUsage.currentUsage > teamUsage.limit, "admin view must make the over-limit state visible (5 > 2)");
 });

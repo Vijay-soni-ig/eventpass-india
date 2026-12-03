@@ -57,6 +57,11 @@ async function bootstrapOrganizer(label: string) {
   return { userId: signup.user.id as string, token: signup.token as string, organizerId };
 }
 
+/** New organizers start on Free (active). Tests about the legacy trialing state put the subscription back into a Starter trial. */
+async function makeLegacyStarterTrial(organizerId: string) {
+  await prisma.subscription.updateMany({ where: { organizerId }, data: { planId: "plan-starter", status: "trialing" } });
+}
+
 async function subscriptionOf(organizerId: string) {
   return prisma.subscription.findFirstOrThrow({ where: { organizerId } });
 }
@@ -83,6 +88,7 @@ async function changePlanAction(token: string, organizerId: string, planId: stri
 test("a still-trialing subscription can be cancelled directly through the real admin API", async () => {
   const adminToken = await login("platform.admin@eventpass.test");
   const { organizerId } = await bootstrapOrganizer("trial-cancel");
+  await makeLegacyStarterTrial(organizerId);
 
   const sub = await subscriptionOf(organizerId);
   assert.equal(sub.status, "trialing");
@@ -232,7 +238,7 @@ test("subscription lifecycle errors and entitlement errors share the same struct
   assert.equal(typeof badPlan.body.error.code, "string");
   assert.equal(typeof badPlan.body.error.message, "string");
 
-  // Entitlement error (PLAN_LIMIT_EXCEEDED) — Starter+trialing already used its one exhibition.
+  // Entitlement error (PLAN_LIMIT_EXCEEDED) — Free allows one active exhibition and it is already used.
   const blockedExhibition = await fetch(`${baseUrl}/api/exhibitions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -249,6 +255,7 @@ test("subscription lifecycle errors and entitlement errors share the same struct
 test("tampered fields in a plan-change request body are ignored — server state is authoritative", async () => {
   const adminToken = await login("platform.admin@eventpass.test");
   const { organizerId } = await bootstrapOrganizer("tamper-planchange");
+  await makeLegacyStarterTrial(organizerId);
 
   const res = await fetch(`${baseUrl}/api/platform/organizers/${organizerId}/subscription/plan`, {
     method: "PATCH",

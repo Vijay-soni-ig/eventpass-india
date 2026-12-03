@@ -66,15 +66,19 @@ async function adminSubscriptionAction(token: string, organizerId: string, actio
   return { status: res.status, body: await res.json() };
 }
 
-// Test — Starter trial creation on organizer bootstrap.
-test("a newly bootstrapped organizer automatically gets a Starter trialing subscription", async () => {
-  const { organizerId } = await bootstrapOrganizer("trial-creation");
+// Test — Free plan on organizer bootstrap.
+test("a newly bootstrapped organizer automatically gets an active Free subscription", async () => {
+  const { organizerId } = await bootstrapOrganizer("free-creation");
 
   const subscription = await prisma.subscription.findFirst({ where: { organizerId }, include: { plan: true } });
   assert.ok(subscription, "expected a Subscription row to exist for the new organizer");
-  assert.equal(subscription!.status, "trialing");
-  assert.equal(subscription!.plan.code, "starter");
-  assert.equal(subscription!.trialEndsAt, null, "the free-first-exhibition trial must not fake a calendar trialEndsAt date");
+  assert.equal(subscription!.status, "active");
+  assert.equal(subscription!.plan.code, "free");
+  assert.equal(subscription!.trialEndsAt, null, "the Free plan has no trial end date");
+  assert.ok(subscription!.currentPeriodStart, "the Free plan starts its period at signup");
+
+  const audit = await prisma.auditLog.findFirst({ where: { entityType: "Organizer", entityId: organizerId, action: "subscription.free_created" } });
+  assert.ok(audit, "creating the Free subscription must be audited");
 });
 
 // Test — exactly one subscription per organizer.
@@ -92,9 +96,10 @@ test("GET /api/organizer/subscription returns the caller's own subscription with
   assert.equal(res.status, 200, JSON.stringify(body));
   const entry = body.subscriptions.find((s: { organizer: { id: string } }) => s.organizer.id === organizerId);
   assert.ok(entry, "expected an entry for the bootstrapped organizer");
-  assert.equal(entry.subscription.status, "trialing");
-  assert.equal(entry.subscription.plan.code, "starter");
+  assert.equal(entry.subscription.status, "active");
+  assert.equal(entry.subscription.plan.code, "free");
   assert.equal(entry.subscription.plan.eventLimit, 1);
+  assert.equal(entry.subscription.plan.visitorLimit, 300);
 });
 
 // Test — valid lifecycle transitions (unit-level, the pure function).
@@ -126,6 +131,8 @@ test("invalid subscription transitions are rejected, including cancelled->active
 test("platform admin can activate then cancel a subscription through the real API, with correct audit trail", async () => {
   const adminToken = await login("platform.admin@eventpass.test");
   const { organizerId } = await bootstrapOrganizer("admin-lifecycle");
+  // Activation applies to a legacy Starter trial (new organizers start on an active Free plan).
+  await prisma.subscription.updateMany({ where: { organizerId }, data: { planId: "plan-starter", status: "trialing" } });
 
   const activated = await adminSubscriptionAction(adminToken, organizerId, "activate", {});
   assert.equal(activated.status, 200, JSON.stringify(activated.body));
@@ -145,7 +152,7 @@ test("platform admin can activate then cancel a subscription through the real AP
 
   const auditRows = await prisma.auditLog.findMany({ where: { entityType: "Organizer", entityId: organizerId }, orderBy: { createdAt: "asc" } });
   const actions = auditRows.map((r) => r.action);
-  assert.ok(actions.includes("subscription.trial_created"));
+  assert.ok(actions.includes("subscription.free_created"));
   assert.ok(actions.includes("subscription.activated"));
   assert.ok(actions.includes("subscription.cancelled"));
 });
@@ -154,6 +161,7 @@ test("platform admin can activate then cancel a subscription through the real AP
 test("platform admin can expire a still-trialing subscription", async () => {
   const adminToken = await login("platform.admin@eventpass.test");
   const { organizerId } = await bootstrapOrganizer("admin-expire");
+  await prisma.subscription.updateMany({ where: { organizerId }, data: { planId: "plan-starter", status: "trialing" } });
 
   const expired = await adminSubscriptionAction(adminToken, organizerId, "expire");
   assert.equal(expired.status, 200, JSON.stringify(expired.body));
@@ -177,7 +185,7 @@ test("changing a subscription's plan preserves audit history and never touches P
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));
   assert.equal(body.subscription.plan.code, "growth");
-  assert.equal(body.subscription.status, "trialing", "changing plan must not itself change lifecycle status");
+  assert.equal(body.subscription.status, "active", "changing plan must not itself change lifecycle status");
 
   const auditRows = await prisma.auditLog.findMany({ where: { entityType: "Organizer", entityId: organizerId, action: "subscription.plan_changed" } });
   assert.equal(auditRows.length, 1);

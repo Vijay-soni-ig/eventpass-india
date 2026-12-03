@@ -21,27 +21,48 @@ after(async () => {
 
 // Test — first free exhibition (already exercised implicitly by bootstrap
 // succeeding in every other test file, but asserted explicitly here).
-test("a brand-new Starter+trialing organizer's first exhibition is created for free", async () => {
+test("a brand-new organizer (Free plan) creates their first exhibition", async () => {
   const { organizerId } = await bootstrapOrganizer(baseUrl, "first-free", ts);
   organizerIds.push(organizerId);
   const count = await prisma.exhibition.count({ where: { organizerId } });
   assert.equal(count, 1);
 });
 
-// Test — second Starter exhibition blocked (trial consumed).
-test("a second exhibition on a still-trialing Starter subscription is blocked with PLAN_LIMIT_EXCEEDED", async () => {
-  const { organizerId, token } = await bootstrapOrganizer(baseUrl, "second-blocked", ts);
+// Test — the Free plan allows one active event at a time.
+test("a second active exhibition on the Free plan is blocked with PLAN_LIMIT_EXCEEDED", async () => {
+  const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "second-blocked", ts);
   organizerIds.push(organizerId);
+  const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizerId }, include: { plan: true } });
+  assert.equal(subscription.plan.code, "free");
+  assert.equal(subscription.status, "active");
 
   const second = await createExhibition(baseUrl, token, "Second Exhibition");
   assert.equal(second.status, 409, JSON.stringify(second.body));
   assert.equal(second.body.error.code, "PLAN_LIMIT_EXCEEDED");
   assert.equal(second.body.error.resource, "exhibition");
-  assert.equal(second.body.error.plan, "Starter");
+  assert.equal(second.body.error.plan, "Free");
+  assert.equal(second.body.error.limit, 1);
   assert.equal(second.body.error.action, "upgrade");
+  assert.equal(await prisma.exhibition.count({ where: { organizerId } }), 1, "the blocked request must not have created anything");
 
-  const count = await prisma.exhibition.count({ where: { organizerId } });
-  assert.equal(count, 1, "the blocked request must not have created anything");
+  // Free is "one active event at a time", not one ever: completing the first frees the slot.
+  await markExhibitionCompleted(firstExhibitionId);
+  const next = await createExhibition(baseUrl, token, "Next Exhibition");
+  assert.equal(next.status, 201, JSON.stringify(next.body));
+});
+
+// Test — legacy Starter trials (created before the Free plan) keep their one-event-ever rule.
+test("a second exhibition on a legacy still-trialing Starter subscription is blocked, even after completing the first", async () => {
+  const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "legacy-trial", ts);
+  organizerIds.push(organizerId);
+  await setSubscription(organizerId, "starter", "trialing");
+  await markExhibitionCompleted(firstExhibitionId);
+
+  const second = await createExhibition(baseUrl, token, "Second Exhibition");
+  assert.equal(second.status, 409, JSON.stringify(second.body));
+  assert.equal(second.body.error.code, "PLAN_LIMIT_EXCEEDED");
+  assert.equal(second.body.error.plan, "Starter");
+  assert.equal(await prisma.exhibition.count({ where: { organizerId } }), 1);
 });
 
 // Test — Growth boundary (5 non-completed exhibitions allowed, 6th blocked).
@@ -105,7 +126,7 @@ test("Enterprise never blocks on exhibition count", async () => {
 test("duplicating an exhibition is also blocked once the plan's exhibition limit is reached", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "duplicate-path", ts);
   organizerIds.push(organizerId);
-  // Still trialing Starter, 1 exhibition already used — duplicate must be blocked exactly like a normal create.
+  // Free plan, 1 active exhibition already used — duplicate must be blocked exactly like a normal create.
   const dup = await fetch(`${baseUrl}/api/exhibitions/${firstExhibitionId}/duplicate`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

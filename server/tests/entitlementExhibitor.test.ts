@@ -19,7 +19,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-/** Sets up a Growth organizer (150 exhibitor limit is too many to fill in a test) downgraded in spirit by testing against Starter's 25 limit instead — but 25 is still a lot of HTTP round-trips for a boundary test, so this file uses direct-DB-insert applications/approvals for the "fill up to the boundary" bulk part, and only drives the LAST 1-2 approvals through the real API (which is what actually matters — the entitlement check itself). */
+/** Sets up a Growth organizer (150 exhibitor limit is too many to fill in a test) tested against the Free plan's 20 limit instead (every new organizer starts on Free) — but 20 is still a lot of HTTP round-trips for a boundary test, so this file uses direct-DB-insert applications/approvals for the "fill up to the boundary" bulk part, and only drives the LAST 1-2 approvals through the real API (which is what actually matters — the entitlement check itself). */
 async function fillExhibitorsDirectly(exhibitionId: string, businessCount: number, status: "approved" = "approved") {
   for (let i = 0; i < businessCount; i++) {
     const owner = await prisma.user.create({
@@ -31,23 +31,23 @@ async function fillExhibitorsDirectly(exhibitionId: string, businessCount: numbe
 }
 
 // Test — boundary + over-limit, via the real approval endpoint at the edge.
-test("Starter allows exactly 25 approved exhibitors, blocks the 26th approval", async () => {
+test("Free allows exactly 20 approved exhibitors, blocks the 21st approval", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "exhibitor-boundary", ts);
   organizerIds.push(organizerId);
 
-  await fillExhibitorsDirectly(firstExhibitionId, 24); // 24 approved directly
+  await fillExhibitorsDirectly(firstExhibitionId, 19); // 19 approved directly
   const { token: exhibitorToken25, participationId: p25 } = await applyAsExhibitor(baseUrl, firstExhibitionId, "exhibitor-25", ts);
   void exhibitorToken25;
   const approve25 = await approveParticipation(baseUrl, token, firstExhibitionId, p25);
-  assert.equal(approve25.status, 200, JSON.stringify(approve25.body)); // 25th — at the limit, allowed
+  assert.equal(approve25.status, 200, JSON.stringify(approve25.body)); // 20th — at the limit, allowed
 
   const { participationId: p26 } = await applyAsExhibitor(baseUrl, firstExhibitionId, "exhibitor-26", ts);
   const approve26 = await approveParticipation(baseUrl, token, firstExhibitionId, p26);
   assert.equal(approve26.status, 409, JSON.stringify(approve26.body));
   assert.equal(approve26.body.error.code, "PLAN_LIMIT_EXCEEDED");
   assert.equal(approve26.body.error.resource, "exhibitor");
-  assert.equal(approve26.body.error.currentUsage, 25);
-  assert.equal(approve26.body.error.limit, 25);
+  assert.equal(approve26.body.error.currentUsage, 20);
+  assert.equal(approve26.body.error.limit, 20);
 
   // The blocked application must remain "applied", not silently approved.
   const application26 = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: p26 } });
@@ -58,7 +58,7 @@ test("Starter allows exactly 25 approved exhibitors, blocks the 26th approval", 
 test("rejected and cancelled participations never count toward the exhibitor limit", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "exhibitor-status-count", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active"); // 150 limit, irrelevant here — just want a plain "approved counts, rejected doesn't" check
+  await setSubscription(organizerId, "growth", "active"); // 300 limit, irrelevant here — just want a plain "approved counts, rejected doesn't" check
 
   await fillExhibitorsDirectly(firstExhibitionId, 0); // no-op, just for symmetry
 
@@ -94,7 +94,7 @@ test("rejected and cancelled participations never count toward the exhibitor lim
 test("concurrency: two simultaneous approvals for the final exhibitor slot — exactly one succeeds", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "exhibitor-race", ts);
   organizerIds.push(organizerId);
-  await fillExhibitorsDirectly(firstExhibitionId, 24); // 24/25 used
+  await fillExhibitorsDirectly(firstExhibitionId, 19); // 19/20 used
 
   const { participationId: pA } = await applyAsExhibitor(baseUrl, firstExhibitionId, "race-a", ts);
   const { participationId: pB } = await applyAsExhibitor(baseUrl, firstExhibitionId, "race-b", ts);
@@ -109,5 +109,5 @@ test("concurrency: two simultaneous approvals for the final exhibitor slot — e
   const consumingCount = await prisma.exhibitionExhibitor.count({
     where: { exhibitionId: firstExhibitionId, status: { in: ["approved", "stall_pending", "stall_reserved", "payment_pending", "confirmed"] } },
   });
-  assert.equal(consumingCount, 25, "must never exceed the Starter limit of 25, even under concurrent approval");
+  assert.equal(consumingCount, 20, "must never exceed the Free limit of 20, even under concurrent approval");
 });

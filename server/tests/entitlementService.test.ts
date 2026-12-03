@@ -41,6 +41,7 @@ async function withTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Prom
 test("assertCanCreateExhibition: Starter+trialing allows the first exhibition, blocks the second", async () => {
   const { organizerId } = await bootstrapOrganizer(baseUrl, "svc-starter-trial", ts);
   organizerIds.push(organizerId);
+  await setSubscription(organizerId, "starter", "trialing"); // a legacy trial (new organizers start on Free)
   // The bootstrap helper already created exhibition #1 — so a fresh assert
   // call here must reject (entitlement already consumed).
   await assert.rejects(() => withTx((tx) => assertCanCreateExhibition(tx, organizerId)), EntitlementError);
@@ -118,9 +119,16 @@ test("getOrganizerEntitlement reports usage/limits and trialConsumed accurately"
   organizerIds.push(organizerId);
 
   const summary = await getOrganizerEntitlement(organizerId);
-  assert.equal(summary.plan.code, "starter");
-  assert.equal(summary.trialConsumed, true, "one exhibition already created under a Starter trial must report the trial as consumed");
+  assert.equal(summary.plan.code, "free");
+  assert.equal(summary.trialConsumed, false, "the Free plan is not a trial");
   const exhibitionUsage = summary.usage.find((u) => u.resource === "exhibition");
   assert.equal(exhibitionUsage!.currentUsage, 1);
   assert.equal(exhibitionUsage!.limit, 1);
+  assert.equal(summary.usage.find((u) => u.resource === "visitor")!.limit, 300);
+  assert.equal(summary.usage.find((u) => u.resource === "stall")!.limit, 20);
+  assert.equal(summary.usage.find((u) => u.resource === "team_member")!.limit, 2);
+
+  await setSubscription(organizerId, "starter", "trialing");
+  const legacy = await getOrganizerEntitlement(organizerId);
+  assert.equal(legacy.trialConsumed, true, "one exhibition already created under a legacy Starter trial must report the trial as consumed");
 });

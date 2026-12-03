@@ -151,8 +151,9 @@ app.use("/api/storage", storageRouter); app.get("/api/health", (_req, res) => re
         missing: missingSchema,
       });
     }
-    const starterPlan = await prisma.plan.findUnique({ where: { id: "plan-starter" }, select: { id: true } });
-    if (!starterPlan) {
+    // New organizers are bootstrapped onto the Free plan, so it must exist.
+    const freePlan = await prisma.plan.findUnique({ where: { id: "plan-free" }, select: { id: true } });
+    if (!freePlan) {
       return res.status(503).json({
         ok: false,
         database: "ready",

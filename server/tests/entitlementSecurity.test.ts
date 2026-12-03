@@ -74,7 +74,7 @@ test("a client cannot manipulate entitlement by submitting fake plan/usage field
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "sec-fake-fields", ts);
   organizerIds.push(organizerId);
 
-  // Starter+trialing already has its one free exhibition — attempt to
+  // The Free plan's one active event is already used — attempt to
   // smuggle fields that might look like they could influence the check.
   const res = await fetch(`${baseUrl}/api/exhibitions`, {
     method: "POST",
@@ -97,8 +97,8 @@ test("a client cannot manipulate entitlement by submitting fake plan/usage field
 
   // Confirm the real subscription/plan were never touched by the smuggled fields.
   const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizerId }, include: { plan: true } });
-  assert.equal(subscription.plan.code, "starter");
-  assert.equal(subscription.status, "trialing");
+  assert.equal(subscription.plan.code, "free");
+  assert.equal(subscription.status, "active");
   const exhibitionCount = await prisma.exhibition.count({ where: { organizerId } });
   assert.equal(exhibitionCount, 1, "still just the original exhibition from bootstrap");
   void firstExhibitionId;
@@ -149,17 +149,17 @@ test("platform admin plan-change succeeds for an organizer whose usage is alread
   for (let i = 0; i < 3; i++) {
     await inviteTeamMember(baseUrl, token, organizerId, `phase20c-sec-admin-${i}-${ts}@example.com`);
   }
-  // 4 members total now, already above Starter's limit of 3.
+  // 4 members total now, already above Free's limit of 2.
 
   const adminToken = await (await import("./helpers/entitlementFixtures")).login(baseUrl, "platform.admin@eventpass.test");
   const res = await fetch(`${baseUrl}/api/platform/organizers/${organizerId}/subscription/plan`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-    body: JSON.stringify({ planId: "plan-starter" }),
+    body: JSON.stringify({ planId: "plan-free" }),
   });
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body), "admin plan changes must never be blocked by entitlement usage, over-limit or not");
-  assert.equal(body.subscription.plan.code, "starter");
+  assert.equal(body.subscription.plan.code, "free");
 });
 
 // Test — alternate-path audit: every write path for the five
@@ -181,9 +181,9 @@ test("alternate-path audit: the known creation routes for all five resources are
   // Stall: both POST /:id/stalls (standalone) and the nested `stalls` array
   // in exhibition creation/duplication share the same assertCanCreateStall
   // — already proven directly in entitlementVisitorStall.test.ts.
-  await setSubscription(organizerId, "starter", "active");
+  await setSubscription(organizerId, "free", "active");
   await prisma.exhibition.updateMany({ where: { organizerId }, data: { status: "completed" } });
-  const freshExhibition = await createExhibition(baseUrl, token, "Fresh For Alt Path", { stalls: Array.from({ length: 26 }, () => ({ price: 1000 })) });
+  const freshExhibition = await createExhibition(baseUrl, token, "Fresh For Alt Path", { stalls: Array.from({ length: 21 }, () => ({ price: 1000 })) });
   assert.equal(freshExhibition.status, 409, JSON.stringify(freshExhibition.body));
   assert.equal(freshExhibition.body.error.resource, "stall");
 });

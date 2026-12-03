@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { bootstrapOrganizer, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 import { hashInvitationToken } from "../src/lib/teamInvitations";
 
 let baseUrl: string;
@@ -64,6 +64,8 @@ after(async () => {
 test("organizer membership lifecycle audits invitations, acceptance, role changes, and removal without secrets", async () => {
   const owner = await bootstrapOrganizer(baseUrl, `membership-audit-${ts}`, ts);
   organizerIds.push(owner.organizerId);
+  // The Free plan allows 2 seats; this test needs more than that.
+  await setSubscription(owner.organizerId, "starter", "active");
   userIds.push(owner.userId);
 
   const firstRecipient = await createUser("role-change");
