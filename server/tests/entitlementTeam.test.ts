@@ -19,27 +19,25 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-// Test — boundary + over-limit. Starter allows 3 team members. Bootstrap
-// itself creates the owner (member #1), so 2 more invites should succeed
-// and the 3rd invite (member #4) should be blocked.
-test("Starter allows exactly 3 team members (including the owner), blocks the 4th", async () => {
+// Test — boundary + over-limit. Free (every new organizer's plan) allows 2
+// team members. Bootstrap itself creates the owner (member #1), so 1 more
+// invite should succeed and the next (member #3) should be blocked.
+test("Free allows exactly 2 team members (including the owner), blocks the 3rd", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "team-boundary", ts);
   organizerIds.push(organizerId);
 
   const second = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team2-${ts}@example.com`);
   assert.equal(second.status, 201, JSON.stringify(second.body));
-  const third = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team3-${ts}@example.com`);
-  assert.equal(third.status, 201, JSON.stringify(third.body));
 
-  const fourth = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team4-${ts}@example.com`);
-  assert.equal(fourth.status, 409, JSON.stringify(fourth.body));
-  assert.equal(fourth.body.error.code, "PLAN_LIMIT_EXCEEDED");
-  assert.equal(fourth.body.error.resource, "team_member");
-  assert.equal(fourth.body.error.currentUsage, 3);
-  assert.equal(fourth.body.error.limit, 3);
+  const third = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team3-${ts}@example.com`);
+  assert.equal(third.status, 409, JSON.stringify(third.body));
+  assert.equal(third.body.error.code, "PLAN_LIMIT_EXCEEDED");
+  assert.equal(third.body.error.resource, "team_member");
+  assert.equal(third.body.error.currentUsage, 2);
+  assert.equal(third.body.error.limit, 2);
 
   const count = await prisma.organizerMembership.count({ where: { organizerId } });
-  assert.equal(count, 3, "the owner + 2 successful invites = 3, the blocked 4th must not exist");
+  assert.equal(count, 2, "the owner + 1 successful invite = 2, the blocked 3rd must not exist");
 });
 
 // Test — counting rule: a pending ("invited", no linked user) invite counts
@@ -54,13 +52,10 @@ test("a pending (unaccepted) invitation counts toward the team limit exactly lik
   assert.equal(invite.status, 201, JSON.stringify(invite.body));
   assert.equal(invite.body.member.status, "invited");
 
-  const third = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-active-${ts}@example.com`);
-  assert.equal(third.status, 201, JSON.stringify(third.body));
-
-  // Now at 3/3 (owner + pending invite + this one) — a 4th must be blocked,
+  // Now at 2/2 (owner + pending invite) — another must be blocked,
   // proving the pending invite already consumed a slot.
-  const fourth = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-blocked-${ts}@example.com`);
-  assert.equal(fourth.status, 409, JSON.stringify(fourth.body));
+  const next = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-blocked-${ts}@example.com`);
+  assert.equal(next.status, 409, JSON.stringify(next.body));
 });
 
 // Test — removing a member frees a slot.
@@ -69,9 +64,7 @@ test("removing a team member frees a slot for a new invite", async () => {
   organizerIds.push(organizerId);
 
   const invite2 = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-r2-${ts}@example.com`);
-  const invite3 = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-r3-${ts}@example.com`);
   assert.equal(invite2.status, 201);
-  assert.equal(invite3.status, 201);
 
   const blocked = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-r4-${ts}@example.com`);
   assert.equal(blocked.status, 409);
@@ -109,9 +102,7 @@ test("a role without organizerMember:manage cannot invite team members regardles
 test("concurrency: two simultaneous invitations for the final team slot — exactly one succeeds", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "team-race", ts);
   organizerIds.push(organizerId);
-  // 1 (owner) already used, 2 slots remain (limit 3) — invite one more to leave exactly 1 slot.
-  const filler = await inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-race-filler-${ts}@example.com`);
-  assert.equal(filler.status, 201);
+  // 1 (owner) already used, exactly 1 slot remains (Free limit 2).
 
   const [a, b] = await Promise.all([
     inviteTeamMember(baseUrl, token, organizerId, `phase20c-team-race-a-${ts}@example.com`),
@@ -121,5 +112,5 @@ test("concurrency: two simultaneous invitations for the final team slot — exac
   assert.deepEqual(statuses, [201, 409], `expected exactly one invite to succeed: ${JSON.stringify([a.status, b.status])}`);
 
   const count = await prisma.organizerMembership.count({ where: { organizerId } });
-  assert.equal(count, 3, "must never exceed the Starter limit of 3, even under concurrent invitation");
+  assert.equal(count, 2, "must never exceed the Free limit of 2, even under concurrent invitation");
 });

@@ -21,7 +21,7 @@ export async function bootstrapOrganizer(baseUrl: string, label: string, ts: num
   return { userId: signup.user.id as string, email, token: signup.token as string, organizerId: created.exhibition.organizerId as string, firstExhibitionId: created.exhibition.id as string };
 }
 
-export async function setSubscription(organizerId: string, planCode: "starter" | "growth" | "enterprise", status: "trialing" | "active" | "cancelled" | "expired") {
+export async function setSubscription(organizerId: string, planCode: "free" | "starter" | "growth" | "growth-annual" | "enterprise", status: "trialing" | "active" | "cancelled" | "expired") {
   const plan = await prisma.plan.findUniqueOrThrow({ where: { id: `plan-${planCode}` } });
   await prisma.subscription.updateMany({ where: { organizerId }, data: { planId: plan.id, status } });
 }

@@ -3,7 +3,7 @@ import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { hashInvitationToken } from "../src/lib/teamInvitations";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { bootstrapOrganizer, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -39,6 +39,8 @@ function assertNoInvitationTokenMaterial(payload: unknown) {
 test("organizer membership API responses omit invitation token hashes", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "membership-response-redaction", ts);
   organizerIds.push(owner.organizerId);
+  // The Free plan allows 2 seats; this test needs more than that.
+  await setSubscription(owner.organizerId, "starter", "active");
 
   const invited = await prisma.organizerMembership.create({
     data: {

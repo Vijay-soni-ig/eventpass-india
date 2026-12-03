@@ -6,18 +6,28 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-// Plan #1 — required plans exist, with the exact limits from
-// docs/PHASE_20A_COMMERCIAL_MODEL_REPORT.md Section 7-8.
-test("Starter, Growth, and Enterprise plans exist, are active, and have the specified limits", async () => {
+// Plan #1 — the launch plan catalogue (2026-12-03 migration
+// 20261203220000_launch_plan_catalogue) exists with its exact limits.
+test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are active, and have the specified limits", async () => {
+  const free = await prisma.plan.findUnique({ where: { id: "plan-free" } });
+  assert.ok(free, "plan-free must exist");
+  assert.equal(free!.active, true);
+  assert.equal(Number(free!.price), 0);
+  assert.equal(free!.eventLimit, 1);
+  assert.equal(free!.visitorLimit, 300);
+  assert.equal(free!.exhibitorLimit, 20);
+  assert.equal(free!.stallLimit, 20);
+  assert.equal(free!.teamMemberLimit, 2);
+
   const starter = await prisma.plan.findUnique({ where: { id: "plan-starter" } });
   assert.ok(starter, "plan-starter must exist");
   assert.equal(starter!.active, true);
   assert.equal(Number(starter!.price), 14999);
   assert.equal(starter!.eventLimit, 1);
-  assert.equal(starter!.visitorLimit, 1000);
-  assert.equal(starter!.exhibitorLimit, 25);
-  assert.equal(starter!.stallLimit, 25);
-  assert.equal(starter!.teamMemberLimit, 3);
+  assert.equal(starter!.visitorLimit, 2000);
+  assert.equal(starter!.exhibitorLimit, 100);
+  assert.equal(starter!.stallLimit, 100);
+  assert.equal(starter!.teamMemberLimit, 5);
 
   const growth = await prisma.plan.findUnique({ where: { id: "plan-growth" } });
   assert.ok(growth, "plan-growth must exist");
@@ -25,9 +35,20 @@ test("Starter, Growth, and Enterprise plans exist, are active, and have the spec
   assert.equal(Number(growth!.price), 24999);
   assert.equal(growth!.eventLimit, 5);
   assert.equal(growth!.visitorLimit, 10000);
-  assert.equal(growth!.exhibitorLimit, 150);
-  assert.equal(growth!.stallLimit, 150);
-  assert.equal(growth!.teamMemberLimit, 10);
+  assert.equal(growth!.exhibitorLimit, 300);
+  assert.equal(growth!.stallLimit, 300);
+  assert.equal(growth!.teamMemberLimit, 15);
+
+  const growthAnnual = await prisma.plan.findUnique({ where: { id: "plan-growth-annual" } });
+  assert.ok(growthAnnual, "plan-growth-annual must exist");
+  assert.equal(growthAnnual!.active, true);
+  assert.equal(growthAnnual!.billingInterval, "yearly");
+  assert.equal(Number(growthAnnual!.price), 149000);
+  assert.equal(growthAnnual!.eventLimit, 12);
+  assert.equal(growthAnnual!.visitorLimit, 10000);
+  assert.equal(growthAnnual!.exhibitorLimit, 300);
+  assert.equal(growthAnnual!.stallLimit, 300);
+  assert.equal(growthAnnual!.teamMemberLimit, 15);
 
   const enterprise = await prisma.plan.findUnique({ where: { id: "plan-enterprise" } });
   assert.ok(enterprise, "plan-enterprise must exist");
@@ -49,19 +70,21 @@ test("plan-custom-unconfigured remains an inactive FK placeholder, not a real co
   assert.equal(placeholder!.active, false, "the placeholder must remain inactive so it is never assignable as a real plan");
   assert.equal(Number(placeholder!.price), 0);
 
-  // Only the three real plans should ever be active.
+  // Only the real catalogue plans should ever be active.
   const activePlans = await prisma.plan.findMany({ where: { active: true }, select: { id: true } });
   const activeIds = activePlans.map((p) => p.id).sort();
-  assert.deepEqual(activeIds, ["plan-enterprise", "plan-growth", "plan-starter"]);
+  assert.deepEqual(activeIds, ["plan-enterprise", "plan-free", "plan-growth", "plan-growth-annual", "plan-starter"]);
 });
 
 // Plan #3 — the feature contract (Phase 20B Section 2): all three real
 // plans expose the same core feature set, differentiated only by volume
 // limits and support level.
-test("all three real plans share the same core feature contract", async () => {
-  const [starter, growth, enterprise] = await Promise.all([
+test("every real plan shares the same core feature contract", async () => {
+  const [free, starter, growth, growthAnnual, enterprise] = await Promise.all([
+    prisma.plan.findUniqueOrThrow({ where: { id: "plan-free" } }),
     prisma.plan.findUniqueOrThrow({ where: { id: "plan-starter" } }),
     prisma.plan.findUniqueOrThrow({ where: { id: "plan-growth" } }),
+    prisma.plan.findUniqueOrThrow({ where: { id: "plan-growth-annual" } }),
     prisma.plan.findUniqueOrThrow({ where: { id: "plan-enterprise" } }),
   ]);
 
@@ -71,7 +94,7 @@ test("all three real plans share the same core feature contract", async () => {
     "team_management", "refunds", "payments",
   ];
 
-  for (const plan of [starter, growth, enterprise]) {
+  for (const plan of [free, starter, growth, growthAnnual, enterprise]) {
     const features = plan.features as Record<string, unknown>;
     for (const key of coreFeatures) {
       assert.equal(features[key], true, `${plan.code} must have "${key}": true — core functionality stays free/equal at every tier`);
@@ -79,7 +102,9 @@ test("all three real plans share the same core feature contract", async () => {
   }
 
   // Support level is the one dimension that legitimately differs.
+  assert.equal((free.features as Record<string, unknown>).supportLevel, "community");
   assert.equal((starter.features as Record<string, unknown>).supportLevel, "community");
+  assert.equal((growthAnnual.features as Record<string, unknown>).supportLevel, "priority");
   assert.equal((growth.features as Record<string, unknown>).supportLevel, "priority");
   assert.equal((enterprise.features as Record<string, unknown>).supportLevel, "dedicated");
 });

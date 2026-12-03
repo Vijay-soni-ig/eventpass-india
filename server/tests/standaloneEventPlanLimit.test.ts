@@ -78,6 +78,8 @@ test("organizer usage summary counts standalone events as active events", async 
 test("a Starter trial organizer gets one free event in total: a standalone event after the first exhibition is blocked", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "standalone-trial", ts);
   organizerIds.push(organizerId);
+  // New organizers start on Free now; legacy Starter trials keep the one-event-ever rule.
+  await setSubscription(organizerId, "starter", "trialing");
   const blocked = await createStandalone(token, `Trial event ${ts}`);
   assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
   assert.equal(blocked.body.error.code, "PLAN_LIMIT_EXCEEDED");

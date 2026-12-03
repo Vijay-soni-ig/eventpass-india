@@ -116,22 +116,21 @@ test("platform admin can read any organizer's subscription", async () => {
   const res = await fetch(`${baseUrl}/api/platform/organizers/${organizerId}/subscription`, { headers: { Authorization: `Bearer ${adminToken}` } });
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));
-  assert.equal(body.subscription.status, "trialing");
-  assert.equal(body.subscription.plan.code, "starter");
+  assert.equal(body.subscription.status, "active");
+  assert.equal(body.subscription.plan.code, "free");
 });
 
 // Test — concurrent organizer bootstrap for the same user.
 //
-// Phase 20C note: since Starter+trialing now permits only ONE exhibition
-// ever (the free-first-exhibition entitlement — see entitlementService.ts),
-// of these two concurrent exhibition-creation requests exactly one is
+// New organizers start on the Free plan, which allows ONE active event
+// (see entitlementService.ts), so of these two concurrent exhibition-creation requests exactly one is
 // expected to succeed and the other to be correctly rejected with
 // PLAN_LIMIT_EXCEEDED, not both succeeding as they did before Phase 20C's
 // enforcement existed. The organizer-bootstrap-concurrency guarantee this
 // test actually cares about is verified directly against the database
 // (organizer/membership/subscription row counts), not by both responses
 // looking alike.
-test("two concurrent organizer-bootstrap requests for the same user produce exactly one organizer and exactly one Starter subscription", async () => {
+test("two concurrent organizer-bootstrap requests for the same user produce exactly one organizer and exactly one Free subscription", async () => {
   const { userId, token } = await signupExhibitorTyped("concurrent-bootstrap");
 
   const [a, b] = await Promise.all([
@@ -149,8 +148,8 @@ test("two concurrent organizer-bootstrap requests for the same user produce exac
 
   const succeeded = [a, b].filter((r) => r.exhibition?.organizerId);
   const blocked = [a, b].filter((r) => r.error?.code === "PLAN_LIMIT_EXCEEDED");
-  assert.equal(succeeded.length, 1, `exactly one of the two concurrent exhibition creations should succeed (Starter's free-first-exhibition entitlement): ${JSON.stringify([a, b])}`);
-  assert.equal(blocked.length, 1, `the other must be blocked by the trial-consumed check, not fail for some other reason: ${JSON.stringify([a, b])}`);
+  assert.equal(succeeded.length, 1, `exactly one of the two concurrent exhibition creations should succeed (the Free plan's one active event): ${JSON.stringify([a, b])}`);
+  assert.equal(blocked.length, 1, `the other must be blocked by the plan's event limit, not fail for some other reason: ${JSON.stringify([a, b])}`);
 
   const organizerId = succeeded[0].exhibition.organizerId as string;
   createdOrganizerIds.push(organizerId);
@@ -165,8 +164,8 @@ test("two concurrent organizer-bootstrap requests for the same user produce exac
   assert.equal(subscriptionCount, 1, "exactly one Subscription must exist, never two, under concurrent bootstrap");
 
   const subscription = await prisma.subscription.findFirstOrThrow({ where: { organizerId }, include: { plan: true } });
-  assert.equal(subscription.status, "trialing");
-  assert.equal(subscription.plan.code, "starter");
+  assert.equal(subscription.status, "active");
+  assert.equal(subscription.plan.code, "free");
 
   // Both requests targeted organizer bootstrap for the SAME user — confirm
   // the blocked request's rejection genuinely came from the same single

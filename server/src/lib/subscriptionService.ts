@@ -96,6 +96,25 @@ export async function getStarterPlan(): Promise<Plan> {
   return plan;
 }
 
+/** The Free plan every new organizer starts on (launch catalogue, 2026-12-03). Fails loudly if the migration hasn't run. */
+export async function getFreePlan(): Promise<Plan> {
+  const plan = await prisma.plan.findUnique({ where: { id: "plan-free" } });
+  if (!plan) throw new Error('No "plan-free" Plan row found. Run migration 20261203220000_launch_plan_catalogue.');
+  return plan;
+}
+
+/**
+ * Starts a brand-new organizer on the Free plan, active immediately (no
+ * trial: Free never expires). Same transaction rules as
+ * createTrialSubscription(): called only from resolveOrganizerId() inside the
+ * organizer-creation transaction, and the caller logs the audit entry after commit.
+ */
+export async function createFreeSubscription(tx: Prisma.TransactionClient, organizerId: string, planId: string): Promise<Subscription> {
+  return tx.subscription.create({
+    data: { organizerId, planId, status: "active", currentPeriodStart: new Date(), currentPeriodEnd: null, trialEndsAt: null },
+  });
+}
+
 /** The organizer's current subscription (there is always at most one non-terminal one by construction — see createTrialSubscription's own doc comment), or null if genuinely none exists yet (shouldn't happen for any organizer created after the Phase 20B migration, but existing/legacy data is handled defensively). */
 export async function getOrganizerSubscription(
   organizerId: string

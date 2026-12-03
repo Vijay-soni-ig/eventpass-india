@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, setSubscription, createStall, bookFreeTicket, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
+import { bootstrapOrganizer, createStall, bookFreeTicket, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -54,36 +54,33 @@ async function fillTicketBookingsDirectly(exhibitionId: string, ticketTypeId: st
 }
 
 // Test — visitor boundary + over-limit, at the real edge via the real API.
-test("Starter allows exactly 1,000 visitor registrations, blocks the 1,001st", async () => {
+test("Free allows exactly 300 visitor registrations, blocks the 301st", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "visitor-boundary", ts);
   organizerIds.push(organizerId);
   const ticketTypeId = await createTicketType(firstExhibitionId, token);
 
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 999);
-  const booking1000 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v1000", ts);
-  assert.equal(booking1000.status, 201, JSON.stringify(booking1000.body)); // 1000th — at the limit, allowed
+  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 299);
+  const booking300 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v300", ts);
+  assert.equal(booking300.status, 201, JSON.stringify(booking300.body)); // 300th — at the limit, allowed
 
-  const booking1001 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v1001", ts);
-  blockedVisitorUserIds.push(booking1001.userId);
-  assert.equal(booking1001.status, 409, JSON.stringify(booking1001.body));
-  assert.equal(booking1001.body.error.code, "PLAN_LIMIT_EXCEEDED");
-  assert.equal(booking1001.body.error.resource, "visitor");
-  assert.equal(booking1001.body.error.currentUsage, 1000);
-  assert.equal(booking1001.body.error.limit, 1000);
+  const booking301 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v301", ts);
+  blockedVisitorUserIds.push(booking301.userId);
+  assert.equal(booking301.status, 409, JSON.stringify(booking301.body));
+  assert.equal(booking301.body.error.code, "PLAN_LIMIT_EXCEEDED");
+  assert.equal(booking301.body.error.resource, "visitor");
+  assert.equal(booking301.body.error.currentUsage, 300);
+  assert.equal(booking301.body.error.limit, 300);
 });
 
 // Test — scope: organizer-wide, across exhibitions (not per-exhibition).
 test("visitor limit is organizer-wide: usage from one exhibition counts against a second exhibition's booking attempt", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "visitor-scope", ts);
   organizerIds.push(organizerId);
-  // Growth's visitor limit (10,000) is too large to fill in a test; this
-  // proves the organizer-wide SCOPE rule using Starter's smaller 1,000
-  // limit instead. Moving to "active" (from "trialing") means completing
-  // exhibition #1 frees a slot for exhibition #2 under Starter's own
-  // eventLimit=1 (the ongoing capacity rule, not the one-time trial rule).
-  await setSubscription(organizerId, "starter", "active");
+  // Proves the organizer-wide SCOPE rule with the Free plan's 300-visitor
+  // limit. Free counts ACTIVE events (eventLimit=1), so completing
+  // exhibition #1 frees a slot for exhibition #2.
   const ticketTypeId1 = await createTicketType(firstExhibitionId, token);
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId1, 1000); // fill via exhibition #1 entirely
+  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId1, 300); // fill via exhibition #1 entirely
 
   // Complete exhibition #1 (frees an EXHIBITION slot, not a visitor slot — visitor usage is historical and organizer-wide, so it should NOT reset).
   await prisma.exhibition.update({ where: { id: firstExhibitionId }, data: { status: "completed" } });
@@ -102,7 +99,7 @@ test("visitor limit is organizer-wide: usage from one exhibition counts against 
       stalls: [],
     }),
   }).then((r) => r.json());
-  assert.ok(second.exhibition?.id, `second exhibition should be creatable (Growth-active, first one completed): ${JSON.stringify(second)}`);
+  assert.ok(second.exhibition?.id, `second exhibition should be creatable (Free, first one completed): ${JSON.stringify(second)}`);
 
   const ticketTypeId2 = second.exhibition.ticketTypes[0].id as string;
   const blockedOnSecond = await bookFreeTicket(baseUrl, second.exhibition.id, ticketTypeId2, "cross-exhibition", ts);
@@ -117,7 +114,7 @@ test("failed and refunded ticket bookings do not count toward the visitor limit"
   organizerIds.push(organizerId);
   const ticketTypeId = await createTicketType(firstExhibitionId, token);
 
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 1000, "paid");
+  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 300, "paid");
   // At the limit already — a booking should be blocked now.
   const blocked = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "over", ts);
   blockedVisitorUserIds.push(blocked.userId);
@@ -135,26 +132,26 @@ test("failed and refunded ticket bookings do not count toward the visitor limit"
 // -------- Stalls --------
 
 // Test — stall boundary + over-limit.
-test("Starter allows exactly 25 stalls, blocks the 26th", async () => {
+test("Free allows exactly 20 stalls, blocks the 21st", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "stall-boundary", ts);
   organizerIds.push(organizerId);
 
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 19; i++) {
     const r = await createStall(baseUrl, token, firstExhibitionId);
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }
-  const stall25 = await createStall(baseUrl, token, firstExhibitionId);
-  assert.equal(stall25.status, 201, JSON.stringify(stall25.body));
+  const stall20 = await createStall(baseUrl, token, firstExhibitionId);
+  assert.equal(stall20.status, 201, JSON.stringify(stall20.body));
 
-  const stall26 = await createStall(baseUrl, token, firstExhibitionId);
-  assert.equal(stall26.status, 409, JSON.stringify(stall26.body));
-  assert.equal(stall26.body.error.code, "PLAN_LIMIT_EXCEEDED");
-  assert.equal(stall26.body.error.resource, "stall");
-  assert.equal(stall26.body.error.currentUsage, 25);
-  assert.equal(stall26.body.error.limit, 25);
+  const stall21 = await createStall(baseUrl, token, firstExhibitionId);
+  assert.equal(stall21.status, 409, JSON.stringify(stall21.body));
+  assert.equal(stall21.body.error.code, "PLAN_LIMIT_EXCEEDED");
+  assert.equal(stall21.body.error.resource, "stall");
+  assert.equal(stall21.body.error.currentUsage, 20);
+  assert.equal(stall21.body.error.limit, 20);
 
   const count = await prisma.stall.count({ where: { exhibition: { organizerId } } });
-  assert.equal(count, 25);
+  assert.equal(count, 20);
 });
 
 // Test — nested-array stall creation (during exhibition creation) is also checked, as a batch.

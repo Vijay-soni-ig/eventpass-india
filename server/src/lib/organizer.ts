@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { getStarterPlan, createTrialSubscription } from "./subscriptionService";
+import { getFreePlan, createFreeSubscription } from "./subscriptionService";
 import { logAudit } from "./audit";
 
 /**
@@ -22,15 +22,15 @@ import { logAudit } from "./audit";
  *
  * Phase 20B: every organizer this function actually CREATES (not one it
  * merely resolves to, whether via the existing-membership fast path above
- * or the P2002-loser path below) also gets a Starter trialing Subscription,
+ * or the P2002-loser path below) also gets a Free (active) Subscription (launch catalogue; earlier a Starter trial),
  * in the SAME database transaction as the Organizer row itself. This is
  * deliberate, not incidental: it's what makes "exactly one subscription
  * per organizer, even under concurrent bootstrap requests" true without a
  * new schema constraint — only the one winning transaction ever reaches
- * createTrialSubscription(); a losing concurrent request hits the P2002
+ * createFreeSubscription(); a losing concurrent request hits the P2002
  * catch below and returns the winner's organizerId without creating
  * anything. See subscriptionService.ts's own doc comment on
- * createTrialSubscription() and docs/PHASE_20B_SUBSCRIPTION_LIFECYCLE_REPORT.md
+ * createFreeSubscription() and docs/PHASE_20B_SUBSCRIPTION_LIFECYCLE_REPORT.md
  * Section 13.
  */
 export async function resolveOrganizerId(userId: string): Promise<string> {
@@ -40,10 +40,10 @@ export async function resolveOrganizerId(userId: string): Promise<string> {
   });
   if (existingMembership) return existingMembership.organizerId;
 
-  const [user, business, starterPlan] = await Promise.all([
+  const [user, business, freePlan] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true } }),
     prisma.exhibitorBusiness.findUnique({ where: { ownerId: userId }, select: { companyName: true } }),
-    getStarterPlan(),
+    getFreePlan(),
   ]);
 
   try {
@@ -57,19 +57,20 @@ export async function resolveOrganizerId(userId: string): Promise<string> {
           },
         },
       });
-      const subscription = await createTrialSubscription(tx, organizer.id, starterPlan.id);
+      // Launch catalogue (2026-12-03): every new organizer starts on Free, active.
+      const subscription = await createFreeSubscription(tx, organizer.id, freePlan.id);
       return { organizer, subscription };
     });
 
     // Logged after the transaction has actually committed — see
-    // createTrialSubscription()'s own doc comment for why logAudit() is
+    // createFreeSubscription()'s own doc comment for why logAudit() is
     // never called from inside a transaction in this codebase.
     await logAudit({
       actorUserId: userId,
-      action: "subscription.trial_created",
+      action: "subscription.free_created",
       entityType: "Organizer",
       entityId: organizer.id,
-      metadata: { subscriptionId: subscription.id, planId: starterPlan.id, status: "trialing" },
+      metadata: { subscriptionId: subscription.id, planId: freePlan.id, status: "active" },
     });
 
     return organizer.id;
