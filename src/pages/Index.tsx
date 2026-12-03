@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, Calendar, MapPin, ArrowRight, Shield, Smartphone, QrCode, Tag, Building2, CalendarClock, History } from "lucide-react";
+import { Search, Calendar, MapPin, ArrowRight, Shield, Smartphone, QrCode, Tag, Building2, CalendarClock, History, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -63,6 +64,12 @@ const WHY_EXHIBITTIX = [
   { icon: Shield, title: "Secure Payments", description: "Pay online and get instant, verified booking confirmation." },
   { icon: Smartphone, title: "Digital QR Tickets", description: "Your ticket lives on your phone — nothing to print." },
   { icon: QrCode, title: "Easy Check-in", description: "Scan your QR code at the venue and you're in." },
+];
+
+const HOW_IT_WORKS = [
+  { icon: Search, title: "Find an event", description: "Search by city, category or date and open the event page for the schedule, venue and ticket prices." },
+  { icon: Ticket, title: "Book your ticket", description: "Pay online. Your confirmation arrives straight away and your ticket is saved in your account." },
+  { icon: QrCode, title: "Scan and walk in", description: "Show the QR code on your phone at the gate. Nothing to print." },
 ];
 
 const CARD_SKELETON_COUNT = 4;
@@ -185,10 +192,10 @@ const Index = () => {
         </div>
         <div className="relative container mx-auto px-4 pt-14 pb-20 md:pt-20 md:pb-28">
           <h1 className="font-display text-3xl md:text-5xl font-semibold text-background text-center max-w-3xl mx-auto mb-3">
-            Discover events near you
+            Find your next event in India
           </h1>
           <p className="text-background/80 text-center max-w-xl mx-auto mb-6">
-            Find exhibitions, trade fairs, conferences and other events across India. Book tickets, explore exhibitors, and get in with a QR code.
+            Exhibitions, trade fairs, conferences and workshops in your city. Book tickets online and walk in with a QR code.
           </p>
 
           <div className="max-w-2xl mx-auto">
@@ -279,6 +286,21 @@ const Index = () => {
               </Button>
             </form>
 
+            {categories.length > 0 && (
+              <ul className="mt-4 flex flex-wrap justify-center gap-2" aria-label="Quick categories">
+                {categories.slice(0, 5).map((c) => (
+                  <li key={c.value}>
+                    <Link
+                      to={`/events?category=${encodeURIComponent(c.value)}`}
+                      className="inline-flex min-h-9 items-center rounded-full border border-background/40 bg-background/10 px-3.5 text-sm font-medium text-background backdrop-blur transition-colors duration-fast ease-standard hover:bg-background/25"
+                    >
+                      {c.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+
             {/* Read-only location context — the header's city control is the
                 one place this is ever changed (see useCityContext.tsx). No
                 second selector here. */}
@@ -334,7 +356,7 @@ const Index = () => {
       ) : (
         <>
           {/* Featured Events */}
-          <section className="container mx-auto px-4 py-10">
+          <Reveal as="section" className="container mx-auto px-4 py-10">
             <div className="flex items-end justify-between mb-5">
               <div>
                 <h2 className="font-display text-2xl font-semibold">Featured events</h2>
@@ -347,18 +369,46 @@ const Index = () => {
                 </Link>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {/* Phones: swipeable rail so the next card peeks in; wider screens: grid. */}
+            <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-4">
               {featured.map((ex) => (
-                <ExhibitionCard key={ex.id} exhibition={ex} badgeType="Featured" />
+                <div key={ex.id} className="w-[78%] shrink-0 snap-start sm:w-auto">
+                  <ExhibitionCard exhibition={ex} badgeType="Featured" />
+                </div>
               ))}
             </div>
-          </section>
+          </Reveal>
+
+          {/* Popular Event Cities — discovery only. The header's own location
+              control (see useCityContext.tsx) is the sole place a visitor's
+              current city context is *set*; clicking one of these just
+              navigates to that city's real listing, same as any other link. */}
+          {cities.length > 0 && (
+            <Reveal as="section" className="container mx-auto px-4 py-10">
+              <div className="flex items-end justify-between mb-5">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold">Popular event cities</h2>
+                  <p className="text-muted-foreground text-sm mt-0.5">
+                    Explore events across India.
+                  </p>
+                </div>
+                <Link to="/events" className="text-sm text-primary hover:underline flex items-center gap-1 shrink-0 ml-4">
+                  View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
+                {cityTiles.map((c) => (
+                  <CityCard key={c.value} city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
+                ))}
+              </div>
+            </Reveal>
+          )}
 
           <RecommendedEventsSection />
 
           {/* Explore by Category */}
           {categories.length > 0 && (
-            <section className="container mx-auto px-4 py-10">
+            <Reveal as="section" className="container mx-auto px-4 py-10">
               <div className="flex items-end justify-between mb-5">
                 <div>
                   <h2 className="font-display text-2xl font-semibold">Explore by category</h2>
@@ -371,7 +421,7 @@ const Index = () => {
                     key={c.value}
                     to={`/events?category=${encodeURIComponent(c.value)}`}
                     onClick={() => { void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } }); }}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:border-primary hover:text-primary transition-colors text-sm font-medium"
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium transition-[colors,transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:border-primary hover:text-primary hover:shadow-md motion-reduce:transform-none"
                   >
                     <Tag className="w-4 h-4" aria-hidden="true" />
                     {c.label}
@@ -387,12 +437,12 @@ const Index = () => {
                   </Link>
                 )}
               </div>
-            </section>
+            </Reveal>
           )}
 
           {/* Upcoming Events */}
           {upcomingAll.length > 0 && (
-            <section className="container mx-auto px-4 py-10">
+            <Reveal as="section" className="container mx-auto px-4 py-10">
               <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
                 <div>
                   <h2 className="font-display text-2xl font-semibold flex items-center gap-2">
@@ -437,41 +487,33 @@ const Index = () => {
                   }
                 />
               )}
-            </section>
+            </Reveal>
           )}
 
           <NearbyEventsSection />
 
-          {/* Popular Event Cities — discovery only. The header's own location
-              control (see useCityContext.tsx) is the sole place a visitor's
-              current city context is *set*; clicking one of these just
-              navigates to that city's real listing, same as any other link. */}
-          {cities.length > 0 && (
-            <section className="container mx-auto px-4 py-10">
-              <div className="flex items-end justify-between mb-5">
-                <div>
-                  <h2 className="font-display text-2xl font-semibold">Popular event cities</h2>
-                  <p className="text-muted-foreground text-sm mt-0.5">
-                    Explore events across India.
-                  </p>
-                </div>
-                <Link to="/events" className="text-sm text-primary hover:underline flex items-center gap-1 shrink-0 ml-4">
-                  View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-                {cityTiles.map((c) => (
-                  <CityCard key={c.value} city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
-                ))}
-              </div>
-            </section>
-          )}
         </>
       )}
 
+      {/* =================== HOW IT WORKS =================== */}
+      <Reveal as="section" className="container mx-auto px-4 py-12">
+        <h2 className="font-display text-2xl font-semibold text-center mb-8">How it works</h2>
+        <ol className="grid gap-4 md:grid-cols-3">
+          {HOW_IT_WORKS.map((item, i) => (
+            <li key={item.title} className="relative rounded-2xl border border-border bg-card p-6">
+              <span className="font-display text-4xl font-semibold text-primary/20" aria-hidden="true">{i + 1}</span>
+              <div className="mt-2 flex items-center gap-2">
+                <item.icon className="h-5 w-5 text-primary" aria-hidden="true" />
+                <h3 className="font-semibold">{item.title}</h3>
+              </div>
+              <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">{item.description}</p>
+            </li>
+          ))}
+        </ol>
+      </Reveal>
+
       {/* =================== WHY EXHIBITTIX =================== */}
-      <section className="container mx-auto px-4 py-12">
-        <h2 className="font-display text-2xl font-semibold text-center mb-8">Why ExhibitTix</h2>
+      <Reveal as="section" className="container mx-auto px-4 pb-12">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {WHY_EXHIBITTIX.map((item) => (
             <div key={item.title} className="flex flex-col items-center text-center gap-2 p-4">
@@ -483,10 +525,10 @@ const Index = () => {
             </div>
           ))}
         </div>
-      </section>
+      </Reveal>
 
       {/* =================== ORGANIZER CTA =================== */}
-      <section className="container mx-auto px-4 pb-14">
+      <Reveal as="section" className="container mx-auto px-4 pb-14">
         <div className="gradient-hero rounded-2xl p-8 md:p-12 text-center">
           <Building2 className="w-10 h-10 text-on-brand mx-auto mb-4" aria-hidden="true" />
           <h2 className="font-display text-2xl md:text-3xl font-semibold text-on-brand mb-3">
@@ -504,7 +546,7 @@ const Index = () => {
             </Button>
           </div>
         </div>
-      </section>
+      </Reveal>
 
       </main>
       <Footer />
