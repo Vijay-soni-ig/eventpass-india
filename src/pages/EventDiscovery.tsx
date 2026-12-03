@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -106,12 +107,12 @@ export default function EventDiscovery() {
       }}
     />
     <Header />
-    <section className="gradient-hero py-12">
+    <section className="gradient-hero py-8 md:py-12">
       <div className="container mx-auto px-4">
         <p className="text-on-brand text-sm font-medium mb-2">Discover on ExhibitTix</p>
         <h1 className="font-display text-3xl md:text-4xl font-semibold text-on-brand mb-3">Find events worth attending</h1>
-        <p className="text-on-brand max-w-2xl">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
-        <form className="mt-7 flex flex-col sm:flex-row gap-3 max-w-3xl" onSubmit={(e) => { e.preventDefault(); update("q", search.trim()); }}>
+        <p className="hidden text-on-brand max-w-2xl sm:block">Discover conferences, workshops, festivals, concerts, exhibitions and community events.</p>
+        <form className="mt-5 flex sm:mt-7 flex-col sm:flex-row gap-3 max-w-3xl" onSubmit={(e) => { e.preventDefault(); update("q", search.trim()); }}>
           <Input aria-label="Search events" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, venues or cities..." className="h-12 bg-background" maxLength={200} />
           <Button type="submit" size="lg" className="h-12 gap-2"><Search className="w-4 h-4" />Search</Button>
         </form>
@@ -119,6 +120,25 @@ export default function EventDiscovery() {
     </section>
 
     <main className="container mx-auto px-4 py-8">
+      {categories.length > 0 && (
+        <nav aria-label="Browse by category" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {[{ id: "", name: "All" }, ...categories.slice(0, 10)].map((category) => {
+            const selected = (categoryId || "") === category.id;
+            return (
+              <button
+                key={category.id || "all"}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => update("categoryId", category.id)}
+                className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors duration-fast ease-standard ${selected ? "border-primary bg-primary text-on-brand" : "border-border bg-card text-foreground hover:border-primary hover:text-primary"}`}
+              >
+                {category.name}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       <Card className="mb-6 border-border/70 shadow-sm">
         <CardContent className="p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -180,6 +200,32 @@ export default function EventDiscovery() {
         </CardContent>
       </Card>
 
+      {(q || city || dateFrom || dateTo || eventType) && (
+        <ul className="mb-3 flex flex-wrap gap-2" aria-label="Active filters">
+          {[
+            q && { key: "q", label: `"${q}"` },
+            city && { key: "city", label: city },
+            eventType && { key: "eventType", label: eventTypeLabel(eventType) },
+            dateFrom && { key: "dateFrom", label: `From ${dateFrom}` },
+            dateTo && { key: "dateTo", label: `To ${dateTo}` },
+          ].filter(Boolean).map((chip) => {
+            const c = chip as { key: string; label: string };
+            return (
+              <li key={c.key}>
+                <button
+                  type="button"
+                  onClick={() => { if (c.key === "q") setSearch(""); if (c.key === "city") setCityDraft(""); update(c.key, ""); }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted px-3 text-sm text-foreground transition-colors duration-fast ease-standard hover:bg-muted/70"
+                  aria-label={`Remove filter ${c.label}`}
+                >
+                  {c.label}<span aria-hidden="true">×</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-muted-foreground" aria-live="polite">{eventCountLabel(query.data?.total ?? 0, eventType || null)}</p>
       </div>
@@ -188,9 +234,9 @@ export default function EventDiscovery() {
       : query.isError ? <ErrorState title="Couldn't load events" description="Please try again." onRetry={() => query.refetch()} />
       : query.data?.events.length === 0 ? <EmptyState icon={Calendar} title="No events found" description="Try a different search, city or event type." action={<Button variant="outline" onClick={() => { setSearch(""); setParams({}); }}>Clear filters</Button>} />
       : <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-        {query.data?.events.map(event => <Card key={event.id} className="overflow-hidden group hover:shadow-lg transition-shadow">
+        {query.data?.events.map(event => <Card key={event.id} className="overflow-hidden group transition-[box-shadow,transform] duration-base ease-standard hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
           <Link to={getPublicEventPath(event.id)} className="block">
-            <div className="aspect-video bg-muted overflow-hidden">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async"/> : <div className="w-full h-full flex items-center justify-center"><Calendar className="w-8 h-8 text-muted-foreground/40"/></div>}</div>
+            <div className="aspect-video bg-muted overflow-hidden">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-slow ease-standard motion-reduce:transform-none" loading="lazy" decoding="async"/> : <EventCoverFallback type={event.eventType}/>}</div>
             <CardContent className="p-4">
               <p className="text-xs font-medium text-primary mb-1">{event.category?.name ?? eventTypeLabel(event.eventType)}</p>
               <h2 className="font-semibold line-clamp-2 min-h-12 group-hover:text-primary">{event.title}</h2>
