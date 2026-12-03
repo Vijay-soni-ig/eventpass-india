@@ -155,6 +155,8 @@ test("the quote reads the right setting for tickets and for stalls", async () =>
 
   assert.equal((await quote(`baseAmount=1000&eventId=${eventId}`)).status, 400, "eventId needs kind");
   assert.equal((await quote(`baseAmount=1000&eventId=00000000-0000-4000-8000-000000000000&kind=ticket`)).status, 404);
+  // Event ids are plain strings (seeded and legacy ids are not always UUIDs): an unknown one is a 404, not a 400.
+  assert.equal((await quote(`baseAmount=1000&eventId=legacy-event-001&kind=ticket`)).status, 404);
   assert.equal((await quote("baseAmount=1000")).body.breakdown?.totalAmount, 1000, "no event: organizer absorbs");
 });
 

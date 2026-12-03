@@ -21,7 +21,7 @@ const router = Router();
 const quoteQuerySchema = z
   .object({
     baseAmount: z.coerce.number().min(0),
-    eventId: z.string().uuid().optional(),
+    eventId: z.string().trim().min(1).max(100).optional(),
     kind: z.enum(["ticket", "stall"]).optional(),
   })
   .refine((value) => (value.eventId === undefined) === (value.kind === undefined), {
