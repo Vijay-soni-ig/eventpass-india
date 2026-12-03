@@ -370,6 +370,12 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
   }
   const { startDate, endDate, venueId, ...rest } = parsed.data;
 
+  // Cancelled is terminal: it was reached through the cancel flow, which refunded
+  // everyone. Re-opening sales here would sell tickets nobody refunds again.
+  if (existing.status === "cancelled" && rest.status !== undefined) {
+    return res.status(409).json({ error: "This exhibition was cancelled and can't be reopened." });
+  }
+
   // Phase 23.5 — validated against the FINAL merged state (existing values
   // for anything this particular PUT body doesn't touch), not just the
   // fields present in this request — a client that PUTs only {endDate: ...}

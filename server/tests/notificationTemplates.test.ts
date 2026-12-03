@@ -52,6 +52,8 @@ test("notification template registry contains every foundation event", () => {
     "SUPPORT_STATUS_CHANGED",
     "SUPPORT_ASSIGNED",
     "SUPPORT_INTERNAL_NOTE_ADDED",
+    "EVENT_CANCELLED_ATTENDEE",
+    "EVENT_CANCELLED_EXHIBITOR",
   ].sort());
 
   for (const eventType of FOLLOWER_EVENTS) {
@@ -198,4 +200,24 @@ test("support templates use generic content and never expose message bodies", ()
     renderNotificationTemplate({ eventType: "SUPPORT_STATUS_CHANGED", entityId: "t1", payload: { ownerType: "organizer" } })?.content.actionUrl,
     "/organizer/support",
   );
+});
+
+test("event cancellation notices name the event, promise the refund and link to the right page", () => {
+  const attendee = renderNotificationTemplate({
+    eventType: "EVENT_CANCELLED_ATTENDEE",
+    entityId: "event-1",
+    payload: { eventTitle: "Pune Tech Expo", reason: "Venue unavailable", actionUrl: "https://evil.example.com" },
+  });
+  assert.ok(attendee);
+  assert.equal(attendee.content.title, "Pune Tech Expo has been cancelled");
+  assert.match(attendee.content.body, /refunding you in full/);
+  assert.match(attendee.content.body, /Venue unavailable/);
+  assert.equal(attendee.content.actionUrl, "/my-tickets", "the link is fixed, never taken from the payload");
+  assert.deepEqual(attendee.template.channels, ["IN_APP", "EMAIL"]);
+
+  const exhibitor = renderNotificationTemplate({ eventType: "EVENT_CANCELLED_EXHIBITOR", entityId: "participation-1", payload: {} });
+  assert.ok(exhibitor);
+  assert.equal(exhibitor.content.actionUrl, "/exhibitor-dashboard/participations");
+  assert.match(exhibitor.content.body, /stall payment is being refunded/);
+  assert.equal(exhibitor.content.body.includes("organizer's note"), false, "no empty note when there is no reason");
 });

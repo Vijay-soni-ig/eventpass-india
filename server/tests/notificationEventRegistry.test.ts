@@ -31,6 +31,8 @@ const FOUNDATION_EVENTS = [
   "SUPPORT_STATUS_CHANGED",
   "SUPPORT_ASSIGNED",
   "SUPPORT_INTERNAL_NOTE_ADDED",
+  "EVENT_CANCELLED_ATTENDEE",
+  "EVENT_CANCELLED_EXHIBITOR",
 ] as const;
 
 test("notification event registry covers every foundation event", () => {

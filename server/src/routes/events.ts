@@ -12,6 +12,15 @@ import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib
 import { httpUrl } from "../lib/httpUrl";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import {
+  EventCancellationError,
+  cancelEvent,
+  eventCancellationErrorStatus,
+  getEventCancellationStatus,
+  kickEventCancellation,
+  previewEventCancellation,
+  retryFailedCancellationRefunds,
+} from "../lib/eventCancellation";
+import {
   EntitlementError,
   assertCanCreateStandaloneEvent,
   lockOrganizerForEntitlement,
@@ -523,6 +532,17 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
       error: "Use POST /api/events/:id/publish to publish an Event. Publishing requires server-side readiness validation.",
     });
   }
+  // Cancelling refunds every paid order and notifies attendees, so it always goes
+  // through the cancel flow (lib/eventCancellation.ts), never a bare status write.
+  if (parsed.data.status === "CANCELLED" && existing.status !== "CANCELLED") {
+    const otherKeys = Object.keys(req.body ?? {}).filter((key) => key !== "status");
+    if (otherKeys.length > 0) {
+      return res.status(400).json({ error: "Cancel an event on its own, without other changes. Use POST /api/events/:id/cancel." });
+    }
+    // 200 rather than 202 keeps PATCH's contract for existing clients; the
+    // refunds still run in the background either way.
+    return runCancel(req, res, existing.id, undefined, 200);
+  }
   if (parsed.data.status !== undefined && parsed.data.status !== existing.status) {
     try {
       assertValidEventStatusTransition(existing.status, parsed.data.status);
@@ -664,6 +684,74 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
   });
 
   res.json({ event });
+});
+
+// ---------------------------------------------------------------------------
+// Cancellation: refunds and notices run in the background (lib/eventCancellation.ts).
+// ---------------------------------------------------------------------------
+
+function sendCancellationError(res: import("express").Response, err: EventCancellationError) {
+  return res.status(eventCancellationErrorStatus(err)).json({ error: err.message, code: err.code, ...(err.cancellationId ? { cancellationId: err.cancellationId } : {}) });
+}
+
+const cancelEventSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+
+async function runCancel(req: import("express").Request, res: import("express").Response, eventId: string, reason?: string, successStatus: 200 | 202 = 202) {
+  try {
+    const cancellation = await cancelEvent({ eventId, user: req.user!, reason });
+    kickEventCancellation(cancellation.id);
+    const event = await prisma.event.findUniqueOrThrow({
+      where: { id: eventId },
+      include: { category: true, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } }, exhibition: { select: { id: true } } },
+    });
+    return res.status(successStatus).json({ event, cancellation: { id: cancellation.id, status: cancellation.status } });
+  } catch (err) {
+    if (err instanceof EventCancellationError) return sendCancellationError(res, err);
+    throw err;
+  }
+}
+
+router.get("/:id/cancellation/preview", async (req, res) => {
+  const existing = await loadAuthorizedEvent(req.params.id, req, "event:view");
+  if (!existing) return res.status(404).json({ error: "Event not found" });
+  try {
+    res.json({ preview: await previewEventCancellation(existing.id, req.user!) });
+  } catch (err) {
+    if (err instanceof EventCancellationError) return sendCancellationError(res, err);
+    throw err;
+  }
+});
+
+router.post("/:id/cancel", eventMutationRateLimit, async (req, res) => {
+  const existing = await loadAuthorizedEvent(req.params.id, req, "event:update");
+  if (!existing) return res.status(404).json({ error: "Event not found" });
+  const parsed = cancelEventSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  return runCancel(req, res, existing.id, parsed.data.reason);
+});
+
+router.get("/:id/cancellation", async (req, res) => {
+  const existing = await loadAuthorizedEvent(req.params.id, req, "event:view");
+  if (!existing) return res.status(404).json({ error: "Event not found" });
+  try {
+    res.json({ cancellation: await getEventCancellationStatus(existing.id, req.user!) });
+  } catch (err) {
+    if (err instanceof EventCancellationError) return sendCancellationError(res, err);
+    throw err;
+  }
+});
+
+router.post("/:id/cancellation/retry", eventMutationRateLimit, async (req, res) => {
+  const existing = await loadAuthorizedEvent(req.params.id, req, "event:update");
+  if (!existing) return res.status(404).json({ error: "Event not found" });
+  try {
+    const result = await retryFailedCancellationRefunds(existing.id, req.user!);
+    if (result.requeued > 0) kickEventCancellation(result.cancellationId);
+    res.status(202).json(result);
+  } catch (err) {
+    if (err instanceof EventCancellationError) return sendCancellationError(res, err);
+    throw err;
+  }
 });
 
 router.delete("/:id", eventMutationRateLimit, async (req, res) => {

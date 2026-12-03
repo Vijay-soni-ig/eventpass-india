@@ -67,6 +67,13 @@ function renderFollowerTemplate(payload: Record<string, unknown>, fallbackTitle:
   };
 }
 
+// Event cancellation notices (lib/eventCancellation.ts). The event title and
+// the organizer's reason come from our own database, never from the recipient.
+function cancellationReasonSentence(payload: Record<string, unknown>): string {
+  const reason = stringValue(payload, "reason", "");
+  return reason ? ` The organizer's note: "${reason.slice(0, 300)}"` : "";
+}
+
 /** Central notification-template registry. Templates are versioned independently from delivery providers. */
 export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
   EVENT_PUBLISHED: {
@@ -222,6 +229,33 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       return {
         title: "Stall reservation expired",
         body: `Your reservation for ${stallLabel} was released because payment wasn't completed within the reservation window. You can select a stall again from My Participations.`,
+        actionUrl: "/exhibitor-dashboard/participations",
+      };
+    },
+  },
+  EVENT_CANCELLED_ATTENDEE: {
+    key: "event-cancelled-attendee",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "An event you booked");
+      return {
+        title: `${title} has been cancelled`,
+        body: `The organizer has cancelled ${title}. Your tickets are no longer valid. If you paid, we're refunding you in full to your original payment method. Banks usually take 5 to 7 working days to show it.${cancellationReasonSentence(payload)}`,
+        actionUrl: "/my-tickets",
+      };
+    },
+  },
+
+  EVENT_CANCELLED_EXHIBITOR: {
+    key: "event-cancelled-exhibitor",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "An exhibition you applied to");
+      return {
+        title: `${title} has been cancelled`,
+        body: `The organizer has cancelled ${title}. Your participation is cancelled and any stall payment is being refunded in full to the original payment method. Banks usually take 5 to 7 working days to show it.${cancellationReasonSentence(payload)}`,
         actionUrl: "/exhibitor-dashboard/participations",
       };
     },

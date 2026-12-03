@@ -22,67 +22,67 @@ enum PlatformRole {
 }
 
 model User {
-  id                           String                  @id @default(uuid())
-  email                        String                  @unique
-  passwordHash                 String
-  fullName                     String?
-  phone                        String?
-  userType                     UserType                @default(visitor)
-  platformRole                 PlatformRole?
-  suspended                    Boolean                 @default(false)
-  suspendedReason              String?
-  suspendedAt                  DateTime?
-  termsAcceptedAt              DateTime?
-  createdAt                    DateTime                @default(now())
-  updatedAt                    DateTime                @updatedAt
-  business                     ExhibitorBusiness?
-  exhibitions                  Exhibition[]
+  id                                 String                          @id @default(uuid())
+  email                              String                          @unique
+  passwordHash                       String
+  fullName                           String?
+  phone                              String?
+  userType                           UserType                        @default(visitor)
+  platformRole                       PlatformRole?
+  suspended                          Boolean                         @default(false)
+  suspendedReason                    String?
+  suspendedAt                        DateTime?
+  termsAcceptedAt                    DateTime?
+  createdAt                          DateTime                        @default(now())
+  updatedAt                          DateTime                        @updatedAt
+  business                           ExhibitorBusiness?
+  exhibitions                        Exhibition[]
   // ETX-EVENT-001A — universal Event foundation, additive only (see Organizer.events).
-  eventsOwned                  Event[]
-  ticketBookings               TicketBooking[]
-  stallBookings                StallBooking[]
-  teamMemberships              TeamMember[]
-  organizerMemberships         OrganizerMembership[]
-  exhibitorMemberships         ExhibitorMembership[]
-  checkIns                     CheckIn[]
-  leadsCaptured                Lead[]                  @relation("LeadCapturedBy")
-  leadsAssigned                Lead[]                  @relation("LeadAssignedTo")
-  auditLogs                    AuditLog[]
-  documentsUploaded            Document[]
-  documentsReviewed            Document[] @relation("DocumentReviewedBy")
-  refundsRequested             Refund[]
-  supportTicketsRequested      SupportTicket[]         @relation("SupportTicketRequester")
-  supportTicketsAssigned       SupportTicket[]         @relation("SupportTicketAssignee")
-  supportTicketMessages        SupportTicketMessage[]
-  organizerFollows             OrganizerFollow[]
-  savedExhibitions             SavedExhibition[]
-  organizerGalleryMediaCreated OrganizerGalleryMedia[]
-  participantMediaUploads    EventParticipantMedia[]
-  participantDocumentUploads EventParticipantDocument[]
-  notifications                Notification[]
-  eventLeads                   EventLead[] @relation("EventLeadVisitor")
-  assignedEventLeads           EventLead[] @relation("EventLeadAssignee")
-  capturedEventLeads           EventLead[] @relation("EventLeadCapturedBy")
-  eventLeadInteractions        EventLeadInteraction[] @relation("EventLeadInteractionCreator")
-  eventLeadFollowUps           EventLeadFollowUp[] @relation("EventLeadFollowUpAssignee")
-  notificationPreference       NotificationPreference?
-  registrations                EventRegistration[]
-  eventTicketReservations       EventTicketReservation[]
-  eventTicketOrders              EventTicketOrder[]
-  eventTickets                   EventTicket[]
-  eventTicketCheckIns             EventTicketCheckIn[] @relation("EventTicketCheckInScanner")
-  eventExhibitorParticipationReviews EventExhibitorParticipation[] @relation("EventExhibitorParticipationReviewer")
-  organizerBootstrapped        Organizer?
-  visitorInteractions          VisitorEventInteraction[]
-  visitorPreference             VisitorPreference?
-  whatsappConsent              WhatsAppConsent?
-  authSessions                    AuthSession[]
-  passwordResetTokens             PasswordResetToken[]
-  notificationChannelPreferences  NotificationChannelPreference[]
-  notificationPushSubscriptions   NotificationPushSubscription[]
-  notificationDeliveries          NotificationDelivery[]
-  whatsAppCampaignRecipients      WhatsAppCampaignRecipient[]
-  createdWhatsAppCampaigns        WhatsAppCampaign[]
+  eventsOwned                        Event[]
+  ticketBookings                     TicketBooking[]
+  stallBookings                      StallBooking[]
+  teamMemberships                    TeamMember[]
+  organizerMemberships               OrganizerMembership[]
+  exhibitorMemberships               ExhibitorMembership[]
+  checkIns                           CheckIn[]
+  leadsCaptured                      Lead[]                          @relation("LeadCapturedBy")
+  leadsAssigned                      Lead[]                          @relation("LeadAssignedTo")
+  auditLogs                          AuditLog[]
+  documentsUploaded                  Document[]
+  documentsReviewed                  Document[]                      @relation("DocumentReviewedBy")
+  refundsRequested                   Refund[]
+  supportTicketsRequested            SupportTicket[]                 @relation("SupportTicketRequester")
+  supportTicketsAssigned             SupportTicket[]                 @relation("SupportTicketAssignee")
+  supportTicketMessages              SupportTicketMessage[]
+  organizerFollows                   OrganizerFollow[]
+  savedExhibitions                   SavedExhibition[]
+  organizerGalleryMediaCreated       OrganizerGalleryMedia[]
+  participantMediaUploads            EventParticipantMedia[]
+  participantDocumentUploads         EventParticipantDocument[]
+  notifications                      Notification[]
+  eventLeads                         EventLead[]                     @relation("EventLeadVisitor")
+  assignedEventLeads                 EventLead[]                     @relation("EventLeadAssignee")
+  capturedEventLeads                 EventLead[]                     @relation("EventLeadCapturedBy")
+  eventLeadInteractions              EventLeadInteraction[]          @relation("EventLeadInteractionCreator")
+  eventLeadFollowUps                 EventLeadFollowUp[]             @relation("EventLeadFollowUpAssignee")
+  notificationPreference             NotificationPreference?
+  registrations                      EventRegistration[]
+  eventTicketReservations            EventTicketReservation[]
+  eventTicketOrders                  EventTicketOrder[]
+  eventTickets                       EventTicket[]
+  eventTicketCheckIns                EventTicketCheckIn[]            @relation("EventTicketCheckInScanner")
+  eventExhibitorParticipationReviews EventExhibitorParticipation[]   @relation("EventExhibitorParticipationReviewer")
+  organizerBootstrapped              Organizer?
+  visitorInteractions                VisitorEventInteraction[]
+  visitorPreference                  VisitorPreference?
+  whatsappConsent                    WhatsAppConsent?
+  authSessions                       AuthSession[]
+  passwordResetTokens                PasswordResetToken[]
+  notificationChannelPreferences     NotificationChannelPreference[]
+  notificationPushSubscriptions      NotificationPushSubscription[]
+  notificationDeliveries             NotificationDelivery[]
+  whatsAppCampaignRecipients         WhatsAppCampaignRecipient[]
+  createdWhatsAppCampaigns           WhatsAppCampaign[]
 
   @@map("users")
 }
@@ -119,69 +119,69 @@ enum DocumentReviewStatus {
 }
 
 model Organizer {
-  id                   String                  @id @default(uuid())
-  name                 String
-  businessType         String?
-  address              String?
-  gst                  String?
-  pan                  String?
-  website              String?
-  logoUrl              String?
-  brandPrimaryColor    String?
-  brandSecondaryColor  String?
-  kycStatus            KycStatus               @default(pending)
-  bankAccountName      String?
-  bankAccountNumber    String?
-  bankIfsc             String?
-  bankVerified         Boolean                 @default(false)
-  slug                 String?                 @unique
-  description          String?
-  coverImageUrl        String?
-  city                 String?
-  state                String?
-  country              String?
-  publicEmail          String?
-  publicPhone          String?
-  publicProfileEnabled Boolean                 @default(false)
+  id                    String                      @id @default(uuid())
+  name                  String
+  businessType          String?
+  address               String?
+  gst                   String?
+  pan                   String?
+  website               String?
+  logoUrl               String?
+  brandPrimaryColor     String?
+  brandSecondaryColor   String?
+  kycStatus             KycStatus                   @default(pending)
+  bankAccountName       String?
+  bankAccountNumber     String?
+  bankIfsc              String?
+  bankVerified          Boolean                     @default(false)
+  slug                  String?                     @unique
+  description           String?
+  coverImageUrl         String?
+  city                  String?
+  state                 String?
+  country               String?
+  publicEmail           String?
+  publicPhone           String?
+  publicProfileEnabled  Boolean                     @default(false)
   onboardingActivatedAt DateTime?
-  suspended            Boolean                 @default(false)
-  suspendedReason      String?
-  suspendedAt          DateTime?
-  createdAt            DateTime                @default(now())
-  updatedAt            DateTime                @updatedAt
-  bootstrappedByUserId String?                 @unique
-  bootstrappedByUser   User?                   @relation(fields: [bootstrappedByUserId], references: [id], onDelete: SetNull)
-  memberships          OrganizerMembership[]
-  exhibitions          Exhibition[]
+  suspended             Boolean                     @default(false)
+  suspendedReason       String?
+  suspendedAt           DateTime?
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  bootstrappedByUserId  String?                     @unique
+  bootstrappedByUser    User?                       @relation(fields: [bootstrappedByUserId], references: [id], onDelete: SetNull)
+  memberships           OrganizerMembership[]
+  exhibitions           Exhibition[]
   // ETX-EVENT-001A — universal Event foundation. Additive only: no existing
   // Exhibition relation above is touched. See EventCategory/Event models
   // near the end of this file and docs/product/UNIVERSAL_EVENT_FOUNDATION.md.
-  events               Event[]
-  subscriptions        Subscription[]
-  supportTickets       SupportTicket[]
-  socialLinks          OrganizerSocialLink[]
-  onboardingProfile OrganizerOnboardingProfile?
-  follows              OrganizerFollow[]
-  galleryMedia         OrganizerGalleryMedia[]
-  notifications        Notification[]
-  venues               Venue[]
-  whatsAppCampaigns WhatsAppCampaign[]
+  events                Event[]
+  subscriptions         Subscription[]
+  supportTickets        SupportTicket[]
+  socialLinks           OrganizerSocialLink[]
+  onboardingProfile     OrganizerOnboardingProfile?
+  follows               OrganizerFollow[]
+  galleryMedia          OrganizerGalleryMedia[]
+  notifications         Notification[]
+  venues                Venue[]
+  whatsAppCampaigns     WhatsAppCampaign[]
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")
 }
 
 model OrganizerOnboardingProfile {
-  id                String   @id @default(uuid())
-  organizerId       String   @unique
-  organizer         Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  discoverySources  String[] @default([])
-  eventFrequency    String?
+  id               String    @id @default(uuid())
+  organizerId      String    @unique
+  organizer        Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  discoverySources String[]  @default([])
+  eventFrequency   String?
   typicalEventSize String?
-  skippedAt         DateTime?
-  completedAt       DateTime?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  skippedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([eventFrequency])
   @@index([typicalEventSize])
@@ -231,21 +231,21 @@ enum VenueParkingType {
 }
 
 model VenueParkingArea {
-  id                String                 @id @default(uuid())
-  venueId           String
-  venue             Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  name              String
-  code              String?
-  description       String?
-  type              VenueParkingType       @default(surface)
-  totalSpaces       Int
-  accessibleSpaces  Int                    @default(0)
-  evChargingSpaces  Int                    @default(0)
-  sortOrder         Int                    @default(0)
-  status            VenueParkingAreaStatus @default(active)
-  archivedAt        DateTime?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  id               String                 @id @default(uuid())
+  venueId          String
+  venue            Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  name             String
+  code             String?
+  description      String?
+  type             VenueParkingType       @default(surface)
+  totalSpaces      Int
+  accessibleSpaces Int                    @default(0)
+  evChargingSpaces Int                    @default(0)
+  sortOrder        Int                    @default(0)
+  status           VenueParkingAreaStatus @default(active)
+  archivedAt       DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@unique([venueId, name])
   @@unique([venueId, code])
@@ -255,19 +255,19 @@ model VenueParkingArea {
 }
 
 model VenueEntrance {
-  id              String             @id @default(uuid())
+  id              String              @id @default(uuid())
   venueId         String
-  venue           Venue              @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  venue           Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
   floorId         String?
-  floor           VenueFloor?        @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floor           VenueFloor?         @relation(fields: [floorId], references: [id], onDelete: SetNull)
   name            String
   code            String?
   description     String?
-  type            VenueEntranceType  @default(main)
-  isAccessible    Boolean            @default(true)
-  isEmergencyExit Boolean            @default(false)
-  isPublic        Boolean            @default(true)
-  sortOrder       Int                @default(0)
+  type            VenueEntranceType   @default(main)
+  isAccessible    Boolean             @default(true)
+  isEmergencyExit Boolean             @default(false)
+  isPublic        Boolean             @default(true)
+  sortOrder       Int                 @default(0)
   status          VenueEntranceStatus @default(active)
   archivedAt      DateTime?
   createdAt       DateTime            @default(now())
@@ -281,7 +281,6 @@ model VenueEntrance {
   @@index([floorId])
   @@map("venue_entrances")
 }
-
 
 enum VenueFacilityStatus {
   active
@@ -311,25 +310,25 @@ enum VenueFacilityType {
 }
 
 model VenueFacility {
-  id              String              @id @default(uuid())
-  venueId         String
-  venue           Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  floorId         String?
-  floor           VenueFloor?         @relation(fields: [floorId], references: [id], onDelete: SetNull)
-  spaceId         String?
-  space           VenueSpace?         @relation(fields: [spaceId], references: [id], onDelete: SetNull)
-  name            String
-  code            String?
-  description     String?
-  type            VenueFacilityType   @default(other)
-  quantity        Int                 @default(1)
-  isAccessible    Boolean             @default(true)
-  isPublic        Boolean             @default(true)
-  sortOrder       Int                 @default(0)
-  status          VenueFacilityStatus @default(active)
-  archivedAt      DateTime?
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  id           String              @id @default(uuid())
+  venueId      String
+  venue        Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  floorId      String?
+  floor        VenueFloor?         @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  spaceId      String?
+  space        VenueSpace?         @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  name         String
+  code         String?
+  description  String?
+  type         VenueFacilityType   @default(other)
+  quantity     Int                 @default(1)
+  isAccessible Boolean             @default(true)
+  isPublic     Boolean             @default(true)
+  sortOrder    Int                 @default(0)
+  status       VenueFacilityStatus @default(active)
+  archivedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   @@unique([venueId, name])
   @@unique([venueId, code])
@@ -359,26 +358,26 @@ enum VenueSeatingType {
 }
 
 model VenueSeatingArea {
-  id                String              @id @default(uuid())
-  venueId           String
-  venue             Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  floorId           String?
-  floor             VenueFloor?         @relation(fields: [floorId], references: [id], onDelete: SetNull)
-  spaceId           String?
-  space             VenueSpace?         @relation(fields: [spaceId], references: [id], onDelete: SetNull)
-  name              String
-  code              String?
-  description       String?
-  type              VenueSeatingType   @default(fixed)
-  capacity          Int
-  accessibleSeats   Int                 @default(0)
-  rowCount          Int?
-  seatsPerRow       Int?
-  sortOrder         Int                 @default(0)
-  status            VenueSeatingAreaStatus @default(active)
-  archivedAt        DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  id              String                 @id @default(uuid())
+  venueId         String
+  venue           Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  floorId         String?
+  floor           VenueFloor?            @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  spaceId         String?
+  space           VenueSpace?            @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  name            String
+  code            String?
+  description     String?
+  type            VenueSeatingType       @default(fixed)
+  capacity        Int
+  accessibleSeats Int                    @default(0)
+  rowCount        Int?
+  seatsPerRow     Int?
+  sortOrder       Int                    @default(0)
+  status          VenueSeatingAreaStatus @default(active)
+  archivedAt      DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
 
   @@unique([venueId, name])
   @@unique([venueId, code])
@@ -396,30 +395,30 @@ enum VenueFloorStatus {
 }
 
 model Venue {
-  id            String      @id @default(uuid())
-  organizerId   String
-  organizer     Organizer   @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  name          String
-  code          String?
-  description   String?
-  address       String?
-  city          String?
-  state         String?
-  country       String      @default("India")
-  postalCode    String?
-  status        VenueStatus @default(active)
-  archivedAt    DateTime?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-  buildings     VenueBuilding[]
-  entrances     VenueEntrance[]
-  parkingAreas  VenueParkingArea[]
-  facilities    VenueFacility[]
-  seatingAreas  VenueSeatingArea[]
-  availabilityBlocks VenueAvailabilityBlock[]
-  maintenanceBlocks VenueMaintenanceBlock[]
-  maps           VenueMap[]
-  events         Event[]
+  id                    String                   @id @default(uuid())
+  organizerId           String
+  organizer             Organizer                @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  name                  String
+  code                  String?
+  description           String?
+  address               String?
+  city                  String?
+  state                 String?
+  country               String                   @default("India")
+  postalCode            String?
+  status                VenueStatus              @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  buildings             VenueBuilding[]
+  entrances             VenueEntrance[]
+  parkingAreas          VenueParkingArea[]
+  facilities            VenueFacility[]
+  seatingAreas          VenueSeatingArea[]
+  availabilityBlocks    VenueAvailabilityBlock[]
+  maintenanceBlocks     VenueMaintenanceBlock[]
+  maps                  VenueMap[]
+  events                Event[]
   eventVenueAllocations EventVenueAllocation[]
 
   @@unique([organizerId, name])
@@ -430,18 +429,18 @@ model Venue {
 }
 
 model VenueBuilding {
-  id          String              @id @default(uuid())
-  venueId     String
-  venue       Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  name        String
-  code        String?
-  description String?
-  sortOrder   Int                 @default(0)
-  status      VenueBuildingStatus @default(active)
-  archivedAt  DateTime?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  floors      VenueFloor[]
+  id                    String                 @id @default(uuid())
+  venueId               String
+  venue                 Venue                  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  name                  String
+  code                  String?
+  description           String?
+  sortOrder             Int                    @default(0)
+  status                VenueBuildingStatus    @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  floors                VenueFloor[]
   eventVenueAllocations EventVenueAllocation[]
 
   @@unique([venueId, name])
@@ -451,25 +450,25 @@ model VenueBuilding {
 }
 
 model VenueFloor {
-  id          String           @id @default(uuid())
-  buildingId  String
-  building    VenueBuilding    @relation(fields: [buildingId], references: [id], onDelete: Cascade)
-  name        String
-  code        String?
-  level       Int
-  description String?
-  sortOrder   Int              @default(0)
-  status      VenueFloorStatus @default(active)
-  archivedAt  DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  zones       VenueZone[]
-  entrances   VenueEntrance[]
-  facilities  VenueFacility[]
-  seatingAreas VenueSeatingArea[]
-  maps        VenueMap[]
-  availabilityBlocks VenueAvailabilityBlock[]
-  maintenanceBlocks VenueMaintenanceBlock[]
+  id                    String                   @id @default(uuid())
+  buildingId            String
+  building              VenueBuilding            @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  name                  String
+  code                  String?
+  level                 Int
+  description           String?
+  sortOrder             Int                      @default(0)
+  status                VenueFloorStatus         @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  zones                 VenueZone[]
+  entrances             VenueEntrance[]
+  facilities            VenueFacility[]
+  seatingAreas          VenueSeatingArea[]
+  maps                  VenueMap[]
+  availabilityBlocks    VenueAvailabilityBlock[]
+  maintenanceBlocks     VenueMaintenanceBlock[]
   eventVenueAllocations EventVenueAllocation[]
 
   @@unique([buildingId, name])
@@ -516,20 +515,20 @@ enum VenueSpaceType {
 }
 
 model VenueZone {
-  id          String          @id @default(uuid())
-  floorId     String
-  floor       VenueFloor      @relation(fields: [floorId], references: [id], onDelete: Cascade)
-  name        String
-  code        String?
-  description String?
-  type        VenueZoneType   @default(other)
-  sortOrder   Int             @default(0)
-  status      VenueZoneStatus @default(active)
-  archivedAt  DateTime?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  spaces      VenueSpace[]
-  mapObjects  VenueMapObject[]
+  id                    String                 @id @default(uuid())
+  floorId               String
+  floor                 VenueFloor             @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  name                  String
+  code                  String?
+  description           String?
+  type                  VenueZoneType          @default(other)
+  sortOrder             Int                    @default(0)
+  status                VenueZoneStatus        @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  spaces                VenueSpace[]
+  mapObjects            VenueMapObject[]
   eventVenueAllocations EventVenueAllocation[]
 
   @@unique([floorId, name])
@@ -539,7 +538,6 @@ model VenueZone {
   @@map("venue_zones")
 }
 
-
 enum VenueCapacityRuleStatus {
   active
   inactive
@@ -547,24 +545,24 @@ enum VenueCapacityRuleStatus {
 }
 
 model VenueSpace {
-  id          String           @id @default(uuid())
-  zoneId      String
-  zone        VenueZone        @relation(fields: [zoneId], references: [id], onDelete: Cascade)
-  name        String
-  code        String?
-  description String?
-  type        VenueSpaceType   @default(room)
-  sortOrder   Int              @default(0)
-  status      VenueSpaceStatus @default(active)
-  archivedAt  DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  capacityRules VenueCapacityRule[]
-  facilities VenueFacility[]
-  seatingAreas VenueSeatingArea[]
-  mapObjects VenueMapObject[]
-  availabilityBlocks VenueAvailabilityBlock[]
-  maintenanceBlocks VenueMaintenanceBlock[]
+  id                    String                   @id @default(uuid())
+  zoneId                String
+  zone                  VenueZone                @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  name                  String
+  code                  String?
+  description           String?
+  type                  VenueSpaceType           @default(room)
+  sortOrder             Int                      @default(0)
+  status                VenueSpaceStatus         @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  capacityRules         VenueCapacityRule[]
+  facilities            VenueFacility[]
+  seatingAreas          VenueSeatingArea[]
+  mapObjects            VenueMapObject[]
+  availabilityBlocks    VenueAvailabilityBlock[]
+  maintenanceBlocks     VenueMaintenanceBlock[]
   eventVenueAllocations EventVenueAllocation[]
 
   @@unique([zoneId, name])
@@ -575,19 +573,19 @@ model VenueSpace {
 }
 
 model VenueCapacityRule {
-  id                 String                   @id @default(uuid())
+  id                 String                  @id @default(uuid())
   spaceId            String
-  space              VenueSpace               @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  space              VenueSpace              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   name               String
   maxOccupancy       Int
   seatedCapacity     Int?
   standingCapacity   Int?
   wheelchairCapacity Int?
   notes              String?
-  status             VenueCapacityRuleStatus  @default(active)
+  status             VenueCapacityRuleStatus @default(active)
   archivedAt         DateTime?
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
 
   @@unique([spaceId, name])
   @@index([spaceId, status])
@@ -611,23 +609,23 @@ enum VenueMapObjectType {
 }
 
 model VenueMap {
-  id           String          @id @default(uuid())
-  venueId      String
-  venue        Venue           @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  floorId      String?
-  floor        VenueFloor?     @relation(fields: [floorId], references: [id], onDelete: SetNull)
-  name         String
-  description  String?
+  id            String           @id @default(uuid())
+  venueId       String
+  venue         Venue            @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  floorId       String?
+  floor         VenueFloor?      @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  name          String
+  description   String?
   backgroundUrl String?
-  canvasWidth  Decimal         @db.Decimal(12, 2)
-  canvasHeight Decimal         @db.Decimal(12, 2)
-  version      Int             @default(1)
-  status       VenueMapStatus  @default(draft)
-  publishedAt  DateTime?
-  archivedAt   DateTime?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  objects      VenueMapObject[]
+  canvasWidth   Decimal          @db.Decimal(12, 2)
+  canvasHeight  Decimal          @db.Decimal(12, 2)
+  version       Int              @default(1)
+  status        VenueMapStatus   @default(draft)
+  publishedAt   DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  objects       VenueMapObject[]
 
   @@unique([venueId, name])
   @@index([venueId, status])
@@ -711,25 +709,25 @@ enum EventVenueAllocationScope {
 }
 
 model EventVenueAllocation {
-  id         String                    @id @default(uuid())
+  id         String                     @id @default(uuid())
   eventId    String
-  event      Event                     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event      Event                      @relation(fields: [eventId], references: [id], onDelete: Cascade)
   venueId    String
-  venue      Venue                     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  venue      Venue                      @relation(fields: [venueId], references: [id], onDelete: Cascade)
   buildingId String?
-  building   VenueBuilding?            @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  building   VenueBuilding?             @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   floorId    String?
-  floor      VenueFloor?               @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floor      VenueFloor?                @relation(fields: [floorId], references: [id], onDelete: SetNull)
   zoneId     String?
-  zone       VenueZone?                @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  zone       VenueZone?                 @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   spaceId    String?
-  space      VenueSpace?               @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  space      VenueSpace?                @relation(fields: [spaceId], references: [id], onDelete: SetNull)
   scopeType  EventVenueAllocationScope
   label      String?
   status     EventVenueAllocationStatus @default(active)
   archivedAt DateTime?
-  createdAt  DateTime                  @default(now())
-  updatedAt  DateTime                  @updatedAt
+  createdAt  DateTime                   @default(now())
+  updatedAt  DateTime                   @updatedAt
 
   @@index([eventId, status])
   @@index([venueId, status])
@@ -765,22 +763,22 @@ model VenueAvailabilityBlock {
 }
 
 model VenueMaintenanceBlock {
-  id          String                       @id @default(uuid())
+  id          String                      @id @default(uuid())
   venueId     String
-  venue       Venue                        @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  venue       Venue                       @relation(fields: [venueId], references: [id], onDelete: Cascade)
   floorId     String?
-  floor       VenueFloor?                  @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floor       VenueFloor?                 @relation(fields: [floorId], references: [id], onDelete: SetNull)
   spaceId     String?
-  space       VenueSpace?                  @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  space       VenueSpace?                 @relation(fields: [spaceId], references: [id], onDelete: SetNull)
   title       String
   description String?
-  type        VenueMaintenanceType         @default(inspection)
+  type        VenueMaintenanceType        @default(inspection)
   startsAt    DateTime
   endsAt      DateTime
-  status      VenueMaintenanceBlockStatus   @default(scheduled)
+  status      VenueMaintenanceBlockStatus @default(scheduled)
   archivedAt  DateTime?
-  createdAt   DateTime                     @default(now())
-  updatedAt   DateTime                     @updatedAt
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
 
   @@index([venueId, status, startsAt, endsAt])
   @@index([floorId, startsAt, endsAt])
@@ -885,6 +883,8 @@ enum NotificationType {
   SUPPORT_STATUS_CHANGED
   SUPPORT_ASSIGNED
   SUPPORT_INTERNAL_NOTE_ADDED
+  EVENT_CANCELLED_ATTENDEE
+  EVENT_CANCELLED_EXHIBITOR
 }
 
 model Notification {
@@ -938,18 +938,18 @@ enum OrganizerMemberStatus {
 }
 
 model OrganizerMembership {
-  id           String                @id @default(uuid())
-  organizerId  String
-  organizer    Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  userId       String?
-  user         User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
-  invitedEmail String?
-  role         OrganizerMemberRole
-  status       OrganizerMemberStatus @default(invited)
-  createdAt    DateTime              @default(now())
-  updatedAt     DateTime                @updatedAt
-  invitationTokenHash String? @unique
-  invitationExpiresAt DateTime?
+  id                   String                @id @default(uuid())
+  organizerId          String
+  organizer            Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  userId               String?
+  user                 User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  invitedEmail         String?
+  role                 OrganizerMemberRole
+  status               OrganizerMemberStatus @default(invited)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  invitationTokenHash  String?               @unique
+  invitationExpiresAt  DateTime?
   invitationAcceptedAt DateTime?
 
   @@unique([organizerId, userId])
@@ -959,9 +959,9 @@ model OrganizerMembership {
 }
 
 model ExhibitorBusiness {
-  id                  String                @id @default(uuid())
-  ownerId             String                @unique
-  owner               User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  id                  String                        @id @default(uuid())
+  ownerId             String                        @unique
+  owner               User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   companyName         String?
   businessType        String?
   address             String?
@@ -973,18 +973,18 @@ model ExhibitorBusiness {
   logoUrl             String?
   brandPrimaryColor   String?
   brandSecondaryColor String?
-  kycStatus           KycStatus             @default(pending)
+  kycStatus           KycStatus                     @default(pending)
   bankAccountName     String?
   bankAccountNumber   String?
   bankIfsc            String?
   taxCategory         String?
   invoicePreference   String?
-  bankVerified        Boolean               @default(false)
-  suspended           Boolean               @default(false)
+  bankVerified        Boolean                       @default(false)
+  suspended           Boolean                       @default(false)
   suspendedReason     String?
   suspendedAt         DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
   teamMembers         TeamMember[]
   memberships         ExhibitorMembership[]
   participations      ExhibitionExhibitor[]
@@ -992,30 +992,30 @@ model ExhibitorBusiness {
   eventLeads          EventLead[]
   documents           Document[]
   supportTickets      SupportTicket[]
-  kycWorkflowStatus   ExhibitorKycStatus @default(pending)
+  kycWorkflowStatus   ExhibitorKycStatus            @default(pending)
 
   @@index([kycWorkflowStatus])
   @@map("exhibitor_businesses")
 }
 
 model Document {
-  id                  String                @id @default(uuid())
+  id                  String               @id @default(uuid())
   exhibitorBusinessId String
-  business            ExhibitorBusiness     @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  business            ExhibitorBusiness    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
   uploadedByUserId    String?
-  uploadedByUser      User?                 @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  uploadedByUser      User?                @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
   reviewedByUserId    String?
-  reviewedByUser      User?                 @relation("DocumentReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedByUser      User?                @relation("DocumentReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
   name                String
   fileUrl             String
-  category            DocumentCategory      @default(general)
-  reviewStatus        DocumentReviewStatus  @default(not_required)
+  category            DocumentCategory     @default(general)
+  reviewStatus        DocumentReviewStatus @default(not_required)
   rejectionReason     String?
   submittedAt         DateTime?
   reviewedAt          DateTime?
   archivedAt          DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @default(now()) @updatedAt
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @default(now()) @updatedAt
 
   @@index([exhibitorBusinessId, archivedAt])
   @@index([exhibitorBusinessId])
@@ -1066,21 +1066,21 @@ enum ExhibitorMemberStatus {
 }
 
 model ExhibitorMembership {
-  id                  String                @id @default(uuid())
-  exhibitorBusinessId String
-  business            ExhibitorBusiness     @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
-  userId              String?
-  user                User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
-  invitedEmail        String?
-  role                ExhibitorMemberRole
-  status              ExhibitorMemberStatus @default(invited)
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
-  invitationTokenHash String?               @unique
-  invitationExpiresAt DateTime?
+  id                   String                @id @default(uuid())
+  exhibitorBusinessId  String
+  business             ExhibitorBusiness     @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  userId               String?
+  user                 User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  invitedEmail         String?
+  role                 ExhibitorMemberRole
+  status               ExhibitorMemberStatus @default(invited)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  invitationTokenHash  String?               @unique
+  invitationExpiresAt  DateTime?
   invitationAcceptedAt DateTime?
-  revokedAt           DateTime?
-  revokedByUserId     String?
+  revokedAt            DateTime?
+  revokedByUserId      String?
 
   @@unique([exhibitorBusinessId, userId])
   @@index([exhibitorBusinessId])
@@ -1093,6 +1093,9 @@ enum ExhibitionStatus {
   live
   paused
   completed
+  // Terminal. Set only by POST /api/events/:id/cancel (lib/eventCancellation.ts),
+  // which also refunds paid tickets and stall bookings in the background.
+  cancelled
 }
 
 enum Visibility {
@@ -1277,21 +1280,21 @@ enum EventExhibitorParticipationStatus {
 }
 
 model EventExhibitorParticipation {
-  id                  String                               @id @default(uuid())
+  id                  String                            @id @default(uuid())
   eventId             String
-  event               Event                                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event               Event                             @relation(fields: [eventId], references: [id], onDelete: Cascade)
   exhibitorBusinessId String
-  business            ExhibitorBusiness                    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
-  status              EventExhibitorParticipationStatus    @default(APPLIED)
+  business            ExhibitorBusiness                 @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  status              EventExhibitorParticipationStatus @default(APPLIED)
   applicationNote     String?
   reviewNote          String?
   reviewedByUserId    String?
-  reviewedByUser      User?                                @relation("EventExhibitorParticipationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedByUser      User?                             @relation("EventExhibitorParticipationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
   reviewedAt          DateTime?
   confirmedAt         DateTime?
   withdrawnAt         DateTime?
-  createdAt           DateTime                             @default(now())
-  updatedAt           DateTime                             @updatedAt
+  createdAt           DateTime                          @default(now())
+  updatedAt           DateTime                          @updatedAt
   eventLeads          EventLead[]
 
   @@unique([eventId, exhibitorBusinessId])
@@ -1302,17 +1305,17 @@ model EventExhibitorParticipation {
 }
 
 model TicketType {
-  id           String          @id @default(uuid())
-  exhibitionId String
-  exhibition   Exhibition      @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
-  name         String
-  price        Decimal         @default(0) @db.Decimal(10, 2)
-  quantity     Int             @default(0)
-  taxPercent   Decimal         @default(0) @db.Decimal(5, 2)
-  visible      Boolean         @default(true)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  bookings     TicketBooking[]
+  id              String           @id @default(uuid())
+  exhibitionId    String
+  exhibition      Exhibition       @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  name            String
+  price           Decimal          @default(0) @db.Decimal(10, 2)
+  quantity        Int              @default(0)
+  taxPercent      Decimal          @default(0) @db.Decimal(5, 2)
+  visible         Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  bookings        TicketBooking[]
   eventTicketType EventTicketType?
 
   @@index([exhibitionId])
@@ -1339,22 +1342,22 @@ enum ExhibitionAddOnStatus {
 }
 
 model ExhibitionAddOn {
-  id                     String                @id @default(uuid())
-  exhibitionId           String
-  exhibition             Exhibition            @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
-  name                   String
-  description            String?
-  price                  Decimal               @db.Decimal(10, 2)
-  maxQuantityPerBooking  Int                   @default(1)
-  availableFrom          DateTime?
-  availableUntil         DateTime?
-  sortOrder              Int                   @default(0)
-  status                 ExhibitionAddOnStatus @default(active)
-  archivedAt             DateTime?
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
+  id                    String                @id @default(uuid())
+  exhibitionId          String
+  exhibition            Exhibition            @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  name                  String
+  description           String?
+  price                 Decimal               @db.Decimal(10, 2)
+  maxQuantityPerBooking Int                   @default(1)
+  availableFrom         DateTime?
+  availableUntil        DateTime?
+  sortOrder             Int                   @default(0)
+  status                ExhibitionAddOnStatus @default(active)
+  archivedAt            DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
 
-  bookingItems            StallBookingAddOn[]
+  bookingItems StallBookingAddOn[]
 
   @@index([exhibitionId, status, archivedAt, sortOrder])
   @@index([availableFrom, availableUntil])
@@ -1363,8 +1366,8 @@ model ExhibitionAddOn {
 
 model StallBookingAddOn {
   id                String           @id @default(uuid())
-  stallBookingId   String
-  stallBooking     StallBooking     @relation(fields: [stallBookingId], references: [id], onDelete: Cascade)
+  stallBookingId    String
+  stallBooking      StallBooking     @relation(fields: [stallBookingId], references: [id], onDelete: Cascade)
   exhibitionAddOnId String?
   exhibitionAddOn   ExhibitionAddOn? @relation(fields: [exhibitionAddOnId], references: [id], onDelete: SetNull)
   name              String
@@ -1450,21 +1453,21 @@ model ExhibitionHall {
 }
 
 model FloorPlan {
-  id            String            @id @default(uuid())
+  id            String             @id @default(uuid())
   exhibitionId  String
-  exhibition    Exhibition        @relation(fields: [exhibitionId], references: [id], onDelete: Cascade, map: "floor_plans_exhibition_fkey")
+  exhibition    Exhibition         @relation(fields: [exhibitionId], references: [id], onDelete: Cascade, map: "floor_plans_exhibition_fkey")
   hallId        String
   // Composite relation: the hall must belong to the same exhibition as the plan.
-  hall          ExhibitionHall    @relation(fields: [hallId, exhibitionId], references: [id, exhibitionId], onDelete: Cascade)
+  hall          ExhibitionHall     @relation(fields: [hallId, exhibitionId], references: [id, exhibitionId], onDelete: Cascade)
   name          String
-  status        FloorPlanStatus   @default(draft)
-  version       Int               @default(1)
+  status        FloorPlanStatus    @default(draft)
+  version       Int                @default(1)
   backgroundUrl String?
-  canvasWidth   Decimal           @db.Decimal(12, 2)
-  canvasHeight  Decimal           @db.Decimal(12, 2)
+  canvasWidth   Decimal            @db.Decimal(12, 2)
+  canvasHeight  Decimal            @db.Decimal(12, 2)
   publishedAt   DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
   objects       FloorPlanObject[]
   elements      FloorPlanElement[]
 
@@ -1645,35 +1648,36 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id                    String         @id @default(uuid())
-  amount                Decimal        @db.Decimal(10, 2)
-  currency              String         @default("INR")
-  gateway               String?
-  gatewayRefId          String?
-  provider              String?
-  providerOrderId       String?        @unique
-  providerPaymentId     String?        @unique
-  failureReason         String?
-  metadata              Json?
-  status                PaymentStatus  @default(created)
-  baseAmount            Decimal        @db.Decimal(10, 2)
-  platformFeeAmount     Decimal        @default(0) @db.Decimal(10, 2)
-  gatewayFeeAmount      Decimal        @default(0) @db.Decimal(10, 2)
-  taxAmount             Decimal        @default(0) @db.Decimal(10, 2)
-  discountAmount        Decimal        @default(0) @db.Decimal(10, 2)
-  organizerAmount       Decimal        @db.Decimal(10, 2)
-  platformRevenueAmount Decimal        @default(0) @db.Decimal(10, 2)
-  feePaidBy             FeePayer       @default(organizer)
-  pricingVersionId      String
-  pricingVersion        PricingVersion @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
-  refundedAmount        Decimal        @default(0) @db.Decimal(10, 2)
-  createdAt             DateTime       @default(now())
-  updatedAt             DateTime       @updatedAt
-  ticketBooking         TicketBooking?
-  stallBooking          StallBooking?
-  events                PaymentEvent[]
-  refunds               Refund[]
-  eventTicketOrder      EventTicketOrder?
+  id                     String                  @id @default(uuid())
+  amount                 Decimal                 @db.Decimal(10, 2)
+  currency               String                  @default("INR")
+  gateway                String?
+  gatewayRefId           String?
+  provider               String?
+  providerOrderId        String?                 @unique
+  providerPaymentId      String?                 @unique
+  failureReason          String?
+  metadata               Json?
+  status                 PaymentStatus           @default(created)
+  baseAmount             Decimal                 @db.Decimal(10, 2)
+  platformFeeAmount      Decimal                 @default(0) @db.Decimal(10, 2)
+  gatewayFeeAmount       Decimal                 @default(0) @db.Decimal(10, 2)
+  taxAmount              Decimal                 @default(0) @db.Decimal(10, 2)
+  discountAmount         Decimal                 @default(0) @db.Decimal(10, 2)
+  organizerAmount        Decimal                 @db.Decimal(10, 2)
+  platformRevenueAmount  Decimal                 @default(0) @db.Decimal(10, 2)
+  feePaidBy              FeePayer                @default(organizer)
+  pricingVersionId       String
+  pricingVersion         PricingVersion          @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
+  refundedAmount         Decimal                 @default(0) @db.Decimal(10, 2)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  ticketBooking          TicketBooking?
+  stallBooking           StallBooking?
+  events                 PaymentEvent[]
+  refunds                Refund[]
+  eventTicketOrder       EventTicketOrder?
+  eventCancellationItems EventCancellationItem[]
 
   @@index([status])
   @@index([providerOrderId])
@@ -1736,33 +1740,33 @@ model PaymentEvent {
 }
 
 model TicketBooking {
-  id             String        @id @default(uuid())
-  exhibitionId   String
-  exhibition     Exhibition    @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
-  ticketTypeId   String?
-  ticketType     TicketType?   @relation(fields: [ticketTypeId], references: [id], onDelete: SetNull)
-  buyerUserId    String?
-  buyerUser      User?         @relation(fields: [buyerUserId], references: [id], onDelete: SetNull)
-  attendeeName   String?
-  attendeeEmail  String?
-  attendeePhone  String?
-  quantity       Int           @default(1)
-  unitPrice      Decimal       @default(0) @db.Decimal(10, 2)
-  amountPaid     Decimal       @default(0) @db.Decimal(10, 2)
-  paymentStatus  PaymentStatus @default(created)
-  checkInStatus  Boolean       @default(false)
-  checkInTime    DateTime?
-  paymentId      String?       @unique
-  payment        Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  id                  String             @id @default(uuid())
+  exhibitionId        String
+  exhibition          Exhibition         @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  ticketTypeId        String?
+  ticketType          TicketType?        @relation(fields: [ticketTypeId], references: [id], onDelete: SetNull)
+  buyerUserId         String?
+  buyerUser           User?              @relation(fields: [buyerUserId], references: [id], onDelete: SetNull)
+  attendeeName        String?
+  attendeeEmail       String?
+  attendeePhone       String?
+  quantity            Int                @default(1)
+  unitPrice           Decimal            @default(0) @db.Decimal(10, 2)
+  amountPaid          Decimal            @default(0) @db.Decimal(10, 2)
+  paymentStatus       PaymentStatus      @default(created)
+  checkInStatus       Boolean            @default(false)
+  checkInTime         DateTime?
+  paymentId           String?            @unique
+  payment             Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   eventRegistrationId String?
   eventRegistration   EventRegistration? @relation(fields: [eventRegistrationId], references: [id], onDelete: SetNull)
-  qrCode         String        @unique @default(uuid())
-  visitDate      DateTime?     @db.Date
-  idempotencyKey String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  checkIns       CheckIn[]
-  leads          Lead[]
+  qrCode              String             @unique @default(uuid())
+  visitDate           DateTime?          @db.Date
+  idempotencyKey      String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  checkIns            CheckIn[]
+  leads               Lead[]
 
   @@unique([buyerUserId, idempotencyKey])
   @@index([exhibitionId])
@@ -1923,7 +1927,7 @@ model SupportTicket {
   priority              SupportTicketPriority  @default(medium)
   status                SupportTicketStatus    @default(open)
   requesterName         String?
-  companyName          String?
+  companyName           String?
   requesterEmail        String?
   requesterUserId       String?
   requesterUser         User?                  @relation("SupportTicketRequester", fields: [requesterUserId], references: [id], onDelete: SetNull)
@@ -2089,69 +2093,70 @@ enum VisitorEventInteractionType {
 }
 
 model Event {
-  id                String                  @id @default(uuid())
-  organizerId       String
-  organizer         Organizer               @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  ownerId           String
-  owner             User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  venueId           String?
-  physicalVenue     Venue?                  @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
-  title             String
+  id                      String                        @id @default(uuid())
+  organizerId             String
+  organizer               Organizer                     @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  ownerId                 String
+  owner                   User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  venueId                 String?
+  physicalVenue           Venue?                        @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
+  title                   String
   // No uniqueness constraint yet: a per-organizer unique slug is the likely
   // eventual design (mirrors Organizer.slug being globally unique because
   // organizers are the tenant root, whereas events are not), but that scope
   // hasn't been decided against real routing requirements. Left nullable and
   // unconstrained rather than guessing wrong; tighten in a later step once
   // the public event-detail URL scheme for non-exhibition event types exists.
-  slug              String?
-  description       String?
-  eventType         EventType
-  categoryId        String?
-  category          EventCategory?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  status            EventStatus             @default(DRAFT)
-  visibility        Visibility              @default(public)
+  slug                    String?
+  description             String?
+  eventType               EventType
+  categoryId              String?
+  category                EventCategory?                @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status                  EventStatus                   @default(DRAFT)
+  visibility              Visibility                    @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —
   // deliberately not upgraded to a full timestamp here.
-  startDate         DateTime?               @db.Date
-  endDate           DateTime?               @db.Date
-  timezone          String                  @default("Asia/Kolkata")
-  venue             String?
-  city              String?
-  coverImageUrl     String?
-  seoTitle          String?
-  seoDescription    String?
-  seoImageUrl       String?
-  refundPolicy      String?
-  terms             String?
-  createdAt         DateTime                @default(now())
-  updatedAt         DateTime                @updatedAt
-  archivedAt        DateTime?
-  moduleEnablements EventModuleEnablement[]
+  startDate               DateTime?                     @db.Date
+  endDate                 DateTime?                     @db.Date
+  timezone                String                        @default("Asia/Kolkata")
+  venue                   String?
+  city                    String?
+  coverImageUrl           String?
+  seoTitle                String?
+  seoDescription          String?
+  seoImageUrl             String?
+  refundPolicy            String?
+  terms                   String?
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+  archivedAt              DateTime?
+  moduleEnablements       EventModuleEnablement[]
   exhibitorParticipations EventExhibitorParticipation[]
-  registrations     EventRegistration[]
-  registrationSettings EventRegistrationSettings?
-  ticketTypes       EventTicketType[]
-  ticketReservations EventTicketReservation[]
-  ticketOrders      EventTicketOrder[]
-  tickets           EventTicket[]
-  ticketCheckIns    EventTicketCheckIn[]
-  eventLeads         EventLead[]
-  participants       EventParticipant[]
-  participantContacts EventParticipantContact[]
-  sessions           EventSession[]
-  sponsorPackages    EventSponsorPackage[]
-  sponsorProfiles    EventSponsorProfile[]
-  vendorServices     EventVendorService[]
-  vendorProfiles     EventVendorProfile[]
-  partnerProfiles    EventPartnerProfile[]
-  staffProfiles      EventStaffProfile[]
+  registrations           EventRegistration[]
+  registrationSettings    EventRegistrationSettings?
+  ticketTypes             EventTicketType[]
+  ticketReservations      EventTicketReservation[]
+  ticketOrders            EventTicketOrder[]
+  tickets                 EventTicket[]
+  ticketCheckIns          EventTicketCheckIn[]
+  eventLeads              EventLead[]
+  participants            EventParticipant[]
+  participantContacts     EventParticipantContact[]
+  sessions                EventSession[]
+  sponsorPackages         EventSponsorPackage[]
+  sponsorProfiles         EventSponsorProfile[]
+  vendorServices          EventVendorService[]
+  vendorProfiles          EventVendorProfile[]
+  partnerProfiles         EventPartnerProfile[]
+  staffProfiles           EventStaffProfile[]
   // ETX-EVENT-001B — opposite side of Exhibition.eventId. Optional because
   // an Event created by a future non-exhibition flow (ETX-EVENT-001C+) will
   // never have one.
-  exhibition        Exhibition?
-  visitorInteractions VisitorEventInteraction[]
-  venueAllocations   EventVenueAllocation[]
-  whatsAppCampaigns WhatsAppCampaign[]
+  exhibition              Exhibition?
+  visitorInteractions     VisitorEventInteraction[]
+  venueAllocations        EventVenueAllocation[]
+  whatsAppCampaigns       WhatsAppCampaign[]
+  cancellation            EventCancellation?
 
   @@index([organizerId])
   @@index([ownerId])
@@ -2163,12 +2168,10 @@ model Event {
   @@map("events")
 }
 
-
-
 model VisitorPreference {
-  id                  String   @id @default(uuid())
-  userId              String   @unique
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   preferredCategoryIds String[] @default([])
   preferredCities      String[] @default([])
   createdAt            DateTime @default(now())
@@ -2179,15 +2182,15 @@ model VisitorPreference {
 }
 
 model VisitorEventInteraction {
-  id        String                       @id @default(uuid())
+  id        String                      @id @default(uuid())
   userId    String?
-  user      User?                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User?                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   eventId   String?
-  event     Event?                       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event     Event?                      @relation(fields: [eventId], references: [id], onDelete: Cascade)
   type      VisitorEventInteractionType
   sessionId String?
   metadata  Json?
-  createdAt DateTime                     @default(now())
+  createdAt DateTime                    @default(now())
 
   @@index([userId, createdAt])
   @@index([eventId, createdAt])
@@ -2208,30 +2211,29 @@ enum EventTicketTypeStatus {
 }
 
 model EventTicketType {
-  id              String                 @id @default(uuid())
-  eventId         String
-  event           Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  id                 String                   @id @default(uuid())
+  eventId            String
+  event              Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   legacyTicketTypeId String?                  @unique
   legacyTicketType   TicketType?              @relation(fields: [legacyTicketTypeId], references: [id], onDelete: SetNull)
-  name            String
-  description     String?
-  price           Decimal                @default(0) @db.Decimal(10, 2)
-  currency        String                 @default("INR")
-  capacity        Int
-  maxPerOrder     Int                    @default(10)
-  maxPerAttendee  Int?
-  saleStartsAt    DateTime?
-  saleEndsAt      DateTime?
-  status          EventTicketTypeStatus  @default(ACTIVE)
-  sortOrder       Int                    @default(0)
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
+  name               String
+  description        String?
+  price              Decimal                  @default(0) @db.Decimal(10, 2)
+  currency           String                   @default("INR")
+  capacity           Int
+  maxPerOrder        Int                      @default(10)
+  maxPerAttendee     Int?
+  saleStartsAt       DateTime?
+  saleEndsAt         DateTime?
+  status             EventTicketTypeStatus    @default(ACTIVE)
+  sortOrder          Int                      @default(0)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  reservations       EventTicketReservation[]
+  tickets            EventTicket[]
 
   @@index([eventId, status, sortOrder])
   @@index([eventId, saleStartsAt, saleEndsAt])
-  reservations    EventTicketReservation[]
-  tickets         EventTicket[]
-
   @@map("event_ticket_types")
 }
 
@@ -2255,29 +2257,29 @@ enum EventTicketReservationStatus {
 }
 
 model EventTicketReservation {
-  id             String                         @id @default(uuid())
-  eventTicketTypeId String
-  eventTicketType EventTicketType              @relation(fields: [eventTicketTypeId], references: [id], onDelete: Cascade)
-  eventId        String
-  event          Event                          @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  userId         String
-  user           User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attendeeName   String
-  attendeeEmail  String
-  attendeePhone  String?
-  visitDate      DateTime?                      @db.Date
-  quantity       Int
-  unitPrice      Decimal                        @db.Decimal(10, 2)
-  currency       String                         @default("INR")
-  status         EventTicketReservationStatus  @default(ACTIVE)
-  idempotencyKey String?
-  expiresAt      DateTime
-  cancelledAt    DateTime?
+  id                  String                       @id @default(uuid())
+  eventTicketTypeId   String
+  eventTicketType     EventTicketType              @relation(fields: [eventTicketTypeId], references: [id], onDelete: Cascade)
+  eventId             String
+  event               Event                        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendeeName        String
+  attendeeEmail       String
+  attendeePhone       String?
+  visitDate           DateTime?                    @db.Date
+  quantity            Int
+  unitPrice           Decimal                      @db.Decimal(10, 2)
+  currency            String                       @default("INR")
+  status              EventTicketReservationStatus @default(ACTIVE)
+  idempotencyKey      String?
+  expiresAt           DateTime
+  cancelledAt         DateTime?
   eventRegistrationId String?
-  eventRegistration EventRegistration?         @relation(fields: [eventRegistrationId], references: [id], onDelete: SetNull)
-  createdAt      DateTime                       @default(now())
-  updatedAt      DateTime                       @updatedAt
-  order           EventTicketOrder?
+  eventRegistration   EventRegistration?           @relation(fields: [eventRegistrationId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+  order               EventTicketOrder?
 
   @@unique([userId, idempotencyKey])
   @@index([eventTicketTypeId, status, expiresAt], map: "event_ticket_reservations_eventTicketTypeId_status_expiresAt_id")
@@ -2295,27 +2297,27 @@ enum EventTicketStatus {
 }
 
 model EventTicket {
-  id                 String              @id @default(uuid())
-  eventId            String              @map("event_id")
-  event              Event               @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_tickets_order_fkey")
-  eventTicketOrderId String              @map("event_ticket_order_id")
-  eventTicketOrder   EventTicketOrder    @relation(fields: [eventTicketOrderId], references: [id], onDelete: Restrict, map: "event_tickets_ticket_order_fkey")
-  eventTicketTypeId  String              @map("event_ticket_type_id")
-  eventTicketType    EventTicketType     @relation(fields: [eventTicketTypeId], references: [id], onDelete: Restrict, map: "event_tickets_type_fkey")
-  userId             String              @map("user_id")
-  user               User                @relation(fields: [userId], references: [id], onDelete: Restrict, map: "event_tickets_user_fkey")
-  attendeeName       String              @map("attendee_name")
-  attendeeEmail      String              @map("attendee_email")
-  attendeePhone      String?             @map("attendee_phone")
-  ticketCode         String              @unique @map("ticket_code")
-  qrTokenHash        String              @unique @map("qr_token_hash")
-  status             EventTicketStatus   @default(ACTIVE)
-  issuedAt           DateTime            @default(now()) @map("issued_at")
-  checkedInAt        DateTime?           @map("checked_in_at")
-  cancelledAt        DateTime?           @map("cancelled_at")
-  refundedAt         DateTime?           @map("refunded_at")
-  createdAt          DateTime            @default(now()) @map("created_at")
-  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at")
+  id                 String               @id @default(uuid())
+  eventId            String               @map("event_id")
+  event              Event                @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_tickets_order_fkey")
+  eventTicketOrderId String               @map("event_ticket_order_id")
+  eventTicketOrder   EventTicketOrder     @relation(fields: [eventTicketOrderId], references: [id], onDelete: Restrict, map: "event_tickets_ticket_order_fkey")
+  eventTicketTypeId  String               @map("event_ticket_type_id")
+  eventTicketType    EventTicketType      @relation(fields: [eventTicketTypeId], references: [id], onDelete: Restrict, map: "event_tickets_type_fkey")
+  userId             String               @map("user_id")
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict, map: "event_tickets_user_fkey")
+  attendeeName       String               @map("attendee_name")
+  attendeeEmail      String               @map("attendee_email")
+  attendeePhone      String?              @map("attendee_phone")
+  ticketCode         String               @unique @map("ticket_code")
+  qrTokenHash        String               @unique @map("qr_token_hash")
+  status             EventTicketStatus    @default(ACTIVE)
+  issuedAt           DateTime             @default(now()) @map("issued_at")
+  checkedInAt        DateTime?            @map("checked_in_at")
+  cancelledAt        DateTime?            @map("cancelled_at")
+  refundedAt         DateTime?            @map("refunded_at")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at")
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
 
@@ -2327,16 +2329,16 @@ model EventTicket {
 }
 
 model EventTicketCheckIn {
-  id            String      @id @default(uuid())
-  eventTicketId String      @map("event_ticket_id")
-  eventTicket   EventTicket @relation(fields: [eventTicketId], references: [id], onDelete: Cascade, map: "event_ticket_check_ins_ticket_fkey")
-  eventId       String      @map("event_id")
-  event         Event       @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_ticket_check_ins_event_fkey")
-  scannedByUserId String    @map("scanned_by_user_id")
-  scannedByUser User      @relation("EventTicketCheckInScanner", fields: [scannedByUserId], references: [id], onDelete: Restrict, map: "event_ticket_check_ins_scanner_fkey")
-  method        EventTicketCheckInMethod @default(QR)
-  scannedAt     DateTime    @default(now()) @map("scanned_at")
-  createdAt     DateTime    @default(now()) @map("created_at")
+  id              String                   @id @default(uuid())
+  eventTicketId   String                   @map("event_ticket_id")
+  eventTicket     EventTicket              @relation(fields: [eventTicketId], references: [id], onDelete: Cascade, map: "event_ticket_check_ins_ticket_fkey")
+  eventId         String                   @map("event_id")
+  event           Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_ticket_check_ins_event_fkey")
+  scannedByUserId String                   @map("scanned_by_user_id")
+  scannedByUser   User                     @relation("EventTicketCheckInScanner", fields: [scannedByUserId], references: [id], onDelete: Restrict, map: "event_ticket_check_ins_scanner_fkey")
+  method          EventTicketCheckInMethod @default(QR)
+  scannedAt       DateTime                 @default(now()) @map("scanned_at")
+  createdAt       DateTime                 @default(now()) @map("created_at")
 
   @@index([eventTicketId, scannedAt], map: "event_ticket_check_ins_ticket_id_scanned_at_idx")
   @@index([eventId, scannedAt])
@@ -2358,25 +2360,25 @@ enum EventTicketOrderStatus {
 }
 
 model EventTicketOrder {
-  id              String                 @id @default(uuid())
-  eventId         String
-  event            Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  reservationId   String                 @unique
-  reservation     EventTicketReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-  userId          String
-  user            User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  paymentId       String                 @unique
-  payment         Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  quantity        Int
-  unitPrice       Decimal                @db.Decimal(10, 2)
-  subtotal        Decimal                @db.Decimal(10, 2)
-  totalAmount     Decimal                @db.Decimal(10, 2)
-  currency        String                 @default("INR")
-  status          EventTicketOrderStatus @default(PAYMENT_PENDING)
-  idempotencyKey  String?
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
-  tickets         EventTicket[]
+  id             String                 @id @default(uuid())
+  eventId        String
+  event          Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  reservationId  String                 @unique
+  reservation    EventTicketReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  paymentId      String                 @unique
+  payment        Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  quantity       Int
+  unitPrice      Decimal                @db.Decimal(10, 2)
+  subtotal       Decimal                @db.Decimal(10, 2)
+  totalAmount    Decimal                @db.Decimal(10, 2)
+  currency       String                 @default("INR")
+  status         EventTicketOrderStatus @default(PAYMENT_PENDING)
+  idempotencyKey String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  tickets        EventTicket[]
 
   @@unique([userId, idempotencyKey])
   @@index([eventId, status, createdAt])
@@ -2386,42 +2388,42 @@ model EventTicketOrder {
 }
 
 model EventRegistrationSettings {
-  id              String   @id @default(uuid())
-  eventId         String   @unique
-  event           Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  enabled         Boolean  @default(true)
-  capacity        Int?
-  requiresApproval Boolean @default(false)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               String   @id @default(uuid())
+  eventId          String   @unique
+  event            Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  enabled          Boolean  @default(true)
+  capacity         Int?
+  requiresApproval Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@map("event_registration_settings")
 }
 
 model EventRegistration {
-  id               String                  @id @default(uuid())
-  eventId          String
-  event            Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  userId           String?
-  user             User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  fullName         String
-  email            String
-  phone            String?
-  companyName      String?
-  status           EventRegistrationStatus @default(PENDING)
-  source           EventRegistrationSource @default(PUBLIC)
-  consentAccepted  Boolean                 @default(false)
-  registeredAt     DateTime                @default(now())
-  confirmedAt      DateTime?
-  cancelledAt      DateTime?
-  cancellationReason String?
-  idempotencyKey   String?
-  metadata         Json?
-  eventLeads       EventLead[]
-  ticketBookings   TicketBooking[]
+  id                      String                   @id @default(uuid())
+  eventId                 String
+  event                   Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId                  String?
+  user                    User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName                String
+  email                   String
+  phone                   String?
+  companyName             String?
+  status                  EventRegistrationStatus  @default(PENDING)
+  source                  EventRegistrationSource  @default(PUBLIC)
+  consentAccepted         Boolean                  @default(false)
+  registeredAt            DateTime                 @default(now())
+  confirmedAt             DateTime?
+  cancelledAt             DateTime?
+  cancellationReason      String?
+  idempotencyKey          String?
+  metadata                Json?
+  eventLeads              EventLead[]
+  ticketBookings          TicketBooking[]
   eventTicketReservations EventTicketReservation[]
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
 
   @@unique([eventId, email])
   @@unique([eventId, idempotencyKey])
@@ -2431,7 +2433,6 @@ model EventRegistration {
   @@index([email])
   @@map("event_registrations")
 }
-
 
 enum EventLeadStatus {
   NEW
@@ -2449,6 +2450,7 @@ enum EventLeadPriority {
   MEDIUM
   HIGH
 }
+
 enum EventLeadSource {
   QR_SCAN
   MANUAL
@@ -2456,6 +2458,7 @@ enum EventLeadSource {
   TICKET_CHECK_IN
   IMPORT
 }
+
 enum EventLeadInteractionType {
   NOTE
   CALL
@@ -2464,6 +2467,7 @@ enum EventLeadInteractionType {
   MEETING
   OTHER
 }
+
 enum EventLeadFollowUpStatus {
   OPEN
   COMPLETED
@@ -2471,41 +2475,45 @@ enum EventLeadFollowUpStatus {
 }
 
 model EventLead {
-  id                    String               @id @default(uuid())
-  eventId               String
-  event                 Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  exhibitorBusinessId   String?
-  exhibitorBusiness     ExhibitorBusiness?   @relation(fields: [exhibitorBusinessId], references: [id], onDelete: SetNull)
-  exhibitionExhibitorId String?
-  exhibitionExhibitor   ExhibitionExhibitor? @relation(fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
+  id                            String                       @id @default(uuid())
+  eventId                       String
+  event                         Event                        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  exhibitorBusinessId           String?
+  exhibitorBusiness             ExhibitorBusiness?           @relation(fields: [exhibitorBusinessId], references: [id], onDelete: SetNull)
+  exhibitionExhibitorId         String?
+  exhibitionExhibitor           ExhibitionExhibitor?         @relation(fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
   eventExhibitorParticipationId String?
-  eventExhibitorParticipation EventExhibitorParticipation? @relation(fields: [eventExhibitorParticipationId], references: [id], onDelete: SetNull)
-  stallId               String?
-  stall                 Stall?               @relation(fields: [stallId], references: [id], onDelete: SetNull)
-  visitorUserId         String?
-  visitorUser           User?                @relation("EventLeadVisitor", fields: [visitorUserId], references: [id], onDelete: SetNull)
-  registrationId        String?
-  registration          EventRegistration?   @relation(fields: [registrationId], references: [id], onDelete: SetNull)
-  ticketId              String?
-  ticket                EventTicket?         @relation(fields: [ticketId], references: [id], onDelete: SetNull)
-  visitorName           String
-  visitorEmail          String?
-  visitorPhone          String?
-  companyName           String?
-  source                EventLeadSource      @default(MANUAL)
-  status                EventLeadStatus      @default(NEW)
-  priority              EventLeadPriority    @default(MEDIUM)
-  notes                 String?
-  assignedToUserId      String?
-  assignedToUser        User?                @relation("EventLeadAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
-  capturedByUserId      String?
-  capturedByUser        User?                @relation("EventLeadCapturedBy", fields: [capturedByUserId], references: [id], onDelete: SetNull)
-  capturedAt            DateTime             @default(now())
-  archivedAt            DateTime?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
-  interactions          EventLeadInteraction[]
-  followUps             EventLeadFollowUp[]
+  eventExhibitorParticipation   EventExhibitorParticipation? @relation(fields: [eventExhibitorParticipationId], references: [id], onDelete: SetNull)
+  stallId                       String?
+  stall                         Stall?                       @relation(fields: [stallId], references: [id], onDelete: SetNull)
+  visitorUserId                 String?
+  visitorUser                   User?                        @relation("EventLeadVisitor", fields: [visitorUserId], references: [id], onDelete: SetNull)
+  registrationId                String?
+  registration                  EventRegistration?           @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  ticketId                      String?
+  ticket                        EventTicket?                 @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  visitorName                   String
+  visitorEmail                  String?
+  visitorPhone                  String?
+  companyName                   String?
+  source                        EventLeadSource              @default(MANUAL)
+  status                        EventLeadStatus              @default(NEW)
+  priority                      EventLeadPriority            @default(MEDIUM)
+  notes                         String?
+  assignedToUserId              String?
+  assignedToUser                User?                        @relation("EventLeadAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  capturedByUserId              String?
+  capturedByUser                User?                        @relation("EventLeadCapturedBy", fields: [capturedByUserId], references: [id], onDelete: SetNull)
+  capturedAt                    DateTime                     @default(now())
+  archivedAt                    DateTime?
+  createdAt                     DateTime                     @default(now())
+  updatedAt                     DateTime                     @updatedAt
+  interactions                  EventLeadInteraction[]
+  followUps                     EventLeadFollowUp[]
+
+  // A ticket can produce at most one lead per exhibitor for an event.
+  // This is the database-level idempotency guarantee for universal ticket capture.
+  @@unique([eventId, exhibitorBusinessId, ticketId])
   @@index([eventId, status, createdAt])
   @@index([eventId, exhibitorBusinessId, status])
   @@index([exhibitorBusinessId, createdAt])
@@ -2514,9 +2522,6 @@ model EventLead {
   @@index([ticketId])
   @@index([registrationId])
   @@index([eventExhibitorParticipationId])
-  // A ticket can produce at most one lead per exhibitor for an event.
-  // This is the database-level idempotency guarantee for universal ticket capture.
-  @@unique([eventId, exhibitorBusinessId, ticketId])
   @@map("event_leads")
 }
 
@@ -2524,11 +2529,12 @@ model EventLeadInteraction {
   id              String                   @id @default(uuid())
   leadId          String
   lead            EventLead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  type            EventLeadInteractionType  @default(NOTE)
+  type            EventLeadInteractionType @default(NOTE)
   note            String
   createdByUserId String
   createdByUser   User                     @relation("EventLeadInteractionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   createdAt       DateTime                 @default(now())
+
   @@index([leadId, createdAt])
   @@index([createdByUserId, createdAt])
   @@map("event_lead_interactions")
@@ -2546,6 +2552,7 @@ model EventLeadFollowUp {
   completedAt      DateTime?
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
+
   @@index([leadId, status, dueAt])
   @@index([assignedToUserId, status, dueAt])
   @@map("event_lead_follow_ups")
@@ -2566,8 +2573,6 @@ enum EventParticipantStatus {
   ARCHIVED
 }
 
-
-
 enum EventParticipantContactType {
   PRIMARY
   SECONDARY
@@ -2577,28 +2582,29 @@ enum EventParticipantContactType {
 }
 
 model EventParticipantContact {
-  id              String                       @id @default(uuid())
-  eventId         String                       @map("event_id")
-  event            Event                        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  participantId    String                       @map("participant_id")
-  participant      EventParticipant             @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  name            String
-  designation     String?
-  contactType     EventParticipantContactType  @default(SECONDARY) @map("contact_type")
-  email           String?
-  phone           String?
-  whatsapp        String?
-  notes           String?
-  isPrimary       Boolean                      @default(false) @map("is_primary")
-  archivedAt      DateTime?                    @map("archived_at")
-  createdAt       DateTime                     @default(now()) @map("created_at")
-  updatedAt       DateTime                     @updatedAt @map("updated_at")
+  id            String                      @id @default(uuid())
+  eventId       String                      @map("event_id")
+  event         Event                       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId String                      @map("participant_id")
+  participant   EventParticipant            @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  name          String
+  designation   String?
+  contactType   EventParticipantContactType @default(SECONDARY) @map("contact_type")
+  email         String?
+  phone         String?
+  whatsapp      String?
+  notes         String?
+  isPrimary     Boolean                     @default(false) @map("is_primary")
+  archivedAt    DateTime?                   @map("archived_at")
+  createdAt     DateTime                    @default(now()) @map("created_at")
+  updatedAt     DateTime                    @updatedAt @map("updated_at")
 
   @@index([eventId, participantId, archivedAt, createdAt], map: "event_participant_contacts_event_id_participant_id_archived_at_")
   @@index([participantId, isPrimary, archivedAt], map: "event_participant_contacts_participant_id_is_primary_archived_a")
   @@index([participantId, email])
   @@map("event_participant_contacts")
 }
+
 model EventParticipant {
   id              String                 @id @default(uuid())
   eventId         String
@@ -2619,39 +2625,39 @@ model EventParticipant {
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
   archivedAt      DateTime?
-  sessionSpeakers EventSessionSpeaker[] @relation("EventSessionSpeakerParticipant")
+  sessionSpeakers EventSessionSpeaker[]  @relation("EventSessionSpeakerParticipant")
   sponsorProfile  EventSponsorProfile?
   vendorProfile   EventVendorProfile?
   partnerProfile  EventPartnerProfile?
   staffProfile    EventStaffProfile?
 
-  media             EventParticipantMedia[]
-  documents         EventParticipantDocument[]
-  contacts          EventParticipantContact[]
+  media     EventParticipantMedia[]
+  documents EventParticipantDocument[]
+  contacts  EventParticipantContact[]
+
   @@index([eventId, participantType, status])
   @@index([eventId, isPublic, sortOrder])
   @@index([eventId, name])
   @@map("event_participants")
 }
 
-
 model EventPartnerProfile {
-  id                   String           @id @default(uuid())
-  eventId              String
-  event                Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  participantId        String           @unique
-  participant           EventParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  partnerCategory      String?
-  relationshipSummary  String?
-  contributionSummary  String?
-  engagementModel      String?
-  displayLabel         String?
-  displayDescription   String?
-  displayOrder         Int              @default(0)
-  showContact          Boolean          @default(false)
-  showWebsite          Boolean          @default(true)
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+  id                  String           @id @default(uuid())
+  eventId             String
+  event               Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId       String           @unique
+  participant         EventParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  partnerCategory     String?
+  relationshipSummary String?
+  contributionSummary String?
+  engagementModel     String?
+  displayLabel        String?
+  displayDescription  String?
+  displayOrder        Int              @default(0)
+  showContact         Boolean          @default(false)
+  showWebsite         Boolean          @default(true)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   @@index([eventId, displayOrder])
   @@map("event_partner_profiles")
@@ -2665,22 +2671,22 @@ enum EventStaffAvailability {
 }
 
 model EventStaffProfile {
-  id                String                 @id @default(uuid())
-  eventId           String
-  event             Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  participantId     String                 @unique
-  participant       EventParticipant       @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  department        String?
-  assignmentArea    String?
-  roleDescription   String?
-  availability      EventStaffAvailability @default(AVAILABLE)
-  availabilityNote  String?
-  shiftStart        String?
-  shiftEnd          String?
-  operationalNotes  String?
-  displayOrder      Int                    @default(0)
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  id               String                 @id @default(uuid())
+  eventId          String
+  event            Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId    String                 @unique
+  participant      EventParticipant       @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  department       String?
+  assignmentArea   String?
+  roleDescription  String?
+  availability     EventStaffAvailability @default(AVAILABLE)
+  availabilityNote String?
+  shiftStart       String?
+  shiftEnd         String?
+  operationalNotes String?
+  displayOrder     Int                    @default(0)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@index([eventId, department, displayOrder])
   @@index([eventId, availability])
@@ -2694,16 +2700,16 @@ enum EventVendorServiceStatus {
 }
 
 model EventVendorService {
-  id          String                   @id @default(uuid())
+  id          String                      @id @default(uuid())
   eventId     String
-  event       Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event       Event                       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   name        String
   description String?
   category    String?
-  sortOrder   Int                      @default(0)
-  status      EventVendorServiceStatus @default(ACTIVE)
-  createdAt   DateTime                 @default(now())
-  updatedAt   DateTime                 @updatedAt
+  sortOrder   Int                         @default(0)
+  status      EventVendorServiceStatus    @default(ACTIVE)
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
   vendors     EventVendorProfileService[]
 
   @@unique([eventId, name])
@@ -2713,11 +2719,11 @@ model EventVendorService {
 }
 
 model EventVendorProfile {
-  id             String                        @id @default(uuid())
+  id             String                      @id @default(uuid())
   eventId        String
-  event         Event                         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  participantId  String                        @unique
-  participant    EventParticipant              @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  event          Event                       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId  String                      @unique
+  participant    EventParticipant            @relation(fields: [participantId], references: [id], onDelete: Cascade)
   contactName    String?
   contactEmail   String?
   contactPhone   String?
@@ -2725,8 +2731,8 @@ model EventVendorProfile {
   operatingHours String?
   bookingNotes   String?
   displayWebsite String?
-  createdAt      DateTime                      @default(now())
-  updatedAt      DateTime                      @updatedAt
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
   services       EventVendorProfileService[]
 
   @@index([eventId])
@@ -2734,13 +2740,13 @@ model EventVendorProfile {
 }
 
 model EventVendorProfileService {
-  id         String             @id @default(uuid())
-  profileId  String
-  profile    EventVendorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  serviceId  String
-  service    EventVendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  sortOrder  Int                @default(0)
-  createdAt  DateTime           @default(now())
+  id        String             @id @default(uuid())
+  profileId String
+  profile   EventVendorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   EventVendorService @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  sortOrder Int                @default(0)
+  createdAt DateTime           @default(now())
 
   @@unique([profileId, serviceId])
   @@index([serviceId])
@@ -2754,20 +2760,20 @@ enum EventSponsorPackageStatus {
 }
 
 model EventSponsorPackage {
-  id          String                     @id @default(uuid())
-  eventId     String
-  event       Event                      @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  amount      Decimal                    @default(0) @db.Decimal(12, 2)
-  currency    String                     @default("INR")
-  benefits    Json?
+  id           String                    @id @default(uuid())
+  eventId      String
+  event        Event                     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  amount       Decimal                   @default(0) @db.Decimal(12, 2)
+  currency     String                    @default("INR")
+  benefits     Json?
   deliverables Json?
-  sortOrder   Int                        @default(0)
-  status      EventSponsorPackageStatus  @default(ACTIVE)
-  createdAt   DateTime                   @default(now())
-  updatedAt   DateTime                   @updatedAt
-  sponsors    EventSponsorProfile[]
+  sortOrder    Int                       @default(0)
+  status       EventSponsorPackageStatus @default(ACTIVE)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  sponsors     EventSponsorProfile[]
 
   @@unique([eventId, name])
   @@index([eventId, status, sortOrder])
@@ -2775,23 +2781,23 @@ model EventSponsorPackage {
 }
 
 model EventSponsorProfile {
-  id                 String               @id @default(uuid())
-  eventId            String
-  event              Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  participantId      String               @unique
-  participant        EventParticipant     @relation(fields: [participantId], references: [id], onDelete: Cascade)
-  packageId          String?
-  package            EventSponsorPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
-  amountOverride     Decimal?             @db.Decimal(12, 2)
-  currency           String               @default("INR")
-  benefitsOverride   Json?
+  id                   String               @id @default(uuid())
+  eventId              String
+  event                Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participantId        String               @unique
+  participant          EventParticipant     @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  packageId            String?
+  package              EventSponsorPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  amountOverride       Decimal?             @db.Decimal(12, 2)
+  currency             String               @default("INR")
+  benefitsOverride     Json?
   deliverablesOverride Json?
-  logoUrl            String?
-  brandPrimaryColor  String?
-  brandSecondaryColor String?
-  displayWebsite     String?
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  logoUrl              String?
+  brandPrimaryColor    String?
+  brandSecondaryColor  String?
+  displayWebsite       String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
 
   @@index([eventId, packageId])
   @@map("event_sponsor_profiles")
@@ -2810,20 +2816,20 @@ enum EventSessionSpeakerRole {
 }
 
 model EventSession {
-  id          String             @id @default(uuid())
+  id          String                @id @default(uuid())
   eventId     String
-  event       Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event       Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
   title       String
   description String?
-  date        DateTime           @db.Date
+  date        DateTime              @db.Date
   startTime   String
   endTime     String
-  timezone    String             @default("Asia/Kolkata")
-  room       String?
-  status      EventSessionStatus @default(DRAFT)
-  sortOrder   Int                @default(0)
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  timezone    String                @default("Asia/Kolkata")
+  room        String?
+  status      EventSessionStatus    @default(DRAFT)
+  sortOrder   Int                   @default(0)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
   speakers    EventSessionSpeaker[]
 
   @@index([eventId, date, startTime])
@@ -2834,10 +2840,10 @@ model EventSession {
 model EventSessionSpeaker {
   id            String                  @id @default(uuid())
   sessionId     String
-  session       EventSession             @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session       EventSession            @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   participantId String
   participant   EventParticipant        @relation("EventSessionSpeakerParticipant", fields: [participantId], references: [id], onDelete: Cascade)
-  role          EventSessionSpeakerRole  @default(PRIMARY)
+  role          EventSessionSpeakerRole @default(PRIMARY)
   sortOrder     Int                     @default(0)
   createdAt     DateTime                @default(now())
 
@@ -2863,7 +2869,6 @@ model EventModuleEnablement {
   @@map("event_module_enablements")
 }
 
-
 enum EventParticipantMediaKind {
   PROFILE_IMAGE
   LOGO
@@ -2876,9 +2881,9 @@ enum EventParticipantMediaVisibility {
 }
 
 model EventParticipantMedia {
-  id               String                         @id @default(uuid())
+  id               String                          @id @default(uuid())
   participantId    String
-  participant      EventParticipant               @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  participant      EventParticipant                @relation(fields: [participantId], references: [id], onDelete: Cascade)
   kind             EventParticipantMediaKind
   visibility       EventParticipantMediaVisibility @default(PUBLIC)
   fileUrl          String
@@ -2886,13 +2891,13 @@ model EventParticipantMedia {
   fileSizeBytes    Int
   altText          String?
   caption          String?
-  sortOrder        Int                            @default(0)
-  active           Boolean                        @default(true)
+  sortOrder        Int                             @default(0)
+  active           Boolean                         @default(true)
   archivedAt       DateTime?
   uploadedByUserId String?
-  uploadedByUser   User?                          @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
-  createdAt        DateTime                       @default(now())
-  updatedAt        DateTime                       @updatedAt
+  uploadedByUser   User?                           @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime                        @default(now())
+  updatedAt        DateTime                        @updatedAt
 
   @@index([participantId, kind, active, archivedAt], map: "event_participant_media_participantId_kind_active_archivedAt_id")
   @@index([participantId, visibility, active, archivedAt, sortOrder], map: "event_participant_media_participantId_visibility_active_archive")
@@ -2907,20 +2912,20 @@ enum EventParticipantDocumentKind {
 }
 
 model EventParticipantDocument {
-  id               String                         @id @default(uuid())
-  participantId    String                         @map("participant_id")
-  participant      EventParticipant               @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  id               String                       @id @default(uuid())
+  participantId    String                       @map("participant_id")
+  participant      EventParticipant             @relation(fields: [participantId], references: [id], onDelete: Cascade)
   name             String
   kind             EventParticipantDocumentKind
   description      String?
-  fileUrl          String                         @map("file_url")
-  mimeType         String                         @map("mime_type")
-  fileSizeBytes    Int                            @map("file_size_bytes")
-  uploadedByUserId String?                        @map("uploaded_by_user_id")
-  uploadedByUser   User?                          @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
-  archivedAt       DateTime?                      @map("archived_at")
-  createdAt        DateTime                       @default(now()) @map("created_at")
-  updatedAt        DateTime                       @updatedAt @map("updated_at")
+  fileUrl          String                       @map("file_url")
+  mimeType         String                       @map("mime_type")
+  fileSizeBytes    Int                          @map("file_size_bytes")
+  uploadedByUserId String?                      @map("uploaded_by_user_id")
+  uploadedByUser   User?                        @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  archivedAt       DateTime?                    @map("archived_at")
+  createdAt        DateTime                     @default(now()) @map("created_at")
+  updatedAt        DateTime                     @updatedAt @map("updated_at")
 
   @@index([participantId, archivedAt, createdAt], map: "event_participant_documents_participant_id_archived_at_created_")
   @@index([participantId, kind])
@@ -2934,15 +2939,15 @@ enum DashboardOwnerType {
 }
 
 model Dashboard {
-  id         String            @id @default(uuid())
+  id         String             @id @default(uuid())
   ownerType  DashboardOwnerType
   ownerId    String?
   name       String
-  isDefault  Boolean           @default(false)
-  version    Int               @default(1)
+  isDefault  Boolean            @default(false)
+  version    Int                @default(1)
   archivedAt DateTime?
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
   widgets    DashboardWidget[]
 
   @@index([ownerType, ownerId, archivedAt], map: "dashboards_owner_idx")
@@ -3050,30 +3055,30 @@ model EmailLoginCode {
 }
 
 model PasswordResetToken {
-  id         String    @id @default(uuid())
-  userId     String    @map("user_id")
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String    @unique @map("token_hash")
-  expiresAt  DateTime  @map("expires_at")
-  usedAt     DateTime? @map("used_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
 
   @@index([userId, createdAt])
   @@map("password_reset_tokens")
 }
 
 model NotificationPushSubscription {
-  id          String   @id @default(uuid())
-  userId      String   @map("user_id")
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  endpoint    String   @unique
-  p256dh      String
-  auth        String
-  userAgent   String?  @map("user_agent")
-  createdAt   DateTime  @default(now()) @db.Timestamptz(6) @map("created_at")
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(6) @map("updated_at")
-  lastUsedAt  DateTime? @db.Timestamptz(6) @map("last_used_at")
-  revokedAt   DateTime? @db.Timestamptz(6) @map("revoked_at")
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
 
   @@index([userId, revokedAt])
   @@map("notification_push_subscriptions")
@@ -3095,24 +3100,24 @@ model NotificationChannelPreference {
 }
 
 model NotificationIntent {
-  id                  String                       @id @default(dbgenerated("(gen_random_uuid())::text"))
-  event_key           String
-  idempotency_key     String                       @unique
-  event_type          String
-  entity_type         String?
-  entity_id           String?
-  payload             Json
-  status              String                       @default("PENDING")
-  attempts            Int                          @default(0)
-  available_at        DateTime                     @default(now()) @db.Timestamptz(6)
-  locked_at           DateTime?                    @db.Timestamptz(6)
-  locked_by           String?
-  completed_at        DateTime?                    @db.Timestamptz(6)
-  last_error          String?
-  created_at          DateTime                     @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime                     @default(now()) @db.Timestamptz(6)
-  deliveries          NotificationDelivery[]
-  campaignRecipients  WhatsAppCampaignRecipient[]
+  id                 String                      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  event_key          String
+  idempotency_key    String                      @unique
+  event_type         String
+  entity_type        String?
+  entity_id          String?
+  payload            Json
+  status             String                      @default("PENDING")
+  attempts           Int                         @default(0)
+  available_at       DateTime                    @default(now()) @db.Timestamptz(6)
+  locked_at          DateTime?                   @db.Timestamptz(6)
+  locked_by          String?
+  completed_at       DateTime?                   @db.Timestamptz(6)
+  last_error         String?
+  created_at         DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime                    @default(now()) @db.Timestamptz(6)
+  deliveries         NotificationDelivery[]
+  campaignRecipients WhatsAppCampaignRecipient[]
 
   @@index([event_type, entity_id])
   @@index([status, available_at])
@@ -3151,22 +3156,22 @@ model NotificationDelivery {
 }
 
 model WhatsAppCampaign {
-  id           String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id           String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizer_id String
   event_id     String
-  name         String                       @db.VarChar(120)
-  message      String                       @db.VarChar(2000)
+  name         String                      @db.VarChar(120)
+  message      String                      @db.VarChar(2000)
   audience     WhatsAppCampaignAudience
-  status       WhatsAppCampaignStatus       @default(DRAFT)
-  scheduled_at DateTime?                    @db.Timestamptz(6)
+  status       WhatsAppCampaignStatus      @default(DRAFT)
+  scheduled_at DateTime?                   @db.Timestamptz(6)
   created_by   String
-  created_at   DateTime                     @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime                     @default(now()) @db.Timestamptz(6)
-  cancelled_at DateTime?                    @db.Timestamptz(6)
+  created_at   DateTime                    @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime                    @default(now()) @db.Timestamptz(6)
+  cancelled_at DateTime?                   @db.Timestamptz(6)
   recipients   WhatsAppCampaignRecipient[]
-  creator      User                         @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "whatsapp_campaigns_created_by_fk")
-  event        Event                        @relation(fields: [event_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "whatsapp_campaigns_event_fk")
-  organizer    Organizer                    @relation(fields: [organizer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "whatsapp_campaigns_organizer_fk")
+  creator      User                        @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "whatsapp_campaigns_created_by_fk")
+  event        Event                       @relation(fields: [event_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "whatsapp_campaigns_event_fk")
+  organizer    Organizer                   @relation(fields: [organizer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "whatsapp_campaigns_organizer_fk")
 
   @@index([event_id, status], map: "whatsapp_campaigns_event_idx")
   @@index([organizer_id, status, created_at], map: "whatsapp_campaigns_organizer_status_idx")
@@ -3190,4 +3195,81 @@ model WhatsAppCampaignRecipient {
   @@index([campaign_id, status], map: "whatsapp_campaign_recipients_campaign_status_idx")
   @@index([user_id], map: "whatsapp_campaign_recipients_user_idx")
   @@map("whatsapp_campaign_recipients")
+}
+
+// ---------------------------------------------------------------------------
+// Event cancellation (lib/eventCancellation.ts). Cancelling an event is one
+// request; refunding every paid order is background work that can take a
+// while and can partly fail, so it is tracked here. One row per event: the
+// unique eventId is what makes a second cancel a no-op rather than a second
+// round of refunds. Money still moves only through lib/refundService.ts.
+// ---------------------------------------------------------------------------
+
+enum EventCancellationStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+}
+
+enum EventCancellationItemKind {
+  EVENT_TICKET_ORDER
+  EXHIBITION_TICKET
+  STALL_BOOKING
+}
+
+enum EventCancellationItemStatus {
+  PENDING
+  REFUND_REQUESTED
+  FAILED
+  SKIPPED
+}
+
+model EventCancellation {
+  id                       String                  @id @default(uuid())
+  eventId                  String                  @unique
+  event                    Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  organizerId              String
+  requestedByUserId        String?
+  reason                   String?
+  status                   EventCancellationStatus @default(QUEUED)
+  // Exhibitor participations that were active at the moment of cancelling, so
+  // their notices go out even after the cancel itself changed their status.
+  affectedParticipationIds Json                    @default("[]")
+  noticesQueuedAt          DateTime?
+  leaseOwner               String?
+  leaseUntil               DateTime?
+  runCount                 Int                     @default(0)
+  lastError                String?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  completedAt              DateTime?
+  items                    EventCancellationItem[]
+
+  @@index([status, leaseUntil])
+  @@index([organizerId])
+  @@map("event_cancellations")
+}
+
+model EventCancellationItem {
+  id             String                      @id @default(uuid())
+  cancellationId String
+  cancellation   EventCancellation           @relation(fields: [cancellationId], references: [id], onDelete: Cascade)
+  paymentId      String
+  payment        Payment                     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  kind           EventCancellationItemKind
+  // Amount that was still refundable when the item was picked up.
+  amount         Decimal                     @db.Decimal(10, 2)
+  status         EventCancellationItemStatus @default(PENDING)
+  // Latest refund attempt. Its own status (PROCESSING/SUCCEEDED/FAILED) is the
+  // source of truth for money; this row only remembers which refund it was.
+  refundId       String?
+  attempts       Int                         @default(0)
+  failureReason  String?
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  @@unique([cancellationId, paymentId])
+  @@index([cancellationId, status])
+  @@index([paymentId])
+  @@map("event_cancellation_items")
 }
