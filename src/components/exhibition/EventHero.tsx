@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Share2, CalendarPlus, BadgeCheck, Calendar, MapPin, Clock, ImageOff } from "lucide-react";
+import { Share2, CalendarPlus, BadgeCheck, Calendar, MapPin, Clock } from "lucide-react";
+import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -64,9 +65,7 @@ export function EventHero({ exhibition, eventPhaseLabel, isCompleted }: EventHer
               onError={() => setImgFailed(true)}
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <ImageOff className="w-10 h-10 text-muted-foreground/40" aria-hidden="true" />
-            </div>
+            <EventCoverFallback type="EXHIBITION" iconClassName="h-14 w-14" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-foreground/40 to-transparent" />
         </div>
