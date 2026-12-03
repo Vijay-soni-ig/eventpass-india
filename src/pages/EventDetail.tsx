@@ -139,10 +139,10 @@ export default function EventDetail() {
           <div className="p-6 md:p-8">
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
             <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
-            <div className="mt-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-              <div className="flex gap-3"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
-              <div className="flex gap-3"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
-              <div className="flex gap-3"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
+            <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
             </div>
           </div>
         </div>
@@ -157,7 +157,7 @@ export default function EventDetail() {
               <CardHeader><CardTitle>Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
-                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticket.currency} {Number(ticket.price).toLocaleString("en-IN")}</span></div><p className="mt-3 text-xs text-muted-foreground">{ticket.remaining} remaining</p></div>)}</div>
+                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticket.currency} {Number(ticket.price).toLocaleString("en-IN")}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
                   {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPreview[0].currency} {minTicket.toLocaleString("en-IN")}</span>.</p>}
                 </>}
               </CardContent>
@@ -179,6 +179,16 @@ export default function EventDetail() {
           </div>
 
           <aside><Card className="sticky top-24"><CardHeader><CardTitle>Plan your visit</CardTitle></CardHeader><CardContent className="space-y-3">
+            {ticketingEnabled && minTicket !== null && (
+              <div className="rounded-xl bg-muted/50 p-4">
+                <p className="text-xs text-muted-foreground">Tickets from</p>
+                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{minTicket === 0 ? "Free" : `${ticketPreview[0].currency} ${minTicket.toLocaleString("en-IN")}`}</p>
+              </div>
+            )}
+            <ul className="space-y-1.5 text-sm text-muted-foreground">
+              <li className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}</li>
+              <li className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</li>
+            </ul>
             {ticketingEnabled && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant="outline" asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
             {isExhibition && !ticketingEnabled && <Button variant="ghost" asChild className="w-full"><Link to={`/exhibition/${data.linkedExhibitionId}`}>Explore exhibition features</Link></Button>}
@@ -193,12 +203,20 @@ export default function EventDetail() {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
-          <Button className="w-full gap-2" size="lg" asChild>
-            <Link to={`/event/${event.id}/tickets`}>
-              <Ticket className="w-4 h-4" />
-              {availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
-            </Link>
-          </Button>
+          <div className="flex items-center gap-3">
+            {minTicket !== null && (
+              <div className="shrink-0 leading-tight">
+                <p className="text-xs text-muted-foreground">From</p>
+                <p className="font-display text-lg font-semibold">{minTicket === 0 ? "Free" : `${ticketPreview[0].currency} ${minTicket.toLocaleString("en-IN")}`}</p>
+              </div>
+            )}
+            <Button className="flex-1 gap-2" size="lg" asChild>
+              <Link to={`/event/${event.id}/tickets`}>
+                <Ticket className="w-4 h-4" />
+                {availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
+              </Link>
+            </Button>
+          </div>
         </div>
       )}
     </main>
