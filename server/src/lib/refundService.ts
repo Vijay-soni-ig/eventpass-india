@@ -1,6 +1,6 @@
 import { Prisma, type Payment, type Refund, type RefundReason } from "@prisma/client";
 import { prisma } from "./prisma";
-import { getPaymentProvider } from "./payments";
+import { getProviderForPayment } from "./paymentAccounts";
 import { logAudit } from "./audit";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
@@ -107,7 +107,7 @@ export async function requestRefund(params: {
       return { refund: existingUnderLock, payment: paymentModel, alreadyExisted: true as const };
     }
 
-    const provider = getPaymentProvider();
+    const provider = await getProviderForPayment(payment);
     if (payment.status !== "paid" && payment.status !== "partially_refunded") {
       throw new RefundError("PAYMENT_NOT_REFUNDABLE", `Only a paid payment can be refunded (current status: ${payment.status})`);
     }

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getPaymentProvider } from "./payments";
+import { getProviderForPayment } from "./paymentAccounts";
 import { logAudit } from "./audit";
 import { finalizeRefundFailure, finalizeRefundSuccess } from "./refundService";
 
@@ -227,7 +228,7 @@ export async function recoverProviderOrders(params: {
     },
     orderBy: { createdAt: "asc" },
     take: limit,
-    select: { id: true, status: true, provider: true, metadata: true },
+    select: { id: true, status: true, provider: true, metadata: true, paymentAccountId: true },
   });
 
   const findings: PaymentReconciliationFinding[] = [];
@@ -235,7 +236,8 @@ export async function recoverProviderOrders(params: {
 
   for (const payment of payments) {
     try {
-      const matches = await provider.findOrdersByReceipt(payment.id);
+      // Each payment is looked up on the account it was opened on (platform or the organizer's own).
+      const matches = await (await getProviderForPayment(payment)).findOrdersByReceipt(payment.id);
 
       if (matches.length === 1) {
         const match = matches[0];
@@ -349,7 +351,7 @@ export async function reconcileProviderRefunds(params: {
     },
     orderBy: { createdAt: "asc" },
     take: limit,
-    select: { id: true, providerRefundId: true, status: true, paymentId: true },
+    select: { id: true, providerRefundId: true, status: true, paymentId: true, payment: { select: { paymentAccountId: true } } },
   });
 
   const finalizedRefunds: string[] = [];
@@ -358,7 +360,7 @@ export async function reconcileProviderRefunds(params: {
   for (const refund of refunds) {
     const providerRefundId = refund.providerRefundId!;
     try {
-      const remote = await provider.findRefund(providerRefundId);
+      const remote = await (await getProviderForPayment(refund.payment)).findRefund(providerRefundId);
       const remoteStatus = remote.status.toLowerCase();
 
       if (remoteStatus === "processed" || remoteStatus === "completed" || remoteStatus === "succeeded") {

@@ -9,7 +9,7 @@ import { can, organizerRoleToRole } from "../lib/permissions";
 import { withLockedExhibitionAccess } from "../lib/lockedExhibitionAccess";
 import { createOrderForPayment, pricingBreakdownToPaymentData } from "../lib/paymentService";
 import { calculatePricing } from "../lib/pricingEngine";
-import { getPaymentProvider } from "../lib/payments";
+import { getProviderForPayment, PaymentAccountError } from "../lib/paymentAccounts";
 import { generateQrDataUrl } from "../lib/qrcode";
 import { parseExhibitorPassToken } from "../lib/exhibitorPass";
 import { dateString } from "../lib/validation";
@@ -86,9 +86,9 @@ const createTicketBookingSchema = z.object({
  * shape createOrderForPayment returns from the persisted Payment row
  * instead of re-creating a second gateway order for the exact same intent.
  */
-function buildReplayOrder(payment: { status: string; provider: string | null; providerOrderId: string | null; amount: Prisma.Decimal | number | string; currency: string } | null) {
+async function buildReplayOrder(payment: { status: string; provider: string | null; providerOrderId: string | null; paymentAccountId: string | null; amount: Prisma.Decimal | number | string; currency: string } | null) {
   if (!payment || payment.status === "paid" || !payment.providerOrderId) return null;
-  const provider = getPaymentProvider();
+  const provider = await getProviderForPayment(payment);
   return { providerOrderId: payment.providerOrderId, publicKey: provider.publicKey, amount: Number(payment.amount), currency: payment.currency, provider: payment.provider ?? provider.name };
 }
 
@@ -203,7 +203,7 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
       include: { payment: true },
     });
     if (existing) {
-      return res.status(200).json({ booking: existing, payment: existing.payment, order: buildReplayOrder(existing.payment), replayed: true });
+      return res.status(200).json({ booking: existing, payment: existing.payment, order: await buildReplayOrder(existing.payment), replayed: true });
     }
   }
 
@@ -266,7 +266,9 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
   // up front, and the booking only ever reaches paymentStatus "paid" via a
   // verified checkout signature or webhook (see routes/payments.ts,
   // routes/paymentWebhooks.ts) — never from this create call itself.
-  const { payment, order } =
+  let opened;
+  try {
+    opened =
     amount === 0
       ? {
           payment: await prisma.payment.create({
@@ -282,8 +284,14 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
       : await createOrderForPayment({
           baseAmount: amount,
           processingFeePaidBy: ticketType.exhibition.event?.ticketProcessingFeePaidBy,
+          organizerId,
           notes: { exhibitionId, ticketTypeId, buyerUserId: req.user!.id },
         });
+  } catch (error) {
+    if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
+    throw error;
+  }
+  const { payment, order } = opened;
 
   // The entitlement check + the actual TicketBooking write (the operation
   // that consumes a "visitor" slot) happen together inside one locked
@@ -356,7 +364,7 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
         include: { payment: true },
       });
       if (winner) {
-        return res.status(200).json({ booking: winner, payment: winner.payment, order: buildReplayOrder(winner.payment), replayed: true });
+        return res.status(200).json({ booking: winner, payment: winner.payment, order: await buildReplayOrder(winner.payment), replayed: true });
       }
     }
     throw err;

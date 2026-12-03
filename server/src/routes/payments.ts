@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { paymentVerifyRateLimit } from "../middleware/rateLimit";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
+import { getProviderForPayment } from "../lib/paymentAccounts";
 import { applyPaymentOutcome, recordWebhookEvent } from "../lib/paymentService";
 import { requestRefund } from "../lib/refundService";
 
@@ -52,7 +53,7 @@ router.post("/:id/verify", paymentVerifyRateLimit, async (req, res) => {
     return res.status(400).json({ error: "Order mismatch" });
   }
 
-  const provider = getPaymentProvider();
+  const provider = await getProviderForPayment(payment);
   const valid = provider.verifyCheckoutSignature(parsed.data);
   if (!valid) {
     // Invalid client-supplied proof is not evidence of a gateway-side failure.
@@ -111,13 +112,17 @@ router.post("/:id/verify", paymentVerifyRateLimit, async (req, res) => {
 const mockCompleteSchema = z.object({ outcome: z.enum(["success", "failure"]) });
 
 router.post("/:id/mock-complete", paymentVerifyRateLimit, async (req, res) => {
-  const provider = getPaymentProvider();
-  if (!(provider instanceof MockPaymentProvider)) {
+  if (!(getPaymentProvider() instanceof MockPaymentProvider)) {
     return res.status(403).json({ error: "Mock payment completion is only available when PAYMENT_PROVIDER=mock" });
   }
 
   const payment = await loadOwnedPayment(req.params.id, req.user!.id);
   if (!payment) return res.status(404).json({ error: "Payment not found" });
+  // Sign with the account the payment was opened on (a simulated organizer account has its own secret).
+  const provider = await getProviderForPayment(payment);
+  if (!(provider instanceof MockPaymentProvider)) {
+    return res.status(403).json({ error: "Mock payment completion is only available when PAYMENT_PROVIDER=mock" });
+  }
 
   const parsed = mockCompleteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });

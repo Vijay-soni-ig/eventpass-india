@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/apiClient";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { PaymentAccountCard } from "@/components/organizer/PaymentAccountCard";
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -321,6 +322,8 @@ export default function OrganizerSettings() {
           </CardContent>
         </Card>
       </div>
+
+      <PaymentAccountCard />
 
       <Card>
         <CardHeader>

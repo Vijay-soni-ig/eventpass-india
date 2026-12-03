@@ -2,7 +2,17 @@ import crypto from "crypto";
 import Razorpay from "razorpay";
 import type { PaymentProvider, CreateOrderParams, CreateOrderResult, VerifyCheckoutParams, WebhookEvent, RefundResult, ProviderPaymentLookup } from "./types";
 
-/** Real Razorpay integration. Credentials are supplied only through the environment. */
+export interface RazorpayCredentials {
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+}
+
+/**
+ * Real Razorpay integration. With no argument it uses the platform's own
+ * account from the environment; an organizer's connected account passes its
+ * own (decrypted) credentials, so money goes straight to that organizer.
+ */
 export class RazorpayProvider implements PaymentProvider {
   readonly name = "razorpay";
   private readonly keyId: string | undefined;
@@ -10,10 +20,10 @@ export class RazorpayProvider implements PaymentProvider {
   private readonly webhookSecret: string | undefined;
   private client: Razorpay | null = null;
 
-  constructor() {
-    this.keyId = process.env.RAZORPAY_KEY_ID;
-    this.keySecret = process.env.RAZORPAY_KEY_SECRET;
-    this.webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  constructor(credentials?: RazorpayCredentials) {
+    this.keyId = credentials ? credentials.keyId : process.env.RAZORPAY_KEY_ID;
+    this.keySecret = credentials ? credentials.keySecret : process.env.RAZORPAY_KEY_SECRET;
+    this.webhookSecret = credentials ? credentials.webhookSecret : process.env.RAZORPAY_WEBHOOK_SECRET;
     if (this.keyId && this.keySecret) {
       this.client = new Razorpay({ key_id: this.keyId, key_secret: this.keySecret });
     }
@@ -21,6 +31,17 @@ export class RazorpayProvider implements PaymentProvider {
 
   get isConfigured(): boolean { return !!(this.keyId && this.keySecret && this.webhookSecret); }
   get publicKey(): string | null { return this.keyId ?? null; }
+
+  /** Proves the key id + secret work by making one read-only API call. Never moves money. */
+  async checkCredentials(): Promise<boolean> {
+    if (!this.client) return false;
+    try {
+      await this.client.orders.all({ count: 1 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   async createOrder({ amount, currency, receipt, notes }: CreateOrderParams): Promise<CreateOrderResult> {
     if (!this.client) throw new Error("Razorpay is not configured");

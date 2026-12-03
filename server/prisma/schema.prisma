@@ -166,6 +166,7 @@ model Organizer {
   notifications         Notification[]
   venues                Venue[]
   whatsAppCampaigns     WhatsAppCampaign[]
+  paymentAccount        OrganizerPaymentAccount?
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")
@@ -1682,6 +1683,9 @@ model Payment {
   platformRevenueAmount  Decimal                 @default(0) @db.Decimal(10, 2)
   feePaidBy              FeePayer                @default(organizer)
   processingFeePaidBy    ProcessingFeePayer      @default(organizer)
+  /// The organizer's own gateway account this payment was opened on. Null = the platform's account.
+  paymentAccountId       String?
+  paymentAccount         OrganizerPaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
   pricingVersionId       String
   pricingVersion         PricingVersion          @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
   refundedAmount         Decimal                 @default(0) @db.Decimal(10, 2)
@@ -1697,6 +1701,7 @@ model Payment {
   @@index([status])
   @@index([providerOrderId])
   @@index([pricingVersionId])
+  @@index([paymentAccountId])
   @@map("payments")
 }
 
@@ -3317,4 +3322,41 @@ model EventCancellationItem {
   @@index([cancellationId, status])
   @@index([paymentId])
   @@map("event_cancellation_items")
+}
+
+enum PaymentAccountMode {
+  test
+  live
+}
+
+enum PaymentAccountStatus {
+  connected
+  disconnected
+}
+
+/// An organizer's own payment gateway account (Razorpay). Ticket and stall
+/// money is collected straight into this account, so the platform never holds
+/// it. Secrets are stored encrypted (AES-256-GCM, see lib/paymentAccounts.ts)
+/// and are never returned by any API. Disconnecting keeps the row (and its
+/// secrets) so refunds and webhooks for payments already opened on it still work.
+model OrganizerPaymentAccount {
+  id                      String               @id @default(uuid())
+  organizerId             String               @unique
+  organizer               Organizer            @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  provider                String               @default("razorpay")
+  keyId                   String
+  keySecretEncrypted      String
+  webhookSecretEncrypted  String
+  mode                    PaymentAccountMode
+  status                  PaymentAccountStatus @default(connected)
+  verifiedAt              DateTime?
+  connectedAt             DateTime             @default(now())
+  disconnectedAt          DateTime?
+  createdByUserId         String?
+  updatedByUserId         String?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+  payments                Payment[]
+
+  @@map("organizer_payment_accounts")
 }

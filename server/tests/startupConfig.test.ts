@@ -19,13 +19,25 @@ test("APP_BASE_URL: development stays permissive", () => {
   assert.equal(validateAppBaseUrl(undefined, "test"), null);
 });
 
+const VALID_PAYMENT_KEY = Buffer.alloc(32, 7).toString("base64");
+
+test("organizer payment credentials key: missing is a warning, malformed is a startup error", () => {
+  const base = { NODE_ENV: "production", APP_BASE_URL: "https://www.exhibittix.com", RESEND_API_KEY: "k", EMAIL_FROM: "a@b.co" };
+  const missing = checkStartupConfig(base);
+  assert.deepEqual(missing.errors, []);
+  assert.equal(missing.warnings.length, 1);
+  assert.match(missing.warnings[0], /PAYMENT_CREDENTIALS_KEY/);
+  assert.match(checkStartupConfig({ ...base, PAYMENT_CREDENTIALS_KEY: "short" }).errors[0], /PAYMENT_CREDENTIALS_KEY must be 32/);
+  assert.deepEqual(checkStartupConfig({ ...base, PAYMENT_CREDENTIALS_KEY: VALID_PAYMENT_KEY }), { errors: [], warnings: [] });
+});
+
 test("missing email provider is a warning, not a startup failure", () => {
-  const result = checkStartupConfig({ NODE_ENV: "production", APP_BASE_URL: "https://www.exhibittix.com" });
+  const result = checkStartupConfig({ NODE_ENV: "production", APP_BASE_URL: "https://www.exhibittix.com", PAYMENT_CREDENTIALS_KEY: VALID_PAYMENT_KEY });
   assert.deepEqual(result.errors, []);
   assert.equal(result.warnings.length, 1);
   assert.match(result.warnings[0], /RESEND_API_KEY/);
   assert.deepEqual(
-    checkStartupConfig({ NODE_ENV: "production", APP_BASE_URL: "https://www.exhibittix.com", RESEND_API_KEY: "k", EMAIL_FROM: "ExhibitTix <no-reply@exhibittix.com>" }),
+    checkStartupConfig({ NODE_ENV: "production", APP_BASE_URL: "https://www.exhibittix.com", RESEND_API_KEY: "k", EMAIL_FROM: "ExhibitTix <no-reply@exhibittix.com>", PAYMENT_CREDENTIALS_KEY: VALID_PAYMENT_KEY }),
     { errors: [], warnings: [] },
   );
 });

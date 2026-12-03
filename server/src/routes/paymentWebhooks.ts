@@ -1,5 +1,6 @@
-import { Router } from "express";
-import { getPaymentProvider } from "../lib/payments";
+import { Router, type Request, type Response } from "express";
+import { getPaymentProvider, type PaymentProvider } from "../lib/payments";
+import { getProviderForAccountId } from "../lib/paymentAccounts";
 import { prisma } from "../lib/prisma";
 import { applyPaymentOutcome, recordWebhookEvent } from "../lib/paymentService";
 import { finalizeRefundFailure, finalizeRefundSuccess, requestRefund } from "../lib/refundService";
@@ -77,7 +78,27 @@ async function ensureLatePaymentCompensation(paymentId: string) {
 router.post("/:provider", async (req, res) => {
   const provider = getPaymentProvider();
   if (req.params.provider !== provider.name) return res.status(404).json({ error: "Unknown payment provider" });
+  return handleWebhook(req, res, provider, null);
+});
 
+/**
+ * An organizer's own connected account. Its webhook is signed with that
+ * account's own secret, and it may only touch payments opened on that same
+ * account: a valid signature from organizer A can never move organizer B's
+ * payment or refund.
+ */
+router.post("/:provider/accounts/:accountId", async (req, res) => {
+  let provider: PaymentProvider;
+  try {
+    provider = await getProviderForAccountId(req.params.accountId);
+  } catch {
+    return res.status(404).json({ error: "Unknown payment account" });
+  }
+  if (req.params.provider !== provider.name) return res.status(404).json({ error: "Unknown payment provider" });
+  return handleWebhook(req, res, provider, req.params.accountId);
+});
+
+async function handleWebhook(req: Request, res: Response, provider: PaymentProvider, paymentAccountId: string | null) {
   const rawBody = req.body as Buffer;
   const signatureHeader = (req.headers["x-razorpay-signature"] ?? req.headers["x-mock-signature"]) as string | undefined;
   const providerEventIdHeader = req.headers["x-razorpay-event-id"];
@@ -102,7 +123,7 @@ router.post("/:provider", async (req, res) => {
 
     let refund = await prisma.refund.findUnique({
       where: { providerRefundId: event.providerRefundId },
-      include: { payment: { select: { providerPaymentId: true, providerOrderId: true } } },
+      include: { payment: { select: { providerPaymentId: true, providerOrderId: true, paymentAccountId: true } } },
     });
 
     // A provider can deliver a terminal refund event after creating the remote refund
@@ -113,10 +134,11 @@ router.post("/:provider", async (req, res) => {
     if (!refund && event.providerRefundReference) {
       const referenced = await prisma.refund.findUnique({
         where: { id: event.providerRefundReference },
-        include: { payment: { select: { providerPaymentId: true, providerOrderId: true } } },
+        include: { payment: { select: { providerPaymentId: true, providerOrderId: true, paymentAccountId: true } } },
       });
       if (referenced) {
         if (referenced.provider !== provider.name) return res.status(400).json({ error: "Refund provider mismatch" });
+        if (referenced.payment.paymentAccountId !== paymentAccountId) return res.status(400).json({ error: "Payment account mismatch" });
         if (!event.providerPaymentId || referenced.payment.providerPaymentId !== event.providerPaymentId) {
           return res.status(400).json({ error: "Refund payment mismatch" });
         }
@@ -135,6 +157,7 @@ router.post("/:provider", async (req, res) => {
 
     if (!refund) return res.status(200).json({ received: true, reconciled: false });
     if (refund.provider !== provider.name) return res.status(400).json({ error: "Refund provider mismatch" });
+    if (refund.payment.paymentAccountId !== paymentAccountId) return res.status(400).json({ error: "Payment account mismatch" });
     if (event.providerRefundReference && refund.id !== event.providerRefundReference) {
       return res.status(400).json({ error: "Refund reference mismatch" });
     }
@@ -198,6 +221,10 @@ router.post("/:provider", async (req, res) => {
   // provider-order mapping is persisted must be the first durable receipt.
   if (event.outcome && !payment) {
     return res.status(503).json({ error: "Payment order mapping is not available yet" });
+  }
+
+  if (payment && payment.paymentAccountId !== paymentAccountId) {
+    return res.status(400).json({ error: "Payment account mismatch" });
   }
 
   if (payment && event.providerPaymentId && payment.providerPaymentId && payment.providerPaymentId !== event.providerPaymentId) {
@@ -265,6 +292,6 @@ router.post("/:provider", async (req, res) => {
   }
 
   return res.status(200).json({ received: true, ...(isDuplicate ? { duplicate: true } : {}) });
-});
+}
 
 export default router;
