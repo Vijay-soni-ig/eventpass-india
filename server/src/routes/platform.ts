@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
+import platformEventCancellationRouter from "./platformEventCancellation";
 import { getPlatformDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
@@ -27,6 +28,7 @@ router.use(requireAuth, requirePlatformAdmin);
 // -------- Dashboard --------
 
 router.use("/exhibitors", exhibitorKycReviewRouter);
+router.use("/events", platformEventCancellationRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),

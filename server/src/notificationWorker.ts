@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "./lib/prisma";
 import { runDispatcherTick } from "./lib/notificationDispatcher";
 import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
+import { runEventCancellationTick } from "./lib/eventCancellation";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -27,6 +28,22 @@ async function main(): Promise<void> {
     activeTick = (async () => {
       const startedAt = Date.now();
       try {
+        // Event cancellations are normally started by the API right after the
+        // cancel request; this resumes any whose runner stopped (deploy, crash).
+        // It runs before the dispatcher so its notices go out in the same tick.
+        let cancellationsResumed = 0;
+        try {
+          cancellationsResumed = await runEventCancellationTick(workerId);
+        } catch (error) {
+          console.error(JSON.stringify({
+            event: "event_cancellation_tick_failed",
+            workerId,
+            message: error instanceof Error ? error.message : "Unknown event cancellation error",
+          }));
+        }
+        if (cancellationsResumed > 0) {
+          console.log(JSON.stringify({ event: "event_cancellation_resumed", workerId, count: cancellationsResumed }));
+        }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();
         if (result.intentsProcessed > 0 || result.deliveriesProcessed > 0 || now - lastHeartbeatAt >= 60_000) {

@@ -84,7 +84,8 @@ export async function requestRefund(params: {
   reason: RefundReason;
   reasonNote?: string;
   idempotencyKey: string;
-  requestedByUserId: string;
+  /** Null only for system-initiated refunds whose requesting user no longer exists. */
+  requestedByUserId: string | null;
 }, authorize?: RefundAuthorization): Promise<{ refund: Refund; payment: Payment }> {
   // Phase 1: authorize and reserve the amount atomically. The optional
   // authorization callback runs before the payment lock so callers can take

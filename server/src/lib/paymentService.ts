@@ -217,6 +217,17 @@ export async function applyPaymentOutcome(
       }
     }
 
+    // A cancelled exhibition sells nothing. Its open ticket holds and stall
+    // holds are released when it is cancelled (lib/eventCancellation.ts); a
+    // legacy exhibition ticket has no hold, so check the exhibition itself.
+    if (payment.ticketBooking && nextStatus === "paid" && !requiresRefund) {
+      const exhibition = await tx.exhibition.findUnique({ where: { id: payment.ticketBooking.exhibitionId }, select: { status: true } });
+      if (exhibition?.status === "cancelled") {
+        requiresRefund = true;
+        refundReason = "Payment was captured after the exhibition was cancelled";
+      }
+    }
+
     const updatedPayment = await tx.payment.update({
       where: { id: payment.id },
       data: {

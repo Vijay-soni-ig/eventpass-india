@@ -14,11 +14,13 @@ import type { Prisma, Exhibition, ExhibitionStatus, EventModule } from "@prisma/
  * rewrites TicketBooking, StallBooking, CheckIn, Lead, Payment, Refund, or
  * PaymentEvent.
  */
-export const EVENT_STATUS_FROM_EXHIBITION_STATUS: Record<ExhibitionStatus, "DRAFT" | "PUBLISHED" | "PAUSED" | "COMPLETED"> = {
+export const EVENT_STATUS_FROM_EXHIBITION_STATUS: Record<ExhibitionStatus, "DRAFT" | "PUBLISHED" | "PAUSED" | "COMPLETED" | "CANCELLED"> = {
   draft: "DRAFT",
   live: "PUBLISHED",
   paused: "PAUSED",
   completed: "COMPLETED",
+  // Only ever set by the cancel flow (lib/eventCancellation.ts), never by PUT /api/exhibitions/:id.
+  cancelled: "CANCELLED",
 };
 
 /**

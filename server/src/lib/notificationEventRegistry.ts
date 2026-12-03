@@ -265,6 +265,28 @@ async function resolveAssignedSupportStaff(
   return user ? [{ userId: user.id, channels: ["IN_APP"] }] : [];
 }
 
+// Event cancellation: a ticket holder or registrant, by the user id the
+// cancellation job put in the payload (it only ever lists people with an order,
+// ticket or registration for that event).
+async function resolveCancelledEventAttendee(
+  payload: Record<string, unknown>,
+  _eventId: string,
+): Promise<ResolvedNotificationRecipient[]> {
+  const userId = typeof payload.userId === "string" ? payload.userId : null;
+  if (!userId) return [];
+  const user = await prisma.user.findFirst({ where: { id: userId, suspended: false }, select: { id: true } });
+  return user ? [{ userId: user.id, channels: ["IN_APP", "EMAIL"] }] : [];
+}
+
+// Event cancellation: everyone who manages the exhibitor business (owner and admins).
+async function resolveCancelledEventExhibitor(
+  payload: Record<string, unknown>,
+  participationId: string,
+): Promise<ResolvedNotificationRecipient[]> {
+  const recipients = await resolveExhibitorParticipationRecipients(payload, participationId);
+  return recipients.map((recipient) => ({ userId: recipient.userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
+}
+
 /** Central event registry. Recipient resolution is always server-side. */
 export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = {
   EVENT_PUBLISHED: { eventType: "EVENT_PUBLISHED", resolveRecipients: resolveFollowerRecipients },
@@ -298,6 +320,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   SUPPORT_STATUS_CHANGED: { eventType: "SUPPORT_STATUS_CHANGED", resolveRecipients: resolveSupportCustomerRecipient },
   SUPPORT_ASSIGNED: { eventType: "SUPPORT_ASSIGNED", resolveRecipients: resolveAssignedSupportStaff },
   SUPPORT_INTERNAL_NOTE_ADDED: { eventType: "SUPPORT_INTERNAL_NOTE_ADDED", resolveRecipients: resolveAllSupportStaffRecipients },
+  EVENT_CANCELLED_ATTENDEE: { eventType: "EVENT_CANCELLED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
 };
 
 export function getNotificationEvent(eventType: string): NotificationEventDefinition | null {
