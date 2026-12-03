@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, MapPin, ArrowRight, ImageOff } from "lucide-react";
+import { Calendar, MapPin, ArrowRight } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { SaveButton } from "@/components/SaveButton";
 import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import type { Exhibition } from "@/types/exhibitor";
@@ -74,9 +75,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
           onError={() => setImgFailed(true)}
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <ImageOff className="w-8 h-8 text-muted-foreground/40" aria-hidden="true" />
-        </div>
+        <EventCoverFallback type="EXHIBITION" />
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-foreground/40 to-transparent" />
       {badgeType && (

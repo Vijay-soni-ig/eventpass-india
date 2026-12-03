@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, ArrowRight, Calendar, ImageOff } from "lucide-react";
+import { MapPin, ArrowRight, Calendar } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -31,9 +32,7 @@ function EventCardImage({ exhibition }: { exhibition: Exhibition }) {
       {showImage ? (
         <img src={exhibition.coverImageUrl!} alt={exhibition.name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailed(true)} />
       ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <ImageOff className="w-6 h-6 text-muted-foreground/40" aria-hidden="true" />
-        </div>
+        <EventCoverFallback type="EXHIBITION" iconClassName="h-6 w-6" />
       )}
     </div>
   );
