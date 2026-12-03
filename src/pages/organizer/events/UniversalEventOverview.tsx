@@ -17,7 +17,8 @@ import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
 import { formatEventRange } from "@/lib/eventKpis";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
-import { eventSummaryQueryKey, fetchEventSummary, useArchiveEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventStatus, type EventSummary } from "@/hooks/useEvents";
+import { eventSummaryQueryKey, fetchEventCancellationPreview, fetchEventSummary, useArchiveEvent, useCancelEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventCancellationPreview, type EventStatus, type EventSummary } from "@/hooks/useEvents";
+import EventCancellationStatus from "@/components/organizer/events/EventCancellationStatus";
 
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 const MODULE_LABELS: Record<string, string> = {
@@ -59,6 +60,8 @@ export default function UniversalEventOverview() {
   const canUpdate = hasOrganizerPermission(user?.roles, "event:update");
   const canDelete = hasOrganizerPermission(user?.roles, "event:delete");
   const canManageTickets = hasOrganizerPermission(user?.roles, "ticketType:manage");
+  // Cancelling refunds money, so the server also requires payment:manage (owner/admin).
+  const canCancel = canUpdate && hasOrganizerPermission(user?.roles, "payment:manage");
   const { data: event, isLoading, isError, refetch } = useEvent(id);
   const modulesQuery = useEventModules(id);
 
@@ -66,6 +69,7 @@ export default function UniversalEventOverview() {
   const updateEvent = useUpdateEvent();
   const archiveEvent = useArchiveEvent();
   const restoreEvent = useRestoreEvent();
+  const cancelEvent = useCancelEvent();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
 
@@ -74,12 +78,18 @@ export default function UniversalEventOverview() {
     const labels = { PAUSED: "pause", COMPLETED: "complete", CANCELLED: "cancel" };
     // Load fresh counts so the dialog states who is affected; never block the action on them.
     let summary: EventSummary | null = null;
+    let preview: EventCancellationPreview | null = null;
     try {
-      summary = await queryClient.fetchQuery({ queryKey: eventSummaryQueryKey(event.id), queryFn: () => fetchEventSummary(event.id), staleTime: 0 });
+      if (status === "CANCELLED") {
+        preview = await queryClient.fetchQuery({ queryKey: ["event", event.id, "cancellation-preview"], queryFn: () => fetchEventCancellationPreview(event.id), staleTime: 0 });
+      } else {
+        summary = await queryClient.fetchQuery({ queryKey: eventSummaryQueryKey(event.id), queryFn: () => fetchEventSummary(event.id), staleTime: 0 });
+      }
     } catch {
       summary = null;
+      preview = null;
     }
-    const copy = lifecycleConfirmCopy(status, event.title, summary);
+    const copy = lifecycleConfirmCopy(status, event.title, summary, preview);
     const ok = await confirm({
       title: copy.title,
       description: copy.description,
@@ -90,9 +100,19 @@ export default function UniversalEventOverview() {
       typeToConfirm: copy.typeToConfirm,
     });
     if (!ok) return;
+    if (status === "CANCELLED") {
+      cancelEvent.mutate({ id: event.id }, {
+        onSuccess: () => {
+          toast.success("Event cancelled. Refunds and messages are on their way.");
+          queryClient.invalidateQueries({ queryKey: eventSummaryQueryKey(event.id) });
+        },
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to cancel event"),
+      });
+      return;
+    }
     updateEvent.mutate({ id: event.id, data: { status } }, {
       onSuccess: () => {
-        toast.success(status === "CANCELLED" ? "Event cancelled" : status === "PAUSED" ? "Event paused" : "Event marked as completed");
+        toast.success(status === "PAUSED" ? "Event paused" : "Event marked as completed");
         queryClient.invalidateQueries({ queryKey: eventSummaryQueryKey(event.id) });
       },
       onError: (error) => toast.error(error instanceof Error ? error.message : `Failed to ${labels[status]} event`),
@@ -179,6 +199,8 @@ export default function UniversalEventOverview() {
         );
       })()}
 
+      {event.status === "CANCELLED" && <EventCancellationStatus eventId={event.id} canRetry={canCancel} />}
+
       {!event.archivedAt && <EventKpiTiles eventId={event.id} />}
 
       <Card>
@@ -207,16 +229,16 @@ export default function UniversalEventOverview() {
         {participantsEnabled && <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage participants</Link></Button>}
         {/* Lifecycle changes are rare and consequential, so they sit in a menu, not as a row of buttons.
             Allowed transitions mirror ALLOWED_EVENT_STATUS_TRANSITIONS in server/src/routes/events.ts. */}
-        {canUpdate && (event.status === "PUBLISHED" || event.status === "PAUSED") && (
+        {canUpdate && (event.status === "PUBLISHED" || (event.status === "PAUSED" && canCancel)) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" disabled={updateEvent.isPending}>More actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" /></Button>
+              <Button variant="outline" disabled={updateEvent.isPending || cancelEvent.isPending}>More actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("PAUSED")}>Pause event</DropdownMenuItem>}
               {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("COMPLETED")}>Mark as completed</DropdownMenuItem>}
-              {event.status === "PUBLISHED" && <DropdownMenuSeparator />}
-              <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void changeLifecycle("CANCELLED")}>Cancel event…</DropdownMenuItem>
+              {event.status === "PUBLISHED" && canCancel && <DropdownMenuSeparator />}
+              {canCancel && <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void changeLifecycle("CANCELLED")}>Cancel event and refund…</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

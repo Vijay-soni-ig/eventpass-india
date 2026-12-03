@@ -100,7 +100,7 @@ export default function EditEvent() {
 
     if (linkedExhibition) {
       if (form.status === "CANCELLED") {
-        toast.error("Exhibition events do not support the Cancelled status yet. Use the Exhibition operational workflow for cancellation.");
+        toast.error("Cancel an event from its overview page, where you can see who gets refunded.");
         return;
       }
 
@@ -205,7 +205,8 @@ export default function EditEvent() {
               <SelectContent>
                 {(linkedExhibition
                   ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES.filter((status) => status.value !== "CANCELLED")]
-                  : (event.status === "PUBLISHED" ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES] : STATUSES)
+                  // Cancelling refunds every order, so it is only offered from the event hub's "Cancel event and refund" dialog.
+                  : (event.status === "PUBLISHED" ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES] : STATUSES).filter((status) => status.value !== "CANCELLED" || event.status === "CANCELLED")
                 ).map((status) =>
                   <SelectItem key={status.value} value={status.value}>{status.label}</SelectItem>
                 )}
