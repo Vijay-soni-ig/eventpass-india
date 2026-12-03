@@ -107,7 +107,10 @@ const BookingFlow = () => {
   // independently recompute when the booking is actually created. Never
   // locally fabricated (see the removed convenienceFee/gst constants this
   // replaces).
-  const { data: pricingBreakdown } = usePricingQuote(subtotalForQuote);
+  const { data: pricingBreakdown } = usePricingQuote(
+    subtotalForQuote,
+    exhibition?.eventId ? { eventId: exhibition.eventId, kind: "ticket" } : undefined,
+  );
 
   if (isLoading) {
     return (
@@ -171,6 +174,7 @@ const BookingFlow = () => {
   // loads, which is a strict improvement over the previous fabricated math.
   const platformFee = pricingBreakdown?.platformFeeAmount ?? 0;
   const gst = pricingBreakdown?.taxAmount ?? 0;
+  const processingFee = pricingBreakdown?.processingFeePaidBy === "buyer" ? pricingBreakdown.gatewayFeeAmount : 0;
   const total = pricingBreakdown?.totalAmount ?? subtotal;
 
   const formatDate = (dateString: string) => {
@@ -706,6 +710,12 @@ const BookingFlow = () => {
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Platform Fee</span>
                         <span>₹{platformFee.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+                    {processingFee > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Payment processing fee</span>
+                        <span>₹{processingFee.toLocaleString("en-IN")}</span>
                       </div>
                     )}
                     {gst > 0 && (

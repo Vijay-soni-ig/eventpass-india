@@ -17,6 +17,8 @@ export interface Payment {
   taxAmount?: string | number;
   discountAmount?: string | number;
   feePaidBy?: "organizer" | "attendee" | "split";
+  /** "buyer" = gatewayFeeAmount was added to the total as a payment processing fee. */
+  processingFeePaidBy?: "organizer" | "buyer";
   currency: string;
   provider: string | null;
   providerOrderId: string | null;

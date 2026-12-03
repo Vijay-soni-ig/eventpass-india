@@ -8,11 +8,15 @@ export type EventModule =
   | "FLOOR_PLAN" | "CHECK_IN" | "LEADS" | "SPEAKERS" | "SESSIONS" | "SPONSORS"
   | "PARTNERS" | "VENDORS" | "VOLUNTEERS" | "SEATING" | "PARTICIPANTS" | "ANALYTICS";
 
+/** Who pays the payment processing fee: "buyer" adds it at checkout as its own line. */
+export type ProcessingFeePayer = "organizer" | "buyer";
+
 export interface EventRecord {
   id: string; title: string; description?: string | null; eventType: EventType; status: EventStatus;
   visibility: "public" | "private"; startDate?: string | null; endDate?: string | null; timezone?: string | null;
   venue?: string | null; city?: string | null; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string | null; seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null; refundPolicy?: string | null; terms?: string | null; archivedAt?: string | null;
+  ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
   category?: { id: string; name: string; slug: string } | null;
   exhibition?: { id: string } | null;
   moduleEnablements?: Array<{ id: string; moduleType: string; enabled: boolean; config?: unknown }>;
@@ -29,6 +33,7 @@ export interface UpdateEventInput {
   visibility?: "public" | "private"; startDate?: string | null; endDate?: string | null; timezone?: string;
   venue?: string; city?: string; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; refundPolicy?: string; terms?: string; slug?: string | null;
+  ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
 }
 
 export function useEvents(params: Record<string, string | number | boolean | undefined> = {}) {

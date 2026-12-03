@@ -1607,6 +1607,15 @@ enum FeePayer {
   split
 }
 
+// Who pays the payment gateway's processing fee on one order. "buyer" adds it
+// to the checkout total as its own line; "organizer" absorbs it (it is then
+// only recorded, never charged). Set per Event, separately for visitor
+// tickets and exhibitor stall bookings, and snapshotted on every Payment.
+enum ProcessingFeePayer {
+  organizer
+  buyer
+}
+
 enum TaxMode {
   none
   configured
@@ -1628,6 +1637,9 @@ model PricingVersion {
   taxMode                TaxMode         @default(none)
   taxPercent             Decimal?        @db.Decimal(5, 2)
   taxBasis               TaxBasis?
+  // Estimated payment-gateway fee as a percent of the amount charged,
+  // GST included (Razorpay standard 2% + 18% GST = 2.36). Null = not tracked.
+  processingFeePercent   Decimal?        @db.Decimal(5, 2)
   currency               String          @default("INR")
   effectiveFrom          DateTime        @default(now())
   active                 Boolean         @default(true)
@@ -1669,6 +1681,7 @@ model Payment {
   organizerAmount        Decimal                 @db.Decimal(10, 2)
   platformRevenueAmount  Decimal                 @default(0) @db.Decimal(10, 2)
   feePaidBy              FeePayer                @default(organizer)
+  processingFeePaidBy    ProcessingFeePayer      @default(organizer)
   pricingVersionId       String
   pricingVersion         PricingVersion          @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
   refundedAmount         Decimal                 @default(0) @db.Decimal(10, 2)
@@ -2155,6 +2168,10 @@ model Event {
   seoImageUrl             String?
   refundPolicy            String?
   terms                   String?
+  // Who pays the payment processing fee, set separately for visitor tickets
+  // and exhibitor stall bookings. Applies to new orders only.
+  ticketProcessingFeePaidBy ProcessingFeePayer          @default(organizer)
+  stallProcessingFeePaidBy  ProcessingFeePayer          @default(organizer)
   createdAt               DateTime                      @default(now())
   updatedAt               DateTime                      @updatedAt
   archivedAt              DateTime?

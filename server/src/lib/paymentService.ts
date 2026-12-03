@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ProcessingFeePayer } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
 import { getPaymentProvider } from "./payments";
@@ -25,10 +25,12 @@ import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhib
 export async function createPaymentRecord(params: {
   baseAmount: number;
   currency?: string;
+  /** From the Event's own setting; never from the client. */
+  processingFeePaidBy?: ProcessingFeePayer;
 }) {
   const provider = getPaymentProvider();
   const currency = params.currency ?? "INR";
-  const breakdown = await calculatePricing(params.baseAmount);
+  const breakdown = await calculatePricing(params.baseAmount, { processingFeePaidBy: params.processingFeePaidBy });
   const payment = await prisma.payment.create({
     data: {
       ...pricingBreakdownToPaymentData(breakdown),
@@ -111,6 +113,7 @@ export async function createOrderForPayment(params: {
   baseAmount: number;
   currency?: string;
   notes?: Record<string, string>;
+  processingFeePaidBy?: ProcessingFeePayer;
 }) {
   const { payment, breakdown } = await createPaymentRecord(params);
   const opened = await createProviderOrderForPayment({ paymentId: payment.id, notes: params.notes });
@@ -128,6 +131,7 @@ export function pricingBreakdownToPaymentData(breakdown: PricingBreakdown) {
     organizerAmount: breakdown.organizerAmount,
     platformRevenueAmount: breakdown.platformRevenueAmount,
     feePaidBy: breakdown.feePaidBy,
+    processingFeePaidBy: breakdown.processingFeePaidBy,
     pricingVersionId: breakdown.pricingVersionId,
   };
 }

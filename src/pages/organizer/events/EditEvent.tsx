@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
-import { useEvent, useEventModules, useUpdateEvent, type EventStatus } from "@/hooks/useEvents";
+import { useEvent, useEventModules, useUpdateEvent, type EventStatus, type ProcessingFeePayer } from "@/hooks/useEvents";
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
 import EventModuleConfiguration from "@/components/events/EventModuleConfiguration";
@@ -55,6 +55,8 @@ export default function EditEvent() {
     startDate: "", endDate: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
+    ticketProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
+    stallProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
   });
 
   useEffect(() => {
@@ -75,6 +77,8 @@ export default function EditEvent() {
       seoImageUrl: event.seoImageUrl ?? "",
       refundPolicy: event.refundPolicy ?? "",
       terms: event.terms ?? "",
+      ticketProcessingFeePaidBy: event.ticketProcessingFeePaidBy ?? "organizer",
+      stallProcessingFeePaidBy: event.stallProcessingFeePaidBy ?? "organizer",
     });
   }, [event]);
 
@@ -87,6 +91,11 @@ export default function EditEvent() {
   // being published) stays strictly validated.
   const draftMode = !linkedExhibition && event.status === "DRAFT" && form.status === "DRAFT";
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const feeSettings = { ticketProcessingFeePaidBy: form.ticketProcessingFeePaidBy, stallProcessingFeePaidBy: form.stallProcessingFeePaidBy };
+  const feeSettingsChanged =
+    form.ticketProcessingFeePaidBy !== (event.ticketProcessingFeePaidBy ?? "organizer") ||
+    form.stallProcessingFeePaidBy !== (event.stallProcessingFeePaidBy ?? "organizer");
+  const sellsStalls = Boolean(linkedExhibition) || event.eventType === "EXHIBITION";
 
   const submit = async () => {
     if (draftMode ? !form.title.trim() : (!form.title.trim() || !form.city.trim() || !form.venue.trim() || !form.startDate || !form.endDate)) {
@@ -105,6 +114,10 @@ export default function EditEvent() {
       }
 
       try {
+        // Fee settings live on the Event (they are not mirrored from the Exhibition), so they are saved there.
+        if (feeSettingsChanged) {
+          await updateEvent.mutateAsync({ id: event.id, data: feeSettings });
+        }
         await updateExhibition.mutateAsync({
           id: linkedExhibition.id,
           name: form.title.trim(),
@@ -147,6 +160,7 @@ export default function EditEvent() {
         seoImageUrl: form.seoImageUrl.trim(),
         refundPolicy: form.refundPolicy.trim(),
         terms: form.terms.trim(),
+        ...feeSettings,
       },
     }, {
       onSuccess: () => {
@@ -228,6 +242,19 @@ export default function EditEvent() {
             <div className="space-y-2"><Label htmlFor="event-seo-image">SEO image URL</Label><Input id="event-seo-image" value={form.seoImageUrl} onChange={(e) => set("seoImageUrl", e.target.value)} placeholder={form.coverImageUrl || "https://..."} /></div>
           </div>}
 
+          <div className="md:col-span-2 rounded-xl border bg-muted/30 p-4 space-y-4">
+            <div>
+              <h2 className="font-semibold">Payment processing fee</h2>
+              <p className="text-sm text-muted-foreground">
+                The payment gateway charges about 2.36% on every paid order. Choose who pays it. If the buyer pays, checkout shows it as its own line and you receive the full price. Changes apply to new orders only.
+              </p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <ProcessingFeeSelect id="event-ticket-fee-payer" label="Visitor tickets" buyerLabel="Visitor pays" value={form.ticketProcessingFeePaidBy} onChange={(v) => set("ticketProcessingFeePaidBy", v)} />
+              {sellsStalls && <ProcessingFeeSelect id="event-stall-fee-payer" label="Exhibitor stall bookings" buyerLabel="Exhibitor pays" value={form.stallProcessingFeePaidBy} onChange={(v) => set("stallProcessingFeePaidBy", v)} />}
+            </div>
+          </div>
+
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-refund-policy">Refund policy</Label><Textarea id="event-refund-policy" value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} rows={3} /></div>
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-terms">Terms</Label><Textarea id="event-terms" value={form.terms} onChange={(e) => set("terms", e.target.value)} rows={3} /></div>
         </div>
@@ -238,5 +265,24 @@ export default function EditEvent() {
         {canUpdate ? <Button onClick={submit} disabled={saving}>{saving ? "Saving..." : draftMode ? "Save draft" : "Save changes"} <Check className="ml-2 h-4 w-4" /></Button> : <span className="self-center text-sm text-muted-foreground">View only</span>}
       </div>
     </div>
+  </div>;
+}
+
+function ProcessingFeeSelect({ id, label, buyerLabel, value, onChange }: {
+  id: string;
+  label: string;
+  buyerLabel: string;
+  value: ProcessingFeePayer;
+  onChange: (value: ProcessingFeePayer) => void;
+}) {
+  return <div className="space-y-2">
+    <Label htmlFor={id}>{label}</Label>
+    <Select value={value} onValueChange={(v) => onChange(v as ProcessingFeePayer)}>
+      <SelectTrigger id={id}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="organizer">I pay it (buyer sees one price)</SelectItem>
+        <SelectItem value="buyer">{buyerLabel} (shown as a separate line)</SelectItem>
+      </SelectContent>
+    </Select>
   </div>;
 }

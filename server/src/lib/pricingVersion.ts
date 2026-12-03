@@ -35,7 +35,8 @@ export async function createPricingVersion(data: {
   platformFeeType?: "none" | "fixed" | "percentage" | "percentage_plus_fixed";
   platformFeePercent?: number;
   platformFeeFixedAmount?: number;
-  feePaidBy?: "organizer" | "attendee" | "split";
+  feePaidBy?: "organizer" | "attendee";
+  processingFeePercent?: number;
   taxMode?: "none" | "configured";
   taxPercent?: number;
   taxBasis?: "base_amount" | "base_plus_fee";
@@ -43,6 +44,9 @@ export async function createPricingVersion(data: {
   effectiveFrom?: Date;
   active?: boolean;
 }): Promise<PricingVersion> {
+  if ((data.feePaidBy as string | undefined) === "split") {
+    throw new Error('feePaidBy "split" is not supported: no split ratio exists and the pricing engine refuses it.');
+  }
   return prisma.pricingVersion.create({
     data: {
       code: data.code,
@@ -51,6 +55,7 @@ export async function createPricingVersion(data: {
       platformFeePercent: data.platformFeePercent,
       platformFeeFixedAmount: data.platformFeeFixedAmount,
       feePaidBy: data.feePaidBy ?? "organizer",
+      processingFeePercent: data.processingFeePercent,
       taxMode: data.taxMode ?? "none",
       taxPercent: data.taxPercent,
       taxBasis: data.taxBasis,

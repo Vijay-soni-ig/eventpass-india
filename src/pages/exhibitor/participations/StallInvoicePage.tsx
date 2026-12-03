@@ -101,6 +101,7 @@ export default function StallInvoicePage() {
         <dl className="ml-auto w-full max-w-xs space-y-1.5 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{money(invoice.subtotal)}</dd></div>
           {invoice.platformFee && <div className="flex justify-between"><dt className="text-muted-foreground">Platform fee{invoice.platformFee.paidBy === "organizer" ? " (paid by organizer)" : ""}</dt><dd className="tabular-nums">{money(invoice.platformFee.amount)}</dd></div>}
+          {invoice.processingFee ? <div className="flex justify-between"><dt className="text-muted-foreground">Payment processing fee</dt><dd className="tabular-nums">{money(invoice.processingFee)}</dd></div> : null}
           {invoice.tax && <div className="flex justify-between"><dt className="text-muted-foreground">Tax{invoice.tax.percent !== null ? ` (${invoice.tax.percent}%)` : ""}</dt><dd className="tabular-nums">{money(invoice.tax.amount)}</dd></div>}
           {invoice.discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{money(invoice.discount)}</dd></div>}
           <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(invoice.total)} {invoice.currency}</dd></div>

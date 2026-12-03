@@ -271,6 +271,8 @@ const createEventSchema = z.object({
   seoImageUrl: httpUrl(2000).optional().or(z.literal("")),
   refundPolicy: z.string().optional(),
   terms: z.string().optional(),
+  ticketProcessingFeePaidBy: z.enum(["organizer", "buyer"]).optional(),
+  stallProcessingFeePaidBy: z.enum(["organizer", "buyer"]).optional(),
   modules: z.array(z.enum(EVENT_MODULE_VALUES)).optional().refine((values) => values === undefined || new Set(values).size === values.length, { message: "modules must not contain duplicates" }),
 });
 
@@ -511,6 +513,11 @@ const updateEventSchema = z
     seoImageUrl: httpUrl(2000).or(z.literal("")),
     refundPolicy: z.string(),
     terms: z.string(),
+    // Who pays the payment processing fee on NEW orders, separately for
+    // visitor tickets and exhibitor stalls. Not mirrored from Exhibition, so
+    // it is editable on linked Events too.
+    ticketProcessingFeePaidBy: z.enum(["organizer", "buyer"]),
+    stallProcessingFeePaidBy: z.enum(["organizer", "buyer"]),
     slug: z.string().nullable(),
   })
   .partial();
