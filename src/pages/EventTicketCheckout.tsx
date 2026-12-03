@@ -287,6 +287,24 @@ export default function EventTicketCheckout() {
       <Link to={`/event/${data.event.id}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"><ArrowLeft className="h-4 w-4"/>Back to event</Link>
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-6">
+          <nav aria-label="Checkout progress">
+            <ol className="flex items-center gap-2 text-sm">
+              {([["select", "Tickets"], ["details", "Details"], ["payment", "Payment"], ["confirmed", "Done"]] as const).map(([key, label], i, all) => {
+                const current = all.findIndex(([k]) => k === step);
+                const done = i < current || step === "confirmed";
+                const active = i === current && step !== "confirmed";
+                return (
+                  <li key={key} className="flex flex-1 items-center gap-2" aria-current={active ? "step" : undefined}>
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-base ease-standard ${done ? "bg-primary text-on-brand" : active ? "border-2 border-primary text-primary" : "border border-border text-muted-foreground"}`}>
+                      {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : i + 1}
+                    </span>
+                    <span className={`hidden sm:inline ${active ? "font-medium text-foreground" : "text-muted-foreground"}`}>{label}<span className="sr-only">{done ? " (completed)" : active ? " (current step)" : ""}</span></span>
+                    {i < all.length - 1 && <span className={`h-px flex-1 ${done ? "bg-primary" : "bg-border"}`} aria-hidden="true" />}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
           <Card>
             <CardHeader>
               <CardTitle className="text-2xl">Get your tickets</CardTitle>
