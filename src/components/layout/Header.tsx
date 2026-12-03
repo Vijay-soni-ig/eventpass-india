@@ -27,6 +27,8 @@ import { useTheme } from "next-themes";
 // comment for why the header (rendered on every public page, including ones
 // with no other reason to fetch exhibition data) shouldn't trigger one just
 // to populate this menu.
+const EVENT_PATH = /^\/(events?|exhibitions?)(\/|$)/;
+
 const cities = PRIMARY_CITIES;
 
 const Header = () => {
@@ -190,15 +192,15 @@ const Header = () => {
             {/* Desktop Navigation */}
             <nav className="hidden lg:flex items-center gap-1 shrink-0">
               <Link
-                to="/exhibitions"
+                to="/events"
                 className={cn(
                   "px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  isActive("/exhibitions")
+                  EVENT_PATH.test(location.pathname)
                     ? "text-primary bg-primary/5"
                     : "text-foreground/70 hover:text-foreground hover:bg-muted"
                 )}
               >
-                Exhibitions
+                Events
               </Link>
 
               <Link
@@ -323,8 +325,8 @@ const Header = () => {
                 </div>
               </div>
               <nav className="flex flex-col gap-1">
-                <Link to="/exhibitions" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
-                  Exhibitions
+                <Link to="/events" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                  Events
                 </Link>
                 <Link to="/pricing" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Pricing
