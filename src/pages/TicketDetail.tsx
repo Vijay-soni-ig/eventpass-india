@@ -100,14 +100,21 @@ export default function TicketDetail() {
         </Link>
 
         {/* The ticket itself */}
-        <div className="rounded-2xl border border-border bg-card overflow-hidden mb-8">
-          <div className="p-6 text-center border-b border-dashed border-border">
+        <div className="rounded-2xl border border-border bg-card overflow-hidden mb-8 shadow-md">
+          <div className="gradient-hero px-6 py-5 text-on-brand">
+            <p className="text-xs font-medium uppercase tracking-wide text-on-brand/80">{booking.ticketType?.name ?? "Ticket"}</p>
+            <p className="mt-1 font-display text-xl font-semibold">{exhibition?.name ?? "Exhibition"}</p>
+            <p className="mt-1 text-sm text-on-brand/90">{formatDate(booking.visitDate)}</p>
+          </div>
+          <div className="relative p-6 text-center border-b border-dashed border-border">
+            <span className="absolute -bottom-3 -left-3 h-6 w-6 rounded-full border border-border bg-background" aria-hidden="true" />
+            <span className="absolute -bottom-3 -right-3 h-6 w-6 rounded-full border border-border bg-background" aria-hidden="true" />
             <div className="flex items-center justify-center gap-2 mb-4">
               <StatusBadge status={booking.paymentStatus} />
               {isPaid && booking.checkInStatus && <StatusBadge status="checked_in" label="Checked in" />}
             </div>
 
-            <div className="w-48 h-48 mx-auto rounded-xl border-2 border-dashed border-border flex items-center justify-center overflow-hidden mb-2">
+            <div className="w-56 h-56 mx-auto rounded-xl border border-border bg-white p-2 flex items-center justify-center overflow-hidden mb-2">
               {isPaid ? (
                 qr?.qrImage ? (
                   <img src={qr.qrImage} alt={qrAltText} className="w-full h-full object-contain" />
