@@ -7,9 +7,12 @@ export class MockPaymentProvider implements PaymentProvider {
   readonly name = "mock";
   private readonly secret: string;
 
-  constructor() {
-    this.secret = process.env.MOCK_PAYMENT_SECRET || "mock-payment-secret-dev-only";
+  /** `secret` stands in for an organizer's own webhook secret when simulating a connected account. */
+  constructor(secret?: string) {
+    this.secret = secret || process.env.MOCK_PAYMENT_SECRET || "mock-payment-secret-dev-only";
   }
+
+  async checkCredentials(): Promise<boolean> { return true; }
 
   get isConfigured(): boolean { return true; }
   get publicKey(): string | null { return "mock_public_key"; }

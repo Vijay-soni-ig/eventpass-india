@@ -2,6 +2,7 @@ import { Prisma, type ProcessingFeePayer } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
 import { getPaymentProvider } from "./payments";
+import { getProviderForPayment, resolveCheckoutAccount } from "./paymentAccounts";
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
 import { issueEventTicketsForPaidOrder } from "./eventTicketIssuance";
 import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhibitorLifecycleNotificationService";
@@ -27,15 +28,21 @@ export async function createPaymentRecord(params: {
   currency?: string;
   /** From the Event's own setting; never from the client. */
   processingFeePaidBy?: ProcessingFeePayer;
+  /** The organizer who is selling. Their connected payment account collects the money. */
+  organizerId: string;
 }) {
-  const provider = getPaymentProvider();
   const currency = params.currency ?? "INR";
   const breakdown = await calculatePricing(params.baseAmount, { processingFeePaidBy: params.processingFeePaidBy });
+  // A free order never reaches a gateway, so it never needs a connected account.
+  const { provider, paymentAccountId } = breakdown.totalAmount > 0
+    ? await resolveCheckoutAccount(params.organizerId)
+    : { provider: getPaymentProvider(), paymentAccountId: null };
   const payment = await prisma.payment.create({
     data: {
       ...pricingBreakdownToPaymentData(breakdown),
       currency,
       provider: provider.name,
+      paymentAccountId,
       status: "created",
     },
   });
@@ -52,8 +59,8 @@ export async function createProviderOrderForPayment(params: {
 }) {
   const payment = await prisma.payment.findUnique({ where: { id: params.paymentId } });
   if (!payment) throw new Error("PAYMENT_NOT_FOUND");
+  const provider = await getProviderForPayment(payment);
   if (payment.providerOrderId) {
-    const provider = getPaymentProvider();
     return {
       payment,
       order: {
@@ -66,7 +73,6 @@ export async function createProviderOrderForPayment(params: {
     };
   }
 
-  const provider = getPaymentProvider();
   let order: Awaited<ReturnType<typeof provider.createOrder>>;
   try {
     order = await provider.createOrder({
@@ -114,6 +120,7 @@ export async function createOrderForPayment(params: {
   currency?: string;
   notes?: Record<string, string>;
   processingFeePaidBy?: ProcessingFeePayer;
+  organizerId: string;
 }) {
   const { payment, breakdown } = await createPaymentRecord(params);
   const opened = await createProviderOrderForPayment({ paymentId: payment.id, notes: params.notes });

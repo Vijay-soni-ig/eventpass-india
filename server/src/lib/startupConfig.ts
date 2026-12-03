@@ -39,6 +39,14 @@ export function checkStartupConfig(env: NodeJS.ProcessEnv = process.env): Startu
     // Not fatal (the platform still serves traffic) but users cannot reset passwords by email.
     warnings.push("RESEND_API_KEY / EMAIL_FROM are not set: password-reset and other emails will NOT be delivered.");
   }
+  if (env.NODE_ENV === "production") {
+    const key = env.PAYMENT_CREDENTIALS_KEY?.trim();
+    if (!key) {
+      warnings.push("PAYMENT_CREDENTIALS_KEY is not set: organizers cannot connect their own Razorpay accounts, so paid checkout is unavailable.");
+    } else if (Buffer.from(key, "base64").length !== 32) {
+      errors.push("PAYMENT_CREDENTIALS_KEY must be 32 random bytes, base64-encoded (for example: openssl rand -base64 32).");
+    }
+  }
   return { errors, warnings };
 }
 

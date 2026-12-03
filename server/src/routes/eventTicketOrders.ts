@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { calculatePricing } from "../lib/pricingEngine";
 import { getPaymentProvider } from "../lib/payments";
+import { getProviderForPayment, PaymentAccountError, resolveCheckoutAccount } from "../lib/paymentAccounts";
 import { pricingBreakdownToPaymentData, applyPaymentOutcome } from "../lib/paymentService";
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit } from "../middleware/rateLimit";
@@ -94,7 +95,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       provider: string;
     } | null = null;
     if (existing.status === "PAYMENT_PENDING" && existing.payment?.providerOrderId) {
-      const provider = getPaymentProvider();
+      const provider = await getProviderForPayment(existing.payment);
       checkout = {
         providerOrderId: existing.payment.providerOrderId,
         publicKey: provider.publicKey,
@@ -118,6 +119,18 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
   const reservation = await prisma.eventTicketReservation.findFirst({ where: { id: parsed.data.reservationId, userId: req.user!.id }, include: { event: { include: { exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } }, eventTicketType: true } });
   if (!reservation) return res.status(404).json({ error: "Reservation not found" });
   if (reservation.event.moduleEnablements.length === 0) return res.status(409).json({ error: "Ticketing module is not enabled for this event" });
+
+  // The organizer's own connected account collects the money. Resolved before
+  // any lock is taken; a free order never reaches a gateway and needs none.
+  let checkoutAccount: Awaited<ReturnType<typeof resolveCheckoutAccount>>;
+  try {
+    checkoutAccount = Number(reservation.unitPrice) * reservation.quantity > 0
+      ? await resolveCheckoutAccount(reservation.event.organizerId)
+      : { provider: getPaymentProvider(), paymentAccountId: null };
+  } catch (error) {
+    if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
+    throw error;
+  }
 
   let paymentId: string | null = null;
   try {
@@ -170,7 +183,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       }
 
       const breakdown = await calculatePricing(Number(current.unitPrice) * current.quantity, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy });
-      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: getPaymentProvider().name, status: "created" } });
+      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: checkoutAccount.provider.name, paymentAccountId: checkoutAccount.paymentAccountId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
         data: { eventId: current.eventId, reservationId: current.id, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal: Number(current.unitPrice) * current.quantity, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey },
@@ -186,7 +199,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       return res.status(201).json({ order: { ...created.order, status: "PAID" }, payment, checkout: null });
     }
 
-    const provider = getPaymentProvider();
+    const provider = checkoutAccount.provider;
     const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId: created.order.eventId, reservationId: created.order.reservationId, eventTicketOrderId: created.order.id, userId: req.user!.id } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: created.order.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
