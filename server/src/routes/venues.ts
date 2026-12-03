@@ -23,7 +23,18 @@ const venueCreateSchema = z.object({
   state: z.string().trim().min(2, "State / province is required").max(120).regex(locationText, "State / province contains unsupported characters"),
   country: z.string().trim().min(2, "Country is required").max(120).regex(locationText, "Country contains unsupported characters").default("India"),
   postalCode: z.string().trim().max(30).refine((value) => !value || postalCode.test(value), "Invalid postal / ZIP code").transform((value) => value || undefined).optional(),
+  latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable().optional(),
+  longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable().optional(),
 }).strict();
+
+/** A map pin needs both numbers (or neither, which clears it); a half pin would plot nowhere. */
+function coordinateError(data: { latitude?: number | null; longitude?: number | null }): string | null {
+  const hasLat = data.latitude !== undefined;
+  const hasLng = data.longitude !== undefined;
+  if (hasLat !== hasLng) return "Provide both latitude and longitude, or neither";
+  if ((data.latitude === null) !== (data.longitude === null)) return "Provide both latitude and longitude, or neither";
+  return null;
+}
 
 const venueUpdateSchema = venueCreateSchema.partial().extend({ status: statusSchema.optional() });
 
@@ -98,6 +109,8 @@ router.get("/", async (req, res) => {
 router.post("/", exhibitionMutationRateLimit, async (req, res) => {
   const parsed = venueCreateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const pinError = coordinateError(parsed.data);
+  if (pinError) return res.status(400).json({ error: pinError });
 
   const organizerIds = await organizerIdsWithPermission(req.user!, "venue:manage");
   if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to manage venues" });
@@ -142,6 +155,8 @@ router.get("/:id", async (req, res) => {
 router.patch("/:id", exhibitionMutationRateLimit, async (req, res) => {
   const parsed = venueUpdateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const pinError = coordinateError(parsed.data);
+  if (pinError) return res.status(400).json({ error: pinError });
 
   const organizerIds = await organizerIdsWithPermission(req.user!, "venue:manage");
   const existing = organizerIds.length

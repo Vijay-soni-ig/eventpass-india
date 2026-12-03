@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -10,9 +11,12 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
+import { directionsUrl } from "@/components/venue/directionsUrl";
 import { SaveButton } from "@/components/SaveButton";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
+
+const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
 function dateRange(start: string | null, end: string | null) {
   if (!start) return "Date to be announced";
@@ -59,7 +63,9 @@ export default function EventDetail() {
   const ticketPreview = availableTickets.slice(0, 3);
   const minTicket = ticketPreview.length ? Math.min(...ticketPreview.map(ticket => Number(ticket.price))) : null;
   const mapQuery = [event.venue, event.city].filter(Boolean).join(", ");
-  const mapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+  const venuePin = event.physicalVenue;
+  const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
+  const mapUrl = pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
 
   const shareEvent = async () => {
     const shareData = { title: event.title, text: `Check out ${event.title}`, url: window.location.href };
@@ -141,7 +147,7 @@ export default function EventDetail() {
             <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map <ExternalLink className="w-3 h-3" /></a>}</div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
             </div>
           </div>
@@ -150,6 +156,19 @@ export default function EventDetail() {
         <div className="grid lg:grid-cols-3 gap-8 mt-8">
           <div className="lg:col-span-2 space-y-8">
             <Card><CardHeader><CardTitle>About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
+
+            {pin && (
+              <Card>
+                <CardHeader><CardTitle>Getting there</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={event.physicalVenue?.name ?? event.venue ?? "the venue"} />
+                  </Suspense>
+                  <p className="text-sm text-muted-foreground">{[event.physicalVenue?.name ?? event.venue, event.physicalVenue?.address, event.physicalVenue?.city ?? event.city].filter(Boolean).join(", ")}</p>
+                  <Button variant="outline" asChild className="gap-2"><a href={directionsUrl(pin.latitude, pin.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>
+                </CardContent>
+              </Card>
+            )}
 
             {ticketingEnabled && ticketsQuery.isLoading && <Card><CardHeader><CardTitle>Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
             {ticketingEnabled && ticketsQuery.isError && <Card><CardHeader><CardTitle>Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description="We couldn’t load ticket availability. Please try again." onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}

@@ -1,3 +1,4 @@
+import { VenuePinField } from "@/components/venue/VenuePinField";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Building2, Plus, MapPin, Layers3, Trash2, RotateCcw, DoorOpen, LogIn, CarFront, Pencil, Save, X } from "lucide-react";
@@ -25,7 +26,7 @@ type SeatingArea = { id: string; name: string; code: string | null; type: string
 type ParkingArea = { id: string; name: string; code: string | null; type: string; totalSpaces: number; accessibleSpaces: number; evChargingSpaces: number; status: string };
 type AvailabilityBlock = { id: string; name: string; type: string; startsAt: string; endsAt: string; status: string };
 type MaintenanceBlock = { id: string; title: string; type: string; startsAt: string; endsAt: string; status: string };
-type Venue = { id: string; name: string; code: string | null; address: string | null; city: string | null; state: string | null; country: string; postalCode: string | null; status: string; buildings: Building[]; entrances: Entrance[]; parkingAreas: ParkingArea[]; facilities: Facility[]; seatingAreas: SeatingArea[]; availabilityBlocks: AvailabilityBlock[]; maintenanceBlocks: MaintenanceBlock[] };
+type Venue = { id: string; name: string; code: string | null; address: string | null; city: string | null; state: string | null; country: string; postalCode: string | null; latitude: number | null; longitude: number | null; status: string; buildings: Building[]; entrances: Entrance[]; parkingAreas: ParkingArea[]; facilities: Facility[]; seatingAreas: SeatingArea[]; availabilityBlocks: AvailabilityBlock[]; maintenanceBlocks: MaintenanceBlock[] };
 
 const spaceTypeLabels: Record<string, string> = {
   room: "Room",
@@ -46,10 +47,10 @@ export default function VenueManagement() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [venueForm, setVenueForm] = useState({ name: "", address: "", city: "", state: "", country: "India", postalCode: "" });
+  const [venueForm, setVenueForm] = useState({ name: "", address: "", city: "", state: "", country: "India", postalCode: "", latitude: "", longitude: "" });
   const [venueErrors, setVenueErrors] = useState<Record<string, string>>({});
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
-  const [editVenueForm, setEditVenueForm] = useState({ name: "", address: "", city: "", state: "", country: "India", postalCode: "" });
+  const [editVenueForm, setEditVenueForm] = useState({ name: "", address: "", city: "", state: "", country: "India", postalCode: "", latitude: "", longitude: "" });
   const [editVenueErrors, setEditVenueErrors] = useState<Record<string, string>>({});
   const [buildingNames, setBuildingNames] = useState<Record<string, string>>({});
   const [floorNames, setFloorNames] = useState<Record<string, string>>({});
@@ -112,6 +113,15 @@ export default function VenueManagement() {
     if (!state) next.state = "State / province is required";
     if (!country) next.country = "Country is required";
     if (postalCode && !/^[A-Za-z0-9][A-Za-z0-9 .-]{2,14}$/.test(postalCode)) next.postalCode = "Enter a valid postal / ZIP code";
+    const lat = form.latitude.trim();
+    const lng = form.longitude.trim();
+    if (lat || lng) {
+      const la = Number(lat);
+      const ln = Number(lng);
+      if (!lat || !lng) next.pin = "Enter both latitude and longitude, or leave both empty";
+      else if (!Number.isFinite(la) || la < -90 || la > 90) next.pin = "Latitude must be a number between -90 and 90";
+      else if (!Number.isFinite(ln) || ln < -180 || ln > 180) next.pin = "Longitude must be a number between -180 and 180";
+    }
     return next;
   };
 
@@ -127,8 +137,9 @@ export default function VenueManagement() {
         state: venueForm.state.trim(),
         country: venueForm.country.trim(),
         postalCode: venueForm.postalCode.trim() || undefined,
+        ...(venueForm.latitude.trim() ? { latitude: Number(venueForm.latitude), longitude: Number(venueForm.longitude) } : {}),
       });
-      setVenueForm({ name: "", address: "", city: "", state: "", country: "India", postalCode: "" });
+      setVenueForm({ name: "", address: "", city: "", state: "", country: "India", postalCode: "", latitude: "", longitude: "" });
       setVenueErrors({});
       toast.success("Venue created");
       await load();
@@ -146,6 +157,8 @@ export default function VenueManagement() {
       state: venue.state || "",
       country: venue.country || "India",
       postalCode: venue.postalCode || "",
+      latitude: venue.latitude != null ? String(venue.latitude) : "",
+      longitude: venue.longitude != null ? String(venue.longitude) : "",
     });
     setEditVenueErrors({});
   };
@@ -162,6 +175,8 @@ export default function VenueManagement() {
         state: editVenueForm.state.trim(),
         country: editVenueForm.country.trim(),
         postalCode: editVenueForm.postalCode.trim() || undefined,
+        latitude: editVenueForm.latitude.trim() ? Number(editVenueForm.latitude) : null,
+        longitude: editVenueForm.longitude.trim() ? Number(editVenueForm.longitude) : null,
       });
       setEditingVenueId(null);
       setEditVenueErrors({});
@@ -403,6 +418,7 @@ export default function VenueManagement() {
             <Input id="venue-postal" disabled={!canManage} value={venueForm.postalCode} maxLength={30} onChange={(e) => setVenueForm({ ...venueForm, postalCode: e.target.value })} aria-invalid={!!venueErrors.postalCode} placeholder="e.g. 380001" />
             {venueErrors.postalCode && <p className="text-xs text-destructive">{venueErrors.postalCode}</p>}
           </div>
+          <VenuePinField idPrefix="venue" disabled={!canManage} latitude={venueForm.latitude} longitude={venueForm.longitude} error={venueErrors.pin} onChange={(latitude, longitude) => setVenueForm({ ...venueForm, latitude, longitude })} />
         </div>
         <div className="mt-5 flex justify-end">
           <Button disabled={!canManage} onClick={() => void createVenue()}><Plus className="w-4 h-4 mr-2" />Add venue</Button>
@@ -443,6 +459,7 @@ export default function VenueManagement() {
                     <div className="space-y-2"><Label>Country *</Label><Select value={editVenueForm.country} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, country: value, state: "" })}><SelectTrigger aria-label="Country" aria-invalid={!!editVenueErrors.country}><SelectValue /></SelectTrigger><SelectContent className="max-h-80">{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent></Select>{editVenueErrors.country && <p className="text-xs text-destructive">{editVenueErrors.country}</p>}</div>
                     <div className="space-y-2"><Label>State / Province *</Label>{editVenueForm.country === "India" ? <Select value={editVenueForm.state} onValueChange={(value) => setEditVenueForm({ ...editVenueForm, state: value })}><SelectTrigger aria-label="State or province" aria-invalid={!!editVenueErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger><SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent></Select> : <Input value={editVenueForm.state} maxLength={120} onChange={(e) => setEditVenueForm({ ...editVenueForm, state: e.target.value })} aria-invalid={!!editVenueErrors.state} placeholder="State / province / region" />}{editVenueErrors.state && <p className="text-xs text-destructive">{editVenueErrors.state}</p>}</div>
                     <div className="space-y-2"><Label>Postal / ZIP code</Label><Input value={editVenueForm.postalCode} maxLength={30} onChange={(e) => setEditVenueForm({ ...editVenueForm, postalCode: e.target.value })} aria-invalid={!!editVenueErrors.postalCode} />{editVenueErrors.postalCode && <p className="text-xs text-destructive">{editVenueErrors.postalCode}</p>}</div>
+                    <VenuePinField idPrefix={`venue-${venue.id}`} latitude={editVenueForm.latitude} longitude={editVenueForm.longitude} error={editVenueErrors.pin} onChange={(latitude, longitude) => setEditVenueForm({ ...editVenueForm, latitude, longitude })} />
                   </div>
                   <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setEditingVenueId(null)}>Cancel</Button><Button onClick={() => void saveVenue(venue.id)}><Save className="mr-2 h-4 w-4" />Save changes</Button></div>
                 </div>
