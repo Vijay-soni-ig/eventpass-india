@@ -8,27 +8,28 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 
 const RefundPolicy = () => {
+  // Kept to what the product actually does (3 Dec 2026): organizers set and
+  // issue refunds for their own events; cancelling an event refunds every
+  // paid order automatically, fees included.
   const refundableScenarios = [
-    "Cancellation made 24+ hours before the event",
-    "Exhibition cancelled by the organizer",
-    "Duplicate booking made in error",
-    "Technical error during booking process",
-    "Event postponed and new date doesn't work for you",
+    "The organizer cancels the event: every paid order is refunded automatically, fees included",
+    "You were charged twice for the same booking",
+    "You were charged but the booking did not go through",
+    "Any case allowed by the event's own refund policy, shown on the event page before you pay",
   ];
 
   const nonRefundableScenarios = [
-    "Cancellation made less than 24 hours before the event",
-    "No-show on the day of the event",
-    "Change of mind after booking",
-    "Arriving late and missing part of the event",
-    "Weather conditions (unless event is cancelled)",
+    "Cancellations outside the event's own refund policy",
+    "Not attending (no-show) or arriving late",
+    "The payment processing fee, when you cancel and the event still goes ahead (the payment gateway does not return it)",
+    "Changes of mind, unless the event's policy allows them",
   ];
 
   const refundTimeline = [
-    { step: "Request", time: "Instant", description: "Submit cancellation from your dashboard" },
-    { step: "Review", time: "1-2 hours", description: "Automatic verification of eligibility" },
-    { step: "Processing", time: "24-48 hours", description: "Refund initiated to original payment method" },
-    { step: "Credit", time: "3-7 days", description: "Amount credited based on your bank" },
+    { step: "Request", time: "Any time", description: "Contact the organizer from the event page, or our support team, with your booking ID" },
+    { step: "Review", time: "Set by the organizer", description: "The organizer checks the request against the event's refund policy" },
+    { step: "Processing", time: "Same day as approval", description: "The refund is sent to your original payment method" },
+    { step: "Credit", time: "5-7 working days", description: "Depends on your bank or card issuer" },
   ];
 
   return (
@@ -38,7 +39,7 @@ const RefundPolicy = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero eyebrow="Policies" title="Refund and cancellation policy" description="We keep our refund policy simple and transparent. Here's everything you need to know." />
+      <MarketingHero eyebrow="Policies" title="Refund and cancellation policy" description="Each event sets its own refund policy. Here is what always applies, and how to ask for a refund." />
 
       {/* Quick Overview */}
       <section className="section-padding">
@@ -47,9 +48,10 @@ const RefundPolicy = () => {
             <Card className="border-0 shadow-lg bg-primary/5 border-primary/20 mb-12">
               <CardContent className="p-8 text-center">
                 <Clock className="w-12 h-12 text-primary mx-auto mb-4" />
-                <h2 className="font-display text-2xl font-semibold mb-2">24-hour free cancellation</h2>
+                <h2 className="font-display text-2xl font-semibold mb-2">Each event sets its own refund policy</h2>
                 <p className="text-muted-foreground text-lg">
-                  Cancel up to 24 hours before the event for a full refund. No questions asked.
+                  Organizers decide refunds for their events. You see the policy on the event page and at checkout, before you pay.
+                  If an event is cancelled, you always get a full refund automatically.
                 </p>
               </CardContent>
             </Card>
@@ -116,34 +118,34 @@ const RefundPolicy = () => {
             {/* How to Cancel */}
             <Card className="border-0 shadow-lg mb-12">
               <CardContent className="p-8">
-                <h2 className="font-display text-xl font-semibold mb-6">How to cancel your booking</h2>
+                <h2 className="font-display text-xl font-semibold mb-6">How to ask for a refund</h2>
                 <ol className="space-y-4">
                   <li className="flex gap-4">
                     <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0">1</span>
                     <div>
-                      <p className="font-medium">Log in to your account</p>
-                      <p className="text-sm text-muted-foreground">Go to ExhibitTix and sign in</p>
+                      <p className="font-medium">Find your booking</p>
+                      <p className="text-sm text-muted-foreground">Sign in and open My Tickets, or your stall booking, to get the booking ID</p>
                     </div>
                   </li>
                   <li className="flex gap-4">
                     <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0">2</span>
                     <div>
-                      <p className="font-medium">Navigate to My Bookings</p>
-                      <p className="text-sm text-muted-foreground">Find your booking in the dashboard</p>
+                      <p className="font-medium">Check the event&apos;s refund policy</p>
+                      <p className="text-sm text-muted-foreground">It is on the event page and was shown at checkout</p>
                     </div>
                   </li>
                   <li className="flex gap-4">
                     <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0">3</span>
                     <div>
-                      <p className="font-medium">Click "Cancel Booking"</p>
-                      <p className="text-sm text-muted-foreground">Confirm your cancellation request</p>
+                      <p className="font-medium">Contact the organizer or our support team</p>
+                      <p className="text-sm text-muted-foreground">Send your booking ID and the reason for the refund</p>
                     </div>
                   </li>
                   <li className="flex gap-4">
                     <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold shrink-0">4</span>
                     <div>
                       <p className="font-medium">Receive confirmation</p>
-                      <p className="text-sm text-muted-foreground">Get email with refund details</p>
+                      <p className="text-sm text-muted-foreground">You get an email once the refund is approved and sent</p>
                     </div>
                   </li>
                 </ol>
@@ -158,11 +160,11 @@ const RefundPolicy = () => {
                   <div>
                     <h3 className="font-semibold mb-2">Important notes</h3>
                     <ul className="space-y-2 text-sm text-muted-foreground">
-                      <li>• Refunds are processed to the original payment method only</li>
-                      <li>• Bank processing times vary (UPI: 1-2 days, Cards: 5-7 days, Net Banking: 3-5 days)</li>
-                      <li>• Convenience fees may not be refundable in some cases</li>
-                      <li>• Special promotional tickets may have different refund policies</li>
-                      <li>• For group bookings (5+ tickets), please contact support for cancellation</li>
+                      <li>• Refunds go to the original payment method only</li>
+                      <li>• Bank times vary: UPI is usually fastest, cards can take up to 7 working days</li>
+                      <li>• Exhibitor stall bookings follow the stall refund terms shown before booking</li>
+                      <li>• ExhibitTix does not charge any booking fee or commission, so there is no ExhibitTix fee to refund</li>
+                      <li>• If an event is postponed, your ticket stays valid for the new date; contact the organizer if the new date does not work for you</li>
                     </ul>
                   </div>
                 </div>
