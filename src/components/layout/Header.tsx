@@ -27,6 +27,8 @@ import { useTheme } from "next-themes";
 // comment for why the header (rendered on every public page, including ones
 // with no other reason to fetch exhibition data) shouldn't trigger one just
 // to populate this menu.
+const EVENT_PATH = /^\/(events?|exhibitions?)(\/|$)/;
+
 const cities = PRIMARY_CITIES;
 
 const Header = () => {
@@ -193,7 +195,7 @@ const Header = () => {
                 to="/events"
                 className={cn(
                   "px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  (isActive("/events") || location.pathname.startsWith("/event/") || location.pathname.startsWith("/exhibition"))
+                  EVENT_PATH.test(location.pathname)
                     ? "text-primary bg-primary/5"
                     : "text-foreground/70 hover:text-foreground hover:bg-muted"
                 )}
