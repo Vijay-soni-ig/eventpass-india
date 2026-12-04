@@ -55,7 +55,7 @@ export default function BookingConfirmed() {
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success/10">
           <CheckCircle2 className="h-10 w-10 text-success-ink" aria-hidden="true" />
         </div>
-        <h1 className="font-display text-page-title">Booking Confirmed!</h1>
+        <h1 className="font-display text-page-title">Booking confirmed!</h1>
         <p className="text-sm text-muted-foreground">Your stall has been successfully booked</p>
       </div>
 
