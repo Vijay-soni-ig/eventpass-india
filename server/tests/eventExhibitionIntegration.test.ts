@@ -538,12 +538,14 @@ test("linked Exhibition availability and legacy booking enforce the combined leg
   const visitorId = visitorBody.user.id as string;
   const visitorToken = visitorBody.token as string;
 
-  // Preserve established legacy semantics: failed/refunded rows release
-  // stock; created/cancelled/partially-refunded/paid rows still consume it.
+  // Legacy semantics: failed/cancelled/refunded rows release stock (a
+  // cancelled attempt is an abandoned checkout; a late capture is refunded);
+  // created/pending/partially-refunded/paid rows still consume it.
   for (const booking of [
     { quantity: 2, paymentStatus: "paid" as const },
     { quantity: 1, paymentStatus: "created" as const },
     { quantity: 1, paymentStatus: "partially_refunded" as const },
+    { quantity: 1, paymentStatus: "pending" as const },
     { quantity: 1, paymentStatus: "cancelled" as const },
     { quantity: 4, paymentStatus: "failed" as const },
     { quantity: 3, paymentStatus: "refunded" as const },
