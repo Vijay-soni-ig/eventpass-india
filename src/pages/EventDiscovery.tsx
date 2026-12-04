@@ -251,11 +251,11 @@ export default function EventDiscovery() {
       : query.data?.events.length === 0 ? <EmptyState icon={Calendar} title={when === "past" ? "No past events found" : "No events found"} description={when === "past" ? "Finished events appear here after they end." : "Try a different search, city or event type."} action={<Button variant="outline" onClick={() => { setSearch(""); setParams({}); }}>Clear filters</Button>} />
       : <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         {query.data?.events.map(event => <Card key={event.id} className="overflow-hidden group transition-[box-shadow,transform] duration-base ease-standard hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
-          <Link to={getPublicEventPath(event.id)} className="block">
-            <div className="aspect-video bg-muted overflow-hidden">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-slow ease-standard motion-reduce:transform-none" loading="lazy" decoding="async"/> : <EventCoverFallback type={event.eventType}/>}</div>
-            <CardContent className="p-4">
+          <Link to={getPublicEventPath(event.id)} className="flex sm:block">
+            <div className="w-28 shrink-0 aspect-square sm:w-auto sm:aspect-video bg-muted overflow-hidden">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-slow ease-standard motion-reduce:transform-none" loading="lazy" decoding="async"/> : <EventCoverFallback type={event.eventType}/>}</div>
+            <CardContent className="p-3 sm:p-4 min-w-0 flex-1">
               <p className="text-xs font-medium text-primary mb-1">{event.category?.name ?? eventTypeLabel(event.eventType)}</p>
-              <h2 className="font-semibold line-clamp-2 min-h-12 group-hover:text-primary">{event.title}</h2>
+              <h2 className="font-semibold line-clamp-2 sm:min-h-12 group-hover:text-primary">{event.title}</h2>
               <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
                 <div className="flex gap-2"><Calendar className="w-4 h-4 shrink-0 text-primary"/><span>{dateLabel(event.startDate)}</span></div>
                 <div className="flex gap-2"><MapPin className="w-4 h-4 shrink-0 text-primary"/><span className="truncate">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</span></div>
@@ -264,7 +264,7 @@ export default function EventDiscovery() {
                 const price = ticketPriceLabel(event.ticketSummary);
                 return price && <p className={`mt-3 text-sm font-semibold ${price.soldOut ? "text-destructive-ink" : "text-foreground"}`} data-testid="event-card-price">{price.text}</p>;
               })()}
-              <div className="mt-4 flex items-center justify-between gap-3"><span className="text-xs text-muted-foreground truncate">{event.organizer.name}</span><span className="text-sm font-medium text-primary shrink-0">{when === "past" ? "View details" : "View event"} <ArrowRight className="inline w-3 h-3"/></span></div>
+              <div className="mt-2 sm:mt-4 flex items-center justify-between gap-3"><span className="text-xs text-muted-foreground truncate">{event.organizer.name}</span><span className="hidden sm:inline text-sm font-medium text-primary shrink-0">{when === "past" ? "View details" : "View event"} <ArrowRight className="inline w-3 h-3"/></span></div>
             </CardContent>
           </Link>
         </Card>)}
