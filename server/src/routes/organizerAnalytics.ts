@@ -70,4 +70,112 @@ router.get("/exhibitions/:id", async (req, res) => {
   res.json(analytics);
 });
 
+type AttentionItem = {
+  id: string;
+  severity: "critical" | "warning" | "info";
+  title: string;
+  context: string;
+  actionLabel: string;
+  actionHref: string;
+};
+
+const DRAFT_START_WINDOW_DAYS = 14;
+
+// What an organizer should act on first. Each item is computed only for the
+// organizers where the caller holds the permission that item needs, so a role
+// without payment access never learns about refunds or payment setup.
+router.get("/attention", async (req, res) => {
+  const [applicationIds, eventIds, paymentIds, accountIds] = await Promise.all([
+    organizerIdsWithPermission(req.user!, "exhibitionExhibitor:view"),
+    organizerIdsWithPermission(req.user!, "event:view"),
+    organizerIdsWithPermission(req.user!, "payment:view"),
+    organizerIdsWithPermission(req.user!, "paymentAccount:manage"),
+  ]);
+
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const windowEnd = new Date(today.getTime() + DRAFT_START_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+
+  const [failedRefunds, pendingApplications, soonDrafts, publishedWithoutAccount] = await Promise.all([
+    paymentIds.length
+      ? prisma.refund.count({
+          where: {
+            status: "FAILED",
+            payment: {
+              OR: [
+                { ticketBooking: { exhibition: { organizerId: { in: paymentIds } } } },
+                { eventTicketOrder: { event: { organizerId: { in: paymentIds } } } },
+                { stallBooking: { exhibition: { organizerId: { in: paymentIds } } } },
+              ],
+            },
+          },
+        })
+      : 0,
+    applicationIds.length
+      ? prisma.exhibitionExhibitor.count({ where: { status: "applied", exhibition: { organizerId: { in: applicationIds } } } })
+      : 0,
+    eventIds.length
+      ? prisma.event.findMany({
+          where: { organizerId: { in: eventIds }, status: "DRAFT", archivedAt: null, startDate: { gte: today, lte: windowEnd } },
+          select: { id: true, title: true, startDate: true },
+          orderBy: { startDate: "asc" },
+          take: 3,
+        })
+      : [],
+    accountIds.length
+      ? prisma.organizer.count({
+          where: {
+            id: { in: accountIds },
+            events: { some: { status: "PUBLISHED", archivedAt: null } },
+            OR: [{ paymentAccount: null }, { paymentAccount: { status: "disconnected" } }],
+          },
+        })
+      : 0,
+  ]);
+
+  const items: AttentionItem[] = [];
+  if (failedRefunds > 0) {
+    items.push({
+      id: "failed-refunds",
+      severity: "critical",
+      title: `${failedRefunds} refund${failedRefunds === 1 ? "" : "s"} failed`,
+      context: "The gateway rejected these refunds. Retry them or settle with the buyer directly.",
+      actionLabel: "Review payments",
+      actionHref: "/organizer/payments",
+    });
+  }
+  if (publishedWithoutAccount > 0) {
+    items.push({
+      id: "payment-account",
+      severity: "warning",
+      title: "Connect your Razorpay account",
+      context: "You have published events but no connected payment account, so paid tickets and stalls can't be collected.",
+      actionLabel: "Connect",
+      actionHref: "/organizer/settings",
+    });
+  }
+  if (pendingApplications > 0) {
+    items.push({
+      id: "pending-applications",
+      severity: "warning",
+      title: `${pendingApplications} exhibitor application${pendingApplications === 1 ? "" : "s"} waiting for review`,
+      context: "Exhibitors can't pick a stall until you approve them.",
+      actionLabel: "Review",
+      actionHref: "/organizer/exhibitors",
+    });
+  }
+  for (const event of soonDrafts) {
+    items.push({
+      id: `draft-${event.id}`,
+      severity: "info",
+      title: `"${event.title}" is still a draft`,
+      context: `It starts on ${event.startDate!.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}. Publish it so visitors can find it.`,
+      actionLabel: "Open event",
+      actionHref: `/organizer/events/${event.id}`,
+    });
+  }
+
+  res.json({ items });
+});
+
 export default router;

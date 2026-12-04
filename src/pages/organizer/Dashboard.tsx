@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
-import { Calendar, Ticket, Store, ArrowRight, DollarSign, Users, Plus, Building2, QrCode, Target, CreditCard, BarChart3 } from "lucide-react";
+import { Calendar, Ticket, ArrowRight, Plus, Building2, QrCode, CreditCard, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -10,9 +9,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvents } from "@/hooks/useEvents";
-import { useOrganizerDashboardMetrics } from "@/hooks/organizer/useAnalytics";
 import { PlanUsageCard } from "@/components/organizer/PlanUsageCard";
 import { ConfigurableDashboard } from "@/components/dashboard/ConfigurableDashboard";
+import { NeedsAttention } from "@/components/organizer/dashboard/NeedsAttention";
 
 const QUICK_ACTIONS = [
   { label: "Create event", description: "Set up a new event", href: "/organizer/events/new", icon: Plus, permission: "event:create" as const },
@@ -37,21 +36,14 @@ export default function OrganizerDashboard() {
     page: 1,
     limit: 5,
   });
-  const { data: metrics, isLoading: metricsLoading, isError: metricsError, refetch: refetchMetrics } = useOrganizerDashboardMetrics();
 
-  if (eventsLoading || metricsLoading) return <LoadingState label="Loading your dashboard..." centered />;
-  if (eventsError || metricsError || !metrics) {
-    return <ErrorState centered description="Couldn't load your dashboard." onRetry={() => { refetchEvents(); refetchMetrics(); }} />;
+  if (eventsLoading) return <LoadingState label="Loading your dashboard..." centered />;
+  if (eventsError) {
+    return <ErrorState centered description="Couldn't load your dashboard." onRetry={() => refetchEvents()} />;
   }
 
   const visibleEvents = eventList?.events ?? [];
 
-  const formatCurrency = (amount: number) => {
-    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`;
-    if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
-    if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`;
-    return `₹${amount.toLocaleString("en-IN")}`;
-  };
 
   const availableQuickActions = QUICK_ACTIONS.filter((action) => hasOrganizerPermission(user?.roles, action.permission));
 
@@ -73,7 +65,7 @@ export default function OrganizerDashboard() {
         }
       />
 
-      <PlanUsageCard />
+      <NeedsAttention />
 
       <section aria-labelledby="quick-actions-heading" className="bg-card border border-border rounded-xl p-4 sm:p-5">
         <div className="mb-4">
@@ -105,6 +97,8 @@ export default function OrganizerDashboard() {
       </section>
 
       <ConfigurableDashboard />
+
+      <PlanUsageCard />
 
       <div className="bg-card border border-border rounded-xl p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
