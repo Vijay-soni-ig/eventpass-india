@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
-import { api } from "@/lib/apiClient";
+import { api, ApiError } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
@@ -71,9 +71,21 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
   if (quotes.isLoading) return <p className="text-sm text-muted-foreground" role="status">Loading plans…</p>;
   if (quotes.isError || !quotes.data) {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
-        Plans could not be loaded.
-        <Button variant="outline" size="sm" onClick={() => quotes.refetch()}>Try again</Button>
+      <div role="alert" className="space-y-1 text-sm text-destructive">
+        <div className="flex flex-wrap items-center gap-3">
+          Plans could not be loaded.
+          <Button variant="outline" size="sm" onClick={() => quotes.refetch()}>Try again</Button>
+        </div>
+        {quotes.error instanceof ApiError && (
+          <p className="text-xs text-muted-foreground">
+            {quotes.error.status === 403
+              ? "Your role does not include billing access."
+              : quotes.error.status === 404 || quotes.error.status >= 500
+                ? "The server could not return plans. If this keeps happening, the latest server update may not be installed yet."
+                : quotes.error.message}
+            {" "}(Error {quotes.error.status}{quotes.error.requestId ? `, ref ${quotes.error.requestId}` : ""})
+          </p>
+        )}
       </div>
     );
   }
