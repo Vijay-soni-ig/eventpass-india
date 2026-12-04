@@ -1,4 +1,5 @@
 import { useOutletContext, useSearchParams } from "react-router-dom";
+import { LiveStallMap } from "@/components/organizer/floorplan/LiveStallMap";
 import { useMemo, useState } from "react";
 import { ImagePlus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,7 @@ export default function FloorPlan() {
   const isFirstHall = !halls?.length || halls[0].id === selectedHall?.id;
   const noPlansAnywhere = (floorPlans?.length ?? 0) === 0;
 
-  const [tab, setTab] = useState<"editor" | "preview">("editor");
+  const [tab, setTab] = useState<"editor" | "preview" | "live">("editor");
   const [preparingEditor, setPreparingEditor] = useState(false);
 
   const handleFloorPlanUpload = async (picked: File) => {
@@ -217,10 +218,11 @@ export default function FloorPlan() {
     <div className="space-y-4">
       {hallBar}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "editor" | "preview")}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "editor" | "preview" | "live")}>
         <TabsList>
           <TabsTrigger value="editor">Editor</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
+          {hasPublished && <TabsTrigger value="live">Live</TabsTrigger>}
         </TabsList>
       </Tabs>
 
@@ -236,6 +238,8 @@ export default function FloorPlan() {
           onReplaceBackground={canManageStalls ? handleFloorPlanUpload : undefined}
           replacingBackground={preparingEditor || uploadFloorPlan.isPending}
         />
+      ) : tab === "live" ? (
+        <LiveStallMap exhibitionId={exhibition.id} hallId={selectedHall?.id} exhibitionName={exhibition.name} />
       ) : (
         <>
           {hasDraft && hasPublished && (

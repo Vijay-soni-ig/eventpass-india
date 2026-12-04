@@ -156,3 +156,38 @@ test("holds: another organizer gets 404 and cannot hold or release", async () =>
   assert.equal((await api(url, outsider.token, { method: "PUT", body: JSON.stringify({ participationId: "x" }) })).status, 404);
   assert.equal((await api(url, outsider.token, { method: "DELETE" })).status, 404);
 });
+
+test("live stalls: organizer sees who has each stall and active holds; others get 404", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "stall-live-owner", ts + 20);
+  const outsider = await bootstrapOrganizer(baseUrl, "stall-live-outsider", ts + 21);
+  organizerIds.push(owner.organizerId, outsider.organizerId);
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const stall = await createStall(baseUrl, owner.token, owner.firstExhibitionId, 3000 + i);
+    ids.push(stall.body.stall.id);
+  }
+  const a = await applyAsExhibitor(baseUrl, owner.firstExhibitionId, "live-a", ts + 20);
+  const b = await applyAsExhibitor(baseUrl, owner.firstExhibitionId, "live-b", ts + 21);
+  await approveParticipation(baseUrl, owner.token, owner.firstExhibitionId, a.participationId);
+  await approveParticipation(baseUrl, owner.token, owner.firstExhibitionId, b.participationId);
+  assert.equal((await selectStall(baseUrl, a.token, a.participationId, ids[0])).status, 200);
+  assert.equal((await api(`/api/exhibitions/${owner.firstExhibitionId}/stalls/${ids[1]}/hold`, owner.token, { method: "PUT", body: JSON.stringify({ participationId: b.participationId }) })).status, 200);
+
+  const res = await api(`/api/exhibitions/${owner.firstExhibitionId}/live-stalls`, owner.token);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { asOf: string; stalls: Array<{ id: string; status: string; price: number; exhibitorName: string | null; holdActive: boolean; heldForName: string | null; updatedAt: string }> };
+  assert.ok(Date.parse(body.asOf) > 0);
+  assert.equal(body.stalls.length, 3);
+  const byId = new Map(body.stalls.map((s) => [s.id, s]));
+  assert.equal(byId.get(ids[0])?.status, "reserved");
+  assert.ok(byId.get(ids[0])?.exhibitorName, "the exhibitor holding the stall is named");
+  assert.equal(byId.get(ids[0])?.holdActive, false);
+  assert.equal(byId.get(ids[1])?.status, "available");
+  assert.equal(byId.get(ids[1])?.holdActive, true);
+  assert.ok(byId.get(ids[1])?.heldForName);
+  assert.equal(byId.get(ids[2])?.holdActive, false);
+  assert.equal(typeof byId.get(ids[2])?.price, "number");
+
+  assert.equal((await api(`/api/exhibitions/${owner.firstExhibitionId}/live-stalls`, outsider.token)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/exhibitions/${owner.firstExhibitionId}/live-stalls`)).status, 401);
+});
