@@ -635,7 +635,7 @@ const BookingFlow = () => {
                     </Button>
                     {fullBookingId && (
                       <Button asChild variant="outline" size="lg">
-                        <Link to={`/my-tickets/${fullBookingId}`}>View Ticket</Link>
+                        <Link to={`/my-tickets/${fullBookingId}`}>View ticket</Link>
                       </Button>
                     )}
                     <Button variant="ghost" size="lg" onClick={() => navigate("/my-tickets")}>

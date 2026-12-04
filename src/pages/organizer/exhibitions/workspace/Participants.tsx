@@ -175,7 +175,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   const title = useMemo(() => labels[type], [type]);
 
   if (!eventId) {
-    return <EmptyState title="Participant module is not available" description="This exhibition is not linked to a Universal Event yet. Complete the Event foundation/backfill before managing participants." />;
+    return <EmptyState title="Participant module is not available" description="This exhibition is not linked to an event yet. Complete the Event foundation/backfill before managing participants." />;
   }
 
   return (

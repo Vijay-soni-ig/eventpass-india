@@ -350,7 +350,7 @@ export default function PlatformOrganizerDetail() {
           {usage ? (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
               <StatCard title="Exhibitions" value={usage.exhibitionsCount} icon={Calendar} />
-              <StatCard title="Active Exhibitions" value={usage.activeExhibitionsCount} icon={Calendar} />
+              <StatCard title="Active exhibitions" value={usage.activeExhibitionsCount} icon={Calendar} />
               <StatCard title="Team Members" value={usage.teamMemberCount} icon={Users} />
               <StatCard title="Ticket Bookings" value={usage.ticketBookingsCount} icon={Ticket} />
               <StatCard title="Stall Bookings" value={usage.stallBookingsCount} icon={Ticket} />

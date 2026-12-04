@@ -67,7 +67,7 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
       <p className="text-sm text-muted-foreground">Enable only the capabilities this event needs. Disabled modules are also blocked at the API layer.</p>
       {eventIsStandalone && <div className="mt-3 flex items-start gap-2 rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-sm text-info-ink">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Stall booking still requires Exhibition-owned inventory. Event-native exhibitor participation and lead capture are available for standalone Universal Events.</span>
+        <span>Stall booking still requires Exhibition-owned inventory. Event-native exhibitor participation and lead capture are available for standalone events.</span>
       </div>}
       {isArchived && <div className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">This event is archived. Restore it before changing modules.</div>}
       {!canUpdate && <p className="text-sm text-warning-ink">You have view-only access to this event. Module changes require event update permission.</p>}

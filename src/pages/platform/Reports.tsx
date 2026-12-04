@@ -138,7 +138,7 @@ function RevenueReport({
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         <StatCard title="Gross Revenue" value={formatCurrency(data.kpis.grossRevenue.current)} />
         <StatCard title="Refunds" value={formatCurrency(data.kpis.refunds.current)} />
-        <StatCard title="Net Revenue" value={formatCurrency(data.kpis.netRevenue.current)} />
+        <StatCard title="Net revenue" value={formatCurrency(data.kpis.netRevenue.current)} />
         <StatCard title="Platform Fees Earned" value={formatCurrency(data.kpis.platformEarnings.current)} />
         <StatCard title="Successful Payments" value={data.kpis.transactions.current.toLocaleString("en-IN")} />
         <StatCard title="Average Transaction" value={formatCurrency(Math.round(avgTransaction))} />
@@ -653,7 +653,7 @@ export default function PlatformReports() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Net Revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.netRevenue.current) : "—"} icon={DollarSign} />
+        <StatCard title="Net revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.netRevenue.current) : "—"} icon={DollarSign} />
         <StatCard title="Total Organizers" value={dashboard.data?.kpis.organizers.total ?? "—"} icon={Landmark} />
         <StatCard title="Total Exhibitions" value={dashboard.data?.kpis.activeExhibitions.current ?? "—"} icon={Calendar} />
         <StatCard title="Total Visitors" value={dashboard.data?.kpis.visitors.current ?? "—"} icon={Users} />

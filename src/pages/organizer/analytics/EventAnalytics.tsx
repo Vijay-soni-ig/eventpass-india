@@ -46,11 +46,11 @@ export default function EventAnalytics() {
 
   if (eventsLoading) return <LoadingState label="Loading events..." />;
   if (eventsError) return <ErrorState title="Couldn't load events" description="Please try again." onRetry={() => refetchEvents()} />;
-  if (!events.length) return <EmptyState icon={BarChart3} title="No events yet" description="Create and publish an event to see universal event analytics." />;
+  if (!events.length) return <EmptyState icon={BarChart3} title="No events yet" description="Create and publish an event to see event analytics." />;
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Event analytics" description="Registration, ticket, check-in and ticket-revenue performance for universal events."
+        title="Event analytics" description="Registration, ticket, check-in and ticket-revenue performance for your events."
         actions={
           <>
             <Select value={eventId} onValueChange={setEventId}>

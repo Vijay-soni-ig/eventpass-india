@@ -327,12 +327,12 @@ export default function Organizers() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg" className="gap-2 shadow-accent">
                   <Link to="/organizer-demo">
-                    Book a Demo
+                    Book a demo
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline" className="border-white/20 bg-white/5 text-white hover:bg-white/10 hover:text-white">
-                  <a href="#platform">Explore the Platform</a>
+                  <a href="#platform">Explore the platform</a>
                 </Button>
               </div>
               <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/70">
@@ -561,7 +561,7 @@ export default function Organizers() {
               </p>
               <Button asChild size="lg" variant="secondary" className="mt-8 gap-2">
                 <Link to="/organizer-demo">
-                  Book a Demo
+                  Book a demo
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>

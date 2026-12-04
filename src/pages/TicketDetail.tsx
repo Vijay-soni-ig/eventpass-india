@@ -167,7 +167,7 @@ export default function TicketDetail() {
               <div className="flex items-start gap-2 sm:col-span-2">
                 <Ticket className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Ticket Reference</p>
+                  <p className="text-muted-foreground text-xs">Ticket reference</p>
                   <p className="font-mono font-medium">{booking.id.slice(0, 8).toUpperCase()}</p>
                 </div>
               </div>
@@ -181,7 +181,7 @@ export default function TicketDetail() {
             <h2 className="font-display text-lg font-semibold mb-3">Event information</h2>
             {exhibition.description && <p className="text-sm text-muted-foreground mb-4">{exhibition.description}</p>}
             <Button asChild variant="outline" size="sm">
-              <Link to={`/exhibition/${exhibition.id}`}>View Exhibition Details</Link>
+              <Link to={`/exhibition/${exhibition.id}`}>View exhibition details</Link>
             </Button>
           </div>
         )}
@@ -190,7 +190,7 @@ export default function TicketDetail() {
         <div className="rounded-xl border border-border p-6 mb-6">
           <h2 className="font-display text-lg font-semibold mb-3 flex items-center gap-2">
             <Info className="w-4 h-4 text-primary" />
-            Ticket Rules
+            Ticket rules
           </h2>
           <p className="text-sm text-muted-foreground">
             {TICKET_RULE_COPY[booking.paymentStatus] ?? "Check your ticket status above for details."}
@@ -214,7 +214,7 @@ export default function TicketDetail() {
               <Link to="/refund-policy">Refund Policy</Link>
             </Button>
             <Button asChild size="sm">
-              <Link to="/contact">Contact Support</Link>
+              <Link to="/contact">Contact support</Link>
             </Button>
           </div>
         </div>
