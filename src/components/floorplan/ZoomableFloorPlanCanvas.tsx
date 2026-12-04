@@ -11,7 +11,22 @@ interface ZoomableFloorPlanCanvasProps {
   background?: Omit<BackgroundSettings, "url">;
   /** Stall markers, positioned absolutely in canvas units. */
   children: ReactNode;
+  /** Boxes (canvas units) drawn in the minimap; the minimap appears once the plan is zoomed in. */
+  overview?: OverviewBox[];
+  /** Centre the view on this canvas point (zooming in if needed) whenever `token` changes. */
+  focus?: { x: number; y: number; token: number } | null;
 }
+
+export interface OverviewBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Drawn stronger, e.g. the stall the exhibitor is looking at or a search match. */
+  emphasis?: boolean;
+}
+
+const MINIMAP_WIDTH = 150;
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 6;
@@ -30,11 +45,15 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus }: ZoomableFloorPlanCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
   const scale = fitScale * zoom;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  // What part of the canvas the scroll box currently shows, in canvas units (for the minimap).
+  const [viewport, setViewport] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   // Canvas point to keep centred in the viewport across a zoom change.
   const anchor = useRef<{ x: number; y: number } | null>(null);
@@ -62,6 +81,50 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     el.scrollLeft = Math.max(0, point.x * scale + PADDING / 2 - el.clientWidth / 2);
     el.scrollTop = Math.max(0, point.y * scale + PADDING / 2 - el.clientHeight / 2);
   }, [scale]);
+
+  const updateViewport = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const s = scaleRef.current;
+    if (!(s > 0)) return;
+    setViewport({
+      x: Math.max(0, (el.scrollLeft - PADDING / 2) / s),
+      y: Math.max(0, (el.scrollTop - PADDING / 2) / s),
+      width: Math.min(canvasWidth, el.clientWidth / s),
+      height: Math.min(canvasHeight, el.clientHeight / s),
+    });
+  }, [canvasWidth, canvasHeight]);
+
+  useEffect(() => {
+    updateViewport();
+  }, [scale, updateViewport]);
+
+  // Jump to a point: zoom in a little when fully zoomed out, then centre on it.
+  useEffect(() => {
+    if (!focus) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const targetZoom = Math.max(zoom, 2);
+    if (targetZoom !== zoom) {
+      anchor.current = { x: focus.x, y: focus.y };
+      setZoom(clampZoom(targetZoom));
+    } else {
+      const s = scaleRef.current;
+      el.scrollTo({ left: Math.max(0, focus.x * s + PADDING / 2 - el.clientWidth / 2), top: Math.max(0, focus.y * s + PADDING / 2 - el.clientHeight / 2), behavior: "smooth" });
+    }
+    // Only a new token is a new request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.token]);
+
+  function jumpFromMinimap(e: React.MouseEvent<HTMLDivElement>) {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * canvasWidth;
+    const y = ((e.clientY - rect.top) / rect.height) * canvasHeight;
+    const s = scaleRef.current;
+    el.scrollTo({ left: Math.max(0, x * s + PADDING / 2 - el.clientWidth / 2), top: Math.max(0, y * s + PADDING / 2 - el.clientHeight / 2) });
+  }
 
   const changeZoom = useCallback(
     (next: number) => {
@@ -102,8 +165,10 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         </Button>
       </div>
 
+      <div className="relative">
       <div
         ref={containerRef}
+        onScroll={updateViewport}
         className="bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh]"
         // touchAction: pinch is handled below, so the browser must not zoom the whole page.
         // contain: the canvas can be wider than the screen; it must scroll inside this box,
@@ -136,6 +201,39 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             </div>
           </div>
         </div>
+      </div>
+      {overview && overview.length > 0 && zoom > 1.05 && viewport && (
+        <div
+          role="img"
+          aria-label="Overview of the plan. Click to move the view."
+          data-testid="floor-plan-minimap"
+          className="absolute bottom-3 right-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
+          style={{ width: MINIMAP_WIDTH, height: (MINIMAP_WIDTH * canvasHeight) / canvasWidth }}
+          onClick={jumpFromMinimap}
+        >
+          {overview.map((box, i) => (
+            <div
+              key={i}
+              className={box.emphasis ? "absolute bg-primary" : "absolute bg-muted-foreground/40"}
+              style={{
+                left: `${(box.x / canvasWidth) * 100}%`,
+                top: `${(box.y / canvasHeight) * 100}%`,
+                width: `${Math.max(1, (box.width / canvasWidth) * 100)}%`,
+                height: `${Math.max(1, (box.height / canvasHeight) * 100)}%`,
+              }}
+            />
+          ))}
+          <div
+            className="absolute border-2 border-primary bg-primary/10"
+            style={{
+              left: `${(viewport.x / canvasWidth) * 100}%`,
+              top: `${(viewport.y / canvasHeight) * 100}%`,
+              width: `${(viewport.width / canvasWidth) * 100}%`,
+              height: `${(viewport.height / canvasHeight) * 100}%`,
+            }}
+          />
+        </div>
+      )}
       </div>
     </div>
   );

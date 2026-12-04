@@ -12,10 +12,13 @@ import {
   priceRange,
   priceVisual,
   stallMatchesFilters,
+  toggleCompare,
+  MAX_COMPARE,
   type MapView,
 } from '@/components/floorplan/floorPlanView';
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
 import { FloorPlanElementsLayer } from '@/components/floorplan/FloorPlanElementShape';
+import { StallCompare } from '@/components/floorplan/StallCompare';
 
 interface PublishedFloorPlanProps {
   floorPlan: PublicFloorPlan;
@@ -47,6 +50,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
 
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
@@ -62,6 +67,22 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const soldCount = stalls.filter((s) => s.status === 'sold').length;
   const range = priceRange(stalls);
   const shownCount = stalls.filter((s) => stallMatchesFilters(s, view)).length;
+  const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
+  const overview = floorPlan.objects.map((o) => ({
+    x: toNumber(o.x),
+    y: toNumber(o.y),
+    width: toNumber(o.width),
+    height: toNumber(o.height),
+    emphasis: o.stall.status === "available" && stallMatchesFilters(o.stall, view),
+  }));
+
+  // Enter in the search box with an exact stall code: open that stall and bring it into view.
+  const jumpTo = (stall: PublicStallSummary) => {
+    const object = floorPlan.objects.find((o) => o.stallId === stall.id);
+    if (!object) return;
+    if (stall.status === "available") setSelectedStall(stall);
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
+  };
 
   // A stall that the new filters hide can no longer stay selected.
   useEffect(() => {
@@ -92,10 +113,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           </div>
         </div>
 
-        <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} />
+        <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />
 
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
+          overview={overview}
+          focus={focus}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {
@@ -146,13 +169,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           })}
         </ZoomableFloorPlanCanvas>
 
+        <StallCompare
+          stalls={compared}
+          onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
+          onClear={() => setCompareIds([])}
+        />
+
         {selectedStall && (
           <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
             <div className="flex items-start justify-between">
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
                 <p className="text-sm text-muted-foreground capitalize">
-                  {selectedStall.stallType} stall • {selectedStall.status}
+                  {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
                 </p>
               </div>
               <div className="text-right">
@@ -160,6 +189,21 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 <p className="text-xs text-muted-foreground">per event</p>
               </div>
             </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4 w-full"
+              aria-pressed={compareIds.includes(selectedStall.id)}
+              disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
+              onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
+            >
+              {compareIds.includes(selectedStall.id)
+                ? "Remove from comparison"
+                : compareIds.length >= MAX_COMPARE
+                  ? `Comparing ${MAX_COMPARE} already`
+                  : "Compare this stall"}
+            </Button>
 
             {onApply ? (
               <>

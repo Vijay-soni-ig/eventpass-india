@@ -107,6 +107,8 @@ export interface PublicStallSummary {
   id: string;
   code: string | null;
   stallType: StallType | null;
+  /** Organizer's size label, e.g. "3 x 3 m"; absent on older responses. */
+  size?: string | null;
   price: string | number;
   status: StallStatus;
 }
