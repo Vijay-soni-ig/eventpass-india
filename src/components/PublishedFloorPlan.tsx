@@ -14,6 +14,7 @@ import {
   distinctZones,
   stallMatchesFilters,
   toggleCompare,
+  areaLabelFor,
   MAX_COMPARE,
   type MapView,
 } from '@/components/floorplan/floorPlanView';
@@ -173,6 +174,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
         <StallCompare
           stalls={compared}
+          areaOf={(stall) => areaLabelFor(floorPlan, stall.id)}
           onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
           onClear={() => setCompareIds([])}
         />
@@ -185,6 +187,9 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
                 </p>
+                {areaLabelFor(floorPlan, selectedStall.id) && (
+                  <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
+                )}
               </div>
               <div className="text-right">
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>

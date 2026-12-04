@@ -151,6 +151,8 @@ export interface PublicFloorPlan {
   backgroundOpacity?: number;
   backgroundBrightness?: number;
   backgroundFit?: "contain" | "cover" | "stretch";
+  /** Metres per canvas unit; null/absent when the organizer has not calibrated the plan. */
+  scaleMetresPerUnit?: number | null;
   canvasWidth: string | number;
   canvasHeight: string | number;
   publishedAt: string | null;

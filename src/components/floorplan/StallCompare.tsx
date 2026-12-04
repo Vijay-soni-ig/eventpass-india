@@ -8,6 +8,8 @@ interface StallCompareProps {
   stalls: PublicStallSummary[];
   onRemove: (stallId: string) => void;
   onClear: () => void;
+  /** Real floor area of a stall ("15 sq m"), when the plan is calibrated. */
+  areaOf?: (stall: PublicStallSummary) => string | null;
   /** Extra control under each stall, e.g. a Reserve button. */
   renderAction?: (stall: PublicStallSummary) => ReactNode;
 }
@@ -15,7 +17,7 @@ interface StallCompareProps {
 const label = (stall: PublicStallSummary) => stall.code ?? stall.id.slice(0, 6);
 
 /** Side-by-side comparison of up to three stalls picked on the map, with the lowest price marked. */
-export function StallCompare({ stalls, onRemove, onClear, renderAction }: StallCompareProps) {
+export function StallCompare({ stalls, onRemove, onClear, areaOf, renderAction }: StallCompareProps) {
   if (stalls.length === 0) return null;
   const prices = stalls.map((s) => Number(s.price));
   const cheapest = stalls.length > 1 ? Math.min(...prices) : null;
@@ -57,6 +59,12 @@ export function StallCompare({ stalls, onRemove, onClear, renderAction }: StallC
                   <dt className="text-muted-foreground">Size</dt>
                   <dd>{stall.size?.trim() || "Not set"}</dd>
                 </div>
+                {areaOf?.(stall) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Area</dt>
+                    <dd>{areaOf(stall)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Status</dt>
                   <dd className="capitalize">{stall.status}</dd>

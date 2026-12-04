@@ -77,6 +77,8 @@ import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStall
 import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
 import { ImportVectorDialog } from "./ImportVectorDialog";
 import { BackgroundPanel } from "./BackgroundPanel";
+import { ScalePanel } from "./ScalePanel";
+import { formatArea, readScale, sizeLabelFromScale, stallAreaSqm } from "@/lib/planScale";
 import { useBackgroundSettings } from "./useBackgroundSettings";
 import { FloorPlanBackground } from "@/components/floorplan/FloorPlanBackground";
 import { ElementPalette } from "./ElementPalette";
@@ -1139,6 +1141,15 @@ function FloorPlanCanvasEditor({
                 onUpload={editable ? onReplaceBackground : undefined}
                 uploading={replacingBackground}
               />
+              <ScalePanel
+                exhibitionId={exhibitionId}
+                plan={plan}
+                editable={editable}
+                canManageStalls={canManageStalls}
+                versionRef={versionRef}
+                selectedStallWidth={selectedObjects.length === 1 ? (selected?.width ?? null) : null}
+                stallCount={localObjects.length}
+              />
               {isDraft ? (
                 <Button onClick={() => setPublishConfirmOpen(true)} disabled={!canPublish}>
                   <Rocket className="w-4 h-4 mr-2" />
@@ -1622,6 +1633,7 @@ function FloorPlanCanvasEditor({
               object={selected}
               stall={stallById.get(selected.stallId)}
               canEdit={editable}
+              scale={readScale(plan.scaleMetresPerUnit)}
               canvasWidth={canvasWidth}
               canvasHeight={canvasHeight}
               siblingZIndexes={localObjects.filter((o) => o.id !== selected.id).map((o) => o.zIndex)}
@@ -1827,6 +1839,7 @@ function PropertiesPanel({
   object,
   stall,
   canEdit,
+  scale,
   canvasWidth,
   canvasHeight,
   siblingZIndexes,
@@ -1836,6 +1849,8 @@ function PropertiesPanel({
   object: LiveObject;
   stall: Stall | undefined;
   canEdit: boolean;
+  /** Metres per canvas unit when the plan is calibrated. */
+  scale: number | null;
   canvasWidth: number;
   canvasHeight: number;
   siblingZIndexes: number[];
@@ -1872,6 +1887,11 @@ function PropertiesPanel({
       <h4 className="font-semibold text-sm">
         Stall {stall?.code ?? object.stallId.slice(0, 6)}
       </h4>
+      {scale && (
+        <p className="text-xs text-muted-foreground" data-testid="stall-real-size">
+          About {sizeLabelFromScale(form.width, form.height, scale)} · {formatArea(stallAreaSqm(form.width, form.height, scale))}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <Label className="text-xs">X</Label>

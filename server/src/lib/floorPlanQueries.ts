@@ -71,6 +71,8 @@ export type PublishedFloorPlanResult = {
   backgroundOpacity: number;
   backgroundBrightness: number;
   backgroundFit: string;
+  /** Metres per canvas unit, or null when the plan is not calibrated. */
+  scaleMetresPerUnit: number | null;
   publishedAt: Date | null;
   objects: PublishedFloorPlanObject[];
   elements: PublishedFloorPlanElement[];
@@ -85,6 +87,7 @@ type PublishedPlanRow = {
   backgroundOpacity: number;
   backgroundBrightness: number;
   backgroundFit: string;
+  scaleMetresPerUnit: Prisma.Decimal | null;
   publishedAt: Date | null;
   hallId: string;
   hallName: string;
@@ -130,6 +133,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
     backgroundOpacity: plan.backgroundOpacity,
     backgroundBrightness: plan.backgroundBrightness,
     backgroundFit: plan.backgroundFit,
+    scaleMetresPerUnit: plan.scaleMetresPerUnit === null ? null : Number(plan.scaleMetresPerUnit),
     publishedAt: plan.publishedAt,
     elements: elements.map((element) => ({
       id: element.id,
@@ -167,7 +171,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
  */
 export async function getPublishedFloorPlans(exhibitionId: string, db: FloorPlanQueryClient = prisma): Promise<PublishedFloorPlanResult[]> {
   const plans = await db.$queryRaw<PublishedPlanRow[]>(Prisma.sql`
-    SELECT p.id, p.name, p."canvasWidth", p."canvasHeight", p."backgroundUrl", p."backgroundOpacity", p."backgroundBrightness", p."backgroundFit", p."publishedAt",
+    SELECT p.id, p.name, p."canvasWidth", p."canvasHeight", p."backgroundUrl", p."backgroundOpacity", p."backgroundBrightness", p."backgroundFit", p."scaleMetresPerUnit", p."publishedAt",
            h.id AS "hallId", h.name AS "hallName"
     FROM "floor_plans" p
     JOIN "exhibition_halls" h ON h.id = p."hallId"

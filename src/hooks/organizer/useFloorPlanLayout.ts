@@ -30,6 +30,8 @@ export interface FloorPlan {
   backgroundOpacity?: number;
   backgroundBrightness?: number;
   backgroundFit?: BackgroundFit;
+  /** Real length of one canvas unit in metres (decimal string from the API), or null when not calibrated. */
+  scaleMetresPerUnit?: string | number | null;
   canvasWidth: string | number;
   canvasHeight: string | number;
   publishedAt: string | null;
@@ -104,6 +106,7 @@ export interface CreateFloorPlanInput {
   backgroundOpacity?: number;
   backgroundBrightness?: number;
   backgroundFit?: BackgroundFit;
+  scaleMetresPerUnit?: number | null;
 }
 
 export interface UpdateFloorPlanInput {
@@ -115,6 +118,7 @@ export interface UpdateFloorPlanInput {
   backgroundOpacity?: number;
   backgroundBrightness?: number;
   backgroundFit?: BackgroundFit;
+  scaleMetresPerUnit?: number | null;
 }
 
 export interface FloorPlanObjectInput {
@@ -267,6 +271,30 @@ function serialWrite<T>(planId: string, callerVersion: number, send: (version: n
     if (writeQueues.get(planId) === run) writeQueues.delete(planId);
   });
   return run;
+}
+
+export interface ApplyScaleInput {
+  pricePerSqm?: number;
+  roundTo?: number;
+  setSizeLabels?: boolean;
+  /** Limit to these stalls; default is every stall on the plan. */
+  stallIds?: string[];
+}
+
+/** Prices stalls by floor area and/or writes size labels from the drawing, using the plan's scale. */
+export function useApplyPlanScale(exhibitionId: string, floorPlanId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: ApplyScaleInput) =>
+      api.post<{ updated: number; skipped: Array<{ id: string; code: string | null; reason: string }>; scaleMetresPerUnit: number }>(
+        `/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/apply-scale`,
+        data
+      ),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
 }
 
 export function useAddFloorPlanObject(exhibitionId: string, floorPlanId: string) {
