@@ -2,6 +2,7 @@ import type { Response } from "express";
 import { Prisma, type Plan, type Subscription } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
+import { FREE_PLAN_ID, isPaidPeriodOver } from "./planPurchaseSettlement";
 
 /**
  * Phase 20C — plan entitlement enforcement. Makes the Plan/Subscription
@@ -67,6 +68,12 @@ async function loadEntitlementContext(client: PrismaClientOrTx, organizerId: str
     throw new Error(
       `Organizer "${organizerId}" has no Subscription row. This should never happen outside a broken migration/backfill — see docs/PHASE_20B_SUBSCRIPTION_LIFECYCLE_REPORT.md.`
     );
+  }
+  // A paid plan whose period is over gives Free limits from that moment,
+  // even before the planExpiry sweep has stored the change.
+  if (isPaidPeriodOver(subscription)) {
+    const free = await client.plan.findUnique({ where: { id: FREE_PLAN_ID } });
+    if (free) return { subscription: { ...subscription, planId: free.id, currentPeriodEnd: null }, plan: free };
   }
   return { subscription, plan: subscription.plan };
 }

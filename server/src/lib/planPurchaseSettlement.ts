@@ -132,27 +132,7 @@ export async function applyPlanPurchaseRefund(tx: Prisma.TransactionClient, paym
   const current = await tx.subscription.findFirst({ where: { organizerId: purchase.organizerId }, orderBy: { createdAt: "desc" } });
   let subscriptionChange: { fromPlanId: string; toPlanId: string } | null = null;
   if (current && current.planId === purchase.planId) {
-    const other = await tx.planPurchase.findFirst({
-      where: { organizerId: purchase.organizerId, status: "paid", id: { not: purchase.id }, periodEnd: { gt: now } },
-      orderBy: { paidAt: "desc" },
-    });
-    if (other) {
-      if (other.planId !== current.planId || other.periodEnd?.getTime() !== current.currentPeriodEnd?.getTime()) {
-        await tx.subscription.update({
-          where: { id: current.id },
-          data: { planId: other.planId, status: "active", currentPeriodStart: other.periodStart ?? now, currentPeriodEnd: other.periodEnd, trialEndsAt: null },
-        });
-        subscriptionChange = { fromPlanId: current.planId, toPlanId: other.planId };
-      }
-    } else {
-      const free = await tx.plan.findUnique({ where: { id: "plan-free" } });
-      if (!free) throw new Error('No "plan-free" Plan row found. Run migration 20261203220000_launch_plan_catalogue.');
-      await tx.subscription.update({
-        where: { id: current.id },
-        data: { planId: free.id, status: "active", currentPeriodStart: now, currentPeriodEnd: null, trialEndsAt: null },
-      });
-      subscriptionChange = { fromPlanId: current.planId, toPlanId: free.id };
-    }
+    subscriptionChange = await fallBackToLivePlan(tx, current, purchase.id, now);
   }
 
   await tx.auditLog.create({
@@ -173,4 +153,71 @@ export async function applyPlanPurchaseRefund(tx: Prisma.TransactionClient, paym
     },
   });
   return { purchaseId: purchase.id, subscriptionChange, earnedCredit, creditsReturned: creditsReturned.count };
+}
+
+export const FREE_PLAN_ID = "plan-free";
+
+/**
+ * Moves a subscription to the organizer's newest other paid purchase that is
+ * still running, or to Free when there is none. Shared by refunds and by the
+ * end of a paid period. Returns the change, or null when nothing changed.
+ */
+async function fallBackToLivePlan(
+  tx: Prisma.TransactionClient,
+  current: { id: string; organizerId: string; planId: string; currentPeriodEnd: Date | null },
+  excludePurchaseId: string | null,
+  now: Date,
+): Promise<{ fromPlanId: string; toPlanId: string } | null> {
+  const other = await tx.planPurchase.findFirst({
+    where: { organizerId: current.organizerId, status: "paid", periodEnd: { gt: now }, ...(excludePurchaseId ? { id: { not: excludePurchaseId } } : {}) },
+    orderBy: { paidAt: "desc" },
+  });
+  if (other) {
+    if (other.planId === current.planId && other.periodEnd?.getTime() === current.currentPeriodEnd?.getTime()) return null;
+    await tx.subscription.update({
+      where: { id: current.id },
+      data: { planId: other.planId, status: "active", currentPeriodStart: other.periodStart ?? now, currentPeriodEnd: other.periodEnd, trialEndsAt: null },
+    });
+    return { fromPlanId: current.planId, toPlanId: other.planId };
+  }
+  const free = await tx.plan.findUnique({ where: { id: FREE_PLAN_ID } });
+  if (!free) throw new Error('No "plan-free" Plan row found. Run migration 20261203220000_launch_plan_catalogue.');
+  await tx.subscription.update({
+    where: { id: current.id },
+    data: { planId: free.id, status: "active", currentPeriodStart: now, currentPeriodEnd: null, trialEndsAt: null },
+  });
+  return { fromPlanId: current.planId, toPlanId: free.id };
+}
+
+/**
+ * True when an active paid subscription has run past its period end. Plans
+ * with no end date (Free, or an admin activation without one) never lapse;
+ * trials have their own trialEndsAt rule.
+ */
+export function isPaidPeriodOver(subscription: { status: string; planId: string; currentPeriodEnd: Date | null }, now = new Date()): boolean {
+  return subscription.status === "active" && subscription.planId !== FREE_PLAN_ID && subscription.currentPeriodEnd !== null && subscription.currentPeriodEnd <= now;
+}
+
+/**
+ * Ends one organizer's paid period if it is over: the subscription moves to
+ * another paid purchase that is still running, or back to Free. Locks the
+ * organizer row like purchases and refunds do, then re-checks, so it is safe
+ * to run alongside a purchase, a refund or another sweep. Idempotent.
+ */
+export async function endLapsedPlan(tx: Prisma.TransactionClient, organizerId: string, now = new Date()) {
+  await tx.$queryRaw`SELECT "id" FROM "organizers" WHERE "id" = ${organizerId} FOR UPDATE`;
+  const current = await tx.subscription.findFirst({ where: { organizerId }, orderBy: { createdAt: "desc" } });
+  if (!current || !isPaidPeriodOver(current, now)) return null;
+  const change = await fallBackToLivePlan(tx, current, null, now);
+  if (!change) return null;
+  await tx.auditLog.create({
+    data: {
+      actorUserId: null,
+      action: "subscription.period_ended",
+      entityType: "Organizer",
+      entityId: organizerId,
+      metadata: { subscriptionId: current.id, ...change, periodEnd: current.currentPeriodEnd!.toISOString() },
+    },
+  });
+  return change;
 }
