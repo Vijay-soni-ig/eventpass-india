@@ -6,6 +6,7 @@ import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { publicReadRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
+import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 
 const router = Router();
 
@@ -156,7 +157,7 @@ async function withRemainingStock<T extends { id: string; quantity: number }>(
 
 router.get("/events/:id/participants", publicSearchRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
-    where: { id: req.params.id, status: "PUBLISHED", visibility: "public", archivedAt: null },
+    where: { id: req.params.id, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null },
     select: {
       id: true,
       moduleEnablements: {
@@ -897,6 +898,8 @@ const publicEventsQuerySchema = z.object({
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   sort: z.enum(["soonest", "newest", "title"]).default("soonest"),
+  // upcoming (default): events that have not finished. past: events that have, most recent first.
+  when: z.enum(["upcoming", "past"]).default("upcoming"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(PUBLIC_EVENTS_PAGE_SIZE_MAX).default(PUBLIC_EVENTS_PAGE_SIZE_DEFAULT),
 });
@@ -978,7 +981,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { q, eventType, exhibitorEligible, categoryId, city, state, minPrice, maxPrice, dateFrom, dateTo, sort, page, limit } = parsed.data;
+  const { q, eventType, exhibitorEligible, categoryId, city, state, minPrice, maxPrice, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
   const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
   const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
   const validDateFrom = parsedDateFrom && !Number.isNaN(parsedDateFrom.getTime()) ? parsedDateFrom : undefined;
@@ -992,14 +995,22 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   }
 
   const query = q?.toLowerCase();
+  const today = startOfUtcDay();
+  // Upcoming and past are two views of the same table. "Ended" is read from the dates because
+  // nothing moves PUBLISHED events to COMPLETED on its own. Events without an end date are
+  // judged by their start date. An explicit dateFrom still wins over the default window.
+  const endedClause = { OR: [{ status: "COMPLETED" as const }, { endDate: { lt: today } }, { endDate: null, startDate: { lt: today } }] };
+  const notEndedClause = { status: "PUBLISHED" as const, OR: [{ endDate: { gte: today } }, { endDate: null, startDate: { gte: today } }, { endDate: null, startDate: null }] };
+  const windowClause = when === "past" ? endedClause : validDateFrom ? {} : notEndedClause;
   const where = {
-    status: "PUBLISHED" as const,
+    status: { in: when === "past" ? [...PUBLIC_EVENT_STATUSES] : ["PUBLISHED" as const] },
     visibility: "public" as const,
     archivedAt: null,
+    AND: [windowClause],
     ...(eventType ? { eventType } : {}),
     ...(exhibitorEligible
       ? {
-          AND: [{
+          AND: [windowClause, {
             OR: [
               { eventType: "EXHIBITION" as const, exhibition: { isNot: null } },
               {
@@ -1073,7 +1084,9 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
         ? { createdAt: "desc" }
         : sort === "title"
           ? { title: "asc" }
-          : { startDate: "asc" },
+          : when === "past"
+            ? { startDate: "desc" }
+            : { startDate: "asc" },
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -1104,10 +1117,13 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
 // content remains served by its existing public endpoint until the
 // progressive read cutover is completed.
 router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
+  // A finished event keeps its page (COMPLETED, or PUBLISHED with its dates in the past) so
+  // visitors, search engines and ticket holders can still read what happened. Selling is
+  // closed separately: see eventHasEnded in the ticket and booking routes.
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,
-      status: "PUBLISHED",
+      status: { in: [...PUBLIC_EVENT_STATUSES] },
       visibility: "public",
       archivedAt: null,
     },
@@ -1146,7 +1162,7 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       ? event.physicalVenue
       : null,
   };
-  return res.json({ event: publicEvent, linkedExhibitionId: event.exhibition?.id ?? null });
+  return res.json({ event: publicEvent, linkedExhibitionId: event.exhibition?.id ?? null, ended: eventHasEnded(event) });
 });
 
 
@@ -1180,7 +1196,7 @@ router.get("/event-filters", publicSearchRateLimit, async (_req, res) => {
 // as the event detail, so a draft/private/archived event is indistinguishable from a missing one.
 router.get("/events/:id/stalls-summary", publicSearchRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
-    where: { id: req.params.id, status: "PUBLISHED", visibility: "public", archivedAt: null },
+    where: { id: req.params.id, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null },
     select: { exhibition: { select: { id: true } } },
   });
   if (!event) return res.status(404).json({ error: "Event not found" });
@@ -1194,7 +1210,7 @@ router.get("/events/:id/venue-maps", publicSearchRateLimit, async (req, res) => 
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,
-      status: "PUBLISHED",
+      status: { in: [...PUBLIC_EVENT_STATUSES] },
       visibility: "public",
       archivedAt: null,
       venueId: { not: null },
@@ -1272,7 +1288,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,
-      status: "PUBLISHED",
+      status: { in: [...PUBLIC_EVENT_STATUSES] },
       visibility: "public",
       archivedAt: null,
       moduleEnablements: { some: { moduleType: "TICKETING", enabled: true } },
@@ -1344,6 +1360,28 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
   });
 
   if (!event) return res.status(404).json({ error: "Event ticketing not found" });
+
+  // Tickets are never sold after the event. The page still loads so the checkout screen can
+  // say so plainly, instead of showing "not found" for an event the visitor just looked at.
+  if (eventHasEnded(event)) {
+    return res.json({
+      event: {
+        id: event.id,
+        title: event.title,
+        startDate: event.startDate,
+        endDate: event.endDate,
+        timezone: event.timezone,
+        venue: event.venue,
+        city: event.city,
+        physicalVenue: null,
+        coverImageUrl: event.coverImageUrl,
+      },
+      ticketTypes: [],
+      legacyExhibitionId: null,
+      linkedEventCheckoutEnabled: false,
+      ended: true,
+    });
+  }
 
   // The Event catalog remains canonical for linked Exhibitions while
   // preserving each legacy TicketType id for history and compatibility.

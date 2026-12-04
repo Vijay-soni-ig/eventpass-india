@@ -9,6 +9,8 @@ export interface PublicEventParams {
   /** Exhibitor discovery: venue state, and the price band of stalls that can still be booked. */
   state?: string; minPrice?: number; maxPrice?: number;
   sort?: "soonest" | "newest" | "title"; page?: number; limit?: number;
+  /** "upcoming" (default) hides events that have finished; "past" lists them, most recent first. */
+  when?: "upcoming" | "past";
 }
 
 export interface PublicEventFilterOptions {
@@ -53,6 +55,8 @@ export interface PublicEventTicketsResponse {
   /** Present only when the Event ticket catalog is still backed by the Exhibition booking domain. */
   legacyExhibitionId?: string | null;
   linkedEventCheckoutEnabled?: boolean;
+  /** True once the event is over: no tickets are on sale and the list is empty. */
+  ended?: boolean;
 }
 function queryString(params: PublicEventParams) {
   const q = new URLSearchParams();
@@ -77,7 +81,7 @@ export function usePublicEvents(params: PublicEventParams = {}, enabled = true) 
 export function usePublicEvent(id: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ["public-event", id],
-    queryFn: () => api.get<{ event: UniversalEventDetail; linkedExhibitionId: string | null }>(`/api/public/events/${id}`),
+    queryFn: () => api.get<{ event: UniversalEventDetail; linkedExhibitionId: string | null; ended: boolean }>(`/api/public/events/${id}`),
     enabled: Boolean(id) && enabled,
     retry: false,
   });

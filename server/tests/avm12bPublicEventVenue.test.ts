@@ -26,6 +26,9 @@ async function bootstrap() {
   return body.token as string;
 }
 
+// Dates are relative to today: discovery lists upcoming events, so a fixed date would age out of the list.
+const isoDay = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
 test("AVM-12B public Event reads expose active canonical Venue and hide archived Venue", async () => {
   const token = await bootstrap();
   const venueResponse = await fetch(baseUrl + "/api/venues", {
@@ -39,7 +42,7 @@ test("AVM-12B public Event reads expose active canonical Venue and hide archived
   const eventResponse = await fetch(baseUrl + "/api/events", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-    body: JSON.stringify({ eventType: "CONFERENCE", title: "AVM12B Public Event " + ts, description: "AVM12B", startDate: "2026-10-10", endDate: "2026-10-11", venue: "Legacy Venue Text", city: "Ahmedabad", venueId }),
+    body: JSON.stringify({ eventType: "CONFERENCE", title: "AVM12B Public Event " + ts, description: "AVM12B", startDate: isoDay(30), endDate: isoDay(31), venue: "Legacy Venue Text", city: "Ahmedabad", venueId }),
   });
   assert.equal(eventResponse.status, 201);
   const event = (await eventResponse.json()).event;

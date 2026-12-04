@@ -8,7 +8,7 @@ router.get("/events/:id/participants/:participantId/sessions", publicSearchRateL
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,
-      status: "PUBLISHED",
+      status: { in: ["PUBLISHED", "COMPLETED"] },
       visibility: "public",
       archivedAt: null,
       AND: [

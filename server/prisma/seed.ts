@@ -33,9 +33,10 @@ const prisma = new PrismaClient();
 const DEV_PASSWORD = "DevPassword123!";
 const EMAIL_DOMAIN = "eventpass.test"; // .test is reserved for non-production use (RFC 2606)
 
-// Fixed "now" reference so followUpDate/date fields are relative to the
-// exhibition dates below rather than to whenever the seed happens to run.
-const TODAY = new Date("2026-09-04T00:00:00.000Z");
+// "Now" reference (start of today, UTC) so followUpDate/date fields are relative to the
+// exhibition dates below. It must track the real date: a pinned date left the seeded events
+// in the past, where ended-event rules (no ticket sales, no registration) correctly apply.
+const TODAY = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
 function daysFrom(base: Date, days: number): Date {
   const d = new Date(base);
   d.setUTCDate(d.getUTCDate() + days);
@@ -246,8 +247,8 @@ async function main() {
       // Bengaluru) — not invented. Powers the homepage's "Events Near You"
       // map/nearby-search feature.
 
-      startDate: daysFrom(TODAY, 69), // 2026-11-12
-      endDate: daysFrom(TODAY, 71), // 2026-11-14
+      startDate: daysFrom(TODAY, 69), // today + 69 days
+      endDate: daysFrom(TODAY, 71), // today + 71 days
       status: "live",
       visibility: "public",
       refundPolicy: "Full refund up to 7 days before the event; no refunds within 7 days.",

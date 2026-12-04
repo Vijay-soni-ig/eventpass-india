@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { eventHasEnded } from "../lib/eventLifecycle";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -222,9 +223,13 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
       visible: true,
       exhibition: { status: "live", visibility: "public", OR: [{ eventId: null }, { event: { archivedAt: null } }] },
     },
-    include: { exhibition: { select: { organizerId: true, eventId: true, event: { select: { ticketProcessingFeePaidBy: true } } } } },
+    include: { exhibition: { select: { organizerId: true, eventId: true, startDate: true, endDate: true, event: { select: { ticketProcessingFeePaidBy: true } } } } },
   });
   if (!ticketType) return res.status(404).json({ error: "Ticket type not found" });
+  // An exhibition stays "live" until someone completes it, so the dates decide when selling stops.
+  if (eventHasEnded(ticketType.exhibition)) {
+    return res.status(409).json({ error: "This event has ended, so tickets are no longer on sale", code: "EVENT_ENDED" });
+  }
   const organizerId = ticketType.exhibition.organizerId;
 
   // Once linked-Exhibition checkout is cut over, new purchases must use the

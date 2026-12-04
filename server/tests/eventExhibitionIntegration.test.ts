@@ -6,6 +6,12 @@ import { linkNewEventToExhibition } from "../src/lib/eventMapping";
 import { calculatePricing } from "../src/lib/pricingEngine";
 import { pricingBreakdownToPaymentData } from "../src/lib/paymentService";
 
+// Fixture dates are relative so the events are never "ended" by the calendar.
+const isoDayFromNow = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const DAY_BEFORE = isoDayFromNow(20);
+const DAY_ONE = isoDayFromNow(21);
+const DAY_LAST = isoDayFromNow(24);
+
 // ETX-EVENT-001C — verifies the "Exhibition created => Event exists =>
 // Exhibition.eventId set => Event.exhibition points back" invariant holds
 // continuously for newly created Exhibitions (not just via periodic
@@ -668,8 +674,8 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
   const { status, body } = await createExhibition(organizerToken, {
     name: "Linked Event Checkout " + ts,
     status: "live",
-    startDate: "2026-11-27",
-    endDate: "2026-11-30",
+    startDate: DAY_ONE,
+    endDate: DAY_LAST,
     ticketTypes: [{ name: "Universal Checkout", price: 500, quantity: 1, taxPercent: 0, visible: true }],
   });
   assert.equal(status, 201, JSON.stringify(body));
@@ -721,7 +727,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     const outOfRangeVisitDate = await fetch(baseUrl + "/api/event-ticket-reservations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
-      body: JSON.stringify({ eventTicketTypeId: eventTicketType.id, attendeeName: "Out of Range", attendeeEmail: visitorEmail, quantity: 1, visitDate: "2026-11-26" }),
+      body: JSON.stringify({ eventTicketTypeId: eventTicketType.id, attendeeName: "Out of Range", attendeeEmail: visitorEmail, quantity: 1, visitDate: DAY_BEFORE }),
     });
     assert.equal(outOfRangeVisitDate.status, 400, await outOfRangeVisitDate.clone().text(),
       "a linked Exhibition reservation cannot select a date outside the Event date range");
@@ -736,13 +742,13 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
         attendeeName: "Linked Checkout Attendee",
         attendeeEmail: visitorEmail,
         quantity: 1,
-        visitDate: "2026-11-27",
+        visitDate: DAY_ONE,
         registrationId: registration.id,
       }),
     });
     const reservationBody = await reservationResponse.json();
     assert.equal(reservationResponse.status, 201, JSON.stringify(reservationBody));
-    assert.equal(reservationBody.reservation.visitDate?.slice(0, 10), "2026-11-27");
+    assert.equal(reservationBody.reservation.visitDate?.slice(0, 10), DAY_ONE);
     const reservationId = reservationBody.reservation.id as string;
 
     const ordersBeforeDisabledCheckout = await prisma.eventTicketOrder.count({ where: { reservationId } });
@@ -849,7 +855,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
 
     await prisma.eventTicketReservation.update({
       where: { id: reservationId },
-      data: { visitDate: new Date("2026-11-26T00:00:00.000Z") },
+      data: { visitDate: new Date(`${DAY_BEFORE}T00:00:00.000Z`) },
     });
     const outOfRangeVisitDateOrder = await fetch(baseUrl + "/api/event-ticket-orders", {
       method: "POST",
@@ -862,7 +868,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
 
     await prisma.eventTicketReservation.update({
       where: { id: reservationId },
-      data: { visitDate: new Date("2026-11-27T00:00:00.000Z") },
+      data: { visitDate: new Date(`${DAY_ONE}T00:00:00.000Z`) },
     });
 
     const idempotencyKey = "linked-event-checkout-" + ts;
@@ -913,7 +919,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     assert.equal(paidReservation.status, "CONVERTED");
     assert.equal(paidReservation.eventRegistrationId, registration.id,
       "the confirmed Event registration must remain linked through order creation and ticket issuance");
-    assert.equal(paidReservation.visitDate?.toISOString().slice(0, 10), "2026-11-27",
+    assert.equal(paidReservation.visitDate?.toISOString().slice(0, 10), DAY_ONE,
       "the selected Exhibition visit date must survive reservation conversion and payment");
     assert.equal(paidPayment.status, "paid");
     assert.equal(issuedTickets.length, 1);
@@ -929,14 +935,14 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     const mineBody = await mineResponse.json();
     assert.equal(mineResponse.status, 200, JSON.stringify(mineBody));
     const listedTicket = mineBody.tickets.find((ticket: { id: string }) => ticket.id === issuedTickets[0].id);
-    assert.equal(listedTicket?.visitDate?.slice(0, 10), "2026-11-27",
+    assert.equal(listedTicket?.visitDate?.slice(0, 10), DAY_ONE,
       "the visitor ticket list must expose the chosen Exhibition visit date");
     const ticketDetailResponse = await fetch(baseUrl + "/api/event-tickets/" + issuedTickets[0].id, {
       headers: { Authorization: "Bearer " + visitorToken },
     });
     const ticketDetailBody = await ticketDetailResponse.json();
     assert.equal(ticketDetailResponse.status, 200, JSON.stringify(ticketDetailBody));
-    assert.equal(ticketDetailBody.ticket.visitDate?.slice(0, 10), "2026-11-27",
+    assert.equal(ticketDetailBody.ticket.visitDate?.slice(0, 10), DAY_ONE,
       "the visitor ticket detail must expose the chosen Exhibition visit date");
 
     const exhibitionDetailResponse = await fetch(baseUrl + "/api/public/exhibitions/" + exhibitionId);
@@ -1222,8 +1228,12 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
       "a completed Event must never advertise linked checkout as available");
     const completedCatalogResponse = await fetch(baseUrl + "/api/public/events/" + eventId + "/tickets");
-    assert.equal(completedCatalogResponse.status, 404,
+    // A finished event keeps its page, so the catalog answers 200 but is empty and marked ended.
+    assert.equal(completedCatalogResponse.status, 200);
+    const completedCatalog = (await completedCatalogResponse.json()) as { ticketTypes: unknown[]; ended?: boolean };
+    assert.deepEqual(completedCatalog.ticketTypes, [],
       "completed linked Events must not expose a public ticket checkout catalog");
+    assert.equal(completedCatalog.ended, true);
   } finally {
     if (previousReservationFlag === undefined) delete process.env[reservationFlag];
     else process.env[reservationFlag] = previousReservationFlag;
