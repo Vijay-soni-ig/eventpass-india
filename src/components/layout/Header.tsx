@@ -37,8 +37,12 @@ const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const { resolvedTheme } = useTheme();
   const [publicTheme, setPublicTheme] = useState<"light" | "dark">(() => {
-    try { return window.localStorage.getItem("exhibittix-public-theme") === "dark" ? "dark" : "light"; }
-    catch { return "light"; }
+    // A saved choice wins; otherwise follow the visitor's system setting.
+    const systemTheme = () => (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    try {
+      const saved = window.localStorage.getItem("exhibittix-public-theme");
+      return saved === "dark" || saved === "light" ? saved : systemTheme();
+    } catch { return systemTheme(); }
   });
 
   // Public-site theme is intentionally isolated from the shared dashboard theme.
