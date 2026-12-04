@@ -22,6 +22,16 @@ export default defineConfig(() => ({
     },
   },
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // The text reader looks its language data up by file name (<lang>.traineddata.gz in a folder),
+        // so that one file keeps its plain name instead of getting a content hash.
+        assetFileNames: (asset) =>
+          /\.traineddata\.gz$/.test(asset.names?.[0] ?? "") ? "assets/ocr/[name][extname]" : "assets/[name]-[hash][extname]",
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

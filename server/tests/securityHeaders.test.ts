@@ -25,6 +25,9 @@ test("production nginx security policy includes required browser protections", (
   assert.match(headers, /object-src 'none'/);
   assert.match(headers, /frame-ancestors 'none'/);
   assert.match(headers, /script-src 'self'/);
+  // The in-browser text reader (WebAssembly) needs this, and nothing broader than it.
+  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval';/);
+  assert.doesNotMatch(headers, /'unsafe-eval'/);
 });
 
 test("API security middleware emits browser protections and request IDs", async () => {
