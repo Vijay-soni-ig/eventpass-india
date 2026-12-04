@@ -1,3 +1,4 @@
+import { expireStaleLegacyTicketBookings } from "../lib/legacyTicketBookingExpiry";
 import { Router } from "express";
 import { eventHasEnded } from "../lib/eventLifecycle";
 import { z } from "zod";
@@ -320,6 +321,11 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
   // ticket's Payment row is a local, no-op record either way — and is the
   // standard, accepted trade-off for not holding a database lock across an
   // external network call.
+  // Release this ticket type's abandoned checkouts first, so a stale unpaid
+  // booking never makes the event look sold out (works even where the
+  // background expiry loop is not enabled).
+  await expireStaleLegacyTicketBookings({ ticketTypeId });
+
   try {
     const booking = await prisma.$transaction(async (tx) => {
       await lockOrganizerForEntitlement(tx, organizerId);

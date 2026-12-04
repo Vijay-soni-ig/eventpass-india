@@ -618,7 +618,7 @@ router.get("/subscriptions", async (req, res) => {
             SELECT e."organizerId" AS organizer_id, COUNT(*)::int AS visitor_count
             FROM ticket_bookings tb JOIN exhibitions e ON e.id = tb."exhibitionId"
             JOIN requested r ON r.organizer_id = e."organizerId"
-            WHERE tb."paymentStatus" NOT IN ('failed', 'refunded')
+            WHERE tb."paymentStatus" NOT IN ('failed', 'cancelled', 'refunded')
             GROUP BY e."organizerId"
           ),
           stall_usage AS (
