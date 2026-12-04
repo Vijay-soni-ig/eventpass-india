@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Building2, Calendar, CheckCircle2, ExternalLink, Link2, MapPin, Share2, Ticket, Users } from "lucide-react";
+import { ArrowLeft, Building2, Calendar, CalendarPlus, ExternalLink, Link2, MapPin, Share2, Ticket, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { directionsUrl } from "@/components/venue/directionsUrl";
 import { SaveButton } from "@/components/SaveButton";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
+import { downloadEventIcs } from "@/lib/calendar";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -25,8 +26,9 @@ function dateRange(start: string | null, end: string | null) {
   if (!end || new Date(start).toDateString() === new Date(end).toDateString()) return a;
   return `${a} – ${new Date(end).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`;
 }
-const VISITOR_VISIBLE_MODULES = new Set(["REGISTRATION", "TICKETING", "EXHIBITORS", "FLOOR_PLAN", "SPEAKERS", "SESSIONS", "SPONSORS", "SEATING", "PARTICIPANTS"]);
-const moduleLabels: Record<string, string> = { REGISTRATION: "Registration", TICKETING: "Tickets", EXHIBITORS: "Exhibitors", STALL_BOOKING: "Stall booking", FLOOR_PLAN: "Floor plan", CHECK_IN: "Check-in", LEADS: "Lead capture", SPEAKERS: "Speakers", SESSIONS: "Sessions", SPONSORS: "Sponsors", VENDORS: "Vendors", VOLUNTEERS: "Volunteers", SEATING: "Seating", ANALYTICS: "Analytics", PARTICIPANTS: "Participants" };
+/** "Free" or "₹1,500"; other currencies keep their code. */
+const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
+
 const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
 
 export default function EventDetail() {
@@ -47,9 +49,6 @@ export default function EventDetail() {
   if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   const { event } = data;
-  // Only modules a visitor can act on or see; operational ones (check-in, analytics, lead capture, stall booking,
-  // vendors, volunteers) are organizer/exhibitor tooling and must not appear as "what's available" to the public.
-  const modules = event.moduleEnablements.filter(m => VISITOR_VISIBLE_MODULES.has(m.moduleType) && !(ended && (m.moduleType === "REGISTRATION" || m.moduleType === "TICKETING"))).map(m => moduleLabels[m.moduleType] ?? m.moduleType.replace(/_/g, " "));
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
     const key = participantLabels[participant.participantType] ?? "Participants";
@@ -182,12 +181,11 @@ export default function EventDetail() {
               <CardHeader><CardTitle>Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
-                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticket.currency} {Number(ticket.price).toLocaleString("en-IN")}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
-                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPreview[0].currency} {minTicket.toLocaleString("en-IN")}</span>.</p>}
+                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
+                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, ticketPreview[0].currency)}</span>.</p>}
                 </>}
               </CardContent>
             </Card>}
-            {modules.length > 0 && <Card><CardHeader><CardTitle>What’s available</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 gap-3">{modules.map(m => <div key={m} className="flex items-center gap-3 rounded-lg border p-3"><CheckCircle2 className="w-4 h-4 text-primary" /><span>{m}</span></div>)}</div></CardContent></Card>}
 
             {participantsEnabled && participantsQuery.isLoading && <Card><CardHeader><CardTitle>Event participants</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 gap-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></CardContent></Card>}
             {participantsEnabled && participantsQuery.isError && <Card><CardHeader><CardTitle>Event participants</CardTitle></CardHeader><CardContent><ErrorState title="Participants temporarily unavailable" description="We couldn’t load event participants. Please try again." onRetry={() => participantsQuery.refetch()} /></CardContent></Card>}
@@ -207,7 +205,7 @@ export default function EventDetail() {
             {ticketingEnabled && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
                 <p className="text-xs text-muted-foreground">Tickets from</p>
-                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{minTicket === 0 ? "Free" : `${ticketPreview[0].currency} ${minTicket.toLocaleString("en-IN")}`}</p>
+                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, ticketPreview[0].currency)}</p>
               </div>
             )}
             <ul className="space-y-1.5 text-sm text-muted-foreground">
@@ -215,8 +213,9 @@ export default function EventDetail() {
               <li className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</li>
             </ul>
             {ticketingEnabled && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
-            {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant="outline" asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
+            {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
             {isExhibition && !ticketingEnabled && <Button variant="ghost" asChild className="w-full"><Link to={`/exhibition/${data.linkedExhibitionId}`}>Explore exhibition features</Link></Button>}
+            {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
             {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
           </CardContent></Card></aside>
@@ -232,7 +231,7 @@ export default function EventDetail() {
             {minTicket !== null && (
               <div className="shrink-0 leading-tight">
                 <p className="text-xs text-muted-foreground">From</p>
-                <p className="font-display text-lg font-semibold">{minTicket === 0 ? "Free" : `${ticketPreview[0].currency} ${minTicket.toLocaleString("en-IN")}`}</p>
+                <p className="font-display text-lg font-semibold">{ticketPrice(minTicket, ticketPreview[0].currency)}</p>
               </div>
             )}
             <Button className="flex-1 gap-2" size="lg" asChild>
