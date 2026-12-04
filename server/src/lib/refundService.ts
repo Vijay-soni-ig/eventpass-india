@@ -2,6 +2,7 @@ import { Prisma, type Payment, type Refund, type RefundReason } from "@prisma/cl
 import { prisma } from "./prisma";
 import { getProviderForPayment } from "./paymentAccounts";
 import { logAudit } from "./audit";
+import { applyPlanPurchaseRefund } from "./planPurchaseSettlement";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
 
@@ -150,6 +151,12 @@ export async function requestRefund(params: {
     }
     if (eventTicketOrder && Math.abs(resolvedAmount - originalAmount) > 0.005) {
       throw new RefundError("INVALID_AMOUNT", "Universal event tickets require a full refund");
+    }
+    // A plan purchase is refunded in full or not at all: a partial refund
+    // would leave the plan active after some of its money went back.
+    const planPurchase = await tx.planPurchase.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
+    if (planPurchase && (refundedAmount > 0 || Math.abs(resolvedAmount - originalAmount) > 0.005)) {
+      throw new RefundError("INVALID_AMOUNT", "A plan purchase can only be refunded in full");
     }
     if (resolvedAmount > refundableAmount + 0.005) {
       throw new RefundError(
@@ -304,6 +311,10 @@ export async function finalizeRefundSuccess(
         await tx.eventTicketOrder.update({ where: { id: eventTicketOrder.id }, data: { status: "REFUNDED" } });
         await tx.eventTicket.updateMany({ where: { eventTicketOrderId: eventTicketOrder.id, status: { in: ["ACTIVE", "CANCELLED"] } }, data: { status: "REFUNDED", refundedAt: new Date() } });
       }
+    }
+
+    if (newStatus === "refunded") {
+      await applyPlanPurchaseRefund(tx, payment.id, currentRefund.requestedByUserId);
     }
 
     const updatedRefund = await tx.refund.update({

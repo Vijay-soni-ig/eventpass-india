@@ -1319,3 +1319,71 @@ export function usePlatformPersonalizationAnalytics(filters: { from: string; to:
     queryFn: () => api.get<PlatformPersonalizationAnalytics>(`/api/personalization/analytics?${params.toString()}`),
   });
 }
+
+// -------- Plan purchases (organizers buying ExhibitTix plans) --------
+
+export interface PlatformPlanPurchaseRefund {
+  id: string;
+  amount: number;
+  status: "REQUESTED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
+  reason: string;
+  reasonNote: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface PlatformPlanPurchase {
+  id: string;
+  organizer: { id: string; name: string };
+  planCode: string;
+  planName: string;
+  status: "pending" | "paid" | "failed" | "cancelled" | "refunded";
+  listPrice: number;
+  discountAmount: number;
+  referralCreditAmount: number;
+  amount: number;
+  currency: string;
+  offerCode: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+  payment: { id: string; status: string; provider: string | null; amount: number; refundedAmount: number } | null;
+  refunds: PlatformPlanPurchaseRefund[];
+  refundInProgress: boolean;
+  canRefund: boolean;
+}
+
+export function usePlatformPlanPurchases(organizerId: string | undefined) {
+  return useQuery({
+    queryKey: ["platform-plan-purchases", organizerId],
+    queryFn: () =>
+      api.get<{ purchases: PlatformPlanPurchase[]; total: number }>(`/api/platform/plan-purchases?organizerId=${organizerId}&pageSize=50`),
+    enabled: !!organizerId,
+  });
+}
+
+function invalidatePlanPurchase(queryClient: ReturnType<typeof useQueryClient>, organizerId: string) {
+  queryClient.invalidateQueries({ queryKey: ["platform-plan-purchases", organizerId] });
+  queryClient.invalidateQueries({ queryKey: ["platform-organizer-subscription", organizerId] });
+}
+
+export function useRefundPlanPurchase(organizerId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ purchaseId, ...body }: { purchaseId: string; reason: string; reasonNote: string; idempotencyKey: string }) =>
+      api.post<{ refund: PlatformPlanPurchaseRefund; purchase: PlatformPlanPurchase }>(`/api/platform/plan-purchases/${purchaseId}/refund`, body),
+    onSuccess: () => invalidatePlanPurchase(queryClient, organizerId),
+  });
+}
+
+export function useMockCompletePlanRefund(organizerId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ purchaseId, refundId, outcome }: { purchaseId: string; refundId: string; outcome: "success" | "failure" }) =>
+      api.post<{ purchase: PlatformPlanPurchase }>(`/api/platform/plan-purchases/${purchaseId}/refunds/${refundId}/mock-complete`, { outcome }),
+    onSuccess: () => invalidatePlanPurchase(queryClient, organizerId),
+  });
+}

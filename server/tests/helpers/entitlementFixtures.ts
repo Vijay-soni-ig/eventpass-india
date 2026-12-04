@@ -107,6 +107,7 @@ export async function cleanupOrganizers(organizerIds: string[]) {
   const planPurchases = await prisma.planPurchase.findMany({ where: { organizerId: { in: organizerIds } }, select: { paymentId: true } });
   const planPaymentIds = planPurchases.map((p) => p.paymentId).filter((id): id is string => !!id);
   await prisma.planPurchase.deleteMany({ where: { organizerId: { in: organizerIds } } });
+  await prisma.refund.deleteMany({ where: { paymentId: { in: planPaymentIds } } });
   await prisma.paymentEvent.deleteMany({ where: { paymentId: { in: planPaymentIds } } });
   await prisma.payment.deleteMany({ where: { id: { in: planPaymentIds } } });
   await prisma.subscription.deleteMany({ where: { organizerId: { in: organizerIds } } });
