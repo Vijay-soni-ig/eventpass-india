@@ -18,6 +18,7 @@ import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
 import { hasPendingExhibitorOnboarding } from "@/lib/exhibitorOnboarding";
+import { Reveal } from "@/components/ui/reveal";
 import { formatShortDate } from "@/lib/dateFormat";
 
 // Keep dashboard sections independent: an outage in one data source should not
@@ -136,7 +137,14 @@ export default function Dashboard() {
       {!businessQuery.isSelectionRequired && <KycStatusBanner business={business} />}
       <OnboardingChecklist onboarding={onboardingQuery.data} />
 
-      <section aria-labelledby="upcoming-exhibitions" className="space-y-3">
+      <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard title="Net Stall Spend" value={!canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />
+        <StatCard title="Leads" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : (leadAnalytics?.totalLeads ?? 0)} icon={Target} />
+        <StatCard title="Confirmed Stalls" value={participationsQuery.isError ? "Unavailable" : confirmedParticipations.length} icon={Store} />
+        <StatCard title="Conversion Rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />
+      </Reveal>
+
+      <Reveal step={1}><section aria-labelledby="upcoming-exhibitions" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="upcoming-exhibitions" className="text-base font-semibold">Upcoming exhibitions</h2>
           <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline md:min-h-0">
@@ -157,16 +165,9 @@ export default function Dashboard() {
             {upcoming.map((event) => <ExhibitionBrowseCard key={event.id} event={event} />)}
           </div>
         )}
-      </section>
+      </section></Reveal>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Net Stall Spend" value={!canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />
-        <StatCard title="Leads" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : (leadAnalytics?.totalLeads ?? 0)} icon={Target} />
-        <StatCard title="Confirmed Stalls" value={participationsQuery.isError ? "Unavailable" : confirmedParticipations.length} icon={Store} />
-        <StatCard title="Conversion Rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />
-      </div>
-
-      <div className="bg-card border border-border rounded-lg p-4">
+      <Reveal step={2} className="rounded-2xl border border-border bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-medium">Confirmed exhibitions</h2>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
@@ -184,7 +185,7 @@ export default function Dashboard() {
             </div>
           ) : confirmedParticipations.length > 0 ? (
             confirmedParticipations.map((p) => (
-              <Link key={p.id} to="/exhibitor-dashboard/participations" className="flex items-center justify-between p-3 rounded-md bg-muted/50 hover:bg-muted transition-colors">
+              <Link key={p.id} to="/exhibitor-dashboard/participations" className="flex items-center justify-between p-3 rounded-xl bg-muted/50 transition-colors duration-fast ease-standard hover:bg-muted">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center"><Calendar className="w-4 h-4 text-primary" /></div>
                   <div>
@@ -206,7 +207,7 @@ export default function Dashboard() {
             </div>
           )}
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }
