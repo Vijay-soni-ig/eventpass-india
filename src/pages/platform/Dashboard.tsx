@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { DollarSign, Receipt, Calendar, Landmark, Store, Users } from "lucide-react";
+import { DollarSign, Receipt, Wallet, Calendar, Landmark, Store, Users } from "lucide-react";
 import { ErrorState } from "@/components/ui/error-state";
 import { usePlatformDashboard } from "@/hooks/platform/usePlatformAdmin";
 import { formatCurrencyCompact } from "@/lib/utils";
@@ -45,13 +45,23 @@ export default function PlatformDashboard() {
         <ErrorState centered description="Couldn't load platform metrics." onRetry={() => refetch()} />
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          <AttentionRequired items={data.attention} />
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
             <KpiCard
               label="Net revenue"
               value={formatCurrencyCompact(data.kpis.netRevenue.current)}
               changePct={data.kpis.netRevenue.changePct}
               supporting={`Gross ${formatCurrencyCompact(data.kpis.grossRevenue.current)} · refunds ${formatCurrencyCompact(data.kpis.refunds.current)}`}
               icon={DollarSign}
+              href="/platform/payments"
+            />
+            <KpiCard
+              label="Platform earnings"
+              value={formatCurrencyCompact(data.kpis.platformEarnings.current)}
+              changePct={data.kpis.platformEarnings.changePct}
+              supporting="Fees ExhibitTix keeps"
+              icon={Wallet}
               href="/platform/payments"
             />
             <KpiCard
@@ -106,10 +116,7 @@ export default function PlatformDashboard() {
 
           <TopOrganizersTable organizers={data.topOrganizers} />
 
-          <div className="grid lg:grid-cols-2 gap-4">
-            <SubscriptionHealth summary={data.subscriptions} />
-            <AttentionRequired items={data.attention} />
-          </div>
+          <SubscriptionHealth summary={data.subscriptions} />
 
           <RecentActivityFeed entries={data.recentActivity.slice(0, 10)} />
 
