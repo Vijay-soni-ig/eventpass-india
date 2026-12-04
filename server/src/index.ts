@@ -2,6 +2,7 @@ import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
 import { expireStaleLegacyTicketBookings } from "./lib/legacyTicketBookingExpiry";
+import { endLapsedPlans } from "./lib/planExpiry";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
@@ -52,6 +53,14 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
         console.log(JSON.stringify({
           event: "legacy_ticket_booking_hold_expiry",
           expiredCount: legacy.expiredCount,
+        }));
+      }
+      // Paid plans whose 12-month period is over go back to Free (or another live purchase).
+      const plans = await endLapsedPlans({ batchSize });
+      if (plans.endedCount > 0) {
+        console.log(JSON.stringify({
+          event: "plan_period_end",
+          endedCount: plans.endedCount,
         }));
       }
     } catch (error) {
