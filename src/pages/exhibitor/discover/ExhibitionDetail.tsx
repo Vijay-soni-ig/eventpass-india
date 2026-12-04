@@ -141,11 +141,11 @@ export default function ExhibitorExhibitionDetail() {
 
         <TabsContent value="overview" className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_320px]">
           <Card>
-            <CardHeader><CardTitle>About this event</CardTitle></CardHeader>
+            <CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader>
             <CardContent><p className="whitespace-pre-line text-sm leading-6 text-muted-foreground">{event.description || "The organizer has not added a description yet."}</p></CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Application status</CardTitle></CardHeader>
+            <CardHeader><CardTitle as="h2">Application status</CardTitle></CardHeader>
             <CardContent>
               {existing ? (
                 <div className="space-y-2">
@@ -182,7 +182,7 @@ export default function ExhibitorExhibitionDetail() {
 
         <TabsContent value="terms" className="mt-4">
           <Card>
-            <CardHeader><CardTitle>Terms &amp; conditions</CardTitle></CardHeader>
+            <CardHeader><CardTitle as="h2">Terms &amp; conditions</CardTitle></CardHeader>
             <CardContent>
               {terms.length === 0 ? (
                 <p className="text-sm text-muted-foreground">The organizer has not published participation terms for this event.</p>
@@ -202,7 +202,7 @@ export default function ExhibitorExhibitionDetail() {
 
         <TabsContent value="contact" className="mt-4">
           <Card>
-            <CardHeader><CardTitle>Organizer details</CardTitle></CardHeader>
+            <CardHeader><CardTitle as="h2">Organizer details</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-background text-muted-foreground"><Users className="h-5 w-5" aria-hidden="true" /></div>

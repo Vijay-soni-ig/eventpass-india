@@ -183,7 +183,7 @@ const Pricing = () => {
                 )}
                 <CardHeader className="pb-4">
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{plan.eyebrow}</p>
-                  <CardTitle className="mt-2 text-xl">{plan.name}</CardTitle>
+                  <CardTitle as="h2" className="mt-2 text-xl">{plan.name}</CardTitle>
                   <p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">{plan.description}</p>
                   <div className="mt-5">
                     <span className="text-3xl font-bold tracking-tight">{plan.price}</span>
