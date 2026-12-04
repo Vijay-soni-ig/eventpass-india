@@ -1,7 +1,8 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
-import { Store, Search, Filter, Download } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Store, Search, Filter, Download, Map as MapIcon, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,7 +10,13 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useParticipations } from "@/hooks/exhibitor/useParticipations";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useParticipations, type Participation } from "@/hooks/exhibitor/useParticipations";
+import { useAuth } from "@/hooks/useAuth";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
+import { hasExhibitorPermission } from "@/lib/permissions";
+import { getBookingBlock } from "@/lib/exhibitorKyc";
+import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
 import { downloadCsv, toCsv } from "@/lib/csv";
 
 // Phase 21C (P1-3 fix): this page previously read the organizer-scoped
@@ -28,6 +35,13 @@ export default function Stalls() {
   const { data: participations, isLoading, isError, refetch } = useParticipations();
   const [search, setSearch] = useState("");
   const [exhibitionFilter, setExhibitionFilter] = useState("all");
+  const [tab, setTab] = useState<"map" | "list" | null>(null);
+  const [mapParticipationId, setMapParticipationId] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canManage = hasExhibitorPermission(user?.roles, "exhibitionExhibitor:manage");
+  const businessQuery = useBusiness();
+  const bookingBlock = getBookingBlock(businessQuery.data);
 
   const rows = useMemo(
     () =>
@@ -42,6 +56,12 @@ export default function Stalls() {
     [participations]
   );
 
+  // Rejected and cancelled participations have nothing left to pick from.
+  const mapParticipations = useMemo(
+    () => (participations ?? []).filter((p) => p.status !== "rejected" && p.status !== "cancelled"),
+    [participations]
+  );
+
   if (isLoading) return <LoadingState label="Loading your stalls..." />;
   if (isError) return <ErrorState description="Could not load your stalls." onRetry={() => refetch()} />;
 
@@ -52,6 +72,13 @@ export default function Stalls() {
     if (search && !(stall.code ?? stall.id).toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
+
+  const activeTab = tab ?? (mapParticipations.length > 0 ? "map" : "list");
+  const mapParticipation: Participation | undefined =
+    mapParticipations.find((p) => p.id === mapParticipationId) ??
+    // Prefer one that is waiting on a stall pick, then any.
+    mapParticipations.find((p) => p.status === "approved") ??
+    mapParticipations[0];
 
   const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
 
@@ -80,7 +107,7 @@ export default function Stalls() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Stalls" description="Stalls allocated to your business"
+        title="Stalls" description="Browse the stall map and see the stalls allocated to your business"
         actions={
           <>
             <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0}>
@@ -91,13 +118,62 @@ export default function Stalls() {
         }
       />
 
-      {rows.length === 0 ? (
-        <EmptyState
-          icon={Store}
-          title="No stalls yet"
-          description="Once your application is approved and you select a stall, it will appear here."
-        />
-      ) : (
+      <Tabs value={activeTab} onValueChange={(v) => setTab(v as "map" | "list")} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="map" className="gap-2">
+            <MapIcon className="w-4 h-4" aria-hidden="true" />
+            Stall map
+          </TabsTrigger>
+          <TabsTrigger value="list" className="gap-2">
+            <List className="w-4 h-4" aria-hidden="true" />
+            My stalls{rows.length > 0 ? ` (${rows.length})` : ""}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="map" className="space-y-4">
+          {mapParticipations.length === 0 ? (
+            <EmptyState
+              icon={MapIcon}
+              title="No stall map yet"
+              description="Apply to an exhibition and the stall map for it appears here. Once you're approved you can pick your stall right from the map."
+            />
+          ) : (
+            <>
+              {mapParticipations.length > 1 && (
+                <Select value={mapParticipation?.id ?? ""} onValueChange={setMapParticipationId}>
+                  <SelectTrigger aria-label="Exhibition" className="w-full sm:w-80">
+                    <SelectValue placeholder="Choose an exhibition" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {mapParticipations.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.exhibition?.name ?? "Exhibition"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {mapParticipation && (
+                <ParticipationStallMap
+                  key={mapParticipation.id}
+                  participation={mapParticipation}
+                  canManage={canManage}
+                  bookingBlock={bookingBlock}
+                  onReserved={(id) => navigate("/exhibitor-dashboard/participations", { state: { openBookingFor: id } })}
+                />
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="list" className="space-y-4">
+        rows.length === 0 ? (
+          <EmptyState
+            icon={Store}
+            title="No stalls yet"
+            description="Once your application is approved and you select a stall, it will appear here."
+          />
+        ) : (
         <>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
@@ -170,7 +246,9 @@ export default function Stalls() {
             </StackTable>
           </div>
         </>
-      )}
+        )
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

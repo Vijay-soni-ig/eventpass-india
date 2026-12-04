@@ -27,6 +27,14 @@ interface FloorPlanStallPickerProps {
    * knows (from other context) that a stall shouldn't be offered.
    */
   disabledStallIds?: string[];
+  /**
+   * Browse-only: stalls can be inspected but not reserved (application not approved yet,
+   * a stall is already held, or the business is blocked). `readOnlyNote` explains why.
+   */
+  readOnly?: boolean;
+  readOnlyNote?: string;
+  /** The exhibitor's own stalls on this plan; they are outlined and listed in the legend. */
+  mineStallIds?: string[];
 }
 
 const STATUS_STYLES = {
@@ -71,6 +79,9 @@ export default function FloorPlanStallPicker({
   onSelectStall,
   selecting,
   disabledStallIds,
+  readOnly = false,
+  readOnlyNote,
+  mineStallIds,
 }: FloorPlanStallPickerProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -97,6 +108,7 @@ export default function FloorPlanStallPicker({
   }, [selectedStall]);
 
   const disabledSet = new Set(disabledStallIds ?? []);
+  const mineSet = new Set(mineStallIds ?? []);
   const stalls = floorPlan.objects.map((o) => o.stall);
   const availableCount = stalls.filter((s) => s.status === "available" && !disabledSet.has(s.id)).length;
   const reservedCount = stalls.filter((s) => s.status === "reserved").length;
@@ -123,6 +135,12 @@ export default function FloorPlanStallPicker({
             <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available} ring-2 ring-primary ring-offset-1 ring-offset-background`} />
             <span className="text-sm text-muted-foreground">Selected</span>
           </div>
+          {mineSet.size > 0 && (
+            <div className="flex items-center gap-2">
+              <div className={`w-4 h-4 rounded border-2 border-primary ${STALL_LEGEND_SWATCH.sold}`} />
+              <span className="text-sm text-muted-foreground">Your stall</span>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`} />
             <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
@@ -143,6 +161,7 @@ export default function FloorPlanStallPicker({
             const stall = object.stall;
             const visible = stallMatchesFilters(stall, view, disabledSet);
             const isSelectable = stall.status === "available" && !disabledSet.has(stall.id) && visible;
+            const isMine = mineSet.has(stall.id);
             const pv = view.mode === "price" ? priceVisual(stall, range) : null;
             return (
               <Tooltip key={object.id}>
@@ -152,6 +171,7 @@ export default function FloorPlanStallPicker({
                     className={cn(
                       "absolute border-2 rounded-md flex items-center justify-center transition-colors",
                       pv ? pv.className : STATUS_STYLES[stall.status],
+                      isMine && "border-primary ring-2 ring-primary opacity-100 cursor-default",
                       !visible && "opacity-20 pointer-events-none",
                       !isSelectable && visible && stall.status === "available" && "cursor-not-allowed opacity-60",
                       selectedStall?.id === stall.id && "ring-2 ring-primary ring-offset-2 ring-offset-background"
@@ -167,7 +187,7 @@ export default function FloorPlanStallPicker({
                     }}
                     onClick={() => isSelectable && setSelectedStall(stall)}
                     disabled={!isSelectable}
-                    aria-label={stallAriaLabel(stall)}
+                    aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
                     {object.labelVisible && (
@@ -183,6 +203,7 @@ export default function FloorPlanStallPicker({
                     <p className="text-muted-foreground capitalize">
                       {stall.stallType} • {stall.status}
                     </p>
+                    {isMine && <p className="text-primary font-medium">Your stall</p>}
                     {stall.status === "available" && <p className="text-primary font-medium">{formatPrice(stall.price)}</p>}
                   </div>
                 </TooltipContent>
@@ -202,11 +223,19 @@ export default function FloorPlanStallPicker({
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
               </div>
             </div>
-            <Button className="mt-3 h-12 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
-              <Store className="w-4 h-4" />
-              {selecting ? "Reserving..." : "Reserve this stall"}
-            </Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
+            {readOnly ? (
+              <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
+                {readOnlyNote ?? "You can't reserve a stall right now."}
+              </p>
+            ) : (
+              <>
+                <Button className="mt-3 h-12 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
+                  <Store className="w-4 h-4" />
+                  {selecting ? "Reserving..." : "Reserve this stall"}
+                </Button>
+                <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
+              </>
+            )}
           </div>
         )}
       </div>

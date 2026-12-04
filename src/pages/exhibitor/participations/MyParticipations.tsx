@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -245,9 +245,20 @@ export default function MyParticipations() {
   // Which participation the open payment belongs to, so a verified payment can go to its confirmation screen.
   const payingParticipationId = useRef<string | null>(null);
   const navigate = useNavigate();
+  const location = useLocation();
   // After "Proceed to Book" reserves a stall, continue straight into the wizard once the
   // refreshed participation (now stall_reserved, with its stall attached) has loaded.
-  const [openWizardAfterReserve, setOpenWizardAfterReserve] = useState<string | null>(null);
+  // The Stalls page's map sends the exhibitor here after reserving, with the participation to continue.
+  const [openWizardAfterReserve, setOpenWizardAfterReserve] = useState<string | null>(
+    () => (location.state as { openBookingFor?: string } | null)?.openBookingFor ?? null
+  );
+  useEffect(() => {
+    // Consume the hand-off so a refresh or back-navigation doesn't reopen the wizard.
+    if ((location.state as { openBookingFor?: string } | null)?.openBookingFor) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!openWizardAfterReserve) return;
     const reserved = participations.find((item) => item.id === openWizardAfterReserve);
