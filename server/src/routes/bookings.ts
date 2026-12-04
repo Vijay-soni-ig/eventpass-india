@@ -230,6 +230,15 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
   if (eventHasEnded(ticketType.exhibition)) {
     return res.status(409).json({ error: "This event has ended, so tickets are no longer on sale", code: "EVENT_ENDED" });
   }
+  // Same rule as Event checkout: a visit date must be one of the event days.
+  if (visitDate) {
+    const visitDay = new Date(visitDate).toISOString().slice(0, 10);
+    const startDate = ticketType.exhibition.startDate?.toISOString().slice(0, 10);
+    const endDate = ticketType.exhibition.endDate?.toISOString().slice(0, 10);
+    if ((startDate && visitDay < startDate) || (endDate && visitDay > endDate)) {
+      return res.status(400).json({ error: "Visit date must fall within the Exhibition dates", code: "VISIT_DATE_OUT_OF_RANGE" });
+    }
+  }
   const organizerId = ticketType.exhibition.organizerId;
 
   // Once linked-Exhibition checkout is cut over, new purchases must use the
