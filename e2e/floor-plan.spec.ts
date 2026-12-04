@@ -149,6 +149,7 @@ test.describe("Floor plan", () => {
 
     // Publish locks the plan.
     await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await page.getByRole("button", { name: "Publish plan", exact: true }).click();
     await expect(page.getByText("Floor plan published").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Add aisle" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Edit plan" })).toBeVisible();
