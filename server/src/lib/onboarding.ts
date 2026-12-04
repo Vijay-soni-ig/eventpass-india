@@ -93,10 +93,10 @@ export async function getOnboardingSummary(user: User, roles: RoleContext): Prom
       organizer.state &&
       organizer.country
     );
-    const brandingComplete = Boolean(
-      organizer.description &&
-      (organizer.logoUrl || organizer.coverImageUrl || organizer.website)
-    );
+    // The onboarding screen tells organizers that a website, logo and cover
+    // image are optional, so only the description is required here. Requiring
+    // one of them left organizers who skipped them stuck in onboarding.
+    const brandingComplete = Boolean(organizer.description);
     const organizerInsightsDataComplete = Boolean(
       organizer.onboardingProfile?.eventFrequency &&
       organizer.onboardingProfile?.typicalEventSize
@@ -122,7 +122,7 @@ export async function getOnboardingSummary(user: User, roles: RoleContext): Prom
       {
         key: "organization-branding",
         title: "Build your organization brand",
-        description: "Add your logo or cover image, organization description, and website so your presence is ready for visitors.",
+        description: "Describe your organization. A logo, cover image and website are optional and help visitors recognise you.",
         href: "/onboarding?step=1",
         required: true,
         completed: brandingComplete,

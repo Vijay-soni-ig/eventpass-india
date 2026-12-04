@@ -120,6 +120,22 @@ test("a new organizer can finish organizer onboarding without creating an event"
   assert.equal(stored.organizer.onboardingProfile.typicalEventSize, "101_500");
 });
 
+test("onboarding completes without a website, logo or cover image, as the screen promises", async () => {
+  const { token } = await signup("no-optional-branding", "organizer");
+  const { website: _website, ...withoutWebsite } = profile;
+
+  const saved = await fetch(`${baseUrl}/api/organizer/profile`, {
+    method: "PUT",
+    headers: auth(token),
+    body: JSON.stringify({ ...withoutWebsite, name: "Plain Events LLP", slug: `plain-events-${ts}` }),
+  });
+  assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
+
+  const summary = await onboarding(token);
+  assert.equal(stepDone(summary, "organization-branding"), true, "description alone completes branding");
+  assert.equal(summary.completed, true, "the organizer can reach the dashboard");
+});
+
 test("organizer insights can be skipped and remain non-blocking", async () => {
   const { token } = await signup("skip-insights", "organizer");
 
