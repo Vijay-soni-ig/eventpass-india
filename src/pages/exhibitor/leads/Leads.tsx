@@ -418,7 +418,7 @@ export default function Leads() {
         {eventLeadsLoading ? <LoadingState label="Loading event leads..." /> : eventLeadsError ? (
           <ErrorState description="Couldn't load event leads." onRetry={() => refetchEventLeads()} />
         ) : eventLeads.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No universal event leads match these filters.</div>
+          <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No event leads match these filters.</div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <StackTable className="w-full">

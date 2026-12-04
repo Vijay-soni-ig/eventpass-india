@@ -83,7 +83,7 @@ export default function UniversalCheckInScanner() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Event ticket check-in" description="Scan a paid universal EventTix QR ticket at the entrance."
+        title="Event ticket check-in" description="Scan a paid ticket QR code at the entrance."
         actions={
           <>
             <div className="flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm">

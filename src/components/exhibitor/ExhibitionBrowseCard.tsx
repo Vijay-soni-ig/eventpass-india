@@ -34,15 +34,18 @@ export function ExhibitionBrowseCard({ event }: { event: UniversalEventListItem 
       </div>
       {summary && (
         <div className="mt-3 flex items-end justify-between border-t border-border pt-3">
-          <div>
-            <p className="text-xs text-muted-foreground">Starting from</p>
-            <p className="text-lg font-semibold">{summary.startingPrice === null ? "—" : formatExhibitorCurrency(summary.startingPrice)}</p>
-          </div>
+          {summary.available > 0 && summary.startingPrice !== null ? (
+            <div>
+              <p className="text-xs text-muted-foreground">Stalls from</p>
+              <p className="text-lg font-semibold">{formatExhibitorCurrency(summary.startingPrice)}</p>
+            </div>
+          ) : <div />}
           <div className="text-right">
-            <p className="text-xs text-muted-foreground">Available</p>
-            <p className={summary.available > 0 ? "text-sm font-semibold text-success-ink" : "text-sm font-semibold text-muted-foreground"}>
-              {summary.available > 0 ? `${summary.available} ${summary.available === 1 ? "stall" : "stalls"}` : "Sold out"}
-            </p>
+            {summary.available > 0 ? (
+              <p className="text-sm font-semibold text-success-ink">{summary.available} of {summary.total} {summary.total === 1 ? "stall" : "stalls"} available</p>
+            ) : (
+              <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Sold out</span>
+            )}
           </div>
         </div>
       )}

@@ -179,7 +179,7 @@ const Header = () => {
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   type="text"
-                  placeholder="Search exhibitions, trade fairs, art shows..."
+                  placeholder="Search events, cities, venues"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label="Search exhibitions"
@@ -245,7 +245,7 @@ const Header = () => {
                   <Button asChild size="sm" className="gap-1.5 min-h-[40px] px-4">
                     <Link to="/auth" className="hidden sm:inline-flex">
                       <User className="w-4 h-4" />
-                      Login / Sign Up
+                      Log in / Sign up
                     </Link>
                   </Button>
                 )
@@ -273,7 +273,7 @@ const Header = () => {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <Input
                     type="text"
-                    placeholder="Search exhibitions, trade fairs..."
+                    placeholder="Search events, cities"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     aria-label="Search exhibitions"
@@ -399,7 +399,7 @@ const Header = () => {
                 ) : (
                   <Link to="/auth" className="py-2.5 px-3 rounded-lg bg-primary text-primary-foreground font-medium flex items-center justify-center gap-2 min-h-[48px]" onClick={() => setIsMenuOpen(false)}>
                     <User className="w-4 h-4" />
-                    Login / Sign Up
+                    Log in / Sign up
                   </Link>
                 )}
               </nav>

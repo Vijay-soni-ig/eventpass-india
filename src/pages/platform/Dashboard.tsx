@@ -47,7 +47,7 @@ export default function PlatformDashboard() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <KpiCard
-              label="Net Revenue"
+              label="Net revenue"
               value={formatCurrencyCompact(data.kpis.netRevenue.current)}
               changePct={data.kpis.netRevenue.changePct}
               supporting={`Gross ${formatCurrencyCompact(data.kpis.grossRevenue.current)} · refunds ${formatCurrencyCompact(data.kpis.refunds.current)}`}
@@ -63,7 +63,7 @@ export default function PlatformDashboard() {
               href="/platform/payments"
             />
             <KpiCard
-              label="Active Exhibitions"
+              label="Active exhibitions"
               value={data.kpis.activeExhibitions.current.toLocaleString("en-IN")}
               supporting={`${data.kpis.activeExhibitions.startingSoon} starting soon`}
               icon={Calendar}

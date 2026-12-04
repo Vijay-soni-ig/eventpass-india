@@ -113,7 +113,7 @@ export function RefundDialog({
             </div>
 
             {!allowPartialRefund && (
-              <p className="text-sm text-muted-foreground">Universal Event ticket orders require a full refund; partial refunds are not supported.</p>
+              <p className="text-sm text-muted-foreground">Event ticket orders require a full refund; partial refunds are not supported.</p>
             )}
 
             {refundable <= 0 ? (

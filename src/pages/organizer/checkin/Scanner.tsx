@@ -10,7 +10,7 @@ export default function OrganizerScanner() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Check-in" description="Operate universal event ticket entry and legacy exhibition ticket scanning from one workspace." />
+      <PageHeader title="Check-in" description="Scan event tickets and legacy exhibition tickets from one workspace." />
       <Tabs value={mode} onValueChange={setMode}>
         <TabsList className="grid w-full max-w-xl grid-cols-2">
           <TabsTrigger value="universal"><TicketCheck className="mr-2 h-4 w-4" />Event tickets</TabsTrigger>
