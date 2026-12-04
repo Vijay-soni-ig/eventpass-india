@@ -40,6 +40,13 @@ interface FloorPlanStallPickerProps {
   readOnlyNote?: string;
   /** The exhibitor's own stalls on this plan; they are outlined and listed in the legend. */
   mineStallIds?: string[];
+  /** When given, stalls reserved by someone else can be queued for. */
+  waitlist?: {
+    entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
+    pending: boolean;
+    onJoin: (stallId: string) => void;
+    onLeave: (stallId: string) => void;
+  };
 }
 
 const STATUS_STYLES = {
@@ -87,6 +94,7 @@ export default function FloorPlanStallPicker({
   readOnly = false,
   readOnlyNote,
   mineStallIds,
+  waitlist,
 }: FloorPlanStallPickerProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -104,7 +112,8 @@ export default function FloorPlanStallPicker({
     setSelectedStall((current) => {
       if (!current) return current;
       const updated = floorPlan.objects.find((o) => o.stallId === current.id)?.stall;
-      if (!updated || updated.status !== "available") return null;
+      // A reserved stall stays selected when the exhibitor can queue for it.
+      if (!updated || (updated.status !== "available" && !(waitlist && updated.status === "reserved"))) return null;
       return updated;
     });
   }, [floorPlan]);
@@ -165,6 +174,12 @@ export default function FloorPlanStallPicker({
               <span className="text-sm text-muted-foreground">Held for you</span>
             </div>
           )}
+          {waitlist && waitlist.entries.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved} ring-2 ring-warning`} />
+              <span className="text-sm text-muted-foreground">On your waitlist</span>
+            </div>
+          )}
           {mineSet.size > 0 && (
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border-2 border-primary ${STALL_LEGEND_SWATCH.sold}`} />
@@ -193,6 +208,9 @@ export default function FloorPlanStallPicker({
             const stall = object.stall;
             const visible = stallMatchesFilters(stall, view, disabledSet);
             const isSelectable = stall.status === "available" && !disabledSet.has(stall.id) && visible;
+            const queued = waitlist?.entries.find((e) => e.stallId === stall.id);
+            // Reserved stalls open their details (to join a waitlist) but can never be reserved from here.
+            const canQueue = !!waitlist && stall.status === "reserved" && !mineSet.has(stall.id) && visible;
             const isMine = mineSet.has(stall.id);
             const pv = stallVisual(stall, view, range, zones);
             return (
@@ -205,6 +223,7 @@ export default function FloorPlanStallPicker({
                       pv ? pv.className : STATUS_STYLES[stall.status],
                       isMine && "border-primary ring-2 ring-primary opacity-100 cursor-default",
                       stall.heldForYou && "border-success ring-2 ring-success",
+                      queued && "ring-2 ring-warning ring-offset-1 ring-offset-background",
                       !visible && "opacity-20 pointer-events-none",
                       !isSelectable && visible && stall.status === "available" && "cursor-not-allowed opacity-60",
                       selectedStall?.id === stall.id && "ring-2 ring-primary ring-offset-2 ring-offset-background"
@@ -218,8 +237,8 @@ export default function FloorPlanStallPicker({
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => isSelectable && setSelectedStall(stall)}
-                    disabled={!isSelectable}
+                    onClick={() => (isSelectable || canQueue) && setSelectedStall(stall)}
+                    disabled={!isSelectable && !canQueue}
                     aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stall.heldForYou ? `${stallAriaLabel(stall)}, held for you` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
@@ -272,6 +291,7 @@ export default function FloorPlanStallPicker({
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
                 {selectedStall.heldForYou && <p className="text-xs font-medium text-success-ink">The organizer is holding this stall for you.</p>}
+                {selectedStall.status === "reserved" && <p className="text-xs font-medium text-warning-ink">Reserved by another exhibitor.</p>}
               </div>
               <div className="text-right">
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
@@ -291,7 +311,34 @@ export default function FloorPlanStallPicker({
                   ? `Comparing ${MAX_COMPARE} already`
                   : "Compare this stall"}
             </Button>
-            {readOnly ? (
+            {selectedStall.status === "reserved" ? (
+              waitlist && !readOnly ? (
+                (() => {
+                  const entry = waitlist.entries.find((e) => e.stallId === selectedStall.id);
+                  return entry ? (
+                    <div className="mt-3 space-y-2">
+                      <p className="rounded-md bg-warning/10 px-3 py-2 text-sm" role="status">
+                        You are {entry.position === 1 ? "next in line" : `number ${entry.position} in line`} for this stall. If it frees up we hold it for you for 24 hours and let you know.
+                      </p>
+                      <Button type="button" variant="outline" className="w-full" disabled={waitlist.pending} onClick={() => waitlist.onLeave(selectedStall.id)}>
+                        {waitlist.pending ? "Leaving..." : "Leave the waitlist"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      <Button type="button" className="h-12 w-full" disabled={waitlist.pending} onClick={() => waitlist.onJoin(selectedStall.id)}>
+                        {waitlist.pending ? "Joining..." : "Join the waitlist"}
+                      </Button>
+                      <p className="text-center text-xs text-muted-foreground">If it frees up we hold it for you for 24 hours and let you know.</p>
+                    </div>
+                  );
+                })()
+              ) : (
+                <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
+                  {readOnlyNote ?? "This stall is reserved."}
+                </p>
+              )
+            ) : readOnly ? (
               <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
                 {readOnlyNote ?? "You can't reserve a stall right now."}
               </p>

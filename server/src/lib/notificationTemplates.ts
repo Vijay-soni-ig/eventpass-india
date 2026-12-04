@@ -233,6 +233,19 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  STALL_WAITLIST_OFFER: {
+    key: "stall-waitlist-offer",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const stallLabel = stringValue(payload, "stallLabel", "a stall you waited for");
+      return {
+        title: "A stall you waited for is available",
+        body: `${stallLabel} is free and we're holding it for you for 24 hours. Reserve it from My Participations before the hold ends.`,
+        actionUrl: "/exhibitor-dashboard/stalls",
+      };
+    },
+  },
   EVENT_CANCELLED_ATTENDEE: {
     key: "event-cancelled-attendee",
     version: 1,

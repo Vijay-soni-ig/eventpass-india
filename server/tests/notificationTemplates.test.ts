@@ -44,6 +44,7 @@ test("notification template registry contains every foundation event", () => {
     ...EXHIBITOR_KYC_EVENTS,
     ...EXHIBITOR_LIFECYCLE_EVENTS,
     "STALL_RESERVATION_EXPIRED",
+    "STALL_WAITLIST_OFFER",
     "WHATSAPP_CAMPAIGN",
     ...PARTICIPANT_EVENTS,
     "SUPPORT_TICKET_CREATED",
