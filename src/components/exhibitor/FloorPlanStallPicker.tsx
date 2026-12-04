@@ -135,7 +135,9 @@ export default function FloorPlanStallPicker({
 
         <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} />
 
-        <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}>
+        <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
+          background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
+        >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {
             const stall = object.stall;

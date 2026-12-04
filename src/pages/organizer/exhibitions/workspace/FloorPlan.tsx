@@ -233,7 +233,6 @@ export default function FloorPlan() {
           stallsInOtherHalls={stalls.length - hallStalls.length}
           canEdit={canEdit}
           canManageStalls={canManageStalls}
-          backgroundUrl={isFirstHall ? resolveAssetUrl(exhibition.floorPlanUrl) : undefined}
           onReplaceBackground={canManageStalls ? handleFloorPlanUpload : undefined}
           replacingBackground={preparingEditor || uploadFloorPlan.isPending}
         />

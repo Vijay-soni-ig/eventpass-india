@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
 
 interface ZoomableFloorPlanCanvasProps {
   canvasWidth: number;
   canvasHeight: number;
   backgroundUrl?: string | null;
+  /** Opacity, brightness and fit for the background image (defaults: untouched). */
+  background?: Omit<BackgroundSettings, "url">;
   /** Stall markers, positioned absolutely in canvas units. */
   children: ReactNode;
 }
@@ -27,7 +30,7 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, children }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children }: ZoomableFloorPlanCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -126,12 +129,9 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
                 height: canvasHeight,
                 transform: `scale(${scale})`,
                 transformOrigin: "top left",
-                backgroundImage: backgroundUrl ? `url(${backgroundUrl})` : undefined,
-                backgroundSize: "contain",
-                backgroundRepeat: "no-repeat",
-                backgroundPosition: "center",
               }}
             >
+              <FloorPlanBackground url={backgroundUrl} {...background} />
               {children}
             </div>
           </div>

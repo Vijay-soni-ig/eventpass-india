@@ -16,6 +16,8 @@ export interface ExhibitionHall {
   updatedAt: string;
 }
 
+export type BackgroundFit = "contain" | "cover" | "stretch";
+
 export interface FloorPlan {
   id: string;
   exhibitionId: string;
@@ -24,6 +26,10 @@ export interface FloorPlan {
   status: FloorPlanStatus;
   version: number;
   backgroundUrl: string | null;
+  /** How the background is shown: opacity 5-100 %, brightness 40-160 % (100 = unchanged), fit mode. */
+  backgroundOpacity?: number;
+  backgroundBrightness?: number;
+  backgroundFit?: BackgroundFit;
   canvasWidth: string | number;
   canvasHeight: string | number;
   publishedAt: string | null;
@@ -95,6 +101,9 @@ export interface CreateFloorPlanInput {
   canvasWidth: number;
   canvasHeight: number;
   backgroundUrl?: string | null;
+  backgroundOpacity?: number;
+  backgroundBrightness?: number;
+  backgroundFit?: BackgroundFit;
 }
 
 export interface UpdateFloorPlanInput {
@@ -103,6 +112,9 @@ export interface UpdateFloorPlanInput {
   canvasWidth?: number;
   canvasHeight?: number;
   backgroundUrl?: string | null;
+  backgroundOpacity?: number;
+  backgroundBrightness?: number;
+  backgroundFit?: BackgroundFit;
 }
 
 export interface FloorPlanObjectInput {
