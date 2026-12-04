@@ -17,6 +17,7 @@ import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerifica
 import { api, ApiError } from "@/lib/apiClient";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
+import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
 
 type TicketType = {
   id: string;
@@ -50,6 +51,8 @@ type TicketResponse = {
 };
 type CheckoutStep = "select" | "details" | "payment" | "confirmed";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export default function EventTicketCheckout() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -70,6 +73,9 @@ export default function EventTicketCheckout() {
   const [visitDate, setVisitDate] = useState(requestedVisitDate);
   const [attendee, setAttendee] = useState({ name: user?.fullName ?? "", email: user?.email ?? "", phone: user?.phone ?? "" });
   const [activeReservationId, setActiveReservationId] = useState<string | null>(null);
+  const [holdExpiresAt, setHoldExpiresAt] = useState<string | null>(null);
+  const holdRemaining = useCountdown(holdExpiresAt);
+  const holdEnded = holdRemaining !== null && holdRemaining <= 0;
   const [cancellingReservation, setCancellingReservation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [gateway, setGateway] = useState<{ payment: Payment; order: PaymentOrder } | null>(null);
@@ -122,6 +128,7 @@ export default function EventTicketCheckout() {
   const pricingRequired = !legacyExhibitionId || linkedCheckoutEnabled;
   const pricingReady = !pricingRequired || (Boolean(pricingBreakdown) && !pricingQuery.isFetching && !pricingQuery.isError);
   const total = pricingBreakdown?.totalAmount ?? subtotal;
+  const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
   const getCheckoutReturnPath = () => {
     const params = new URLSearchParams(window.location.search);
@@ -194,6 +201,7 @@ export default function EventTicketCheckout() {
             { "Idempotency-Key": reservationKey.current },
           );
       if (!activeReservationId) setActiveReservationId(reservation.reservation.id);
+      if ("expiresAt" in reservation.reservation) setHoldExpiresAt(reservation.reservation.expiresAt);
       const created = await api.post<{ order: { id: string; status: string }; payment: Payment; checkout: PaymentOrder | null }>(
         "/api/event-ticket-orders",
         { reservationId: reservation.reservation.id },
@@ -202,7 +210,7 @@ export default function EventTicketCheckout() {
       setActiveReservationId(null);
       setConfirmedOrderId(created.order.id);
       if (created.payment.status === "paid") {
-        setStep("confirmed");
+        { setHoldExpiresAt(null); setStep("confirmed"); }
       } else if (
         created.checkout &&
         (created.payment.status === "created" || created.payment.status === "pending")
@@ -268,7 +276,7 @@ export default function EventTicketCheckout() {
 
   const handleSettled = (status: Payment["status"]) => {
     setDialogOpen(false);
-    if (status === "paid") setStep("confirmed");
+    if (status === "paid") { setHoldExpiresAt(null); setStep("confirmed"); }
     else {
       setActiveReservationId(null);
       setStep("details");
@@ -349,16 +357,19 @@ export default function EventTicketCheckout() {
                 {user && <div className="flex items-center gap-3 rounded-lg bg-primary/5 border border-primary/10 p-4"><User className="h-5 w-5 text-primary"/><div><p className="font-medium">Signed in</p><p className="text-sm text-muted-foreground">{user.email}</p></div></div>}
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div><Label htmlFor="attendee-name">Full name</Label><Input id="attendee-name" className="mt-2" value={attendee.name} onChange={(e) => setAttendee({...attendee,name:e.target.value})} maxLength={200} disabled={Boolean(activeReservationId)}/></div>
-                  <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)}/></div>
+                  <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)} aria-invalid={emailInvalid} aria-describedby={emailInvalid ? "attendee-email-error" : undefined}/>{emailInvalid && <p id="attendee-email-error" className="mt-1 text-xs text-destructive">Enter a valid email address, like name@example.com.</p>}</div>
                   <div><Label htmlFor="attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="attendee-phone" type="tel" className="mt-2" value={attendee.phone} onChange={(e) => setAttendee({...attendee,phone:e.target.value})} maxLength={20} disabled={Boolean(activeReservationId)}/></div>
                 </div>
                 {activeReservationId && <p className="text-xs text-muted-foreground">Your reservation is held. Retry payment with these details, or release the hold before changing your ticket or attendee information.</p>}
-                <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>Your ticket is held for 10 minutes while you complete payment.</div>
+                <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? "We hold your tickets for 10 minutes once you continue to payment." : "Your free tickets are reserved when you continue."}</div>
                 {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
-                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !attendee.email.includes("@")}>{submitting ? "Reserving…" : "Continue to payment"}</Button>}</div>
+                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim())}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? "Get free ticket" : "Continue to payment"}</Button>}</div>
               </>}
 
-              {step === "payment" && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p><Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></div>}
+              {step === "payment" && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2>
+                {holdEnded ? <div role="alert" className="mx-auto mt-3 max-w-sm rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"><p className="font-medium">Your hold ended.</p><p className="mt-1 text-muted-foreground">Tickets may still be available. Start again to get new ones.</p><Button className="mt-3" onClick={() => { setDialogOpen(false); setHoldExpiresAt(null); handleBackToSelection(); }}>Start again</Button></div>
+                : <><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p>{holdRemaining !== null && <p role="timer" aria-live="off" className={`mt-2 text-sm font-medium ${holdRemaining < 120000 ? "text-destructive" : "text-foreground"}`}>Held for {formatCountdown(holdRemaining)}{holdRemaining < 120000 ? " — finish soon" : ""}</p>}<Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></>}
+              </div>}
 
               {step === "confirmed" && <OrderConfirmation orderId={confirmedOrderId} isFree={total <= 0} event={data.event} visitDate={linkedCheckoutEnabled ? visitDate || null : null} />}
             </CardContent>
@@ -379,7 +390,7 @@ export default function EventTicketCheckout() {
           </div>
           <div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}</span></div>
           {linkedCheckoutEnabled && visitDate && <div className="rounded-lg bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Visit date</span><p className="font-medium">{visitDate}</p></div>}
-          <div className="text-xs text-muted-foreground space-y-2"><p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p><p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>10-minute reservation hold</p></div>
+          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p>}<p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? "Held for 10 minutes once you pay" : "Reserved when you continue"}</p></div>
         </CardContent></Card></aside>
       </div>
     </main>

@@ -318,7 +318,7 @@ test.describe("Universal public Event", () => {
     await expect(page.getByLabel("Full name")).toBeVisible();
     await page.getByLabel("Full name").fill("E2E Registered Visitor");
     await page.getByLabel("Email").fill(visitorEmail);
-    await page.getByRole("button", { name: "Continue to payment" }).click();
+    await page.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
 
     await expect(page.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
     expect(submittedReservation?.registrationId).toBe(registrationId);
@@ -339,7 +339,7 @@ test.describe("Universal public Event", () => {
 
     // Guests are no longer bounced to sign-up: they stay in checkout and can confirm their email.
     await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue to payment" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Continue to payment|Get free ticket/ })).toHaveCount(0);
     await page.getByRole("link", { name: "Have an account? Sign in" }).click();
 
     const authUrl = new URL(page.url());
