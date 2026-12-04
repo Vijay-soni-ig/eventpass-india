@@ -1,0 +1,95 @@
+import { useEffect } from "react";
+import { Store } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError } from "@/lib/apiClient";
+import { useParticipationFloorPlans, useSelectStall, type Participation } from "@/hooks/exhibitor/useParticipations";
+import type { BookingBlock } from "@/lib/exhibitorKyc";
+import { readOnlyReason } from "@/lib/stallMapAccess";
+import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
+import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
+import { HallPlans } from "@/components/floorplan/HallPlans";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { EmptyState } from "@/components/ui/empty-state";
+
+/**
+ * The exhibitor's stall map for one participation, on the Stalls page. Approved
+ * exhibitors reserve straight from it (same endpoint and 409 handling as the
+ * "Choose a stall" dialog); everyone else can browse it with their own stalls outlined.
+ */
+export function ParticipationStallMap({
+  participation,
+  canManage,
+  bookingBlock,
+  onReserved,
+}: {
+  participation: Participation;
+  canManage: boolean;
+  bookingBlock: BookingBlock | null;
+  onReserved: (participationId: string) => void;
+}) {
+  const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id);
+  const selectStall = useSelectStall();
+
+  // Start from fresh availability whenever a participation's map is opened.
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [participation.id]);
+
+  const reason = readOnlyReason(participation, canManage, bookingBlock);
+  const mineStallIds = (participation.stalls ?? []).map((stall) => stall.id);
+
+  const handleSelect = (stallId: string) => {
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
+    selectStall.mutate(
+      { id: participation.id, stallId },
+      {
+        onSuccess: () => {
+          toast.success("Stall reserved");
+          onReserved(participation.id);
+        },
+        onError: (err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to reserve stall");
+          // 409: someone else took it since the map loaded; show the corrected state.
+          if (err instanceof ApiError && err.status === 409) void refetch();
+        },
+      }
+    );
+  };
+
+  if (isLoading) return <LoadingState label="Loading the stall map..." />;
+  if (isError) {
+    return <ErrorState title="Couldn't load the stall map" description="Retry to see current availability." onRetry={() => refetch()} />;
+  }
+  if (!floorPlans || floorPlans.length === 0) {
+    return (
+      <EmptyState
+        icon={Store}
+        title="No stall map yet"
+        description="The organizer hasn't published a floor plan for this exhibition. Check back soon."
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <BookingBlockedNotice block={bookingBlock} />
+      <HallPlans floorPlans={floorPlans}>
+        {(plan) => (
+          <FloorPlanStallPicker
+            floorPlan={plan}
+            onSelectStall={handleSelect}
+            selecting={selectStall.isPending}
+            readOnly={!!reason}
+            readOnlyNote={reason ?? undefined}
+            mineStallIds={mineStallIds}
+          />
+        )}
+      </HallPlans>
+    </div>
+  );
+}
