@@ -192,7 +192,7 @@ test.describe("Universal Event ticket management", () => {
       await visitorPage.getByRole("button", { name: "Continue", exact: true }).click();
       await visitorPage.getByLabel("Full name").fill("E2E Ticket Buyer");
       await visitorPage.getByLabel("Email").fill(visitor.email);
-      await visitorPage.getByRole("button", { name: "Continue to payment" }).click();
+      await visitorPage.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
       await expect(visitorPage.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
       // The confirmation itself shows the server-issued QR, the date and an add-to-calendar action,
       // and moves focus to its heading.
@@ -215,7 +215,7 @@ test.describe("Universal Event ticket management", () => {
       await expect(visitorPage.getByLabel("Full name")).toBeVisible();
       await visitorPage.getByLabel("Full name").fill("E2E Paid Ticket Buyer");
       await visitorPage.getByLabel("Email").fill(visitor.email);
-      await visitorPage.getByRole("button", { name: "Continue to payment" }).click();
+      await visitorPage.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
 
       const gateway = visitorPage.getByRole("dialog");
       await expect(gateway.getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();

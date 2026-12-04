@@ -124,7 +124,7 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
 
   await page.locator("#attendee-name").fill(visitorName);
   await page.locator("#attendee-email").fill(visitorEmail);
-  const continueToPayment = page.getByRole("button", { name: "Continue to payment" });
+  const continueToPayment = page.getByRole("button", { name: /Continue to payment|Get free ticket/ });
   await expect(continueToPayment).toBeEnabled();
   await continueToPayment.click();
   await expect(page.getByRole("dialog")).toBeVisible();
