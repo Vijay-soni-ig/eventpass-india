@@ -49,12 +49,14 @@ export interface LockedStallRow {
   status: string;
   exhibitionExhibitorId: string | null;
   reservedAt: Date | null;
+  heldForId: string | null;
+  heldUntil: Date | null;
 }
 
 /** Takes a real row lock on the stall inside the caller's open transaction. */
 export async function lockStallForUpdate(tx: Prisma.TransactionClient, stallId: string): Promise<LockedStallRow | null> {
   const rows = await tx.$queryRaw<LockedStallRow[]>`
-    SELECT id, "exhibitionId", status, "exhibitionExhibitorId", "reservedAt"
+    SELECT id, "exhibitionId", status, "exhibitionExhibitorId", "reservedAt", "heldForId", "heldUntil"
     FROM "stalls" WHERE id = ${stallId} FOR UPDATE
   `;
   return rows[0] ?? null;

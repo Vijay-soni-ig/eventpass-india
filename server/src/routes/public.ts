@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { notHeldWhere } from "../lib/stallHolds";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
@@ -272,7 +273,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
           organizer: { select: { id: true, name: true, slug: true, logoUrl: true, kycStatus: true } },
           ticketTypes: { where: { visible: true } },
           stalls: {
-            where: { status: "available" },
+            where: { status: "available", ...notHeldWhere() },
             select: { id: true, code: true, stallType: true, size: true, price: true, status: true, posX: true, posY: true, width: true, height: true },
           },
           media: { where: { active: true }, orderBy: { sortOrder: "asc" } },
@@ -321,7 +322,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
         organizer: { select: { id: true, name: true, slug: true, logoUrl: true, kycStatus: true } },
         ticketTypes: { where: { visible: true } },
         stalls: {
-          where: { status: "available" },
+          where: { status: "available", ...notHeldWhere() },
           select: { id: true, code: true, stallType: true, size: true, price: true, status: true, posX: true, posY: true, width: true, height: true },
         },
         media: { where: { active: true }, orderBy: { sortOrder: "asc" } },
@@ -1052,6 +1053,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
               stalls: {
                 some: {
                   status: "available" as const,
+                  ...notHeldWhere(),
                   price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) },
                 },
               },

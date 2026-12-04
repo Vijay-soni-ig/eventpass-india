@@ -1276,7 +1276,8 @@ model ExhibitionExhibitor {
   confirmedAt         DateTime?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
-  stalls              Stall[]
+  stalls              Stall[]               @relation("StallAllocation")
+  heldStalls          Stall[]               @relation("StallHold")
   stallBookings       StallBooking[]
   leads               Lead[]
   eventLeads          EventLead[]
@@ -1415,7 +1416,13 @@ model Stall {
   buyerName             String?
   buyerEmail            String?
   exhibitionExhibitorId String?
-  exhibitionExhibitor   ExhibitionExhibitor? @relation(fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
+  exhibitionExhibitor   ExhibitionExhibitor? @relation("StallAllocation", fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
+  // An organizer hold: while active (no end date, or the end date is in the future) only this participation can
+  // reserve the stall; everyone else sees it as reserved. Cleared when the holder reserves it.
+  heldForId             String?
+  heldFor               ExhibitionExhibitor? @relation("StallHold", fields: [heldForId], references: [id], onDelete: SetNull)
+  heldUntil             DateTime?
+  holdNote              String?              @db.VarChar(200)
   // Phase 30 (FP-05) — set the moment a stall is claimed by
   // POST /api/exhibitor/participations/:id/stall, cleared whenever the stall
   // leaves "reserved" for any reason (expired, cancelled, sold, refunded).
@@ -1434,6 +1441,7 @@ model Stall {
   @@index([exhibitionExhibitorId])
   @@index([status, reservedAt])
   @@index([exhibitionId, zone])
+  @@index([heldForId])
   @@map("stalls")
 }
 

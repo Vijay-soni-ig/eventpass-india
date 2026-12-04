@@ -159,6 +159,12 @@ export default function FloorPlanStallPicker({
             <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available} ring-2 ring-primary ring-offset-1 ring-offset-background`} />
             <span className="text-sm text-muted-foreground">Selected</span>
           </div>
+          {stalls.some((s) => s.heldForYou) && (
+            <div className="flex items-center gap-2">
+              <div className={`w-4 h-4 rounded border-2 border-success ${STALL_LEGEND_SWATCH.available}`} />
+              <span className="text-sm text-muted-foreground">Held for you</span>
+            </div>
+          )}
           {mineSet.size > 0 && (
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border-2 border-primary ${STALL_LEGEND_SWATCH.sold}`} />
@@ -198,6 +204,7 @@ export default function FloorPlanStallPicker({
                       "absolute border-2 rounded-md flex items-center justify-center transition-colors",
                       pv ? pv.className : STATUS_STYLES[stall.status],
                       isMine && "border-primary ring-2 ring-primary opacity-100 cursor-default",
+                      stall.heldForYou && "border-success ring-2 ring-success",
                       !visible && "opacity-20 pointer-events-none",
                       !isSelectable && visible && stall.status === "available" && "cursor-not-allowed opacity-60",
                       selectedStall?.id === stall.id && "ring-2 ring-primary ring-offset-2 ring-offset-background"
@@ -213,7 +220,7 @@ export default function FloorPlanStallPicker({
                     }}
                     onClick={() => isSelectable && setSelectedStall(stall)}
                     disabled={!isSelectable}
-                    aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stallAriaLabel(stall)}
+                    aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stall.heldForYou ? `${stallAriaLabel(stall)}, held for you` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
                     {object.labelVisible && (
@@ -230,6 +237,7 @@ export default function FloorPlanStallPicker({
                       {stall.stallType} • {stall.status}
                     </p>
                     {isMine && <p className="text-primary font-medium">Your stall</p>}
+                    {stall.heldForYou && <p className="text-success-ink font-medium">Held for you</p>}
                     {stall.status === "available" && <p className="text-primary font-medium">{formatPrice(stall.price)}</p>}
                   </div>
                 </TooltipContent>
@@ -263,6 +271,7 @@ export default function FloorPlanStallPicker({
                 {areaLabelFor(floorPlan, selectedStall.id) && (
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
+                {selectedStall.heldForYou && <p className="text-xs font-medium text-success-ink">The organizer is holding this stall for you.</p>}
               </div>
               <div className="text-right">
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>

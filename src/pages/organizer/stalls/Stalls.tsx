@@ -2,7 +2,7 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Store, Search, Filter, Download, Grid3X3, Plus, Pencil, Trash2, PackagePlus, Layers } from "lucide-react";
+import { Store, Search, Filter, Download, Grid3X3, Plus, Pencil, Trash2, PackagePlus, Layers, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { StallFormDialog } from "@/components/organizer/stalls/StallFormDialog";
 import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/ExhibitionAddOnsDialog";
+import { HoldStallDialog } from "@/components/organizer/stalls/HoldStallDialog";
 import { BulkDeleteDialog, BulkEditDialog, type BulkMode } from "@/components/organizer/stalls/BulkStallActions";
 import { summarizeZones } from "@/lib/stallZones";
 import type { Stall } from "@/types/exhibitor";
@@ -48,6 +49,7 @@ export default function Stalls() {
   const [addOnsOpen, setAddOnsOpen] = useState(false);
   const [editingStall, setEditingStall] = useState<StallRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StallRow | null>(null);
+  const [holdTarget, setHoldTarget] = useState<StallRow | null>(null);
   const deleteStall = useDeleteStall(deleteTarget?.exhibitionId ?? "");
   // Bulk selection: a request always covers one exhibition, so the first pick fixes which one.
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -368,11 +370,29 @@ export default function Stalls() {
                 <td className="p-4 font-medium">{formatCurrency(Number(stall.price))}</td>
                 <td className="p-4 text-muted-foreground">{stall.buyerName || "—"}</td>
                 <td className="p-4">
-                  <StatusBadge status={stall.status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <StatusBadge status={stall.status} />
+                    {stall.status === "available" && stall.holdActive && (
+                      <span className="inline-flex items-center gap-1 text-xs text-warning-ink" title={stall.holdNote ?? undefined}>
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        Held for {stall.heldForName}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 {canManage && (
                   <td className="p-4">
                     <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`${stall.holdActive ? "Change or release hold on" : "Hold"} stall ${stall.code ?? stall.id.slice(0, 6)}`}
+                        title={stall.status === "available" ? (stall.holdActive ? "Change or release the hold" : "Hold for an exhibitor") : "Only available stalls can be held"}
+                        disabled={stall.status !== "available"}
+                        onClick={() => setHoldTarget(stall)}
+                      >
+                        <Lock className={`w-4 h-4 ${stall.holdActive ? "text-warning-ink" : ""}`} />
+                      </Button>
                       <Button variant="ghost" size="icon" aria-label={`Edit stall ${stall.code ?? stall.id.slice(0, 6)}`} onClick={() => openEdit(stall)}>
                         <Pencil className="w-4 h-4" />
                       </Button>
@@ -419,6 +439,8 @@ export default function Stalls() {
         stall={editingStall}
         zones={zoneNames}
       />
+
+      <HoldStallDialog stall={holdTarget} onClose={() => setHoldTarget(null)} />
 
       <BulkEditDialog
         mode={bulkMode}

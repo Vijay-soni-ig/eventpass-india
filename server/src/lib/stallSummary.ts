@@ -1,3 +1,4 @@
+import { notHeldWhere } from "./stallHolds";
 import { prisma } from "./prisma";
 
 export interface StallSummary {
@@ -26,7 +27,7 @@ export async function getStallSummaries(exhibitionIds: string[]): Promise<Map<st
   if (exhibitionIds.length === 0) return result;
   const [totals, free] = await Promise.all([
     prisma.stall.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: exhibitionIds } }, _count: { _all: true } }),
-    prisma.stall.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: exhibitionIds }, status: "available" }, _count: { _all: true }, _min: { price: true } }),
+    prisma.stall.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: exhibitionIds }, status: "available", ...notHeldWhere() }, _count: { _all: true }, _min: { price: true } }),
   ]);
   for (const row of totals) result.set(row.exhibitionId, { startingPrice: null, available: 0, total: row._count._all });
   for (const row of free) {
@@ -42,7 +43,7 @@ export async function getStallSummaries(exhibitionIds: string[]): Promise<Map<st
 export async function getStallTypeSummary(exhibitionId: string): Promise<{ summary: StallSummary; types: StallTypeSummary[] }> {
   const [all, free] = await Promise.all([
     prisma.stall.groupBy({ by: ["stallType", "size"], where: { exhibitionId }, _count: { _all: true }, _min: { price: true }, _max: { price: true } }),
-    prisma.stall.groupBy({ by: ["stallType", "size"], where: { exhibitionId, status: "available" }, _count: { _all: true }, _min: { price: true } }),
+    prisma.stall.groupBy({ by: ["stallType", "size"], where: { exhibitionId, status: "available", ...notHeldWhere() }, _count: { _all: true }, _min: { price: true } }),
   ]);
   const key = (row: { stallType: string | null; size: string | null }) => `${row.stallType ?? ""}|${row.size ?? ""}`;
   const freeByKey = new Map(free.map((row) => [key(row), row]));

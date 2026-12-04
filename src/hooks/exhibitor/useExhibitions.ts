@@ -201,6 +201,30 @@ export function useBulkDeleteStalls(exhibitionId: string) {
   });
 }
 
+/** Keeps a free stall for one approved exhibitor, optionally until a date (YYYY-MM-DD). */
+export function useHoldStall(exhibitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ stallId, ...data }: { stallId: string; participationId: string; heldUntil?: string | null; note?: string | null }) =>
+      api.put<{ held: true; heldForName: string; heldUntil: string | null }>(`/api/exhibitions/${exhibitionId}/stalls/${stallId}/hold`, data),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
+}
+
+export function useReleaseStallHold(exhibitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (stallId: string) => api.delete(`/api/exhibitions/${exhibitionId}/stalls/${stallId}/hold`),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
+}
+
 export function useDeleteStall(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({

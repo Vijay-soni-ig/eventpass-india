@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { canReserveDespiteHold } from "../lib/stallHolds";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { can, exhibitorRoleToRole } from "../lib/permissions";
@@ -116,6 +117,11 @@ router.get("/", async (req, res) => {
               },
             },
             stalls: true,
+            // Stalls the organizer is holding for this participation (see stallHolds.ts).
+            heldStalls: {
+              where: { status: "available", OR: [{ heldUntil: null }, { heldUntil: { gt: new Date() } }] },
+              select: { id: true, code: true, stallType: true, size: true, price: true, heldUntil: true, holdNote: true },
+            },
           },
           orderBy: { createdAt: "desc" },
         })
@@ -397,6 +403,8 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
         }
       }
       if (!claimable) throw new Error("STALL_UNAVAILABLE");
+      // An organizer hold keeps the stall for one participation (see stallHolds.ts).
+      if (!canReserveDespiteHold(locked, participation.id)) throw new Error("STALL_HELD");
 
       // Conditional update guards against a concurrent request reserving the
       // same stall between the checks above and this write (the TOCTOU race
@@ -405,8 +413,8 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       // the WHERE clause is kept as defense in depth rather than relying on
       // lock ordering alone.
       const claimed = await tx.stall.updateMany({
-        where: { id: locked.id, status: "available" },
-        data: { status: "reserved", exhibitionExhibitorId: participation.id, reservedAt: new Date() },
+        where: { id: locked.id, status: "available", OR: [{ heldForId: null }, { heldUntil: { lte: new Date() } }, { heldForId: participation.id }] },
+        data: { status: "reserved", exhibitionExhibitorId: participation.id, reservedAt: new Date(), heldForId: null, heldUntil: null, holdNote: null },
       });
       if (claimed.count === 0) throw new Error("STALL_UNAVAILABLE");
 
@@ -443,6 +451,9 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
   } catch (err) {
     if (err instanceof Error && err.message === "STALL_NOT_FOUND") {
       return res.status(404).json({ error: "Stall not found" });
+    }
+    if (err instanceof Error && err.message === "STALL_HELD") {
+      return res.status(409).json({ error: "That stall is being held for another exhibitor. Please pick another." });
     }
     if (err instanceof Error && (err.message === "STALL_UNAVAILABLE" || err.message === "PARTICIPATION_CHANGED")) {
       return res.status(409).json({ error: "That stall was just taken by someone else. Please pick another." });
@@ -504,7 +515,7 @@ async function getAuthorizedPublishedFloorPlans(
         select: { id: true },
       });
       if (!participation) return null;
-      return getPublishedFloorPlans(exhibitionId, tx);
+      return getPublishedFloorPlans(exhibitionId, tx, participation.id);
     },
   );
 }

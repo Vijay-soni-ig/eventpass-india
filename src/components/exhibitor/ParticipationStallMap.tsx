@@ -11,6 +11,7 @@ import { HallPlans } from "@/components/floorplan/HallPlans";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { formatShortDate } from "@/lib/dateFormat";
 
 /**
  * The exhibitor's stall map for one participation, on the Stalls page. Approved
@@ -39,6 +40,7 @@ export function ParticipationStallMap({
 
   const reason = readOnlyReason(participation, canManage, bookingBlock);
   const mineStallIds = (participation.stalls ?? []).map((stall) => stall.id);
+  const held = participation.heldStalls ?? [];
 
   const handleSelect = (stallId: string) => {
     if (reason) {
@@ -78,6 +80,13 @@ export function ParticipationStallMap({
   return (
     <div className="space-y-3">
       <BookingBlockedNotice block={bookingBlock} />
+      {held.length > 0 && !reason && (
+        <div role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm">
+          The organizer is holding {held.length === 1 ? "a stall" : `${held.length} stalls`} for you:{" "}
+          <strong>{held.map((s) => s.code ?? "stall").join(", ")}</strong>
+          {held.length === 1 && held[0].heldUntil ? ` (until ${formatShortDate(held[0].heldUntil)})` : ""}. Reserve {held.length === 1 ? "it" : "one"} from the map.
+        </div>
+      )}
       <HallPlans floorPlans={floorPlans}>
         {(plan) => (
           <FloorPlanStallPicker
