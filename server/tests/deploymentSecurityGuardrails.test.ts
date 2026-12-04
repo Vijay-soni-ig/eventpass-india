@@ -52,3 +52,14 @@ test("staging public asset references use the trusted API origin when no CDN bas
     /STORAGE_PUBLIC_BASE_URL:\s*\$\{STORAGE_PUBLIC_BASE_URL:-https:\/\/\$\{STAGING_API_HOST\}\/api\/storage\/public\}/,
   );
 });
+
+test("production Compose passes the payment, webhook and API-origin settings the app needs", () => {
+  const compose = readLf(path.join(repoRoot, "docker-compose.production.yml"), "utf8");
+
+  // Without the build arg the SPA would call /api on its own nginx, which does not proxy the API.
+  assert.match(compose, /VITE_API_URL:\s*\$\{VITE_API_URL:\?/);
+  // Organizer Razorpay keys are encrypted with this key; the API must receive it.
+  assert.match(compose, /PAYMENT_CREDENTIALS_KEY:\s*\$\{PAYMENT_CREDENTIALS_KEY/);
+  // Webhook URLs shown to organizers must point at the API host, not the web app.
+  assert.match(compose, /PUBLIC_API_BASE_URL:\s*\$\{PUBLIC_API_BASE_URL:\?/);
+});

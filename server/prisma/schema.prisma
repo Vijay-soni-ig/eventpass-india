@@ -1595,6 +1595,8 @@ enum PlanPurchaseStatus {
   paid
   failed
   cancelled
+  /// A platform admin refunded the payment in full; the plan was taken back.
+  refunded
 }
 
 /// One organizer buying a plan from ExhibitTix (the platform collects this
@@ -1623,6 +1625,7 @@ model PlanPurchase {
   periodStart          DateTime?
   periodEnd            DateTime?
   paidAt               DateTime?
+  refundedAt           DateTime?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -1636,6 +1639,8 @@ enum ReferralCreditStatus {
   available
   reserved
   redeemed
+  /// The purchase that earned it was refunded before the credit was used.
+  revoked
 }
 
 /// INR 5,000 off the referrer's next paid plan, earned when an organizer

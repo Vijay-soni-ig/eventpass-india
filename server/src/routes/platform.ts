@@ -14,6 +14,7 @@ import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { reconcilePayments, recoverProviderOrders, reconcileProviderRefunds } from "../lib/paymentReconciliation";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import exhibitorKycReviewRouter from "./platformExhibitorKyc";
+import platformPlanPurchasesRouter from "./platformPlanPurchases";
 
 const router = Router();
 
@@ -29,6 +30,7 @@ router.use(requireAuth, requirePlatformAdmin);
 
 router.use("/exhibitors", exhibitorKycReviewRouter);
 router.use("/events", platformEventCancellationRouter);
+router.use("/plan-purchases", platformPlanPurchasesRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),

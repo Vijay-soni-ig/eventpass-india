@@ -25,6 +25,7 @@ import {
   useChangeSubscriptionPlan,
 } from "@/hooks/platform/usePlatformAdmin";
 import { ApiError } from "@/lib/apiClient";
+import { PlanPurchasesCard } from "@/components/platform/PlanPurchasesCard";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
 // Phase 20B — administrative subscription lifecycle actions only. There is
@@ -171,6 +172,8 @@ export function SubscriptionPanel({
           </Button>
         </div>
       </div>
+
+      <PlanPurchasesCard organizerId={organizerId} />
 
       <AlertDialog open={confirmAction !== null} onOpenChange={(open) => !open && setConfirmAction(null)}>
         <AlertDialogContent>
