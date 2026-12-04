@@ -28,6 +28,14 @@ describe("eventKpis", () => {
   });
 });
 
+describe("eventKpis for exhibitions", () => {
+  it("counts tickets sold at the exhibition checkout as sold", () => {
+    const tiles = eventKpis({ ...base, tickets: { sold: 0, active: 0, used: 0, cancelled: 0, refunded: 0 }, exhibition: { confirmedStallBookings: 1, paidVisitorTickets: 3 } });
+    expect(tiles[0].value).toBe("3");
+    expect(tiles[2].hint).toBe("of 3 tickets");
+  });
+});
+
 describe("formatEventRange", () => {
   it("uses day-month-year and never shifts a date-only value", () => {
     expect(formatEventRange("2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z")).toBe("10 Dec 2026 – 11 Dec 2026");
