@@ -13,11 +13,13 @@ export interface EventKpi {
  * returned it (payment:view); gross and refunds are kept apart rather than mixed into one number.
  */
 export function eventKpis(summary: EventSummary): EventKpi[] {
+  // Tickets sold at the exhibition's own checkout are not Event tickets, but they are sold tickets.
+  const sold = summary.tickets.sold + (summary.exhibition?.paidVisitorTickets ?? 0);
   const tiles: EventKpi[] = [
     {
       key: "tickets",
       label: "Tickets sold",
-      value: summary.tickets.sold.toLocaleString("en-IN"),
+      value: sold.toLocaleString("en-IN"),
       hint: summary.tickets.cancelled + summary.tickets.refunded > 0
         ? `${summary.tickets.cancelled + summary.tickets.refunded} cancelled or refunded`
         : undefined,
@@ -32,7 +34,7 @@ export function eventKpis(summary: EventSummary): EventKpi[] {
       key: "checkins",
       label: "Checked in",
       value: summary.checkIns.toLocaleString("en-IN"),
-      hint: summary.tickets.sold > 0 ? `of ${summary.tickets.sold.toLocaleString("en-IN")} tickets` : undefined,
+      hint: sold > 0 ? `of ${sold.toLocaleString("en-IN")} tickets` : undefined,
     },
   ];
   if (summary.money) {

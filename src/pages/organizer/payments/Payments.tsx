@@ -59,7 +59,8 @@ function toRows(
     status: b.payment?.status ?? b.paymentStatus,
     createdAt: b.createdAt,
     allowPartialRefund: true,
-    canRefund: true,
+    // The server refuses to refund a checked-in ticket; don't offer it.
+    canRefund: !b.checkInStatus,
   }));
   const eventTicketRows: Row[] = eventTicketOrders.map((order) => ({
     paymentId: order.payment?.id ?? order.paymentId,

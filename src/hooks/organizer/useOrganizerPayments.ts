@@ -32,6 +32,7 @@ export interface TicketPaymentRow {
   attendeeEmail: string | null;
   amountPaid: string | number;
   paymentStatus: PaymentStatus;
+  checkInStatus?: boolean;
   createdAt: string;
   exhibition: { id: string; name: string };
   ticketType: { id: string; name: string } | null;
