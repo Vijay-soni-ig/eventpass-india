@@ -36,6 +36,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Progress } from "@/components/ui/progress";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -1060,7 +1070,11 @@ function FloorPlanCanvasEditor({
 
   const canPublish = editable && objects.length > 0 && !publishPlan.isPending;
 
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+
+  // The mutation (expected-version check) is unchanged; this only adds a review step first.
   function handlePublish() {
+    setPublishConfirmOpen(false);
     publishPlan.mutate(versionRef.current, {
       onSuccess: () => toast.success("Floor plan published"),
       onError: (err) => toast.error(errorMessage(err, "Failed to publish floor plan")),
@@ -1079,6 +1093,33 @@ function FloorPlanCanvasEditor({
 
   return (
     <div className="space-y-4">
+      <AlertDialog open={publishConfirmOpen} onOpenChange={setPublishConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Publish this floor plan?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>
+                  {objects.length} {objects.length === 1 ? "stall is" : "stalls are"} placed on the map.
+                  {unmappedStalls.length > 0
+                    ? ` ${unmappedStalls.length} ${unmappedStalls.length === 1 ? "stall isn't" : "stalls aren't"} placed and won't appear for visitors.`
+                    : " Every stall is placed."}
+                </p>
+                <p>
+                  {hasLivePlan
+                    ? "This replaces the plan exhibitors and visitors see now."
+                    : "Exhibitors and visitors will see this plan straight away."}{" "}
+                  The plan is locked once published; editing it later creates a new draft.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={handlePublish}>Publish plan</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="bg-card border border-border rounded-xl p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1090,7 +1131,7 @@ function FloorPlanCanvasEditor({
           {canEdit && (
             <div className="flex flex-col items-end gap-1">
               {isDraft ? (
-                <Button onClick={handlePublish} disabled={!canPublish}>
+                <Button onClick={() => setPublishConfirmOpen(true)} disabled={!canPublish}>
                   <Rocket className="w-4 h-4 mr-2" />
                   {publishPlan.isPending ? "Publishing..." : "Publish"}
                 </Button>
