@@ -326,3 +326,10 @@
     display: none;
   }
 }
+
+/* Phones: keep toasts above the bottom navigation / sticky action bar instead of covering it. */
+@media (max-width: 767px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
