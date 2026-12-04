@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { useCreateTicketType, useUpdateTicketType, useDeleteTicketType } from "@/hooks/exhibitor/useExhibitions";
 import { useTicketBookings } from "@/hooks/exhibitor/useBookings";
+import { soldTotals } from "@/lib/bookingTotals";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
@@ -140,9 +141,7 @@ export default function Tickets() {
           </thead>
           <tbody className="divide-y divide-border">
             {ticketTypes.map((ticket) => {
-              const sold = attendeeBookings
-                .filter((b) => b.ticketTypeId === ticket.id)
-                .reduce((sum, b) => sum + b.quantity, 0);
+              const sold = soldTotals(attendeeBookings.filter((b) => b.ticketTypeId === ticket.id)).quantity;
               if (editingTicketId === ticket.id) {
                 return (
                   <tr key={ticket.id} className="bg-secondary/20">
