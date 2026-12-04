@@ -12,7 +12,8 @@ import { api } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
-const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+// Whole rupees stay whole; a half price such as 7,499.50 keeps both decimals instead of "7,499.5".
+const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 const PLAN_SUMMARY: Record<PlanQuote["code"], string> = {
   starter: "1 active event · 2,000 visitors · 100 stalls · 5 team seats",

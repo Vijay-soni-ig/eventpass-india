@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { eventHasEnded } from "../lib/eventLifecycle";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -152,6 +153,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
           throw new Error("VISIT_DATE_OUT_OF_RANGE");
         }
       }
+      if (eventHasEnded(ticket.event, now)) throw new Error("EVENT_ENDED");
       if (!isWithinSaleWindow(ticket)) throw new Error("SALE_CLOSED");
       if (parsed.data.quantity > ticket.maxPerOrder) throw new Error("MAX_PER_ORDER");
       const eventRegistrationId = await validateEventRegistration(
@@ -186,6 +188,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       TICKET_NOT_AVAILABLE: { status: 404, message: "Ticket type is not available" },
       TICKETING_DISABLED: { status: 409, message: "Ticketing is not enabled for this event" },
       SALE_CLOSED: { status: 409, message: "Ticket sales are not currently open" },
+      EVENT_ENDED: { status: 409, message: "This event has ended, so tickets are no longer on sale" },
       MAX_PER_ORDER: { status: 409, message: "Requested quantity exceeds the per-order limit" },
       VISIT_DATE_REQUIRED: { status: 400, message: "Choose a visit date for this Exhibition ticket" },
       VISIT_DATE_OUT_OF_RANGE: { status: 400, message: "Visit date must fall within the Exhibition dates" },

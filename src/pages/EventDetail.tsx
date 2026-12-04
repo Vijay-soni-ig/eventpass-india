@@ -3,6 +3,7 @@ import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Building2, Calendar, CheckCircle2, ExternalLink, Link2, MapPin, Share2, Ticket, Users } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,18 +29,15 @@ const VISITOR_VISIBLE_MODULES = new Set(["REGISTRATION", "TICKETING", "EXHIBITOR
 const moduleLabels: Record<string, string> = { REGISTRATION: "Registration", TICKETING: "Tickets", EXHIBITORS: "Exhibitors", STALL_BOOKING: "Stall booking", FLOOR_PLAN: "Floor plan", CHECK_IN: "Check-in", LEADS: "Lead capture", SPEAKERS: "Speakers", SESSIONS: "Sessions", SPONSORS: "Sponsors", VENDORS: "Vendors", VOLUNTEERS: "Volunteers", SEATING: "Seating", ANALYTICS: "Analytics", PARTICIPANTS: "Participants" };
 const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
 
-function eventStatusIsCompleted(status: string | undefined, endDate: string | null | undefined) {
-  if (status === "COMPLETED") return true;
-  return endDate ? new Date(endDate).getTime() < Date.now() : false;
-}
-
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
   const { data, isLoading, isError, refetch } = usePublicEvent(id);
   // /api/public/events/:id only returns modules that are enabled (and no `enabled` flag).
   const participantsEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "PARTICIPANTS"));
-  const ticketingEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "TICKETING"));
+  // A finished event keeps its page, but nothing on it can be bought. The server decides what "finished" means.
+  const ended = data?.ended ?? false;
+  const ticketingEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "TICKETING")) && !ended;
   const participantsQuery = usePublicEventParticipants(id, {}, participantsEnabled);
   const isExhibition = Boolean(data?.linkedExhibitionId);
   const ticketsQuery = usePublicEventTickets(id, ticketingEnabled);
@@ -49,10 +47,9 @@ export default function EventDetail() {
   if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   const { event } = data;
-  const isCompleted = eventStatusIsCompleted(event.status, event.endDate);
   // Only modules a visitor can act on or see; operational ones (check-in, analytics, lead capture, stall booking,
   // vendors, volunteers) are organizer/exhibitor tooling and must not appear as "what's available" to the public.
-  const modules = event.moduleEnablements.filter(m => VISITOR_VISIBLE_MODULES.has(m.moduleType)).map(m => moduleLabels[m.moduleType] ?? m.moduleType.replace(/_/g, " "));
+  const modules = event.moduleEnablements.filter(m => VISITOR_VISIBLE_MODULES.has(m.moduleType) && !(ended && (m.moduleType === "REGISTRATION" || m.moduleType === "TICKETING"))).map(m => moduleLabels[m.moduleType] ?? m.moduleType.replace(/_/g, " "));
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
     const key = participantLabels[participant.participantType] ?? "Participants";
@@ -140,6 +137,15 @@ export default function EventDetail() {
       </div></section>
 
       <section className={`container mx-auto px-4 py-8 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
+        {ended && (
+          <Alert variant="info" className="mb-6" data-testid="event-ended-notice">
+            <AlertTitle>This event has ended</AlertTitle>
+            <AlertDescription>
+              Tickets and registration are closed. You can still read the details below.{" "}
+              <Link to="/events" className="font-medium text-primary underline underline-offset-4">Browse upcoming events</Link>
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="h-56 w-full bg-muted sm:h-72 lg:h-96">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
@@ -197,7 +203,7 @@ export default function EventDetail() {
             </div></CardContent></Card>
           </div>
 
-          <aside><Card className="sticky top-24"><CardHeader><CardTitle>Plan your visit</CardTitle></CardHeader><CardContent className="space-y-3">
+          <aside><Card className="sticky top-24"><CardHeader><CardTitle>{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
             {ticketingEnabled && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
                 <p className="text-xs text-muted-foreground">Tickets from</p>
@@ -209,10 +215,10 @@ export default function EventDetail() {
               <li className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</li>
             </ul>
             {ticketingEnabled && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
-            {event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant="outline" asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
+            {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant="outline" asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
             {isExhibition && !ticketingEnabled && <Button variant="ghost" asChild className="w-full"><Link to={`/exhibition/${data.linkedExhibitionId}`}>Explore exhibition features</Link></Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
-            <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>
+            {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
           </CardContent></Card></aside>
         </div>
       </section>
