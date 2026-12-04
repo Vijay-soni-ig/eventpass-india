@@ -1485,6 +1485,8 @@ model FloorPlan {
   backgroundOpacity    Int         @default(100)
   backgroundBrightness Int         @default(100)
   backgroundFit        String      @default("contain")
+  // Real-world length of one canvas unit, in metres (null = not calibrated). Enables areas and per-sq-m pricing.
+  scaleMetresPerUnit   Decimal?    @db.Decimal(12, 6)
   canvasWidth   Decimal            @db.Decimal(12, 2)
   canvasHeight  Decimal            @db.Decimal(12, 2)
   publishedAt   DateTime?

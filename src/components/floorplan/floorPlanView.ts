@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
+import { formatArea, readScale, stallAreaSqm } from "@/lib/planScale";
 
 // How a read-only floor plan is coloured and filtered. Shared by the public map
 // and the exhibitor stall picker so both read the same way.
@@ -45,6 +46,19 @@ export function findStallByCode<T extends { code: string | null }>(stalls: T[], 
   const wanted = query.trim().toLowerCase();
   if (!wanted) return null;
   return stalls.find((s) => (s.code ?? "").trim().toLowerCase() === wanted) ?? null;
+}
+
+/** "15 sq m" for a stall on a calibrated plan, or null when the plan has no scale or the stall is not on it. */
+export function areaLabelFor(
+  plan: { scaleMetresPerUnit?: number | string | null; objects: Array<{ stallId: string; width: string | number; height: string | number }> },
+  stallId: string
+): string | null {
+  const scale = readScale(plan.scaleMetresPerUnit);
+  if (!scale) return null;
+  const object = plan.objects.find((o) => o.stallId === stallId);
+  if (!object) return null;
+  const area = stallAreaSqm(Number(object.width), Number(object.height), scale);
+  return Number.isFinite(area) && area > 0 ? formatArea(area) : null;
 }
 
 /** At most this many stalls can be compared side by side. */
