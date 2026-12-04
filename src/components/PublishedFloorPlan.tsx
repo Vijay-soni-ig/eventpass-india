@@ -10,7 +10,8 @@ import {
   DEFAULT_VIEW,
   formatPrice,
   priceRange,
-  priceVisual,
+  stallVisual,
+  distinctZones,
   stallMatchesFilters,
   toggleCompare,
   MAX_COMPARE,
@@ -66,6 +67,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const reservedCount = stalls.filter((s) => s.status === 'reserved').length;
   const soldCount = stalls.filter((s) => s.status === 'sold').length;
   const range = priceRange(stalls);
+  const zones = distinctZones(stalls);
   const shownCount = stalls.filter((s) => stallMatchesFilters(s, view)).length;
   const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
   const overview = floorPlan.objects.map((o) => ({
@@ -125,7 +127,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             const stall = object.stall;
             const isAvailable = stall.status === 'available';
             const visible = stallMatchesFilters(stall, view);
-            const pv = view.mode === 'price' ? priceVisual(stall, range) : null;
+            const pv = stallVisual(stall, view, range, zones);
             return (
               <Tooltip key={object.id}>
                 <TooltipTrigger asChild>

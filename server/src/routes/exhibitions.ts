@@ -15,7 +15,19 @@ import { can, organizerRoleToRole } from "../lib/permissions";
 import { dateString } from "../lib/validation";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
-import { COMMERCIAL_STALL_FIELDS, assignDefaultStallCodes, isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../lib/stallRules";
+import {
+  COMMERCIAL_STALL_FIELDS,
+  MAX_BULK_STALLS,
+  MAX_PRICE_ADJUST_PERCENT,
+  MIN_PRICE_ADJUST_PERCENT,
+  adjustedPrice,
+  assignDefaultStallCodes,
+  isDuplicateStallCode,
+  normalizeStallCode,
+  normalizeZone,
+  stallDeleteBlock,
+  stallEditBlock,
+} from "../lib/stallRules";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import {
   lockOrganizerForEntitlement,
@@ -205,6 +217,7 @@ const stallInput = z.object({
   code: z.string().optional(),
   stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).optional(),
   size: z.string().optional(),
+  zone: z.string().max(60).nullable().optional(),
   price: z.number().nonnegative(),
   posX: z.number().optional(),
   posY: z.number().optional(),
@@ -1026,7 +1039,7 @@ router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
 
   const parsed = stallInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const data = { ...parsed.data, code: normalizeStallCode(parsed.data.code) };
+  const data = { ...parsed.data, code: normalizeStallCode(parsed.data.code), ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}) };
 
   try {
     const stall = await prisma.$transaction(async (tx) => {
@@ -1076,7 +1089,11 @@ router.put("/:id/stalls/:stallId", exhibitionMutationRateLimit, async (req, res)
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const patchKeys = Object.keys(parsed.data).filter((k) => (parsed.data as Record<string, unknown>)[k] !== undefined);
   if (patchKeys.length === 0) return res.status(400).json({ error: "No changes provided" });
-  const patch = { ...parsed.data, ...(parsed.data.code !== undefined ? { code: normalizeStallCode(parsed.data.code) ?? null } : {}) };
+  const patch = {
+    ...parsed.data,
+    ...(parsed.data.code !== undefined ? { code: normalizeStallCode(parsed.data.code) ?? null } : {}),
+    ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}),
+  };
 
   const stall = await prisma.stall.findFirst({
     where: { id: req.params.stallId, exhibitionId: existing.id },
@@ -1174,6 +1191,180 @@ router.delete("/:id/stalls/:stallId", exhibitionMutationRateLimit, async (req, r
     metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, code: stall.code },
   });
   res.status(204).end();
+});
+
+// -------- Bulk stall operations --------
+//
+// Both reuse the single-stall rules per stall: price, type and size only change on a free, never-booked
+// stall; deletion never touches a stall with booking history, an exhibitor, or a place on a published plan.
+// Stalls that do not qualify are skipped and reported, the rest are still applied.
+
+const stallIdList = z.array(z.string().trim().min(1).max(128)).min(1).max(MAX_BULK_STALLS);
+
+const bulkStallUpdateInput = z
+  .object({
+    stallIds: stallIdList,
+    set: z
+      .object({
+        price: z.number().nonnegative().max(100000000).optional(),
+        stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).optional(),
+        size: z.string().trim().max(40).nullable().optional(),
+        zone: z.string().max(60).nullable().optional(),
+      })
+      .strict()
+      .optional(),
+    /** Raises (positive) or lowers (negative) each stall's own price by this many percent. */
+    adjustPricePercent: z.number().min(MIN_PRICE_ADJUST_PERCENT).max(MAX_PRICE_ADJUST_PERCENT).optional(),
+  })
+  .strict()
+  .refine((v) => Object.values(v.set ?? {}).some((x) => x !== undefined) || v.adjustPricePercent !== undefined, { message: "Choose something to change." })
+  .refine((v) => !(v.set?.price !== undefined && v.adjustPricePercent !== undefined), { message: "Set a price or adjust it by a percentage, not both." });
+
+interface BulkSkip {
+  id: string;
+  code: string | null;
+  reason: string;
+}
+
+router.patch("/:id/stalls/bulk", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = bulkStallUpdateInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  const { set = {}, adjustPricePercent } = parsed.data;
+  const ids = Array.from(new Set(parsed.data.stallIds));
+  const commercialKeys = [
+    ...(set.price !== undefined || adjustPricePercent !== undefined ? ["price"] : []),
+    ...(set.stallType !== undefined ? ["stallType"] : []),
+    ...(set.size !== undefined ? ["size"] : []),
+  ];
+  const touchesCommercial = commercialKeys.length > 0;
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const rows = await tx.stall.findMany({
+      where: { id: { in: ids }, exhibitionId: existing.id },
+      select: { id: true, code: true, status: true, price: true, exhibitionExhibitorId: true, _count: { select: { bookings: true } } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const skipped: BulkSkip[] = [];
+    let updated = 0;
+    for (const id of ids) {
+      const row = byId.get(id);
+      if (!row) {
+        skipped.push({ id, code: null, reason: "Stall not found in this exhibition." });
+        continue;
+      }
+      const block = stallEditBlock({ status: row.status, bookingCount: row._count.bookings, hasExhibitor: row.exhibitionExhibitorId !== null }, commercialKeys);
+      if (block) {
+        skipped.push({ id, code: row.code, reason: "Booked or reserved stalls keep their price, type and size." });
+        continue;
+      }
+      const data: Prisma.StallUpdateManyMutationInput = {};
+      if (set.price !== undefined) data.price = set.price;
+      if (adjustPricePercent !== undefined) data.price = adjustedPrice(Number(row.price), adjustPricePercent);
+      if (set.stallType !== undefined) data.stallType = set.stallType;
+      if (set.size !== undefined) data.size = set.size === null || set.size === "" ? null : set.size;
+      if (set.zone !== undefined) data.zone = normalizeZone(set.zone);
+      // Guarded again inside the write, so a booking that lands meanwhile is never overwritten.
+      const result = await tx.stall.updateMany({
+        where: {
+          id,
+          exhibitionId: existing.id,
+          ...(touchesCommercial ? { status: "available" as const, exhibitionExhibitorId: null, bookings: { none: {} } } : {}),
+        },
+        data,
+      });
+      if (result.count === 0) skipped.push({ id, code: row.code, reason: "This stall changed while you were editing. Refresh and try again." });
+      else updated += 1;
+    }
+    return { updated, skipped };
+  });
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "stall.bulk_updated",
+    entityType: "Exhibition",
+    entityId: existing.id,
+    metadata: {
+      exhibitionId: existing.id,
+      organizerId: existing.organizerId,
+      requested: ids.length,
+      updated: outcome.updated,
+      skipped: outcome.skipped.length,
+      fields: [...Object.keys(set).filter((k) => (set as Record<string, unknown>)[k] !== undefined), ...(adjustPricePercent !== undefined ? ["adjustPricePercent"] : [])],
+    },
+  });
+  return res.json(outcome);
+});
+
+const bulkStallDeleteInput = z.object({ stallIds: stallIdList }).strict();
+
+router.post("/:id/stalls/bulk-delete", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = bulkStallDeleteInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const ids = Array.from(new Set(parsed.data.stallIds));
+
+  const rows = await prisma.stall.findMany({
+    where: { id: { in: ids }, exhibitionId: existing.id },
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      exhibitionExhibitorId: true,
+      _count: { select: { bookings: true } },
+      floorPlanObjects: { where: { floorPlan: { status: "published" } }, select: { id: true }, take: 1 },
+    },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const skipped: BulkSkip[] = [];
+  const eligible: typeof rows = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) {
+      skipped.push({ id, code: null, reason: "Stall not found in this exhibition." });
+      continue;
+    }
+    const block = stallDeleteBlock({
+      status: row.status,
+      bookingCount: row._count.bookings,
+      hasExhibitor: row.exhibitionExhibitorId !== null,
+      inPublishedFloorPlan: row.floorPlanObjects.length > 0,
+    });
+    if (block) skipped.push({ id, code: row.code, reason: block });
+    else eligible.push(row);
+  }
+
+  // One guarded statement: bookings and plan objects cascade on delete, so anything that became
+  // booked, assigned or published since the checks above is left alone.
+  const deletable = eligible.map((row) => row.id);
+  const { count } = deletable.length
+    ? await prisma.stall.deleteMany({
+        where: {
+          id: { in: deletable },
+          exhibitionId: existing.id,
+          status: "available",
+          exhibitionExhibitorId: null,
+          bookings: { none: {} },
+          floorPlanObjects: { none: { floorPlan: { status: "published" } } },
+        },
+      })
+    : { count: 0 };
+  if (count < eligible.length) {
+    const remaining = new Set((await prisma.stall.findMany({ where: { id: { in: deletable } }, select: { id: true } })).map((r) => r.id));
+    for (const row of eligible) if (remaining.has(row.id)) skipped.push({ id: row.id, code: row.code, reason: "This stall changed while you were deleting. Refresh and try again." });
+  }
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "stall.bulk_deleted",
+    entityType: "Exhibition",
+    entityId: existing.id,
+    metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, requested: ids.length, deleted: count, skipped: skipped.length, codes: eligible.map((row) => row.code).slice(0, MAX_BULK_STALLS) },
+  });
+  return res.json({ deleted: count, skipped });
 });
 
 // -------- Exhibition <-> Exhibitor participation (organizer side) --------

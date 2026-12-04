@@ -4,7 +4,7 @@ import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
 // How a read-only floor plan is coloured and filtered. Shared by the public map
 // and the exhibitor stall picker so both read the same way.
 
-export type ColorMode = "status" | "price";
+export type ColorMode = "status" | "price" | "type" | "zone";
 export type TypeFilter = "all" | "premium" | "standard" | "basic" | "corner" | "island";
 
 export interface MapView {
@@ -96,6 +96,76 @@ export function stallMatchesFilters(stall: PublicStallSummary, view: MapView, di
 export interface PriceVisual {
   className: string;
   style?: CSSProperties;
+}
+
+/** Theme colours used for categories, in order. Each is a CSS variable holding "H S% L%". */
+const CATEGORY_TOKENS = ["--primary", "--info", "--success", "--warning", "--destructive", "--muted-foreground"] as const;
+
+const TYPE_TOKEN: Record<string, (typeof CATEGORY_TOKENS)[number]> = {
+  premium: "--warning",
+  standard: "--info",
+  basic: "--muted-foreground",
+  corner: "--success",
+  island: "--primary",
+};
+
+export interface CategoryColour {
+  /** Stroke / swatch colour. */
+  solid: string;
+  /** Fill colour. */
+  fill: string;
+}
+
+function colourOf(token: string, alpha: number): CategoryColour {
+  return { solid: `hsl(var(${token}))`, fill: `hsl(var(${token}) / ${alpha})` };
+}
+
+/** Distinct zone labels in use, case-insensitive, sorted; the order fixes each zone's colour. */
+export function distinctZones(stalls: PublicStallSummary[]): string[] {
+  const seen = new Map<string, string>();
+  for (const stall of stalls) {
+    const label = (stall.zone ?? "").trim();
+    if (label && !seen.has(label.toLowerCase())) seen.set(label.toLowerCase(), label);
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
+}
+
+/** Colour for a stall type; unknown or unset types read as "basic". */
+export function typeColour(stallType: string | null | undefined): CategoryColour {
+  return colourOf(TYPE_TOKEN[stallType ?? ""] ?? "--muted-foreground", 0.35);
+}
+
+/** Colour for a zone: the theme colours in turn, lighter on the second lap so neighbours stay distinguishable. */
+export function zoneColour(zone: string | null | undefined, zones: string[]): CategoryColour | null {
+  const label = (zone ?? "").trim().toLowerCase();
+  if (!label) return null;
+  const index = zones.findIndex((z) => z.toLowerCase() === label);
+  if (index < 0) return null;
+  return colourOf(CATEGORY_TOKENS[index % CATEGORY_TOKENS.length], index >= CATEGORY_TOKENS.length ? 0.2 : 0.38);
+}
+
+/** What the legend shows for the type and zone colourings. */
+export function categoryLegend(mode: "type" | "zone", stalls: PublicStallSummary[]): Array<{ label: string; colour: CategoryColour }> {
+  if (mode === "type") {
+    const order = ["premium", "standard", "basic", "corner", "island"];
+    return order.filter((t) => stalls.some((s) => s.stallType === t)).map((t) => ({ label: t.charAt(0).toUpperCase() + t.slice(1), colour: typeColour(t) }));
+  }
+  const zones = distinctZones(stalls);
+  const legend = zones.map((z) => ({ label: z, colour: zoneColour(z, zones) as CategoryColour }));
+  if (stalls.some((s) => !(s.zone ?? "").trim())) legend.push({ label: "No zone", colour: colourOf("--muted-foreground", 0.15) });
+  return legend;
+}
+
+/**
+ * Appearance of a stall under the current colouring, or null for the plain status colours.
+ * Stalls that can no longer be booked turn grey in every colouring, like the price view.
+ */
+export function stallVisual(stall: PublicStallSummary, view: MapView, range: PriceRange | null, zones: string[]): PriceVisual | null {
+  if (view.mode === "price") return priceVisual(stall, range);
+  if (view.mode !== "type" && view.mode !== "zone") return null;
+  if (stall.status !== "available") return { className: "bg-muted border-border opacity-60" };
+  const colour = view.mode === "type" ? typeColour(stall.stallType) : zoneColour(stall.zone, zones) ?? colourOf("--muted-foreground", 0.15);
+  return { className: "hover:brightness-95", style: { backgroundColor: colour.fill, borderColor: colour.solid } };
 }
 
 /** Appearance of one stall when the map is coloured by price. */

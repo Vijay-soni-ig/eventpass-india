@@ -123,6 +123,8 @@ export interface Stall {
   code: string | null;
   stallType: StallType | null;
   size: string | null;
+  /** Organizer-defined grouping ("Entrance", "Hall A north"); coloured on the map and priced in bulk. */
+  zone?: string | null;
   price: string | number;
   status: StallStatus;
   posX: string | number | null;

@@ -29,6 +29,8 @@ export type PublishedFloorPlanStall = {
   stallType: string | null;
   /** Free-text size label the organizer entered (for example "3 x 3 m"); null when none. */
   size: string | null;
+  /** Organizer-defined grouping, or null. */
+  zone: string | null;
   price: number;
   status: string;
 };
@@ -112,8 +114,8 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
 
   const stallIds = objects.map((object) => object.stallId);
   const stalls = stallIds.length
-    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; price: Prisma.Decimal; status: string }>>(Prisma.sql`
-        SELECT id, code, "stallType", size, price, status FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
+    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string }>>(Prisma.sql`
+        SELECT id, code, "stallType", size, zone, price, status FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
       `)
     : [];
   const stallsById = new Map(stalls.map((stall) => [stall.id, stall]));
@@ -152,7 +154,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
         rotation: Number(object.rotation),
         zIndex: object.zIndex,
         labelVisible: object.labelVisible,
-        stall: stall ? { id: stall.id, code: stall.code, stallType: stall.stallType, size: stall.size, price: Number(stall.price), status: stall.status } : null,
+        stall: stall ? { id: stall.id, code: stall.code, stallType: stall.stallType, size: stall.size, zone: stall.zone, price: Number(stall.price), status: stall.status } : null,
       };
     }),
   };

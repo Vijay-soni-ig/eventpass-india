@@ -16,6 +16,8 @@ interface StallFormDialogProps {
   defaultExhibitionId?: string;
   /** When set, the dialog edits this stall; otherwise it creates a new one. */
   stall?: (Stall & { exhibitionId: string }) | null;
+  /** Zones already used in this exhibition, offered as suggestions. */
+  zones?: string[];
 }
 
 const STALL_TYPES: Array<{ value: StallType; label: string }> = [
@@ -26,12 +28,13 @@ const STALL_TYPES: Array<{ value: StallType; label: string }> = [
   { value: "island", label: "Island" },
 ];
 
-export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibitionId, stall }: StallFormDialogProps) {
+export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibitionId, stall, zones = [] }: StallFormDialogProps) {
   const isEdit = !!stall;
   const [exhibitionId, setExhibitionId] = useState(defaultExhibitionId ?? "");
   const [code, setCode] = useState("");
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
+  const [zone, setZone] = useState("");
   const [price, setPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -51,12 +54,14 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       setCode(stall.code ?? "");
       setStallType(stall.stallType ?? "standard");
       setSize(stall.size ?? "");
+      setZone(stall.zone ?? "");
       setPrice(String(Number(stall.price)));
     } else {
       setExhibitionId(defaultExhibitionId ?? exhibitions[0]?.id ?? "");
       setCode("");
       setStallType("standard");
       setSize("");
+      setZone("");
       setPrice("");
     }
   }, [open, stall, defaultExhibitionId, exhibitions]);
@@ -72,7 +77,8 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
 
     if (stall) {
       updateStall.mutate(
-        { id: stall.id, code: code.trim(), stallType, size: size.trim(), price: priceNumber },
+        // A reserved or sold stall only accepts a zone change; the rest is locked by the server.
+        commercialLocked ? { id: stall.id, zone: zone.trim() || null } : { id: stall.id, code: code.trim(), stallType, size: size.trim(), zone: zone.trim() || null, price: priceNumber },
         {
           onSuccess: () => {
             toast.success("Stall updated");
@@ -83,7 +89,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       );
     } else {
       createStall.mutate(
-        { code: code.trim() || undefined, stallType, size: size.trim() || undefined, price: priceNumber },
+        { code: code.trim() || undefined, stallType, size: size.trim() || undefined, zone: zone.trim() || null, price: priceNumber },
         {
           onSuccess: () => {
             toast.success("Stall added");
@@ -102,7 +108,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
           <DialogTitle>{isEdit ? "Edit stall" : "Add stall"}</DialogTitle>
           <DialogDescription>
             {commercialLocked
-              ? "This stall is reserved or sold, so its code, type, size and price are locked."
+              ? "This stall is reserved or sold, so its code, type, size and price are locked. You can still change its zone."
               : "Stall type, size and price are what exhibitors see when they choose a stall."}
           </DialogDescription>
         </DialogHeader>
@@ -162,6 +168,23 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
                 disabled={commercialLocked}
               />
             </div>
+            <div className="col-span-2 space-y-2">
+              <Label htmlFor="stall-zone">Zone (optional)</Label>
+              <Input
+                id="stall-zone"
+                list="stall-zone-options"
+                maxLength={60}
+                placeholder="e.g. Entrance, Hall A north"
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+              />
+              <datalist id="stall-zone-options">
+                {zones.map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
+              <p className="text-xs text-muted-foreground">Zones get their own colour on the map and can be priced together.</p>
+            </div>
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -174,7 +197,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={pending || commercialLocked}>
+          <Button onClick={handleSubmit} disabled={pending}>
             {pending ? "Saving..." : isEdit ? "Save changes" : "Add stall"}
           </Button>
         </DialogFooter>

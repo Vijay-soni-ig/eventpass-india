@@ -10,7 +10,9 @@ import {
   BAND_ALPHA,
   DEFAULT_VIEW,
   bookedPercent,
+  categoryLegend,
   distinctSizes,
+  distinctZones,
   findStallByCode,
   formatPrice,
   isFiltered,
@@ -38,6 +40,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
   const sizes = distinctSizes(stalls);
   const allPrices = stalls.map((s) => Number(s.price)).filter(Number.isFinite);
   const topPrice = allPrices.length ? Math.max(...allPrices) : 0;
+  const hasZones = distinctZones(stalls).length > 0;
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-3">
@@ -64,6 +67,28 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
           >
             Price
           </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={view.mode === "type" ? "secondary" : "outline"}
+            aria-pressed={view.mode === "type"}
+            className="h-11 md:h-8"
+            onClick={() => onChange({ ...view, mode: "type" })}
+          >
+            Type
+          </Button>
+          {hasZones && (
+            <Button
+              type="button"
+              size="sm"
+              variant={view.mode === "zone" ? "secondary" : "outline"}
+              aria-pressed={view.mode === "zone"}
+              className="h-11 md:h-8"
+              onClick={() => onChange({ ...view, mode: "zone" })}
+            >
+              Zone
+            </Button>
+          )}
         </div>
 
         <div className="relative w-full sm:w-48">
@@ -184,6 +209,16 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
           ) : (
             <p className="text-xs text-muted-foreground">No stalls are available to price.</p>
           )
+        ) : view.mode === "type" || view.mode === "zone" ? (
+          <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label={view.mode === "type" ? "Stall types" : "Zones"}>
+            {categoryLegend(view.mode, stalls).map((item) => (
+              <li key={item.label} className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border" style={{ backgroundColor: item.colour.fill, borderColor: item.colour.solid }} aria-hidden />
+                {item.label}
+              </li>
+            ))}
+            <li>Booked stalls are grey.</li>
+          </ul>
         ) : (
           <span />
         )}

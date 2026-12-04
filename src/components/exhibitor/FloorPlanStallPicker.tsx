@@ -10,7 +10,8 @@ import {
   DEFAULT_VIEW,
   formatPrice,
   priceRange,
-  priceVisual,
+  stallVisual,
+  distinctZones,
   stallMatchesFilters,
   toggleCompare,
   MAX_COMPARE,
@@ -119,6 +120,7 @@ export default function FloorPlanStallPicker({
   const reservedCount = stalls.filter((s) => s.status === "reserved").length;
   const soldCount = stalls.filter((s) => s.status === "sold").length;
   const range = priceRange(stalls);
+  const zones = distinctZones(stalls);
   const shownCount = stalls.filter((s) => stallMatchesFilters(s, view, disabledSet)).length;
   const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
   const overview = floorPlan.objects.map((o) => ({
@@ -185,7 +187,7 @@ export default function FloorPlanStallPicker({
             const visible = stallMatchesFilters(stall, view, disabledSet);
             const isSelectable = stall.status === "available" && !disabledSet.has(stall.id) && visible;
             const isMine = mineSet.has(stall.id);
-            const pv = view.mode === "price" ? priceVisual(stall, range) : null;
+            const pv = stallVisual(stall, view, range, zones);
             return (
               <Tooltip key={object.id}>
                 <TooltipTrigger asChild>
