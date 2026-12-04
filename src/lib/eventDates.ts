@@ -22,3 +22,17 @@ export function formatEventDays(start: string | null | undefined, end?: string |
 export function mapsSearchUrl(location: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
 }
+
+/**
+ * Bounds for a visit-date <input type="date">: from the later of today and the
+ * first event day, to the last event day. Both are YYYY-MM-DD, which is the only
+ * form a date input accepts (a full ISO timestamp is silently ignored).
+ */
+export function visitDateRange(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  today: string = new Date().toISOString().slice(0, 10),
+): { min: string; max: string | undefined } {
+  const first = start ? start.slice(0, 10) : today;
+  return { min: first > today ? first : today, max: end ? end.slice(0, 10) : undefined };
+}

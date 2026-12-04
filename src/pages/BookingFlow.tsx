@@ -37,6 +37,7 @@ import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { getBookingIntentKey, saveBookingDraft, loadBookingDraft } from "@/lib/bookingIntent";
+import { visitDateRange } from "@/lib/eventDates";
 
 type BookingStep = "tickets" | "details" | "payment" | "confirmation";
 
@@ -437,8 +438,8 @@ const BookingFlow = () => {
                         type="date"
                         value={visitDate}
                         onChange={(e) => setVisitDate(e.target.value)}
-                        min={new Date().toISOString().split("T")[0]}
-                        max={exhibition.endDate ?? undefined}
+                        min={visitDateRange(exhibition.startDate, exhibition.endDate).min}
+                        max={visitDateRange(exhibition.startDate, exhibition.endDate).max}
                         className="h-14 pl-12 text-base rounded-xl"
                       />
                     </div>
@@ -750,7 +751,7 @@ const BookingFlow = () => {
                     </p>
                     <p className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald" />
-                      Free cancellation up to 24 hours
+                      Refunds follow the event's refund policy
                     </p>
                     <p className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald" />

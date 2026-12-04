@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { useExhibitions, useDeleteExhibition, useDuplicateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { useTicketBookings, useStallBookings } from "@/hooks/exhibitor/useBookings";
+import { soldTotals } from "@/lib/bookingTotals";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -54,17 +55,13 @@ export default function ExhibitionsList() {
   const formatCurrency = (amount: number) => `₹${(amount / 100000).toFixed(1)}L`;
 
   const revenueFor = (exhibitionId: string) => {
-    const ticketRevenue = ticketBookings
-      .filter((b) => b.exhibitionId === exhibitionId)
-      .reduce((sum, b) => sum + Number(b.amountPaid || 0), 0);
-    const stallRevenue = stallBookings
-      .filter((b) => b.exhibitionId === exhibitionId)
-      .reduce((sum, b) => sum + Number(b.amountPaid || 0), 0);
+    const ticketRevenue = soldTotals(ticketBookings.filter((b) => b.exhibitionId === exhibitionId)).revenue;
+    const stallRevenue = soldTotals(stallBookings.filter((b) => b.exhibitionId === exhibitionId)).revenue;
     return ticketRevenue + stallRevenue;
   };
 
   const ticketsSoldFor = (exhibitionId: string) =>
-    ticketBookings.filter((b) => b.exhibitionId === exhibitionId).reduce((sum, b) => sum + b.quantity, 0);
+    soldTotals(ticketBookings.filter((b) => b.exhibitionId === exhibitionId)).quantity;
 
   const handleDuplicate = (id: string) => {
     duplicateExhibition.mutate(id, {

@@ -63,4 +63,13 @@ test("public organizer upcoming listing excludes private and unpublished canonic
   assert.ok(listedIds.includes(visible.id), "published, public, future Event should be listed");
   assert.equal(listedIds.includes(privateEvent.id), false, "private Event must not be listed publicly");
   assert.equal(listedIds.includes(draftEvent.id), false, "unpublished Event must not be listed publicly");
+
+  // The cards need the organizer and the linked exhibition id, and the
+  // public payload must not carry internal columns.
+  const listed = (body.events as unknown as Array<Record<string, unknown>>).find((event) => event.id === visible.id)!;
+  assert.ok(listed.organizer && (listed.organizer as { slug?: string }).slug === slug, "organizer is included for the card");
+  assert.ok("exhibition" in listed, "linked exhibition id is included for the card link");
+  for (const internal of ["ownerId", "organizerId", "ticketProcessingFeePaidBy", "stallProcessingFeePaidBy", "archivedAt"]) {
+    assert.equal(internal in listed, false, `${internal} must not be exposed publicly`);
+  }
 });

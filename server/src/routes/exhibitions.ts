@@ -171,14 +171,26 @@ router.get("/", async (req, res) => {
         },
         include: {
           ticketTypes: true,
-          stalls: true,
+          stalls: { include: { exhibitionExhibitor: { select: { business: { select: { companyName: true } } } } } },
           event: { select: { id: true } },
           _count: { select: { ticketBookings: true, stallBookings: true } },
         },
         orderBy: { createdAt: "desc" },
       })
     : [];
-  res.json({ exhibitions: exhibitions.map(({ event, ...exhibition }) => ({ ...exhibition, eventId: event?.id ?? null })) });
+  // A stall booked through an exhibitor participation has no buyerName of its
+  // own (that column belongs to the older direct-booking flow), so the stalls
+  // screen showed "—" for every exhibitor booking. Fall back to the business.
+  res.json({
+    exhibitions: exhibitions.map(({ event, stalls, ...exhibition }) => ({
+      ...exhibition,
+      stalls: stalls.map(({ exhibitionExhibitor, ...stall }) => ({
+        ...stall,
+        buyerName: stall.buyerName ?? exhibitionExhibitor?.business.companyName ?? null,
+      })),
+      eventId: event?.id ?? null,
+    })),
+  });
 });
 
 const ticketInput = z.object({

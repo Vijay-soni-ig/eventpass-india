@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useExhibitions } from "@/hooks/exhibitor/useExhibitions";
 import { useTicketBookings } from "@/hooks/exhibitor/useBookings";
+import { soldTotals } from "@/lib/bookingTotals";
 
 export default function Tickets() {
   const { data: exhibitions = [], isLoading: exhibitionsLoading, isError: exhibitionsError, refetch: refetchExhibitions } = useExhibitions();
@@ -33,9 +34,7 @@ export default function Tickets() {
     () =>
       exhibitions.flatMap((exhibition) =>
         (exhibition.ticketTypes ?? []).map((ticket) => {
-          const sold = bookings
-            .filter((b) => b.ticketTypeId === ticket.id)
-            .reduce((sum, b) => sum + b.quantity, 0);
+          const sold = soldTotals(bookings.filter((b) => b.ticketTypeId === ticket.id)).quantity;
           return { ...ticket, exhibitionId: exhibition.id, exhibitionName: exhibition.name, sold };
         })
       ),

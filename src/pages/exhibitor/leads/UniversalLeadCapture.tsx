@@ -12,7 +12,8 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/apiClient";
+import { api, ApiError } from "@/lib/apiClient";
+import type { ScannerTicketBooking } from "@/types/exhibitor";
 import { useLeadCaptureContexts, useResolveLeadTicketQr, useCaptureLeadFromTicket } from "@/hooks/exhibitor/useEventLeadCapture";
 import { normalizeLeadCaptureStallId } from "@/lib/exhibitorProfile";
 
@@ -46,6 +47,15 @@ export default function UniversalLeadCapture() {
 
     setResult(null);
     try {
+      // Exhibition tickets sold through the exhibition checkout are not Event
+      // tickets, so the Event resolver cannot find them. For an exhibition
+      // participation, fall back to the exhibition ticket and the exhibition
+      // lead API, which checks payment and duplicates on the server.
+      const legacy = context.exhibitionExhibitorId
+        ? await captureExhibitionTicketLead(qrPayload.trim(), context.exhibitionExhibitorId)
+        : null;
+      if (legacy) return;
+
       const resolved = await resolveTicket.mutateAsync({
         eventId: context.eventId,
         exhibitorBusinessId: context.exhibitorBusinessId,
@@ -92,6 +102,42 @@ export default function UniversalLeadCapture() {
     }
   };
 
+  /** Returns true when the code was an exhibition ticket and has been handled. */
+  const captureExhibitionTicketLead = async (code: string, exhibitionExhibitorId: string): Promise<boolean> => {
+    let booking: ScannerTicketBooking;
+    try {
+      ({ booking } = await api.get<{ booking: ScannerTicketBooking }>(`/api/exhibitor/scanner/lookup/${encodeURIComponent(code)}`));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
+    const contact = { name: booking.attendeeName, email: booking.attendeeEmail, ticketCode: code };
+    if (!booking.checkInStatus) {
+      setResult({ status: "error", ...contact });
+      toast.error("Lead capture failed", { description: "This visitor has not checked in at the entrance yet." });
+      return true;
+    }
+    try {
+      await api.post("/api/leads", {
+        exhibitionExhibitorId,
+        ticketBookingId: booking.id,
+        source: "qr_scan",
+        priority: priority.toLowerCase(),
+        notes: notes.trim() || undefined,
+      });
+      setResult({ status: "success", ...contact });
+      toast.success("Lead captured successfully");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setResult({ status: "duplicate", ...contact });
+        toast.info("Lead already captured", { description: "This visitor is already in your lead list for this event." });
+        return true;
+      }
+      throw error;
+    }
+    return true;
+  };
+
   const handleManual = () => {
     if (!manualCode.trim()) return;
     void capture(manualCode);
@@ -127,7 +173,7 @@ export default function UniversalLeadCapture() {
                 <SelectContent>
                   {contexts.map((item) => (
                     <SelectItem key={item.contextId} value={item.contextId}>
-                      {item.eventTitle} — {item.business.companyName ?? `Business ${item.exhibitorBusinessId.slice(0, 8)}`}{item.exhibitionName ? ` — ${item.exhibitionName}` : " — Standalone Event"}
+                      {item.eventTitle} — {item.business.companyName ?? `Business ${item.exhibitorBusinessId.slice(0, 8)}`}{item.exhibitionName && item.exhibitionName !== item.eventTitle ? ` — ${item.exhibitionName}` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -1,6 +1,7 @@
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
+import { expireStaleLegacyTicketBookings } from "./lib/legacyTicketBookingExpiry";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
@@ -43,6 +44,14 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
         console.log(JSON.stringify({
           event: "event_ticket_reservation_expiry",
           expiredCount: result.expiredCount,
+        }));
+      }
+      // Abandoned legacy exhibition checkouts (unpaid TicketBooking rows).
+      const legacy = await expireStaleLegacyTicketBookings({ batchSize });
+      if (legacy.expiredCount > 0) {
+        console.log(JSON.stringify({
+          event: "legacy_ticket_booking_hold_expiry",
+          expiredCount: legacy.expiredCount,
         }));
       }
     } catch (error) {

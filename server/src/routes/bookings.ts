@@ -1,3 +1,4 @@
+import { expireStaleLegacyTicketBookings } from "../lib/legacyTicketBookingExpiry";
 import { Router } from "express";
 import { eventHasEnded } from "../lib/eventLifecycle";
 import { z } from "zod";
@@ -230,6 +231,15 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
   if (eventHasEnded(ticketType.exhibition)) {
     return res.status(409).json({ error: "This event has ended, so tickets are no longer on sale", code: "EVENT_ENDED" });
   }
+  // Same rule as Event checkout: a visit date must be one of the event days.
+  if (visitDate) {
+    const visitDay = new Date(visitDate).toISOString().slice(0, 10);
+    const startDate = ticketType.exhibition.startDate?.toISOString().slice(0, 10);
+    const endDate = ticketType.exhibition.endDate?.toISOString().slice(0, 10);
+    if ((startDate && visitDay < startDate) || (endDate && visitDay > endDate)) {
+      return res.status(400).json({ error: "Visit date must fall within the Exhibition dates", code: "VISIT_DATE_OUT_OF_RANGE" });
+    }
+  }
   const organizerId = ticketType.exhibition.organizerId;
 
   // Once linked-Exhibition checkout is cut over, new purchases must use the
@@ -311,6 +321,11 @@ router.post("/tickets", bookingCreationRateLimit, async (req, res) => {
   // ticket's Payment row is a local, no-op record either way — and is the
   // standard, accepted trade-off for not holding a database lock across an
   // external network call.
+  // Release this ticket type's abandoned checkouts first, so a stale unpaid
+  // booking never makes the event look sold out (works even where the
+  // background expiry loop is not enabled).
+  await expireStaleLegacyTicketBookings({ ticketTypeId });
+
   try {
     const booking = await prisma.$transaction(async (tx) => {
       await lockOrganizerForEntitlement(tx, organizerId);

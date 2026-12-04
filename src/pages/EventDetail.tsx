@@ -17,6 +17,15 @@ import { SaveButton } from "@/components/SaveButton";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { downloadEventIcs } from "@/lib/calendar";
+import { usePublicExhibition, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
+import { WhatToExpect } from "@/components/exhibition/WhatToExpect";
+import { EventScheduleSection } from "@/components/exhibition/EventScheduleSection";
+import { EventGallery } from "@/components/exhibition/EventGallery";
+import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
+import { RefundPolicySection } from "@/components/exhibition/RefundPolicySection";
+import { EventFAQ } from "@/components/exhibition/EventFAQ";
+import { HallPlans } from "@/components/floorplan/HallPlans";
+import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -43,6 +52,14 @@ export default function EventDetail() {
   const participantsQuery = usePublicEventParticipants(id, {}, participantsEnabled);
   const isExhibition = Boolean(data?.linkedExhibitionId);
   const ticketsQuery = usePublicEventTickets(id, ticketingEnabled);
+  // An exhibition's own content (highlights, schedule, gallery, floor plan,
+  // exhibitors, FAQ) lives on the linked Exhibition. This is the page every
+  // card links to, so show it here instead of hiding it behind another page.
+  const linkedExhibitionId = data?.linkedExhibitionId ?? undefined;
+  const exhibitionQuery = usePublicExhibition(linkedExhibitionId);
+  const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId);
+  const exhibition = exhibitionQuery.data;
+  const publishedFloorPlans = floorPlansQuery.data ?? [];
 
   if (isLoading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-8 w-2/3" /><Skeleton className="aspect-[21/9] w-full" /><Skeleton className="h-32 w-full" /></main><Footer /></div>;
 
@@ -162,6 +179,12 @@ export default function EventDetail() {
           <div className="lg:col-span-2 space-y-8">
             <Card><CardHeader><CardTitle>About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
 
+            {exhibition && <>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} /></div>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
+            </>}
+
             {pin && (
               <Card>
                 <CardHeader><CardTitle>Getting there</CardTitle></CardHeader>
@@ -192,6 +215,20 @@ export default function EventDetail() {
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participantsQuery.data && participants.length === 0 && <Card><CardHeader><CardTitle>Event participants</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">No participants have been announced yet.</p></CardContent></Card>}
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participants.length > 0 && <Card><CardHeader><CardTitle>Event participants</CardTitle></CardHeader><CardContent className="space-y-7">{Object.entries(participantGroups).map(([group, items]) => <section key={group}><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3><div className="grid sm:grid-cols-2 gap-4">{items.map(participant => <Link key={participant.id} to={`${getPublicEventPath(event.id)}/participants/${participant.id}`} className="flex gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50">{participant.photoUrl ? <img src={participant.photoUrl} alt="" className="h-14 w-14 rounded-lg object-cover shrink-0" /> : <div className="h-14 w-14 rounded-lg bg-muted flex items-center justify-center shrink-0"><Users className="w-5 h-5 text-muted-foreground" /></div>}<div className="min-w-0"><p className="font-semibold truncate">{participant.name}</p>{(participant.title || participant.organization) && <p className="text-sm text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}{participant.bio && <p className="mt-1 text-sm text-muted-foreground line-clamp-3">{participant.bio}</p>}</div></Link>)}</div></section>)}</CardContent></Card>}
 
+            {exhibition && publishedFloorPlans.length > 0 && <div className="min-w-0">
+              <HallPlans floorPlans={publishedFloorPlans}>
+                {(plan) => <PublishedFloorPlan floorPlan={plan} exhibitionTitle={exhibition.name} />}
+              </HallPlans>
+            </div>}
+            {linkedExhibitionId && <ExhibitorDirectory exhibitionId={linkedExhibitionId} />}
+            {isExhibition && !ended && <Card id="exhibitor-cta" className="border-primary/20 bg-primary/5"><CardContent className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <div><p className="font-semibold">Want a stall at this exhibition?</p><p className="text-sm text-muted-foreground">See the stall layout and apply to exhibit.</p></div>
+              <Button asChild variant="outline" className="shrink-0"><Link to={`/exhibition/${data.linkedExhibitionId}/exhibit`}>Apply to exhibit</Link></Button>
+            </CardContent></Card>}
+
+            <div className="rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
+            {exhibition && <div className="rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
+
             <Card><CardHeader><CardTitle>Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div></CardContent></Card>
             <Card><CardHeader><CardTitle>Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
@@ -214,7 +251,6 @@ export default function EventDetail() {
             </ul>
             {ticketingEnabled && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
-            {isExhibition && !ticketingEnabled && <Button variant="ghost" asChild className="w-full"><Link to={`/exhibition/${data.linkedExhibitionId}`}>Explore exhibition features</Link></Button>}
             {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
             {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}

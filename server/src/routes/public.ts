@@ -534,7 +534,25 @@ router.get("/organizers/:slug/events", publicReadRateLimit, async (req, res) => 
   const [events, total] = await Promise.all([
     prisma.event.findMany({
       where,
-      include: { category: { select: { id: true, name: true, slug: true } }, exhibition: { select: { id: true } } },
+      // Same public fields as GET /events: never internal columns such as
+      // ownerId or fee settings, and the organizer the cards link to.
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        description: true,
+        eventType: true,
+        category: { select: { id: true, name: true, slug: true } },
+        status: true,
+        startDate: true,
+        endDate: true,
+        timezone: true,
+        venue: true,
+        city: true,
+        coverImageUrl: true,
+        organizer: { select: { id: true, name: true, slug: true, logoUrl: true } },
+        exhibition: { select: { id: true } },
+      },
       orderBy: { startDate: type === "past" ? "desc" : "asc" },
       skip: (page - 1) * EVENTS_PAGE_SIZE,
       take: EVENTS_PAGE_SIZE,

@@ -34,11 +34,11 @@ test("ticket inventory reads legacy bookings, active reservations, and paid orde
     strings?: readonly string[];
     values?: unknown[];
   };
-  assert.deepEqual(statusList.values, ["failed", "refunded"]);
+  assert.deepEqual(statusList.values, ["failed", "cancelled", "refunded"]);
   assert.equal(
     (statusList.strings ?? []).join("").match(/::"PaymentStatus"/g)?.length,
-    2,
-    "both legacy non-consuming statuses must be cast to the PaymentStatus enum",
+    3,
+    "every legacy non-consuming status must be cast to the PaymentStatus enum",
   );
 
   assert.deepEqual(usage, {

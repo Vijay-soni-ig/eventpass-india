@@ -2,6 +2,7 @@ import { useOutletContext, Link } from "react-router-dom";
 import { Store, Ticket, Users, CreditCard, Target, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { useTicketBookings } from "@/hooks/exhibitor/useBookings";
+import { soldTotals } from "@/lib/bookingTotals";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
@@ -24,8 +25,7 @@ export default function Overview() {
   const stalls = exhibition.stalls ?? [];
   const ticketTypes = exhibition.ticketTypes ?? [];
   const stallsOccupied = stalls.filter((s) => s.status === "sold").length;
-  const ticketsSold = bookings.reduce((sum, b) => sum + b.quantity, 0);
-  const revenue = bookings.reduce((sum, b) => sum + Number(b.amountPaid || 0), 0);
+  const { quantity: ticketsSold, revenue } = soldTotals(bookings);
 
   const links = [
     { label: "Stalls", to: `/organizer/stalls?exhibitionId=${exhibition.id}`, icon: Store, show: canManageStalls },
@@ -41,12 +41,12 @@ export default function Overview() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {canViewBookings ? (
           <>
-            <StatCard title="Revenue" value={formatCurrency(revenue)} />
+            <StatCard title="Ticket revenue" value={formatCurrency(revenue)} />
             <StatCard title="Tickets Sold" value={`${ticketsSold}`} />
           </>
         ) : (
           <>
-            <StatCard title="Revenue" value="—" change="No permission" />
+            <StatCard title="Ticket revenue" value="—" change="No permission" />
             <StatCard title="Tickets Sold" value="—" change="No permission" />
           </>
         )}
