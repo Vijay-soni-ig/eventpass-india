@@ -21,7 +21,7 @@ export default function Tickets() {
   const updateTicketType = useUpdateTicketType(exhibition.id);
   const deleteTicketType = useDeleteTicketType(exhibition.id);
 
-  const [newTicket, setNewTicket] = useState({ name: "", price: "", quantity: "", tax: "18" });
+  const [newTicket, setNewTicket] = useState({ name: "", price: "", quantity: "", tax: "0" });
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
   const [editTicket, setEditTicket] = useState({ name: "", price: "", quantity: "", tax: "" });
 
@@ -43,7 +43,7 @@ export default function Tickets() {
       {
         onSuccess: () => {
           toast.success("Ticket type added");
-          setNewTicket({ name: "", price: "", quantity: "", tax: "18" });
+          setNewTicket({ name: "", price: "", quantity: "", tax: "0" });
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to add ticket type"),
       }

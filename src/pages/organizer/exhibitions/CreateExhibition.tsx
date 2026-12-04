@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/apiClient";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Calendar, MapPin, Ticket, Store } from "lucide-react";
@@ -28,11 +30,39 @@ interface FieldErrors {
   endDate?: string;
 }
 
+interface SavedVenue { id: string; name: string; address: string | null; city: string | null }
+const MANUAL_VENUE = "manual";
+
 export default function CreateExhibition() {
   const navigate = useNavigate();
   const createExhibition = useCreateExhibition();
   const [currentStep, setCurrentStep] = useState(1);
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Venues the organizer already manages (Venues screen). Picking one links the
+  // exhibition to it; typing a venue by hand still works. A member without
+  // venue access just gets the text box.
+  const venuesQuery = useQuery({
+    queryKey: ["wizard-venues"],
+    queryFn: () => api.get<{ venues: SavedVenue[] }>("/api/venues?pageSize=100").then((r) => r.venues),
+    retry: false,
+  });
+  const savedVenues = venuesQuery.data ?? [];
+  const [venueId, setVenueId] = useState<string | null>(null);
+  const pickVenue = (value: string) => {
+    if (value === MANUAL_VENUE) {
+      setVenueId(null);
+      return;
+    }
+    const venue = savedVenues.find((v) => v.id === value);
+    if (!venue) return;
+    setVenueId(venue.id);
+    setErrors((e) => ({ ...e, venue: undefined, city: undefined }));
+    setFormData((f) => ({
+      ...f,
+      venue: [venue.name, venue.address].filter(Boolean).join(", "),
+      city: venue.city ?? f.city,
+    }));
+  };
   const [formData, setFormData] = useState({
     name: "",
     category: "",
@@ -41,7 +71,7 @@ export default function CreateExhibition() {
     city: "",
     startDate: "",
     endDate: "",
-    tickets: [{ name: "General Entry", price: "", quantity: "", tax: "18" }],
+    tickets: [{ name: "General Entry", price: "", quantity: "", tax: "0" }],
     stallTypes: [{ name: "standard", size: "4x4m", price: "", quantity: "" }],
   });
 
@@ -69,6 +99,7 @@ export default function CreateExhibition() {
     category: formData.category || undefined,
     description: formData.description || undefined,
     venue: formData.venue || undefined,
+    venueId: venueId ?? undefined,
     city: formData.city || undefined,
     startDate: formData.startDate || undefined,
     endDate: formData.endDate || undefined,
@@ -122,7 +153,7 @@ export default function CreateExhibition() {
   };
 
   const addTicketType = () => {
-    setFormData({ ...formData, tickets: [...formData.tickets, { name: "", price: "", quantity: "", tax: "18" }] });
+    setFormData({ ...formData, tickets: [...formData.tickets, { name: "", price: "", quantity: "", tax: "0" }] });
   };
 
   const addStallType = () => {
@@ -244,6 +275,22 @@ export default function CreateExhibition() {
                 {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}
               </div>
 
+              {savedVenues.length > 0 && (
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="exhibition-saved-venue">Saved venue</Label>
+                  <Select value={venueId ?? MANUAL_VENUE} onValueChange={pickVenue}>
+                    <SelectTrigger id="exhibition-saved-venue"><SelectValue placeholder="Choose a saved venue" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={MANUAL_VENUE}>Enter a venue by hand</SelectItem>
+                      {savedVenues.map((v) => (
+                        <SelectItem key={v.id} value={v.id}>{[v.name, v.city].filter(Boolean).join(" · ")}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Saved venues keep their map pin, halls and directions on the public page.</p>
+                </div>
+              )}
+
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="exhibition-venue">Venue *</Label>
                 <div className="relative">
@@ -253,7 +300,7 @@ export default function CreateExhibition() {
                     placeholder="Venue name and address"
                     className="pl-9"
                     value={formData.venue}
-                    onChange={(e) => setFormData({ ...formData, venue: e.target.value })}
+                    onChange={(e) => { setVenueId(null); setFormData({ ...formData, venue: e.target.value }); }}
                     aria-invalid={!!errors.venue}
                   />
                 </div>

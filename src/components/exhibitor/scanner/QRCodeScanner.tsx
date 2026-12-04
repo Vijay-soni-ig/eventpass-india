@@ -1,3 +1,4 @@
+import { cameraErrorMessage } from "@/lib/cameraError";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Html5Qrcode, Html5QrcodeResult } from "html5-qrcode";
 import { Camera, CameraOff, RefreshCw } from "lucide-react";
@@ -85,8 +86,9 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
       const errorName = err && typeof err === "object" && "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
       const permissionDenied = /permission|denied|notallowed/i.test(`${errorName} ${errorMessage}`);
 
+      const friendly = cameraErrorMessage(errorName, errorMessage);
       if (mountedRef.current) {
-        setError(errorMessage);
+        setError(friendly);
         setHasPermission(permissionDenied ? false : null);
 
         if (permissionDenied) {
@@ -95,7 +97,7 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
           });
         } else {
           toast.error("Failed to start scanner", {
-            description: errorMessage,
+            description: friendly,
           });
         }
       }

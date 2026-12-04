@@ -602,7 +602,7 @@ router.get("/subscriptions", async (req, res) => {
           WITH requested AS (SELECT unnest(${organizerIds}::text[]) AS organizer_id),
           exhibition_usage AS (
             SELECT e."organizerId" AS organizer_id,
-              COUNT(*) FILTER (WHERE e.status <> 'completed')::int AS exhibition_count,
+              COUNT(*) FILTER (WHERE e.status NOT IN ('completed', 'cancelled'))::int AS exhibition_count,
               COUNT(*)::int AS ever_created_count
             FROM exhibitions e JOIN requested r ON r.organizer_id = e."organizerId"
             GROUP BY e."organizerId"

@@ -128,11 +128,12 @@ const CONSUMING_EXHIBITOR_STATUSES = ["approved", "stall_pending", "stall_reserv
 // it is refunded rather than reviving the booking.
 export const NON_CONSUMING_TICKET_STATUSES = ["failed", "cancelled", "refunded"] as const;
 
-// Active exhibition: everything except "completed" counts — draft/live/
-// paused all represent an exhibition the organizer is still actively
-// running or preparing, occupying one of the plan's exhibition slots.
-// Only marking an exhibition "completed" frees the slot for a new one.
-const NON_ACTIVE_EXHIBITION_STATUSES = ["completed"] as const;
+// Active exhibition: everything except "completed" and "cancelled" counts —
+// draft/live/paused all represent an exhibition the organizer is still
+// actively running or preparing, occupying one of the plan's exhibition
+// slots. A completed or cancelled exhibition frees the slot (a cancelled
+// standalone event already did; the lifetime Starter-trial count is separate).
+const NON_ACTIVE_EXHIBITION_STATUSES = ["completed", "cancelled"] as const;
 const NON_ACTIVE_EVENT_STATUSES = ["COMPLETED", "CANCELLED"] as const;
 
 /**

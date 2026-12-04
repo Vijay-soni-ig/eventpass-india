@@ -7,6 +7,8 @@ export interface CreateExhibitionInput {
   category?: string;
   description?: string;
   venue?: string;
+  /** A venue from the organizer's Venues screen; the server checks it belongs to them. */
+  venueId?: string;
   city?: string;
   latitude?: number | null;
   longitude?: number | null;
