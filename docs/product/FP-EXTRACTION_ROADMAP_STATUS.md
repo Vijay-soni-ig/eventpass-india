@@ -1,6 +1,6 @@
 # Floor plan extraction: roadmap status
 
-Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor plans into selectable, bookable stalls against what is built. Design detail for Phase 2 is in `FP-PHASE2_VECTOR_IMPORT_DESIGN.md`; how the feature behaves is in `../INTERACTIVE_FLOOR_PLAN_V1.md`.
+Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor plans into selectable, bookable stalls against what is built. Design detail for Phase 2 is in `FP-PHASE2_VECTOR_IMPORT_DESIGN.md`; how the feature behaves is in `../INTERACTIVE_FLOOR_PLAN_V1.md`.
 
 ## Principles that held throughout
 
@@ -14,7 +14,8 @@ Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor p
 |---|---|---|---|
 | 1 | Image/PDF as background, draw/snap/label tools that create real stalls | Done | Draw stall #1053, PDF backgrounds #1054, size labels from one measurement #1063, import reachable on phones #1064 |
 | 2 | DXF/SVG import into draft stalls | Done (ASCII DXF and SVG) | SVG #1057, DXF #1058, loose lines → stalls #1059, hardening #1061, e2e coverage #1062 |
-| 3 | Image/PDF auto-detect with review screen | Done for clean line-art plans, **without OCR** | Raster detection #1060 |
+| 3 | Image/PDF auto-detect with review screen | Done for clean line-art and colour-block plans | Raster detection #1060 |
+| 3b | OCR of printed stall numbers | Done (opt-in, in the browser); not yet measured on real organizer plans | see below |
 | 4 | Vision-AI assist and tuning on real plans | **Not started**, blocked (below) | - |
 
 ### What each phase includes now
@@ -23,6 +24,15 @@ Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor p
 - **Import plan file** (SVG, DXF, PNG, JPG, WebP, PDF): layer picker, shape detection (rotated, path-based, block inserts and arrays for DXF, loose lines that close into boxes even with shared walls), label-to-code matching, review screen with code validation (duplicates, existing codes, empty, too long), optional real-size labels from one measurement, up to 1000 stalls per atomic request.
 - **Raster detection**: Otsu threshold, hairline gap sealing, enclosed-region labelling, rectangle test (upright or rotated), plus a second pass for stalls drawn as solid colour blocks. Thin strips (walls, gaps between hatch lines) are rejected. Stalls land where they sit in the image so they line up with the same image used as the plan background. Codes are auto-numbered.
 - Safety caps: 10MB files, 50,000 elements, 5,000 stall-like shapes, 5,000 loops, 60-megapixel images, 15s DXF worker timeout.
+
+### OCR (stall numbers from images/PDFs)
+
+- **Opt-in** "Read stall numbers" button on the import review screen for image/PDF imports. Runs Tesseract (WebAssembly, `tesseract.js` 7 + `@tesseract.js-data/eng` best_int) **in the browser**; the plan never leaves the device. Code, core and language data are lazy chunks served from the app's own origin (language file keeps its name under `assets/ocr/`), so the main bundle is unchanged. First use downloads about 7 MB.
+- **Per-stall reading**, not whole-page: each detected stall is cut out, straightened, polarity-normalised (white-on-colour reads like black-on-white), cropped to the lettering and rescaled to a standard text height, then read as a single line restricted to `A-Z 0-9 - / .`. Failed reads are retried at other text heights and, for tall stalls, turned a quarter. Empty stalls are skipped.
+- **Repair**: the numbering style the confident reads agree on (e.g. `A-99`, `999`) is used to fix look-alike mistakes (O/0, I/1, S/5, B/8...); low-confidence reads are dropped and those stalls get the usual automatic number. Everything still goes through the review screen.
+- Also fixed: letter counters (inside A, 0, 8) were detected as tiny "stalls"; regions 8x smaller than the typical stall are now dropped.
+- Needs `'wasm-unsafe-eval'` in the CSP `script-src` (nginx-security-headers.conf); nothing broader.
+- Not done: other languages/scripts (English digits and Latin letters only), rotated (non-quarter) lettering, numbers printed outside the stall box.
 
 ## Decisions made along the way
 
@@ -37,7 +47,7 @@ Last updated 2026-12-01. Tracks the four-phase plan for turning uploaded floor p
 | Item | Why it is not done | What unblocks it |
 |---|---|---|
 | **Accuracy on real plans** | Nothing here has been run on real organizer files, only synthetic fixtures and small test plans. The original estimate said to test 10-20 real plans before promising anything; that still stands. | 10-20 real plans (DXF, SVG, PDF, images) from organizers, ideally with the expected stall count. A small measurement script can then report detected vs expected. |
-| **OCR of printed stall numbers on images/PDFs** | Needs a heavy wasm engine plus language data that must be self-hosted (the default downloads from a CDN at runtime), and OCR quality on small stall numbers can only be judged on real plans. Image imports therefore auto-number codes. | Real sample plans to judge value; decision on bundle size (several MB, lazy-loaded). |
+| **Accuracy of OCR on real plans** | Built and checked on synthetic plans only (47 of 48 numbers right, 1 left to automatic numbering; outlined, digit, lettered and white-on-colour styles). Real organizer plans (stylised fonts, tiny numbers, vertical text, low-resolution scans) are untested. | The same 10-20 real plans as above. |
 | **Phase 4 vision-AI assist** | Sends the organizer's plan to an external model: needs a provider and cost decision, an API key, and a privacy position (plans leave the system). Also needs real plans to tune against. | Product decision on provider/cost/privacy, plus samples. |
 | **DWG, binary DXF** | Proprietary/binary formats; the UI asks the organizer to export ASCII DXF or SVG. | Only if organizers actually only have DWG (then a server-side converter is a separate security design). |
 | **Curved/arc-only stalls, non-rectangular outlines** | Curves are approximated by their end points and non-rectangles fall back to their bounding box (flagged in the review screen). | Evidence from real plans that it matters. |

@@ -353,6 +353,17 @@ const boxOf = (s: ShapeEntity) => {
   return { minX, minY, maxX, maxY, area: Math.max(0, maxX - minX) * Math.max(0, maxY - minY) };
 };
 
+/** An outlined region this many times smaller than the typical stall is the inside of a letter or a symbol, not a stall. */
+const TINY_OUTLIER_FACTOR = 8;
+
+/** Drops regions far smaller than the typical stall (counters of letters such as A, 0 or 8 enclose small paper regions). */
+function dropTinyOutliers(shapes: ShapeEntity[]): ShapeEntity[] {
+  if (shapes.length < 6) return shapes;
+  const areas = shapes.map((s) => boxOf(s).area).sort((a, b) => a - b);
+  const median = areas[Math.floor(areas.length / 2)];
+  return shapes.filter((s) => boxOf(s).area >= median / TINY_OUTLIER_FACTOR);
+}
+
 /**
  * Finds stall-shaped regions in a floor plan image. Two kinds of plan are handled: outlined stalls (enclosed paper-coloured
  * areas bounded by lines, dark lines on a light background or the reverse) and stalls drawn as solid colour blocks.
@@ -367,7 +378,7 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
   const minSide = Math.max(4, Math.max(width, height) * (options.minSideFraction ?? 0.006));
   const maxAspect = options.maxAspect ?? DEFAULT_MAX_ASPECT;
 
-  const outlined = detectOutlinedStalls(image, options);
+  const outlined = dropTinyOutliers(detectOutlinedStalls(image, options));
   // Letters and icons are solid colour too, so colour blocks must be clearly bigger than text to count as stalls.
   const filledMinSide = Math.max(minSide, 8, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
   const filled = detectFilledStalls(image, filledMinSide, maxAspect);

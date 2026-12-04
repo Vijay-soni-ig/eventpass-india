@@ -53,7 +53,7 @@ async function detectFromImage(file: File): Promise<ParsedVector> {
       "No stalls were detected in this image. Detection works best on clean line drawings with closed stall outlines. Use Draw stall, or import an SVG or DXF."
     );
   }
-  return { entities: shapes, skipped: 0, source: "image", frame: { width: image.width, height: image.height } };
+  return { entities: shapes, skipped: 0, source: "image", frame: { width: image.width, height: image.height }, imageFile: source };
 }
 
 /** Reads an SVG or DXF file, or detects stalls in an image/PDF. Throws VectorImportError with a user-safe message. */

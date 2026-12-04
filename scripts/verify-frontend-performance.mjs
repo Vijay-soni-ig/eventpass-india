@@ -18,7 +18,10 @@ async function walk(dir) {
 }
 
 const files = await walk(distDir);
-const jsFiles = files.filter((file) => file.endsWith(".js"));
+// assets/ocr holds the on-demand text reader (WebAssembly engine, worker, language data). It is never part of a page
+// load, so it is not counted against the initial-load budget.
+const isOnDemandOcr = (file) => file.split(/[\\/]/).slice(-3, -1).join("/") === "assets/ocr";
+const jsFiles = files.filter((file) => file.endsWith(".js") && !isOnDemandOcr(file));
 const cssFiles = files.filter((file) => file.endsWith(".css"));
 const sizes = new Map(await Promise.all(files.map(async (file) => [file, (await stat(file)).size])));
 const largestJs = [...jsFiles].sort((a, b) => sizes.get(b) - sizes.get(a))[0];

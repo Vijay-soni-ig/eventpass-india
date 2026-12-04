@@ -22,6 +22,21 @@ export default defineConfig(() => ({
     },
   },
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // The optional text reader (stall-number OCR) loads only on demand. Its engine, worker and language data go in
+        // assets/ocr/ (kept out of the initial-load size budget). The language data keeps its plain file name because the
+        // reader looks it up as <lang>.traineddata.gz in a folder.
+        assetFileNames: (asset) => {
+          const name = asset.names?.[0] ?? "";
+          if (/\.traineddata\.gz$/.test(name)) return "assets/ocr/[name][extname]";
+          if (/^tesseract-core.*\.wasm\.js$/.test(name) || name === "worker.min.js") return "assets/ocr/[name]-[hash][extname]";
+          return "assets/[name]-[hash][extname]";
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

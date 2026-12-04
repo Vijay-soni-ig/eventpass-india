@@ -11,7 +11,9 @@ import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
 import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, sizeLabels, summarizeLayers } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
-import { VectorImportError, type Entity, type ParsedVector } from "./vectorImport/types";
+import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
+import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
+import { OcrPanel } from "./OcrPanel";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
@@ -39,7 +41,7 @@ interface ImportVectorDialogProps {
 export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
-  const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame">>({});
+  const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
   const [skipped, setSkipped] = useState(0);
   const [error, setError] = useState("");
   const [parsing, setParsing] = useState(false);
@@ -94,6 +96,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
               : null;
 
+  // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
+  function applyOcrLabels(labels: TextEntity[]) {
+    setEntities((current) => (current ? [...current.filter((e) => !(e.kind === "text" && e.layer === OCR_LAYER)), ...labels] : current));
+  }
+  const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
+
   function reset() {
     setFileName("");
     setEntities(null);
@@ -116,7 +124,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
       if (id !== requestId.current) return;
       if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
       setEntities(parsed.entities);
-      setParsedMeta({ source: parsed.source, frame: parsed.frame });
+      setParsedMeta({ source: parsed.source, frame: parsed.frame, imageFile: parsed.imageFile });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
     } catch (err) {
@@ -326,10 +334,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                 </div>
               </div>
 
+              {parsedMeta.source === "image" && parsedMeta.imageFile && (
+                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={detectedShapes} disabled={pending} onLabels={applyOcrLabels} />
+              )}
               {parsedMeta.source === "image" && (
                 <p className="text-xs text-muted-foreground">
-                  Stalls were detected from the picture, so check each one. Codes are numbered automatically. They are placed where they sit in the
-                  image, so they line up when the same image is the plan background.
+                  Stalls were detected from the picture, so check each one. Codes are numbered automatically unless you read the numbers from the
+                  picture above. They are placed where they sit in the image, so they line up when the same image is the plan background.
                 </p>
               )}
               {(inexact > 0 || skipped > 0) && (

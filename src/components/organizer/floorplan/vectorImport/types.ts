@@ -24,6 +24,8 @@ export interface ParsedVector {
   source?: "image";
   /** Pixel size of the source image; stalls are then placed as they sit in the image. */
   frame?: { width: number; height: number };
+  /** The image (page 1 for a PDF) the shapes were detected in; needed to read the stall numbers afterwards. */
+  imageFile?: File;
   /** Entities skipped because they were unsupported (curves-only paths, images...). */
   skipped: number;
 }
