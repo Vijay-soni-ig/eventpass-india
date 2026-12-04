@@ -79,7 +79,8 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Chromium system-dependency install attempt $attempt/3"
-            if npx playwright install-deps chromium; then
+            # A hung apt mirror otherwise sits until the job limit; cap each attempt so it retries.
+            if timeout 300 npx playwright install-deps chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -93,7 +94,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Chromium browser install attempt $attempt/3"
-            if npx playwright install chromium; then
+            if timeout 300 npx playwright install chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -245,7 +246,8 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Chromium system-dependency install attempt $attempt/3"
-            if npx playwright install-deps chromium; then
+            # A hung apt mirror otherwise sits until the job limit; cap each attempt so it retries.
+            if timeout 300 npx playwright install-deps chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -259,7 +261,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Chromium browser install attempt $attempt/3"
-            if npx playwright install chromium; then
+            if timeout 300 npx playwright install chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
