@@ -25,10 +25,15 @@ export default defineConfig(() => ({
   build: {
     rollupOptions: {
       output: {
-        // The text reader looks its language data up by file name (<lang>.traineddata.gz in a folder),
-        // so that one file keeps its plain name instead of getting a content hash.
-        assetFileNames: (asset) =>
-          /\.traineddata\.gz$/.test(asset.names?.[0] ?? "") ? "assets/ocr/[name][extname]" : "assets/[name]-[hash][extname]",
+        // The optional text reader (stall-number OCR) loads only on demand. Its engine, worker and language data go in
+        // assets/ocr/ (kept out of the initial-load size budget). The language data keeps its plain file name because the
+        // reader looks it up as <lang>.traineddata.gz in a folder.
+        assetFileNames: (asset) => {
+          const name = asset.names?.[0] ?? "";
+          if (/\.traineddata\.gz$/.test(name)) return "assets/ocr/[name][extname]";
+          if (/^tesseract-core.*\.wasm\.js$/.test(name) || name === "worker.min.js") return "assets/ocr/[name]-[hash][extname]";
+          return "assets/[name]-[hash][extname]";
+        },
       },
     },
   },
