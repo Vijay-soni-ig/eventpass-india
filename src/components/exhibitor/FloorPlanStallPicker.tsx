@@ -12,10 +12,13 @@ import {
   priceRange,
   priceVisual,
   stallMatchesFilters,
+  toggleCompare,
+  MAX_COMPARE,
   type MapView,
 } from "@/components/floorplan/floorPlanView";
 import { FloorPlanViewControls } from "@/components/floorplan/FloorPlanViewControls";
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
+import { StallCompare } from "@/components/floorplan/StallCompare";
 
 interface FloorPlanStallPickerProps {
   floorPlan: PublicFloorPlan;
@@ -86,6 +89,8 @@ export default function FloorPlanStallPicker({
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
@@ -115,6 +120,22 @@ export default function FloorPlanStallPicker({
   const soldCount = stalls.filter((s) => s.status === "sold").length;
   const range = priceRange(stalls);
   const shownCount = stalls.filter((s) => stallMatchesFilters(s, view, disabledSet)).length;
+  const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
+  const overview = floorPlan.objects.map((o) => ({
+    x: toNumber(o.x),
+    y: toNumber(o.y),
+    width: toNumber(o.width),
+    height: toNumber(o.height),
+    emphasis: o.stall.status === "available" && stallMatchesFilters(o.stall, view, disabledSet),
+  }));
+
+  // Enter in the search box with an exact stall code: open that stall and bring it into view.
+  const jumpTo = (stall: PublicStallSummary) => {
+    const object = floorPlan.objects.find((o) => o.stallId === stall.id);
+    if (!object) return;
+    if (stall.status === "available" && !disabledSet.has(stall.id)) setSelectedStall(stall);
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
+  };
 
   // A stall that the new filters hide can no longer stay selected.
   useEffect(() => {
@@ -151,10 +172,12 @@ export default function FloorPlanStallPicker({
           </div>
         </div>
 
-        <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} />
+        <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />
 
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
+          overview={overview}
+          focus={focus}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {
@@ -212,17 +235,46 @@ export default function FloorPlanStallPicker({
           })}
         </ZoomableFloorPlanCanvas>
 
+        <StallCompare
+          stalls={compared}
+          onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
+          onClear={() => setCompareIds([])}
+          renderAction={(stall) =>
+            !readOnly && stall.status === "available" ? (
+              <Button type="button" size="sm" className="w-full" disabled={selecting} onClick={() => onSelectStall(stall.id)}>
+                Reserve {stall.code ?? ""}
+              </Button>
+            ) : null
+          }
+        />
+
         {selectedStall && (
           <div ref={detailsRef} className="sticky bottom-0 z-10 scroll-mb-28 bg-card rounded-lg border border-border p-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
-                <p className="text-sm text-muted-foreground capitalize">{selectedStall.stallType} stall</p>
+                <p className="text-sm text-muted-foreground capitalize">
+                  {selectedStall.stallType} stall{selectedStall.size ? ` · ${selectedStall.size}` : ""}
+                </p>
               </div>
               <div className="text-right">
                 <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
               </div>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-3 w-full"
+              aria-pressed={compareIds.includes(selectedStall.id)}
+              disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
+              onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
+            >
+              {compareIds.includes(selectedStall.id)
+                ? "Remove from comparison"
+                : compareIds.length >= MAX_COMPARE
+                  ? `Comparing ${MAX_COMPARE} already`
+                  : "Compare this stall"}
+            </Button>
             {readOnly ? (
               <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
                 {readOnlyNote ?? "You can't reserve a stall right now."}

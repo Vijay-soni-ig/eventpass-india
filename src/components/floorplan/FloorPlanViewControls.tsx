@@ -1,9 +1,23 @@
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
-import { BAND_ALPHA, bookedPercent, formatPrice, priceRange, type MapView, type TypeFilter } from "./floorPlanView";
+import {
+  ALL_SIZES,
+  BAND_ALPHA,
+  DEFAULT_VIEW,
+  bookedPercent,
+  distinctSizes,
+  findStallByCode,
+  formatPrice,
+  isFiltered,
+  priceRange,
+  type MapView,
+  type TypeFilter,
+} from "./floorPlanView";
 
 interface FloorPlanViewControlsProps {
   stalls: PublicStallSummary[];
@@ -11,14 +25,19 @@ interface FloorPlanViewControlsProps {
   onChange: (view: MapView) => void;
   /** Stalls that pass the current filters, for the "N of M shown" line. */
   shownCount: number;
+  /** Called when the typed text is exactly a stall code and Enter is pressed, so the map can open that stall. */
+  onJump?: (stall: PublicStallSummary) => void;
 }
 
 const TYPE_LABELS: Record<Exclude<TypeFilter, "all">, string> = { premium: "Premium", standard: "Standard", basic: "Basic", corner: "Corner", island: "Island" };
 
-export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: FloorPlanViewControlsProps) {
+export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJump }: FloorPlanViewControlsProps) {
   const range = priceRange(stalls);
   const types = (Object.keys(TYPE_LABELS) as Array<Exclude<TypeFilter, "all">>).filter((t) => stalls.some((s) => s.stallType === t));
-  const filtered = view.availableOnly || view.type !== "all";
+  const filtered = isFiltered(view);
+  const sizes = distinctSizes(stalls);
+  const allPrices = stalls.map((s) => Number(s.price)).filter(Number.isFinite);
+  const topPrice = allPrices.length ? Math.max(...allPrices) : 0;
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-3">
@@ -46,6 +65,69 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
             Price
           </Button>
         </div>
+
+        <div className="relative w-full sm:w-48">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            aria-label="Find a stall by code"
+            placeholder="Find stall, e.g. A-12"
+            className="h-11 pl-8 md:h-8"
+            value={view.query}
+            maxLength={40}
+            onChange={(e) => onChange({ ...view, query: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              const match = findStallByCode(stalls, view.query);
+              if (match) onJump?.(match);
+            }}
+          />
+        </div>
+
+        {topPrice > 0 && (
+          <div className="flex items-center gap-2">
+            <Label htmlFor="floor-plan-max-price" className="text-xs font-medium text-muted-foreground">
+              Max price
+            </Label>
+            <Input
+              id="floor-plan-max-price"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={500}
+              placeholder="Any"
+              className="h-11 w-28 md:h-8"
+              value={view.maxPrice ?? ""}
+              onChange={(e) => {
+                const value = e.target.value.trim();
+                const number = Number(value);
+                onChange({ ...view, maxPrice: value === "" || !Number.isFinite(number) || number < 0 ? null : number });
+              }}
+            />
+          </div>
+        )}
+
+        {sizes.length > 1 && (
+          <div className="flex items-center gap-2">
+            <Label htmlFor="floor-plan-size-filter" className="text-xs font-medium text-muted-foreground">
+              Size
+            </Label>
+            <Select value={view.size} onValueChange={(value) => onChange({ ...view, size: value })}>
+              <SelectTrigger id="floor-plan-size-filter" className="h-11 md:h-8 w-[130px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_SIZES}>All sizes</SelectItem>
+                {sizes.map((size) => (
+                  <SelectItem key={size} value={size}>
+                    {size}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
 
         {types.length > 1 && (
           <div className="flex items-center gap-2">
@@ -80,7 +162,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount }: Fl
         </div>
 
         {filtered && (
-          <Button type="button" size="sm" variant="ghost" className="h-11 md:h-8" onClick={() => onChange({ ...view, availableOnly: false, type: "all" })}>
+          <Button type="button" size="sm" variant="ghost" className="h-11 md:h-8" onClick={() => onChange({ ...DEFAULT_VIEW, mode: view.mode })}>
             Clear filters
           </Button>
         )}

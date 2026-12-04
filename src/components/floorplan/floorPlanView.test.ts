@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_VIEW,
+  MAX_COMPARE,
+  distinctSizes,
+  findStallByCode,
+  isFiltered,
+  stallMatchesFilters,
+  toggleCompare,
+  type MapView,
+} from "./floorPlanView";
+import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
+
+const stall = (over: Partial<PublicStallSummary> & { id: string }): PublicStallSummary => ({
+  code: over.id.toUpperCase(),
+  stallType: "standard",
+  size: "3 x 3 m",
+  price: 10000,
+  status: "available",
+  ...over,
+});
+
+const view = (over: Partial<MapView> = {}): MapView => ({ ...DEFAULT_VIEW, ...over });
+
+describe("stallMatchesFilters", () => {
+  it("matches everything by default", () => {
+    expect(stallMatchesFilters(stall({ id: "a1" }), DEFAULT_VIEW)).toBe(true);
+    expect(isFiltered(DEFAULT_VIEW)).toBe(false);
+  });
+
+  it("searches stall codes case-insensitively", () => {
+    expect(stallMatchesFilters(stall({ id: "a12", code: "A-12" }), view({ query: "a-1" }))).toBe(true);
+    expect(stallMatchesFilters(stall({ id: "b3", code: "B-3" }), view({ query: "a-1" }))).toBe(false);
+    expect(stallMatchesFilters(stall({ id: "x", code: null }), view({ query: "a" }))).toBe(false);
+    expect(isFiltered(view({ query: " a " }))).toBe(true);
+    expect(isFiltered(view({ query: "   " }))).toBe(false);
+  });
+
+  it("filters by max price (inclusive)", () => {
+    expect(stallMatchesFilters(stall({ id: "a", price: 15000 }), view({ maxPrice: 15000 }))).toBe(true);
+    expect(stallMatchesFilters(stall({ id: "a", price: "15001" }), view({ maxPrice: 15000 }))).toBe(false);
+    expect(stallMatchesFilters(stall({ id: "a", price: 1 }), view({ maxPrice: 0 }))).toBe(false);
+  });
+
+  it("filters by size, ignoring case and spacing", () => {
+    expect(stallMatchesFilters(stall({ id: "a", size: "3 x 3 m" }), view({ size: "3  X 3 M" }))).toBe(true);
+    expect(stallMatchesFilters(stall({ id: "a", size: "3 x 6 m" }), view({ size: "3 x 3 m" }))).toBe(false);
+    expect(stallMatchesFilters(stall({ id: "a", size: null }), view({ size: "3 x 3 m" }))).toBe(false);
+  });
+
+  it("combines filters", () => {
+    const v = view({ availableOnly: true, type: "corner", maxPrice: 20000 });
+    expect(stallMatchesFilters(stall({ id: "a", stallType: "corner", price: 18000 }), v)).toBe(true);
+    expect(stallMatchesFilters(stall({ id: "a", stallType: "corner", price: 18000, status: "sold" }), v)).toBe(false);
+    expect(stallMatchesFilters(stall({ id: "a", stallType: "island", price: 18000 }), v)).toBe(false);
+  });
+});
+
+describe("distinctSizes / findStallByCode", () => {
+  it("lists each size once and skips blanks", () => {
+    const sizes = distinctSizes([stall({ id: "a", size: "3 x 3 m" }), stall({ id: "b", size: "3  x 3 m" }), stall({ id: "c", size: "6 x 3 m" }), stall({ id: "d", size: " " }), stall({ id: "e", size: null })]);
+    expect(sizes).toEqual(["3 x 3 m", "6 x 3 m"]);
+  });
+
+  it("finds a stall only on an exact code", () => {
+    const list = [{ code: "A-1" }, { code: "A-12" }, { code: null }];
+    expect(findStallByCode(list, " a-1 ")).toBe(list[0]);
+    expect(findStallByCode(list, "A-")).toBeNull();
+    expect(findStallByCode(list, "")).toBeNull();
+  });
+});
+
+describe("toggleCompare", () => {
+  it("adds, removes and caps the comparison", () => {
+    let ids: string[] = [];
+    ids = toggleCompare(ids, "a");
+    ids = toggleCompare(ids, "b");
+    ids = toggleCompare(ids, "c");
+    expect(ids).toEqual(["a", "b", "c"]);
+    expect(MAX_COMPARE).toBe(3);
+    expect(toggleCompare(ids, "d")).toEqual(["a", "b", "c"]);
+    expect(toggleCompare(ids, "b")).toEqual(["a", "c"]);
+  });
+});
