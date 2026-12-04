@@ -12,6 +12,6 @@ describe("zodResolver with the installed zod", () => {
     const resolver = zodResolver(schema);
     const result = await resolver({ companyName: "" }, undefined, { fields: {}, shouldUseNativeValidation: false });
     expect(result.values).toEqual({});
-    expect(result.errors.companyName?.message).toBe("Enter your business name");
+    expect((result.errors as Record<string, { message?: string }>).companyName?.message).toBe("Enter your business name");
   });
 });
