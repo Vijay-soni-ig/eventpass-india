@@ -18,11 +18,14 @@ import { useLookupTicketOrganizer, useCheckInTicketOrganizer } from "@/hooks/org
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission, hasOrganizerPermission } from "@/lib/permissions";
 import type { ScannerTicketBooking } from "@/types/exhibitor";
+import { scanResultTitle } from "@/lib/scanResult";
 
 interface CheckInResult {
   booking: ScannerTicketBooking;
   status: "success" | "duplicate" | "error" | "offline-queued";
   timestamp: Date;
+  /** Why a known ticket was refused (unpaid, wrong exhibition, ...). */
+  reason?: string;
 }
 
 interface OfflineTicketCacheEntry {
@@ -110,7 +113,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
 
       const queueOfflineCheckIn = (booking: ScannerTicketBooking) => {
         if (booking.paymentStatus !== "paid") {
-          recordResult({ booking, status: "error", timestamp: new Date() });
+          recordResult({ booking, status: "error", timestamp: new Date(), reason: "This ticket is not marked as paid in the last server sync." });
           toast.error("Cannot check in", { description: "This ticket is not marked as paid in the last server sync." });
           return;
         }
@@ -154,7 +157,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
             checkIns: [],
           };
           if (selectedExhibition && cachedBooking.exhibitionId !== selectedExhibition) {
-            recordResult({ booking: cachedBooking, status: "error", timestamp: new Date() });
+            recordResult({ booking: cachedBooking, status: "error", timestamp: new Date(), reason: "This ticket belongs to a different exhibition than the one selected." });
             toast.error("Wrong exhibition", { description: "This ticket belongs to a different exhibition than the one selected." });
             return;
           }
@@ -165,7 +168,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
         // Refresh the local ticket cache during a successful online lookup.
         const booking = await lookupBooking.mutateAsync(code);
         if (selectedExhibition && booking.exhibitionId !== selectedExhibition) {
-          recordResult({ booking, status: "error", timestamp: new Date() });
+          recordResult({ booking, status: "error", timestamp: new Date(), reason: "This ticket belongs to a different exhibition than the one selected." });
           toast.error("Wrong exhibition", { description: "This ticket belongs to a different exhibition than the one selected." });
           return;
         }
@@ -200,7 +203,7 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
                 : `${booking.attendeeName ?? "Attendee"} was previously checked in`,
             });
           } else if (err instanceof ApiError && err.status === 400) {
-            recordResult({ booking, status: "error", timestamp: new Date() });
+            recordResult({ booking, status: "error", timestamp: new Date(), reason: err.message });
             toast.error("Cannot check in", { description: err.message });
           } else if (!navigator.onLine) {
             // The server may have committed the check-in before the network
@@ -374,14 +377,9 @@ export default function Scanner({ context = "exhibitor" }: ScannerProps) {
                 )}
                 <div>
                   <p className="font-semibold text-lg">
-                    {lastScan.status === "success"
-                      ? "Check-in Successful"
-                      : lastScan.status === "offline-queued"
-                        ? "Queued — Pending Verification"
-                        : lastScan.status === "duplicate"
-                          ? "Already Checked In"
-                          : "Ticket Not Found"}
+                    {scanResultTitle(lastScan.status, lastScan.booking.id)}
                   </p>
+                  {lastScan.reason && <p className="text-sm text-destructive">{lastScan.reason}</p>}
                   <p className="text-muted-foreground">{lastScan.timestamp.toLocaleTimeString()}</p>
                 </div>
               </div>
