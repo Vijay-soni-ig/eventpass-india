@@ -24,12 +24,31 @@ const RESOURCE_LABEL: Record<EntitlementUsage["resource"], string> = {
  * to process a plan change.
  */
 export function PlanUsageCard() {
-  const { data: subscriptions, isLoading } = useOrganizerSubscriptions();
-  if (isLoading || !subscriptions || subscriptions.length === 0) return null;
+  const { data: subscriptions, isLoading, isError } = useOrganizerSubscriptions();
+  if (isLoading) return null;
+  if (isError) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-3" data-testid="plan-card-unavailable">
+        <p className="text-sm text-muted-foreground">We couldn't load your plan. Your role may not include billing access.</p>
+        <Button asChild size="sm" variant="outline"><Link to="/organizer/plan">Open plan &amp; billing</Link></Button>
+      </div>
+    );
+  }
+  if (!subscriptions || subscriptions.length === 0) return null;
 
   // An organizer typically belongs to one organizer tenant — show the first with a real subscription.
   const entry = subscriptions.find((s) => s.subscription) ?? subscriptions[0];
-  if (!entry.subscription) return null;
+  if (!entry.subscription) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-3" data-testid="plan-card-none">
+        <div>
+          <p className="text-sm font-medium">No plan selected yet</p>
+          <p className="text-xs text-muted-foreground">Pick a plan to see your limits and run events.</p>
+        </div>
+        <Button asChild size="sm"><Link to="/organizer/plan">Choose a plan</Link></Button>
+      </div>
+    );
+  }
 
   const { plan, status } = entry.subscription;
   const nearOrOverLimit = entry.usage.filter((u) => u.limit !== null && u.currentUsage >= u.limit * 0.8);
