@@ -1478,6 +1478,10 @@ model FloorPlan {
   status        FloorPlanStatus    @default(draft)
   version       Int                @default(1)
   backgroundUrl String?
+  // How the background image is shown (percentages / fit mode); presentation only.
+  backgroundOpacity    Int         @default(100)
+  backgroundBrightness Int         @default(100)
+  backgroundFit        String      @default("contain")
   canvasWidth   Decimal            @db.Decimal(12, 2)
   canvasHeight  Decimal            @db.Decimal(12, 2)
   publishedAt   DateTime?

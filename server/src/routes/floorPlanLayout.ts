@@ -83,6 +83,11 @@ const backgroundUrlSchema = z
     { message: "Invalid background URL" }
   );
 
+// How the background image is displayed (presentation only).
+const backgroundOpacitySchema = z.number().int().min(5).max(100);
+const backgroundBrightnessSchema = z.number().int().min(40).max(160);
+const backgroundFitSchema = z.enum(["contain", "cover", "stretch"]);
+
 const planCreateSchema = z.object({
   // Omit for the exhibition's first hall (created on demand as "Main Hall").
   hallId: idSchema.optional(),
@@ -90,6 +95,9 @@ const planCreateSchema = z.object({
   canvasWidth: numberSchema.positive().max(100000),
   canvasHeight: numberSchema.positive().max(100000),
   backgroundUrl: backgroundUrlSchema.nullable().optional(),
+  backgroundOpacity: backgroundOpacitySchema.optional(),
+  backgroundBrightness: backgroundBrightnessSchema.optional(),
+  backgroundFit: backgroundFitSchema.optional(),
 });
 const planUpdateSchema = z.object({
   expectedVersion: versionSchema,
@@ -97,6 +105,9 @@ const planUpdateSchema = z.object({
   canvasWidth: numberSchema.positive().max(100000).optional(),
   canvasHeight: numberSchema.positive().max(100000).optional(),
   backgroundUrl: backgroundUrlSchema.nullable().optional(),
+  backgroundOpacity: backgroundOpacitySchema.optional(),
+  backgroundBrightness: backgroundBrightnessSchema.optional(),
+  backgroundFit: backgroundFitSchema.optional(),
 });
 const objectSchema = z.object({
   expectedVersion: versionSchema,
@@ -319,7 +330,7 @@ router.get("/:exhibitionId/floor-plan-layouts", async (req, res) => {
   const hallFilter = hallQuery ? Prisma.sql`AND "hallId" = ${hallQuery}` : Prisma.empty;
 
   const floorPlans = await prisma.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
-    SELECT id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "canvasWidth", "canvasHeight", "publishedAt", "createdAt", "updatedAt"
+    SELECT id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "canvasWidth", "canvasHeight", "publishedAt", "createdAt", "updatedAt"
     FROM "floor_plans" WHERE "exhibitionId" = ${exhibitionId} ${hallFilter} ORDER BY "updatedAt" DESC
   `);
   return res.json({ floorPlans });
@@ -332,7 +343,7 @@ router.get("/:exhibitionId/floor-plan-layouts/:floorPlanId", async (req, res) =>
   if (!(await loadExhibition(exhibitionId, req.user, "exhibition:view"))) return res.status(404).json({ error: "Exhibition not found" });
 
   const plans = await prisma.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
-    SELECT id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "canvasWidth", "canvasHeight", "publishedAt", "createdAt", "updatedAt"
+    SELECT id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "canvasWidth", "canvasHeight", "publishedAt", "createdAt", "updatedAt"
     FROM "floor_plans" WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} LIMIT 1
   `);
   if (plans.length === 0) return res.status(404).json({ error: "Floor plan not found" });
@@ -368,8 +379,8 @@ router.post("/:exhibitionId/floor-plan-layouts", floorPlanMutationRateLimit, asy
 
   try {
     await prisma.$executeRaw(Prisma.sql`
-      INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "canvasWidth", "canvasHeight", "updatedAt")
-      VALUES (${id}, ${exhibitionId}, ${hallId}, ${parsed.data.name}, 'draft', 1, ${parsed.data.backgroundUrl ?? null}, ${parsed.data.canvasWidth}, ${parsed.data.canvasHeight}, CURRENT_TIMESTAMP)
+      INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "canvasWidth", "canvasHeight", "updatedAt")
+      VALUES (${id}, ${exhibitionId}, ${hallId}, ${parsed.data.name}, 'draft', 1, ${parsed.data.backgroundUrl ?? null}, ${parsed.data.backgroundOpacity ?? 100}, ${parsed.data.backgroundBrightness ?? 100}, ${parsed.data.backgroundFit ?? "contain"}, ${parsed.data.canvasWidth}, ${parsed.data.canvasHeight}, CURRENT_TIMESTAMP)
     `);
   } catch (error) {
     if (isUniqueViolation(error)) return res.status(409).json({ error: "A floor plan with this name already exists in this hall" });
@@ -415,6 +426,9 @@ router.patch("/:exhibitionId/floor-plan-layouts/:floorPlanId", floorPlanMutation
     parsed.data.canvasWidth !== undefined ? Prisma.sql`"canvasWidth" = ${parsed.data.canvasWidth}` : null,
     parsed.data.canvasHeight !== undefined ? Prisma.sql`"canvasHeight" = ${parsed.data.canvasHeight}` : null,
     parsed.data.backgroundUrl !== undefined ? Prisma.sql`"backgroundUrl" = ${parsed.data.backgroundUrl}` : null,
+    parsed.data.backgroundOpacity !== undefined ? Prisma.sql`"backgroundOpacity" = ${parsed.data.backgroundOpacity}` : null,
+    parsed.data.backgroundBrightness !== undefined ? Prisma.sql`"backgroundBrightness" = ${parsed.data.backgroundBrightness}` : null,
+    parsed.data.backgroundFit !== undefined ? Prisma.sql`"backgroundFit" = ${parsed.data.backgroundFit}` : null,
   ].filter((value): value is Prisma.Sql => value !== null);
   if (assignments.length === 0) return res.json({ ok: true, version: current[0].version });
   const updated = await prisma.$executeRaw(Prisma.sql`
@@ -1073,8 +1087,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/clone", floorPlanMut
       await tx.$executeRaw(Prisma.sql`
         SELECT pg_advisory_xact_lock(hashtextextended(${`floor-plan-clone:${exhibitionId}`}, 0))
       `);
-      const sources = await tx.$queryRaw<Array<{ hallId: string; name: string; status: string; backgroundUrl: string | null; canvasWidth: number; canvasHeight: number }>>(Prisma.sql`
-        SELECT "hallId", name, status, "backgroundUrl", "canvasWidth", "canvasHeight" FROM "floor_plans"
+      const sources = await tx.$queryRaw<Array<{ hallId: string; name: string; status: string; backgroundUrl: string | null; backgroundOpacity: number; backgroundBrightness: number; backgroundFit: string; canvasWidth: number; canvasHeight: number }>>(Prisma.sql`
+        SELECT "hallId", name, status, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "canvasWidth", "canvasHeight" FROM "floor_plans"
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
       `);
       if (sources.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
@@ -1095,8 +1109,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/clone", floorPlanMut
       for (let n = 2; taken.has(draftName); n += 1) draftName = `${base} (draft ${n})`;
 
       await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "canvasWidth", "canvasHeight", "updatedAt")
-        VALUES (${newId}, ${exhibitionId}, ${source.hallId}, ${draftName}, 'draft', 1, ${source.backgroundUrl}, ${source.canvasWidth}, ${source.canvasHeight}, CURRENT_TIMESTAMP)
+        INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "canvasWidth", "canvasHeight", "updatedAt")
+        VALUES (${newId}, ${exhibitionId}, ${source.hallId}, ${draftName}, 'draft', 1, ${source.backgroundUrl}, ${source.backgroundOpacity}, ${source.backgroundBrightness}, ${source.backgroundFit}, ${source.canvasWidth}, ${source.canvasHeight}, CURRENT_TIMESTAMP)
       `);
       // An older (archived) plan can hold stalls that now sit in another hall.
       const copied = await tx.$queryRaw<Array<{ stallId: string }>>(Prisma.sql`

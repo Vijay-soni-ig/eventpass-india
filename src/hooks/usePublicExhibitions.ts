@@ -143,6 +143,10 @@ export interface PublicFloorPlan {
   exhibitionId: string;
   name: string;
   backgroundUrl: string | null;
+  /** Display settings for the background; absent on older responses (treated as 100 / 100 / contain). */
+  backgroundOpacity?: number;
+  backgroundBrightness?: number;
+  backgroundFit?: "contain" | "cover" | "stretch";
   canvasWidth: string | number;
   canvasHeight: string | number;
   publishedAt: string | null;

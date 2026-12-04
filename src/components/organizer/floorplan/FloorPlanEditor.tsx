@@ -76,6 +76,9 @@ import {
 import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStallsDialog";
 import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
 import { ImportVectorDialog } from "./ImportVectorDialog";
+import { BackgroundPanel } from "./BackgroundPanel";
+import { useBackgroundSettings } from "./useBackgroundSettings";
+import { FloorPlanBackground } from "@/components/floorplan/FloorPlanBackground";
 import { ElementPalette } from "./ElementPalette";
 import { ElementPanel } from "./ElementPanel";
 import { MobileElementList } from "./MobileElementList";
@@ -110,7 +113,6 @@ interface FloorPlanEditorProps {
   exhibitionId: string;
   stalls: Stall[];
   canEdit: boolean;
-  backgroundUrl?: string | null;
   /** Uploads a new background image onto the draft; omitted when the user cannot manage stalls. */
   onReplaceBackground?: (file: File) => void;
   replacingBackground?: boolean;
@@ -142,7 +144,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, backgroundUrl, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsInOtherHalls = 0 }: FloorPlanEditorProps) {
+export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsInOtherHalls = 0 }: FloorPlanEditorProps) {
   const { data: floorPlans, isLoading: plansLoading, isError: plansError, error: plansErrorDetail, refetch: refetchPlans } =
     useFloorPlans(exhibitionId);
 
@@ -216,7 +218,6 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
       stalls={stalls}
       canEdit={canEdit}
       canManageStalls={canManageStalls}
-      backgroundUrl={backgroundUrl}
       hasLivePlan={!!hallPlans?.some((plan) => plan.status === "published")}
       allStallCodes={allStallCodes}
       stallsInOtherHalls={stallsInOtherHalls}
@@ -297,7 +298,6 @@ function FloorPlanCanvasEditor({
   stalls,
   canEdit,
   canManageStalls,
-  backgroundUrl,
   hasLivePlan,
   allStallCodes,
   stallsInOtherHalls,
@@ -311,7 +311,6 @@ function FloorPlanCanvasEditor({
   stalls: Stall[];
   canEdit: boolean;
   canManageStalls: boolean;
-  backgroundUrl?: string | null;
   hasLivePlan: boolean;
   allStallCodes?: string[];
   stallsInOtherHalls: number;
@@ -324,7 +323,7 @@ function FloorPlanCanvasEditor({
   const isDraft = plan.status === "draft";
   const isPublished = plan.status === "published";
   const editable = canEdit && isDraft;
-  const resolvedBackground = plan.backgroundUrl ? resolveAssetUrl(plan.backgroundUrl) : backgroundUrl ? resolveAssetUrl(backgroundUrl) : null;
+  const resolvedBackground = plan.backgroundUrl ? resolveAssetUrl(plan.backgroundUrl) : null;
 
   const [localObjects, setLocalObjects] = useState<LiveObject[]>(() => normalizeObjects(objects));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -354,6 +353,8 @@ function FloorPlanCanvasEditor({
     // Undo/redo advance the ref as operations finish; never let a slower refetch move it back.
     versionRef.current = Math.max(versionRef.current, plan.version);
   }, [plan.version]);
+
+  const background = useBackgroundSettings({ exhibitionId, plan, editable, versionRef });
 
   function updateLocal(fn: (prev: LiveObject[]) => LiveObject[]) {
     const next = fn(localObjectsRef.current);
@@ -1130,6 +1131,14 @@ function FloorPlanCanvasEditor({
           </div>
           {canEdit && (
             <div className="flex flex-col items-end gap-1">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+              <BackgroundPanel
+                plan={plan}
+                editable={editable}
+                settings={background}
+                onUpload={editable ? onReplaceBackground : undefined}
+                uploading={replacingBackground}
+              />
               {isDraft ? (
                 <Button onClick={() => setPublishConfirmOpen(true)} disabled={!canPublish}>
                   <Rocket className="w-4 h-4 mr-2" />
@@ -1141,6 +1150,7 @@ function FloorPlanCanvasEditor({
                   {cloneFloorPlan.isPending ? "Creating draft..." : "Edit plan"}
                 </Button>
               ) : null}
+              </div>
               {publishHint && <p className="text-xs text-muted-foreground">{publishHint}</p>}
             </div>
           )}
@@ -1323,25 +1333,6 @@ function FloorPlanCanvasEditor({
                   Select elements
                 </Button>
               )}
-              {editable && onReplaceBackground && (
-                <Button type="button" size="sm" variant="outline" className="ml-auto" asChild disabled={replacingBackground}>
-                  <label className="cursor-pointer">
-                    <ImagePlus className="w-4 h-4 mr-1" />
-                    {replacingBackground ? "Uploading..." : resolvedBackground ? "Replace background" : "Add background"}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,application/pdf"
-                      className="hidden"
-                      disabled={replacingBackground}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) onReplaceBackground(file);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                </Button>
-              )}
             </div>
             {editable && drawMode && canManageStalls && (
               <p className="text-xs text-muted-foreground px-1">
@@ -1369,10 +1360,6 @@ function FloorPlanCanvasEditor({
                       height: canvasHeight,
                       transform: `scale(${scale})`,
                       transformOrigin: "top left",
-                      backgroundImage: resolvedBackground ? `url(${resolvedBackground})` : undefined,
-                      backgroundSize: "contain",
-                      backgroundRepeat: "no-repeat",
-                      backgroundPosition: "center",
                     }}
                     onMouseDown={handleCanvasMouseDown}
                     onClick={() => {
@@ -1382,6 +1369,12 @@ function FloorPlanCanvasEditor({
                       }
                     }}
                   >
+                    <FloorPlanBackground
+                      url={background.visible ? resolvedBackground : null}
+                      opacity={background.values.opacity}
+                      brightness={background.values.brightness}
+                      fit={background.values.fit}
+                    />
                     {editable && snap && (
                       <div
                         aria-hidden
