@@ -43,6 +43,7 @@ import { HallPlans } from "@/components/floorplan/HallPlans";
 import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
 import { BookingWizard, type AddOnSelection, type BookingReview } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const statusCopy: Record<Participation["status"], string> = {
   applied: "Awaiting organizer approval",
@@ -376,7 +377,7 @@ export default function MyParticipations() {
                       {p.exhibition?.startDate && (
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
-                          {new Date(p.exhibition.startDate).toLocaleDateString()}
+                          {formatShortDate(p.exhibition.startDate)}
                         </span>
                       )}
                     </div>

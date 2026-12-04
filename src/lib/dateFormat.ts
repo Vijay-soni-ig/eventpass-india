@@ -15,3 +15,19 @@ export function eventDurationDays(startDate: string | null, endDate: string | nu
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
   return Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
 }
+
+/** "12 Dec 2026". Date-only values are stored at UTC midnight, so format in UTC to avoid showing the day before. */
+export function formatShortDate(value: string | number | Date | null | undefined, fallback = "—"): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "12 Dec 2026, 3:45 pm" for timestamps (created, scanned, paid). */
+export function formatDateTime(value: string | number | Date | null | undefined, fallback = "—"): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+  return date.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}

@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
+import { formatDateTime } from "@/lib/dateFormat";
 import {
   usePaymentDetail,
   useRequestRefund,
@@ -180,7 +181,7 @@ export function RefundDialog({
                   <div key={r.id} className="flex items-center justify-between text-sm">
                     <div>
                       <div>₹{Number(r.amount).toLocaleString("en-IN")}</div>
-                      <div className="text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</div>
+                      <div className="text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</div>
                       {r.failureReason && <div className="text-xs text-destructive">{r.failureReason}</div>}
                     </div>
                     <div className="flex items-center gap-2">

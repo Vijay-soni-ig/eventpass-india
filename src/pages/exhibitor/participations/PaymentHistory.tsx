@@ -11,6 +11,7 @@ import { useParticipations, usePaymentHistory } from "@/hooks/exhibitor/useParti
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PaymentHistory() {
   const { id } = useParams();
@@ -91,7 +92,7 @@ export default function PaymentHistory() {
                     <StatusBadge status={b.payment?.status ?? b.paymentStatus} />
                   </td>
                   <td className="p-4 text-muted-foreground">{b.payment?.gateway ?? "—"}</td>
-                  <td className="p-4 text-muted-foreground">{new Date(b.createdAt).toLocaleDateString()}</td>
+                  <td className="p-4 text-muted-foreground">{formatShortDate(b.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

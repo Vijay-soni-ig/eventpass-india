@@ -10,6 +10,7 @@ import { useMyStallPayments } from "@/hooks/exhibitor/useParticipations";
 import { ApiError } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission } from "@/lib/permissions";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function Sales() {
   const { user } = useAuth();
@@ -101,7 +102,7 @@ export default function Sales() {
                   <tr key={booking.id} className="hover:bg-secondary/30">
                     <td className="p-4 font-medium">{booking.exhibition?.name ?? "—"}</td>
                     <td className="p-4 text-muted-foreground">{booking.stall?.code ?? "—"}</td>
-                    <td className="p-4 text-muted-foreground">{new Date(booking.createdAt).toLocaleDateString()}</td>
+                    <td className="p-4 text-muted-foreground">{formatShortDate(booking.createdAt)}</td>
                     <td className="p-4 font-medium">
                       {successfullyCollected ? (
                         <span className="text-success-ink flex items-center gap-1">

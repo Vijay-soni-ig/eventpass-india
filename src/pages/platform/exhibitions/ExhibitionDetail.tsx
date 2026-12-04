@@ -30,6 +30,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 import {
   usePlatformExhibition,
   usePlatformExhibitionStalls,
@@ -296,11 +297,11 @@ export default function PlatformExhibitionDetail() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Start Date</p>
-                <p>{exhibition.startDate ? new Date(exhibition.startDate).toLocaleDateString() : "—"}</p>
+                <p>{exhibition.startDate ? formatShortDate(exhibition.startDate) : "—"}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">End Date</p>
-                <p>{exhibition.endDate ? new Date(exhibition.endDate).toLocaleDateString() : "—"}</p>
+                <p>{exhibition.endDate ? formatShortDate(exhibition.endDate) : "—"}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Visibility</p>
@@ -308,7 +309,7 @@ export default function PlatformExhibitionDetail() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Created</p>
-                <p>{new Date(exhibition.createdAt).toLocaleDateString()}</p>
+                <p>{formatShortDate(exhibition.createdAt)}</p>
               </div>
             </div>
             {exhibition.description && (
@@ -450,9 +451,9 @@ export default function PlatformExhibitionDetail() {
                     <tr key={b.id}>
                       <td className="p-3 text-sm font-medium">{b.buyerUser?.fullName ?? b.buyerUser?.email ?? "—"}</td>
                       <td className="p-3 text-sm text-muted-foreground">{b.ticketType?.name ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(b.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(b.createdAt)}</td>
                       <td className="p-3 text-sm text-muted-foreground">
-                        {b.checkIns[0] ? new Date(b.checkIns[0].scannedAt).toLocaleString() : "Not checked in"}
+                        {b.checkIns[0] ? formatDateTime(b.checkIns[0].scannedAt) : "Not checked in"}
                       </td>
                     </tr>
                   ))}
@@ -488,7 +489,7 @@ export default function PlatformExhibitionDetail() {
                       <td className="p-3">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(p.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>

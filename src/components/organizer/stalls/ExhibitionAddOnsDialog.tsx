@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { formatDateTime } from "@/lib/dateFormat";
 import {
   Dialog,
   DialogContent,
@@ -170,7 +171,7 @@ export function ExhibitionAddOnsDialog({ open, onOpenChange, exhibitionId, exhib
                     <p className="mt-2 text-sm">₹{Number(item.price).toLocaleString("en-IN")} · Up to {item.maxQuantityPerBooking} per booking</p>
                     {(item.availableFrom || item.availableUntil) && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Availability: {item.availableFrom ? new Date(item.availableFrom).toLocaleString() : "Any time"} – {item.availableUntil ? new Date(item.availableUntil).toLocaleString() : "No end date"}
+                        Availability: {item.availableFrom ? formatDateTime(item.availableFrom) : "Any time"} – {item.availableUntil ? formatDateTime(item.availableUntil) : "No end date"}
                       </p>
                     )}
                   </div>

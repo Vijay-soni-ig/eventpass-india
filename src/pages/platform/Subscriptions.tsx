@@ -22,6 +22,7 @@ import {
   usePlatformPlans,
 } from "@/hooks/platform/usePlatformAdmin";
 import { SubscriptionPanel } from "@/components/platform/SubscriptionPanel";
+import { formatDateTime } from "@/lib/dateFormat";
 
 const STATUS_OPTIONS = ["trialing", "active", "cancelled", "expired", "inactive"] as const;
 
@@ -83,7 +84,7 @@ function SubscriptionDetailDrawer({ organizerId, organizerName, onClose }: { org
                       <p className="text-sm font-medium">{formatActionLabel(log.action)}</p>
                       {log.actorUser && <p className="text-xs text-muted-foreground">by {log.actorUser.fullName ?? log.actorUser.email}</p>}
                     </div>
-                    <span className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</span>
+                    <span className="text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
                   </div>
                 ))}
               </div>

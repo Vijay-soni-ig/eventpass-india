@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { useOrganizerLeads, exportOrganizerLeads, type LeadStatus } from "@/hooks/organizer/useOrganizerLeads";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
 
@@ -165,7 +166,7 @@ export default function OrganizerLeads() {
                         {lead.status}
                       </span>
                     </td>
-                    <td className="p-4 text-muted-foreground">{new Date(lead.capturedAt).toLocaleDateString()}</td>
+                    <td className="p-4 text-muted-foreground">{formatShortDate(lead.capturedAt)}</td>
                   </tr>
                 ))}
                 {filtered.length === 0 && (

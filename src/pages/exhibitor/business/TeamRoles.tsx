@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
+import { formatShortDate } from "@/lib/dateFormat";
 import {
   useExhibitorMembers,
   useInviteExhibitorMember,
@@ -225,7 +226,7 @@ export default function TeamRoles() {
                     </p>
                     {member.status === "invited" && member.invitationExpiresAt && (
                       <p className="text-xs text-muted-foreground mt-1">
-                        {invitationExpired ? "Invitation expired" : `Expires ${new Date(member.invitationExpiresAt).toLocaleDateString()}`}
+                        {invitationExpired ? "Invitation expired" : `Expires ${formatShortDate(member.invitationExpiresAt)}`}
                       </p>
                     )}
                   </div>

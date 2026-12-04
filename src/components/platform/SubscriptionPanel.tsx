@@ -25,6 +25,7 @@ import {
   useChangeSubscriptionPlan,
 } from "@/hooks/platform/usePlatformAdmin";
 import { ApiError } from "@/lib/apiClient";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
 // Phase 20B — administrative subscription lifecycle actions only. There is
 // no payment collection here (Razorpay remains deferred): "Activate" just
@@ -112,15 +113,15 @@ export function SubscriptionPanel({
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
             <p className="text-muted-foreground text-xs">Current period start</p>
-            <p>{subscription.currentPeriodStart ? new Date(subscription.currentPeriodStart).toLocaleDateString() : "—"}</p>
+            <p>{subscription.currentPeriodStart ? formatShortDate(subscription.currentPeriodStart) : "—"}</p>
           </div>
           <div>
             <p className="text-muted-foreground text-xs">Current period end</p>
-            <p>{subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd).toLocaleDateString() : "—"}</p>
+            <p>{subscription.currentPeriodEnd ? formatShortDate(subscription.currentPeriodEnd) : "—"}</p>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Created {new Date(subscription.createdAt).toLocaleString()} · Updated {new Date(subscription.updatedAt).toLocaleString()}
+          Created {formatDateTime(subscription.createdAt)} · Updated {formatDateTime(subscription.updatedAt)}
         </p>
       </div>
 

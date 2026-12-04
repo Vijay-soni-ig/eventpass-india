@@ -27,6 +27,7 @@ import { useExhibitions, useDeleteExhibition, useDuplicateExhibition } from "@/h
 import { useTicketBookings, useStallBookings } from "@/hooks/exhibitor/useBookings";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function ExhibitionsList() {
   const navigate = useNavigate();
@@ -170,8 +171,8 @@ export default function ExhibitionsList() {
                           <>
                             <span>•</span>
                             <span>
-                              {new Date(exhibition.startDate).toLocaleDateString()} -{" "}
-                              {new Date(exhibition.endDate).toLocaleDateString()}
+                              {formatShortDate(exhibition.startDate)} -{" "}
+                              {formatShortDate(exhibition.endDate)}
                             </span>
                           </>
                         )}

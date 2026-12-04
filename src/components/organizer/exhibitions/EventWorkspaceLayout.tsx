@@ -13,6 +13,7 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import { toast } from "sonner";
 import { PublishDialog } from "./PublishDialog";
 import type { Exhibition } from "@/types/exhibitor";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export interface EventWorkspaceContext {
   exhibition: Exhibition;
@@ -127,8 +128,8 @@ export default function EventWorkspaceLayout() {
               {exhibition.startDate && exhibition.endDate && (
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
-                  {new Date(exhibition.startDate).toLocaleDateString()} -{" "}
-                  {new Date(exhibition.endDate).toLocaleDateString()}
+                  {formatShortDate(exhibition.startDate)} -{" "}
+                  {formatShortDate(exhibition.endDate)}
                 </span>
               )}
             </div>

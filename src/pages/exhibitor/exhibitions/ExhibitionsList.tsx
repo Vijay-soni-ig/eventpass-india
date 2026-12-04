@@ -8,6 +8,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useParticipations, type ParticipationStatus } from "@/hooks/exhibitor/useParticipations";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const statusLabel: Record<ParticipationStatus, string> = {
   applied: "Applied",
@@ -127,8 +128,8 @@ export default function ExhibitionsList() {
                         <>
                           <span>•</span>
                           <span>
-                            {new Date(p.exhibition.startDate).toLocaleDateString()} -{" "}
-                            {new Date(p.exhibition.endDate).toLocaleDateString()}
+                            {formatShortDate(p.exhibition.startDate)} -{" "}
+                            {formatShortDate(p.exhibition.endDate)}
                           </span>
                         </>
                       )}

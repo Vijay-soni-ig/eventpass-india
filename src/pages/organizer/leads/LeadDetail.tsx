@@ -6,6 +6,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { useOrganizerLead } from "@/hooks/organizer/useOrganizerLeads";
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
+import { formatDateTime } from "@/lib/dateFormat";
 
 // Read-only for the organizer — an organizer can see and audit an
 // exhibitor's lead, but managing it (status/priority/notes/assignment)
@@ -63,7 +64,7 @@ export default function OrganizerLeadDetail() {
           )}
           <div className="flex items-center gap-3 text-sm">
             <Calendar className="w-4 h-4 text-muted-foreground" />
-            <span>Captured {new Date(lead.capturedAt).toLocaleString()}</span>
+            <span>Captured {formatDateTime(lead.capturedAt)}</span>
           </div>
         </div>
 
