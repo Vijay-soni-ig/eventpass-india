@@ -91,3 +91,20 @@ export function useParticipantAnalytics(eventId: string | undefined) {
     enabled: !!eventId,
   });
 }
+
+export interface OrganizerAttentionItem {
+  id: string;
+  severity: "critical" | "warning" | "info";
+  title: string;
+  context: string;
+  actionLabel: string;
+  actionHref: string;
+}
+
+/** Actionable items for the organizer dashboard, scoped server-side to the caller's permissions. */
+export function useOrganizerAttention() {
+  return useQuery({
+    queryKey: ["organizer-attention"],
+    queryFn: async () => (await api.get<{ items: OrganizerAttentionItem[] }>("/api/organizer/analytics/attention")).items,
+  });
+}
