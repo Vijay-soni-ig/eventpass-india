@@ -209,9 +209,9 @@ const OrganizerPublicProfile = () => {
         </div>
 
         <Tabs defaultValue="upcoming" className="pb-16">
-          <TabsList>
-            <TabsTrigger value="upcoming">Upcoming Events</TabsTrigger>
-            <TabsTrigger value="past">Past Events</TabsTrigger>
+          <TabsList className="max-w-full justify-start overflow-x-auto">
+            <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+            <TabsTrigger value="past">Past</TabsTrigger>
             <TabsTrigger value="gallery">Gallery</TabsTrigger>
             <TabsTrigger value="about">About</TabsTrigger>
           </TabsList>

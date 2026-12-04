@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/apiClient";
 import type { Organizer, Exhibition, OrganizerGalleryMedia } from "@/types/exhibitor";
+import { mapPublicEventToExhibition, type PublicEventListItem } from "@/hooks/usePublicExhibitions";
 
 // Same rationale as usePublicExhibitions.ts's PUBLIC_QUERY_OPTIONS: these
 // back a visitor-facing public page, so a single quick retry surfaces a real
@@ -22,8 +23,11 @@ export function usePublicOrganizerEvents(slug: string | undefined, type: "upcomi
     queryKey: ["public-organizer-events", slug, type],
     queryFn: () =>
       api
-        .get<{ exhibitions: Exhibition[]; total: number }>(`/api/public/organizers/${slug}/events?type=${type}`)
-        .then((r) => r),
+        .get<{ events: PublicEventListItem[]; total: number }>(`/api/public/organizers/${slug}/events?type=${type}`)
+        // The endpoint returns Event rows; the cards need the Exhibition-shaped
+        // contract (linked exhibition id as `id`, Event id as `eventId`) so
+        // they link to the right page and the save button targets a real id.
+        .then((r): { exhibitions: Exhibition[]; total: number } => ({ exhibitions: r.events.map(mapPublicEventToExhibition), total: r.total })),
     enabled: !!slug,
     ...PUBLIC_QUERY_OPTIONS,
   });
