@@ -18,7 +18,7 @@ const Footer = () => {
               <img src="/brand/logo-horizontal-reversed.svg" alt="ExhibitTix" width={180} height={40} className="h-10 w-auto" />
             </Link>
             <p className="text-white/60 mb-6 max-w-sm">
-              India's premier platform for discovering, booking, and organizing exhibitions, trade fairs, and cultural events.
+              Find events, book stalls and buy tickets across India. One place for visitors, exhibitors and organizers.
             </p>
             {/* Social links are intentionally omitted until real official profiles exist. */}
           </div>
@@ -27,10 +27,10 @@ const Footer = () => {
           <div>
             <h3 className="font-display font-semibold mb-4">For visitors</h3>
             <ul className="space-y-0 md:space-y-3">
-              <li><Link to="/exhibitions" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Browse events</Link></li>
-              <li><Link to="/how-booking-works" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">How booking works</Link></li>
-              <li><Link to="/dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">My Tickets</Link></li>
-              <li><Link to="/refund-policy" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Refund Policy</Link></li>
+              <li><Link to="/events" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Browse events</Link></li>
+              <li><Link to="/how-booking-works" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How booking works</Link></li>
+              <li><Link to="/dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">My tickets</Link></li>
+              <li><Link to="/refund-policy" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Refund policy</Link></li>
             </ul>
           </div>
 
@@ -38,12 +38,13 @@ const Footer = () => {
           <div>
             <h3 className="font-display font-semibold mb-4">For exhibitors</h3>
             <ul className="space-y-0 md:space-y-3">
-              <li><Link to="/exhibitors" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Why list with us</Link></li>
-              <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">How It Works</Link></li>
-              <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Create exhibition</Link></li>
+              <li><Link to="/pricing" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Pricing</Link></li>
+              <li><Link to="/exhibitors" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Why list with us</Link></li>
+              <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How exhibiting works</Link></li>
+              <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">List your exhibition</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (
-                <li><Link to="/exhibitor-dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Exhibitor dashboard</Link></li>
+                <li><Link to="/exhibitor-dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor dashboard</Link></li>
               )}
             </ul>
           </div>
@@ -52,11 +53,11 @@ const Footer = () => {
           <div>
             <h3 className="font-display font-semibold mb-4">Support</h3>
             <ul className="space-y-0 md:space-y-3">
-              <li><Link to="/help" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Help Center</Link></li>
-              <li><Link to="/contact" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Contact Us</Link></li>
-              <li><Link to="/about" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">About Us</Link></li>
-              <li><Link to="/terms" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Terms of Service</Link></li>
-              <li><Link to="/privacy" className="inline-block py-3 text-white/60 hover:text-white transition-colors text-sm md:py-0">Privacy Policy</Link></li>
+              <li><Link to="/help" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Help Center</Link></li>
+              <li><Link to="/contact" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Contact us</Link></li>
+              <li><Link to="/about" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">About us</Link></li>
+              <li><Link to="/terms" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Terms of service</Link></li>
+              <li><Link to="/privacy" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Privacy policy</Link></li>
             </ul>
           </div>
         </div>
