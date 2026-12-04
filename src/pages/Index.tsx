@@ -21,7 +21,8 @@ import { RecommendedEventsSection } from "@/components/home/RecommendedEventsSec
 import { VisitorPersonalizationPreferences } from "@/components/home/VisitorPersonalizationPreferences";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
-import heroBanner from "@/assets/hero-banner.jpg";
+import heroBanner from "@/assets/hero-banner-1920.webp";
+import heroBannerSmall from "@/assets/hero-banner-960.webp";
 
 const RECENT_SEARCHES_KEY = "exhibittix:recent-searches";
 const MAX_RECENT_SEARCHES = 5;
@@ -187,7 +188,7 @@ const Index = () => {
       {/* =================== HERO + SEARCH =================== */}
       <section className="relative overflow-hidden">
         <div className="absolute inset-0">
-          <img src={heroBanner} alt="" className="w-full h-full object-cover" fetchPriority="high" aria-hidden="true" />
+          <img src={heroBanner} srcSet={`${heroBannerSmall} 960w, ${heroBanner} 1920w`} sizes="100vw" width={1920} height={1080} alt="" className="w-full h-full object-cover" fetchPriority="high" aria-hidden="true" />
           <div className="absolute inset-0 bg-gradient-to-b from-foreground/70 via-foreground/50 to-background" />
         </div>
         <div className="relative container mx-auto px-4 pt-14 pb-20 md:pt-20 md:pb-28">

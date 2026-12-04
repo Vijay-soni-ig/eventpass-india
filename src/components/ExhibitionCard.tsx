@@ -176,7 +176,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
         {dayLabel && (
           <div className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-secondary text-center" aria-hidden="true">
             <span className="font-display text-lg font-semibold leading-none text-foreground">{dayLabel}</span>
-            <span className="mt-1 text-xs font-medium text-primary">{monthLabel}</span>
+            <span className="mt-1 text-xs font-semibold text-muted-foreground">{monthLabel}</span>
           </div>
         )}
         <div className="min-w-0 flex-1">

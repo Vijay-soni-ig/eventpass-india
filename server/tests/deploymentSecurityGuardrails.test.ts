@@ -63,3 +63,12 @@ test("production Compose passes the payment, webhook and API-origin settings the
   // Webhook URLs shown to organizers must point at the API host, not the web app.
   assert.match(compose, /PUBLIC_API_BASE_URL:\s*\$\{PUBLIC_API_BASE_URL:\?/);
 });
+
+test("the web server compresses the app's JavaScript and CSS", () => {
+  const nginx = readLf(path.join(repoRoot, "nginx.conf"), "utf8");
+
+  // The stock nginx image leaves gzip off; without this the JS bundle ships about 3x larger.
+  assert.match(nginx, /^\s*gzip on;$/m);
+  assert.match(nginx, /gzip_types[^;]*application\/javascript/);
+  assert.match(nginx, /gzip_types[^;]*text\/css/);
+});
