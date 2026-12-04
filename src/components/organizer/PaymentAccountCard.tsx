@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api } from "@/lib/apiClient";
+import { formatDateTime } from "@/lib/dateFormat";
 
 interface PaymentAccountView {
   id: string;
@@ -151,7 +152,7 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
           </div>
           <div>
             <dt className="text-muted-foreground">Checked with Razorpay</dt>
-            <dd>{account.verifiedAt ? new Date(account.verifiedAt).toLocaleString() : "Not yet"}</dd>
+            <dd>{account.verifiedAt ? formatDateTime(account.verifiedAt) : "Not yet"}</dd>
           </div>
         </dl>
       )}

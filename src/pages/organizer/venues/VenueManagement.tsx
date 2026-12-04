@@ -14,6 +14,7 @@ import { api } from "@/lib/apiClient";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COUNTRIES, INDIA_STATES_AND_UTS } from "@/lib/locationData";
+import { formatDateTime } from "@/lib/dateFormat";
 
 type CapacityRule = { id: string; name: string; maxOccupancy: number; seatedCapacity: number | null; standingCapacity: number | null; wheelchairCapacity: number | null };
 type Space = { id: string; name: string; code: string | null; type: string; status: string; capacityRules: CapacityRule[] };
@@ -520,7 +521,7 @@ export default function VenueManagement() {
                   <div className="font-medium">Availability</div>
                   <div className="mt-2 space-y-1">
                     {venue.availabilityBlocks.length === 0 ? <p className="text-xs text-muted-foreground">No availability blocks.</p> : venue.availabilityBlocks.map((block) => (
-                      <div key={block.id} className="text-sm text-muted-foreground">{block.name} — {block.type.replace("_", " ")} · {new Date(block.startsAt).toLocaleString()} to {new Date(block.endsAt).toLocaleString()}</div>
+                      <div key={block.id} className="text-sm text-muted-foreground">{block.name} — {block.type.replace("_", " ")} · {formatDateTime(block.startsAt)} to {formatDateTime(block.endsAt)}</div>
                     ))}
                   </div>
                   <div className="mt-3 grid gap-2">
@@ -536,7 +537,7 @@ export default function VenueManagement() {
                   <div className="font-medium">Maintenance</div>
                   <div className="mt-2 space-y-1">
                     {venue.maintenanceBlocks.length === 0 ? <p className="text-xs text-muted-foreground">No maintenance scheduled.</p> : venue.maintenanceBlocks.map((block) => (
-                      <div key={block.id} className="text-sm text-muted-foreground">{block.title} — {block.status.replace("_", " ")} · {new Date(block.startsAt).toLocaleString()} to {new Date(block.endsAt).toLocaleString()}</div>
+                      <div key={block.id} className="text-sm text-muted-foreground">{block.title} — {block.status.replace("_", " ")} · {formatDateTime(block.startsAt)} to {formatDateTime(block.endsAt)}</div>
                     ))}
                   </div>
                   <div className="mt-3 grid gap-2">

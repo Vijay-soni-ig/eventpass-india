@@ -27,6 +27,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency, formatActionLabel } from "@/lib/utils";
 import { toast } from "sonner";
 import { ApiError, api } from "@/lib/apiClient";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 import {
   usePlatformExhibitor,
   useUpdateExhibitorProfile,
@@ -232,7 +233,7 @@ export default function PlatformExhibitorDetail() {
 
       {exhibitor.suspended && exhibitor.suspendedReason && (
         <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
-          <p className="font-medium">Suspended{exhibitor.suspendedAt ? ` on ${new Date(exhibitor.suspendedAt).toLocaleDateString()}` : ""}</p>
+          <p className="font-medium">Suspended{exhibitor.suspendedAt ? ` on ${formatShortDate(exhibitor.suspendedAt)}` : ""}</p>
           <p className="text-muted-foreground mt-1">{exhibitor.suspendedReason}</p>
         </div>
       )}
@@ -275,7 +276,7 @@ export default function PlatformExhibitorDetail() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Joined</p>
-                <p>{new Date(exhibitor.createdAt).toLocaleDateString()}</p>
+                <p>{formatShortDate(exhibitor.createdAt)}</p>
               </div>
             </div>
           </div>
@@ -295,7 +296,7 @@ export default function PlatformExhibitorDetail() {
                 <div key={document.id} className="py-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><p className="font-medium">{document.name}</p><p className="text-xs text-muted-foreground">{document.category.replace(/_/g, " ")} · {document.reviewStatus.replace(/_/g, " ")}</p>{document.rejectionReason && <p className="text-sm text-destructive mt-1">Rejection reason: {document.rejectionReason}</p>}</div><Button size="sm" variant="outline" onClick={() => void handleKycDocumentDownload(document.id, document.name)}>View private file</Button></div>
                   {document.reviewStatus === "pending_review" && <div className="flex flex-col sm:flex-row gap-2"><Input aria-label={`Rejection reason for ${document.name}`} placeholder="Reason required to reject (minimum 5 characters)" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} /><Button size="sm" onClick={() => handleKycReview(document.id, "approve")} disabled={reviewKycDocument.isPending}>Approve</Button><Button size="sm" variant="destructive" onClick={() => handleKycReview(document.id, "reject")} disabled={reviewKycDocument.isPending || reviewReason.trim().length < 5}>Reject</Button></div>}
-                  {document.reviewedByUser && <p className="text-xs text-muted-foreground">Reviewed by {document.reviewedByUser.fullName ?? document.reviewedByUser.email}{document.reviewedAt ? ` · ${new Date(document.reviewedAt).toLocaleString()}` : ""}</p>}
+                  {document.reviewedByUser && <p className="text-xs text-muted-foreground">Reviewed by {document.reviewedByUser.fullName ?? document.reviewedByUser.email}{document.reviewedAt ? ` · ${formatDateTime(document.reviewedAt)}` : ""}</p>}
                 </div>
               ))}</div>}
           </div>
@@ -350,7 +351,7 @@ export default function PlatformExhibitorDetail() {
                       <td className="p-3">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(p.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -369,7 +370,7 @@ export default function PlatformExhibitorDetail() {
                   <div>
                     <p className="font-medium">{l.visitorName ?? l.visitorEmail ?? "Unknown visitor"}</p>
                     <p className="text-xs text-muted-foreground">
-                      {l.exhibitionExhibitor.exhibition.name} · {new Date(l.capturedAt).toLocaleDateString()}
+                      {l.exhibitionExhibitor.exhibition.name} · {formatShortDate(l.capturedAt)}
                     </p>
                   </div>
                   <StatusBadge status={l.status} />
@@ -393,7 +394,7 @@ export default function PlatformExhibitorDetail() {
                       {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : ""}
                     </p>
                   </div>
-                  <span className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</span>
+                  <span className="text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
                 </div>
               ))}
             </div>

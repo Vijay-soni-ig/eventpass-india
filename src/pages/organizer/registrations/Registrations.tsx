@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "sonner";
+import { formatDateTime } from "@/lib/dateFormat";
 
 type Registration = {
   id: string;
@@ -182,7 +183,7 @@ export default function OrganizerRegistrations() {
                     <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p></td>
                     <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
                     <td className="p-4"><StatusBadge status={statusBadge(registration.status)} /></td>
-                    <td className="p-4 text-sm text-muted-foreground">{new Date(registration.registeredAt).toLocaleString()}</td>
+                    <td className="p-4 text-sm text-muted-foreground">{formatDateTime(registration.registeredAt)}</td>
                     <td className="p-4"><div className="flex justify-end gap-2">
                       {registration.status === "PENDING" && <Button size="sm" onClick={() => updateStatus(registration.id, "CONFIRMED")}><CheckCircle2 className="mr-1.5 h-4 w-4" />Approve</Button>}
                       {registration.status !== "CANCELLED" && <Button size="sm" variant="outline" onClick={() => updateStatus(registration.id, "CANCELLED")}><XCircle className="mr-1.5 h-4 w-4" />Cancel</Button>}

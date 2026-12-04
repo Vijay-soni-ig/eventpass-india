@@ -25,6 +25,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency, formatActionLabel } from "@/lib/utils";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 import {
   usePlatformVisitor,
   useSuspendVisitor,
@@ -111,7 +112,7 @@ export default function PlatformVisitorDetail() {
 
       {visitor.suspended && visitor.suspendedReason && (
         <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
-          <p className="font-medium">Suspended{visitor.suspendedAt ? ` on ${new Date(visitor.suspendedAt).toLocaleDateString()}` : ""}</p>
+          <p className="font-medium">Suspended{visitor.suspendedAt ? ` on ${formatShortDate(visitor.suspendedAt)}` : ""}</p>
           <p className="text-muted-foreground mt-1">{visitor.suspendedReason}</p>
         </div>
       )}
@@ -143,7 +144,7 @@ export default function PlatformVisitorDetail() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Joined</p>
-              <p>{new Date(visitor.createdAt).toLocaleDateString()}</p>
+              <p>{formatShortDate(visitor.createdAt)}</p>
             </div>
           </div>
         </TabsContent>
@@ -173,7 +174,7 @@ export default function PlatformVisitorDetail() {
                         </Link>
                       </td>
                       <td className="p-3 text-sm text-muted-foreground">{t.ticketType?.name ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(t.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(t.createdAt)}</td>
                       <td className="p-3 text-sm">{formatCurrency(Number(t.amountPaid))}</td>
                       <td className="p-3">
                         <StatusBadge status={t.paymentStatus} />
@@ -209,7 +210,7 @@ export default function PlatformVisitorDetail() {
                       <td className="p-3">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(p.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -229,7 +230,7 @@ export default function PlatformVisitorDetail() {
                     <p className="font-medium">{c.ticketBooking.exhibition.name}</p>
                     <p className="text-xs text-muted-foreground capitalize">{c.method}</p>
                   </div>
-                  <span className="text-sm text-muted-foreground">{new Date(c.scannedAt).toLocaleString()}</span>
+                  <span className="text-sm text-muted-foreground">{formatDateTime(c.scannedAt)}</span>
                 </div>
               ))}
             </div>
@@ -250,7 +251,7 @@ export default function PlatformVisitorDetail() {
                       {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : ""}
                     </p>
                   </div>
-                  <span className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</span>
+                  <span className="text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
                 </div>
               ))}
             </div>

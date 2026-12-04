@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePlatformAuditLogs } from "@/hooks/platform/usePlatformAdmin";
+import { formatDateTime } from "@/lib/dateFormat";
 
 export default function PlatformAuditLogs() {
   const [action, setAction] = useState("");
@@ -47,7 +48,7 @@ export default function PlatformAuditLogs() {
                   {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : " · system"}
                 </p>
               </div>
-              <span className="text-xs text-muted-foreground whitespace-nowrap">{new Date(log.createdAt).toLocaleString()}</span>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(log.createdAt)}</span>
             </div>
           ))}
         </div>

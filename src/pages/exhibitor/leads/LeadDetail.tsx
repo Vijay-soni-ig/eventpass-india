@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
 import EventLeadDetail from "./EventLeadDetail";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
 const priorityOptions: LeadPriority[] = ["low", "medium", "high"];
@@ -166,7 +167,7 @@ function LegacyLeadDetail() {
           <p className="flex items-center gap-2 text-muted-foreground">
             <QrCode className="w-4 h-4" />
             Captured via {lead.source === "qr_scan" ? "QR scan" : "manual entry"} on{" "}
-            {new Date(lead.capturedAt).toLocaleDateString()}
+            {formatShortDate(lead.capturedAt)}
           </p>
           {lead.capturedByUser && (
             <p className="text-muted-foreground">

@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLeads, type LeadStatus } from "@/hooks/exhibitor/useLeads";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
 
@@ -146,7 +147,7 @@ export default function Attendees() {
                       {lead.status}
                     </span>
                   </td>
-                  <td className="p-4 text-muted-foreground">{new Date(lead.capturedAt).toLocaleDateString()}</td>
+                  <td className="p-4 text-muted-foreground">{formatShortDate(lead.capturedAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { usePlatformVisitors } from "@/hooks/platform/usePlatformAdmin";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformVisitors() {
   const [search, setSearch] = useState("");
@@ -80,11 +81,11 @@ export default function PlatformVisitors() {
                   <td className="p-3 text-muted-foreground">{v.exhibitionsCount}</td>
                   <td className="p-3 text-muted-foreground">{v.checkInsCount}</td>
                   <td className="p-3 font-medium">{formatCurrency(v.totalSpent)}</td>
-                  <td className="p-3 text-muted-foreground">{v.lastPurchase ? new Date(v.lastPurchase).toLocaleDateString() : "—"}</td>
+                  <td className="p-3 text-muted-foreground">{v.lastPurchase ? formatShortDate(v.lastPurchase) : "—"}</td>
                   <td className="p-3">
                     <StatusBadge status={v.suspended ? "suspended" : "active"} />
                   </td>
-                  <td className="p-3 text-muted-foreground">{new Date(v.createdAt).toLocaleDateString()}</td>
+                  <td className="p-3 text-muted-foreground">{formatShortDate(v.createdAt)}</td>
                   <td className="p-3">
                     <Button asChild size="sm" variant="outline">
                       <Link to={`/platform/visitors/${v.id}`}>

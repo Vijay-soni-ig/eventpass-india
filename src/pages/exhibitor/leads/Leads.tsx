@@ -28,6 +28,7 @@ import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useEventLeads, useEventLeadAnalytics, useEventLeadFollowUps, useUpdateEventLeadFollowUp, exportEventLeads } from "@/hooks/exhibitor/useEventLeads";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
 const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
 const priorityOptions: LeadPriority[] = ["low", "medium", "high"];
@@ -373,7 +374,7 @@ export default function Leads() {
                     {lead.followUpDate ? (
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5" />
-                        {new Date(lead.followUpDate).toLocaleDateString()}
+                        {formatShortDate(lead.followUpDate)}
                       </span>
                     ) : (
                       "—"
@@ -441,7 +442,7 @@ export default function Leads() {
                     <td className="p-4"><StatusBadge status={lead.status.toLowerCase()} /></td>
                     <td className="p-4 text-sm">{lead.priority.toLowerCase()}</td>
                     <td className="p-4 text-sm text-muted-foreground">{lead.assignedToUser?.fullName ?? lead.assignedToUser?.email ?? "Unassigned"}</td>
-                    <td className="p-4 text-sm text-muted-foreground">{nextFollowUp ? new Date(nextFollowUp.dueAt).toLocaleDateString() : "—"}</td>
+                    <td className="p-4 text-sm text-muted-foreground">{nextFollowUp ? formatShortDate(nextFollowUp.dueAt) : "—"}</td>
                   </tr>;
                 })}
               </tbody>
@@ -513,7 +514,7 @@ export default function Leads() {
                         <span className="text-xs text-muted-foreground">{item.lead.priority.toLowerCase()} priority</span>
                       </div>
                       <p className="text-sm text-muted-foreground">{item.lead.event.title}{item.lead.stall ? " · Stall " + item.lead.stall.code : ""}</p>
-                      <p className="text-xs text-muted-foreground">Due {new Date(item.dueAt).toLocaleString()} · {item.assignedToUser.fullName ?? item.assignedToUser.email}</p>
+                      <p className="text-xs text-muted-foreground">Due {formatDateTime(item.dueAt)} · {item.assignedToUser.fullName ?? item.assignedToUser.email}</p>
                       {item.note && <p className="text-sm">{item.note}</p>}
                     </div>
                     {canManageFollowUp && <Button

@@ -18,6 +18,7 @@ import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
 import { hasPendingExhibitorOnboarding } from "@/lib/exhibitorOnboarding";
+import { formatShortDate } from "@/lib/dateFormat";
 
 // Keep dashboard sections independent: an outage in one data source should not
 // hide healthy sections or turn failed data into misleading zero values.
@@ -190,7 +191,7 @@ export default function Dashboard() {
                     <h3 className="text-sm font-medium">{p.exhibition?.name ?? "Exhibition"}</h3>
                     <p className="text-xs text-muted-foreground">
                       {p.exhibition?.city}
-                      {p.exhibition?.startDate ? ` • ${new Date(p.exhibition.startDate).toLocaleDateString()}` : ""}
+                      {p.exhibition?.startDate ? ` • ${formatShortDate(p.exhibition.startDate)}` : ""}
                     </p>
                   </div>
                 </div>

@@ -13,6 +13,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePlatformPaymentsPage, fetchAllPlatformPayments } from "@/hooks/platform/usePlatformAdmin";
+import { formatShortDate } from "@/lib/dateFormat";
 
 interface Row {
   id: string;
@@ -159,7 +160,7 @@ export default function PlatformPayments() {
                   <td className="p-4">
                     <StatusBadge status={p.status} />
                   </td>
-                  <td className="p-4 text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</td>
+                  <td className="p-4 text-muted-foreground">{formatShortDate(p.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

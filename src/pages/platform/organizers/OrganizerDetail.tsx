@@ -41,6 +41,7 @@ import {
 } from "@/hooks/platform/usePlatformAdmin";
 import { SubscriptionPanel } from "@/components/platform/SubscriptionPanel";
 import { ApiError } from "@/lib/apiClient";
+import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
 interface ExhibitionRow {
   id: string;
@@ -212,7 +213,7 @@ export default function PlatformOrganizerDetail() {
             <h1 className="font-display text-page-title">{organizer.name}</h1>
             <StatusBadge status={organizer.suspended ? "suspended" : "active"} />
           </div>
-          <p className="text-muted-foreground">Joined {new Date(organizer.createdAt).toLocaleDateString()}</p>
+          <p className="text-muted-foreground">Joined {formatShortDate(organizer.createdAt)}</p>
         </div>
         <Button variant="outline" onClick={() => setEditOpen(true)}>
           <Pencil className="w-4 h-4 mr-2" />
@@ -234,7 +235,7 @@ export default function PlatformOrganizerDetail() {
 
       {organizer.suspended && organizer.suspendedReason && (
         <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
-          <p className="font-medium">Suspended{organizer.suspendedAt ? ` on ${new Date(organizer.suspendedAt).toLocaleDateString()}` : ""}</p>
+          <p className="font-medium">Suspended{organizer.suspendedAt ? ` on ${formatShortDate(organizer.suspendedAt)}` : ""}</p>
           <p className="text-muted-foreground mt-1">{organizer.suspendedReason}</p>
         </div>
       )}
@@ -337,7 +338,7 @@ export default function PlatformOrganizerDetail() {
                       <td className="p-3">
                         <StatusBadge status={p.status} />
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(p.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -379,7 +380,7 @@ export default function PlatformOrganizerDetail() {
                       {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : ""}
                     </p>
                   </div>
-                  <span className="text-xs text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</span>
+                  <span className="text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
                 </div>
               ))}
             </div>

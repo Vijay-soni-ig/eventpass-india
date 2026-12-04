@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { usePlatformOrganizersPage, type PlatformOrganizerFilters } from "@/hooks/platform/usePlatformAdmin";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformOrganizers() {
   const [search, setSearch] = useState("");
@@ -119,7 +120,7 @@ export default function PlatformOrganizers() {
                   <td className="p-3">
                     <StatusBadge status={o.suspended ? "suspended" : "active"} />
                   </td>
-                  <td className="p-3 text-muted-foreground">{new Date(o.createdAt).toLocaleDateString()}</td>
+                  <td className="p-3 text-muted-foreground">{formatShortDate(o.createdAt)}</td>
                   <td className="p-3">
                     <Button asChild size="sm" variant="outline">
                       <Link to={`/platform/organizers/${o.id}`}>

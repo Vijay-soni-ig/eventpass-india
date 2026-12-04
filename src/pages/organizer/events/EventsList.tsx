@@ -16,6 +16,7 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import { useArchiveEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatShortDate } from "@/lib/dateFormat";
 
 const EVENT_TYPES = [
   ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
@@ -113,7 +114,7 @@ export default function EventsList() {
             <StatusBadge status={event.status.toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{event.eventType}</span></div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               {event.city && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.city}</span>}
-              {event.startDate && <span>{new Date(event.startDate).toLocaleDateString()}</span>}
+              {event.startDate && <span>{formatShortDate(event.startDate)}</span>}
               {event.category && <span className="text-primary">{event.category.name}</span>}
             </div>
             {isDraft(event) && (() => {

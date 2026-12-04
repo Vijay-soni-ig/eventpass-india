@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { usePlatformExhibitors, type PlatformExhibitorFilters } from "@/hooks/platform/usePlatformAdmin";
+import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformExhibitors() {
   const [search, setSearch] = useState("");
@@ -102,7 +103,7 @@ export default function PlatformExhibitors() {
                   <td className="p-3">
                     <StatusBadge status={e.suspended ? "suspended" : "active"} />
                   </td>
-                  <td className="p-3 text-muted-foreground">{new Date(e.createdAt).toLocaleDateString()}</td>
+                  <td className="p-3 text-muted-foreground">{formatShortDate(e.createdAt)}</td>
                   <td className="p-3">
                     <Button asChild size="sm" variant="outline">
                       <Link to={`/platform/exhibitors/${e.id}`}>

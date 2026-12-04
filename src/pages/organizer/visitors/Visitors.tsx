@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useOrganizerVisitors } from "@/hooks/organizer/useVisitors";
 import type { PaymentStatus } from "@/types/exhibitor";
+import { formatDateTime } from "@/lib/dateFormat";
 
 // Same PaymentStatus -> badge mapping already used by the exhibitor Sales
 // page (src/pages/exhibitor/sales/Sales.tsx) — kept consistent rather than
@@ -163,7 +164,7 @@ export default function OrganizerVisitors() {
                         <div className="flex items-center gap-2 text-success-ink">
                           <CheckCircle className="w-4 h-4" />
                           <span className="text-sm">
-                            Checked in{b.checkInTime ? ` ${new Date(b.checkInTime).toLocaleString()}` : ""}
+                            Checked in{b.checkInTime ? ` ${formatDateTime(b.checkInTime)}` : ""}
                           </span>
                         </div>
                       ) : (
