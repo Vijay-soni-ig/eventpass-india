@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
 interface HallPlansProps {
   /** One published plan per hall, in hall order. */
   floorPlans: PublicFloorPlan[];
+  /** Switches to the hall that contains this stall (for "find on map" links). */
+  focusStallId?: string | null;
   /** Renders the plan for the selected hall. */
   children: (plan: PublicFloorPlan) => ReactNode;
 }
@@ -13,8 +15,13 @@ interface HallPlansProps {
  * Shows one hall's plan at a time. With a single hall there is nothing to choose,
  * so no tabs appear and the page looks exactly as it did before halls existed.
  */
-export function HallPlans({ floorPlans, children }: HallPlansProps) {
+export function HallPlans({ floorPlans, focusStallId, children }: HallPlansProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusStallId) return;
+    const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId));
+    if (plan) setSelectedKey(plan.hall?.id ?? plan.id);
+  }, [focusStallId, floorPlans]);
   if (floorPlans.length === 0) return null;
 
   const keyOf = (plan: PublicFloorPlan) => plan.hall?.id ?? plan.id;

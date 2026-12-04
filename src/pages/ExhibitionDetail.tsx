@@ -85,6 +85,13 @@ const ExhibitionDetail = () => {
   }, [eventFallback.data?.event.id, navigate]);
   const { data: publishedFloorPlans } = usePublicFloorPlans(id);
   const [floorPlanView, setFloorPlanView] = useState<"map" | "list">("map");
+  // "Find on map" from the exhibitor directory: switch to the map view, open that stall and scroll to it.
+  const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
+  const findStallOnMap = (stallId: string) => {
+    setFloorPlanView("map");
+    setMapFocus({ stallId, token: Date.now() });
+    window.setTimeout(() => document.getElementById("stall-map")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
   // Also backs EventHighlights' "confirmed exhibitors" count — react-query
   // dedupes this against ExhibitorDirectory's own page-1 fetch of the same
   // query key, so this never becomes a duplicate network request.
@@ -331,7 +338,7 @@ const ExhibitionDetail = () => {
             <EventGallery media={exhibition.media} exhibitionName={exhibition.name} />
 
             {publishedFloorPlans && publishedFloorPlans.length > 0 ? (
-              <div>
+              <div id="stall-map" className="scroll-mt-24">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="font-display text-xl font-semibold">Exhibitor stall layout</h2>
                   <Tabs value={floorPlanView} onValueChange={(v) => setFloorPlanView(v as "map" | "list")}>
@@ -342,10 +349,11 @@ const ExhibitionDetail = () => {
                   </Tabs>
                 </div>
                 {floorPlanView === "map" ? (
-                  <HallPlans floorPlans={publishedFloorPlans}>
+                  <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId}>
                     {(plan) => (
                       <PublishedFloorPlan
                         floorPlan={plan}
+                        focusStall={mapFocus}
                         exhibitionTitle={exhibition.name}
                         canApply={canApply}
                         onApply={canApply ? handleApply : undefined}
@@ -380,7 +388,7 @@ const ExhibitionDetail = () => {
               )
             )}
 
-            {id && <ExhibitorDirectory exhibitionId={id} />}
+            {id && <ExhibitorDirectory exhibitionId={id} onFindStall={publishedFloorPlans && publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />}
 
             {exhibition.organizer && <OrganizerCard organizer={exhibition.organizer} />}
 

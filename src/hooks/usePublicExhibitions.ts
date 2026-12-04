@@ -12,6 +12,8 @@ export interface PublicExhibitor {
     logoUrl: string | null;
     kycStatus: KycStatus;
   };
+  /** Stalls this exhibitor has paid for; used to find them on the map. */
+  stalls?: Array<{ id: string; code: string | null }>;
 }
 
 export interface PublicExhibitorsResponse {
@@ -113,6 +115,8 @@ export interface PublicStallSummary {
   zone?: string | null;
   /** Exhibitor view only: the organizer is holding this stall for you, so you can reserve it. */
   heldForYou?: boolean;
+  /** Who is exhibiting from a sold stall (confirmed exhibitors only, public name). */
+  exhibitor?: { name: string; logoUrl: string | null } | null;
   price: string | number;
   status: StallStatus;
 }
@@ -200,11 +204,13 @@ export function usePublicFloorPlans(exhibitionId: string | undefined) {
   });
 }
 
-export function usePublicExhibitionExhibitors(id: string | undefined, page = 1) {
+export function usePublicExhibitionExhibitors(id: string | undefined, page = 1, search = "") {
+  const q = search.trim();
   return useQuery({
-    queryKey: ["public-exhibition-exhibitors", id, page],
+    queryKey: ["public-exhibition-exhibitors", id, page, q],
     queryFn: () =>
-      api.get<PublicExhibitorsResponse>(`/api/public/exhibitions/${id}/exhibitors?page=${page}`),
+      api.get<PublicExhibitorsResponse>(`/api/public/exhibitions/${id}/exhibitors?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    placeholderData: (previous) => previous,
     enabled: !!id,
     ...PUBLIC_QUERY_OPTIONS,
   });
