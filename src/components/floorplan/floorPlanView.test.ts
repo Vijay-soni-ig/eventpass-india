@@ -82,3 +82,41 @@ describe("toggleCompare", () => {
     expect(toggleCompare(ids, "b")).toEqual(["a", "c"]);
   });
 });
+
+describe("type and zone colouring", () => {
+  const s = (id: string, over: Partial<PublicStallSummary> = {}) => stall({ id, ...over });
+
+  it("lists zones once, case-insensitively and sorted", async () => {
+    const { distinctZones } = await import("./floorPlanView");
+    expect(distinctZones([s("a", { zone: "Hall B" }), s("b", { zone: "hall b " }), s("c", { zone: "Entrance" }), s("d", { zone: null }), s("e")])).toEqual(["Entrance", "Hall B"]);
+  });
+
+  it("gives each zone its own colour and cycles lighter after the palette", async () => {
+    const { zoneColour } = await import("./floorPlanView");
+    const zones = ["A", "B", "C", "D", "E", "F", "G"];
+    const first = zoneColour("A", zones);
+    const second = zoneColour("B", zones);
+    expect(first?.solid).not.toBe(second?.solid);
+    // The seventh zone reuses the first colour with a lighter fill.
+    expect(zoneColour("G", zones)?.solid).toBe(first?.solid);
+    expect(zoneColour("G", zones)?.fill).not.toBe(first?.fill);
+    expect(zoneColour("", zones)).toBeNull();
+    expect(zoneColour("Unknown", zones)).toBeNull();
+  });
+
+  it("greys out stalls that can no longer be booked in every colouring", async () => {
+    const { stallVisual } = await import("./floorPlanView");
+    const sold = s("x", { status: "sold", zone: "A" });
+    expect(stallVisual(sold, view({ mode: "type" }), null, ["A"])?.className).toContain("bg-muted");
+    expect(stallVisual(sold, view({ mode: "zone" }), null, ["A"])?.className).toContain("bg-muted");
+    expect(stallVisual(s("y"), view({ mode: "status" }), null, [])).toBeNull();
+    expect(stallVisual(s("y", { stallType: "corner" }), view({ mode: "type" }), null, [])?.style?.borderColor).toBe("hsl(var(--success))");
+  });
+
+  it("builds a legend for the colouring in use", async () => {
+    const { categoryLegend } = await import("./floorPlanView");
+    const stalls = [s("a", { stallType: "premium", zone: "North" }), s("b", { stallType: "island", zone: null })];
+    expect(categoryLegend("type", stalls).map((i) => i.label)).toEqual(["Premium", "Island"]);
+    expect(categoryLegend("zone", stalls).map((i) => i.label)).toEqual(["North", "No zone"]);
+  });
+});

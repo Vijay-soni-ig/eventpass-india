@@ -141,7 +141,7 @@ export function useDeleteTicketType(exhibitionId: string) {
 export function useCreateStall(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { code?: string; stallType?: string; size?: string; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
+    mutationFn: (data: { code?: string; stallType?: string; size?: string; zone?: string | null; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
       api.post<{ stall: Stall }>(`/api/exhibitions/${exhibitionId}/stalls`, data).then((r) => r.stall),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
@@ -158,6 +158,45 @@ export function useUpdateStall(exhibitionId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
       queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
+}
+
+export interface BulkStallSkip {
+  id: string;
+  code: string | null;
+  reason: string;
+}
+
+export interface BulkStallChange {
+  set?: { price?: number; stallType?: string; size?: string | null; zone?: string | null };
+  /** Raise (positive) or lower (negative) each stall's own price by this percentage. */
+  adjustPricePercent?: number;
+}
+
+/** Changes many stalls of one exhibition at once; stalls that cannot take the change come back in `skipped`. */
+export function useBulkUpdateStalls(exhibitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { stallIds: string[] } & BulkStallChange) =>
+      api.patch<{ updated: number; skipped: BulkStallSkip[] }>(`/api/exhibitions/${exhibitionId}/stalls/bulk`, data),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
+}
+
+/** Deletes stalls that were never booked; booked, held or published ones are kept and listed in `skipped`. */
+export function useBulkDeleteStalls(exhibitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (stallIds: string[]) =>
+      api.post<{ deleted: number; skipped: BulkStallSkip[] }>(`/api/exhibitions/${exhibitionId}/stalls/bulk-delete`, { stallIds }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+      queryClient.invalidateQueries({ queryKey: ["floor-plan-layouts", exhibitionId] });
     },
   });
 }

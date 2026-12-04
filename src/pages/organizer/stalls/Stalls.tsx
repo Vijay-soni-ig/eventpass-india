@@ -2,9 +2,10 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Store, Search, Filter, Download, Grid3X3, Plus, Pencil, Trash2, PackagePlus } from "lucide-react";
+import { Store, Search, Filter, Download, Grid3X3, Plus, Pencil, Trash2, PackagePlus, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -25,6 +26,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { StallFormDialog } from "@/components/organizer/stalls/StallFormDialog";
 import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/ExhibitionAddOnsDialog";
+import { BulkDeleteDialog, BulkEditDialog, type BulkMode } from "@/components/organizer/stalls/BulkStallActions";
+import { summarizeZones } from "@/lib/stallZones";
 import type { Stall } from "@/types/exhibitor";
 
 type StallRow = Stall & { exhibitionId: string; exhibitionName: string };
@@ -46,6 +49,10 @@ export default function Stalls() {
   const [editingStall, setEditingStall] = useState<StallRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StallRow | null>(null);
   const deleteStall = useDeleteStall(deleteTarget?.exhibitionId ?? "");
+  // Bulk selection: a request always covers one exhibition, so the first pick fixes which one.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkMode, setBulkMode] = useState<BulkMode | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const openAdd = () => {
     setEditingStall(null);
@@ -95,15 +102,32 @@ export default function Stalls() {
     available: allStalls.filter((s) => s.status === "available").length,
   };
 
+  const selectedStalls = allStalls.filter((s) => selected.has(s.id));
+  const selectionExhibitionId = selectedStalls[0]?.exhibitionId;
+  const filteredExhibitionIds = new Set(filteredStalls.map((s) => s.exhibitionId));
+  const canSelectAll = filteredStalls.length > 0 && filteredExhibitionIds.size === 1;
+  const allFilteredSelected = canSelectAll && filteredStalls.every((s) => selected.has(s.id));
+  const toggleSelected = (stall: StallRow, checked: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(stall.id);
+      else next.delete(stall.id);
+      return next;
+    });
+  const selectMany = (ids: string[]) => setSelected(new Set(ids));
+  const clearSelection = () => setSelected(new Set());
+
   const layoutExhibitionId = exhibitionFilter !== "all" ? exhibitionFilter : exhibitions[0]?.id;
   const layoutExhibitionName = exhibitions.find((e) => e.id === layoutExhibitionId)?.name ?? "Select an exhibition";
   const layoutStalls = allStalls.filter((s) => s.exhibitionId === layoutExhibitionId);
+  const layoutZones = summarizeZones(layoutStalls);
+  const zoneNames = layoutZones.map((z) => z.zone);
 
   const handleExport = () => {
     if (!filteredStalls.length) return;
     const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const header = ["Stall ID", "Exhibition", "Type", "Size", "Price", "Buyer", "Status"];
-    const rows = filteredStalls.map((stall) => [stall.code ?? stall.id, stall.exhibitionName, stall.stallType, stall.size, Number(stall.price), stall.buyerName ?? "", stall.status]);
+    const header = ["Stall ID", "Exhibition", "Type", "Zone", "Size", "Price", "Buyer", "Status"];
+    const rows = filteredStalls.map((stall) => [stall.code ?? stall.id, stall.exhibitionName, stall.stallType, stall.zone ?? "", stall.size, Number(stall.price), stall.buyerName ?? "", stall.status]);
     const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -211,6 +235,53 @@ export default function Stalls() {
         </Select>
       </div>
 
+      {canManage && layoutZones.length > 0 && (
+        <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold flex items-center gap-2">
+              <Layers className="w-5 h-5 text-primary" />
+              Zones
+            </h3>
+            <p className="text-xs text-muted-foreground">Select a zone, then set its price in one go.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {layoutZones.map((z) => (
+              <Button
+                key={z.zone}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => selectMany(z.stallIds)}
+                aria-label={`Select the ${z.stallIds.length} stalls in zone ${z.zone}`}
+              >
+                <span className="font-medium">{z.zone}</span>
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {z.stallIds.length} · {z.min === z.max ? formatCurrency(z.min) : `${formatCurrency(z.min)}-${formatCurrency(z.max)}`}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {canManage && selectedStalls.length > 0 && selectionExhibitionId && (
+        <div role="region" aria-label="Bulk actions" className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-card p-3 shadow-md">
+          <span className="mr-2 text-sm font-medium" aria-live="polite">
+            {selectedStalls.length} selected
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setBulkMode("price")}>Set price</Button>
+          <Button size="sm" variant="outline" onClick={() => setBulkMode("percent")}>Change price %</Button>
+          <Button size="sm" variant="outline" onClick={() => setBulkMode("type")}>Set type</Button>
+          <Button size="sm" variant="outline" onClick={() => setBulkMode("zone")}>Set zone</Button>
+          <Button size="sm" variant="outline" onClick={() => setBulkMode("size")}>Set size</Button>
+          <Button size="sm" variant="outline" className="text-destructive" onClick={() => setBulkDeleteOpen(true)}>
+            <Trash2 className="mr-1 h-4 w-4" />
+            Delete
+          </Button>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={clearSelection}>Clear selection</Button>
+        </div>
+      )}
+
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold flex items-center gap-2">
@@ -246,9 +317,21 @@ export default function Stalls() {
         <StackTable className="w-full">
           <thead className="bg-secondary/50">
             <tr>
+              {canManage && (
+                <th className="w-10 p-4">
+                  <Checkbox
+                    aria-label="Select all stalls in this list"
+                    checked={allFilteredSelected}
+                    disabled={!canSelectAll}
+                    title={canSelectAll ? "Select all listed stalls" : "Filter to one exhibition to select all"}
+                    onCheckedChange={(checked) => (checked ? selectMany(filteredStalls.map((s) => s.id)) : clearSelection())}
+                  />
+                </th>
+              )}
               <th className="text-left p-4 text-sm font-medium">Stall ID</th>
               <th className="text-left p-4 text-sm font-medium">Exhibition</th>
               <th className="text-left p-4 text-sm font-medium">Type</th>
+              <th className="text-left p-4 text-sm font-medium">Zone</th>
               <th className="text-left p-4 text-sm font-medium">Size</th>
               <th className="text-left p-4 text-sm font-medium">Price</th>
               <th className="text-left p-4 text-sm font-medium">Buyer</th>
@@ -259,6 +342,17 @@ export default function Stalls() {
           <tbody className="divide-y divide-border">
             {filteredStalls.map((stall) => (
               <tr key={stall.id} className="hover:bg-secondary/30">
+                {canManage && (
+                  <td className="p-4">
+                    <Checkbox
+                      aria-label={`Select stall ${stall.code ?? stall.id.slice(0, 6)}`}
+                      checked={selected.has(stall.id)}
+                      disabled={!!selectionExhibitionId && selectionExhibitionId !== stall.exhibitionId}
+                      title={selectionExhibitionId && selectionExhibitionId !== stall.exhibitionId ? "Bulk actions cover one exhibition at a time" : undefined}
+                      onCheckedChange={(checked) => toggleSelected(stall, checked === true)}
+                    />
+                  </td>
+                )}
                 <td className="p-4">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded bg-primary/10 flex items-center justify-center">
@@ -269,6 +363,7 @@ export default function Stalls() {
                 </td>
                 <td className="p-4 text-muted-foreground">{stall.exhibitionName}</td>
                 <td className="p-4">{stall.stallType}</td>
+                <td className="p-4 text-muted-foreground">{stall.zone || "—"}</td>
                 <td className="p-4">{stall.size}</td>
                 <td className="p-4 font-medium">{formatCurrency(Number(stall.price))}</td>
                 <td className="p-4 text-muted-foreground">{stall.buyerName || "—"}</td>
@@ -298,7 +393,7 @@ export default function Stalls() {
             ))}
             {filteredStalls.length === 0 && (
               <tr>
-                <td colSpan={canManage ? 8 : 7} className="p-6 text-center text-muted-foreground">
+                <td colSpan={canManage ? 10 : 8} className="p-6 text-center text-muted-foreground">
                   {allStalls.length === 0 && canManage ? "No stalls yet. Use Add Stall to create your first one." : "No stalls found."}
                 </td>
               </tr>
@@ -322,6 +417,23 @@ export default function Stalls() {
         exhibitions={exhibitions}
         defaultExhibitionId={layoutExhibitionId}
         stall={editingStall}
+        zones={zoneNames}
+      />
+
+      <BulkEditDialog
+        mode={bulkMode}
+        onClose={() => setBulkMode(null)}
+        exhibitionId={selectionExhibitionId ?? ""}
+        stallIds={selectedStalls.map((s) => s.id)}
+        zones={zoneNames}
+        onDone={clearSelection}
+      />
+      <BulkDeleteDialog
+        open={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        exhibitionId={selectionExhibitionId ?? ""}
+        stallIds={selectedStalls.map((s) => s.id)}
+        onDone={clearSelection}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && !deleteStall.isPending && setDeleteTarget(null)}>

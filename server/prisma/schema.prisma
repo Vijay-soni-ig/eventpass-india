@@ -1404,6 +1404,8 @@ model Stall {
   code                  String?
   stallType             StallType?
   size                  String?
+  // Optional organizer-defined grouping ("Entrance", "Hall A north"): coloured on the map and priced in bulk.
+  zone                  String?              @db.VarChar(60)
   price                 Decimal              @default(0) @db.Decimal(10, 2)
   status                StallStatus          @default(available)
   posX                  Decimal?             @db.Decimal(10, 2)
@@ -1431,6 +1433,7 @@ model Stall {
   @@index([exhibitionId])
   @@index([exhibitionExhibitorId])
   @@index([status, reservedAt])
+  @@index([exhibitionId, zone])
   @@map("stalls")
 }
 

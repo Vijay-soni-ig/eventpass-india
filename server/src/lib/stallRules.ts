@@ -56,6 +56,24 @@ export function stallEditBlock(facts: StallFacts, patchKeys: string[]): string |
   return null;
 }
 
+/** Most stalls one bulk request may touch. */
+export const MAX_BULK_STALLS = 500;
+
+/** Largest price change (percent) one bulk request may apply. */
+export const MIN_PRICE_ADJUST_PERCENT = -90;
+export const MAX_PRICE_ADJUST_PERCENT = 500;
+
+/** A price moved by a percentage, rounded to paise and never below zero. */
+export function adjustedPrice(price: number, percent: number): number {
+  return Math.max(0, Math.round(price * (1 + percent / 100) * 100) / 100);
+}
+
+/** Zone labels are free text: trimmed, inner spaces collapsed, blank means "no zone". */
+export function normalizeZone(zone: string | null | undefined): string | null {
+  const cleaned = (zone ?? "").trim().replace(/\s+/g, " ");
+  return cleaned === "" ? null : cleaned;
+}
+
 /** Case-insensitive duplicate check for a stall code within one exhibition. */
 export function isDuplicateStallCode(existingCodes: Array<string | null>, candidate: string): boolean {
   const wanted = candidate.trim().toLowerCase();
