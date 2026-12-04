@@ -1228,8 +1228,12 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
       "a completed Event must never advertise linked checkout as available");
     const completedCatalogResponse = await fetch(baseUrl + "/api/public/events/" + eventId + "/tickets");
-    assert.equal(completedCatalogResponse.status, 404,
+    // A finished event keeps its page, so the catalog answers 200 but is empty and marked ended.
+    assert.equal(completedCatalogResponse.status, 200);
+    const completedCatalog = (await completedCatalogResponse.json()) as { ticketTypes: unknown[]; ended?: boolean };
+    assert.deepEqual(completedCatalog.ticketTypes, [],
       "completed linked Events must not expose a public ticket checkout catalog");
+    assert.equal(completedCatalog.ended, true);
   } finally {
     if (previousReservationFlag === undefined) delete process.env[reservationFlag];
     else process.env[reservationFlag] = previousReservationFlag;
