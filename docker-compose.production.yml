@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # The SPA calls the API on its own origin (nginx here serves only static files and /sitemap.xml).
+        VITE_API_URL: ${VITE_API_URL:?VITE_API_URL is required (public https URL of the API, e.g. https://api.exhibittix.com)}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -30,6 +33,20 @@ services:
       CLAMD_HOST: ${CLAMD_HOST:?CLAMD_HOST is required (reachable ClamAV daemon)}
       CLAMD_PORT: ${CLAMD_PORT:-3310}
       CLAMD_TIMEOUT_MS: ${CLAMD_TIMEOUT_MS:-10000}
+      JWT_ISSUER: ${JWT_ISSUER:-exhibittix}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-exhibittix-app}
+      # Signs ticket QR codes. Falls back to JWT_SECRET; set its own value so rotating one never voids the other.
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-}
+      # Encrypts each organizer's own Razorpay keys at rest (openssl rand -base64 32). Without it organizers
+      # cannot connect Razorpay, so paid tickets and stalls cannot be sold. Never change it once set.
+      PAYMENT_CREDENTIALS_KEY: ${PAYMENT_CREDENTIALS_KEY:-}
+      # Public https URL of this API. Organizers paste <PUBLIC_API_BASE_URL>/api/webhooks/... into Razorpay.
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:?PUBLIC_API_BASE_URL is required (public https URL of the API)}
+      # Canonical public site URL for robots.txt and sitemap.xml.
+      SITE_URL: ${SITE_URL:-https://exhibittix.com}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notifications@exhibittix.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
@@ -70,6 +87,11 @@ services:
       NOTIFICATION_DISPATCHER_INTERVAL_MS: ${NOTIFICATION_DISPATCHER_INTERVAL_MS:-15000}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS: ${NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS:-}
+      APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required (public https URL of the web app)}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notifications@exhibittix.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
     depends_on:
       api:
         condition: service_healthy

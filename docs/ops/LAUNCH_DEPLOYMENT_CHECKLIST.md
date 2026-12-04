@@ -1,0 +1,125 @@
+# ExhibitTix — launch deployment checklist
+
+One page to follow on deployment day, top to bottom. Tick each box only when you have seen the result yourself.
+Deeper background lives in the linked docs; this page is the order of work.
+
+Last checked against the code: 2026-12-04 (`main` after PR #1140).
+
+---
+
+## 0. Accounts you need before starting
+
+| What | Why | Where |
+|---|---|---|
+| Domain + DNS access | `exhibittix.com` (web) and `api.exhibittix.com` (API) | your registrar |
+| Managed PostgreSQL 16 with automated backups and point-in-time recovery | the database | e.g. AWS RDS, DigitalOcean, Neon, Supabase |
+| S3-compatible bucket with versioning | uploaded logos, floor plans, documents | AWS S3, Cloudflare R2, DO Spaces |
+| Razorpay **live** account for ExhibitTix (KYC done) | organizers pay you for plans | dashboard.razorpay.com |
+| Resend account with the sending domain verified | every email: password reset, tickets, guest codes, cancellation notices | resend.com |
+| Uptime monitor (UptimeRobot, Better Stack…) | alerts when the API is down | any |
+| A server or container host that runs Docker Compose | runs `docker-compose.production.yml` | any VPS / cloud VM |
+
+> Organizers' own ticket and stall money never touches the ExhibitTix Razorpay account: each organizer connects
+> their own Razorpay inside the app (Plan & billing → Payments). The ExhibitTix account only collects plan fees.
+
+---
+
+## 1. Secrets and environment variables
+
+Copy `.env.production.example` to `.env` on the server, next to `docker-compose.production.yml`, and fill it in.
+Generate each secret separately: `openssl rand -base64 32`.
+
+- [ ] `APP_BASE_URL`, `SITE_URL` = `https://exhibittix.com` (must be https; the API refuses to start otherwise)
+- [ ] `VITE_API_URL`, `PUBLIC_API_BASE_URL` = `https://api.exhibittix.com`
+- [ ] `CORS_ORIGINS` = the web origins only, comma-separated (`https://exhibittix.com,https://www.exhibittix.com`)
+- [ ] `DATABASE_URL` with `sslmode=require`
+- [ ] `JWT_SECRET` and `TICKET_QR_SECRET`: two different random values. Changing `JWT_SECRET` logs everyone out; changing `TICKET_QR_SECRET` voids every issued QR ticket.
+- [ ] `PAYMENT_CREDENTIALS_KEY`: 32 random bytes, base64. **Store a copy in your password manager. Never change it** after the first organizer connects Razorpay, or their saved keys can no longer be decrypted.
+- [ ] `RATE_LIMIT_TOPOLOGY=single-instance` (run exactly one API container until a shared rate-limit store exists)
+- [ ] `TRUST_PROXY=true` when a load balancer / Caddy sits in front
+- [ ] Storage: `STORAGE_PROVIDER=s3` + bucket, region, keys, endpoint
+- [ ] Malware scanning: `UPLOAD_MALWARE_SCAN_ENABLED=true`, `CLAMD_HOST` pointing at a reachable ClamAV daemon
+- [ ] Never set `ALLOW_PLATFORM_COLLECTION`, `ALLOW_TEST_MODE_PAYMENTS` or `PAYMENT_PROVIDER=mock` in production
+
+## 2. Razorpay (platform account, plan purchases)
+
+See also `docs/ops/RAZORPAY_READINESS.md`.
+
+- [ ] Razorpay dashboard → Account & Settings → API keys → generate **live** keys → set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+- [ ] Webhooks → add `https://api.exhibittix.com/api/webhooks/payments/razorpay`
+  - events: `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`
+  - set a strong secret → `RAZORPAY_WEBHOOK_SECRET`
+- [ ] `PAYMENT_PROVIDER=razorpay`. The API **will not start** in production with this set and any of the three Razorpay values missing, and it also refuses `mock` or an empty value. So the platform keys are required before go-live, even if you only sell Free plans at first.
+- [ ] After deploy: buy the cheapest plan with a real card from a test organizer, confirm it activates, then refund it from Super Admin → Organizers → (organizer) → Subscription → Plan purchases → Refund. Confirm the plan returns to Free once Razorpay sends `refund.processed`.
+
+Each organizer, inside the app, pastes their own key id, key secret and webhook secret, and adds the webhook URL the app shows them (`https://api.exhibittix.com/api/webhooks/payments/razorpay/accounts/<id>`) to their Razorpay dashboard with the same four events.
+
+## 3. Email (Resend)
+
+See also `ops/NOTIFICATION_DELIVERY_ROLLOUT.md`.
+
+- [ ] Resend → Domains → add `exhibittix.com` → add the SPF, DKIM (and DMARC) DNS records → wait for **Verified**
+- [ ] Resend → API keys → create a "Sending access" key → `RESEND_API_KEY`
+- [ ] `EMAIL_FROM=ExhibitTix <notifications@exhibittix.com>` (must be on the verified domain)
+- [ ] `NOTIFICATION_DISPATCHER_ENABLED=true` and start the worker profile (step 5). Without the worker, in-app/email notices (event cancelled, ticket issued…) stay queued.
+- [ ] Leave `NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS` empty in production (it is only enforced in staging)
+- [ ] Test: "Forgot password" for your own account → email arrives, link opens `https://exhibittix.com/...`
+- [ ] Test: guest checkout email code arrives
+
+Optional web push: `npx web-push generate-vapid-keys` → `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+
+## 4. Database and migrations
+
+- [ ] Create the empty production database and user; allow connections only from the API host.
+- [ ] Migrations run automatically: the API container runs `npx prisma migrate deploy` before it starts (see `server/Dockerfile`). Watch the first start's logs for `All migrations have been successfully applied`.
+- [ ] Do **not** run `prisma/seed.ts` in production (it creates demo users with a shared password).
+- [ ] The plan catalogue (Free, Starter, Growth, Growth Annual, Enterprise) and the 12 starter cities with photos come from migrations, not the seed. Check: `SELECT id FROM plans;` returns `plan-free` and `SELECT count(*) FROM cities WHERE image_url IS NOT NULL;` returns 12.
+- [ ] Create the first Super Admin: sign up normally on the site, then run `npm run provision:first-super-admin` inside the API container with the `ADMIN_GRANT_*` and `CONFIRM_PRODUCTION_ADMIN_GRANT` variables the script asks for. It refuses to run if a super admin already exists.
+- [ ] Upgrading an existing database later: take a backup first (step 6), deploy the new image, migrations apply on start. Every migration so far is additive; if a deploy fails, roll back the image, not the database.
+
+## 5. Deploy
+
+```bash
+docker compose -f docker-compose.production.yml --env-file .env build
+docker compose -f docker-compose.production.yml --env-file .env up -d
+docker compose -f docker-compose.production.yml --env-file .env --profile notifications up -d notification-worker
+```
+
+- [ ] TLS terminates in front of the containers (Caddy, a load balancer, or Cloudflare). `docs/ops/STAGING_DEPLOYMENT.md` has a working Caddy setup to copy.
+- [ ] `curl https://api.exhibittix.com/api/health` → `{"ok":true}`
+- [ ] `curl https://api.exhibittix.com/api/health/ready` → 200 (database reachable)
+- [ ] API log shows no `[startup]` warnings about RESEND, PAYMENT_CREDENTIALS_KEY or APP_BASE_URL
+- [ ] `https://exhibittix.com` loads, sign in works, `https://exhibittix.com/robots.txt` and `/sitemap.xml` load
+
+## 6. Backups and restore drill
+
+See `docs/ops/BACKUP_RESTORE_DRILL.md` for the full drill.
+
+- [ ] Provider automated daily backups on, retention ≥ 14 days, point-in-time recovery on
+- [ ] Bucket versioning on
+- [ ] Extra logical backup: `npm run db:backup` (writes to `BACKUP_DIR`, keeps `BACKUP_RETENTION_DAYS`) on a daily cron, copied off the server
+- [ ] **Restore drill before launch:** restore last night's backup into a scratch database with `npm run db:restore`, point a local API at it, log in and open an event. A backup that was never restored does not count.
+
+## 7. Monitoring
+
+See `docs/ops/MONITORING_ALERTING.md`.
+
+- [ ] GitHub → Settings → Variables → `PRODUCTION_API_URL=https://api.exhibittix.com` (enables the 15-minute "Production Monitoring" workflow)
+- [ ] External uptime check on `/api/health/ready` every 1–5 minutes, alerting your phone/email
+- [ ] Container logs retained (Docker log rotation or a log service); payment webhook failures and `refund.failed` searched daily for the first weeks
+- [ ] Daily for the first weeks: run `npm run reconcile:payments` in the API container (or call `GET /api/platform/payment-reconciliation` as Super Admin) and check there are no unmatched provider orders or refunds. See `docs/payment-reconciliation.md`.
+
+## 8. Go-live smoke test (real money, small amounts)
+
+- [ ] Organizer: sign up → connect own Razorpay (live keys) → create event with venue pin → publish
+- [ ] Visitor: buy a ₹1–10 ticket → payment verified → QR ticket emailed and visible in My tickets
+- [ ] Organizer: Check-in page → scan the ticket → "Check-in Successful"; scan again → "Already Checked In"
+- [ ] Organizer: refund a second test ticket → money returns in Razorpay, ticket shows Refunded
+- [ ] Exhibitor: book a stall → pay → booking confirmed
+- [ ] Super Admin: dashboard numbers match what you just did
+
+## 9. Still open at launch (known, not blockers for a soft launch)
+
+- GST is **not** charged (CA advice, 2026-12-04). Revisit when ExhibitTix registers for GST.
+- Single API instance only (`RATE_LIMIT_TOPOLOGY=single-instance`).
+- Event times are date-only; a ticket order holds one ticket type.
