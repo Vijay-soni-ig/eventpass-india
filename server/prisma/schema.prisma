@@ -1850,6 +1850,7 @@ model Payment {
   eventTicketOrder       EventTicketOrder?
   eventCancellationItems EventCancellationItem[]
   planPurchase           PlanPurchase?
+  homepageBanner         HomepageBanner?
 
   @@index([status])
   @@index([providerOrderId])
@@ -2297,6 +2298,24 @@ enum HomepageBannerStatus {
   REJECTED
   PAUSED
   WITHDRAWN
+  /// Content approved, waiting for the organizer to pay. Holds its slot until payBy.
+  AWAITING_PAYMENT
+  /// The payment window passed without payment; the slot is free again.
+  EXPIRED
+  /// Paid, then the money was returned. No longer shown.
+  REFUNDED
+}
+
+/// What one day in a slider position costs. Slot 1 is the first, most prominent picture. A city banner shows only to
+/// visitors who picked that city, so it is cheaper than an all-India one.
+model HomepageBannerRate {
+  slot           Int      @id
+  perDayAllIndia Decimal  @db.Decimal(10, 2)
+  perDayCity     Decimal  @db.Decimal(10, 2)
+  updatedById    String?
+  updatedAt      DateTime @updatedAt
+
+  @@map("homepage_banner_rates")
 }
 
 // A paid-for-by-attention spot on the public homepage slider. An organizer requests one for a live event with an
@@ -2319,9 +2338,29 @@ model HomepageBanner {
   requestedById String?
   reviewedById String?
   reviewedAt   DateTime?
+  /// Slider position 1..5 (1 is first). Null on banners made before positions were sold.
+  slot         Int?
+  /// A city-only banner shows to visitors who picked this city; null means all of India.
+  targetCity   String?               @db.VarChar(120)
+  days         Int?
+  ratePerDay   Decimal?              @db.Decimal(10, 2)
+  /// What the organizer pays, fixed when the request was made. 0 for a complimentary banner.
+  amount       Decimal               @default(0) @db.Decimal(10, 2)
+  currency     String                @default("INR")
+  /// Set by a platform admin when the fee is waived (a partner or a goodwill placement).
+  complimentary Boolean              @default(false)
+  /// Last moment the organizer can pay while the banner is AWAITING_PAYMENT.
+  payBy        DateTime?
+  /// Who is paying (or paid): the owner who pressed Pay. Lets that person, and only them, confirm the checkout.
+  payerUserId  String?
+  paymentId    String?               @unique
+  payment      Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paidAt       DateTime?
+  refundedAt   DateTime?
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 
+  @@index([slot, status, startsAt, endsAt])
   @@index([status, startsAt, endsAt])
   @@index([organizerId, status])
   @@index([eventId])

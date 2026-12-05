@@ -33,7 +33,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/event-categories | Canonical category reads |
 | /api/platform/event-categories | Super-admin category management |
 | /api/platform/cities | Super-admin city catalogue management |
-| /api/platform/homepage-banners | Super-admin review of homepage banner requests (approve, pause, schedule, order); an approved banner is public only inside its window and while its event is public |
+| /api/platform/homepage-banners | Super-admin review of homepage banner requests (approve, which holds the position and asks the organizer to pay, or waive the fee with a recorded reason; pause; reject), the per-position rate card, and full refunds of paid banners. An approved banner is public only inside its window, once paid (or fee-waived), and while its event is public |
 | /api/bookings | Organizer booking ownership + buyer ownership |
 | /api/exhibitor/participations | Exhibition-backed exhibitor participation ownership |
 | /api/event-exhibitor-participations | Standalone Event exhibitor application, review, withdrawal, and business tenant boundary |
@@ -51,7 +51,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/organizer/subscription | Organizer subscription ownership; `GET /:organizerId/plans` needs payment:view for that organizer; `POST /:organizerId/purchase` is owner-only (plan:purchase), body names the plan only, price computed server-side, plan switches only after verified payment; `POST /:organizerId/referral` owner-only, once, never own code, only before the first paid plan |
 | /api/organizer/profile | Organizer profile ownership |
 | /api/organizer/gallery | Organizer media ownership |
-| /api/organizer/promotions | Organizer homepage banner requests: scoped to organizers the caller has `event:update` on (another organizer's event is a 404); upload rate-limited; nothing is shown until a platform admin approves |
+| /api/organizer/promotions | Organizer homepage banner bookings: scoped to organizers the caller has `event:update` on (another organizer's event is a 404); upload rate-limited; the price is computed on the server from the rate card (the browser only names the position, city and days); paying needs the owner (`plan:purchase`), is financially rate-limited, opens the payment on the platform gateway account and goes live only after the signed payment confirmation; withdrawing a paid banner before it starts refunds it in full |
 | /api/organizers | Public organizer/follow relationship |
 | /api/saved-exhibitions | Visitor-owned saved state |
 | /api/notifications | User-owned notification state |

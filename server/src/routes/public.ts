@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { notHeldWhere } from "../lib/stallHolds";
 import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
+import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
@@ -257,17 +258,22 @@ router.get("/events/:id/participants", publicSearchRateLimit, async (req, res) =
 
 // -------- Homepage --------
 
-// The slider: approved banners that are inside their window and whose event is still public. Images only; the
-// organizer chose the picture and the event it opens, nothing else is shown.
-router.get("/home/banners", publicReadRateLimit, async (_req, res) => {
-  const banners = await prisma.homepageBanner.findMany({
+// The slider: approved (and paid) banners inside their window whose event is still public, in position order. A banner
+// aimed at one city shows only to visitors who picked that city. Images only; the organizer chose the picture and the
+// event it opens. A banner that was paid for is marked sponsored so the page can say so.
+router.get("/home/banners", publicReadRateLimit, async (req, res) => {
+  const city = normalizeCity(typeof req.query.city === "string" ? req.query.city : null);
+  const rows = await prisma.homepageBanner.findMany({
     where: liveBannerWhere(),
-    orderBy: [{ sortOrder: "asc" }, { startsAt: "asc" }],
-    take: MAX_LIVE_BANNERS,
-    select: { id: true, imageUrl: true, altText: true, event: { select: { id: true, title: true } } },
+    orderBy: [{ slot: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }, { startsAt: "asc" }],
+    take: 50,
+    select: { id: true, imageUrl: true, altText: true, slot: true, targetCity: true, paidAt: true, event: { select: { id: true, title: true } } },
   });
+  const banners = rows.filter((b) => b.targetCity === null || (city !== null && audiencesOverlap(b.targetCity, city))).slice(0, MAX_LIVE_BANNERS);
   res.set("Cache-Control", "public, max-age=60");
-  res.json({ banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title })) });
+  res.json({
+    banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title, sponsored: b.paidAt !== null })),
+  });
 });
 
 // Popular organizers and featured performers for the homepage. Only organizers with a live public event, and only

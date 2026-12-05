@@ -33,4 +33,4 @@ Last updated 2026-12-05. Follows `FP-EXTRACTION_ROADMAP_STATUS.md` (importing pl
 | **Vision-AI assist for plans** | Sends the organizer's plan to an external model: needs a provider and cost decision, an API key and a privacy position. | Product decision plus real sample plans. |
 | **Accuracy of OCR and detection on real organizer plans** | Verified on synthetic plans and clean line art only (47/48 numbers right in the browser check). Stylised fonts, tiny numbers, vertical text and low-resolution scans are untested. | 10-20 real plans with the expected stall count. |
 | **Timer-driven waitlist offers** | See decisions above. | Run the sweep from the worker if needed. |
-| **Payment for homepage banner spots** | Banner requests are reviewed by a platform admin; there is no fee. | A pricing decision, then reuse the existing payment flow. |
+| ~~Payment for homepage banner spots~~ | Built: five priced positions, all-India or one city, pay after approval, auto-refund before the start. See the homepage banner section of the A1 inventory. | GST on banner fees is not added (same as plan purchases); needs a finance decision. |
