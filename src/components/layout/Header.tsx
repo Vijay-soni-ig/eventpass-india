@@ -27,6 +27,9 @@ import { useTheme } from "next-themes";
 // comment for why the header (rendered on every public page, including ones
 // with no other reason to fetch exhibition data) shouldn't trigger one just
 // to populate this menu.
+// v2: earlier versions saved the system setting automatically, which left many visitors stuck on dark.
+const PUBLIC_THEME_KEY = "exhibittix-public-theme-v2";
+
 const EVENT_PATH = /^\/(events?|exhibitions?)(\/|$)/;
 
 const cities = PRIMARY_CITIES;
@@ -37,12 +40,10 @@ const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const { resolvedTheme } = useTheme();
   const [publicTheme, setPublicTheme] = useState<"light" | "dark">(() => {
-    // A saved choice wins; otherwise follow the visitor's system setting.
-    const systemTheme = () => (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    // The public site opens in light mode. Only a choice the visitor made themselves (the toggle) is remembered.
     try {
-      const saved = window.localStorage.getItem("exhibittix-public-theme");
-      return saved === "dark" || saved === "light" ? saved : systemTheme();
-    } catch { return systemTheme(); }
+      return window.localStorage.getItem(PUBLIC_THEME_KEY) === "dark" ? "dark" : "light";
+    } catch { return "light"; }
   });
 
   // Public-site theme is intentionally isolated from the shared dashboard theme.
@@ -51,7 +52,7 @@ const Header = () => {
     const root = document.documentElement;
     root.classList.toggle("dark", publicTheme === "dark");
     root.style.colorScheme = publicTheme;
-    try { window.localStorage.setItem("exhibittix-public-theme", publicTheme); } catch { /* storage may be unavailable */ }
+    try { window.localStorage.setItem(PUBLIC_THEME_KEY, publicTheme); } catch { /* storage may be unavailable */ }
     return () => {
       root.classList.toggle("dark", resolvedTheme === "dark");
       root.style.colorScheme = resolvedTheme === "dark" ? "dark" : "light";

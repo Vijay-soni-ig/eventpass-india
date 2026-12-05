@@ -25,6 +25,15 @@ test.describe("Homepage positioning", () => {
     await expect(slider.locator("img").first()).toBeVisible();
   });
 
+  test("opens in light mode even when the visitor's system prefers dark", async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: "dark" });
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await context.close();
+  });
+
   test("has its own title, description and canonical", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(TITLE);

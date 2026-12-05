@@ -20,17 +20,16 @@ interface HeroBannerSliderProps {
   intervalMs?: number;
 }
 
-const SWIPE_PX = 40;
-
 /** True when the visitor asked their system for less motion; the slider then never moves by itself. */
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
- * The homepage's top banner: pictures only (no search box, no overlaid text). Each picture opens the event it
+ * The homepage banner: pictures only (no search box, no overlaid text). The current picture sits centred with the
+ * next and previous ones peeking in at the sides, so it is clear there is more to see. Each picture opens the event it
  * promotes. It advances by itself, pauses on hover, focus or when the visitor pauses it, never moves for people who
- * prefer reduced motion, and works with arrows, dots and a swipe.
+ * prefer reduced motion, and works with arrows, dots, a swipe and the keyboard.
  */
 export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSliderProps) {
   const [index, setIndex] = useState(0);
@@ -38,7 +37,9 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
   const [focusWithin, setFocusWithin] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   const [reduceMotion] = useState(prefersReducedMotion);
-  const touchStart = useRef<number | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
+  const items = useRef<(HTMLDivElement | null)[]>([]);
+  const frame = useRef<number | null>(null);
   const count = slides.length;
 
   // A slide set that shrinks must not leave the index pointing past its end.
@@ -46,22 +47,80 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
     if (index >= count) setIndex(0);
   }, [count, index]);
 
-  const go = useCallback((to: number) => setIndex(((to % count) + count) % count), [count]);
+  const scrollTo = useCallback(
+    (to: number) => {
+      const box = track.current;
+      const item = items.current[to];
+      if (!box || !item) return;
+      const left = item.offsetLeft - (box.clientWidth - item.clientWidth) / 2;
+      if (typeof box.scrollTo === "function") box.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
+      else box.scrollLeft = left;
+    },
+    [reduceMotion],
+  );
+
+  const go = useCallback(
+    (to: number) => {
+      const next = ((to % count) + count) % count;
+      setIndex(next);
+      scrollTo(next);
+    },
+    [count, scrollTo],
+  );
+
+  // A swipe or a drag moves the scroll position itself; the index follows whichever picture is nearest the middle.
+  const onScroll = () => {
+    if (frame.current !== null) return;
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = null;
+      const box = track.current;
+      if (!box) return;
+      const middle = box.scrollLeft + box.clientWidth / 2;
+      let best = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      items.current.forEach((item, i) => {
+        if (!item) return;
+        const distance = Math.abs(item.offsetLeft + item.clientWidth / 2 - middle);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = i;
+        }
+      });
+      setIndex(best);
+    });
+  };
+
+  useEffect(
+    () => () => {
+      if (frame.current !== null) window.cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+
+  // Start with the first picture centred, not flush left.
+  useEffect(() => {
+    const box = track.current;
+    const first = items.current[0];
+    if (box && first) box.scrollLeft = first.offsetLeft - (box.clientWidth - first.clientWidth) / 2;
+  }, [count]);
 
   const autoplay = count > 1 && intervalMs > 0 && !reduceMotion && !userPaused && !hovering && !focusWithin;
   useEffect(() => {
     if (!autoplay) return;
-    const timer = window.setTimeout(() => setIndex((i) => (i + 1) % count), intervalMs);
+    const timer = window.setTimeout(() => go(index + 1), intervalMs);
     return () => window.clearTimeout(timer);
-  }, [autoplay, index, count, intervalMs]);
+  }, [autoplay, index, intervalMs, go]);
 
   if (count === 0) return null;
+
+  const arrow =
+    "absolute top-[calc(50%-1rem)] z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background text-foreground shadow-lg transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary md:flex";
 
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured events"
-      className="relative overflow-hidden bg-muted"
+      className="relative pt-4 sm:pt-6"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
       onFocus={() => setFocusWithin(true)}
@@ -72,19 +131,12 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
         if (e.key === "ArrowLeft") go(index - 1);
         if (e.key === "ArrowRight") go(index + 1);
       }}
-      onTouchStart={(e) => {
-        touchStart.current = e.touches[0]?.clientX ?? null;
-      }}
-      onTouchEnd={(e) => {
-        const start = touchStart.current;
-        touchStart.current = null;
-        const end = e.changedTouches[0]?.clientX;
-        if (start === null || end === undefined || count < 2) return;
-        if (end - start > SWIPE_PX) go(index - 1);
-        else if (start - end > SWIPE_PX) go(index + 1);
-      }}
     >
-      <div className="flex transition-transform duration-slow ease-standard motion-reduce:transition-none" style={{ transform: `translateX(-${index * 100}%)` }}>
+      <div
+        ref={track}
+        onScroll={onScroll}
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-[6%] [scrollbar-width:none] sm:gap-4 sm:px-[10%] lg:px-[14%] [&::-webkit-scrollbar]:hidden motion-reduce:scroll-auto"
+      >
         {slides.map((slide, i) => {
           const to = slide.eventId ? getPublicEventPath(slide.eventId) : slide.href;
           const picture = (
@@ -97,16 +149,24 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
               // React 18 only passes this attribute through in lower case.
               {...(i === 0 ? ({ fetchpriority: "high" } as Record<string, string>) : {})}
               decoding="async"
+              draggable={false}
             />
           );
           return (
             <div
               key={slide.id}
+              ref={(el) => {
+                items.current[i] = el;
+              }}
               role="group"
               aria-roledescription="slide"
               aria-label={`${i + 1} of ${count}`}
               aria-hidden={i !== index}
-              className="aspect-[16/9] w-full shrink-0 sm:aspect-[16/6]"
+              className={cn(
+                "aspect-[16/9] w-full shrink-0 snap-center overflow-hidden rounded-2xl bg-muted shadow-md transition-opacity duration-base ease-standard motion-reduce:transition-none sm:aspect-[16/6]",
+                // The neighbours are dimmed so the current picture leads.
+                i === index ? "opacity-100" : "opacity-60",
+              )}
             >
               {to ? (
                 <Link to={to} tabIndex={i === index ? 0 : -1} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary">
@@ -122,25 +182,15 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
 
       {count > 1 && (
         <>
-          <button
-            type="button"
-            aria-label="Previous banner"
-            onClick={() => go(index - 1)}
-            className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background/80 text-foreground shadow backdrop-blur transition-colors hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-          >
+          <button type="button" aria-label="Previous banner" onClick={() => go(index - 1)} className={cn(arrow, "left-3 lg:left-6")}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            aria-label="Next banner"
-            onClick={() => go(index + 1)}
-            className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background/80 text-foreground shadow backdrop-blur transition-colors hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-          >
+          <button type="button" aria-label="Next banner" onClick={() => go(index + 1)} className={cn(arrow, "right-3 lg:right-6")}>
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2">
-            <ul className="flex items-center gap-1 rounded-full bg-background/70 px-2 py-1 backdrop-blur" aria-label="Choose a banner">
+          <div className="mt-3 flex items-center justify-center gap-2">
+            <ul className="flex items-center gap-1" aria-label="Choose a banner">
               {slides.map((slide, i) => (
                 <li key={slide.id}>
                   <button
@@ -150,7 +200,7 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
                     onClick={() => go(i)}
                     className="flex h-6 w-6 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
-                    <span className={cn("block h-2 rounded-full transition-all", i === index ? "w-5 bg-primary" : "w-2 bg-foreground/40")} />
+                    <span className={cn("block h-2 rounded-full transition-all", i === index ? "w-5 bg-primary" : "w-2 bg-foreground/30")} />
                   </button>
                 </li>
               ))}
@@ -161,7 +211,7 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
                 aria-label={userPaused ? "Play banner slideshow" : "Pause banner slideshow"}
                 aria-pressed={userPaused}
                 onClick={() => setUserPaused((p) => !p)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-background/70 text-foreground backdrop-blur transition-colors hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {userPaused ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
