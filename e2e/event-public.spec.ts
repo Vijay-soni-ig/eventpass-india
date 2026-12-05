@@ -63,18 +63,12 @@ test.describe("Universal public Event", () => {
     await page.goto("/event/e2e-linked-event-001");
     await expect(page.getByRole("heading", { name: "E2E Linked Exhibition Event 2026" })).toBeVisible();
     await expect(page.getByText("E2E Linked Visitor Pass", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "View tickets", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "View exhibition tickets", exact: true })).toHaveCount(0);
     await expect(page).not.toHaveURL(/\/exhibition\//);
 
-    await page.getByRole("link", { name: "View tickets", exact: true }).first().click();
-    await expect(page).toHaveURL(/\/event\/e2e-linked-event-001\/tickets$/);
-    await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
-    await expect(page.getByText("E2E Linked Visitor Pass", { exact: true }).first()).toBeVisible();
-
-    const ticket = page.getByRole("button", { name: /E2E Linked Visitor Pass/i }).first();
-    await ticket.click();
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // The exhibition's own ticket picker sits on this one page; picking a pass carries on to booking.
+    await page.getByRole("radio", { name: /E2E Linked Visitor Pass/ }).click();
+    await page.getByRole("button", { name: "Continue to Book" }).first().click();
     await expect(page).toHaveURL(/\/book\/e2e-linked-exhibition-001\?ticket=e2e-linked-exhibition-ticket-001/);
   });
 
