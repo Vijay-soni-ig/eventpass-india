@@ -9,7 +9,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
-import ExhibitionCard from "@/components/ExhibitionCard";
+import { Rail } from "@/components/home/Rail";
+import { EventPosterCard } from "@/components/home/EventPosterCard";
 import { usePublicExhibitions } from "@/hooks/usePublicExhibitions";
 import { CityCard } from "@/components/CityCard";
 import { usePublicCities } from "@/hooks/usePublicCities";
@@ -39,6 +40,16 @@ const HOW_IT_WORKS = [
   { icon: Search, title: "Find an event", description: "Search by city, category or date and open the event page for the schedule, venue and ticket prices." },
   { icon: Ticket, title: "Book your ticket", description: "Pay online and get an instant, verified confirmation. Your ticket is saved in your account." },
   { icon: QrCode, title: "Scan and walk in", description: "Show the QR code on your phone at the gate. Nothing to print." },
+];
+
+// Soft tints for the category tiles, all from the design tokens so they follow light and dark mode.
+const CATEGORY_TINTS = [
+  "bg-primary/10 text-primary",
+  "bg-info/15 text-info-ink",
+  "bg-success/15 text-success-ink",
+  "bg-warning/20 text-warning-ink",
+  "bg-accent text-accent-foreground",
+  "bg-secondary text-secondary-foreground",
 ];
 
 const CARD_SKELETON_COUNT = 4;
@@ -158,96 +169,59 @@ const Index = () => {
           </div>
         ) : (
           <>
-            {/* Featured Events */}
-            <Reveal as="section" className="container mx-auto px-4 py-10">
-              <div className="flex items-end justify-between mb-5">
-                <div>
-                  <h2 className="font-display text-2xl font-semibold">Featured events</h2>
-                  <p className="text-muted-foreground text-sm mt-0.5">Discover events worth checking out.</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <VisitorPersonalizationPreferences />
-                  <Link to="/events" className="text-sm text-primary hover:underline flex items-center gap-1 shrink-0 ml-4">
-                    View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-              {/* Phones: swipeable rail so the next card peeks in; wider screens: grid. */}
-              <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-4">
-                {featured.map((ex) => (
-                  <div key={ex.id} className="w-[78%] shrink-0 snap-start sm:w-auto">
-                    <ExhibitionCard exhibition={ex} badgeType="Featured" />
-                  </div>
-                ))}
-              </div>
-            </Reveal>
-
-            {/* Popular Event Cities: discovery only; the header's location control is where a visitor's city is set. */}
-            {cities.length > 0 && (
-              <Reveal as="section" className="container mx-auto px-4 py-10">
-                <div className="flex items-end justify-between mb-5">
-                  <div>
-                    <h2 className="font-display text-2xl font-semibold">Popular event cities</h2>
-                    <p className="text-muted-foreground text-sm mt-0.5">Explore events across India.</p>
-                  </div>
-                  <Link to="/events" className="text-sm text-primary hover:underline flex items-center gap-1 shrink-0 ml-4">
-                    View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
-                  {cityTiles.map((c) => (
-                    <CityCard key={c.value} city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
-                  ))}
-                </div>
-              </Reveal>
-            )}
-
-            <RecommendedEventsSection />
-
-            {/* Explore by Category */}
+            {/* Browse by category: big tappable tiles, the quickest way to a kind of event. */}
             {categories.length > 0 && (
-              <Reveal as="section" className="container mx-auto px-4 py-10">
-                <div className="flex items-end justify-between mb-5">
-                  <div>
-                    <h2 className="font-display text-2xl font-semibold">Explore by category</h2>
-                    <p className="text-muted-foreground text-sm mt-0.5">Find events based on what interests you.</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  {categories.slice(0, 9).map((c) => (
+              <Rail id="home-categories" title="Browse by category" subtitle="Find events based on what interests you." seeAllTo="/events">
+                {categories.slice(0, 12).map((c, i) => (
+                  <li key={c.value} className="shrink-0 snap-start">
                     <Link
-                      key={c.value}
                       to={`/events?category=${encodeURIComponent(c.value)}`}
                       onClick={() => {
                         void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
                       }}
-                      className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium transition-[colors,transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:border-primary hover:text-primary hover:shadow-md motion-reduce:transform-none"
+                      className={`flex h-24 w-40 flex-col justify-between rounded-xl p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-48 ${CATEGORY_TINTS[i % CATEGORY_TINTS.length]}`}
                     >
-                      <Tag className="w-4 h-4" aria-hidden="true" />
-                      {c.label}
-                      <span className="text-muted-foreground text-xs">({c.count})</span>
+                      <Tag className="h-5 w-5" aria-hidden="true" />
+                      <span>
+                        <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
+                        <span className="block text-xs opacity-80">
+                          {c.count} event{c.count === 1 ? "" : "s"}
+                        </span>
+                      </span>
                     </Link>
-                  ))}
-                  {categories.length > 9 && (
-                    <Link to="/events" className="flex items-center gap-1 px-4 py-2.5 rounded-xl text-sm font-medium text-primary hover:underline">
-                      View all <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Link>
-                  )}
-                </div>
-              </Reveal>
+                  </li>
+                ))}
+              </Rail>
             )}
 
-            {/* Upcoming Events */}
+            <RecommendedEventsSection />
+
+            {/* Featured events */}
+            <Rail
+              id="home-featured"
+              title="Featured events"
+              subtitle="Discover events worth checking out."
+              seeAllTo="/events"
+              actions={<VisitorPersonalizationPreferences />}
+            >
+              {featured.map((ex) => (
+                <EventPosterCard key={ex.id} exhibition={ex} tag="Featured" />
+              ))}
+            </Rail>
+
+            {/* Upcoming events */}
             {upcomingAll.length > 0 && (
-              <Reveal as="section" className="container mx-auto px-4 py-10">
-                <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
-                  <div>
-                    <h2 className="font-display text-2xl font-semibold flex items-center gap-2">
-                      <CalendarClock className="w-5 h-5 text-primary" aria-hidden="true" />
-                      Upcoming events
-                    </h2>
-                    <p className="text-muted-foreground text-sm mt-0.5">Discover what's coming up next.</p>
-                  </div>
+              <Rail
+                id="home-upcoming"
+                title={
+                  <span className="flex items-center gap-2">
+                    <CalendarClock className="h-5 w-5 text-primary" aria-hidden="true" />
+                    Upcoming events
+                  </span>
+                }
+                subtitle="Discover what's coming up next."
+                seeAllTo="/events"
+                actions={
                   <div className="flex gap-1.5" role="group" aria-label="Filter upcoming events by date">
                     {UPCOMING_FILTERS.map((f) => (
                       <button
@@ -255,34 +229,44 @@ const Index = () => {
                         type="button"
                         aria-pressed={upcomingFilter === f.key}
                         onClick={() => setUpcomingFilter(f.key)}
-                        className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors min-h-[36px] ${
-                          upcomingFilter === f.key ? "bg-primary text-on-brand" : "bg-card border border-border text-foreground/70 hover:text-foreground hover:bg-muted"
+                        className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                          upcomingFilter === f.key ? "bg-primary text-on-brand" : "border border-border bg-card text-foreground/70 hover:bg-muted hover:text-foreground"
                         }`}
                       >
                         {f.label}
                       </button>
                     ))}
                   </div>
-                </div>
+                }
+              >
                 {upcoming.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                    {upcoming.map((ex) => (
-                      <ExhibitionCard key={ex.id} exhibition={ex} />
-                    ))}
-                  </div>
+                  upcoming.map((ex) => <EventPosterCard key={ex.id} exhibition={ex} />)
                 ) : (
-                  <EmptyState
-                    icon={CalendarClock}
-                    title="No events in this range"
-                    description="Try a wider date range, or explore all upcoming events."
-                    action={
-                      <Button variant="outline" onClick={() => setUpcomingFilter("all")}>
-                        Show all upcoming
-                      </Button>
-                    }
-                  />
+                  <li className="w-full">
+                    <EmptyState
+                      icon={CalendarClock}
+                      title="No events in this range"
+                      description="Try a wider date range, or explore all upcoming events."
+                      action={
+                        <Button variant="outline" onClick={() => setUpcomingFilter("all")}>
+                          Show all upcoming
+                        </Button>
+                      }
+                    />
+                  </li>
                 )}
-              </Reveal>
+              </Rail>
+            )}
+
+            {/* Popular cities */}
+            {cities.length > 0 && (
+              <Rail id="home-cities" title="Popular event cities" subtitle="Explore events across India." seeAllTo="/events">
+                {cityTiles.map((c) => (
+                  <li key={c.value} className="w-36 shrink-0 snap-start sm:w-44">
+                    <CityCard city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
+                  </li>
+                ))}
+              </Rail>
             )}
 
             <NearbyEventsSection />

@@ -67,7 +67,7 @@ test.describe("ExhibitTix design system visual contract", () => {
   for (const path of ["/how-exhibitions-work"]) {
     test(`dark-mode hero text on ${path} stays white on the navy brand surface`, async ({ page }) => {
       await page.addInitScript(() => {
-        try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
+        try { window.localStorage.setItem("exhibittix-public-theme-v2", "dark"); } catch { /* storage may be blocked */ }
       });
       await page.goto(path);
       await expect(page.locator("html")).toHaveClass(/dark/);
@@ -84,7 +84,7 @@ test.describe("ExhibitTix design system visual contract", () => {
 
   test("dark-mode call-to-action text on the homepage stays white on the navy brand surface", async ({ page }) => {
     await page.addInitScript(() => {
-      try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
+      try { window.localStorage.setItem("exhibittix-public-theme-v2", "dark"); } catch { /* storage may be blocked */ }
     });
     await page.goto("/");
     await expect(page.locator("html")).toHaveClass(/dark/);
@@ -98,7 +98,7 @@ test.describe("ExhibitTix design system visual contract", () => {
   for (const path of ["/events", "/exhibitions"]) {
     test(`dark-mode heading on ${path} is readable against the page`, async ({ page }) => {
       await page.addInitScript(() => {
-        try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
+        try { window.localStorage.setItem("exhibittix-public-theme-v2", "dark"); } catch { /* storage may be blocked */ }
       });
       await page.goto(path);
       await expect(page.locator("html")).toHaveClass(/dark/);
