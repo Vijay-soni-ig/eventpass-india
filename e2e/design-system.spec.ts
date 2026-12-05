@@ -64,7 +64,7 @@ test.describe("ExhibitTix design system visual contract", () => {
     expect(backgroundColor).toBe("rgb(220, 229, 239)");
   });
 
-  for (const path of ["/events", "/exhibitions", "/how-exhibitions-work"]) {
+  for (const path of ["/", "/how-exhibitions-work"]) {
     test(`dark-mode hero text on ${path} stays white on the navy brand surface`, async ({ page }) => {
       await page.addInitScript(() => {
         try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
@@ -79,6 +79,30 @@ test.describe("ExhibitTix design system visual contract", () => {
       // --on-brand is white in both themes; primary-foreground and card turn navy in dark mode,
       // which made this text disappear into the navy hero (UX review P1 #1).
       await expect(heading).toHaveCSS("color", "rgb(255, 255, 255)");
+    });
+  }
+
+  // The events pages no longer sit on a navy hero; their heading must still read against the dark page.
+  for (const path of ["/events", "/exhibitions"]) {
+    test(`dark-mode heading on ${path} is readable against the page`, async ({ page }) => {
+      await page.addInitScript(() => {
+        try { window.localStorage.setItem("exhibittix-public-theme", "dark"); } catch { /* storage may be blocked */ }
+      });
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveClass(/dark/);
+
+      const heading = page.getByRole("heading", { level: 1, name: "Find events worth attending" });
+      await expect(heading).toBeVisible();
+      const [text, background] = await heading.evaluate((element) => {
+        const body = getComputedStyle(document.body).backgroundColor;
+        return [getComputedStyle(element).color, body];
+      });
+      const lightness = (rgb: string) => {
+        const [r, g, b] = (rgb.match(/\d+/g) ?? ["0", "0", "0"]).map(Number);
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      };
+      // Light text on a dark page: clearly different lightness, text lighter.
+      expect(lightness(text)).toBeGreaterThan(lightness(background) + 0.4);
     });
   }
 });
