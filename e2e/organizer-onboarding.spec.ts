@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { pickPlace } from "./helpers/location";
 
 const PASSWORD = "DevPassword123!";
 
@@ -21,12 +22,8 @@ test.describe("Organizer onboarding", () => {
     await page.getByLabel("Organization name *").fill("E2E Events LLP");
     await page.getByLabel("Business type *").click();
     await page.getByRole("option", { name: "LLP" }).click();
-    await page.getByLabel("Country *").click();
-    await page.getByRole("option", { name: "India" }).click();
     await page.getByLabel("Business address *").fill("12 Ashram Road, Navrangpura, Ahmedabad 380009");
-    await page.getByLabel("City *").fill("Ahmedabad");
-    await page.getByLabel("State / Province *").click();
-    await page.getByRole("option", { name: "Gujarat" }).click();
+    await pickPlace(page, { country: "India", state: "Gujarat", city: "Ahmedabad" });
     await page.getByRole("button", { name: "Save and continue" }).click();
 
     await expect(page.getByRole("heading", { level: 2, name: "Organization branding" })).toBeVisible();
@@ -74,12 +71,8 @@ test.describe("Organizer onboarding", () => {
     await page.getByLabel("Organization name *").fill("Invalid Address Org");
     await page.getByLabel("Business type *").click();
     await page.getByRole("option", { name: "Proprietorship" }).click();
-    await page.getByLabel("Country *").click();
-    await page.getByRole("option", { name: "India" }).click();
     await page.getByLabel("Business address *").fill("abc");
-    await page.getByLabel("City *").fill("Ahmedabad");
-    await page.getByLabel("State / Province *").click();
-    await page.getByRole("option", { name: "Gujarat" }).click();
+    await pickPlace(page, { country: "India", state: "Gujarat", city: "Ahmedabad" });
 
     let sent = false;
     await page.route("**/api/organizer/profile", async (route) => {
