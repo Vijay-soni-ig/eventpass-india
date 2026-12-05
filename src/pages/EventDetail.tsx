@@ -102,9 +102,9 @@ export default function EventDetail() {
   if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   const { event } = data;
-  // When event ticketing is on, the event's ticket list already includes a linked exhibition's tickets. The exhibition's own
-  // ticket picker is only the fallback for an exhibition that sells before event ticketing is switched on. One of the two, never both.
-  const legacyTicketCard = !!exhibition && !ended && !ticketingEnabled && (exhibition.ticketTypes ?? []).length > 0;
+  // An exhibition that sells through its own ticket types keeps the ticket picker (it hands off to event checkout when
+  // that is enabled); everything else uses the event's ticket list. One of the two, never both.
+  const legacyTicketCard = !!exhibition && !ended && (exhibition.ticketTypes ?? []).length > 0;
   const showEventTickets = ticketingEnabled && !legacyTicketCard;
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
