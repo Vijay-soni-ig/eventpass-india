@@ -22,6 +22,8 @@ import {
 let baseUrl: string;
 let stop: () => Promise<void>;
 const organizerIds: string[] = [];
+/** Payments these tests opened, removed again at the end together with their refunds. */
+const paymentIds: string[] = [];
 const ts = Date.now();
 
 before(async () => {
@@ -32,6 +34,8 @@ before(async () => {
 
 after(async () => {
   await prisma.homepageBanner.deleteMany({ where: { organizerId: { in: organizerIds } } });
+  await prisma.refund.deleteMany({ where: { paymentId: { in: paymentIds } } });
+  await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
   await cleanupOrganizers(organizerIds);
   await stop();
   await prisma.$disconnect();
@@ -272,6 +276,7 @@ test("paid banners: price, availability, pay, go live for one city, refund", asy
   const pay1 = await api(`/api/organizer/promotions/${banner.id}/pay`, owner.token, { method: "POST" });
   assert.equal(pay1.status, 201, JSON.stringify(await pay1.clone().json()));
   const first = (await pay1.json()) as { payment: { id: string; amount: string }; order: { providerOrderId: string } };
+  paymentIds.push(first.payment.id);
   assert.equal(Number(first.payment.amount), banner.amount, "the amount is the one quoted, not anything the browser sent");
   const resumed = (await (await api(`/api/organizer/promotions/${banner.id}/pay`, owner.token, { method: "POST" })).json()) as { payment: { id: string } };
   assert.equal(resumed.payment.id, first.payment.id, "paying again resumes the open attempt");
@@ -281,6 +286,7 @@ test("paid banners: price, availability, pay, go live for one city, refund", asy
   assert.equal((await prisma.homepageBanner.findUniqueOrThrow({ where: { id: banner.id } })).status, "AWAITING_PAYMENT", "a failed payment leaves it waiting");
   const pay2 = (await (await api(`/api/organizer/promotions/${banner.id}/pay`, owner.token, { method: "POST" })).json()) as { payment: { id: string } };
   assert.notEqual(pay2.payment.id, first.payment.id, "a failed attempt is replaced by a new one");
+  paymentIds.push(pay2.payment.id);
   assert.equal((await complete(pay2.payment.id, "success")).status, 200);
   const paid = await prisma.homepageBanner.findUniqueOrThrow({ where: { id: banner.id } });
   assert.equal(paid.status, "APPROVED");
@@ -319,6 +325,7 @@ test("paid banners: price, availability, pay, go live for one city, refund", asy
   const earlyId = ((await early.json()) as { banner: { id: string } }).banner.id;
   assert.equal((await review(admin, earlyId, { status: "APPROVED" })).status, 200);
   const earlyPay = (await (await api(`/api/organizer/promotions/${earlyId}/pay`, owner.token, { method: "POST" })).json()) as { payment: { id: string } };
+  paymentIds.push(earlyPay.payment.id);
   assert.equal((await complete(earlyPay.payment.id, "success")).status, 200);
   const withdrawn = await api(`/api/organizer/promotions/${earlyId}`, owner.token, { method: "DELETE" });
   assert.equal(withdrawn.status, 200);
