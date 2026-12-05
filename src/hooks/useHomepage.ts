@@ -7,6 +7,8 @@ export interface HomeBanner {
   alt: string;
   eventId: string;
   title: string;
+  /** Paid for by the organizer; the page labels it. */
+  sponsored: boolean;
 }
 
 export interface HomeOrganizer {
@@ -34,11 +36,11 @@ export interface HomePerformer {
 // A visitor's first view: one quick retry, then show whatever the page can without these sections.
 const HOME_QUERY = { retry: 1, retryDelay: 500, staleTime: 60_000 } as const;
 
-/** Approved homepage slider banners that are live right now. */
-export function useHomeBanners() {
+/** Homepage slider banners that are live right now, including those aimed only at the visitor's city. */
+export function useHomeBanners(city: string | null = null) {
   return useQuery({
-    queryKey: ["public-home-banners"],
-    queryFn: () => api.get<{ banners: HomeBanner[] }>("/api/public/home/banners").then((r) => r.banners),
+    queryKey: ["public-home-banners", city ?? ""],
+    queryFn: () => api.get<{ banners: HomeBanner[] }>(`/api/public/home/banners${city ? `?city=${encodeURIComponent(city)}` : ""}`).then((r) => r.banners),
     ...HOME_QUERY,
   });
 }

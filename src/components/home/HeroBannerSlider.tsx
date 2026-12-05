@@ -10,6 +10,8 @@ export interface HeroSlide {
   /** What the picture shows, for people who cannot see it. Also the link's accessible name. */
   alt: string;
   eventId?: string;
+  /** Paid placement: shown with a small "Sponsored" tag so it is never mistaken for an editorial pick. */
+  sponsored?: boolean;
   /** Used when there is no event to open (the plain brand picture). */
   href?: string;
 }
@@ -163,7 +165,7 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
               aria-label={`${i + 1} of ${count}`}
               aria-hidden={i !== index}
               className={cn(
-                "aspect-[16/9] w-full shrink-0 snap-center overflow-hidden rounded-2xl bg-muted shadow-md transition-opacity duration-base ease-standard motion-reduce:transition-none sm:aspect-[16/6]",
+                "relative aspect-[16/9] w-full shrink-0 snap-center overflow-hidden rounded-2xl bg-muted shadow-md transition-opacity duration-base ease-standard motion-reduce:transition-none sm:aspect-[16/6]",
                 // The neighbours are dimmed so the current picture leads.
                 i === index ? "opacity-100" : "opacity-60",
               )}
@@ -174,6 +176,11 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
                 </Link>
               ) : (
                 picture
+              )}
+              {slide.sponsored && (
+                <span data-sponsored-label className="pointer-events-none absolute left-2 top-2 rounded-md bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background">
+                  Sponsored
+                </span>
               )}
             </div>
           );

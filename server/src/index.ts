@@ -3,6 +3,7 @@ import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
 import { expireStaleLegacyTicketBookings } from "./lib/legacyTicketBookingExpiry";
 import { endLapsedPlans } from "./lib/planExpiry";
+import { expireUnpaidBanners } from "./lib/bannerSlots";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
@@ -62,6 +63,11 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
           event: "plan_period_end",
           endedCount: plans.endedCount,
         }));
+      }
+      // Approved banners nobody paid for in time free their slider position.
+      const banners = await expireUnpaidBanners();
+      if (banners > 0) {
+        console.log(JSON.stringify({ event: "homepage_banner_payment_expiry", expiredCount: banners }));
       }
     } catch (error) {
       console.error("Event ticket reservation expiry failed:", error);

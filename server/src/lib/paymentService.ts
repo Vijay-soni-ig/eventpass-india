@@ -7,6 +7,7 @@ import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
 import { issueEventTicketsForPaidOrder } from "./eventTicketIssuance";
 import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhibitorLifecycleNotificationService";
 import { applyPlanPurchaseOutcome } from "./planPurchaseSettlement";
+import { applyBannerPaymentOutcome } from "./bannerSettlement";
 
 /**
  * Creates a Payment row in "created" status and asks the configured
@@ -161,7 +162,7 @@ export async function applyPaymentOutcome(
     await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
-      include: { ticketBooking: true, eventTicketOrder: { include: { reservation: true } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true },
+      include: { ticketBooking: true, eventTicketOrder: { include: { reservation: true } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, homepageBanner: true },
     });
     if (!payment) return { applied: false as const, reason: "PAYMENT_NOT_FOUND" as const };
 
@@ -274,6 +275,10 @@ export async function applyPaymentOutcome(
 
     if (payment.planPurchase) {
       await applyPlanPurchaseOutcome(tx, payment.planPurchase, nextStatus, payment.id);
+    }
+
+    if (payment.homepageBanner) {
+      await applyBannerPaymentOutcome(tx, payment.homepageBanner, nextStatus, payment.id);
     }
 
     if (payment.ticketBooking) {

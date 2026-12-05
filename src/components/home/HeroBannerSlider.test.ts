@@ -60,6 +60,14 @@ describe("HeroBannerSlider", () => {
     expect(container.querySelector("h1, h2, h3")).toBeNull();
   });
 
+  it("labels a paid placement as sponsored and no other", () => {
+    mount({}, [{ ...slides[0], sponsored: true }, slides[1]]);
+    const labels = container.querySelectorAll("[data-sponsored-label]");
+    expect(labels).toHaveLength(1);
+    expect(labels[0].textContent).toBe("Sponsored");
+    expect(labels[0].closest('[role="group"]')?.getAttribute("aria-label")).toBe("1 of 2");
+  });
+
   it("loads only the first picture eagerly", () => {
     mount();
     const images = Array.from(container.querySelectorAll("img"));

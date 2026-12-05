@@ -23,6 +23,7 @@ import { PopularOrganizersSection } from "@/components/home/PopularOrganizersSec
 import { PerformersSection } from "@/components/home/PerformersSection";
 import { useHomeBanners } from "@/hooks/useHomepage";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
+import { useCity } from "@/hooks/useCityContext";
 import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
 import heroBanner from "@/assets/hero-banner-1920.webp";
 
@@ -71,7 +72,8 @@ function ExhibitionCardSkeleton() {
 const Index = () => {
   const [upcomingFilter, setUpcomingFilter] = useState<UpcomingFilter>("all");
   const { data: exhibitions = [], isLoading, isError, refetch } = usePublicExhibitions();
-  const { data: banners = [] } = useHomeBanners();
+  const { city: visitorCity } = useCity();
+  const { data: banners = [] } = useHomeBanners(visitorCity);
 
   // Real per-city and per-category counts derived from the live/public exhibitions this page already fetched,
   // shared with the header and listing pages via lib/discovery.ts.
@@ -88,7 +90,7 @@ const Index = () => {
   // The slider shows approved banners. Until an organizer has one live, it falls back to the covers of the first
   // featured events, and only if there are none to the plain brand picture, so the top of the page is never empty.
   const slides = useMemo<HeroSlide[]>(() => {
-    if (banners.length > 0) return banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.alt, eventId: b.eventId }));
+    if (banners.length > 0) return banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.alt, eventId: b.eventId, sponsored: b.sponsored }));
     const fromEvents = exhibitions
       .filter((ex) => !!ex.coverImageUrl)
       .slice(0, 3)

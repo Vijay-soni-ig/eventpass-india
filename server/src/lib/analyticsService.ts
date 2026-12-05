@@ -758,10 +758,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.exhibition.count({ where: { createdAt: { gte: from, lte: to } } }),
     // Event money only (tickets and stalls). Plan purchases are ExhibitTix's
     // own revenue and are counted in platformEarnings, not GMV.
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null } }, _sum: { amount: true } }),
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } }, _sum: { amount: true } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null } } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } } }),
+    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null }, homepageBanner: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, homepageBanner: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null }, homepageBanner: { is: null } } }),
+    prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, homepageBanner: { is: null } } }),
     prisma.ticketBooking.findMany({
       where: { buyerUserId: { not: null }, createdAt: { gte: from, lte: to } },
       distinct: ["buyerUserId"],
@@ -906,20 +906,20 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       include: { actorUser: { select: { email: true } } },
     }),
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { is: null } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { is: null }, homepageBanner: { is: null } },
       _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
     }),
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, homepageBanner: { is: null } },
       _sum: { amount: true, refundedAmount: true, platformRevenueAmount: true },
     }),
-    // Plan fees ExhibitTix collected (net of refunds) count toward platform earnings.
+    // Plan fees and banner fees ExhibitTix collected (net of refunds) count toward platform earnings.
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { isNot: null } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, OR: [{ planPurchase: { isNot: null } }, { homepageBanner: { isNot: null } }] },
       _sum: { platformRevenueAmount: true, refundedAmount: true },
     }),
     prisma.payment.aggregate({
-      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { isNot: null } },
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, OR: [{ planPurchase: { isNot: null } }, { homepageBanner: { isNot: null } }] },
       _sum: { platformRevenueAmount: true, refundedAmount: true },
     }),
   ]);

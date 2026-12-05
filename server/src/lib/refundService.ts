@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { getProviderForPayment } from "./paymentAccounts";
 import { logAudit } from "./audit";
 import { applyPlanPurchaseRefund } from "./planPurchaseSettlement";
+import { applyBannerRefund } from "./bannerSettlement";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
 
@@ -157,6 +158,11 @@ export async function requestRefund(params: {
     const planPurchase = await tx.planPurchase.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
     if (planPurchase && (refundedAmount > 0 || Math.abs(resolvedAmount - originalAmount) > 0.005)) {
       throw new RefundError("INVALID_AMOUNT", "A plan purchase can only be refunded in full");
+    }
+    // A banner is refunded in full or not at all: a partial refund would leave it showing after some money went back.
+    const banner = await tx.homepageBanner.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
+    if (banner && (refundedAmount > 0 || Math.abs(resolvedAmount - originalAmount) > 0.005)) {
+      throw new RefundError("INVALID_AMOUNT", "A banner can only be refunded in full");
     }
     if (resolvedAmount > refundableAmount + 0.005) {
       throw new RefundError(
@@ -315,6 +321,7 @@ export async function finalizeRefundSuccess(
 
     if (newStatus === "refunded") {
       await applyPlanPurchaseRefund(tx, payment.id, currentRefund.requestedByUserId);
+      await applyBannerRefund(tx, payment.id, currentRefund.requestedByUserId);
     }
 
     const updatedRefund = await tx.refund.update({
