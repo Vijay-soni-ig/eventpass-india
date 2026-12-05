@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { MAX_WAITLIST_ENTRIES, joinStallWaitlist, leaveStallWaitlist, listStallWaitlist, processStallWaitlist } from "../lib/stallWaitlist";
 import { canReserveDespiteHold } from "../lib/stallHolds";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -418,6 +419,12 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       });
       if (claimed.count === 0) throw new Error("STALL_UNAVAILABLE");
 
+      // A stall taken from the waitlist (or any other way) ends this exhibitor's place in its queue.
+      await tx.stallWaitlistEntry.updateMany({
+        where: { stallId: locked.id, participationId: participation.id, status: { in: ["waiting", "offered"] } },
+        data: { status: "fulfilled" },
+      });
+
       const updatedParticipation = await tx.exhibitionExhibitor.updateMany({
         where: { id: participation.id, status: "approved" },
         data: { status: "stall_reserved" },
@@ -460,6 +467,66 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     }
     throw err;
   }
+});
+
+// -------- 4b. Stall waitlist --------
+//
+// An approved exhibitor can queue for a stall someone else has reserved or is holding. When it frees up they are
+// offered it as a 24-hour hold (lib/stallWaitlist.ts). Joining needs the same booking eligibility as reserving,
+// because the offer will hold inventory for them.
+
+async function findOwnParticipation(user: NonNullable<Parameters<typeof exhibitorBusinessIdsWithPermission>[0]>, participationId: string) {
+  const businessIds = await exhibitorBusinessIdsWithPermission(user, "exhibitionExhibitor:manage");
+  if (!businessIds.length) return null;
+  return prisma.exhibitionExhibitor.findFirst({
+    where: { id: participationId, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
+  });
+}
+
+router.get("/:id/waitlist", async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  // Settle any offers first so the answer reflects the stall's real state.
+  await releaseExpiredReservations(participation.exhibitionId);
+  return res.json({ waitlist: await listStallWaitlist(participation.id) });
+});
+
+const waitlistJoinSchema = z.object({ stallId: z.string().trim().min(1).max(128) }).strict();
+
+router.post("/:id/waitlist", exhibitorParticipationMutationRateLimit, async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  const parsed = waitlistJoinSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  const eligibility = await getBookingEligibility(participation.exhibitorBusinessId);
+  if (!eligibility.eligible) return res.status(403).json(bookingBlockedBody(eligibility));
+
+  await releaseExpiredReservations(participation.exhibitionId);
+  const result = await joinStallWaitlist(participation, parsed.data.stallId);
+  switch (result.kind) {
+    case "joined":
+      return res.status(201).json({ joined: true, position: result.position });
+    case "stall_not_found":
+      return res.status(404).json({ error: "Stall not found" });
+    case "not_approved":
+      return res.status(400).json({ error: "Your application must be approved before joining a waitlist." });
+    case "own_stall":
+      return res.status(409).json({ error: "This is already your stall." });
+    case "available_now":
+      return res.status(409).json({ error: "This stall is available now. Reserve it instead of waiting.", code: "STALL_AVAILABLE_NOW" });
+    case "limit_reached":
+      return res.status(409).json({ error: `You can wait for at most ${MAX_WAITLIST_ENTRIES} stalls at a time. Leave one to join another.` });
+  }
+});
+
+router.delete("/:id/waitlist/:stallId", exhibitorParticipationMutationRateLimit, async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  await leaveStallWaitlist(participation.id, req.params.stallId);
+  // If an offer was dropped the next in line can be offered it right away.
+  await processStallWaitlist(participation.exhibitionId).catch((error) => console.error("Stall waitlist processing failed", error));
+  return res.status(204).end();
 });
 
 // -------- 5b. View the exhibition's published floor plan --------

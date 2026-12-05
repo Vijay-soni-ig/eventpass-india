@@ -151,6 +151,46 @@ export function useParticipationFloorPlans(participationId: string | undefined) 
   });
 }
 
+export interface WaitlistEntry {
+  stallId: string;
+  /** "offered" = the stall is yours to reserve for 24 hours. */
+  status: "waiting" | "offered";
+  /** 1 = next in line. */
+  position: number;
+}
+
+/** The stalls this participation is queued for. */
+export function useParticipationWaitlist(participationId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["participations", participationId, "waitlist"],
+    queryFn: () => api.get<{ waitlist: WaitlistEntry[] }>(`/api/exhibitor/participations/${participationId}/waitlist`).then((r) => r.waitlist),
+    enabled: !!participationId && enabled,
+    retry: false,
+  });
+}
+
+function refreshWaitlistViews(queryClient: ReturnType<typeof useQueryClient>, participationId: string) {
+  queryClient.invalidateQueries({ queryKey: ["participations", participationId, "waitlist"] });
+  queryClient.invalidateQueries({ queryKey: ["participations", participationId, "floor-plans"] });
+}
+
+export function useJoinWaitlist(participationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (stallId: string) =>
+      api.post<{ joined: true; position: number }>(`/api/exhibitor/participations/${participationId}/waitlist`, { stallId }),
+    onSettled: () => refreshWaitlistViews(queryClient, participationId),
+  });
+}
+
+export function useLeaveWaitlist(participationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (stallId: string) => api.delete(`/api/exhibitor/participations/${participationId}/waitlist/${stallId}`),
+    onSettled: () => refreshWaitlistViews(queryClient, participationId),
+  });
+}
+
 export function useInitiatePayment() {
   const queryClient = useQueryClient();
   return useMutation({

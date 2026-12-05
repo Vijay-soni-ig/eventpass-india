@@ -877,6 +877,7 @@ enum NotificationType {
   // types above, which are populated by generateFollowerNotifications()
   // (server/src/lib/notificationService.ts) on a completely separate path.
   STALL_RESERVATION_EXPIRED
+  STALL_WAITLIST_OFFER
   REGISTRATION_SUBMITTED
   REGISTRATION_CONFIRMED
   REGISTRATION_CANCELLED
@@ -1278,6 +1279,7 @@ model ExhibitionExhibitor {
   updatedAt           DateTime            @updatedAt
   stalls              Stall[]               @relation("StallAllocation")
   heldStalls          Stall[]               @relation("StallHold")
+  stallWaitlist       StallWaitlistEntry[]
   stallBookings       StallBooking[]
   leads               Lead[]
   eventLeads          EventLead[]
@@ -1344,6 +1346,33 @@ enum StallType {
   basic
   corner
   island
+}
+
+enum StallWaitlistStatus {
+  waiting
+  offered
+  fulfilled
+  cancelled
+  expired
+}
+
+// An approved exhibitor queued for a stall someone else holds. When the stall frees up, the first in line is
+// offered it as a time-limited hold (see lib/stallWaitlist.ts).
+model StallWaitlistEntry {
+  id              String               @id @default(uuid())
+  stallId         String
+  stall           Stall                @relation(fields: [stallId], references: [id], onDelete: Cascade)
+  participationId String
+  participation   ExhibitionExhibitor  @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  status          StallWaitlistStatus  @default(waiting)
+  offeredAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@unique([stallId, participationId])
+  @@index([stallId, status, createdAt])
+  @@index([participationId, status])
+  @@map("stall_waitlist_entries")
 }
 
 enum StallStatus {
@@ -1435,6 +1464,7 @@ model Stall {
   updatedAt             DateTime             @updatedAt
   bookings              StallBooking[]
   floorPlanObjects      FloorPlanObject[]
+  waitlist              StallWaitlistEntry[]
   eventLeads            EventLead[]
 
   @@index([exhibitionId])

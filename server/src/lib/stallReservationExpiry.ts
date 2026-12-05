@@ -141,6 +141,19 @@ async function recordExpiry(exhibitionId: string, stallId: string, participation
  * payment attempt in the meantime is simply skipped, not double-processed.
  */
 export async function releaseExpiredReservations(exhibitionId: string): Promise<ExpiryOutcome[]> {
+  const outcomes = await expireReservations(exhibitionId);
+  // Anything that just freed up, or a hold that lapsed, may now be offered to the next exhibitor in a stall's waitlist.
+  // Imported lazily because the waitlist itself uses this module's stall lock.
+  try {
+    const { processStallWaitlist } = await import("./stallWaitlist");
+    await processStallWaitlist(exhibitionId);
+  } catch (error) {
+    console.error("Stall waitlist processing failed", error);
+  }
+  return outcomes;
+}
+
+async function expireReservations(exhibitionId: string): Promise<ExpiryOutcome[]> {
   const cutoff = new Date(Date.now() - RESERVATION_EXPIRY_MS);
   const candidates = await prisma.stall.findMany({
     where: { exhibitionId, status: "reserved", reservedAt: { lt: cutoff } },

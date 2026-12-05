@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Store } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
-import { useParticipationFloorPlans, useSelectStall, type Participation } from "@/hooks/exhibitor/useParticipations";
+import { useJoinWaitlist, useLeaveWaitlist, useParticipationFloorPlans, useParticipationWaitlist, useSelectStall, type Participation } from "@/hooks/exhibitor/useParticipations";
 import type { BookingBlock } from "@/lib/exhibitorKyc";
 import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
@@ -31,6 +31,9 @@ export function ParticipationStallMap({
 }) {
   const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id);
   const selectStall = useSelectStall();
+  const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved");
+  const joinWaitlist = useJoinWaitlist(participation.id);
+  const leaveWaitlist = useLeaveWaitlist(participation.id);
 
   // Start from fresh availability whenever a participation's map is opened.
   useEffect(() => {
@@ -96,6 +99,24 @@ export function ParticipationStallMap({
             readOnly={!!reason}
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
+            waitlist={
+              participation.status === "approved" && canManage
+                ? {
+                    entries: waitlistQuery.data ?? [],
+                    pending: joinWaitlist.isPending || leaveWaitlist.isPending,
+                    onJoin: (stallId) =>
+                      joinWaitlist.mutate(stallId, {
+                        onSuccess: (r) => toast.success(r.position === 1 ? "You're next in line for this stall." : `You're number ${r.position} in line.`),
+                        onError: (err) => toast.error(err instanceof Error ? err.message : "Could not join the waitlist"),
+                      }),
+                    onLeave: (stallId) =>
+                      leaveWaitlist.mutate(stallId, {
+                        onSuccess: () => toast.success("You left the waitlist."),
+                        onError: (err) => toast.error(err instanceof Error ? err.message : "Could not leave the waitlist"),
+                      }),
+                  }
+                : undefined
+            }
           />
         )}
       </HallPlans>

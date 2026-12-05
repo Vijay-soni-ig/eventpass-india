@@ -298,6 +298,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
     eventType: "STALL_RESERVATION_EXPIRED",
     resolveRecipients: resolveStallReservationExpired,
   },
+  STALL_WAITLIST_OFFER: { eventType: "STALL_WAITLIST_OFFER", resolveRecipients: resolveExhibitorParticipationRecipients },
   REGISTRATION_SUBMITTED: { eventType: "REGISTRATION_SUBMITTED", resolveRecipients: resolveRegistrationRecipient },
   REGISTRATION_CONFIRMED: { eventType: "REGISTRATION_CONFIRMED", resolveRecipients: resolveRegistrationRecipient },
   REGISTRATION_CANCELLED: { eventType: "REGISTRATION_CANCELLED", resolveRecipients: resolveRegistrationRecipient },
