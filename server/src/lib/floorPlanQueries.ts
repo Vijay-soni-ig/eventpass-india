@@ -25,6 +25,8 @@ import { prisma } from "./prisma";
 // plan before calling this, since the right check differs per caller (public
 // visibility rules vs. an exhibitor's own participation ownership).
 export type PublishedFloorPlanStall = {
+  /** Who is exhibiting from a sold stall. Only confirmed exhibitors are ever named, and only by their public company name. */
+  exhibitor?: { name: string; logoUrl: string | null } | null;
   /** True only in the exhibitor view of the participation the stall is held for. */
   heldForYou?: boolean;
   id: string;
@@ -144,6 +146,19 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
     : [];
   const stallsById = new Map(stalls.map((stall) => [stall.id, stall]));
 
+  // Sold stalls of confirmed exhibitors carry the exhibitor's public name, so visitors can see who is where.
+  const soldIds = stalls.filter((stall) => stall.status === "sold").map((stall) => stall.id);
+  const exhibitors = soldIds.length
+    ? await db.$queryRaw<Array<{ stallId: string; companyName: string | null; logoUrl: string | null }>>(Prisma.sql`
+        SELECT s.id AS "stallId", b."companyName" AS "companyName", b."logoUrl" AS "logoUrl"
+        FROM "stalls" s
+        JOIN "exhibition_exhibitors" ee ON ee.id = s."exhibitionExhibitorId" AND ee.status = 'confirmed'
+        JOIN "exhibitor_businesses" b ON b.id = ee."exhibitorBusinessId"
+        WHERE s.id IN (${Prisma.join(soldIds)})
+      `)
+    : [];
+  const exhibitorByStall = new Map(exhibitors.filter((row) => row.companyName?.trim()).map((row) => [row.stallId, { name: row.companyName!.trim(), logoUrl: row.logoUrl }]));
+
   return {
     id: plan.id,
     hall: { id: plan.hallId, name: plan.hallName },
@@ -179,7 +194,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
         rotation: Number(object.rotation),
         zIndex: object.zIndex,
         labelVisible: object.labelVisible,
-        stall: stall ? publicStall(stall, viewerParticipationId) : null,
+        stall: stall ? { ...publicStall(stall, viewerParticipationId), ...(exhibitorByStall.has(stall.id) ? { exhibitor: exhibitorByStall.get(stall.id) } : {}) } : null,
       };
     }),
   };

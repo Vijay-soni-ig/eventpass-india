@@ -30,6 +30,8 @@ interface PublishedFloorPlanProps {
   onApply?: () => void;
   canApply?: boolean;
   applyPending?: boolean;
+  /** Opens this stall and brings it into view (from the exhibitor directory). `token` makes a repeat request count. */
+  focusStall?: { stallId: string; token: number } | null;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
@@ -48,7 +50,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -70,6 +72,18 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const range = priceRange(stalls);
   const zones = distinctZones(stalls);
   const shownCount = stalls.filter((s) => stallMatchesFilters(s, view)).length;
+
+  // A "find on map" request from the exhibitor directory: clear filters that could hide the stall, open it, centre on it.
+  useEffect(() => {
+    if (!focusStall) return;
+    const object = floorPlan.objects.find((o) => o.stallId === focusStall.stallId);
+    if (!object) return;
+    setView((current) => ({ ...current, availableOnly: false, type: "all", query: "", maxPrice: null, size: "all" }));
+    setSelectedStall(object.stall);
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: focusStall.token });
+    // Only a new request is a new focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStall?.token]);
   const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
   const overview = floorPlan.objects.map((o) => ({
     x: toNumber(o.x),
@@ -148,8 +162,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => isAvailable && visible && setSelectedStall(stall)}
-                    disabled={!isAvailable || !visible}
+                    onClick={() => (isAvailable || stall.exhibitor) && visible && setSelectedStall(stall)}
+                    disabled={!(isAvailable || stall.exhibitor) || !visible}
                     aria-label={stallAriaLabel(stall, isAvailable)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
@@ -164,6 +178,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                   <div className="text-sm">
                     <p className="font-medium">Stall {stall.code ?? stall.id.slice(0, 6)}</p>
                     <p className="text-muted-foreground capitalize">{stall.stallType} • {stall.status}</p>
+                    {stall.exhibitor && <p className="font-medium">{stall.exhibitor.name}</p>}
                     {isAvailable && <p className="text-primary font-medium">{formatPrice(stall.price)}</p>}
                   </div>
                 </TooltipContent>
@@ -184,6 +199,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             <div className="flex items-start justify-between">
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
+                {selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
                 <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
                 </p>
@@ -192,11 +208,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 )}
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
-                <p className="text-xs text-muted-foreground">per event</p>
+                {selectedStall.status === 'available' ? (
+                  <>
+                    <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
+                    <p className="text-xs text-muted-foreground">per event</p>
+                  </>
+                ) : selectedStall.exhibitor ? (
+                  <p className="text-sm font-medium text-foreground">Exhibiting here</p>
+                ) : null}
               </div>
             </div>
 
+            {selectedStall.status === 'available' && (
+            <>
             <Button
               type="button"
               variant="outline"
@@ -237,6 +261,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     : 'You already have an application for this exhibition — track its status from My Participations.'}
                 </p>
               )
+            )}
+            </>
             )}
           </div>
         )}

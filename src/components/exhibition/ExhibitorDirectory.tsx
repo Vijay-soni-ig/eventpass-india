@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Search, Store, BadgeCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, Store, BadgeCheck, MapPin } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -16,21 +16,26 @@ import { usePublicExhibitionExhibitors } from "@/hooks/usePublicExhibitions";
 // approved" or "cancelled" exhibitor can never appear here — tenant
 // isolation and participation-status filtering are both enforced server-
 // side, this component only presents what the API already scoped down.
-export function ExhibitorDirectory({ exhibitionId }: { exhibitionId: string }) {
+export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId: string; /** Called with a stall id when a visitor asks to see an exhibitor's stall on the map. */ onFindStall?: (stallId: string) => void }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const { data, isLoading, isError, refetch } = usePublicExhibitionExhibitors(exhibitionId, page);
+  // Search runs on the server so it covers every page, not only the one on screen; typing is debounced.
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const { data, isLoading, isError, refetch } = usePublicExhibitionExhibitors(exhibitionId, page, query);
+  // The section is hidden for an event with no confirmed exhibitors at all, but a search that finds nothing must keep it visible.
+  const [hasAny, setHasAny] = useState(false);
+  useEffect(() => {
+    if (data && data.total > 0) setHasAny(true);
+  }, [data]);
 
-  const filtered = useMemo(() => {
-    const exhibitors = data?.exhibitors ?? [];
-    const q = search.trim().toLowerCase();
-    if (!q) return exhibitors;
-    return exhibitors.filter(
-      (e) =>
-        e.business.companyName?.toLowerCase().includes(q) ||
-        e.business.businessType?.toLowerCase().includes(q)
-    );
-  }, [data, search]);
+  const filtered = data?.exhibitors ?? [];
 
   if (isLoading) {
     return (
@@ -61,7 +66,7 @@ export function ExhibitorDirectory({ exhibitionId }: { exhibitionId: string }) {
   // No confirmed exhibitors at all (not even before filtering) — hide the
   // whole section rather than showing an empty directory for an event that
   // simply has no exhibitors yet, per "do not show empty sections".
-  if (!data || data.total === 0) return null;
+  if (!data || (data.total === 0 && !hasAny && !query)) return null;
 
   const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize));
 
@@ -75,6 +80,7 @@ export function ExhibitorDirectory({ exhibitionId }: { exhibitionId: string }) {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Search exhibitors by name or category..."
+            aria-label="Search exhibitors"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -104,11 +110,28 @@ export function ExhibitorDirectory({ exhibitionId }: { exhibitionId: string }) {
                   {exhibitor.business.businessType && (
                     <p className="text-xs text-muted-foreground truncate">{exhibitor.business.businessType}</p>
                   )}
-                  {exhibitor.boothNumber && (
-                    <Badge variant="outline" className="mt-1.5 text-xs">
-                      Booth {exhibitor.boothNumber}
-                    </Badge>
-                  )}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {exhibitor.boothNumber && (
+                      <Badge variant="outline" className="text-xs">
+                        Booth {exhibitor.boothNumber}
+                      </Badge>
+                    )}
+                    {onFindStall &&
+                      (exhibitor.stalls ?? []).map((stall) => (
+                        <Button
+                          key={stall.id}
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 gap-1 px-2 text-xs"
+                          onClick={() => onFindStall(stall.id)}
+                          aria-label={`Find stall ${stall.code ?? ""} on the map for ${exhibitor.business.companyName ?? "this exhibitor"}`}
+                        >
+                          <MapPin className="h-3 w-3" aria-hidden="true" />
+                          Stall {stall.code ?? "on map"}
+                        </Button>
+                      ))}
+                  </div>
                 </div>
               </div>
             ))}

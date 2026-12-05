@@ -59,7 +59,9 @@ test("only a confirmed participation is returned, with exactly the safe field se
     assert.equal(body.exhibitors.length, 1);
     const row = body.exhibitors[0];
     assert.equal(row.boothNumber, "A-02");
-    assert.deepEqual(Object.keys(row).sort(), ["boothNumber", "business", "id"].sort());
+    // `stalls` lists only stalls this exhibitor has paid for, by id and public code, so visitors can find them on the map.
+    assert.deepEqual(Object.keys(row).sort(), ["boothNumber", "business", "id", "stalls"].sort());
+    assert.deepEqual(row.stalls, []);
     assert.deepEqual(
       Object.keys(row.business).sort(),
       ["id", "companyName", "businessType", "logoUrl", "kycStatus"].sort(),
