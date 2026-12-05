@@ -36,8 +36,76 @@ export function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export function snapToGrid(value: number, enabled: boolean): number {
-  return enabled ? Math.round(value / GRID_SIZE) * GRID_SIZE : value;
+export function snapToGrid(value: number, enabled: boolean, step: number = GRID_SIZE): number {
+  const size = step > 0 ? step : GRID_SIZE;
+  return enabled ? Math.round(value / size) * size : value;
+}
+
+/** Metre steps offered for the snap grid on a calibrated plan, smallest first. */
+const METRE_GRID_STEPS = [1, 2, 5, 10, 20];
+/** A grid cell smaller than this many canvas units is too dense to be useful. */
+const MIN_GRID_UNITS = 10;
+
+/**
+ * Snap grid for a plan: whole metres when the plan is calibrated (the smallest step that is not too dense on
+ * screen), otherwise the fixed 10-unit grid. `label` is what the toolbar shows.
+ */
+export function gridStepFor(metresPerUnit: number | null): { step: number; label: string } {
+  if (!metresPerUnit || !(metresPerUnit > 0)) return { step: GRID_SIZE, label: `${GRID_SIZE} px` };
+  for (const metres of METRE_GRID_STEPS) {
+    const units = metres / metresPerUnit;
+    if (units >= MIN_GRID_UNITS) return { step: round2(units), label: `${metres} m` };
+  }
+  const last = METRE_GRID_STEPS[METRE_GRID_STEPS.length - 1];
+  return { step: round2(last / metresPerUnit), label: `${last} m` };
+}
+
+export interface Guides {
+  /** x positions (canvas units) of vertical guide lines. */
+  x: number[];
+  /** y positions of horizontal guide lines. */
+  y: number[];
+}
+
+/**
+ * Smart guides: how far to nudge a box being dragged so one of its edges or its centre lines up with a neighbouring
+ * stall's edge or centre, plus the guide lines to draw once it has. Only alignments within `threshold` canvas
+ * units count; on each axis the closest one wins.
+ */
+export function alignmentSnap(moving: Box, others: Box[], threshold: number): { dx: number; dy: number; guides: Guides } {
+  const edgesX = (b: Box) => [b.x, b.x + b.width / 2, b.x + b.width];
+  const edgesY = (b: Box) => [b.y, b.y + b.height / 2, b.y + b.height];
+
+  function best(mine: number[], theirs: number[][]): number {
+    let found = 0;
+    let distance = threshold + 1;
+    for (const m of mine) {
+      for (const list of theirs) {
+        for (const t of list) {
+          const diff = t - m;
+          if (Math.abs(diff) < distance) {
+            distance = Math.abs(diff);
+            found = diff;
+          }
+        }
+      }
+    }
+    return distance <= threshold ? found : 0;
+  }
+
+  const dx = best(edgesX(moving), others.map(edgesX));
+  const dy = best(edgesY(moving), others.map(edgesY));
+  const snapped = { ...moving, x: moving.x + dx, y: moving.y + dy };
+
+  const guides: Guides = { x: [], y: [] };
+  const addUnique = (list: number[], value: number) => {
+    if (!list.some((v) => Math.abs(v - value) < 0.01)) list.push(round2(value));
+  };
+  for (const other of others) {
+    for (const m of edgesX(snapped)) for (const t of edgesX(other)) if (Math.abs(m - t) < 0.01) addUnique(guides.x, t);
+    for (const m of edgesY(snapped)) for (const t of edgesY(other)) if (Math.abs(m - t) < 0.01) addUnique(guides.y, t);
+  }
+  return { dx, dy, guides };
 }
 
 export function clampRange(value: number, min: number, max: number): number {

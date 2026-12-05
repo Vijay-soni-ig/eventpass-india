@@ -26,6 +26,9 @@ import {
   AlignVerticalSpaceBetween,
   Undo2,
   Redo2,
+  Copy,
+  ClipboardPaste,
+  Magnet,
   PencilRuler,
   FileUp,
 } from "lucide-react";
@@ -78,6 +81,8 @@ import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
 import { ImportVectorDialog } from "./ImportVectorDialog";
 import { BackgroundPanel } from "./BackgroundPanel";
 import { ScalePanel } from "./ScalePanel";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { buildClipboard, loadClipboard, planPaste, saveClipboard, type StallClipboard } from "./stallClipboard";
 import { formatArea, readScale, sizeLabelFromScale, stallAreaSqm } from "@/lib/planScale";
 import { useBackgroundSettings } from "./useBackgroundSettings";
 import { FloorPlanBackground } from "@/components/floorplan/FloorPlanBackground";
@@ -97,8 +102,9 @@ import {
 } from "./useFloorPlanHistory";
 import {
   ALIGN_LABELS,
-  GRID_SIZE,
   alignBoxes,
+  alignmentSnap,
+  gridStepFor,
   boundsOf,
   clampRange,
   distributeBoxes,
@@ -109,6 +115,7 @@ import {
   snapToGrid,
   type AlignMode,
   type DistributeAxis,
+  type Guides,
 } from "./floorPlanGeometry";
 
 interface FloorPlanEditorProps {
@@ -342,6 +349,16 @@ function FloorPlanCanvasEditor({
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [snap, setSnap] = useState(false);
+  // Snap grid: whole metres on a calibrated plan, otherwise 10 canvas units.
+  const { step: gridStep, label: gridLabel } = gridStepFor(readScale(plan.scaleMetresPerUnit));
+  // Smart guides: edges and centres snap to neighbouring stalls while dragging.
+  const [smartGuides, setSmartGuides] = useState(true);
+  const smartGuidesRef = useRef(true);
+  smartGuidesRef.current = smartGuides;
+  const [guides, setGuides] = useState<Guides | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [clipboard, setClipboard] = useState<StallClipboard | null>(() => loadClipboard());
+  const pasteCount = useRef(0);
   const scale = fitScale * zoom;
 
   // The latest values, readable from window-level drag listeners and debounced
@@ -855,16 +872,29 @@ function FloorPlanCanvasEditor({
       updateLocal((prev) =>
         prev.map((o) => {
           if (o.id !== primary.id) return o;
-          const width = Math.max(20, Math.min(snapToGrid(primary.width + dx, snap), canvasWidth - o.x));
-          const height = Math.max(20, Math.min(snapToGrid(primary.height + dy, snap), canvasHeight - o.y));
+          const width = Math.max(20, Math.min(snapToGrid(primary.width + dx, snap, gridStep), canvasWidth - o.x));
+          const height = Math.max(20, Math.min(snapToGrid(primary.height + dy, snap, gridStep), canvasHeight - o.y));
           return { ...o, width, height };
         })
       );
       return;
     }
     const b = boundsOf(Array.from(drag.starts.values()));
-    const moveX = clampRange(snapToGrid(primary.x + dx, snap) - primary.x, -b.left, canvasWidth - b.right);
-    const moveY = clampRange(snapToGrid(primary.y + dy, snap) - primary.y, -b.top, canvasHeight - b.bottom);
+    let moveX = clampRange(snapToGrid(primary.x + dx, snap, gridStep) - primary.x, -b.left, canvasWidth - b.right);
+    let moveY = clampRange(snapToGrid(primary.y + dy, snap, gridStep) - primary.y, -b.top, canvasHeight - b.bottom);
+    let shownGuides: Guides | null = null;
+    if (smartGuidesRef.current) {
+      // Line the dragged group's edges and centre up with the stalls it is not carrying.
+      const moving = { id: "dragging", x: b.left + moveX, y: b.top + moveY, width: b.right - b.left, height: b.bottom - b.top };
+      const others = localObjectsRef.current.filter((o) => !drag.starts.has(o.id));
+      const aligned = alignmentSnap(moving, others, 6 / scale);
+      if (aligned.dx !== 0 || aligned.dy !== 0) {
+        moveX = clampRange(moveX + aligned.dx, -b.left, canvasWidth - b.right);
+        moveY = clampRange(moveY + aligned.dy, -b.top, canvasHeight - b.bottom);
+      }
+      if (aligned.guides.x.length > 0 || aligned.guides.y.length > 0) shownGuides = aligned.guides;
+    }
+    setGuides(shownGuides);
     updateLocal((prev) =>
       prev.map((o) => {
         const start = drag.starts.get(o.id);
@@ -878,6 +908,7 @@ function FloorPlanCanvasEditor({
     dragState.current = null;
     window.removeEventListener("mousemove", handleWindowMouseMove);
     window.removeEventListener("mouseup", handleWindowMouseUp);
+    setGuides(null);
     if (!drag) return;
     const changed = localObjectsRef.current.filter((o) => {
       const start = drag.starts.get(o.id);
@@ -923,7 +954,7 @@ function FloorPlanCanvasEditor({
   const drawState = useRef<{ startX: number; startY: number } | null>(null);
 
   function snapPoint(p: { x: number; y: number }) {
-    return { x: snapToGrid(p.x, snap), y: snapToGrid(p.y, snap) };
+    return { x: snapToGrid(p.x, snap, gridStep), y: snapToGrid(p.y, snap, gridStep) };
   }
 
   function handleDrawMove(e: MouseEvent) {
@@ -1049,6 +1080,52 @@ function FloorPlanCanvasEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [generateOpen, importOpen, deselectElement]);
 
+  // Copy the selected stalls (their details and shape) so they can be pasted as new stalls here or in another hall.
+  function handleCopy() {
+    const chosen = localObjectsRef.current.filter((o) => selectedIdsRef.current.includes(o.id));
+    const sources = chosen.map((o) => {
+      const stall = stallById.get(o.stallId);
+      return {
+        code: stall?.code ?? null,
+        stallType: stall?.stallType ?? null,
+        size: stall?.size ?? null,
+        price: stall?.price ?? 0,
+        x: o.x,
+        y: o.y,
+        width: o.width,
+        height: o.height,
+        rotation: o.rotation,
+      };
+    });
+    const next = buildClipboard(exhibitionId, sources);
+    if (!next) {
+      toast.info("Select one or more stalls to copy.");
+      return;
+    }
+    saveClipboard(next);
+    setClipboard(next);
+    pasteCount.current = 0;
+    toast.success(`Copied ${next.stalls.length} stall${next.stalls.length === 1 ? "" : "s"}. Paste with ${/Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd" : "Ctrl"}+V, here or in another hall.`);
+  }
+
+  function handlePaste() {
+    if (!editable || !canManageStalls || !clipboard || drawStalls.isPending) return;
+    pasteCount.current += 1;
+    const takenCodes = allStallCodes ?? stalls.map((s) => s.code).filter((code): code is string => !!code);
+    const planned = planPaste(clipboard, takenCodes, clipboard.origin, { width: canvasWidth, height: canvasHeight }, pasteCount.current);
+    if (!planned) {
+      toast.error("These stalls are bigger than this plan. Make the canvas larger first.");
+      return;
+    }
+    drawStalls.mutate(
+      { expectedVersion: versionRef.current, stalls: planned },
+      {
+        onSuccess: (result) => toast.success(`Pasted ${result.created} new stall${result.created === 1 ? "" : "s"}. Move them into place.`),
+        onError: (err) => toast.error(errorMessage(err, "Failed to paste the stalls")),
+      }
+    );
+  }
+
   // Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. Fields keep their own text undo.
   const shortcutHandlers = useRef({ undo: handleUndo, redo: handleRedo });
   useEffect(() => {
@@ -1070,6 +1147,36 @@ function FloorPlanCanvasEditor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editable, generateOpen, importOpen]);
+
+  // Ctrl/Cmd+C copies the selected stalls, Ctrl/Cmd+V pastes them as new stalls, ? lists the shortcuts.
+  const clipboardShortcuts = useRef({ copy: handleCopy, paste: handlePaste });
+  useEffect(() => {
+    clipboardShortcuts.current = { copy: handleCopy, paste: handlePaste };
+  });
+  useEffect(() => {
+    if (generateOpen || importOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "c" && selectedIdsRef.current.length > 0 && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        clipboardShortcuts.current.copy();
+      } else if (key === "v" && editable && canManageStalls) {
+        e.preventDefault();
+        clipboardShortcuts.current.paste();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editable, canManageStalls, generateOpen, importOpen]);
 
   const canPublish = editable && objects.length > 0 && !publishPlan.isPending;
 
@@ -1317,9 +1424,42 @@ function FloorPlanCanvasEditor({
                   onClick={() => setSnap((v) => !v)}
                 >
                   <Grid3x3 className="w-4 h-4 mr-1" />
-                  Snap to grid
+                  Snap to grid ({gridLabel})
                 </Button>
               )}
+              {editable && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={smartGuides ? "secondary" : "outline"}
+                  aria-pressed={smartGuides}
+                  title="Show guides and snap when a stall lines up with its neighbours"
+                  onClick={() => setSmartGuides((v) => !v)}
+                >
+                  <Magnet className="w-4 h-4 mr-1" />
+                  Guides
+                </Button>
+              )}
+              {selectedObjects.length > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={handleCopy} title="Copy the selected stalls (Ctrl+C)">
+                  <Copy className="w-4 h-4 mr-1" />
+                  Copy
+                </Button>
+              )}
+              {editable && canManageStalls && clipboard && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={drawStalls.isPending}
+                  onClick={handlePaste}
+                  title="Paste the copied stalls as new stalls (Ctrl+V)"
+                >
+                  <ClipboardPaste className="w-4 h-4 mr-1" />
+                  Paste {clipboard.stalls.length}
+                </Button>
+              )}
+              <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} canCopy />
               {editable && canManageStalls && (
                 <Button
                   type="button"
@@ -1393,9 +1533,19 @@ function FloorPlanCanvasEditor({
                         style={{
                           backgroundImage:
                             "linear-gradient(to right, rgba(100,116,139,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.18) 1px, transparent 1px)",
-                          backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+                          backgroundSize: `${gridStep}px ${gridStep}px`,
                         }}
                       />
+                    )}
+                    {guides && (
+                      <div aria-hidden data-testid="alignment-guides" className="absolute inset-0 pointer-events-none" style={{ zIndex: 200000 }}>
+                        {guides.x.map((x) => (
+                          <div key={`gx-${x}`} className="absolute top-0 bottom-0 bg-primary" style={{ left: x, width: Math.max(1, 1 / scale) }} />
+                        ))}
+                        {guides.y.map((y) => (
+                          <div key={`gy-${y}`} className="absolute left-0 right-0 bg-primary" style={{ top: y, height: Math.max(1, 1 / scale) }} />
+                        ))}
+                      </div>
                     )}
                     {elementsEditor.localElements.length > 0 && (
                       <div className="absolute inset-0 pointer-events-none" style={{ zIndex: ELEMENT_LAYER_Z_INDEX }}>
