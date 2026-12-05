@@ -175,6 +175,7 @@ model Organizer {
   onboardingProfile     OrganizerOnboardingProfile?
   follows               OrganizerFollow[]
   galleryMedia          OrganizerGalleryMedia[]
+  homepageBanners       HomepageBanner[]
   notifications         Notification[]
   venues                Venue[]
   whatsAppCampaigns     WhatsAppCampaign[]
@@ -2290,6 +2291,43 @@ enum VisitorEventInteractionType {
   RECOMMENDATION_NOT_INTERESTED
 }
 
+enum HomepageBannerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAUSED
+  WITHDRAWN
+}
+
+// A paid-for-by-attention spot on the public homepage slider. An organizer requests one for a live event with an
+// image and a date window; a platform admin approves it. It shows only while APPROVED, inside its window, and
+// while the event itself is public and published.
+model HomepageBanner {
+  id           String                @id @default(uuid())
+  organizerId  String
+  organizer    Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  eventId      String
+  event        Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  imageUrl     String
+  altText      String?               @db.VarChar(200)
+  status       HomepageBannerStatus  @default(PENDING)
+  startsAt     DateTime
+  endsAt       DateTime
+  sortOrder    Int                   @default(0)
+  requestNote  String?               @db.VarChar(500)
+  reviewNote   String?               @db.VarChar(500)
+  requestedById String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  @@index([status, startsAt, endsAt])
+  @@index([organizerId, status])
+  @@index([eventId])
+  @@map("homepage_banners")
+}
+
 model Event {
   id                        String                        @id @default(uuid())
   organizerId               String
@@ -2343,6 +2381,7 @@ model Event {
   ticketCheckIns            EventTicketCheckIn[]
   eventLeads                EventLead[]
   participants              EventParticipant[]
+  homepageBanners           HomepageBanner[]
   participantContacts       EventParticipantContact[]
   sessions                  EventSession[]
   sponsorPackages           EventSponsorPackage[]

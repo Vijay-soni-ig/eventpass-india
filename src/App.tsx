@@ -91,6 +91,8 @@ const OrganizerTickets = lazy(() => import("./pages/organizer/tickets/Tickets"))
 const OrganizerTeam = lazy(() => import("./pages/organizer/team/Team"));
 const OrganizerPublicProfileSettings = lazy(() => import("./pages/organizer/profile/PublicProfile"));
 const OrganizerGallery = lazy(() => import("./pages/organizer/gallery/Gallery"));
+const OrganizerPromotions = lazy(() => import("./pages/organizer/promotions/Promotions"));
+const PlatformHomepageBanners = lazy(() => import("./pages/platform/banners/HomepageBanners"));
 const OrganizerScanner = lazy(() => import("./pages/organizer/checkin/Scanner"));
 const OrganizerLeadAnalytics = lazy(() => import("./pages/organizer/leads/Analytics"));
 const OrganizerLeads = lazy(() => import("./pages/organizer/leads/Leads"));
@@ -262,6 +264,7 @@ const App = () => (
                   <Route path="/organizer/team" element={<OrganizerTeam />} />
                   <Route path="/organizer/profile" element={<OrganizerPublicProfileSettings />} />
                   <Route path="/organizer/gallery" element={<OrganizerGallery />} />
+                  <Route path="/organizer/promotions" element={<OrganizerPromotions />} />
                   <Route path="/organizer/settings" element={<OrganizerSettings />} />
                   <Route path="/organizer/support" element={<CustomerSupport workspaceType="organizer" />} />
                   <Route path="/organizer/plan" element={<OrganizerPlanManagement />} />
@@ -274,6 +277,7 @@ const App = () => (
                   <Route path="/platform/exhibitions" element={<PlatformExhibitions />} />
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />
                   <Route path="/platform/cities" element={<PlatformCities />} />
+                  <Route path="/platform/banners" element={<PlatformHomepageBanners />} />
                   <Route path="/platform/exhibitions/:id" element={<PlatformExhibitionDetail />} />
                   <Route path="/platform/exhibitors" element={<PlatformExhibitors />} />
                   <Route path="/platform/exhibitors/kyc-review" element={<PlatformKycReviewQueue />} />

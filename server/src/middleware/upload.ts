@@ -61,6 +61,7 @@ export const uploadOrganizerLogo = makeUploader("organizer-logos", IMAGE_MIME_EX
 export const uploadOrganizerCover = makeUploader("organizer-covers", IMAGE_MIME_EXTENSIONS);
 export const uploadCityImage = makeUploader("city-images", IMAGE_MIME_EXTENSIONS);
 export const uploadGalleryImage = makeUploader("organizer-gallery", IMAGE_MIME_EXTENSIONS);
+export const uploadHomepageBanner = makeUploader("homepage-banners", IMAGE_MIME_EXTENSIONS);
 export const uploadExhibitionMedia = makeUploader("exhibition-media", IMAGE_MIME_EXTENSIONS);
 export const uploadParticipantMediaPublic = makeUploader("participant-media-public", IMAGE_MIME_EXTENSIONS);
 export const uploadParticipantMediaPrivate = makeUploader("participant-media-private", IMAGE_MIME_EXTENSIONS);

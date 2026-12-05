@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { notHeldWhere } from "../lib/stallHolds";
+import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
@@ -252,6 +253,98 @@ router.get("/events/:id/participants", publicSearchRateLimit, async (req, res) =
   ]);
 
   res.json({ participants, total, page, pageSize: limit, hasNextPage: page * limit < total });
+});
+
+// -------- Homepage --------
+
+// The slider: approved banners that are inside their window and whose event is still public. Images only; the
+// organizer chose the picture and the event it opens, nothing else is shown.
+router.get("/home/banners", publicReadRateLimit, async (_req, res) => {
+  const banners = await prisma.homepageBanner.findMany({
+    where: liveBannerWhere(),
+    orderBy: [{ sortOrder: "asc" }, { startsAt: "asc" }],
+    take: MAX_LIVE_BANNERS,
+    select: { id: true, imageUrl: true, altText: true, event: { select: { id: true, title: true } } },
+  });
+  res.set("Cache-Control", "public, max-age=60");
+  res.json({ banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title })) });
+});
+
+// Popular organizers and featured performers for the homepage. Only organizers with a live public event, and only
+// performers an organizer has made public on a live public event.
+router.get("/home/spotlight", publicReadRateLimit, async (_req, res) => {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const liveEvent = {
+    status: "PUBLISHED" as const,
+    visibility: "public" as const,
+    archivedAt: null,
+    OR: [{ endDate: null }, { endDate: { gte: today } }],
+  };
+
+  const [organizers, performers] = await Promise.all([
+    prisma.organizer.findMany({
+      where: { suspended: false, slug: { not: null }, events: { some: liveEvent } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logoUrl: true,
+        city: true,
+        _count: { select: { follows: true, events: { where: liveEvent } } },
+      },
+      orderBy: [{ follows: { _count: "desc" } }, { events: { _count: "desc" } }, { name: "asc" }],
+      take: 8,
+    }),
+    prisma.eventParticipant.findMany({
+      where: {
+        status: "ACTIVE",
+        isPublic: true,
+        archivedAt: null,
+        photoUrl: { not: null },
+        OR: [
+          { participantType: "SPEAKER", event: { ...liveEvent, moduleEnablements: { some: { moduleType: "SPEAKERS", enabled: true } } } },
+          { participantType: "CUSTOM", event: { ...liveEvent, moduleEnablements: { some: { moduleType: "PARTICIPANTS", enabled: true } } } },
+        ],
+      },
+      orderBy: [{ event: { startDate: "asc" } }, { sortOrder: "asc" }, { name: "asc" }],
+      take: 24,
+      select: {
+        id: true,
+        name: true,
+        title: true,
+        organization: true,
+        customType: true,
+        participantType: true,
+        photoUrl: true,
+        event: { select: { id: true, title: true, startDate: true } },
+      },
+    }),
+  ]);
+
+  // One card per person even if they appear on several events (the soonest event wins).
+  const seen = new Set<string>();
+  const uniquePerformers = performers.filter((p) => {
+    const key = p.name.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 12);
+
+  res.set("Cache-Control", "public, max-age=120");
+  res.json({
+    organizers: organizers.map((o) => ({ id: o.id, name: o.name, slug: o.slug, logoUrl: o.logoUrl, city: o.city, liveEvents: o._count.events, followers: o._count.follows })),
+    performers: uniquePerformers.map((p) => ({
+      id: p.id,
+      name: p.name,
+      role: p.customType?.trim() || p.title?.trim() || (p.participantType === "SPEAKER" ? "Speaker" : "Performer"),
+      organization: p.organization,
+      photoUrl: p.photoUrl,
+      eventId: p.event.id,
+      eventTitle: p.event.title,
+      eventStart: p.event.startDate,
+    })),
+  });
 });
 
 router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {

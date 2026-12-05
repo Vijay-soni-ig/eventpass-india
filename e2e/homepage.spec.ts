@@ -5,12 +5,24 @@ const TITLE = "ExhibitTix | Events in India: Tickets, Stalls and Check-in";
 test.describe("Homepage positioning", () => {
   test("presents ExhibitTix as an events and exhibitions platform", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Find your next event in India" })).toBeVisible();
-    await expect(page.getByText("Exhibitions, trade fairs, conferences and workshops in your city. Book tickets online and walk in with a QR code.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "ExhibitTix: find your next event in India" })).toBeAttached();
     await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
-    for (const tile of ["Secure Payments", "Digital QR Tickets", "Easy Check-in"]) {
-      await expect(page.getByRole("heading", { name: tile })).toBeVisible();
+    // One "how it works" section, not two overlapping ones.
+    await expect(page.getByRole("heading", { name: "How it works", exact: true })).toHaveCount(1);
+    for (const step of ["Find an event", "Book your ticket", "Scan and walk in"]) {
+      await expect(page.getByRole("heading", { name: step })).toBeVisible();
     }
+    await expect(page.getByRole("heading", { name: "Why ExhibitTix" })).toHaveCount(0);
+  });
+
+  test("the top of the page is a banner slider with pictures only, no search box or headline text", async ({ page }) => {
+    await page.goto("/");
+    const slider = page.getByRole("region", { name: "Featured events" }).first();
+    await expect(slider).toBeVisible();
+    await expect(slider.getByRole("searchbox")).toHaveCount(0);
+    await expect(slider.getByRole("textbox")).toHaveCount(0);
+    await expect(slider.locator("h1, h2, h3, p:not(.sr-only)")).toHaveCount(0);
+    await expect(slider.locator("img").first()).toBeVisible();
   });
 
   test("has its own title, description and canonical", async ({ page }) => {
@@ -48,12 +60,5 @@ test.describe("Homepage positioning", () => {
     await link.click();
     await expect(page).toHaveURL(new RegExp("/events$"));
     await expect(page.getByRole("heading", { name: "Find events worth attending" })).toBeVisible();
-  });
-
-  test("homepage search goes to the events listing", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("searchbox", { name: /Search events/ }).fill("expo");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp("/events[?].*search=expo"));
   });
 });

@@ -14,6 +14,7 @@ import {
   LifeBuoy,
   ScrollText,
   Settings,
+  GalleryHorizontal,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
@@ -31,6 +32,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions" },
   { label: "Event categories", icon: Tags, path: "/platform/event-categories" },
   { label: "Cities", icon: MapPinned, path: "/platform/cities" },
+  { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners" },
   { label: "Exhibitors", icon: Store, path: "/platform/exhibitors" },
   { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
   { label: "Visitors", icon: Users, path: "/platform/visitors" },
