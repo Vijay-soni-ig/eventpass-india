@@ -5,6 +5,8 @@ import { z } from "zod";
 // query — an unhandled throw inside an async route handler that Express 4
 // cannot route to error middleware. This rejects unparseable dates with a
 // clean 400 before they ever reach `new Date(...)`.
+/** 24-hour "HH:mm" time of day. */
+export const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "Time must be HH:mm (24-hour)" });
 export const dateString = z.string().refine((v) => !Number.isNaN(Date.parse(v)), { message: "Invalid date" });
 
 /**

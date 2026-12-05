@@ -11,6 +11,10 @@ export interface CalendarEventInput {
   city: string | null;
   startDate: string | null;
   endDate: string | null;
+  /** Optional "HH:mm" times in `timezone` (default Asia/Kolkata); without a start time the entry is all-day. */
+  startTime?: string | null;
+  endTime?: string | null;
+  timezone?: string | null;
   /** Absolute URL of the public event page or the ticket, added to the description. */
   url?: string;
 }
@@ -38,6 +42,15 @@ export function buildEventIcs(event: CalendarEventInput, now = new Date()): stri
   if (!event.startDate) return null;
   const last = event.endDate ?? event.startDate;
   const location = [event.venue, event.city].filter(Boolean).join(", ");
+  const tzid = event.timezone || "Asia/Kolkata";
+  const clock = (time: string) => `${time.replace(":", "")}00`;
+  // Timed entry: local time in the event's timezone. A missing end time defaults to the start time.
+  const timed = event.startTime
+    ? [
+        `DTSTART;TZID=${tzid}:${icsDay(event.startDate)}T${clock(event.startTime)}`,
+        `DTEND;TZID=${tzid}:${icsDay(last)}T${clock(event.endTime ?? event.startTime)}`,
+      ]
+    : [`DTSTART;VALUE=DATE:${icsDay(event.startDate)}`, `DTEND;VALUE=DATE:${nextDay(last)}`];
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -46,8 +59,7 @@ export function buildEventIcs(event: CalendarEventInput, now = new Date()): stri
     "BEGIN:VEVENT",
     `UID:${event.id}@exhibittix.com`,
     `DTSTAMP:${stamp(now)}`,
-    `DTSTART;VALUE=DATE:${icsDay(event.startDate)}`,
-    `DTEND;VALUE=DATE:${nextDay(last)}`,
+    ...timed,
     `SUMMARY:${escapeIcs(event.title)}`,
     location ? `LOCATION:${escapeIcs(location)}` : "",
     event.url ? `URL:${event.url}` : "",

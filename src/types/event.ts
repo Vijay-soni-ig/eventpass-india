@@ -1,7 +1,7 @@
 export interface UniversalEventListItem {
   id: string; title: string; slug: string | null; description: string | null; eventType: string;
   categoryId: string | null; category: { id: string; name: string; slug: string } | null;
-  status: string; visibility: string; startDate: string | null; endDate: string | null; timezone: string;
+  status: string; visibility: string; startDate: string | null; endDate: string | null; startTime?: string | null; endTime?: string | null; timezone: string;
   venue: string | null; city: string | null;
   coverImageUrl: string | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null };
