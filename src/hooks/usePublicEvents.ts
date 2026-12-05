@@ -27,6 +27,16 @@ export function usePublicEventFilterOptions() {
   });
 }
 
+/** Cities that have upcoming public events, with how many. For the events page's city filter. */
+export function usePublicEventCities() {
+  return useQuery({
+    queryKey: ["public-event-cities"],
+    queryFn: () => api.get<{ cities: Array<{ city: string; count: number }> }>("/api/public/event-cities").then((r) => r.cities),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+}
+
 export interface PublicStallTypeSummary {
   stallType: string | null; size: string | null; priceFrom: number; priceTo: number; available: number; total: number;
 }
