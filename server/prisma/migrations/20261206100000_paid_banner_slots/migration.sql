@@ -8,19 +8,19 @@ CREATE TABLE "homepage_banner_rates" (
   "perDayAllIndia" DECIMAL(10,2) NOT NULL,
   "perDayCity" DECIMAL(10,2) NOT NULL,
   "updatedById" TEXT,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "homepage_banner_rates_pkey" PRIMARY KEY ("slot"),
   CONSTRAINT "homepage_banner_rates_slot_check" CHECK ("slot" BETWEEN 1 AND 5),
   CONSTRAINT "homepage_banner_rates_price_check" CHECK ("perDayAllIndia" >= 0 AND "perDayCity" >= 0)
 );
 
 -- Starting prices (INR per day). A platform admin can change them from the banners screen.
-INSERT INTO "homepage_banner_rates" ("slot", "perDayAllIndia", "perDayCity") VALUES
-  (1, 3000, 1500),
-  (2, 2500, 1200),
-  (3, 2000, 1000),
-  (4, 1500, 800),
-  (5, 1000, 500);
+INSERT INTO "homepage_banner_rates" ("slot", "perDayAllIndia", "perDayCity", "updatedAt") VALUES
+  (1, 3000, 1500, CURRENT_TIMESTAMP),
+  (2, 2500, 1200, CURRENT_TIMESTAMP),
+  (3, 2000, 1000, CURRENT_TIMESTAMP),
+  (4, 1500, 800, CURRENT_TIMESTAMP),
+  (5, 1000, 500, CURRENT_TIMESTAMP);
 
 ALTER TABLE "homepage_banners"
   ADD COLUMN "slot" INTEGER,
