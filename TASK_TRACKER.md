@@ -28,6 +28,7 @@
 - **Module enforcement:** #1067 test guard that every Event route enforces its module server-side; #1068 enforces the linked Event `FLOOR_PLAN` module on floor-plan and hall APIs.
 - **Mobile UI:** #1037-#1040, #1043-#1047, #1049 (touch targets, stacked tables, 320px nav, booking overflow, platform-admin pages).
 - **Floor plan:** #1053-#1066 draw stalls, PDF backgrounds, SVG/DXF import, raster/PDF stall detection (all parsing in the browser). See `docs/product/FP-EXTRACTION_ROADMAP_STATUS.md`. Phase 4 (vision-AI assist) is not started and blocked on a provider/cost/privacy decision and real sample plans. Not a launch gate.
+- **Floor plan, advanced:** #1147-#1156 background management, exhibitor stall map, OCR of stall numbers, map search/compare/minimap, zones and bulk edit, real plan scale, editor polish, holds, waitlist, live map and printable plan (visitor directory and the homepage/events/location work follow). Summary, decisions and what is not done: `docs/product/FLOOR_PLAN_ADVANCED_STATUS.md`.
 - **Other:** #1026 exhibitor lead drafts preserved during refetch.
 
 **Open items, unchanged in substance**
