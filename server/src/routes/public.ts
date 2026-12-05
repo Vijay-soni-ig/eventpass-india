@@ -1279,6 +1279,38 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
 });
 
 
+// Cities with upcoming public events, with how many, for the events page's city filter. Visitors only ever see
+// cities that have something to find.
+router.get("/event-cities", publicSearchRateLimit, async (_req, res) => {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const groups = await prisma.event.groupBy({
+    by: ["city"],
+    where: {
+      status: "PUBLISHED",
+      visibility: "public",
+      archivedAt: null,
+      city: { not: null },
+      OR: [{ endDate: null }, { endDate: { gte: today } }],
+    },
+    _count: { _all: true },
+    orderBy: { city: "asc" },
+    take: 500,
+  });
+  // "Bangalore" and "bangalore " are one city to a visitor; keep the first spelling and add the counts.
+  const merged = new Map<string, { city: string; count: number }>();
+  for (const group of groups) {
+    const city = group.city?.trim();
+    if (!city) continue;
+    const key = city.toLowerCase();
+    const existing = merged.get(key);
+    if (existing) existing.count += group._count._all;
+    else merged.set(key, { city, count: group._count._all });
+  }
+  res.set("Cache-Control", "public, max-age=120");
+  res.json({ cities: Array.from(merged.values()) });
+});
+
 // Exhibitor discovery filter options, derived from what can actually be applied to: states
 // of active venues, cities, and the bookable stall price range. Public and read-only.
 router.get("/event-filters", publicSearchRateLimit, async (_req, res) => {

@@ -203,8 +203,10 @@ test.describe("Universal public Event", () => {
     await page.getByRole("option", { name: event.category.name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("categoryId=" + event.category.id));
 
-    await page.getByRole("textbox", { name: "Filter by city" }).fill("Ahmedabad");
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    // The city filter is a searchable list of the cities that have events: type to narrow it, then pick one.
+    await page.getByRole("combobox", { name: "Filter by city" }).click();
+    await page.getByPlaceholder("Search cities").fill("Ahmed");
+    await page.getByRole("option", { name: /^Ahmedabad/ }).click();
     await expect(page).toHaveURL(/categoryId=.*city=Ahmedabad|city=Ahmedabad.*categoryId=/);
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
   });
