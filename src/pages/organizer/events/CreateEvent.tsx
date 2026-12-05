@@ -45,19 +45,19 @@ export default function CreateEvent() {
     });
   };
 
-  return <div className="mx-auto max-w-4xl space-y-6">
+  return <div className="space-y-6">
     <div className="flex items-center gap-4"><Button variant="ghost" size="icon" onClick={() => navigate("/organizer/events")} aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button>
       <PageHeader title="Create event" description="Choose a type, then add the shared event details." />
     </div>
     {step === "type" ? <div className="space-y-5">
       <div><h2 className="text-lg font-semibold">What are you organizing?</h2><p className="text-sm text-muted-foreground">Choose the event type. Exhibitions also get applications, a floor plan and stall booking.</p></div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <button type="button" onClick={() => navigate("/organizer/exhibitions/new")} className="rounded-xl border border-primary/40 bg-primary/5 p-5 text-left transition hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <button type="button" onClick={() => navigate("/organizer/exhibitions/new")} className="flex flex-col items-start rounded-xl border border-primary/40 bg-primary/5 p-5 text-left transition hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary">
           <Calendar className="mb-3 h-6 w-6 text-primary" /><h3 className="font-semibold">Exhibition</h3><p className="mt-1 text-sm text-muted-foreground">Stalls, exhibitors, floor plans, tickets, and check-in.</p>
           <span className="mt-4 inline-flex items-center text-sm font-medium text-primary">Use Exhibition workflow <ArrowRight className="ml-1 h-4 w-4" /></span>
         </button>
         {EVENT_TYPES.map((type) => { const Icon = type.icon; return <button key={type.value} type="button" onClick={() => chooseType(type.value)}
-          className="rounded-xl border border-border bg-card p-5 text-left transition hover:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary">
+          className="flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left transition hover:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary">
           <Icon className="mb-3 h-6 w-6 text-primary" /><h3 className="font-semibold">{type.label}</h3><p className="mt-1 text-sm text-muted-foreground">{type.description}</p></button>; })}
       </div>
     </div> : <div className="space-y-6 rounded-xl border border-border bg-card p-6">

@@ -70,9 +70,9 @@ export default function CreateExhibition() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/30 py-12">
-      <div className="container mx-auto max-w-2xl">
-        <div className="bg-card border border-border rounded-2xl shadow-lg p-8 space-y-6">
+    <div className="space-y-6">
+      <div className="w-full">
+        <div className="bg-card border border-border rounded-xl p-6 space-y-6">
           <PageHeader title="List your exhibition" description="Tell us about your exhibition — you can add tickets and stalls once it's created." />
 
           <div className="space-y-4">

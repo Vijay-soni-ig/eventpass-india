@@ -175,7 +175,7 @@ export default function EditEvent() {
 
   const saving = updateEvent.isPending || updateExhibition.isPending;
 
-  return <div className="mx-auto max-w-4xl space-y-6">
+  return <div className="space-y-6">
     <div className="flex items-center gap-4">
       <Button variant="ghost" size="icon" onClick={() => navigate(`/organizer/events/${event.id}`)} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Button>
       <PageHeader title="Edit event" description="Update the event details and lifecycle state." />
