@@ -55,7 +55,7 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
           {badge && (
             <div className="absolute left-3 top-3 flex min-w-12 flex-col items-center rounded-xl bg-background/95 px-2.5 py-1.5 text-center shadow-sm backdrop-blur" aria-hidden="true">
               <span className="font-display text-lg font-semibold leading-none">{badge.day}</span>
-              <span className="mt-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground">{badge.month}</span>
+              <span className="mt-0.5 text-xs font-semibold tracking-wide text-muted-foreground">{badge.month}</span>
             </div>
           )}
           <span className="absolute bottom-3 left-3 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur">
