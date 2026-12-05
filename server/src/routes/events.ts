@@ -5,7 +5,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { eventMutationRateLimit } from "../middleware/rateLimit";
 import { organizerIdsWithPermission } from "../lib/access";
-import { dateString } from "../lib/validation";
+import { dateString, timeString } from "../lib/validation";
 import { logAudit } from "../lib/audit";
 import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
@@ -269,6 +269,8 @@ const createEventSchema = z.object({
   visibility: z.enum(["public", "private"]).default("public"),
   startDate: dateString.optional(),
   endDate: dateString.optional(),
+  startTime: timeString.nullable().optional(),
+  endTime: timeString.nullable().optional(),
   timezone: z.string().optional(),
   venueId: z.string().uuid().nullable().optional(),
   venue: z.string().optional(),
@@ -290,6 +292,13 @@ class InvalidDateOrderError extends Error {
   }
 }
 
+class InvalidTimeOrderError extends InvalidDateOrderError {
+  constructor() {
+    super();
+    this.message = "End time must be after the start time";
+  }
+}
+
 const ALLOWED_EVENT_STATUS_TRANSITIONS: Record<(typeof EVENT_STATUS_VALUES)[number], readonly (typeof EVENT_STATUS_VALUES)[number][]> = {
   DRAFT: ["DRAFT"],
   PUBLISHED: ["PUBLISHED", "PAUSED", "COMPLETED", "CANCELLED"],
@@ -308,9 +317,18 @@ function assertValidEventStatusTransition(
   }
 }
 
-function assertValidDateOrder(startDate: Date | null, endDate: Date | null): void {
+function assertValidDateOrder(
+  startDate: Date | null,
+  endDate: Date | null,
+  startTime?: string | null,
+  endTime?: string | null,
+): void {
   if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
     throw new InvalidDateOrderError();
+  }
+  // Same-day event: the end time must be after the start time ("HH:mm" compares lexically).
+  if (startDate && endDate && startDate.getTime() === endDate.getTime() && startTime && endTime && endTime <= startTime) {
+    throw new InvalidTimeOrderError();
   }
 }
 
@@ -387,7 +405,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   const resolvedStartDate = startDate ? new Date(startDate) : null;
   const resolvedEndDate = endDate ? new Date(endDate) : null;
   try {
-    assertValidDateOrder(resolvedStartDate, resolvedEndDate);
+    assertValidDateOrder(resolvedStartDate, resolvedEndDate, rest.startTime, rest.endTime);
   } catch (err) {
     if (err instanceof InvalidDateOrderError) return res.status(400).json({ error: err.message });
     throw err;
@@ -511,6 +529,8 @@ const updateEventSchema = z
     // null clears the date — only allowed while the Event is still a draft (checked in the handler).
     startDate: dateString.nullable(),
     endDate: dateString.nullable(),
+    startTime: timeString.nullable().optional(),
+    endTime: timeString.nullable().optional(),
     timezone: z.string(),
     venueId: z.string().uuid().nullable(),
     venue: z.string(),
@@ -592,7 +612,12 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
   const finalStartDate = resolvedStartDate === undefined ? existing.startDate : resolvedStartDate;
   const finalEndDate = resolvedEndDate === undefined ? existing.endDate : resolvedEndDate;
   try {
-    assertValidDateOrder(finalStartDate, finalEndDate);
+    assertValidDateOrder(
+      finalStartDate,
+      finalEndDate,
+      rest.startTime === undefined ? existing.startTime : rest.startTime,
+      rest.endTime === undefined ? existing.endTime : rest.endTime,
+    );
   } catch (err) {
     if (err instanceof InvalidDateOrderError) return res.status(400).json({ error: err.message });
     throw err;

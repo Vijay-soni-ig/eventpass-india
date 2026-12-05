@@ -13,6 +13,13 @@ describe("calendar", () => {
     expect(ics).toContain("LOCATION:Hall A\\, Ahmedabad");
   });
 
+  it("builds a timed entry in the event's timezone when a start time is set", () => {
+    const ics = buildEventIcs({ ...event, endDate: null, startTime: "10:00", endTime: "18:30" })!;
+    expect(ics).toContain("DTSTART;TZID=Asia/Kolkata:20261212T100000");
+    expect(ics).toContain("DTEND;TZID=Asia/Kolkata:20261212T183000");
+    expect(ics).not.toContain("VALUE=DATE");
+  });
+
   it("handles single-day events and missing dates", () => {
     expect(buildEventIcs({ ...event, endDate: null })).toContain("DTEND;VALUE=DATE:20261213");
     expect(buildEventIcs({ ...event, startDate: null })).toBeNull();
