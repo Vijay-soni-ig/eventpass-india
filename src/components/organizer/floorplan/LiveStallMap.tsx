@@ -161,7 +161,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
               >
                 {object.labelVisible && <span className="max-w-full truncate text-xs font-semibold text-foreground">{stall.code}</span>}
                 {(stall.exhibitorName || held) && toNumber(object.height) >= 44 && (
-                  <span className="max-w-full truncate text-[10px] leading-tight text-foreground/80">{stall.exhibitorName ?? stall.heldForName}</span>
+                  <span className="max-w-full truncate text-xs leading-tight text-foreground/80">{stall.exhibitorName ?? stall.heldForName}</span>
                 )}
               </div>
             );
@@ -187,7 +187,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
               ))}
             </ul>
           )}
-          {published.publishedAt && <p className="pt-1 text-[11px] text-muted-foreground">Plan published {formatShortDate(published.publishedAt)}.</p>}
+          {published.publishedAt && <p className="pt-1 text-xs text-muted-foreground">Plan published {formatShortDate(published.publishedAt)}.</p>}
         </aside>
       </div>
     </div>
