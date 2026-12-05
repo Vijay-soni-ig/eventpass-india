@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { filterOptions, type SearchableOption } from "@/lib/searchOptions";
+import { filterOptions, normalizeSearch, type SearchableOption } from "@/lib/searchOptions";
 
 export interface SearchableSelectProps {
   id?: string;
@@ -20,6 +20,10 @@ export interface SearchableSelectProps {
   allLabel?: string;
   /** Most options drawn at once; a longer list is searched, never drawn in full. */
   limit?: number;
+  /** Offer what was typed as a choice of its own when it is not in the list (a small town the list does not know). */
+  allowCustom?: boolean;
+  /** Show the current value as it is even when it is not in the list (older saved data); off by default for id-valued lists. */
+  showUnknownValue?: boolean;
   className?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
@@ -42,6 +46,8 @@ export function SearchableSelect({
   loading,
   allLabel,
   limit = 100,
+  allowCustom = false,
+  showUnknownValue = false,
   className,
   ...aria
 }: SearchableSelectProps) {
@@ -49,6 +55,10 @@ export function SearchableSelect({
   const [query, setQuery] = useState("");
   const selected = options.find((o) => o.value === value);
   const { options: shown, hidden } = useMemo(() => filterOptions(options, query, limit), [options, query, limit]);
+  const typed = query.trim();
+  // What was typed becomes a choice only when it is not already one of the options.
+  const customChoice = allowCustom && typed.length > 0 && !options.some((o) => normalizeSearch(o.label) === normalizeSearch(typed)) ? typed : null;
+  const display = selected?.label ?? (value && showUnknownValue ? value : allLabel && value === "" ? allLabel : placeholder);
 
   const choose = (next: string) => {
     onValueChange(next);
@@ -75,9 +85,9 @@ export function SearchableSelect({
           aria-label={aria["aria-label"]}
           aria-invalid={aria["aria-invalid"]}
           disabled={disabled}
-          className={cn("w-full justify-between font-normal", !selected && !(allLabel && value === "") && "text-muted-foreground", className)}
+          className={cn("w-full justify-between font-normal", !selected && !(value && showUnknownValue) && !(allLabel && value === "") && "text-muted-foreground", className)}
         >
-          <span className="truncate">{selected?.label ?? (allLabel && value === "" ? allLabel : placeholder)}</span>
+          <span className="truncate">{display}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
@@ -92,7 +102,7 @@ export function SearchableSelect({
               </p>
             ) : (
               <>
-                {shown.length === 0 && !(allLabel && query === "") && <CommandEmpty>{emptyText}</CommandEmpty>}
+                {shown.length === 0 && !customChoice && !(allLabel && query === "") && <CommandEmpty>{emptyText}</CommandEmpty>}
                 <CommandGroup>
                   {allLabel && query === "" && (
                     <CommandItem value="__all__" onSelect={() => choose("")}>
@@ -107,6 +117,12 @@ export function SearchableSelect({
                       {option.hint && <span className="ml-auto pl-3 text-xs text-muted-foreground">{option.hint}</span>}
                     </CommandItem>
                   ))}
+                  {customChoice && (
+                    <CommandItem value="__custom__" onSelect={() => choose(customChoice)}>
+                      <Check className="mr-2 h-4 w-4 opacity-0" aria-hidden="true" />
+                      <span className="truncate">Use &ldquo;{customChoice}&rdquo;</span>
+                    </CommandItem>
+                  )}
                 </CommandGroup>
                 {hidden > 0 && (
                   <p className="border-t border-border px-3 py-2 text-center text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pickPlace } from "./helpers/location";
 
 const EVENT_ID = "e2e-public-event-001";
 const EVENT_TITLE = "E2E Public Conference 2026";
@@ -328,7 +329,7 @@ test.describe("Organizer Universal Event flows", () => {
     await page.goto("/organizer/events/new");
     await page.getByRole("button").filter({ hasText: "Conference" }).first().click();
     await page.getByRole("textbox", { name: "Event title *" }).fill(`E2E Draft Without Category ${Date.now()}`);
-    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await pickPlace(page, { state: "Gujarat", city: "Ahmedabad" });
     await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
     await page.getByLabel("Start date").fill("2027-02-10");
     await page.getByLabel("End date").fill("2027-02-11");
@@ -366,7 +367,7 @@ test.describe("Organizer Universal Event flows", () => {
     const categoryOption = page.getByRole("option", { name: "E2E Conferences", exact: true });
     await expect(categoryOption).toBeVisible({ timeout: 15_000 });
     await categoryOption.click();
-    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await pickPlace(page, { state: "Gujarat", city: "Ahmedabad" });
     await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
     await page.getByLabel("Start date").fill("2027-01-16");
     await page.getByLabel("End date").fill("2027-01-15");
@@ -406,7 +407,7 @@ test.describe("Organizer Universal Event flows", () => {
     await categoryOption.click();
     await expect(categoryTrigger).toContainText("E2E Conferences");
 
-    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await pickPlace(page, { state: "Gujarat", city: "Ahmedabad" });
     await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
     await page.getByLabel("Start date").fill("2027-01-15");
     await page.getByLabel("End date").fill("2027-01-16");
@@ -471,7 +472,7 @@ test.describe("Organizer Universal Event flows", () => {
     const categoryOption = page.getByRole("option", { name: "E2E Conferences", exact: true });
     await expect(categoryOption).toBeVisible({ timeout: 15_000 });
     await categoryOption.click();
-    await page.getByRole("textbox", { name: "City" }).fill("Ahmedabad");
+    await pickPlace(page, { state: "Gujarat", city: "Ahmedabad" });
     await page.getByRole("textbox", { name: "Venue" }).fill("E2E Convention Centre");
     await page.getByLabel("Start date").fill("2027-03-10");
     await page.getByLabel("End date").fill("2027-03-11");
@@ -484,7 +485,7 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByRole("textbox", { name: "Event title *" })).toHaveValue(title);
     await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue("Keep this description after a failed save.");
     await expect(categoryTrigger).toContainText("E2E Conferences");
-    await expect(page.getByRole("textbox", { name: "City" })).toHaveValue("Ahmedabad");
+    await expect(page.getByRole("combobox", { name: "City", exact: true })).toContainText("Ahmedabad");
     await expect(page.getByRole("textbox", { name: "Venue" })).toHaveValue("E2E Convention Centre");
     await expect(page.getByLabel("Start date")).toHaveValue("2027-03-10");
     await expect(page.getByLabel("End date")).toHaveValue("2027-03-11");

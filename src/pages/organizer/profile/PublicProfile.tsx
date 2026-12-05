@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { COUNTRIES, INDIA_STATES_AND_UTS } from "@/lib/locationData";
+import { LocationPicker } from "@/components/ui/location-picker";
 import { LoadingState } from "@/components/ui/loading-state";
 
 const BUSINESS_TYPES = ["Private Limited", "LLP", "Proprietorship", "Partnership", "Trust / Society / Association", "Other"];
@@ -271,31 +271,13 @@ export default function PublicProfile() {
             <Label htmlFor="profile-website">Website</Label>
             <Input id="profile-website" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} placeholder="https://example.com" />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="profile-city">City</Label>
-            <Input id="profile-city" value={form.city} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} aria-invalid={!!locationErrors.city} placeholder="Enter any city" />
-            {locationErrors.city && <p className="text-xs text-destructive">{locationErrors.city}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="profile-state">State / Province</Label>
-            {form.country === "India" ? (
-              <Select value={form.state} onValueChange={(value) => setForm((f) => ({ ...f, state: value }))}>
-                <SelectTrigger id="profile-state" aria-invalid={!!locationErrors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger>
-                <SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent>
-              </Select>
-            ) : (
-              <Input id="profile-state" value={form.state} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))} aria-invalid={!!locationErrors.state} placeholder="State / province / region" />
-            )}
-            {locationErrors.state && <p className="text-xs text-destructive">{locationErrors.state}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="profile-country">Country</Label>
-            <Select value={form.country || "none"} onValueChange={(value) => setForm((f) => ({ ...f, country: value === "none" ? "" : value, state: "" }))}>
-              <SelectTrigger id="profile-country" aria-invalid={!!locationErrors.country}><SelectValue placeholder="Select country" /></SelectTrigger>
-              <SelectContent className="max-h-80"><SelectItem value="none">Not specified</SelectItem>{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent>
-            </Select>
-            {locationErrors.country && <p className="text-xs text-destructive">{locationErrors.country}</p>}
-          </div>
+          <LocationPicker
+            className="sm:col-span-2"
+            idPrefix="profile"
+            errors={{ country: locationErrors.country, state: locationErrors.state, city: locationErrors.city }}
+            value={{ country: form.country, state: form.state, city: form.city }}
+            onChange={(next) => setForm((f) => ({ ...f, ...next }))}
+          />
         </div>
       </div>
 

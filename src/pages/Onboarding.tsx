@@ -15,7 +15,7 @@ import { Progress } from "@/components/ui/progress";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { useOrganizerProfile, useUpdateOrganizerProfile, useUploadOrganizerLogo, useUploadOrganizerCover } from "@/hooks/organizer/useOrganizerProfile";
-import { COUNTRIES, INDIA_STATES_AND_UTS } from "@/lib/locationData";
+import { LocationPicker } from "@/components/ui/location-picker";
 import { resolveHomeRoute } from "@/lib/permissions";
 
 const BUSINESS_TYPES = ["Private Limited","LLP","Proprietorship","Partnership","Trust / Society / Association","Other"];
@@ -129,10 +129,8 @@ function OrganizerOnboarding() {
           {step===0 && <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2"><Label htmlFor="org-name">Organization name *</Label><Input id="org-name" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>{errors.name&&<p className="text-xs text-destructive">{errors.name}</p>}</div>
             <div className="space-y-2"><Label htmlFor="business-type">Business type *</Label><Select value={form.businessType||undefined} onValueChange={v=>setForm({...form,businessType:v})}><SelectTrigger id="business-type"><SelectValue placeholder="Select business type"/></SelectTrigger><SelectContent>{BUSINESS_TYPES.map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select>{errors.businessType&&<p className="text-xs text-destructive">{errors.businessType}</p>}</div>
-            <div className="space-y-2"><Label htmlFor="country">Country *</Label><Select value={form.country||undefined} onValueChange={v=>setForm({...form,country:v,state:""})}><SelectTrigger id="country"><SelectValue placeholder="Select country"/></SelectTrigger><SelectContent className="max-h-80">{COUNTRIES.map(v=><SelectItem key={v.code} value={v.name}>{v.name}</SelectItem>)}</SelectContent></Select>{errors.country&&<p className="text-xs text-destructive">{errors.country}</p>}</div>
             <div className="space-y-2 sm:col-span-2"><Label htmlFor="business-address">Business address *</Label><Input id="business-address" value={form.address} maxLength={300} onChange={e=>setForm({...form,address:e.target.value})} placeholder="Street, area, city and postal code"/>{errors.address&&<p className="text-xs text-destructive">{errors.address}</p>}</div>
-            <div className="space-y-2"><Label htmlFor="city">City *</Label><Input id="city" value={form.city} onChange={e=>setForm({...form,city:e.target.value})} placeholder="Ahmedabad"/>{errors.city&&<p className="text-xs text-destructive">{errors.city}</p>}</div>
-            <div className="space-y-2"><Label htmlFor="state">State / Province *</Label>{form.country==="India"?<Select value={form.state||undefined} onValueChange={v=>setForm({...form,state:v})}><SelectTrigger id="state"><SelectValue placeholder="Select state / UT"/></SelectTrigger><SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select>:<Input id="state" value={form.state} onChange={e=>setForm({...form,state:e.target.value})} placeholder="State / province / region"/>}{errors.state&&<p className="text-xs text-destructive">{errors.state}</p>}</div>
+            <LocationPicker className="sm:col-span-2" idPrefix="org" required={{country:true,state:true,city:true}} errors={{country:errors.country,state:errors.state,city:errors.city}} value={{country:form.country,state:form.state,city:form.city}} onChange={next=>setForm({...form,...next})}/>
           </div>}
 
           {step===1 && <div className="space-y-6">

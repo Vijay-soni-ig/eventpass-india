@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { COUNTRIES, INDIA_STATES_AND_UTS } from "@/lib/locationData";
+import { LocationPicker } from "@/components/ui/location-picker";
 import { useAuth } from "@/hooks/useAuth";
 import { useOrganizerProfile, useUpdateOrganizerProfile } from "@/hooks/organizer/useOrganizerProfile";
 import { useOnboarding } from "@/hooks/useOnboarding";
@@ -113,38 +113,20 @@ export default function OrganizerOnboardingProfile() {
                 {errors.businessType && <p className="text-xs text-destructive" role="alert">{errors.businessType}</p>}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="onboarding-country">Country</Label>
-                <Select value={form.country || "none"} onValueChange={(value) => setForm((f) => ({ ...f, country: value === "none" ? "" : value, state: "" }))}>
-                  <SelectTrigger id="onboarding-country"><SelectValue placeholder="Select country" /></SelectTrigger>
-                  <SelectContent className="max-h-80"><SelectItem value="none">Not specified</SelectItem>{COUNTRIES.map((country) => <SelectItem key={country.code} value={country.name}>{country.name}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="onboarding-address">Business address *</Label>
                 <Input id="onboarding-address" value={form.address} maxLength={300} autoComplete="street-address" onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} aria-invalid={!!errors.address} />
                 {errors.address && <p className="text-xs text-destructive" role="alert">{errors.address}</p>}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="onboarding-city">City *</Label>
-                <Input id="onboarding-city" value={form.city} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} aria-invalid={!!errors.city} />
-                {errors.city && <p className="text-xs text-destructive" role="alert">{errors.city}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="onboarding-state">State / Province *</Label>
-                {form.country === "India" ? (
-                  <Select value={form.state || undefined} onValueChange={(value) => setForm((f) => ({ ...f, state: value }))}>
-                    <SelectTrigger id="onboarding-state" aria-invalid={!!errors.state}><SelectValue placeholder="Select state / UT" /></SelectTrigger>
-                    <SelectContent className="max-h-80">{INDIA_STATES_AND_UTS.map((state) => <SelectItem key={state} value={state}>{state}</SelectItem>)}</SelectContent>
-                  </Select>
-                ) : (
-                  <Input id="onboarding-state" value={form.state} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))} aria-invalid={!!errors.state} />
-                )}
-                {errors.state && <p className="text-xs text-destructive" role="alert">{errors.state}</p>}
-              </div>
+              <LocationPicker
+                className="sm:col-span-2"
+                idPrefix="onboarding"
+                required={{ state: true, city: true }}
+                errors={{ state: errors.state, city: errors.city }}
+                value={{ country: form.country, state: form.state, city: form.city }}
+                onChange={(next) => setForm((f) => ({ ...f, ...next }))}
+              />
             </div>
 
             <div className="flex flex-col-reverse gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">

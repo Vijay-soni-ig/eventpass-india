@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CityPicker } from "@/components/ui/city-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { Calendar, MapPin, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -110,19 +111,7 @@ export default function CreateExhibition() {
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="city">City</Label>
-                <div className="relative mt-1.5">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    id="city"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    placeholder="Bengaluru"
-                    className="pl-9"
-                  />
-                </div>
-              </div>
+              <CityPicker className="sm:col-span-2" idPrefix="exhibition" required value={formData.city} onChange={(city) => setFormData({ ...formData, city })} />
               <div>
                 <Label htmlFor="venue">Venue</Label>
                 <Input
