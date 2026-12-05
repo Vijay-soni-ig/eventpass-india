@@ -63,11 +63,34 @@ function mount(initial: LocationValue) {
 
 const trigger = (name: string) => container.querySelector(`button[role="combobox"][aria-label="${name}"]`) as HTMLButtonElement;
 
+const listbox = () => document.body.querySelector('[role="listbox"]');
+
+/** Lets pending timers and animations run until `done()` holds (popovers mount and unmount asynchronously). */
+async function until(done: () => boolean, what: string) {
+  for (let i = 0; i < 100; i += 1) {
+    if (done()) return;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+  throw new Error(`Timed out waiting for ${what}.`);
+}
+
 async function open(name: string) {
-  await act(async () => {
-    trigger(name).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
-    trigger(name).click();
-  });
+  // Never start opening while the previous list is still closing.
+  await until(() => !listbox(), "the previous list to close");
+  // A click that lands while the previous popover is still tearing down can be swallowed, so click again until it opens.
+  for (let attempt = 0; attempt < 5 && !listbox(); attempt += 1) {
+    if (trigger(name).getAttribute("aria-expanded") !== "true") {
+      await act(async () => void trigger(name).click());
+    }
+    for (let i = 0; i < 10 && !listbox(); i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+  }
+  await until(() => !!listbox(), `the ${name} list to open`);
 }
 
 const options = () => Array.from(document.body.querySelectorAll('[role="option"]')).map((o) => o.textContent?.trim());
@@ -76,6 +99,7 @@ async function choose(label: string) {
   const item = Array.from(document.body.querySelectorAll('[role="option"]')).find((o) => o.textContent?.trim() === label) as HTMLElement | undefined;
   expect(item, `option ${label}`).toBeTruthy();
   await act(async () => void item!.click());
+  await until(() => !listbox(), "the list to close");
 }
 
 beforeEach(() => {
