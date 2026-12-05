@@ -1,3 +1,4 @@
+import { holdIsActive } from "./stallHolds";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -24,6 +25,8 @@ import { prisma } from "./prisma";
 // plan before calling this, since the right check differs per caller (public
 // visibility rules vs. an exhibitor's own participation ownership).
 export type PublishedFloorPlanStall = {
+  /** True only in the exhibitor view of the participation the stall is held for. */
+  heldForYou?: boolean;
   id: string;
   code: string | null;
   stallType: string | null;
@@ -95,7 +98,25 @@ type PublishedPlanRow = {
 
 type FloorPlanQueryClient = PrismaClient | Prisma.TransactionClient;
 
-async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClient): Promise<PublishedFloorPlanResult> {
+type StallRow = { id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null };
+
+/** What a visitor or exhibitor may see of a stall; an active organizer hold reads as reserved to everyone but the holder. */
+function publicStall(stall: StallRow, viewerParticipationId?: string): PublishedFloorPlanStall {
+  const held = stall.status === "available" && holdIsActive(stall);
+  const forViewer = held && !!viewerParticipationId && stall.heldForId === viewerParticipationId;
+  return {
+    id: stall.id,
+    code: stall.code,
+    stallType: stall.stallType,
+    size: stall.size,
+    zone: stall.zone,
+    price: Number(stall.price),
+    status: held && !forViewer ? "reserved" : stall.status,
+    ...(forViewer ? { heldForYou: true } : {}),
+  };
+}
+
+async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClient, viewerParticipationId?: string): Promise<PublishedFloorPlanResult> {
 
   const objects = await db.$queryRaw<
     Array<{ id: string; stallId: string; x: Prisma.Decimal; y: Prisma.Decimal; width: Prisma.Decimal; height: Prisma.Decimal; rotation: Prisma.Decimal; zIndex: number; labelVisible: boolean }>
@@ -117,8 +138,8 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
 
   const stallIds = objects.map((object) => object.stallId);
   const stalls = stallIds.length
-    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string }>>(Prisma.sql`
-        SELECT id, code, "stallType", size, zone, price, status FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
+    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null }>>(Prisma.sql`
+        SELECT id, code, "stallType", size, zone, price, status, "heldForId", "heldUntil" FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
       `)
     : [];
   const stallsById = new Map(stalls.map((stall) => [stall.id, stall]));
@@ -158,7 +179,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
         rotation: Number(object.rotation),
         zIndex: object.zIndex,
         labelVisible: object.labelVisible,
-        stall: stall ? { id: stall.id, code: stall.code, stallType: stall.stallType, size: stall.size, zone: stall.zone, price: Number(stall.price), status: stall.status } : null,
+        stall: stall ? publicStall(stall, viewerParticipationId) : null,
       };
     }),
   };
@@ -169,7 +190,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
  * published plan is simply absent). Same authorization contract as before: callers
  * decide whether the caller may see this exhibition at all.
  */
-export async function getPublishedFloorPlans(exhibitionId: string, db: FloorPlanQueryClient = prisma): Promise<PublishedFloorPlanResult[]> {
+export async function getPublishedFloorPlans(exhibitionId: string, db: FloorPlanQueryClient = prisma, viewerParticipationId?: string): Promise<PublishedFloorPlanResult[]> {
   const plans = await db.$queryRaw<PublishedPlanRow[]>(Prisma.sql`
     SELECT p.id, p.name, p."canvasWidth", p."canvasHeight", p."backgroundUrl", p."backgroundOpacity", p."backgroundBrightness", p."backgroundFit", p."scaleMetresPerUnit", p."publishedAt",
            h.id AS "hallId", h.name AS "hallName"
@@ -178,11 +199,11 @@ export async function getPublishedFloorPlans(exhibitionId: string, db: FloorPlan
     WHERE p."exhibitionId" = ${exhibitionId} AND p.status = 'published'
     ORDER BY h."sortOrder" ASC, h."createdAt" ASC, h.id ASC
   `);
-  return Promise.all(plans.map((plan) => loadPublishedPlan(plan, db)));
+  return Promise.all(plans.map((plan) => loadPublishedPlan(plan, db, viewerParticipationId)));
 }
 
 /** The first hall's published plan (kept for callers that predate halls). */
-export async function getPublishedFloorPlan(exhibitionId: string, db: FloorPlanQueryClient = prisma): Promise<PublishedFloorPlanResult | null> {
-  const plans = await getPublishedFloorPlans(exhibitionId, db);
+export async function getPublishedFloorPlan(exhibitionId: string, db: FloorPlanQueryClient = prisma, viewerParticipationId?: string): Promise<PublishedFloorPlanResult | null> {
+  const plans = await getPublishedFloorPlans(exhibitionId, db, viewerParticipationId);
   return plans[0] ?? null;
 }

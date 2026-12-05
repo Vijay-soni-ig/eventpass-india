@@ -125,6 +125,11 @@ export interface Stall {
   size: string | null;
   /** Organizer-defined grouping ("Entrance", "Hall A north"); coloured on the map and priced in bulk. */
   zone?: string | null;
+  /** Organizer holds (organizer view): an active hold keeps the stall for one exhibitor. */
+  holdActive?: boolean;
+  heldForName?: string | null;
+  heldUntil?: string | null;
+  holdNote?: string | null;
   price: string | number;
   status: StallStatus;
   posX: string | number | null;

@@ -111,6 +111,8 @@ export interface PublicStallSummary {
   size?: string | null;
   /** Organizer-defined grouping; absent on older responses. */
   zone?: string | null;
+  /** Exhibitor view only: the organizer is holding this stall for you, so you can reserve it. */
+  heldForYou?: boolean;
   price: string | number;
   status: StallStatus;
 }

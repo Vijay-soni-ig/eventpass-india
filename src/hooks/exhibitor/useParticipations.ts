@@ -28,6 +28,18 @@ export interface Participation {
   updatedAt: string;
   exhibition?: Exhibition;
   stalls?: Stall[];
+  /** Free stalls the organizer is currently holding for this participation. */
+  heldStalls?: HeldStall[];
+}
+
+export interface HeldStall {
+  id: string;
+  code: string | null;
+  stallType: Stall["stallType"];
+  size: string | null;
+  price: string | number;
+  heldUntil: string | null;
+  holdNote: string | null;
 }
 
 export interface ParticipationAddOn {

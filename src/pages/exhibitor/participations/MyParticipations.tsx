@@ -90,9 +90,15 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const availableStalls = (exhibition?.stalls ?? [])
-    .filter((s) => s.status === "available")
-    .sort((a, b) => Number(a.price) - Number(b.price));
+  // Stalls the organizer is holding for this exhibitor come first; the public list leaves them out.
+  const heldIds = new Set((participation.heldStalls ?? []).map((s) => s.id));
+  const availableStalls = [
+    ...(participation.heldStalls ?? []).map((s) => ({ ...s, held: true })),
+    ...(exhibition?.stalls ?? [])
+      .filter((s) => s.status === "available" && !heldIds.has(s.id))
+      .sort((a, b) => Number(a.price) - Number(b.price))
+      .map((s) => ({ ...s, held: false })),
+  ];
   const listSelected = availableStalls.find((s) => s.id === listSelectedId) ?? null;
   const hasMap = !!floorPlans && floorPlans.length > 0;
   const isLoading = exhibitionLoading || floorPlanLoading;
@@ -188,6 +194,7 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
                   <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
                   <p className="text-xs capitalize text-muted-foreground">{[stall.stallType, stall.size].filter(Boolean).join(" · ")}</p>
                   <p className="mt-1 text-sm font-medium">₹{Number(stall.price).toLocaleString("en-IN")}</p>
+                  {stall.held && <p className="mt-1 text-xs font-medium text-success-ink">Held for you</p>}
                 </button>
               ))}
             </div>

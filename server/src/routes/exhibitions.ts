@@ -29,6 +29,7 @@ import {
   stallEditBlock,
 } from "../lib/stallRules";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
+import { holdEndProblem, holdIsActive } from "../lib/stallHolds";
 import {
   lockOrganizerForEntitlement,
   assertCanCreateExhibition,
@@ -183,7 +184,12 @@ router.get("/", async (req, res) => {
         },
         include: {
           ticketTypes: true,
-          stalls: { include: { exhibitionExhibitor: { select: { business: { select: { companyName: true } } } } } },
+          stalls: {
+            include: {
+              exhibitionExhibitor: { select: { business: { select: { companyName: true } } } },
+              heldFor: { select: { business: { select: { companyName: true } } } },
+            },
+          },
           event: { select: { id: true } },
           _count: { select: { ticketBookings: true, stallBookings: true } },
         },
@@ -196,9 +202,12 @@ router.get("/", async (req, res) => {
   res.json({
     exhibitions: exhibitions.map(({ event, stalls, ...exhibition }) => ({
       ...exhibition,
-      stalls: stalls.map(({ exhibitionExhibitor, ...stall }) => ({
+      stalls: stalls.map(({ exhibitionExhibitor, heldFor, ...stall }) => ({
         ...stall,
         buyerName: stall.buyerName ?? exhibitionExhibitor?.business.companyName ?? null,
+        // Only an active hold is reported; an expired one reads as no hold.
+        heldForName: holdIsActive(stall) ? (heldFor?.business.companyName ?? "An exhibitor") : null,
+        holdActive: holdIsActive(stall),
       })),
       eventId: event?.id ?? null,
     })),
@@ -1365,6 +1374,90 @@ router.post("/:id/stalls/bulk-delete", exhibitionMutationRateLimit, async (req, 
     metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, requested: ids.length, deleted: count, skipped: skipped.length, codes: eligible.map((row) => row.code).slice(0, MAX_BULK_STALLS) },
   });
   return res.json({ deleted: count, skipped });
+});
+
+// -------- Stall holds --------
+//
+// An organizer can keep a free stall for one approved exhibitor, optionally until a date. The stall stays
+// "available" in the database; reserving it is refused for everyone else while the hold is active, and public
+// screens show it as reserved (see stallHolds.ts). The holder's own reservation clears the hold.
+
+const holdInput = z
+  .object({
+    participationId: z.string().trim().min(1).max(128),
+    /** ISO date or date-time the hold ends; omit or null for "until I release it". */
+    heldUntil: z.string().trim().min(1).max(40).nullable().optional(),
+    note: z.string().trim().max(200).nullable().optional(),
+  })
+  .strict();
+
+router.put("/:id/stalls/:stallId/hold", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = holdInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  let heldUntil: Date | null = null;
+  if (parsed.data.heldUntil) {
+    heldUntil = new Date(parsed.data.heldUntil);
+    // A bare date means the end of that day, so "until 30 June" includes the 30th.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.heldUntil)) heldUntil = new Date(`${parsed.data.heldUntil}T23:59:59.999Z`);
+    const problem = holdEndProblem(heldUntil);
+    if (problem) return res.status(400).json({ error: problem });
+  }
+
+  const stall = await prisma.stall.findFirst({
+    where: { id: req.params.stallId, exhibitionId: existing.id },
+    select: { id: true, code: true, status: true, exhibitionExhibitorId: true },
+  });
+  if (!stall) return res.status(404).json({ error: "Stall not found" });
+  if (stall.status !== "available" || stall.exhibitionExhibitorId !== null) {
+    return res.status(409).json({ error: "Only an available stall can be held." });
+  }
+  const participation = await prisma.exhibitionExhibitor.findFirst({
+    where: { id: parsed.data.participationId, exhibitionId: existing.id },
+    select: { id: true, status: true, business: { select: { companyName: true } } },
+  });
+  if (!participation) return res.status(404).json({ error: "Exhibitor not found for this exhibition" });
+  if (participation.status !== "approved") {
+    return res.status(409).json({ error: "Only an approved exhibitor can have a stall held. Approve their application first." });
+  }
+
+  const result = await prisma.stall.updateMany({
+    where: { id: stall.id, exhibitionId: existing.id, status: "available", exhibitionExhibitorId: null },
+    data: { heldForId: participation.id, heldUntil, holdNote: parsed.data.note?.trim() || null },
+  });
+  if (result.count === 0) return res.status(409).json({ error: "This stall changed while you were holding it. Refresh and try again." });
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "stall.hold_set",
+    entityType: "Stall",
+    entityId: stall.id,
+    metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, code: stall.code, participationId: participation.id, heldUntil: heldUntil?.toISOString() ?? null },
+  });
+  return res.json({ held: true, heldForName: participation.business.companyName, heldUntil });
+});
+
+router.delete("/:id/stalls/:stallId/hold", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const stall = await prisma.stall.findFirst({ where: { id: req.params.stallId, exhibitionId: existing.id }, select: { id: true, code: true, heldForId: true } });
+  if (!stall) return res.status(404).json({ error: "Stall not found" });
+  if (stall.heldForId) {
+    await prisma.stall.updateMany({
+      where: { id: stall.id, exhibitionId: existing.id },
+      data: { heldForId: null, heldUntil: null, holdNote: null },
+    });
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "stall.hold_released",
+      entityType: "Stall",
+      entityId: stall.id,
+      metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, code: stall.code, participationId: stall.heldForId },
+    });
+  }
+  return res.status(204).end();
 });
 
 // -------- Exhibition <-> Exhibitor participation (organizer side) --------
