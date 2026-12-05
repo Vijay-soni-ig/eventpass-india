@@ -1,0 +1,44 @@
+import { Building2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { ExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
+
+/** "Are you an exhibitor?" box on an event page: pick the business (when there are several) and apply to exhibit. */
+export function ExhibitorApplyCard({ application, id = "exhibitor-cta", className }: { application: ExhibitorApplication; id?: string; className?: string }) {
+  const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applyBlocked } = application;
+  return (
+    <Card id={id} className={`scroll-mt-24 border-primary/20 bg-primary/5 p-4 ${className ?? ""}`}>
+      <h4 className="mb-2 font-semibold">Are you an exhibitor?</h4>
+      <p className="mb-3 text-sm text-muted-foreground">Apply to exhibit. The organizer will review your application, and you'll pick a stall once approved.</p>
+      {user && memberships.length > 1 && (
+        <div className="mb-3 space-y-1.5">
+          <label className="text-sm font-medium" htmlFor={`${id}-business`}>
+            Apply as
+          </label>
+          <Select value={selectedBusinessId || undefined} onValueChange={selectBusiness}>
+            <SelectTrigger id={`${id}-business`} aria-label="Choose business for exhibition application">
+              <SelectValue placeholder="Choose a business" />
+            </SelectTrigger>
+            <SelectContent>
+              {memberships.map((membership) => (
+                <SelectItem key={membership.exhibitorBusinessId} value={membership.exhibitorBusinessId}>
+                  {membership.business.companyName || "Unnamed business"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {user && membershipsError && (
+        <p className="mb-3 text-sm text-destructive" role="alert">
+          Could not load your businesses. Refresh and try again.
+        </p>
+      )}
+      <Button variant="outline" className="w-full gap-2" onClick={apply} disabled={applyBlocked}>
+        <Building2 className="h-4 w-4" aria-hidden="true" />
+        {applying ? "Applying..." : "Apply to Exhibit"}
+      </Button>
+    </Card>
+  );
+}

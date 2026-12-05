@@ -1,8 +1,8 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Building2, Calendar, CalendarPlus, ExternalLink, Link2, MapPin, Share2, Ticket, Users } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Phone, Share2, Ticket, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +26,15 @@ import { RefundPolicySection } from "@/components/exhibition/RefundPolicySection
 import { EventFAQ } from "@/components/exhibition/EventFAQ";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
+import StallFloorPlan from "@/components/StallFloorPlan";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
+import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
+import { TicketPurchaseCard } from "@/components/exhibition/TicketPurchaseCard";
+import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
+import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
+import { telHref, useSiteContact } from "@/hooks/useSiteContact";
+import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -61,11 +70,42 @@ export default function EventDetail() {
   const exhibition = exhibitionQuery.data;
   const publishedFloorPlans = floorPlansQuery.data ?? [];
 
+  // Applying to exhibit, the stall map's map/list switch and "find on map" from the exhibitor directory all live here,
+  // so there is one event page for every kind of visitor (the old /exhibition/:id page now redirects to this one).
+  const application = useExhibitorApplication(linkedExhibitionId);
+  const contact = useSiteContact();
+  const [searchParams] = useSearchParams();
+  const [floorPlanView, setFloorPlanView] = useState<"map" | "list">("map");
+  const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
+  const findStallOnMap = (stallId: string) => {
+    setFloorPlanView("map");
+    setMapFocus({ stallId, token: Date.now() });
+    window.setTimeout(() => document.getElementById("stall-map")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
+  // Old links ended in /exhibit (or ?exhibit=1) to jump straight to the exhibitor box.
+  const wantsExhibit = searchParams.has("exhibit");
+  useEffect(() => {
+    if (!wantsExhibit || !exhibition) return;
+    const timer = window.setTimeout(() => document.getElementById("exhibitor-cta")?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+    return () => window.clearTimeout(timer);
+  }, [wantsExhibit, exhibition]);
+
+  const viewedEventId = data?.event.id;
+  useEffect(() => {
+    if (!viewedEventId) return;
+    void trackPersonalizationInteraction({ eventId: viewedEventId, type: "VIEW", metadata: { source: "event_detail" } });
+  }, [viewedEventId]);
+
   if (isLoading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-8 w-2/3" /><Skeleton className="aspect-[21/9] w-full" /><Skeleton className="h-32 w-full" /></main><Footer /></div>;
 
   if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   const { event } = data;
+  // An exhibition that sells through its own ticket types keeps the ticket picker (it hands off to event checkout when
+  // that is enabled); everything else uses the event's ticket list. One of the two, never both.
+  const legacyTicketCard = !!exhibition && !ended && (exhibition.ticketTypes ?? []).length > 0;
+  const showEventTickets = ticketingEnabled && !legacyTicketCard;
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
     const key = participantLabels[participant.participantType] ?? "Participants";
@@ -181,6 +221,7 @@ export default function EventDetail() {
 
             {exhibition && <>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} /></div>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
             </>}
@@ -198,9 +239,9 @@ export default function EventDetail() {
               </Card>
             )}
 
-            {ticketingEnabled && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
-            {ticketingEnabled && ticketsQuery.isError && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description="We couldn’t load ticket availability. Please try again." onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
-            {ticketingEnabled && !ticketsQuery.isLoading && !ticketsQuery.isError && ticketsQuery.data && <Card>
+            {showEventTickets && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
+            {showEventTickets && ticketsQuery.isError && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description="We couldn’t load ticket availability. Please try again." onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
+            {showEventTickets && !ticketsQuery.isLoading && !ticketsQuery.isError && ticketsQuery.data && <Card>
               <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
@@ -215,16 +256,45 @@ export default function EventDetail() {
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participantsQuery.data && participants.length === 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">No participants have been announced yet.</p></CardContent></Card>}
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participants.length > 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent className="space-y-7">{Object.entries(participantGroups).map(([group, items]) => <section key={group}><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3><div className="grid sm:grid-cols-2 gap-4">{items.map(participant => <Link key={participant.id} to={`${getPublicEventPath(event.id)}/participants/${participant.id}`} className="flex gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50">{participant.photoUrl ? <img src={participant.photoUrl} alt="" className="h-14 w-14 rounded-lg object-cover shrink-0" /> : <div className="h-14 w-14 rounded-lg bg-muted flex items-center justify-center shrink-0"><Users className="w-5 h-5 text-muted-foreground" /></div>}<div className="min-w-0"><p className="font-semibold truncate">{participant.name}</p>{(participant.title || participant.organization) && <p className="text-sm text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}{participant.bio && <p className="mt-1 text-sm text-muted-foreground line-clamp-3">{participant.bio}</p>}</div></Link>)}</div></section>)}</CardContent></Card>}
 
-            {exhibition && publishedFloorPlans.length > 0 && <div className="min-w-0">
-              <HallPlans floorPlans={publishedFloorPlans}>
-                {(plan) => <PublishedFloorPlan floorPlan={plan} exhibitionTitle={exhibition.name} />}
-              </HallPlans>
-            </div>}
-            {linkedExhibitionId && <ExhibitorDirectory exhibitionId={linkedExhibitionId} />}
-            {isExhibition && !ended && <Card id="exhibitor-cta" className="border-primary/20 bg-primary/5"><CardContent className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="font-semibold">Want a stall at this exhibition?</p><p className="text-sm text-muted-foreground">See the stall layout and apply to exhibit.</p></div>
-              <Button asChild variant="outline" className="shrink-0"><Link to={`/exhibition/${data.linkedExhibitionId}/exhibit`}>Apply to exhibit</Link></Button>
-            </CardContent></Card>}
+            {exhibition && (publishedFloorPlans.length > 0 || (exhibition.stalls ?? []).length > 0) && (
+              <div id="stall-map" className="min-w-0 scroll-mt-24">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="font-display text-xl font-semibold">Exhibitor stall layout</h2>
+                  {publishedFloorPlans.length > 0 && (
+                    <Tabs value={floorPlanView} onValueChange={(v) => setFloorPlanView(v as "map" | "list")}>
+                      <TabsList>
+                        <TabsTrigger value="map">Map view</TabsTrigger>
+                        <TabsTrigger value="list">List view</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  )}
+                </div>
+                {publishedFloorPlans.length > 0 && floorPlanView === "map" ? (
+                  <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId}>
+                    {(plan) => (
+                      <PublishedFloorPlan
+                        floorPlan={plan}
+                        exhibitionTitle={exhibition.name}
+                        focusStall={mapFocus}
+                        canApply={!ended && application.canApply}
+                        onApply={!ended && application.canApply ? application.apply : undefined}
+                        applyPending={application.applying}
+                      />
+                    )}
+                  </HallPlans>
+                ) : (
+                  <StallFloorPlan
+                    exhibitionId={exhibition.id}
+                    exhibitionTitle={exhibition.name}
+                    stalls={exhibition.stalls ?? []}
+                    canApply={!ended && application.canApply}
+                    onApply={!ended && application.canApply ? application.apply : undefined}
+                    applyPending={application.applying}
+                  />
+                )}
+              </div>
+            )}
+            {linkedExhibitionId && <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />}
 
             <div className="rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
             {exhibition && <div className="rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
@@ -238,8 +308,11 @@ export default function EventDetail() {
             </div></CardContent></Card>
           </div>
 
-          <aside><Card className="sticky top-24"><CardHeader><CardTitle as="h2">{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
-            {ticketingEnabled && minTicket !== null && (
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            {/* Exhibitions that sell tickets through the exhibition's own ticket types (not the event ticketing module). */}
+            {legacyTicketCard && exhibition && <TicketPurchaseCard exhibition={exhibition} isCompleted={false} />}
+            <Card><CardHeader><CardTitle as="h2">{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
+            {showEventTickets && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
                 <p className="text-xs text-muted-foreground">Tickets from</p>
                 <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, ticketPreview[0].currency)}</p>
@@ -249,13 +322,27 @@ export default function EventDetail() {
               <li className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}</li>
               <li className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</li>
             </ul>
-            {ticketingEnabled && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
+            {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
             {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
             {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
-          </CardContent></Card></aside>
+          </CardContent></Card>
+            {isExhibition && !ended && application.canApply && <ExhibitorApplyCard application={application} />}
+            <Card className="p-4">
+              <h4 className="mb-3 font-semibold">Need help?</h4>
+              <div className="space-y-2">
+                {contact.supportPhone && <a href={telHref(contact.supportPhone)} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><Phone className="h-4 w-4" aria-hidden="true" />{contact.supportPhone}</a>}
+                <a href={`mailto:${contact.supportEmail}`} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><Mail className="h-4 w-4" aria-hidden="true" />{contact.supportEmail}</a>
+              </div>
+            </Card>
+          </aside>
         </div>
+        {exhibition && (
+          <div className="mt-14 border-t border-border/60 pt-10">
+            <RelatedExhibitions currentExhibitionId={exhibition.id} category={exhibition.category} city={exhibition.city} />
+          </div>
+        )}
       </section>
       {/* Phones: keep the primary action reachable without scrolling to "Plan your visit". */}
       {ticketingEnabled && !ticketsQuery.isError && (
