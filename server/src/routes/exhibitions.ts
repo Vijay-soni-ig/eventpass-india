@@ -349,6 +349,45 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
   }
 });
 
+// Live stall activity for the organizer's live map: who has each stall and when it last changed. Reads only, but
+// it first releases expired reservations (and offers waitlisted stalls) like the other organizer reads, so the
+// picture matches what exhibitors see.
+router.get("/:id/live-stalls", async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibition:view");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  await releaseExpiredReservations(existing.id);
+  const rows = await prisma.stall.findMany({
+    where: { exhibitionId: existing.id },
+    select: {
+      id: true,
+      code: true,
+      stallType: true,
+      zone: true,
+      price: true,
+      status: true,
+      reservedAt: true,
+      updatedAt: true,
+      heldForId: true,
+      heldUntil: true,
+      buyerName: true,
+      exhibitionExhibitor: { select: { business: { select: { companyName: true } } } },
+      heldFor: { select: { business: { select: { companyName: true } } } },
+    },
+    orderBy: [{ updatedAt: "desc" }],
+  });
+  const stalls = rows.map(({ exhibitionExhibitor, heldFor, heldForId, heldUntil, ...stall }) => {
+    const holdActive = holdIsActive({ heldForId, heldUntil });
+    return {
+      ...stall,
+      price: Number(stall.price),
+      exhibitorName: stall.buyerName ?? exhibitionExhibitor?.business.companyName ?? (exhibitionExhibitor ? "An exhibitor" : null),
+      holdActive,
+      heldForName: holdActive ? (heldFor?.business.companyName ?? "An exhibitor") : null,
+    };
+  });
+  res.json({ stalls, asOf: new Date().toISOString() });
+});
+
 router.get("/:id", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "exhibition:view");
   const exhibition = organizerIds.length
