@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { api } from "@/lib/apiClient";
+import { api, ApiError } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
 import type { Notification, NotificationPreferences } from "@/types/notification";
 
@@ -137,9 +137,15 @@ export function usePushNotificationConfig() {
   const { user } = useAuth();
   return useQuery({
     queryKey: PUSH_CONFIG_KEY,
-    queryFn: () => api.get<PushNotificationConfig>("/api/notifications/push"),
+    // The server answers 503 when push is not set up for this environment. That is an answer, not a failure to retry.
+    queryFn: () =>
+      api.get<PushNotificationConfig>("/api/notifications/push").catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 503) return { enabled: false } as PushNotificationConfig;
+        throw error;
+      }),
     enabled: !!user,
     staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 
