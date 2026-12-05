@@ -129,7 +129,7 @@ export default function UniversalEventOverview() {
   const participantsEnabled = enabledModules.some((module) => participantModules.has(module.moduleType));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
           <Link to="/organizer/events" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Link>

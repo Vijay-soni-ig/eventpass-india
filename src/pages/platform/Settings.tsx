@@ -123,7 +123,7 @@ export default function PlatformSettings() {
 
         <div>
           {section === "general" && (
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4 max-w-xl">
+            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
               <div>
                 <Label htmlFor="platform-name" className="text-xs">Platform name</Label>
                 <Input id="platform-name" value={form.platformName} onChange={(e) => set("platformName", e.target.value)} />
@@ -211,7 +211,7 @@ export default function PlatformSettings() {
           )}
 
           {section === "platform" && (
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4 max-w-xl">
+            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
               <p className="text-xs text-muted-foreground">
                 These controls are enforced by the API. When disabled, new organizer registrations or new exhibitions are rejected. Existing
                 accounts and exhibitions remain available.
@@ -234,7 +234,7 @@ export default function PlatformSettings() {
           )}
 
           {section === "maintenance" && (
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4 max-w-xl">
+            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">Maintenance Mode</p>

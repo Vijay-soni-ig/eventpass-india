@@ -73,7 +73,7 @@ export default function UniversalEventTickets() {
 
   if (event.exhibition) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4">
         {back}
         <UniversalEventWorkspaceNav eventId={event.id} />
         <ErrorState title="Tickets for this event are managed in its exhibition workspace" description="Open the exhibition workspace to manage ticket types for this event." />
@@ -84,7 +84,7 @@ export default function UniversalEventTickets() {
 
   if (event.archivedAt) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4">
         {back}
         <ErrorState title="This event is archived" description="Restore the event to manage its tickets." />
       </div>
@@ -93,7 +93,7 @@ export default function UniversalEventTickets() {
 
   if (!canManage) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4">
         {back}
         <ErrorState title="You don't have access to ticket management" description="Ask an owner or admin of your organization to change your role." />
       </div>
@@ -151,7 +151,7 @@ export default function UniversalEventTickets() {
   const listError = ticketsQuery.error instanceof ApiError ? ticketsQuery.error : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <UniversalEventWorkspaceNav eventId={event.id} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
