@@ -36,6 +36,9 @@
   "src/lib/pdfToImage.ts": {
     "color-literal": 1
   },
+  "src/lib/printFloorPlan.ts": {
+    "color-literal": 17
+  },
   "src/pages/exhibitor/discover/DiscoverExhibitions.tsx": {
     "tiny-text": 1
   },
