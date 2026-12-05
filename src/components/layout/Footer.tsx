@@ -87,9 +87,16 @@ const Footer = () => {
 
         {/* Bottom Bar */}
         <div className="border-t border-white/10 mt-8 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-white/65 text-sm">
-            © 2026 ExhibitTix. All rights reserved.
-          </p>
+          <div className="text-center text-sm text-white/65 md:text-left">
+            <p>© 2026 ExhibitTix. All rights reserved.</p>
+            <p className="mt-1 text-xs text-white/55">
+              Place names from the{" "}
+              <a href="https://github.com/dr5hn/countries-states-cities-database" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-white">
+                countries, states and cities database<span className="sr-only"> (opens in a new tab)</span>
+              </a>{" "}
+              (ODbL).
+            </p>
+          </div>
           <div className="flex items-center gap-4 text-sm md:gap-6">
             <Link to="/terms" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Terms</Link>
             <Link to="/privacy" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Privacy</Link>

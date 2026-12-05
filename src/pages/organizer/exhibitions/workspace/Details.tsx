@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CityPicker } from "@/components/ui/city-picker";
 import { useOutletContext } from "react-router-dom";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -163,14 +164,7 @@ export default function Details() {
           </div>
         )}
 
-        <div className="space-y-2">
-          <Label>City</Label>
-          <Input
-            value={settings.city}
-            onChange={(e) => setSettings({ ...settings, city: e.target.value })}
-            disabled={!canEdit}
-          />
-        </div>
+        <CityPicker idPrefix="details" disabled={!canEdit} value={settings.city} onChange={(city) => setSettings({ ...settings, city })} />
         <div className="space-y-2">
           <Label>Venue</Label>
           <Input

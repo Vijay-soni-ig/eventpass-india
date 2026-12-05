@@ -57,6 +57,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/notifications | User-owned notification state |
 | /api/platform | Super-admin platform boundary |
 | /api/public | Deliberately public event/discovery operations |
+| /api/public/locations | Public read-only country, state and city lists for location dropdowns (in-memory data, validated codes, rate limited, cacheable) |
 | /api/pricing | Public/platform pricing reads |
 | /api/venues | Organizer-owned reusable venue infrastructure |
 | /api/venue-zones | Organizer-owned reusable venue zone infrastructure |

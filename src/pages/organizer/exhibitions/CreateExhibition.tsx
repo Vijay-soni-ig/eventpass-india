@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CityPicker } from "@/components/ui/city-picker";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import { PageHeader } from "@/components/ui/page-header";
@@ -260,20 +261,14 @@ export default function CreateExhibition() {
             <h3 className="font-semibold text-lg">Venue</h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <Label htmlFor="exhibition-city">City *</Label>
-                <Select value={formData.city} onValueChange={(v) => setFormData({ ...formData, city: v })}>
-                  <SelectTrigger id="exhibition-city" aria-invalid={!!errors.city}>
-                    <SelectValue placeholder="Select city" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {cities.map((city) => (
-                      <SelectItem key={city} value={city}>{city}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}
-              </div>
+              <CityPicker
+                className="md:col-span-2"
+                idPrefix="exhibition"
+                required
+                value={formData.city}
+                onChange={(city) => setFormData({ ...formData, city })}
+                error={errors.city}
+              />
 
               {savedVenues.length > 0 && (
                 <div className="space-y-2 md:col-span-2">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CityPicker } from "@/components/ui/city-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Calendar, Check, Ticket, Users } from "lucide-react";
@@ -68,7 +69,7 @@ export default function CreateEvent() {
         <div className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} placeholder="Describe what visitors can expect..." /></div>
         <div className="space-y-2"><Label htmlFor="event-category">Category</Label><EventCategorySelector value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value })} onTotalChange={setCategoryCount} allowNone={!categoryRequired} placeholder="Search and select category" /></div>
         <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(value: "public" | "private") => setForm({ ...form, visibility: value })}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
-        <div className="space-y-2"><Label htmlFor="event-city">City</Label><Input id="event-city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Ahmedabad" /></div>
+        <CityPicker className="sm:col-span-2" idPrefix="event" value={form.city} onChange={(city) => setForm({ ...form, city })} />
         <div className="space-y-2"><Label htmlFor="event-venue">Venue</Label><Input id="event-venue" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} placeholder="Venue name and address" /></div>
         <div className="space-y-2"><Label htmlFor="event-start-date">Start date</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="event-end-date">End date</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>

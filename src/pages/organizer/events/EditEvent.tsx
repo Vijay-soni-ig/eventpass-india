@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CityPicker } from "@/components/ui/city-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -228,7 +229,7 @@ export default function EditEvent() {
             </Select>
           </div>
           <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor="event-city">City *</Label><Input id="event-city" value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={100} /></div>
+          <CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} />
           <div className="space-y-2"><Label htmlFor="event-venue">Venue *</Label><Input id="event-venue" value={form.venue} onChange={(e) => set("venue", e.target.value)} maxLength={200} /></div>
           <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
