@@ -180,11 +180,11 @@ function PreferencesPanel() {
             {CHANNEL_EVENT_ROWS.map((event) => (
               <div key={event.eventType} className="space-y-2">
                 <p className="text-sm font-medium">{event.label}</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-2">
                   {CHANNELS.map((channel) => {
                     const id = `channel-${event.eventType}-${channel.key}`;
                     return (
-                      <div key={channel.key} className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2">
+                      <div key={channel.key} className="flex min-w-[6.5rem] flex-1 items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2">
                         <Label htmlFor={id} className="text-xs">{channel.label}</Label>
                         <Switch
                           id={id}
@@ -249,7 +249,7 @@ export default function Notifications() {
     <div className="min-h-screen bg-background">
       <Header />
       <main>
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="container mx-auto px-4 py-8">
         <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
           <div>
             <h1 className="font-display text-2xl">Notifications</h1>
@@ -260,8 +260,8 @@ export default function Notifications() {
           </Button>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 space-y-4">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="space-y-4">
             <Tabs value={filter} onValueChange={handleFilterChange}>
               <TabsList>
                 <TabsTrigger value="all">All</TabsTrigger>
