@@ -3,8 +3,8 @@ import { eventHasEnded } from "../lib/eventLifecycle";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { optionalAuth } from "../middleware/auth";
-import { registrationCreationRateLimit } from "../middleware/rateLimit";
+import { optionalAuth, requireAuth } from "../middleware/auth";
+import { profileMutationRateLimit, registrationCreationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
 import { canReplayRegistration } from "../lib/registrationIdempotency";
@@ -256,6 +256,68 @@ router.post("/", registrationCreationRateLimit, optionalAuth, async (req, res) =
     }
     throw error;
   }
+});
+
+/** The signed-in person's own registrations, newest first. */
+router.get("/mine", requireAuth, async (req, res) => {
+  const registrations = await prisma.eventRegistration.findMany({
+    where: { userId: req.user!.id },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: {
+      id: true, status: true, registeredAt: true, confirmedAt: true, cancelledAt: true,
+      event: { select: { id: true, title: true, startDate: true, endDate: true, archivedAt: true } },
+    },
+  });
+  return res.json({ registrations: registrations.filter((row) => !row.event.archivedAt).map(({ event, ...row }) => ({
+    ...row,
+    event: { id: event.id, title: event.title, startDate: event.startDate, endDate: event.endDate },
+  })) });
+});
+
+/**
+ * Let an attendee cancel their own registration. Refused once the event has ended
+ * and while they still hold a paid ticket for it (that is cancelled and refunded
+ * through the ticket order, not by dropping the registration underneath it).
+ */
+router.post("/:id/cancel", profileMutationRateLimit, requireAuth, async (req, res) => {
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { id: req.params.id },
+    select: {
+      id: true, userId: true, status: true, eventId: true,
+      event: { select: { id: true, status: true, startDate: true, endDate: true } },
+    },
+  });
+  // Someone else's registration looks exactly like a missing one.
+  if (!registration || registration.userId !== req.user!.id) return res.status(404).json({ error: "Registration not found" });
+  if (registration.status === "CANCELLED") return res.status(409).json({ error: "This registration is already cancelled" });
+  if (eventHasEnded(registration.event)) return res.status(409).json({ error: "This event has ended, so the registration can no longer be changed" });
+
+  const paidTickets = await prisma.eventTicketReservation.count({
+    where: { eventRegistrationId: registration.id, order: { is: { status: "PAID" } } },
+  });
+  if (paidTickets > 0) {
+    return res.status(409).json({ error: "You have a ticket for this event. Cancel the ticket order first, then cancel the registration." });
+  }
+
+  const transition = await prisma.eventRegistration.updateMany({
+    where: { id: registration.id, status: registration.status },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Cancelled by attendee" },
+  });
+  if (transition.count !== 1) return res.status(409).json({ error: "Registration status changed; refresh and try again" });
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.cancelledByAttendee",
+    entityType: "EventRegistration",
+    entityId: registration.id,
+    metadata: { eventId: registration.eventId },
+  });
+  const updated = await prisma.eventRegistration.findUniqueOrThrow({
+    where: { id: registration.id },
+    select: { id: true, status: true, cancelledAt: true },
+  });
+  return res.json({ registration: updated });
 });
 
 export default router;
