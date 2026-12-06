@@ -169,7 +169,7 @@ test("platform admin can edit an organizer's profile, verify/revert KYC, and see
 test("platform organizer usage uses canonical Event lifecycle for active exhibitions", async () => {
   const event = await prisma.event.findFirst({
     where: { exhibition: { id: shared.exhibitionId } },
-    select: { id: true, status: true },
+    select: { id: true, status: true, ownerId: true },
   });
   assert.ok(event?.id, "fixture exhibition must have a linked Event");
 
@@ -182,6 +182,18 @@ test("platform organizer usage uses canonical Event lifecycle for active exhibit
   const publishedUsage = await adminGet(`/api/platform/organizers/${shared.organizerId}/usage`);
   assert.equal(publishedUsage.status, 200, JSON.stringify(publishedUsage.body));
   assert.equal(publishedUsage.body.activeExhibitionsCount, 1, "Event PUBLISHED must count as active");
+
+  // Counted by Event: a published non-exhibition event is included too.
+  const conference = await prisma.event.create({
+    data: { organizerId: shared.organizerId, ownerId: event.ownerId, eventType: "CONFERENCE", title: "Usage count conference", status: "PUBLISHED" },
+  });
+  try {
+    const withConference = await adminGet(`/api/platform/organizers/${shared.organizerId}/usage`);
+    assert.equal(withConference.body.activeExhibitionsCount, 2, "published conference must count");
+    assert.equal(withConference.body.exhibitionsCount, publishedUsage.body.exhibitionsCount + 1);
+  } finally {
+    await prisma.event.delete({ where: { id: conference.id } });
+  }
 });
 
 test("platform organizer list paginates on the server and validates page bounds", async () => {
