@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
@@ -20,7 +21,7 @@ export const dataRequestsAdminRouter = Router();
 
 dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
   const userId = req.user!.id;
-  const [user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests, consents] = await Promise.all([
+  const [user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
@@ -43,10 +44,21 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       orderBy: { createdAt: "desc" },
     }),
     prisma.consentRecord.findMany({ where: { userId }, select: { purpose: true, version: true, source: true, acceptedAt: true }, orderBy: { acceptedAt: "desc" } }),
+    // Registrations made while signed in, plus guest registrations made with this account's email.
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }).then((account) => prisma.eventRegistration.findMany({
+      where: { OR: [{ userId }, ...(account ? [{ email: { equals: account.email, mode: "insensitive" as const } }] : [])] },
+      select: { id: true, eventId: true, fullName: true, email: true, phone: true, companyName: true, status: true, source: true, consentAccepted: true, registeredAt: true, confirmedAt: true, cancelledAt: true },
+      orderBy: { registeredAt: "desc" },
+    })),
+    prisma.eventTicket.findMany({
+      where: { userId },
+      select: { id: true, eventId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, status: true, issuedAt: true, checkedInAt: true },
+      orderBy: { issuedAt: "desc" },
+    }),
   ]);
   await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
   res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
-  res.json({ exportedAt: new Date().toISOString(), user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests, consents });
+  res.json({ exportedAt: new Date().toISOString(), user, ticketBookings, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents });
 });
 
 dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
@@ -106,6 +118,22 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     });
     await tx.ticketBooking.updateMany({ where: { buyerUserId: userId }, data: { attendeeName: null, attendeeEmail: null, attendeePhone: null } });
     await tx.eventTicketReservation.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
+    // Event registrations (signed-in ones and guest ones made with this email), issued event
+    // tickets and leads captured about the person all carry their identity. The rows stay for
+    // the organizer's counts and the check-in history, but no longer name them. Registrations
+    // are unique per event and email, so each gets its own placeholder address.
+    const registrations = await tx.eventRegistration.findMany({
+      where: { OR: [{ userId }, { email: { equals: originalEmail, mode: "insensitive" } }] },
+      select: { id: true },
+    });
+    for (const registration of registrations) {
+      await tx.eventRegistration.update({
+        where: { id: registration.id },
+        data: { fullName: "Erased", email: `erased-${registration.id}@erased.invalid`, phone: null, companyName: null, metadata: Prisma.DbNull },
+      });
+    }
+    await tx.eventTicket.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
+    await tx.eventLead.updateMany({ where: { visitorUserId: userId }, data: { visitorName: "Erased", visitorEmail: null, visitorPhone: null, companyName: null } });
     await revokeAllUserSessions(userId, tx);
     await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
   });
