@@ -49,6 +49,7 @@ model User {
   leadsAssigned                      Lead[]                          @relation("LeadAssignedTo")
   auditLogs                          AuditLog[]
   dataRequests                       DataRequest[]                   @relation("DataRequestSubject")
+  consentRecords                     ConsentRecord[]
   dataRequestsResolved               DataRequest[]                   @relation("DataRequestResolver")
   documentsUploaded                  Document[]
   documentsReviewed                  Document[]                      @relation("DocumentReviewedBy")
@@ -3621,4 +3622,19 @@ model DataRequest {
   @@index([status, createdAt])
   @@index([userId, status])
   @@map("data_requests")
+}
+
+// DPDP proof of consent: what a person agreed to, which version, and when.
+// Kept after account erasure (the account is anonymised, not deleted).
+model ConsentRecord {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    String
+  version    String
+  source     String
+  acceptedAt DateTime @default(now())
+
+  @@index([userId, purpose])
+  @@map("consent_records")
 }

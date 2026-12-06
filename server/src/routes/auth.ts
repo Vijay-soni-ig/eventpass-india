@@ -1,3 +1,4 @@
+import { recordTermsConsent } from "../lib/consent";
 import { Request, Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
@@ -116,6 +117,7 @@ router.post("/signup", authRateLimit, async (req, res) => {
       termsAcceptedAt: new Date(),
     },
   });
+  await recordTermsConsent(user.id, "signup");
 
   if (userType === "exhibitor" && companyName) {
     try {
@@ -368,6 +370,7 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
     if (!user) return res.status(409).json({ error: "Please try again." });
   }
 
+  if (created) await recordTermsConsent(user.id, "email_code_signup");
   await logAudit({
     actorUserId: user.id,
     action: created ? "auth.email_code_signup" : "auth.email_code_login",
