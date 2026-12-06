@@ -173,6 +173,8 @@ const Auth = () => {
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="login-email"
+                        aria-invalid={!!loginForm.formState.errors.email}
+                        aria-describedby={loginForm.formState.errors.email ? 'login-email-error' : undefined}
                         type="email"
                         placeholder="you@example.com"
                         className="pl-10"
@@ -180,7 +182,7 @@ const Auth = () => {
                       />
                     </div>
                     {loginForm.formState.errors.email && (
-                      <p className="text-sm text-destructive">{loginForm.formState.errors.email.message}</p>
+                      <p id="login-email-error" role="alert" className="text-sm text-destructive">{loginForm.formState.errors.email.message}</p>
                     )}
                   </div>
 
@@ -195,6 +197,8 @@ const Auth = () => {
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="login-password"
+                        aria-invalid={!!loginForm.formState.errors.password}
+                        aria-describedby={loginForm.formState.errors.password ? 'login-password-error' : undefined}
                         type={showPassword ? 'text' : 'password'}
                         placeholder="••••••••"
                         className="pl-10 pr-10"
@@ -211,7 +215,7 @@ const Auth = () => {
                       </button>
                     </div>
                     {loginForm.formState.errors.password && (
-                      <p className="text-sm text-destructive">{loginForm.formState.errors.password.message}</p>
+                      <p id="login-password-error" role="alert" className="text-sm text-destructive">{loginForm.formState.errors.password.message}</p>
                     )}
                   </div>
 
@@ -230,6 +234,8 @@ const Auth = () => {
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="signup-name"
+                        aria-invalid={!!signupForm.formState.errors.fullName}
+                        aria-describedby={signupForm.formState.errors.fullName ? 'signup-name-error' : undefined}
                         type="text"
                         placeholder="John Doe"
                         className="pl-10"
@@ -237,7 +243,7 @@ const Auth = () => {
                       />
                     </div>
                     {signupForm.formState.errors.fullName && (
-                      <p className="text-sm text-destructive">{signupForm.formState.errors.fullName.message}</p>
+                      <p id="signup-name-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.fullName.message}</p>
                     )}
                   </div>
 
@@ -247,6 +253,8 @@ const Auth = () => {
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="signup-email"
+                        aria-invalid={!!signupForm.formState.errors.email}
+                        aria-describedby={signupForm.formState.errors.email ? 'signup-email-error' : undefined}
                         type="email"
                         placeholder="you@example.com"
                         className="pl-10"
@@ -254,7 +262,7 @@ const Auth = () => {
                       />
                     </div>
                     {signupForm.formState.errors.email && (
-                      <p className="text-sm text-destructive">{signupForm.formState.errors.email.message}</p>
+                      <p id="signup-email-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.email.message}</p>
                     )}
                   </div>
 
@@ -264,6 +272,8 @@ const Auth = () => {
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="signup-password"
+                        aria-invalid={!!signupForm.formState.errors.password}
+                        aria-describedby={signupForm.formState.errors.password ? 'signup-password-error' : undefined}
                         type={showPassword ? 'text' : 'password'}
                         placeholder="12+ chars, upper/lower/number/symbol"
                         className="pl-10 pr-10"
@@ -281,7 +291,7 @@ const Auth = () => {
                     </div>
                     <p className="text-xs text-muted-foreground">Use 12–128 characters with uppercase, lowercase, number, and special character.</p>
                     {signupForm.formState.errors.password && (
-                      <p className="text-sm text-destructive">{signupForm.formState.errors.password.message}</p>
+                      <p id="signup-password-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.password.message}</p>
                     )}
                   </div>
 
@@ -291,6 +301,8 @@ const Auth = () => {
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         id="signup-confirm-password"
+                        aria-invalid={!!signupForm.formState.errors.confirmPassword}
+                        aria-describedby={signupForm.formState.errors.confirmPassword ? 'signup-confirm-password-error' : undefined}
                         type={showConfirmPassword ? 'text' : 'password'}
                         placeholder="••••••••"
                         className="pl-10 pr-10"
@@ -307,7 +319,7 @@ const Auth = () => {
                       </button>
                     </div>
                     {signupForm.formState.errors.confirmPassword && (
-                      <p className="text-sm text-destructive">{signupForm.formState.errors.confirmPassword.message}</p>
+                      <p id="signup-confirm-password-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.confirmPassword.message}</p>
                     )}
                   </div>
 
@@ -319,6 +331,8 @@ const Auth = () => {
                           <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="signup-company"
+                            aria-invalid={!!signupForm.formState.errors.companyName}
+                            aria-describedby={signupForm.formState.errors.companyName ? 'signup-company-error' : undefined}
                             type="text"
                             autoComplete="organization"
                             placeholder="ABC Enterprises Pvt. Ltd."
@@ -327,7 +341,7 @@ const Auth = () => {
                           />
                         </div>
                         {signupForm.formState.errors.companyName && (
-                          <p className="text-sm text-destructive">{signupForm.formState.errors.companyName.message}</p>
+                          <p id="signup-company-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.companyName.message}</p>
                         )}
                       </div>
                       <div className="space-y-2">
@@ -336,6 +350,8 @@ const Auth = () => {
                           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="signup-phone"
+                            aria-invalid={!!signupForm.formState.errors.phone}
+                            aria-describedby={signupForm.formState.errors.phone ? 'signup-phone-error' : undefined}
                             type="tel"
                             autoComplete="tel"
                             placeholder="+91 98765 43210"
@@ -344,7 +360,7 @@ const Auth = () => {
                           />
                         </div>
                         {signupForm.formState.errors.phone && (
-                          <p className="text-sm text-destructive">{signupForm.formState.errors.phone.message}</p>
+                          <p id="signup-phone-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.phone.message}</p>
                         )}
                       </div>
                     </>
@@ -376,6 +392,8 @@ const Auth = () => {
                     <div className="flex items-start gap-3">
                       <Checkbox
                         id="signup-terms"
+                        aria-invalid={!!signupForm.formState.errors.acceptedTerms}
+                        aria-describedby={signupForm.formState.errors.acceptedTerms ? 'signup-terms-error' : undefined}
                         checked={acceptedTerms}
                         onCheckedChange={(checked) => signupForm.setValue('acceptedTerms', checked === true, { shouldValidate: true })}
                         className="mt-0.5"
@@ -387,7 +405,7 @@ const Auth = () => {
                       </Label>
                     </div>
                     {signupForm.formState.errors.acceptedTerms && (
-                      <p className="text-sm text-destructive">{signupForm.formState.errors.acceptedTerms.message}</p>
+                      <p id="signup-terms-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.acceptedTerms.message}</p>
                     )}
                   </div>
 
