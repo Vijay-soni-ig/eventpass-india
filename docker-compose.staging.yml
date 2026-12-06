@@ -46,6 +46,7 @@ services:
       # persisted public asset origin from the request Host header.
       STORAGE_PUBLIC_BASE_URL: ${STORAGE_PUBLIC_BASE_URL:-https://${STAGING_API_HOST}/api/storage/public}
       EVENT_TICKET_RESERVATION_EXPIRY_ENABLED: ${EVENT_TICKET_RESERVATION_EXPIRY_ENABLED:-true}
+      DATA_RETENTION_ENABLED: ${DATA_RETENTION_ENABLED:-true}
       # Password-reset and team-invite emails link to the web app; without this they would
       # point at http://localhost:5173. Defaults to the staging frontend host.
       APP_BASE_URL: ${APP_BASE_URL:-https://${STAGING_FRONTEND_HOST}}

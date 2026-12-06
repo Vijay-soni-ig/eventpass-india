@@ -37,7 +37,8 @@ Generate each secret separately: `openssl rand -base64 32`.
 - [ ] `PAYMENT_CREDENTIALS_KEY`: 32 random bytes, base64. **Store a copy in your password manager. Never change it** after the first organizer connects Razorpay, or their saved keys can no longer be decrypted.
 - [ ] `RATE_LIMIT_TOPOLOGY=single-instance` (run exactly one API container until a shared rate-limit store exists)
 - [ ] `TRUST_PROXY=true` when a load balancer / Caddy sits in front
-- [ ] `EVENT_TICKET_RESERVATION_EXPIRY_ENABLED=true` on the one API container. This loop releases unpaid ticket holds and moves paid plans whose 12 months are over back to Free (limits already drop on time without it, but the stored plan and admin screens only update when it runs).
+- [ ] `EVENT_TICKET_RESERVATION_EXPIRY_ENABLED=true` on the one API container. This loop releases unpaid ticket holds and moves paid plans whose 12 months are over back to Free (limits already drop on time without it, but the stored plan and admin screens only update when it runs).
+- [ ] `DATA_RETENTION_ENABLED=true` on the one API container. Once a day it deletes login codes 7 days after they expire, read notifications older than a year, and expired sessions (DPDP storage limitation). Payments, orders and audit logs are never touched.
 - [ ] Storage: `STORAGE_PROVIDER=s3` + bucket, region, keys, endpoint
 - [ ] Malware scanning: `UPLOAD_MALWARE_SCAN_ENABLED=true`, `CLAMD_HOST` pointing at a reachable ClamAV daemon
 - [ ] Never set `ALLOW_PLATFORM_COLLECTION`, `ALLOW_TEST_MODE_PAYMENTS` or `PAYMENT_PROVIDER=mock` in production
