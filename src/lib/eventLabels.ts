@@ -22,12 +22,12 @@ const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR",
 export const formatRupees = (amount: number) => inr.format(amount);
 
 /** "Free", "From ₹1,500", "Free and paid tickets" or "Sold out". Null when the event sells no tickets. */
-export function ticketPriceLabel(summary: TicketSummary | null | undefined): { text: string; soldOut: boolean } | null {
+export function ticketPriceLabel(summary: TicketSummary | null | undefined): { text: string; soldOut: boolean; amount?: number } | null {
   if (!summary) return null;
   if (summary.soldOut) return { text: "Sold out", soldOut: true };
   if (summary.maxPrice <= 0) return { text: "Free", soldOut: false };
   if (summary.minPrice <= 0) return { text: "Free and paid tickets", soldOut: false };
-  return { text: `From ${formatRupees(summary.minPrice)}`, soldOut: false };
+  return { text: `From ${formatRupees(summary.minPrice)}`, soldOut: false, amount: summary.minPrice };
 }
 
 /** "1 event", "6 exhibitions". */

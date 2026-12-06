@@ -7,6 +7,7 @@ import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { SaveButton } from "@/components/SaveButton";
 import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import type { Exhibition } from "@/types/exhibitor";
+import { ApproxPrice } from "@/components/ui/approx-price";
 
 interface ExhibitionCardProps {
   exhibition: Exhibition;
@@ -61,7 +62,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
   const priceNode = isUniversalEvent ? null : isFree ? (
     <span className="text-sm font-semibold" style={{ color: "hsl(160, 72%, 36%)" }}>Free</span>
   ) : (
-    <span className="text-sm font-semibold text-foreground">₹{minPrice.toLocaleString("en-IN")} onwards</span>
+    <span className="text-sm font-semibold text-foreground">₹{minPrice.toLocaleString("en-IN")} onwards<ApproxPrice inr={minPrice} /></span>
   );
 
   const image = (

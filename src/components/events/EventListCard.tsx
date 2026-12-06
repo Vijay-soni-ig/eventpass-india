@@ -3,6 +3,7 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
+import { ApproxPrice } from "@/components/ui/approx-price";
 
 /** The few fields of an event the card needs (the list API returns more). */
 export interface EventCardData {
@@ -82,6 +83,7 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
                 price && (
                   <p className={`text-sm font-semibold ${price.soldOut ? "text-destructive-ink" : "text-foreground"}`} data-testid="event-card-price">
                     {price.text}
+                    <ApproxPrice inr={price.amount} />
                   </p>
                 )
               )}

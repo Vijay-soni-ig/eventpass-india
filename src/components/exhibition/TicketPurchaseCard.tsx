@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { getMinTicketPrice } from "@/components/ExhibitionCard";
 import type { Exhibition } from "@/types/exhibitor";
+import { ApproxPrice } from "@/components/ui/approx-price";
 
 // Phase 24 — extracted from ExhibitionDetail.tsx's sidebar for structural
 // reuse. Ticket selection and availability remain Exhibition-compatible;
@@ -44,7 +45,7 @@ export function TicketPurchaseCard({ exhibition, isCompleted }: { exhibition: Ex
       <Card className="overflow-hidden" ref={ticketCardRef}>
         <div className="gradient-hero p-6">
           <p className="text-on-brand/80 text-sm mb-1">Tickets from</p>
-          <p className="text-3xl font-bold text-on-brand">₹{minPrice.toLocaleString("en-IN")}</p>
+          <p className="text-3xl font-bold text-on-brand">₹{minPrice.toLocaleString("en-IN")}<ApproxPrice inr={minPrice} className="text-sm text-on-brand/80" /></p>
         </div>
 
         <CardContent className="p-6">
@@ -102,7 +103,7 @@ export function TicketPurchaseCard({ exhibition, isCompleted }: { exhibition: Ex
                       <h4 className="font-semibold mb-2">{ticket.name}</h4>
 
                       <div className="flex items-baseline gap-2 mb-1">
-                        <span className="text-xl font-bold">₹{price.toLocaleString("en-IN")}</span>
+                        <span className="text-xl font-bold">₹{price.toLocaleString("en-IN")}<ApproxPrice inr={price} /></span>
                       </div>
 
                       {!available ? (
