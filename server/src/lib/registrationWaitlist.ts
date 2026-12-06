@@ -69,6 +69,7 @@ export async function promoteWaitlist(eventId: string, actorUserId: string | nul
         eventId,
         eventTitle: event.title,
         status: registration.status,
+        promotedFromWaitlist: true,
         actorUserId,
       }).catch(() => undefined);
     }
