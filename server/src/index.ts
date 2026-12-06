@@ -1,3 +1,4 @@
+import { runRetention } from "./lib/retention";
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
@@ -82,12 +83,30 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
 }
 
 
+// Daily clean-up of data past its retention period (DPDP). Off unless enabled, like the task above.
+let retentionInterval: ReturnType<typeof setInterval> | null = null;
+if (process.env.DATA_RETENTION_ENABLED === "true") {
+  const runDataRetention = async () => {
+    if (shuttingDown) return;
+    try {
+      const result = await runRetention();
+      console.log(JSON.stringify({ event: "data_retention_run", ...result }));
+    } catch (error) {
+      console.error("Data retention run failed:", error);
+    }
+  };
+  console.log("Data retention job enabled (daily)");
+  retentionInterval = setInterval(() => void runDataRetention(), 24 * 60 * 60 * 1000);
+  void runDataRetention();
+}
+
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}; shutting down gracefully`);
 
   if (reservationExpiryInterval) clearInterval(reservationExpiryInterval);
+  if (retentionInterval) clearInterval(retentionInterval);
 
   server.close(async () => {
     try {
