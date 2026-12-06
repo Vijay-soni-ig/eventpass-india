@@ -2708,6 +2708,7 @@ model EventRegistration {
   eventLeads              EventLead[]
   ticketBookings          TicketBooking[]
   eventTicketReservations EventTicketReservation[]
+  organizerNote           EventRegistrationNote?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 
@@ -2718,6 +2719,20 @@ model EventRegistration {
   @@index([userId, eventId])
   @@index([email])
   @@map("event_registrations")
+}
+
+/// A private organizer-side note about one registration. Kept out of EventRegistration itself so
+/// the public registration endpoints (which return the registration row) can never expose it.
+model EventRegistrationNote {
+  id              String            @id @default(uuid())
+  registrationId  String            @unique
+  registration    EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  note            String
+  updatedByUserId String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@map("event_registration_notes")
 }
 
 enum EventLeadStatus {

@@ -49,6 +49,7 @@ before(async () => {
   guestRegistrationId = (await prisma.eventRegistration.create({
     data: { eventId: eventB.id, fullName: "Data Person", email: email.toUpperCase(), consentAccepted: true, status: "CONFIRMED" },
   })).id;
+  await prisma.eventRegistrationNote.create({ data: { registrationId: linkedRegistrationId, note: "Prefers aisle seat" } });
   bystanderRegistrationId = (await prisma.eventRegistration.create({
     data: { eventId: eventB.id, fullName: "Someone Else", email: `bystander-${ts}@example.com`, consentAccepted: true, status: "CONFIRMED" },
   })).id;
@@ -108,6 +109,7 @@ test("erasure is requested once, completed by a super admin, and anonymises the 
     assert.equal(registration.metadata, null);
     assert.equal(registration.status, "CONFIRMED", "the organizer's counts are unchanged");
   }
+  assert.equal(await prisma.eventRegistrationNote.count({ where: { registrationId: linkedRegistrationId } }), 0, "organizer notes about the person are deleted");
   const bystander = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: bystanderRegistrationId } });
   assert.equal(bystander.fullName, "Someone Else", "other people's registrations are untouched");
   assert.equal((await call(`/api/platform/data-requests/${request.id}/complete`, { method: "POST", auth: adminToken })).status, 409);
