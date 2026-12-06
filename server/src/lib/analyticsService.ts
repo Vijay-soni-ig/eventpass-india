@@ -748,9 +748,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
   ] = await Promise.all([
     prisma.organizer.count(),
     prisma.organizer.count({ where: { suspended: false } }),
-    prisma.event.count({ where: { eventType: "EXHIBITION", status: "PUBLISHED", exhibition: { isNot: null } } }),
+    // Counted by Event (every event type); legacy exhibitions without an Event are added separately.
+    prisma.event.count({ where: { status: "PUBLISHED" } }),
     prisma.exhibition.count({ where: { eventId: null, status: "live" } }),
-    prisma.event.count({ where: { eventType: "EXHIBITION", status: "PUBLISHED", startDate: { gte: now, lte: startingSoonHorizon }, exhibition: { isNot: null } } }),
+    prisma.event.count({ where: { status: "PUBLISHED", startDate: { gte: now, lte: startingSoonHorizon } } }),
     prisma.exhibition.count({ where: { eventId: null, status: "live", startDate: { gte: now, lte: startingSoonHorizon } } }),
     prisma.exhibitorBusiness.count(),
     prisma.exhibitorBusiness.count({ where: { createdAt: { gte: from, lte: to } } }),
@@ -898,7 +899,7 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.refund.count({ where: { status: "REQUESTED" } }),
     prisma.refund.findFirst({ where: { status: "REQUESTED" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     prisma.organizer.count({ where: { kycStatus: "pending" } }),
-    prisma.event.count({ where: { eventType: "EXHIBITION", status: "DRAFT", startDate: { gte: now, lte: draftApproachingHorizon }, exhibition: { isNot: null } } }),
+    prisma.event.count({ where: { status: "DRAFT", startDate: { gte: now, lte: draftApproachingHorizon } } }),
     prisma.exhibition.count({ where: { eventId: null, status: "draft", startDate: { gte: now, lte: draftApproachingHorizon } } }),
     prisma.auditLog.findMany({
       take: 20,
