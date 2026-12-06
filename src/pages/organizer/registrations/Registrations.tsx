@@ -7,6 +7,8 @@ import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -63,6 +65,11 @@ export default function OrganizerRegistrations() {
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const confirm = useConfirm();
+
+  useEffect(() => { setSelected(new Set()); }, [eventId, page, search, status, retryKey]);
 
   const selectedEvent = useMemo(() => events.find((event) => event.id === eventId), [events, eventId]);
 
@@ -122,6 +129,54 @@ export default function OrganizerRegistrations() {
       } : current);
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Unable to update registration");
+    }
+  };
+
+  const selectableIds = (data?.registrations ?? []).filter((item) => item.status !== "CANCELLED").map((item) => item.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
+  const selectedRows = (data?.registrations ?? []).filter((item) => selected.has(item.id));
+  const pendingSelected = selectedRows.filter((item) => item.status === "PENDING").length;
+
+  const toggleSelected = (id: string, checked: boolean) => setSelected((current) => {
+    const next = new Set(current);
+    if (checked) next.add(id); else next.delete(id);
+    return next;
+  });
+
+  const bulkUpdate = async (next: "CONFIRMED" | "CANCELLED") => {
+    const ids = selectedRows.filter((item) => next === "CONFIRMED" ? item.status === "PENDING" : item.status !== "CANCELLED").map((item) => item.id);
+    if (!ids.length) return;
+    if (next === "CANCELLED") {
+      const ok = await confirm({
+        title: `Cancel ${ids.length} registration${ids.length === 1 ? "" : "s"}?`,
+        description: "These visitors will be notified and their spots released. Cancelled registrations cannot be reopened.",
+        confirmLabel: `Cancel ${ids.length} registration${ids.length === 1 ? "" : "s"}`,
+        cancelLabel: "Keep them",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    setBulkBusy(true);
+    try {
+      const result = await api.post<{ results: Array<{ id: string; outcome: string; message?: string }>; summary: { updated: number; skipped: number; failed: number } }>(
+        "/api/organizer/registrations/bulk-status",
+        { eventId, ids, status: next, ...(next === "CANCELLED" ? { cancellationReason: "Cancelled by organizer" } : {}) },
+      );
+      const { updated, skipped, failed } = result.summary;
+      const verb = next === "CONFIRMED" ? "approved" : "cancelled";
+      const parts = [`${updated} ${verb}`];
+      if (skipped) parts.push(`${skipped} skipped`);
+      if (failed) {
+        const reasons = [...new Set(result.results.filter((item) => item.outcome === "failed").map((item) => item.message).filter(Boolean))];
+        parts.push(`${failed} failed${reasons.length ? ` (${reasons.join("; ")})` : ""}`);
+      }
+      if (failed) toast.warning(parts.join(", ")); else toast.success(parts.join(", "));
+      setSelected(new Set());
+      setRetryKey((value) => value + 1);
+    } catch (bulkError) {
+      toast.error(bulkError instanceof ApiError ? bulkError.message : "Unable to update the selected registrations");
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -190,6 +245,19 @@ export default function OrganizerRegistrations() {
         </Select>
       </div>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-secondary/40 p-3" role="region" aria-label="Bulk actions">
+          <span className="text-sm font-medium">{selected.size} selected</span>
+          <Button size="sm" disabled={bulkBusy || pendingSelected === 0} onClick={() => bulkUpdate("CONFIRMED")} title={pendingSelected === 0 ? "None of the selected registrations are pending" : undefined}>
+            <CheckCircle2 className="mr-1.5 h-4 w-4" />Approve{pendingSelected ? ` ${pendingSelected}` : ""} pending
+          </Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => bulkUpdate("CANCELLED")}>
+            <XCircle className="mr-1.5 h-4 w-4" />Cancel selected
+          </Button>
+          <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setSelected(new Set())}>Clear selection</Button>
+        </div>
+      )}
+
       {loading ? <LoadingState label="Loading registrations..." /> : !data?.registrations.length ? (
         <EmptyState icon={UserRoundCheck} title="No registrations found" description={search || status !== "ALL" ? "Try changing your filters." : `No registrations have been submitted for ${selectedEvent?.title ?? "this event"} yet.`} />
       ) : (
@@ -197,6 +265,7 @@ export default function OrganizerRegistrations() {
           <div className="overflow-x-auto">
             <StackTable className="w-full">
               <thead className="bg-secondary/50"><tr>
+                <th className="w-10 p-4"><Checkbox aria-label="Select all registrations on this page" checked={allSelected} disabled={selectableIds.length === 0} onCheckedChange={(checked) => setSelected(checked ? new Set(selectableIds) : new Set())} /></th>
                 <th className="text-left p-4 text-sm font-medium">Visitor</th>
                 <th className="text-left p-4 text-sm font-medium">Company</th>
                 <th className="text-left p-4 text-sm font-medium">Status</th>
@@ -206,6 +275,7 @@ export default function OrganizerRegistrations() {
               <tbody className="divide-y divide-border">
                 {data.registrations.map((registration) => (
                   <tr key={registration.id}>
+                    <td className="p-4"><Checkbox aria-label={`Select registration for ${registration.fullName}`} checked={selected.has(registration.id)} disabled={registration.status === "CANCELLED"} onCheckedChange={(checked) => toggleSelected(registration.id, checked === true)} /></td>
                     <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p></td>
                     <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
                     <td className="p-4"><StatusBadge status={statusBadge(registration.status)} /></td>
