@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
+import type { EventRegistration } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
@@ -215,62 +216,66 @@ const statusSchema = z.object({
   cancellationReason: z.string().trim().max(500).optional(),
 });
 
-router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
-  const parsed = statusSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+type TransitionEvent = { id: string; title: string };
+type TransitionRegistration = { id: string; status: "PENDING" | "CONFIRMED" | "CANCELLED" };
+type TransitionResult =
+  | { ok: true; registration: EventRegistration }
+  | { ok: false; message: string };
 
-  const registration = await prisma.eventRegistration.findUnique({
-    where: { id: req.params.id },
-    select: { id: true, eventId: true, status: true, fullName: true, userId: true, email: true },
+const STATUS_CHANGED_MESSAGE = "Registration status changed; refresh and try again";
+const CAPACITY_FULL_MESSAGE = "Registration capacity is already full";
+
+/**
+ * Cancel one registration. Shared by the single and bulk routes so both apply
+ * identical rules, audit entries and notifications.
+ */
+async function cancelRegistration(
+  event: TransitionEvent,
+  registration: TransitionRegistration,
+  actorUserId: string,
+  reason?: string,
+): Promise<TransitionResult> {
+  // Compare-and-set the status observed by the caller. If a concurrent confirmation
+  // or cancellation changed it first, never overwrite that newer transition.
+  const transition = await prisma.eventRegistration.updateMany({
+    where: { id: registration.id, status: registration.status },
+    data: {
+      status: "CANCELLED",
+      cancelledAt: new Date(),
+      cancellationReason: reason || "Cancelled by organizer",
+    },
   });
-  if (!registration) return res.status(404).json({ error: "Registration not found" });
+  if (transition.count !== 1) return { ok: false, message: STATUS_CHANGED_MESSAGE };
 
-  const event = await loadEvent(registration.eventId, req, "registration:manage");
-  if (!event) return res.status(404).json({ error: "Registration not found" });
-  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot change registrations" });
-
-  if (registration.status === "CANCELLED") return res.status(409).json({ error: "Cancelled registrations cannot be changed" });
-  if (registration.status === parsed.data.status) return res.json({ registration });
-
-  if (parsed.data.status === "CANCELLED") {
-    // Compare-and-set the status observed above. If a concurrent confirmation
-    // or cancellation changed it first, never overwrite that newer transition.
-    const transition = await prisma.eventRegistration.updateMany({
-      where: { id: registration.id, status: registration.status },
-      data: {
-        status: "CANCELLED",
-        cancelledAt: new Date(),
-        cancellationReason: parsed.data.cancellationReason || "Cancelled by organizer",
-      },
-    });
-    if (transition.count !== 1) {
-      return res.status(409).json({ error: "Registration status changed; refresh and try again" });
-    }
-    const updated = await prisma.eventRegistration.findUniqueOrThrow({
-      where: { id: registration.id },
-    });
-    await logAudit({
-      actorUserId: req.user!.id,
-      action: "eventRegistration.cancelled",
-      entityType: "EventRegistration",
-      entityId: updated.id,
-      metadata: { eventId: event.id },
-    });
-    if (updated.userId) {
-      void enqueueRegistrationNotification({
-        type: "REGISTRATION_CANCELLED",
-        registrationId: updated.id,
-        userId: updated.userId,
-        eventId: event.id,
-        eventTitle: event.title,
-        status: updated.status,
-        cancellationReason: updated.cancellationReason,
-        actorUserId: req.user!.id,
-      }).catch(() => undefined);
-    }
-    return res.json({ registration: updated });
+  const updated = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: registration.id } });
+  await logAudit({
+    actorUserId,
+    action: "eventRegistration.cancelled",
+    entityType: "EventRegistration",
+    entityId: updated.id,
+    metadata: { eventId: event.id },
+  });
+  if (updated.userId) {
+    void enqueueRegistrationNotification({
+      type: "REGISTRATION_CANCELLED",
+      registrationId: updated.id,
+      userId: updated.userId,
+      eventId: event.id,
+      eventTitle: event.title,
+      status: updated.status,
+      cancellationReason: updated.cancellationReason,
+      actorUserId,
+    }).catch(() => undefined);
   }
+  return { ok: true, registration: updated };
+}
 
+/** Confirm one PENDING registration without ever exceeding the event capacity. */
+async function confirmRegistration(
+  event: TransitionEvent,
+  registration: TransitionRegistration,
+  actorUserId: string,
+): Promise<TransitionResult> {
   const updated = await prisma.$transaction(async (tx) => {
     await tx.eventRegistrationSettings.upsert({
       where: { eventId: event.id },
@@ -309,19 +314,16 @@ router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
     throw error;
   });
 
-  if (!updated) return res.status(409).json({ error: "Registration capacity is already full" });
-  if ("statusChanged" in updated) {
-    return res.status(409).json({ error: "Registration status changed; refresh and try again" });
-  }
+  if (!updated) return { ok: false, message: CAPACITY_FULL_MESSAGE };
+  if ("statusChanged" in updated) return { ok: false, message: STATUS_CHANGED_MESSAGE };
 
   await logAudit({
-    actorUserId: req.user!.id,
+    actorUserId,
     action: "eventRegistration.confirmed",
     entityType: "EventRegistration",
     entityId: updated.id,
     metadata: { eventId: event.id },
   });
-
   if (updated.userId) {
     void enqueueRegistrationNotification({
       type: "REGISTRATION_CONFIRMED",
@@ -330,11 +332,108 @@ router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
       eventId: event.id,
       eventTitle: event.title,
       status: updated.status,
-      actorUserId: req.user!.id,
+      actorUserId,
     }).catch(() => undefined);
   }
+  return { ok: true, registration: updated };
+}
 
-  return res.json({ registration: updated });
+router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
+  const parsed = statusSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, eventId: true, status: true, fullName: true, userId: true, email: true },
+  });
+  if (!registration) return res.status(404).json({ error: "Registration not found" });
+
+  const event = await loadEvent(registration.eventId, req, "registration:manage");
+  if (!event) return res.status(404).json({ error: "Registration not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot change registrations" });
+
+  if (registration.status === "CANCELLED") return res.status(409).json({ error: "Cancelled registrations cannot be changed" });
+  if (registration.status === parsed.data.status) return res.json({ registration });
+
+  const result = parsed.data.status === "CANCELLED"
+    ? await cancelRegistration(event, registration, req.user!.id, parsed.data.cancellationReason)
+    : await confirmRegistration(event, registration, req.user!.id);
+  if (!result.ok) return res.status(409).json({ error: result.message });
+  return res.json({ registration: result.registration });
+});
+
+const MAX_BULK_REGISTRATIONS = 100;
+const bulkStatusSchema = z.object({
+  eventId: z.string().uuid(),
+  ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_REGISTRATIONS),
+  status: z.enum(["CONFIRMED", "CANCELLED"]),
+  cancellationReason: z.string().trim().max(500).optional(),
+});
+
+type BulkOutcome = { id: string; outcome: "updated" | "skipped" | "failed"; message?: string };
+
+/**
+ * Approve or cancel many registrations of one event. Each row is applied
+ * independently through the same helpers as the single-row route, so a row that
+ * cannot change (capacity full, already cancelled, ...) never blocks the others.
+ */
+router.post("/bulk-status", profileMutationRateLimit, async (req, res) => {
+  const parsed = bulkStatusSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { eventId, status, cancellationReason } = parsed.data;
+  const ids = [...new Set(parsed.data.ids)];
+
+  const event = await loadEvent(eventId, req, "registration:manage");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot change registrations" });
+
+  // Scoping the lookup to the authorized event means a registration id that
+  // belongs to another organizer's event is reported as not found, never changed.
+  const rows = await prisma.eventRegistration.findMany({
+    where: { id: { in: ids }, eventId: event.id },
+    select: { id: true, status: true },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  const results: BulkOutcome[] = [];
+  for (const id of ids) {
+    const registration = byId.get(id);
+    if (!registration) {
+      results.push({ id, outcome: "failed", message: "Registration not found" });
+      continue;
+    }
+    if (registration.status === "CANCELLED") {
+      results.push({ id, outcome: "skipped", message: "Already cancelled" });
+      continue;
+    }
+    if (registration.status === status) {
+      results.push({ id, outcome: "skipped", message: status === "CONFIRMED" ? "Already confirmed" : "Already cancelled" });
+      continue;
+    }
+    try {
+      const result = status === "CANCELLED"
+        ? await cancelRegistration(event, registration, req.user!.id, cancellationReason)
+        : await confirmRegistration(event, registration, req.user!.id);
+      results.push(result.ok ? { id, outcome: "updated" } : { id, outcome: "failed", message: result.message });
+    } catch {
+      results.push({ id, outcome: "failed", message: "Unexpected error; try again" });
+    }
+  }
+
+  const summary = {
+    updated: results.filter((r) => r.outcome === "updated").length,
+    skipped: results.filter((r) => r.outcome === "skipped").length,
+    failed: results.filter((r) => r.outcome === "failed").length,
+  };
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.bulkStatusUpdated",
+    entityType: "Event",
+    entityId: event.id,
+    metadata: { eventId: event.id, status, requested: ids.length, ...summary },
+  });
+
+  return res.json({ results, summary });
 });
 
 export default router;
