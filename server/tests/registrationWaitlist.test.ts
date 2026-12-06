@@ -1,0 +1,137 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { prisma } from "../src/lib/prisma";
+import { app } from "../src/app";
+
+after(async () => {
+  await prisma.$disconnect();
+});
+
+async function signup(baseUrl: string, email: string, userType: "organizer" | "visitor") {
+  const response = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": email },
+    body: JSON.stringify({ email, password: "ValidPassword!123", fullName: `Wait ${userType}`, userType }),
+  });
+  assert.equal(response.status, 201);
+  return await response.json() as { token: string; user: { id: string } };
+}
+
+test("waitlist queues past capacity and promotes in order when a seat frees up", async () => {
+  const server = app.listen(0);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://localhost:${address.port}`;
+  const suffix = Date.now();
+
+  try {
+    const organizer = await signup(baseUrl, `wait-org-${suffix}@example.com`, "organizer");
+    const membership = await prisma.organizerMembership.findFirstOrThrow({ where: { userId: organizer.user.id, status: "active" } });
+    const event = await prisma.event.create({
+      data: {
+        organizerId: membership.organizerId,
+        ownerId: organizer.user.id,
+        title: `Waitlist Expo ${suffix}`,
+        eventType: "CONFERENCE",
+        status: "PUBLISHED",
+        visibility: "public",
+        startDate: new Date("2027-03-01"),
+        endDate: new Date("2027-03-02"),
+        moduleEnablements: { create: [{ moduleType: "REGISTRATION", enabled: true }] },
+      },
+    });
+    const orgHeaders = { Authorization: `Bearer ${organizer.token}`, "Content-Type": "application/json" };
+
+    const putSettings = (body: unknown) =>
+      fetch(`${baseUrl}/api/organizer/registrations/settings/${event.id}`, { method: "PUT", headers: orgHeaders, body: JSON.stringify(body) });
+    const register = (name: string) =>
+      fetch(`${baseUrl}/api/registrations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `${name}-${suffix}` },
+        body: JSON.stringify({ eventId: event.id, fullName: name, email: `${name.toLowerCase()}-${suffix}@example.com`, consentAccepted: true }),
+      });
+
+    // Capacity 1 and no waitlist: the second person is refused, as before.
+    assert.equal((await putSettings({ enabled: true, capacity: 1, requiresApproval: false })).status, 200);
+    assert.equal((await register("Alpha")).status, 201);
+    assert.equal((await register("Bravo")).status, 409);
+
+    // Waitlist on: the same situation queues the person instead.
+    const on = await putSettings({ enabled: true, capacity: 1, requiresApproval: false, waitlistEnabled: true });
+    assert.equal(on.status, 200);
+    assert.equal(((await on.json()) as { settings: { waitlistEnabled: boolean } }).settings.waitlistEnabled, true);
+
+    const bravo = await register("Bravo");
+    assert.equal(bravo.status, 201);
+    const bravoRow = ((await bravo.json()) as { registration: { id: string; status: string } }).registration;
+    assert.equal(bravoRow.status, "WAITLISTED");
+    await new Promise((r) => setTimeout(r, 15));
+    const charlie = await register("Charlie");
+    const charlieRow = ((await charlie.json()) as { registration: { id: string; status: string } }).registration;
+    assert.equal(charlieRow.status, "WAITLISTED");
+
+    // Duplicate waitlist entry is rejected like any active registration.
+    assert.equal((await register("Bravo")).status, 409);
+
+    // Waitlisted people do not use capacity and cannot be approved by hand.
+    const analytics = await (await fetch(`${baseUrl}/api/organizer/registrations/analytics/${event.id}`, { headers: orgHeaders })).json() as {
+      totals: { waitlisted: number; confirmed: number }; capacity: { utilization: number }; funnel: { registered: number };
+    };
+    assert.equal(analytics.totals.waitlisted, 2);
+    assert.equal(analytics.capacity.utilization, 100);
+    assert.equal(analytics.funnel.registered, 1);
+
+    const approve = await fetch(`${baseUrl}/api/organizer/registrations/${bravoRow.id}/status`, {
+      method: "PATCH", headers: orgHeaders, body: JSON.stringify({ status: "CONFIRMED" }),
+    });
+    assert.equal(approve.status, 409);
+    assert.match(((await approve.json()) as { error: string }).error, /waitlist/i);
+
+    const filtered = await (await fetch(`${baseUrl}/api/organizer/registrations?eventId=${event.id}&status=WAITLISTED`, { headers: orgHeaders })).json() as { total: number };
+    assert.equal(filtered.total, 2);
+
+    // Cancelling the confirmed attendee promotes the OLDEST waitlisted person only.
+    const alpha = await prisma.eventRegistration.findFirstOrThrow({ where: { eventId: event.id, fullName: "Alpha" } });
+    const cancel = await fetch(`${baseUrl}/api/organizer/registrations/${alpha.id}/status`, {
+      method: "PATCH", headers: orgHeaders, body: JSON.stringify({ status: "CANCELLED" }),
+    });
+    assert.equal(cancel.status, 200);
+    const afterCancel = await prisma.eventRegistration.findMany({ where: { id: { in: [bravoRow.id, charlieRow.id] } } });
+    assert.equal(afterCancel.find((r) => r.id === bravoRow.id)?.status, "CONFIRMED");
+    assert.ok(afterCancel.find((r) => r.id === bravoRow.id)?.confirmedAt);
+    assert.equal(afterCancel.find((r) => r.id === charlieRow.id)?.status, "WAITLISTED");
+    assert.ok(await prisma.auditLog.findFirst({ where: { action: "eventRegistration.promotedFromWaitlist", entityId: bravoRow.id } }));
+
+    // Raising the capacity promotes the next person without any cancellation.
+    const raise = await putSettings({ enabled: true, capacity: 2, requiresApproval: false, waitlistEnabled: true });
+    assert.equal(((await raise.json()) as { promotedFromWaitlist: number }).promotedFromWaitlist, 1);
+    assert.equal((await prisma.eventRegistration.findUniqueOrThrow({ where: { id: charlieRow.id } })).status, "CONFIRMED");
+
+    // With approval required, a promoted person lands in PENDING, and a waitlisted person can cancel themselves.
+    assert.equal((await putSettings({ enabled: true, capacity: 2, requiresApproval: true, waitlistEnabled: true })).status, 200);
+    const delta = await register("Delta");
+    const deltaRow = ((await delta.json()) as { registration: { id: string; status: string } }).registration;
+    assert.equal(deltaRow.status, "WAITLISTED");
+    const echo = await register("Echo");
+    const echoRow = ((await echo.json()) as { registration: { id: string; status: string } }).registration;
+    assert.equal(echoRow.status, "WAITLISTED");
+    const bulk = await fetch(`${baseUrl}/api/organizer/registrations/bulk-status`, {
+      method: "POST", headers: orgHeaders, body: JSON.stringify({ eventId: event.id, status: "CANCELLED", ids: [charlieRow.id] }),
+    });
+    assert.equal(bulk.status, 200);
+    const delta2 = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: deltaRow.id } });
+    assert.equal(delta2.status, "PENDING", "promoted into an approval-required event waits for approval");
+    assert.equal((await prisma.eventRegistration.findUniqueOrThrow({ where: { id: echoRow.id } })).status, "WAITLISTED");
+
+    const echoUser = await signup(baseUrl, `wait-echo-${suffix}@example.com`, "visitor");
+    await prisma.eventRegistration.update({ where: { id: echoRow.id }, data: { userId: echoUser.user.id } });
+    const mine = await (await fetch(`${baseUrl}/api/registrations/mine`, { headers: { Authorization: `Bearer ${echoUser.token}` } })).json() as { registrations: Array<{ status: string }> };
+    assert.equal(mine.registrations[0].status, "WAITLISTED");
+    const selfCancel = await fetch(`${baseUrl}/api/registrations/${echoRow.id}/cancel`, {
+      method: "POST", headers: { Authorization: `Bearer ${echoUser.token}`, "X-Test-Rate-Limit-Key": `echo-cancel-${suffix}` },
+    });
+    assert.equal(selfCancel.status, 200);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

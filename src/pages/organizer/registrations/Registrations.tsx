@@ -8,6 +8,7 @@ import { useEvents } from "@/hooks/useEvents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +27,7 @@ type Registration = {
   email: string;
   phone: string | null;
   companyName: string | null;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED";
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
   registeredAt: string;
   confirmedAt: string | null;
   cancelledAt: string | null;
@@ -39,10 +40,11 @@ type Settings = {
   enabled: boolean;
   capacity: number | null;
   requiresApproval: boolean;
+  waitlistEnabled?: boolean;
 };
 
 type Analytics = {
-  totals: { total: number; pending: number; confirmed: number; cancelled: number };
+  totals: { total: number; pending: number; confirmed: number; cancelled: number; waitlisted?: number };
   capacity: { configured: number | null; utilization: number | null };
   approvalRate: number;
   funnel?: { registered: number; confirmed: number; ticketed: number; checkedIn: number };
@@ -51,7 +53,14 @@ type Analytics = {
 };
 
 const statusBadge = (status: Registration["status"]) =>
-  status === "CONFIRMED" ? "verified" : status === "PENDING" ? "pending" : "suspended";
+  status === "CONFIRMED" ? "verified" : status === "PENDING" ? "pending" : status === "WAITLISTED" ? "reserved" : "suspended";
+
+const toDraft = (settings: Settings) => ({
+  enabled: settings.enabled,
+  capacity: settings.capacity === null ? "" : String(settings.capacity),
+  requiresApproval: settings.requiresApproval,
+  waitlistEnabled: settings.waitlistEnabled === true,
+});
 
 export default function OrganizerRegistrations() {
   const [params, setParams] = useSearchParams();
@@ -66,6 +75,8 @@ export default function OrganizerRegistrations() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsDraft, setSettingsDraft] = useState<{ enabled: boolean; capacity: string; requiresApproval: boolean; waitlistEnabled: boolean } | null>(null);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,11 +122,31 @@ export default function OrganizerRegistrations() {
     let cancelled = false;
     setSettingsLoading(true);
     api.get<{ settings: Settings }>(`/api/organizer/registrations/settings/${eventId}`)
-      .then((result) => { if (!cancelled) setSettings(result.settings); })
+      .then((result) => { if (!cancelled) { setSettings(result.settings); setSettingsDraft(toDraft(result.settings)); } })
       .catch(() => { if (!cancelled) setSettings(null); })
       .finally(() => { if (!cancelled) setSettingsLoading(false); });
     return () => { cancelled = true; };
   }, [eventId]);
+
+  const saveSettings = async () => {
+    if (!settingsDraft) return;
+    const capacity = settingsDraft.capacity.trim() === "" ? null : Number(settingsDraft.capacity);
+    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1)) { toast.error("Capacity must be a whole number of at least 1, or empty for unlimited"); return; }
+    setSettingsSaving(true);
+    try {
+      const result = await api.put<{ settings: Settings; promotedFromWaitlist?: number }>(`/api/organizer/registrations/settings/${eventId}`, {
+        enabled: settingsDraft.enabled, capacity, requiresApproval: settingsDraft.requiresApproval, waitlistEnabled: settingsDraft.waitlistEnabled,
+      });
+      setSettings(result.settings);
+      setSettingsDraft(toDraft(result.settings));
+      toast.success(result.promotedFromWaitlist ? `Settings saved. ${result.promotedFromWaitlist} waitlisted ${result.promotedFromWaitlist === 1 ? "person was" : "people were"} moved up.` : "Registration settings saved");
+      setRetryKey((key) => key + 1);
+    } catch (requestError) {
+      toast.error(requestError instanceof ApiError ? requestError.message : "Settings could not be saved");
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!eventId) return;
@@ -126,7 +157,7 @@ export default function OrganizerRegistrations() {
       .catch(() => { if (!cancelled) setAnalytics(null); })
       .finally(() => { if (!cancelled) setAnalyticsLoading(false); });
     return () => { cancelled = true; };
-  }, [eventId]);
+  }, [eventId, retryKey]);
 
   const updateStatus = async (id: string, next: "CONFIRMED" | "CANCELLED") => {
     try {
@@ -341,6 +372,7 @@ export default function OrganizerRegistrations() {
             <SelectItem value="ALL">All statuses</SelectItem>
             <SelectItem value="PENDING">Pending</SelectItem>
             <SelectItem value="CONFIRMED">Confirmed</SelectItem>
+            <SelectItem value="WAITLISTED">Waitlisted</SelectItem>
             <SelectItem value="CANCELLED">Cancelled</SelectItem>
           </SelectContent>
         </Select>
@@ -379,7 +411,7 @@ export default function OrganizerRegistrations() {
                     <td className="p-4"><Checkbox aria-label={`Select registration for ${registration.fullName}`} checked={selected.has(registration.id)} disabled={registration.status === "CANCELLED"} onCheckedChange={(checked) => toggleSelected(registration.id, checked === true)} /></td>
                     <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p>{registration.organizerNote?.note && <p className="mt-1 max-w-md truncate text-sm italic text-muted-foreground" title={registration.organizerNote.note}>Note: {registration.organizerNote.note}</p>}</td>
                     <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
-                    <td className="p-4"><StatusBadge status={statusBadge(registration.status)} /></td>
+                    <td className="p-4"><StatusBadge status={statusBadge(registration.status)} label={registration.status === "WAITLISTED" ? "Waitlisted" : undefined} /></td>
                     <td className="p-4 text-sm text-muted-foreground">{formatDateTime(registration.registeredAt)}</td>
                     <td className="p-4"><div className="flex justify-end gap-2">
                       <Button size="sm" variant="ghost" onClick={() => openNote(registration)} aria-label={`${registration.organizerNote?.note ? "Edit" : "Add"} note for ${registration.fullName}`}><NotebookPen className="mr-1.5 h-4 w-4" />{registration.organizerNote?.note ? "Edit note" : "Add note"}</Button>
@@ -472,11 +504,13 @@ export default function OrganizerRegistrations() {
 
       <div className="rounded-xl border bg-card p-5">
         <div className="flex items-center gap-2"><Settings2 className="h-5 w-5" /><h2 className="font-semibold">Registration settings</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Current settings are read-only here until the lifecycle policy is finalized.</p>
-        {settingsLoading ? <LoadingState label="Loading settings..." /> : settings && <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-          <div><span className="text-muted-foreground">Enabled:</span> {settings.enabled ? "Yes" : "No"}</div>
-          <div><span className="text-muted-foreground">Capacity:</span> {settings.capacity ?? "Unlimited"}</div>
-          <div><span className="text-muted-foreground">Approval:</span> {settings.requiresApproval ? "Required" : "Automatic"}</div>
+        <p className="mt-1 text-sm text-muted-foreground">Control who can register and what happens when the event fills up.</p>
+        {settingsLoading ? <LoadingState label="Loading settings..." /> : settingsDraft && <div className="mt-4 space-y-4 text-sm">
+          <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-enabled">Registration open</Label><Switch id="reg-enabled" checked={settingsDraft.enabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, enabled: checked })} /></div>
+          <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-approval">Approve each registration manually</Label><Switch id="reg-approval" checked={settingsDraft.requiresApproval} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, requiresApproval: checked })} /></div>
+          <div className="grid gap-2 sm:max-w-xs"><Label htmlFor="reg-capacity">Capacity <span className="text-muted-foreground">(empty for unlimited)</span></Label><Input id="reg-capacity" type="number" min={1} inputMode="numeric" value={settingsDraft.capacity} onChange={(e) => setSettingsDraft({ ...settingsDraft, capacity: e.target.value })} /></div>
+          <div className="flex items-start justify-between gap-4"><div><Label htmlFor="reg-waitlist">Waitlist when full</Label><p className="text-xs text-muted-foreground">People who register after capacity is reached join a queue and are moved up automatically, oldest first, when a seat frees up.</p></div><Switch id="reg-waitlist" checked={settingsDraft.waitlistEnabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, waitlistEnabled: checked })} /></div>
+          <Button size="sm" onClick={saveSettings} disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</Button>
         </div>}
       </div>
     </div>

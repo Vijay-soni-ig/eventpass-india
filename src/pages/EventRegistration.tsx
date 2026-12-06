@@ -15,7 +15,7 @@ import { api, ApiError } from "@/lib/apiClient";
 
 type Registration = {
   id: string;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED";
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
   fullName: string;
   email: string;
 };
@@ -70,13 +70,14 @@ export default function EventRegistration() {
 
   if (registration) {
     const pending = registration.status === "PENDING";
+    const waitlisted = registration.status === "WAITLISTED";
     return <div className="min-h-screen bg-background"><Header/><main className="container mx-auto px-4 py-12">
       <Card className="mx-auto max-w-2xl">
         <CardContent className="p-8 text-center space-y-5">
           <CheckCircle2 className="mx-auto h-14 w-14 text-primary"/>
           <div>
-            <h1 className="text-2xl font-semibold">{pending ? "Registration submitted" : "You're registered"}</h1>
-            <p className="mt-2 text-muted-foreground">{pending ? "Your registration is pending organizer approval." : "Your registration has been confirmed."}</p>
+            <h1 className="text-2xl font-semibold">{waitlisted ? "You're on the waitlist" : pending ? "Registration submitted" : "You're registered"}</h1>
+            <p className="mt-2 text-muted-foreground">{waitlisted ? "This event is full right now. If a seat opens up you'll be moved up automatically, in the order people joined." : pending ? "Your registration is pending organizer approval." : "Your registration has been confirmed."}</p>
           </div>
           <div className="rounded-lg border bg-muted/30 p-4 text-left text-sm">
             <p><span className="font-medium">Event:</span> {event.title}</p>

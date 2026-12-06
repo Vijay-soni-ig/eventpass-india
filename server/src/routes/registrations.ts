@@ -8,6 +8,7 @@ import { profileMutationRateLimit, registrationCreationRateLimit } from "../midd
 import { logAudit } from "../lib/audit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
 import { canReplayRegistration } from "../lib/registrationIdempotency";
+import { promoteWaitlist } from "../lib/registrationWaitlist";
 
 const router = Router();
 
@@ -148,6 +149,7 @@ router.post("/", registrationCreationRateLimit, optionalAuth, async (req, res) =
         }
       }
 
+      let atCapacity = false;
       if (settings.capacity !== null) {
         const used = await tx.eventRegistration.count({
           where: {
@@ -155,14 +157,17 @@ router.post("/", registrationCreationRateLimit, optionalAuth, async (req, res) =
             status: { in: ["PENDING", "CONFIRMED"] },
           },
         });
-        if (used >= settings.capacity) {
+        atCapacity = used >= settings.capacity;
+        if (atCapacity && !settings.waitlistEnabled) {
           const error = new Error("Registration capacity has been reached");
           error.name = "CAPACITY_REACHED";
           throw error;
         }
       }
 
-      const status = settings.requiresApproval ? "PENDING" : "CONFIRMED";
+      // Past capacity with the waitlist on, the person queues instead of being turned away.
+      // Waitlisted rows do not use a seat; they are promoted in order as seats free up.
+      const status = atCapacity ? "WAITLISTED" : settings.requiresApproval ? "PENDING" : "CONFIRMED";
       if (reactivationCandidate) {
         const registration = await tx.eventRegistration.update({
           where: { id: reactivationCandidate.id },
@@ -313,6 +318,8 @@ router.post("/:id/cancel", profileMutationRateLimit, requireAuth, async (req, re
     entityId: registration.id,
     metadata: { eventId: registration.eventId },
   });
+  // A freed seat goes to the next person on the waitlist.
+  await promoteWaitlist(registration.eventId, req.user!.id).catch(() => undefined);
   const updated = await prisma.eventRegistration.findUniqueOrThrow({
     where: { id: registration.id },
     select: { id: true, status: true, cancelledAt: true },

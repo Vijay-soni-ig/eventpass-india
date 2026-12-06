@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/dateFormat";
 
 type MyRegistration = {
   id: string;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED";
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
   registeredAt: string;
   event: { id: string; title: string; startDate: string | null; endDate: string | null };
 };
@@ -19,6 +19,7 @@ type MyRegistration = {
 const BADGE = {
   PENDING: { status: "pending", label: "Awaiting approval" },
   CONFIRMED: { status: "verified", label: "Registered" },
+  WAITLISTED: { status: "reserved", label: "On the waitlist" },
   CANCELLED: { status: "suspended", label: "Cancelled" },
 } as const;
 

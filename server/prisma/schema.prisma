@@ -2527,6 +2527,7 @@ enum EventRegistrationStatus {
   PENDING
   CONFIRMED
   CANCELLED
+  WAITLISTED
 }
 
 enum EventRegistrationSource {
@@ -2680,6 +2681,7 @@ model EventRegistrationSettings {
   enabled          Boolean  @default(true)
   capacity         Int?
   requiresApproval Boolean  @default(false)
+  waitlistEnabled  Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
