@@ -99,7 +99,7 @@ test("organizer registration analytics is event-scoped and returns lifecycle met
       trend: Array<{ date: string; registrations: number }>;
     };
 
-    assert.deepEqual(body.totals, { total: 3, pending: 1, confirmed: 1, cancelled: 1 });
+    assert.deepEqual(body.totals, { total: 3, pending: 1, confirmed: 1, cancelled: 1, waitlisted: 0 });
     assert.equal(body.capacity.configured, 5);
     // Pending registrations reserve capacity, so utilization reflects both
     // reserved (PENDING) and confirmed registrations.

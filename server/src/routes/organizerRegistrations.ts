@@ -9,6 +9,7 @@ import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
 import { escapeCsvCell } from "../lib/csv";
+import { promoteWaitlist } from "../lib/registrationWaitlist";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -17,6 +18,7 @@ const settingsSchema = z.object({
   enabled: z.boolean(),
   capacity: z.number().int().min(1).nullable(),
   requiresApproval: z.boolean(),
+  waitlistEnabled: z.boolean().optional(),
 });
 
 async function loadEvent(eventId: string, req: import("express").Request, permission: "registration:view" | "registration:manage") {
@@ -35,7 +37,7 @@ router.get("/settings/:eventId", async (req, res) => {
   if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot expose registration settings" });
   const settings = await prisma.eventRegistrationSettings.findUnique({ where: { eventId: event.id } });
   return res.json({
-    settings: settings ?? { eventId: event.id, enabled: true, capacity: null, requiresApproval: false },
+    settings: settings ?? { eventId: event.id, enabled: true, capacity: null, requiresApproval: false, waitlistEnabled: false },
   });
 });
 
@@ -61,18 +63,21 @@ router.put("/settings/:eventId", profileMutationRateLimit, async (req, res) => {
     metadata: { eventId: event.id, ...parsed.data },
   });
 
-  return res.json({ settings });
+  // Raising the capacity (or removing it) can open seats for people already waiting.
+  const promoted = await promoteWaitlist(event.id, req.user!.id).catch(() => []);
+
+  return res.json({ settings, promotedFromWaitlist: promoted.length });
 });
 
 const listSchema = z.object({
   eventId: z.string().uuid(),
-  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED"]).optional(),
+  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED", "WAITLISTED"]).optional(),
   search: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-function registrationWhere(eventId: string, status?: "PENDING" | "CONFIRMED" | "CANCELLED", search?: string) {
+function registrationWhere(eventId: string, status?: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED", search?: string) {
   return {
     eventId,
     ...(status ? { status } : {}),
@@ -151,7 +156,7 @@ router.get("/analytics/:eventId", async (req, res) => {
 
   // Funnel: how many active registrations went on to buy a ticket and then actually arrive.
   // A registration is linked to its purchase through the ticket reservation it created.
-  const activeRegistrations = { eventId: event.id, status: { not: "CANCELLED" as const } };
+  const activeRegistrations = { eventId: event.id, status: { in: ["PENDING", "CONFIRMED"] as Array<"PENDING" | "CONFIRMED"> } };
   const [ticketed, checkedIn, sourceRows] = await Promise.all([
     prisma.eventRegistration.count({
       where: { ...activeRegistrations, eventTicketReservations: { some: { order: { is: { status: "PAID" } } } } },
@@ -169,6 +174,7 @@ router.get("/analytics/:eventId", async (req, res) => {
   const pending = counts.find((row) => row.status === "PENDING")?._count._all ?? 0;
   const confirmed = counts.find((row) => row.status === "CONFIRMED")?._count._all ?? 0;
   const cancelled = counts.find((row) => row.status === "CANCELLED")?._count._all ?? 0;
+  const waitlisted = counts.find((row) => row.status === "WAITLISTED")?._count._all ?? 0;
   const capacity = settings?.capacity ?? null;
   const capacityUsed = pending + confirmed;
 
@@ -194,7 +200,7 @@ router.get("/analytics/:eventId", async (req, res) => {
 
   return res.json({
     event: { id: event.id, title: event.title },
-    totals: { total, pending, confirmed, cancelled },
+    totals: { total, pending, confirmed, cancelled, waitlisted },
     capacity: {
       configured: capacity,
       utilization: capacity === null ? null : Number(((capacityUsed / capacity) * 100).toFixed(2)),
@@ -245,12 +251,13 @@ const statusSchema = z.object({
 });
 
 type TransitionEvent = { id: string; title: string };
-type TransitionRegistration = { id: string; status: "PENDING" | "CONFIRMED" | "CANCELLED" };
+type TransitionRegistration = { id: string; status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED" };
 type TransitionResult =
   | { ok: true; registration: EventRegistration }
   | { ok: false; message: string };
 
 const STATUS_CHANGED_MESSAGE = "Registration status changed; refresh and try again";
+const WAITLISTED_MESSAGE = "Waitlisted registrations are promoted automatically when a seat opens";
 const CAPACITY_FULL_MESSAGE = "Registration capacity is already full";
 
 /**
@@ -276,6 +283,8 @@ async function cancelRegistration(
   if (transition.count !== 1) return { ok: false, message: STATUS_CHANGED_MESSAGE };
 
   const updated = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: registration.id } });
+  // The freed seat (if the row held one) goes to the next person on the waitlist.
+  await promoteWaitlist(event.id, actorUserId).catch(() => undefined);
   await logAudit({
     actorUserId,
     action: "eventRegistration.cancelled",
@@ -304,6 +313,7 @@ async function confirmRegistration(
   registration: TransitionRegistration,
   actorUserId: string,
 ): Promise<TransitionResult> {
+  if (registration.status === "WAITLISTED") return { ok: false, message: WAITLISTED_MESSAGE };
   const updated = await prisma.$transaction(async (tx) => {
     await tx.eventRegistrationSettings.upsert({
       where: { eventId: event.id },
