@@ -41,6 +41,8 @@ type Analytics = {
   totals: { total: number; pending: number; confirmed: number; cancelled: number };
   capacity: { configured: number | null; utilization: number | null };
   approvalRate: number;
+  funnel?: { registered: number; confirmed: number; ticketed: number; checkedIn: number };
+  bySource?: Array<{ source: "PUBLIC" | "ORGANIZER" | "ADMIN"; count: number }>;
   trend: Array<{ date: string; registrations: number }>;
 };
 
@@ -315,6 +317,45 @@ export default function OrganizerRegistrations() {
               </div>
               {analytics.capacity.utilization !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, analytics.capacity.utilization)}%` }} /></div>}
             </div>
+            {analytics.funnel && (() => {
+              const funnel = analytics.funnel;
+              const steps = [
+                { label: "Registered", value: funnel.registered },
+                { label: "Confirmed", value: funnel.confirmed },
+                { label: "Bought a ticket", value: funnel.ticketed },
+                { label: "Checked in", value: funnel.checkedIn },
+              ];
+              const base = Math.max(1, funnel.registered);
+              return (
+                <div className="mt-5">
+                  <p className="text-sm font-medium">Registration funnel</p>
+                  <p className="text-xs text-muted-foreground">Active registrations only (cancelled ones are left out).</p>
+                  <ul className="mt-3 space-y-2">
+                    {steps.map((step) => {
+                      const percent = Math.round((step.value / base) * 100);
+                      return (
+                        <li key={step.label}>
+                          <div className="flex items-center justify-between text-sm"><span>{step.label}</span><span className="text-muted-foreground">{step.value} · {percent}%</span></div>
+                          <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} /></div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })()}
+            {analytics.bySource && analytics.bySource.some((item) => item.count > 0) && (
+              <div className="mt-5">
+                <p className="text-sm font-medium">Where registrations came from</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {analytics.bySource.filter((item) => item.count > 0).map((item) => (
+                    <span key={item.source} className="rounded-full border px-3 py-1 text-sm">
+                      {item.source === "PUBLIC" ? "Visitor sign-up" : item.source === "ORGANIZER" ? "Added by organizer" : "Added by admin"}: <strong>{item.count}</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="mt-5">
               <p className="text-sm font-medium">Registrations — last 30 days</p>
               <div className="mt-3 grid grid-cols-10 gap-1 items-end h-24">
