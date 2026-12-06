@@ -30,6 +30,7 @@ import StallFloorPlan from "@/components/StallFloorPlan";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
+import { SimilarEvents } from "@/components/events/SimilarEvents";
 import { TicketPurchaseCard } from "@/components/exhibition/TicketPurchaseCard";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
@@ -350,6 +351,11 @@ export default function EventDetail() {
         {exhibition && (
           <div className="mt-14 border-t border-border/60 pt-10">
             <RelatedExhibitions currentExhibitionId={exhibition.id} category={exhibition.category} city={exhibition.city} />
+          </div>
+        )}
+        {!exhibition && !ended && (
+          <div className="mt-14 border-t border-border/60 pt-10 empty:hidden">
+            <SimilarEvents currentEventId={event.id} categoryId={event.category?.id ?? null} eventType={event.eventType ?? null} />
           </div>
         )}
       </section>
