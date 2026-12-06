@@ -111,13 +111,14 @@ router.get("/export", async (req, res) => {
     select: {
       fullName: true, email: true, phone: true, companyName: true, status: true, source: true,
       registeredAt: true, confirmedAt: true, cancelledAt: true, cancellationReason: true,
+      organizerNote: { select: { note: true } },
     },
   });
 
-  const header = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At", "Confirmed At", "Cancelled At", "Cancellation Reason"];
+  const header = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At", "Confirmed At", "Cancelled At", "Cancellation Reason", "Organizer Note"];
   const rows = registrations.map((r) => [
     r.fullName, r.email, r.phone ?? "", r.companyName ?? "", r.status, r.source,
-    r.registeredAt.toISOString(), r.confirmedAt?.toISOString() ?? "", r.cancelledAt?.toISOString() ?? "", r.cancellationReason ?? "",
+    r.registeredAt.toISOString(), r.confirmedAt?.toISOString() ?? "", r.cancelledAt?.toISOString() ?? "", r.cancellationReason ?? "", r.organizerNote?.note ?? "",
   ].map(escapeCsvCell).join(","));
 
   await logAudit({
@@ -230,6 +231,7 @@ router.get("/", async (req, res) => {
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
+      include: { organizerNote: { select: { note: true, updatedAt: true } } },
     }),
     prisma.eventRegistration.count({ where }),
   ]);
@@ -477,6 +479,38 @@ router.post("/", profileMutationRateLimit, async (req, res) => {
   }
 
   return res.status(201).json({ registration: outcome.registration });
+});
+
+const noteSchema = z.object({ note: z.string().trim().max(1000) });
+
+/** Set, change or (with an empty note) remove the organizer's private note on a registration. */
+router.put("/:id/note", profileMutationRateLimit, async (req, res) => {
+  const parsed = noteSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  const registration = await prisma.eventRegistration.findUnique({ where: { id: req.params.id }, select: { id: true, eventId: true } });
+  if (!registration) return res.status(404).json({ error: "Registration not found" });
+  const event = await loadEvent(registration.eventId, req, "registration:manage");
+  if (!event) return res.status(404).json({ error: "Registration not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot change registrations" });
+
+  if (!parsed.data.note) {
+    await prisma.eventRegistrationNote.deleteMany({ where: { registrationId: registration.id } });
+  } else {
+    await prisma.eventRegistrationNote.upsert({
+      where: { registrationId: registration.id },
+      update: { note: parsed.data.note, updatedByUserId: req.user!.id },
+      create: { registrationId: registration.id, note: parsed.data.note, updatedByUserId: req.user!.id },
+    });
+  }
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.noteUpdated",
+    entityType: "EventRegistration",
+    entityId: registration.id,
+    metadata: { eventId: event.id, removed: !parsed.data.note },
+  });
+  return res.json({ note: parsed.data.note || null });
 });
 
 const MAX_BULK_REGISTRATIONS = 100;

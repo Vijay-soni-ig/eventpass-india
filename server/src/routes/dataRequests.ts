@@ -132,6 +132,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
         data: { fullName: "Erased", email: `erased-${registration.id}@erased.invalid`, phone: null, companyName: null, metadata: Prisma.DbNull },
       });
     }
+    await tx.eventRegistrationNote.deleteMany({ where: { registrationId: { in: registrations.map((registration) => registration.id) } } });
     await tx.eventTicket.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
     await tx.eventLead.updateMany({ where: { visitorUserId: userId }, data: { visitorName: "Erased", visitorEmail: null, visitorPhone: null, companyName: null } });
     await revokeAllUserSessions(userId, tx);

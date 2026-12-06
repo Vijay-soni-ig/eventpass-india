@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, NotebookPen, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,6 +31,7 @@ type Registration = {
   confirmedAt: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  organizerNote?: { note: string } | null;
 };
 
 type Settings = {
@@ -72,6 +74,9 @@ export default function OrganizerRegistrations() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const confirm = useConfirm();
+  const [noteTarget, setNoteTarget] = useState<Registration | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [noteSaving, setNoteSaving] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addForm, setAddForm] = useState({ fullName: "", email: "", phone: "", companyName: "" });
@@ -187,6 +192,30 @@ export default function OrganizerRegistrations() {
     }
   };
 
+  const openNote = (registration: Registration) => {
+    setNoteTarget(registration);
+    setNoteText(registration.organizerNote?.note ?? "");
+  };
+
+  const saveNote = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!noteTarget) return;
+    setNoteSaving(true);
+    try {
+      const result = await api.put<{ note: string | null }>(`/api/organizer/registrations/${noteTarget.id}/note`, { note: noteText });
+      setData((current) => current ? {
+        ...current,
+        registrations: current.registrations.map((item) => item.id === noteTarget.id ? { ...item, organizerNote: result.note ? { note: result.note } : null } : item),
+      } : current);
+      toast.success(result.note ? "Note saved" : "Note removed");
+      setNoteTarget(null);
+    } catch (noteError) {
+      toast.error(noteError instanceof ApiError ? noteError.message : "Unable to save the note");
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
   const addAttendee = async (event: React.FormEvent) => {
     event.preventDefault();
     setAdding(true);
@@ -258,6 +287,26 @@ export default function OrganizerRegistrations() {
         }
       />
 
+      <Dialog open={noteTarget !== null} onOpenChange={(open) => { if (!noteSaving && !open) setNoteTarget(null); }}>
+        <DialogContent>
+          <form onSubmit={saveNote} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Note for {noteTarget?.fullName}</DialogTitle>
+              <DialogDescription>Only your team sees this note. The attendee never does. Leave it empty to remove it.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="registration-note">Note</Label>
+              <Textarea id="registration-note" rows={5} maxLength={1000} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+              <p className="text-xs text-muted-foreground">{noteText.length}/1000</p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={noteSaving} onClick={() => setNoteTarget(null)}>Cancel</Button>
+              <Button type="submit" disabled={noteSaving}>{noteSaving ? "Saving..." : "Save note"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={addOpen} onOpenChange={(open) => { if (!adding) setAddOpen(open); }}>
         <DialogContent>
           <form onSubmit={addAttendee} className="space-y-4">
@@ -328,11 +377,12 @@ export default function OrganizerRegistrations() {
                 {data.registrations.map((registration) => (
                   <tr key={registration.id}>
                     <td className="p-4"><Checkbox aria-label={`Select registration for ${registration.fullName}`} checked={selected.has(registration.id)} disabled={registration.status === "CANCELLED"} onCheckedChange={(checked) => toggleSelected(registration.id, checked === true)} /></td>
-                    <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p></td>
+                    <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p>{registration.organizerNote?.note && <p className="mt-1 max-w-md truncate text-sm italic text-muted-foreground" title={registration.organizerNote.note}>Note: {registration.organizerNote.note}</p>}</td>
                     <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
                     <td className="p-4"><StatusBadge status={statusBadge(registration.status)} /></td>
                     <td className="p-4 text-sm text-muted-foreground">{formatDateTime(registration.registeredAt)}</td>
                     <td className="p-4"><div className="flex justify-end gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => openNote(registration)} aria-label={`${registration.organizerNote?.note ? "Edit" : "Add"} note for ${registration.fullName}`}><NotebookPen className="mr-1.5 h-4 w-4" />{registration.organizerNote?.note ? "Edit note" : "Add note"}</Button>
                       {registration.status === "PENDING" && <Button size="sm" onClick={() => updateStatus(registration.id, "CONFIRMED")}><CheckCircle2 className="mr-1.5 h-4 w-4" />Approve</Button>}
                       {registration.status !== "CANCELLED" && <Button size="sm" variant="outline" onClick={() => updateStatus(registration.id, "CANCELLED")}><XCircle className="mr-1.5 h-4 w-4" />Cancel</Button>}
                     </div></td>
