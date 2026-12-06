@@ -135,3 +135,75 @@ test("waitlist queues past capacity and promotes in order when a seat frees up",
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("waitlisted and promoted attendees get their own notification wording", async () => {
+  const server = app.listen(0);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://localhost:${address.port}`;
+  const suffix = Date.now();
+
+  const intents = async (registrationId: string, expected: number) => {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const rows = await prisma.notificationIntent.findMany({ where: { entity_id: registrationId }, orderBy: { created_at: "asc" } });
+      if (rows.length >= expected) return rows.map((row) => ({ type: row.event_type, payload: row.payload as { title: string; message: string } }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error("notification intents were not enqueued");
+  };
+
+  try {
+    const organizer = await signup(baseUrl, `wait-notify-org-${suffix}@example.com`, "organizer");
+    const holder = await signup(baseUrl, `wait-notify-holder-${suffix}@example.com`, "visitor");
+    const waiter = await signup(baseUrl, `wait-notify-waiter-${suffix}@example.com`, "visitor");
+    const membership = await prisma.organizerMembership.findFirstOrThrow({ where: { userId: organizer.user.id, status: "active" } });
+    const event = await prisma.event.create({
+      data: {
+        organizerId: membership.organizerId,
+        ownerId: organizer.user.id,
+        title: `Notify Expo ${suffix}`,
+        eventType: "CONFERENCE",
+        status: "PUBLISHED",
+        visibility: "public",
+        startDate: new Date("2027-03-01"),
+        endDate: new Date("2027-03-02"),
+        moduleEnablements: { create: [{ moduleType: "REGISTRATION", enabled: true }] },
+      },
+    });
+    await prisma.eventRegistrationSettings.create({ data: { eventId: event.id, enabled: true, capacity: 1, requiresApproval: false, waitlistEnabled: true } });
+
+    const register = async (user: { token: string; user: { id: string } }, name: string) => {
+      const response = await fetch(`${baseUrl}/api/registrations`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${user.token}`, "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `${name}-${suffix}` },
+        body: JSON.stringify({ eventId: event.id, fullName: name, email: `${name.toLowerCase()}-${suffix}@example.com`, consentAccepted: true }),
+      });
+      assert.equal(response.status, 201);
+      return ((await response.json()) as { registration: { id: string; status: string } }).registration;
+    };
+
+    const held = await register(holder, "Holder");
+    assert.equal(held.status, "CONFIRMED");
+    const waiting = await register(waiter, "Waiter");
+    assert.equal(waiting.status, "WAITLISTED");
+
+    const [onList] = await intents(waiting.id, 1);
+    assert.equal(onList.payload.title, "You're on the waitlist");
+    assert.match(onList.payload.message, /waitlist/i);
+    assert.match(onList.payload.message, /Notify Expo/);
+
+    const cancel = await fetch(`${baseUrl}/api/registrations/${held.id}/cancel`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${holder.token}`, "X-Test-Rate-Limit-Key": `holder-cancel-${suffix}` },
+    });
+    assert.equal(cancel.status, 200);
+
+    const all = await intents(waiting.id, 2);
+    const promoted = all.find((row) => row.type === "REGISTRATION_CONFIRMED");
+    assert.ok(promoted, "the promoted person is told they are confirmed");
+    assert.equal(promoted.payload.title, "A seat opened up");
+    assert.match(promoted.payload.message, /now confirmed/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
