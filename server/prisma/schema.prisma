@@ -48,6 +48,8 @@ model User {
   leadsCaptured                      Lead[]                          @relation("LeadCapturedBy")
   leadsAssigned                      Lead[]                          @relation("LeadAssignedTo")
   auditLogs                          AuditLog[]
+  dataRequests                       DataRequest[]                   @relation("DataRequestSubject")
+  dataRequestsResolved               DataRequest[]                   @relation("DataRequestResolver")
   documentsUploaded                  Document[]
   documentsReviewed                  Document[]                      @relation("DocumentReviewedBy")
   refundsRequested                   Refund[]
@@ -1267,19 +1269,19 @@ enum ParticipationStatus {
 }
 
 model ExhibitionExhibitor {
-  id                  String              @id @default(uuid())
+  id                  String               @id @default(uuid())
   exhibitionId        String
-  exhibition          Exhibition          @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  exhibition          Exhibition           @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
   exhibitorBusinessId String
-  business            ExhibitorBusiness   @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
-  status              ParticipationStatus @default(applied)
+  business            ExhibitorBusiness    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  status              ParticipationStatus  @default(applied)
   boothNumber         String?
-  invitedAt           DateTime            @default(now())
+  invitedAt           DateTime             @default(now())
   confirmedAt         DateTime?
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
-  stalls              Stall[]               @relation("StallAllocation")
-  heldStalls          Stall[]               @relation("StallHold")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  stalls              Stall[]              @relation("StallAllocation")
+  heldStalls          Stall[]              @relation("StallHold")
   stallWaitlist       StallWaitlistEntry[]
   stallBookings       StallBooking[]
   leads               Lead[]
@@ -1360,15 +1362,15 @@ enum StallWaitlistStatus {
 // An approved exhibitor queued for a stall someone else holds. When the stall frees up, the first in line is
 // offered it as a time-limited hold (see lib/stallWaitlist.ts).
 model StallWaitlistEntry {
-  id              String               @id @default(uuid())
+  id              String              @id @default(uuid())
   stallId         String
-  stall           Stall                @relation(fields: [stallId], references: [id], onDelete: Cascade)
+  stall           Stall               @relation(fields: [stallId], references: [id], onDelete: Cascade)
   participationId String
-  participation   ExhibitionExhibitor  @relation(fields: [participationId], references: [id], onDelete: Cascade)
-  status          StallWaitlistStatus  @default(waiting)
+  participation   ExhibitionExhibitor @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  status          StallWaitlistStatus @default(waiting)
   offeredAt       DateTime?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   @@unique([stallId, participationId])
   @@index([stallId, status, createdAt])
@@ -1510,29 +1512,29 @@ model ExhibitionHall {
 }
 
 model FloorPlan {
-  id            String             @id @default(uuid())
-  exhibitionId  String
-  exhibition    Exhibition         @relation(fields: [exhibitionId], references: [id], onDelete: Cascade, map: "floor_plans_exhibition_fkey")
-  hallId        String
+  id                   String             @id @default(uuid())
+  exhibitionId         String
+  exhibition           Exhibition         @relation(fields: [exhibitionId], references: [id], onDelete: Cascade, map: "floor_plans_exhibition_fkey")
+  hallId               String
   // Composite relation: the hall must belong to the same exhibition as the plan.
-  hall          ExhibitionHall     @relation(fields: [hallId, exhibitionId], references: [id, exhibitionId], onDelete: Cascade)
-  name          String
-  status        FloorPlanStatus    @default(draft)
-  version       Int                @default(1)
-  backgroundUrl String?
+  hall                 ExhibitionHall     @relation(fields: [hallId, exhibitionId], references: [id, exhibitionId], onDelete: Cascade)
+  name                 String
+  status               FloorPlanStatus    @default(draft)
+  version              Int                @default(1)
+  backgroundUrl        String?
   // How the background image is shown (percentages / fit mode); presentation only.
-  backgroundOpacity    Int         @default(100)
-  backgroundBrightness Int         @default(100)
-  backgroundFit        String      @default("contain")
+  backgroundOpacity    Int                @default(100)
+  backgroundBrightness Int                @default(100)
+  backgroundFit        String             @default("contain")
   // Real-world length of one canvas unit, in metres (null = not calibrated). Enables areas and per-sq-m pricing.
-  scaleMetresPerUnit   Decimal?    @db.Decimal(12, 6)
-  canvasWidth   Decimal            @db.Decimal(12, 2)
-  canvasHeight  Decimal            @db.Decimal(12, 2)
-  publishedAt   DateTime?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  objects       FloorPlanObject[]
-  elements      FloorPlanElement[]
+  scaleMetresPerUnit   Decimal?           @db.Decimal(12, 6)
+  canvasWidth          Decimal            @db.Decimal(12, 2)
+  canvasHeight         Decimal            @db.Decimal(12, 2)
+  publishedAt          DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  objects              FloorPlanObject[]
+  elements             FloorPlanElement[]
 
   @@unique([hallId, name])
   @@index([exhibitionId, status], map: "floor_plans_exhibition_status_idx")
@@ -2322,43 +2324,43 @@ model HomepageBannerRate {
 // image and a date window; a platform admin approves it. It shows only while APPROVED, inside its window, and
 // while the event itself is public and published.
 model HomepageBanner {
-  id           String                @id @default(uuid())
-  organizerId  String
-  organizer    Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  eventId      String
-  event        Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  imageUrl     String
-  altText      String?               @db.VarChar(200)
-  status       HomepageBannerStatus  @default(PENDING)
-  startsAt     DateTime
-  endsAt       DateTime
-  sortOrder    Int                   @default(0)
-  requestNote  String?               @db.VarChar(500)
-  reviewNote   String?               @db.VarChar(500)
+  id            String               @id @default(uuid())
+  organizerId   String
+  organizer     Organizer            @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  eventId       String
+  event         Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  imageUrl      String
+  altText       String?              @db.VarChar(200)
+  status        HomepageBannerStatus @default(PENDING)
+  startsAt      DateTime
+  endsAt        DateTime
+  sortOrder     Int                  @default(0)
+  requestNote   String?              @db.VarChar(500)
+  reviewNote    String?              @db.VarChar(500)
   requestedById String?
-  reviewedById String?
-  reviewedAt   DateTime?
+  reviewedById  String?
+  reviewedAt    DateTime?
   /// Slider position 1..5 (1 is first). Null on banners made before positions were sold.
-  slot         Int?
+  slot          Int?
   /// A city-only banner shows to visitors who picked this city; null means all of India.
-  targetCity   String?               @db.VarChar(120)
-  days         Int?
-  ratePerDay   Decimal?              @db.Decimal(10, 2)
+  targetCity    String?              @db.VarChar(120)
+  days          Int?
+  ratePerDay    Decimal?             @db.Decimal(10, 2)
   /// What the organizer pays, fixed when the request was made. 0 for a complimentary banner.
-  amount       Decimal               @default(0) @db.Decimal(10, 2)
-  currency     String                @default("INR")
+  amount        Decimal              @default(0) @db.Decimal(10, 2)
+  currency      String               @default("INR")
   /// Set by a platform admin when the fee is waived (a partner or a goodwill placement).
   complimentary Boolean              @default(false)
   /// Last moment the organizer can pay while the banner is AWAITING_PAYMENT.
-  payBy        DateTime?
+  payBy         DateTime?
   /// Who is paying (or paid): the owner who pressed Pay. Lets that person, and only them, confirm the checkout.
-  payerUserId  String?
-  paymentId    String?               @unique
-  payment      Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  paidAt       DateTime?
-  refundedAt   DateTime?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  payerUserId   String?
+  paymentId     String?              @unique
+  payment       Payment?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paidAt        DateTime?
+  refundedAt    DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
   @@index([slot, status, startsAt, endsAt])
   @@index([status, startsAt, endsAt])
@@ -3592,4 +3594,31 @@ model OrganizerPaymentAccount {
   payments               Payment[]
 
   @@map("organizer_payment_accounts")
+}
+
+// DPDP data-principal requests. Export is served immediately (and audited);
+// erasure is queued here for a super admin, who anonymises the account while
+// financial and tax records are retained.
+enum DataRequestStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+}
+
+model DataRequest {
+  id           String            @id @default(uuid())
+  userId       String
+  user         User              @relation("DataRequestSubject", fields: [userId], references: [id], onDelete: Restrict)
+  type         String            @default("ERASURE")
+  status       DataRequestStatus @default(PENDING)
+  reason       String?
+  adminNote    String?
+  resolvedById String?
+  resolvedBy   User?             @relation("DataRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime          @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("data_requests")
 }

@@ -392,3 +392,13 @@ export const organizerDemoRequestRateLimit = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
   message: { error: "Too many demo requests. Please try again later." },
 });
+
+/** DPDP data export / erasure requests — a person rarely needs more than a few per hour. */
+export const dataRequestRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many data requests. Please try again later." },
+});
