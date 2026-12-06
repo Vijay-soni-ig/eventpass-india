@@ -1,0 +1,122 @@
+import { randomBytes } from "node:crypto";
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../lib/prisma";
+import { logAudit } from "../lib/audit";
+import { revokeAllUserSessions } from "../lib/authSession";
+import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
+import { dataRequestRateLimit, platformAdminMutationRateLimit } from "../middleware/rateLimit";
+
+/**
+ * DPDP data-principal rights.
+ *  - /api/auth/data-export, /data-requests: the signed-in person's own data.
+ *  - /api/platform/data-requests: super-admin queue that completes erasure.
+ * Erasure anonymises the person; payment, order and tax records are retained
+ * (legal retention) but no longer name them.
+ */
+export const dataRightsRouter = Router();
+export const dataRequestsAdminRouter = Router();
+
+dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
+  const userId = req.user!.id;
+  const [user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
+    }),
+    prisma.ticketBooking.findMany({
+      where: { buyerUserId: userId },
+      select: { id: true, exhibitionId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, quantity: true, amountPaid: true, paymentStatus: true, createdAt: true },
+    }),
+    prisma.eventTicketOrder.findMany({
+      where: { userId },
+      select: { id: true, eventId: true, quantity: true, totalAmount: true, currency: true, status: true, createdAt: true },
+    }),
+    prisma.eventTicketReservation.findMany({
+      where: { userId },
+      select: { id: true, eventId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, quantity: true, status: true, createdAt: true },
+    }),
+    prisma.dataRequest.findMany({
+      where: { userId },
+      select: { id: true, type: true, status: true, reason: true, createdAt: true, resolvedAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
+  res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
+  res.json({ exportedAt: new Date().toISOString(), user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests });
+});
+
+dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
+  const requests = await prisma.dataRequest.findMany({
+    where: { userId: req.user!.id },
+    select: { id: true, type: true, status: true, reason: true, createdAt: true, resolvedAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ requests });
+});
+
+dataRightsRouter.post("/data-requests", requireAuth, dataRequestRateLimit, async (req, res) => {
+  const parsed = z.object({ reason: z.string().trim().max(1000).optional() }).safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const userId = req.user!.id;
+  const pending = await prisma.dataRequest.findFirst({ where: { userId, status: "PENDING" }, select: { id: true } });
+  if (pending) return res.status(409).json({ error: "You already have a pending erasure request." });
+  const request = await prisma.dataRequest.create({
+    data: { userId, type: "ERASURE", reason: parsed.data.reason || null },
+    select: { id: true, type: true, status: true, reason: true, createdAt: true, resolvedAt: true },
+  });
+  await logAudit({ actorUserId: userId, action: "privacy.erasure_requested", entityType: "DataRequest", entityId: request.id });
+  res.status(201).json({ request });
+});
+
+dataRequestsAdminRouter.get("/data-requests", requireAuth, requirePlatformAdmin, async (req, res) => {
+  const status = z.enum(["PENDING", "COMPLETED", "REJECTED"]).safeParse(req.query.status);
+  const requests = await prisma.dataRequest.findMany({
+    where: status.success ? { status: status.data } : {},
+    include: { user: { select: { id: true, email: true, fullName: true, userType: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  res.json({ requests });
+});
+
+dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, requirePlatformAdmin, platformAdminMutationRateLimit, async (req, res) => {
+  const request = await prisma.dataRequest.findUnique({ where: { id: req.params.id }, include: { user: true } });
+  if (!request) return res.status(404).json({ error: "Request not found" });
+  if (request.status !== "PENDING") return res.status(409).json({ error: "Request is already resolved" });
+  if (request.user.platformRole) return res.status(400).json({ error: "Platform admin accounts cannot be erased here." });
+
+  const userId = request.userId;
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        email: `erased-${userId}@erased.invalid`,
+        fullName: "Erased user",
+        phone: null,
+        passwordHash: `!erased:${randomBytes(16).toString("hex")}`,
+        suspended: true,
+        suspendedReason: "Account erased on the person's request",
+        suspendedAt: new Date(),
+      },
+    });
+    await tx.ticketBooking.updateMany({ where: { buyerUserId: userId }, data: { attendeeName: null, attendeeEmail: null, attendeePhone: null } });
+    await tx.eventTicketReservation.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
+    await revokeAllUserSessions(userId, tx);
+    await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
+  });
+  await logAudit({ actorUserId: req.user!.id, action: "privacy.erasure_completed", entityType: "DataRequest", entityId: request.id, metadata: { userId } });
+  res.json({ ok: true, retained: "Payment, order and tax records are kept for legal retention but no longer name the person." });
+});
+
+dataRequestsAdminRouter.post("/data-requests/:id/reject", requireAuth, requirePlatformAdmin, platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = z.object({ note: z.string().trim().min(1).max(1000) }).safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: "A note explaining the rejection is required" });
+  const request = await prisma.dataRequest.findUnique({ where: { id: req.params.id } });
+  if (!request) return res.status(404).json({ error: "Request not found" });
+  if (request.status !== "PENDING") return res.status(409).json({ error: "Request is already resolved" });
+  await prisma.dataRequest.update({ where: { id: request.id }, data: { status: "REJECTED", adminNote: parsed.data.note, resolvedById: req.user!.id, resolvedAt: new Date() } });
+  await logAudit({ actorUserId: req.user!.id, action: "privacy.erasure_rejected", entityType: "DataRequest", entityId: request.id });
+  res.json({ ok: true });
+});

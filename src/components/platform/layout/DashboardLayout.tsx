@@ -40,6 +40,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports" },
   { label: "Support", icon: LifeBuoy, path: "/platform/support" },
+  { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests" },
   { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs" },
   { label: "System settings", icon: Settings, path: "/platform/settings" },
 ];
