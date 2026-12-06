@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startTestServer } from "./helpers/testServer";
 import { MARKETING_SITEMAP_PATHS } from "../src/routes/sitemap";
+import { prisma } from "../src/lib/prisma";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -11,6 +12,7 @@ before(async () => {
 });
 after(async () => {
   await stop();
+  await prisma.$disconnect();
 });
 
 test("sitemap.xml is XML and lists every marketing page", async () => {
@@ -42,4 +44,21 @@ test("robots.txt route declares the sitemap and keeps /organizers crawlable", as
   assert.match(body, /Sitemap: https:\/\/[^\s]+\/sitemap\.xml/);
   assert.match(body, /Disallow: \/organizer\//);
   assert.doesNotMatch(body, /^Disallow: \/organizer$/m);
+});
+
+test("sitemap.xml lists public organizer profiles only, never hidden or suspended ones", async () => {
+  const tag = Date.now();
+  const [visible, hidden, suspended] = await Promise.all([
+    prisma.organizer.create({ data: { name: "Sitemap Visible", slug: `sitemap-visible-${tag}`, publicProfileEnabled: true } }),
+    prisma.organizer.create({ data: { name: "Sitemap Hidden", slug: `sitemap-hidden-${tag}`, publicProfileEnabled: false } }),
+    prisma.organizer.create({ data: { name: "Sitemap Suspended", slug: `sitemap-suspended-${tag}`, publicProfileEnabled: true, suspended: true } }),
+  ]);
+  try {
+    const body = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
+    assert.ok(body.includes(`https://exhibittix.com/organizers/${visible.slug}</loc>`), "public organizer profile must be listed");
+    assert.ok(!body.includes(hidden.slug!), "a profile the organizer has not made public must not be listed");
+    assert.ok(!body.includes(suspended.slug!), "a suspended organizer must not be listed");
+  } finally {
+    await prisma.organizer.deleteMany({ where: { id: { in: [visible.id, hidden.id, suspended.id] } } });
+  }
 });

@@ -16,7 +16,7 @@ const DEFAULT_TITLE = "ExhibitTix | Events & Exhibitions in India";
 const DEFAULT_DESCRIPTION =
   "ExhibitTix is a platform to discover events and exhibitions across India, book tickets and stalls, and run events.";
 
-function absoluteUrl(value: string): string {
+export function absoluteUrl(value: string): string {
   try {
     return new URL(value, SITE_URL).toString();
   } catch {
@@ -67,6 +67,7 @@ export function getDefaultRobots(pathname = window.location.pathname): string {
     /^\/exhibition\/[^/]+\/?$/,
     /^\/exhibition\/[^/]+\/exhibit\/?$/,
     /^\/organizers\/?$/,
+    /^\/organizers\/[^/]+\/?$/,
     /^\/exhibitors\/?$/,
     /^\/(pricing|about|contact|help|how-booking-works|how-exhibitions-work|refund-policy|terms|privacy)\/?$/,
   ];
