@@ -7,6 +7,7 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
+import { escapeCsvCell } from "../lib/csv";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -68,6 +69,68 @@ const listSchema = z.object({
   search: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+function registrationWhere(eventId: string, status?: "PENDING" | "CONFIRMED" | "CANCELLED", search?: string) {
+  return {
+    eventId,
+    ...(status ? { status } : {}),
+    ...(search ? {
+      OR: [
+        { fullName: { contains: search, mode: "insensitive" as const } },
+        { email: { contains: search, mode: "insensitive" as const } },
+        { companyName: { contains: search, mode: "insensitive" as const } },
+      ],
+    } : {}),
+  };
+}
+
+const MAX_EXPORT_ROWS = 10000;
+const exportSchema = listSchema.omit({ page: true, limit: true });
+
+router.get("/export", async (req, res) => {
+  const parsed = exportSchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { eventId, status, search } = parsed.data;
+
+  const event = await loadEvent(eventId, req, "registration:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot expose registrations" });
+
+  const where = registrationWhere(eventId, status, search);
+  const count = await prisma.eventRegistration.count({ where });
+  if (count > MAX_EXPORT_ROWS) {
+    return res.status(413).json({ error: `Export is limited to ${MAX_EXPORT_ROWS.toLocaleString("en-US")} registrations. Apply filters and try again.` });
+  }
+
+  const registrations = await prisma.eventRegistration.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: MAX_EXPORT_ROWS,
+    select: {
+      fullName: true, email: true, phone: true, companyName: true, status: true, source: true,
+      registeredAt: true, confirmedAt: true, cancelledAt: true, cancellationReason: true,
+    },
+  });
+
+  const header = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At", "Confirmed At", "Cancelled At", "Cancellation Reason"];
+  const rows = registrations.map((r) => [
+    r.fullName, r.email, r.phone ?? "", r.companyName ?? "", r.status, r.source,
+    r.registeredAt.toISOString(), r.confirmedAt?.toISOString() ?? "", r.cancelledAt?.toISOString() ?? "", r.cancellationReason ?? "",
+  ].map(escapeCsvCell).join(","));
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.exported",
+    entityType: "Event",
+    entityId: event.id,
+    metadata: { eventId: event.id, count: registrations.length, status: status ?? null, search: search ?? null },
+  });
+
+  const slug = event.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 50) || "event";
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="registrations-${slug}-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return res.send("﻿" + [header.map(escapeCsvCell).join(","), ...rows].join("\n"));
 });
 
 router.get("/analytics/:eventId", async (req, res) => {
@@ -132,17 +195,7 @@ router.get("/", async (req, res) => {
   if (!event) return res.status(404).json({ error: "Event not found" });
   if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot expose registrations" });
 
-  const where = {
-    eventId,
-    ...(status ? { status } : {}),
-    ...(search ? {
-      OR: [
-        { fullName: { contains: search, mode: "insensitive" as const } },
-        { email: { contains: search, mode: "insensitive" as const } },
-        { companyName: { contains: search, mode: "insensitive" as const } },
-      ],
-    } : {}),
-  };
+  const where = registrationWhere(eventId, status, search);
 
   const [registrations, total] = await Promise.all([
     prisma.eventRegistration.findMany({

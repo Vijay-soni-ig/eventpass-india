@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Settings2, UserRoundCheck, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, Settings2, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
@@ -62,6 +62,7 @@ export default function OrganizerRegistrations() {
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
 
   const selectedEvent = useMemo(() => events.find((event) => event.id === eventId), [events, eventId]);
 
@@ -124,6 +125,28 @@ export default function OrganizerRegistrations() {
     }
   };
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const query = new URLSearchParams({ eventId });
+      if (status !== "ALL") query.set("status", status);
+      if (search.trim()) query.set("search", search.trim());
+      const blob = await api.download(`/api/organizer/registrations/export?${query}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `registrations-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (exportError) {
+      toast.error(exportError instanceof ApiError ? exportError.message : "Unable to export registrations");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (eventsLoading) return <LoadingState label="Loading events..." />;
   if (!events.length) return <EmptyState icon={UserRoundCheck} title="No registration-enabled events" description="Enable the Registration module for an event to manage visitor registrations here." />;
   if (error) return <ErrorState title="Couldn't load registrations" description={error} onRetry={() => setRetryKey((value) => value + 1)} />;
@@ -140,6 +163,9 @@ export default function OrganizerRegistrations() {
           <SelectTrigger aria-label="Event" className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
+            <Button variant="outline" onClick={exportCsv} disabled={exporting || !data?.total}>
+              <Download className="mr-1.5 h-4 w-4" />{exporting ? "Exporting..." : "Export CSV"}
+            </Button>
           </>
         }
       />
