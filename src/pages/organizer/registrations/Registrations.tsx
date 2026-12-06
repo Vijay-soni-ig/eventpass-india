@@ -1,13 +1,15 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, Settings2, UserRoundCheck, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -70,6 +72,9 @@ export default function OrganizerRegistrations() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const confirm = useConfirm();
+  const [addOpen, setAddOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addForm, setAddForm] = useState({ fullName: "", email: "", phone: "", companyName: "" });
 
   useEffect(() => { setSelected(new Set()); }, [eventId, page, search, status, retryKey]);
 
@@ -182,6 +187,29 @@ export default function OrganizerRegistrations() {
     }
   };
 
+  const addAttendee = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAdding(true);
+    try {
+      await api.post("/api/organizer/registrations", {
+        eventId,
+        fullName: addForm.fullName.trim(),
+        email: addForm.email.trim(),
+        ...(addForm.phone.trim() ? { phone: addForm.phone.trim() } : {}),
+        ...(addForm.companyName.trim() ? { companyName: addForm.companyName.trim() } : {}),
+      });
+      toast.success(`${addForm.fullName.trim()} was added and confirmed`);
+      setAddOpen(false);
+      setAddForm({ fullName: "", email: "", phone: "", companyName: "" });
+      setPage(1);
+      setRetryKey((value) => value + 1);
+    } catch (addError) {
+      toast.error(addError instanceof ApiError ? addError.message : "Unable to add the attendee");
+    } finally {
+      setAdding(false);
+    }
+  };
+
   const exportCsv = async () => {
     setExporting(true);
     try {
@@ -220,12 +248,34 @@ export default function OrganizerRegistrations() {
           <SelectTrigger aria-label="Event" className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
+            <Button onClick={() => setAddOpen(true)}>
+              <UserPlus className="mr-1.5 h-4 w-4" />Add attendee
+            </Button>
             <Button variant="outline" onClick={exportCsv} disabled={exporting || !data?.total}>
               <Download className="mr-1.5 h-4 w-4" />{exporting ? "Exporting..." : "Export CSV"}
             </Button>
           </>
         }
       />
+
+      <Dialog open={addOpen} onOpenChange={(open) => { if (!adding) setAddOpen(open); }}>
+        <DialogContent>
+          <form onSubmit={addAttendee} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Add attendee</DialogTitle>
+              <DialogDescription>For walk-ins, guests and phone bookings. They are confirmed straight away and use up one spot. If the email belongs to an account, they are notified; otherwise this is just a record.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2"><Label htmlFor="add-attendee-name">Full name</Label><Input id="add-attendee-name" required minLength={2} maxLength={120} value={addForm.fullName} onChange={(e) => setAddForm({ ...addForm, fullName: e.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="add-attendee-email">Email</Label><Input id="add-attendee-email" type="email" required maxLength={254} value={addForm.email} onChange={(e) => setAddForm({ ...addForm, email: e.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="add-attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="add-attendee-phone" maxLength={30} value={addForm.phone} onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="add-attendee-company">Company <span className="text-muted-foreground">(optional)</span></Label><Input id="add-attendee-company" maxLength={160} value={addForm.companyName} onChange={(e) => setAddForm({ ...addForm, companyName: e.target.value })} /></div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={adding} onClick={() => setAddOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={adding}>{adding ? "Adding..." : "Add attendee"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{data?.total ?? 0}</p><p className="text-sm text-muted-foreground">Matching registrations</p></div>

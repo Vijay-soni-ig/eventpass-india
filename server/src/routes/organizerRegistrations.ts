@@ -388,6 +388,97 @@ router.patch("/:id/status", profileMutationRateLimit, async (req, res) => {
   return res.json({ registration: result.registration });
 });
 
+const addAttendeeSchema = z.object({
+  eventId: z.string().uuid(),
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().toLowerCase().email().max(254),
+  phone: z.string().trim().max(30).optional(),
+  companyName: z.string().trim().max(160).optional(),
+});
+
+/**
+ * Add an attendee by hand (walk-ins, VIPs, phone bookings). The registration is
+ * confirmed immediately, counts against capacity like any other, and is marked
+ * source ORGANIZER. Consent is not claimed on the person's behalf: the row keeps
+ * consentAccepted=false and records who added it.
+ */
+router.post("/", profileMutationRateLimit, async (req, res) => {
+  const parsed = addAttendeeSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { eventId, fullName, email, phone, companyName } = parsed.data;
+
+  const event = await loadEvent(eventId, req, "registration:manage");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot change registrations" });
+
+  // If this email already belongs to an account, link it so the person can see
+  // the registration and book tickets. Otherwise it stays a plain attendee record.
+  const account = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.eventRegistrationSettings.upsert({ where: { eventId: event.id }, update: {}, create: { eventId: event.id } });
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM event_registration_settings WHERE "eventId" = ${event.id} FOR UPDATE`);
+    const settings = await tx.eventRegistrationSettings.findUniqueOrThrow({ where: { eventId: event.id } });
+
+    const existing = await tx.eventRegistration.findUnique({ where: { eventId_email: { eventId: event.id, email } } });
+    if (existing) return { error: existing.status === "CANCELLED"
+      ? "This person's earlier registration was cancelled. They can register again themselves."
+      : "This email is already registered for this event." } as const;
+
+    let userId: string | null = null;
+    if (account) {
+      const accountRegistration = await tx.eventRegistration.findUnique({ where: { eventId_userId: { eventId: event.id, userId: account.id } } });
+      userId = accountRegistration ? null : account.id;
+    }
+
+    if (settings.capacity !== null) {
+      const used = await tx.eventRegistration.count({ where: { eventId: event.id, status: { in: ["PENDING", "CONFIRMED"] } } });
+      if (used >= settings.capacity) return { error: CAPACITY_FULL_MESSAGE } as const;
+    }
+
+    const registration = await tx.eventRegistration.create({
+      data: {
+        eventId: event.id,
+        userId,
+        fullName,
+        email,
+        phone: phone || null,
+        companyName: companyName || null,
+        status: "CONFIRMED",
+        source: "ORGANIZER",
+        consentAccepted: false,
+        confirmedAt: new Date(),
+        metadata: { addedByUserId: req.user!.id },
+      },
+    });
+    return { registration } as const;
+  });
+
+  if ("error" in outcome) return res.status(409).json({ error: outcome.error });
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.addedByOrganizer",
+    entityType: "EventRegistration",
+    entityId: outcome.registration.id,
+    metadata: { eventId: event.id, linkedToAccount: Boolean(outcome.registration.userId) },
+  });
+
+  if (outcome.registration.userId) {
+    void enqueueRegistrationNotification({
+      type: "REGISTRATION_CONFIRMED",
+      registrationId: outcome.registration.id,
+      userId: outcome.registration.userId,
+      eventId: event.id,
+      eventTitle: event.title,
+      status: outcome.registration.status,
+      actorUserId: req.user!.id,
+    }).catch(() => undefined);
+  }
+
+  return res.status(201).json({ registration: outcome.registration });
+});
+
 const MAX_BULK_REGISTRATIONS = 100;
 const bulkStatusSchema = z.object({
   eventId: z.string().uuid(),
