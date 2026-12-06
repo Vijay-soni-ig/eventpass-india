@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { revokeAllUserSessions } from "../lib/authSession";
+import { sendEmailToAddress } from "../lib/notificationProviders";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { dataRequestRateLimit, platformAdminMutationRateLimit } from "../middleware/rateLimit";
 
@@ -19,7 +20,7 @@ export const dataRequestsAdminRouter = Router();
 
 dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
   const userId = req.user!.id;
-  const [user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests] = await Promise.all([
+  const [user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests, consents] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
@@ -41,10 +42,11 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       select: { id: true, type: true, status: true, reason: true, createdAt: true, resolvedAt: true },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.consentRecord.findMany({ where: { userId }, select: { purpose: true, version: true, source: true, acceptedAt: true }, orderBy: { acceptedAt: "desc" } }),
   ]);
   await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
   res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
-  res.json({ exportedAt: new Date().toISOString(), user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests });
+  res.json({ exportedAt: new Date().toISOString(), user, ticketBookings, eventTicketOrders, eventTicketReservations, dataRequests, consents });
 });
 
 dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
@@ -88,6 +90,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
   if (request.user.platformRole) return res.status(400).json({ error: "Platform admin accounts cannot be erased here." });
 
   const userId = request.userId;
+  const originalEmail = request.user.email;
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: userId },
@@ -107,7 +110,15 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
   });
   await logAudit({ actorUserId: req.user!.id, action: "privacy.erasure_completed", entityType: "DataRequest", entityId: request.id, metadata: { userId } });
-  res.json({ ok: true, retained: "Payment, order and tax records are kept for legal retention but no longer name the person." });
+  // Confirm to the person at the address they used (it is no longer on the account). Best effort.
+  const mail = await sendEmailToAddress({
+    to: originalEmail,
+    content: {
+      title: "Your ExhibitTix account has been erased",
+      body: "As you asked, we have erased your ExhibitTix account. Your name, email address and phone number are removed. Payment and tax records are kept as the law requires, without your identity. You can sign up again at any time.",
+    },
+  }).catch(() => ({ success: false }));
+  res.json({ ok: true, emailed: mail.success, retained: "Payment, order and tax records are kept for legal retention but no longer name the person." });
 });
 
 dataRequestsAdminRouter.post("/data-requests/:id/reject", requireAuth, requirePlatformAdmin, platformAdminMutationRateLimit, async (req, res) => {

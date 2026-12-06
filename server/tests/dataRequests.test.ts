@@ -43,6 +43,8 @@ test("a signed-in person can download their own data", async () => {
   assert.equal(data.user.email, email);
   assert.equal(data.user.passwordHash, undefined, "the password hash is never exported");
   assert.ok(Array.isArray(data.ticketBookings));
+  assert.equal(data.consents[0]?.purpose, "TERMS_AND_PRIVACY", "signup records proof of consent");
+  assert.ok(data.consents[0].version && data.consents[0].acceptedAt);
 });
 
 test("erasure is requested once, completed by a super admin, and anonymises the account", async () => {
