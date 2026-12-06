@@ -17,6 +17,7 @@ test("robots policy indexes approved public routes only", () => {
   assert.equal(getDefaultRobots("/events"), "index,follow");
   assert.equal(getDefaultRobots("/event/evt-123"), "index,follow");
   assert.equal(getDefaultRobots("/event/evt-123/participants/p-1"), "index,follow");
+  assert.equal(getDefaultRobots("/organizers/some-organizer"), "index,follow");
   assert.equal(getDefaultRobots("/dashboard"), "noindex,nofollow");
   assert.equal(getDefaultRobots("/random/filter"), "noindex,nofollow");
 });

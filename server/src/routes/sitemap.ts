@@ -56,12 +56,23 @@ router.get("/sitemap.xml", async (_req, res) => {
     orderBy: { updatedAt: "desc" },
   });
 
+  // Organizer public profiles: only those the organizer made public and that are not suspended,
+  // exactly the set GET /api/public/organizers/:slug serves (everything else is a 404 there).
+  const organizers = await prisma.organizer.findMany({
+    where: { publicProfileEnabled: true, suspended: false },
+    select: { slug: true, updatedAt: true },
+    orderBy: { updatedAt: "desc" },
+  });
+
   const urls: Array<{ loc: string; lastmod?: Date }> = [
     ...MARKETING_SITEMAP_PATHS.map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...events.map((event) => ({
       loc: publicEventUrl(event.id),
       lastmod: event.updatedAt,
     })),
+    ...organizers.flatMap((organizer) => organizer.slug
+      ? [{ loc: `${SITE_URL}/organizers/${encodeURIComponent(organizer.slug)}`, lastmod: organizer.updatedAt }]
+      : []),
   ];
 
   const body = urls

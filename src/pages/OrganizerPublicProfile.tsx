@@ -16,6 +16,9 @@ import { usePublicOrganizer, usePublicOrganizerEvents, usePublicOrganizerGallery
 import { Calendar } from "lucide-react";
 import type { OrganizerGalleryMedia } from "@/types/exhibitor";
 import { safeHref } from "@/lib/safeHref";
+import SeoHead from "@/components/SeoHead";
+import StructuredData from "@/components/StructuredData";
+import { absoluteUrl } from "@/lib/seo";
 
 const SOCIAL_ICONS: Record<string, typeof Instagram> = {
   instagram: Instagram,
@@ -151,9 +154,30 @@ const OrganizerPublicProfile = () => {
   const isVerified = organizer.kycStatus === "verified";
   const location = [organizer.city, organizer.state].filter(Boolean).join(", ");
   const socialLinks = organizer.socialLinks ?? [];
+  const summary = (organizer.description ?? "").replace(/\s+/g, " ").trim();
+  const seoDescription = summary
+    ? (summary.length > 155 ? `${summary.slice(0, 152).trimEnd()}...` : summary)
+    : `Upcoming and past events by ${organizer.name}${location ? ` in ${location}` : ""}. Book tickets on ExhibitTix.`;
 
   return (
     <div className="min-h-screen bg-background">
+      <SeoHead
+        title={`${organizer.name} | Events on ExhibitTix`}
+        description={seoDescription}
+        canonicalUrl={`/organizers/${organizer.slug}`}
+        ogImage={organizer.coverImageUrl || organizer.logoUrl || undefined}
+      />
+      <StructuredData
+        id="organizer-profile"
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          name: organizer.name,
+          url: absoluteUrl(`/organizers/${organizer.slug}`),
+          ...(organizer.logoUrl ? { logo: organizer.logoUrl } : {}),
+          ...(summary ? { description: summary } : {}),
+        }}
+      />
       <Header />
       <main>
 
