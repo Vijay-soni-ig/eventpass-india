@@ -22,19 +22,20 @@ enum PlatformRole {
 }
 
 model User {
-  id                                 String                          @id @default(uuid())
-  email                              String                          @unique
+  registrationReportSchedules        EventRegistrationReportSchedule[]
+  id                                 String                            @id @default(uuid())
+  email                              String                            @unique
   passwordHash                       String
   fullName                           String?
   phone                              String?
-  userType                           UserType                        @default(visitor)
+  userType                           UserType                          @default(visitor)
   platformRole                       PlatformRole?
-  suspended                          Boolean                         @default(false)
+  suspended                          Boolean                           @default(false)
   suspendedReason                    String?
   suspendedAt                        DateTime?
   termsAcceptedAt                    DateTime?
-  createdAt                          DateTime                        @default(now())
-  updatedAt                          DateTime                        @updatedAt
+  createdAt                          DateTime                          @default(now())
+  updatedAt                          DateTime                          @updatedAt
   business                           ExhibitorBusiness?
   exhibitions                        Exhibition[]
   // ETX-EVENT-001A — universal Event foundation, additive only (see Organizer.events).
@@ -45,17 +46,17 @@ model User {
   organizerMemberships               OrganizerMembership[]
   exhibitorMemberships               ExhibitorMembership[]
   checkIns                           CheckIn[]
-  leadsCaptured                      Lead[]                          @relation("LeadCapturedBy")
-  leadsAssigned                      Lead[]                          @relation("LeadAssignedTo")
+  leadsCaptured                      Lead[]                            @relation("LeadCapturedBy")
+  leadsAssigned                      Lead[]                            @relation("LeadAssignedTo")
   auditLogs                          AuditLog[]
-  dataRequests                       DataRequest[]                   @relation("DataRequestSubject")
+  dataRequests                       DataRequest[]                     @relation("DataRequestSubject")
   consentRecords                     ConsentRecord[]
-  dataRequestsResolved               DataRequest[]                   @relation("DataRequestResolver")
+  dataRequestsResolved               DataRequest[]                     @relation("DataRequestResolver")
   documentsUploaded                  Document[]
-  documentsReviewed                  Document[]                      @relation("DocumentReviewedBy")
+  documentsReviewed                  Document[]                        @relation("DocumentReviewedBy")
   refundsRequested                   Refund[]
-  supportTicketsRequested            SupportTicket[]                 @relation("SupportTicketRequester")
-  supportTicketsAssigned             SupportTicket[]                 @relation("SupportTicketAssignee")
+  supportTicketsRequested            SupportTicket[]                   @relation("SupportTicketRequester")
+  supportTicketsAssigned             SupportTicket[]                   @relation("SupportTicketAssignee")
   supportTicketMessages              SupportTicketMessage[]
   organizerFollows                   OrganizerFollow[]
   savedExhibitions                   SavedExhibition[]
@@ -63,18 +64,18 @@ model User {
   participantMediaUploads            EventParticipantMedia[]
   participantDocumentUploads         EventParticipantDocument[]
   notifications                      Notification[]
-  eventLeads                         EventLead[]                     @relation("EventLeadVisitor")
-  assignedEventLeads                 EventLead[]                     @relation("EventLeadAssignee")
-  capturedEventLeads                 EventLead[]                     @relation("EventLeadCapturedBy")
-  eventLeadInteractions              EventLeadInteraction[]          @relation("EventLeadInteractionCreator")
-  eventLeadFollowUps                 EventLeadFollowUp[]             @relation("EventLeadFollowUpAssignee")
+  eventLeads                         EventLead[]                       @relation("EventLeadVisitor")
+  assignedEventLeads                 EventLead[]                       @relation("EventLeadAssignee")
+  capturedEventLeads                 EventLead[]                       @relation("EventLeadCapturedBy")
+  eventLeadInteractions              EventLeadInteraction[]            @relation("EventLeadInteractionCreator")
+  eventLeadFollowUps                 EventLeadFollowUp[]               @relation("EventLeadFollowUpAssignee")
   notificationPreference             NotificationPreference?
   registrations                      EventRegistration[]
   eventTicketReservations            EventTicketReservation[]
   eventTicketOrders                  EventTicketOrder[]
   eventTickets                       EventTicket[]
-  eventTicketCheckIns                EventTicketCheckIn[]            @relation("EventTicketCheckInScanner")
-  eventExhibitorParticipationReviews EventExhibitorParticipation[]   @relation("EventExhibitorParticipationReviewer")
+  eventTicketCheckIns                EventTicketCheckIn[]              @relation("EventTicketCheckInScanner")
+  eventExhibitorParticipationReviews EventExhibitorParticipation[]     @relation("EventExhibitorParticipationReviewer")
   organizerBootstrapped              Organizer?
   visitorInteractions                VisitorEventInteraction[]
   visitorPreference                  VisitorPreference?
@@ -86,7 +87,7 @@ model User {
   notificationDeliveries             NotificationDelivery[]
   whatsAppCampaignRecipients         WhatsAppCampaignRecipient[]
   createdWhatsAppCampaigns           WhatsAppCampaign[]
-  planPurchases                      PlanPurchase[]                  @relation("PlanPurchaseBuyer")
+  planPurchases                      PlanPurchase[]                    @relation("PlanPurchaseBuyer")
 
   @@map("users")
 }
@@ -2371,78 +2372,79 @@ model HomepageBanner {
 }
 
 model Event {
-  id                        String                        @id @default(uuid())
-  organizerId               String
-  organizer                 Organizer                     @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  ownerId                   String
-  owner                     User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  venueId                   String?
-  physicalVenue             Venue?                        @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
-  title                     String
+  id                          String                            @id @default(uuid())
+  organizerId                 String
+  organizer                   Organizer                         @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  ownerId                     String
+  owner                       User                              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  venueId                     String?
+  physicalVenue               Venue?                            @relation(fields: [venueId], references: [id], onDelete: SetNull, map: "events_venue_id_fkey")
+  title                       String
   // No uniqueness constraint yet: a per-organizer unique slug is the likely
   // eventual design (mirrors Organizer.slug being globally unique because
   // organizers are the tenant root, whereas events are not), but that scope
   // hasn't been decided against real routing requirements. Left nullable and
   // unconstrained rather than guessing wrong; tighten in a later step once
   // the public event-detail URL scheme for non-exhibition event types exists.
-  slug                      String?
-  description               String?
-  eventType                 EventType
-  categoryId                String?
-  category                  EventCategory?                @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  status                    EventStatus                   @default(DRAFT)
-  visibility                Visibility                    @default(public)
+  slug                        String?
+  description                 String?
+  eventType                   EventType
+  categoryId                  String?
+  category                    EventCategory?                    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status                      EventStatus                       @default(DRAFT)
+  visibility                  Visibility                        @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —
   // deliberately not upgraded to a full timestamp here.
-  startDate                 DateTime?                     @db.Date
-  endDate                   DateTime?                     @db.Date
+  startDate                   DateTime?                         @db.Date
+  endDate                     DateTime?                         @db.Date
   // Optional time of day ("HH:mm", 24h) in the event's own timezone; null = all-day.
-  startTime                 String?
-  endTime                   String?
-  timezone                  String                        @default("Asia/Kolkata")
-  venue                     String?
-  city                      String?
-  coverImageUrl             String?
-  seoTitle                  String?
-  seoDescription            String?
-  seoImageUrl               String?
-  refundPolicy              String?
-  terms                     String?
+  startTime                   String?
+  endTime                     String?
+  timezone                    String                            @default("Asia/Kolkata")
+  venue                       String?
+  city                        String?
+  coverImageUrl               String?
+  seoTitle                    String?
+  seoDescription              String?
+  seoImageUrl                 String?
+  refundPolicy                String?
+  terms                       String?
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.
-  ticketProcessingFeePaidBy ProcessingFeePayer            @default(organizer)
-  stallProcessingFeePaidBy  ProcessingFeePayer            @default(organizer)
-  createdAt                 DateTime                      @default(now())
-  updatedAt                 DateTime                      @updatedAt
-  archivedAt                DateTime?
-  moduleEnablements         EventModuleEnablement[]
-  exhibitorParticipations   EventExhibitorParticipation[]
-  registrations             EventRegistration[]
-  registrationSettings      EventRegistrationSettings?
-  ticketTypes               EventTicketType[]
-  ticketReservations        EventTicketReservation[]
-  ticketOrders              EventTicketOrder[]
-  tickets                   EventTicket[]
-  ticketCheckIns            EventTicketCheckIn[]
-  eventLeads                EventLead[]
-  participants              EventParticipant[]
-  homepageBanners           HomepageBanner[]
-  participantContacts       EventParticipantContact[]
-  sessions                  EventSession[]
-  sponsorPackages           EventSponsorPackage[]
-  sponsorProfiles           EventSponsorProfile[]
-  vendorServices            EventVendorService[]
-  vendorProfiles            EventVendorProfile[]
-  partnerProfiles           EventPartnerProfile[]
-  staffProfiles             EventStaffProfile[]
+  ticketProcessingFeePaidBy   ProcessingFeePayer                @default(organizer)
+  stallProcessingFeePaidBy    ProcessingFeePayer                @default(organizer)
+  createdAt                   DateTime                          @default(now())
+  updatedAt                   DateTime                          @updatedAt
+  archivedAt                  DateTime?
+  moduleEnablements           EventModuleEnablement[]
+  exhibitorParticipations     EventExhibitorParticipation[]
+  registrations               EventRegistration[]
+  registrationSettings        EventRegistrationSettings?
+  registrationReportSchedules EventRegistrationReportSchedule[]
+  ticketTypes                 EventTicketType[]
+  ticketReservations          EventTicketReservation[]
+  ticketOrders                EventTicketOrder[]
+  tickets                     EventTicket[]
+  ticketCheckIns              EventTicketCheckIn[]
+  eventLeads                  EventLead[]
+  participants                EventParticipant[]
+  homepageBanners             HomepageBanner[]
+  participantContacts         EventParticipantContact[]
+  sessions                    EventSession[]
+  sponsorPackages             EventSponsorPackage[]
+  sponsorProfiles             EventSponsorProfile[]
+  vendorServices              EventVendorService[]
+  vendorProfiles              EventVendorProfile[]
+  partnerProfiles             EventPartnerProfile[]
+  staffProfiles               EventStaffProfile[]
   // ETX-EVENT-001B — opposite side of Exhibition.eventId. Optional because
   // an Event created by a future non-exhibition flow (ETX-EVENT-001C+) will
   // never have one.
-  exhibition                Exhibition?
-  visitorInteractions       VisitorEventInteraction[]
-  venueAllocations          EventVenueAllocation[]
-  whatsAppCampaigns         WhatsAppCampaign[]
-  cancellation              EventCancellation?
+  exhibition                  Exhibition?
+  visitorInteractions         VisitorEventInteraction[]
+  venueAllocations            EventVenueAllocation[]
+  whatsAppCampaigns           WhatsAppCampaign[]
+  cancellation                EventCancellation?
 
   @@index([organizerId])
   @@index([ownerId])
@@ -2735,6 +2737,32 @@ model EventRegistrationNote {
   updatedAt       DateTime          @updatedAt
 
   @@map("event_registration_notes")
+}
+
+enum RegistrationReportFrequency {
+  DAILY
+  WEEKLY
+}
+
+/// A recurring CSV of an event's registrations, emailed to the account that created it
+/// (never to an arbitrary address). One schedule per organizer user per event.
+model EventRegistrationReportSchedule {
+  id         String                      @id @default(uuid())
+  eventId    String
+  event      Event                       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frequency  RegistrationReportFrequency @default(DAILY)
+  enabled    Boolean                     @default(true)
+  nextRunAt  DateTime
+  lastSentAt DateTime?
+  lastError  String?
+  createdAt  DateTime                    @default(now())
+  updatedAt  DateTime                    @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([enabled, nextRunAt])
+  @@map("event_registration_report_schedules")
 }
 
 enum EventLeadStatus {

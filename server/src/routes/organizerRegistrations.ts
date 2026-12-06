@@ -8,8 +8,10 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
-import { escapeCsvCell } from "../lib/csv";
+import { buildRegistrationsCsv, MAX_EXPORT_ROWS } from "../lib/registrationCsv";
 import { promoteWaitlist } from "../lib/registrationWaitlist";
+import { nextRunAfter, sendScheduledReport } from "../lib/registrationReports";
+import { eventHasEnded } from "../lib/eventLifecycle";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -91,7 +93,6 @@ function registrationWhere(eventId: string, status?: "PENDING" | "CONFIRMED" | "
   };
 }
 
-const MAX_EXPORT_ROWS = 10000;
 const exportSchema = listSchema.omit({ page: true, limit: true });
 
 router.get("/export", async (req, res) => {
@@ -109,35 +110,84 @@ router.get("/export", async (req, res) => {
     return res.status(413).json({ error: `Export is limited to ${MAX_EXPORT_ROWS.toLocaleString("en-US")} registrations. Apply filters and try again.` });
   }
 
-  const registrations = await prisma.eventRegistration.findMany({
-    where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: MAX_EXPORT_ROWS,
-    select: {
-      fullName: true, email: true, phone: true, companyName: true, status: true, source: true,
-      registeredAt: true, confirmedAt: true, cancelledAt: true, cancellationReason: true,
-      organizerNote: { select: { note: true } },
-    },
-  });
-
-  const header = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At", "Confirmed At", "Cancelled At", "Cancellation Reason", "Organizer Note"];
-  const rows = registrations.map((r) => [
-    r.fullName, r.email, r.phone ?? "", r.companyName ?? "", r.status, r.source,
-    r.registeredAt.toISOString(), r.confirmedAt?.toISOString() ?? "", r.cancelledAt?.toISOString() ?? "", r.cancellationReason ?? "", r.organizerNote?.note ?? "",
-  ].map(escapeCsvCell).join(","));
+  const { csv, count: exported } = await buildRegistrationsCsv(where);
 
   await logAudit({
     actorUserId: req.user!.id,
     action: "eventRegistration.exported",
     entityType: "Event",
     entityId: event.id,
-    metadata: { eventId: event.id, count: registrations.length, status: status ?? null, search: search ?? null },
+    metadata: { eventId: event.id, count: exported, status: status ?? null, search: search ?? null },
   });
 
   const slug = event.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 50) || "event";
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="registrations-${slug}-${new Date().toISOString().slice(0, 10)}.csv"`);
-  return res.send("﻿" + [header.map(escapeCsvCell).join(","), ...rows].join("\n"));
+  return res.send(csv);
+});
+
+const reportScheduleSchema = z.object({
+  frequency: z.enum(["DAILY", "WEEKLY"]),
+  enabled: z.boolean().default(true),
+});
+
+const scheduleView = (schedule: { frequency: string; enabled: boolean; nextRunAt: Date; lastSentAt: Date | null; lastError: string | null }) => ({
+  frequency: schedule.frequency, enabled: schedule.enabled, nextRunAt: schedule.nextRunAt, lastSentAt: schedule.lastSentAt, lastError: schedule.lastError,
+});
+
+/** The signed-in organizer's own emailed-report schedule for an event (reports go to their own account only). */
+router.get("/report-schedule/:eventId", async (req, res) => {
+  const event = await loadEvent(req.params.eventId, req, "registration:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  const schedule = await prisma.eventRegistrationReportSchedule.findUnique({ where: { eventId_userId: { eventId: event.id, userId: req.user!.id } } });
+  return res.json({ schedule: schedule ? scheduleView(schedule) : null });
+});
+
+router.put("/report-schedule/:eventId", profileMutationRateLimit, async (req, res) => {
+  const parsed = reportScheduleSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const event = await loadEvent(req.params.eventId, req, "registration:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (event.archivedAt) return res.status(409).json({ error: "Archived events cannot send reports" });
+  const dates = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true, startDate: true, endDate: true } });
+  if (eventHasEnded(dates)) return res.status(409).json({ error: "This event has ended, so there is nothing left to report on" });
+
+  const { frequency, enabled } = parsed.data;
+  const nextRunAt = nextRunAfter(new Date(), frequency);
+  const schedule = await prisma.eventRegistrationReportSchedule.upsert({
+    where: { eventId_userId: { eventId: event.id, userId: req.user!.id } },
+    update: { frequency, enabled, nextRunAt, lastError: null },
+    create: { eventId: event.id, userId: req.user!.id, frequency, enabled, nextRunAt },
+  });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventRegistration.reportScheduleUpdated",
+    entityType: "Event",
+    entityId: event.id,
+    metadata: { eventId: event.id, frequency, enabled },
+  });
+  return res.json({ schedule: scheduleView(schedule) });
+});
+
+router.delete("/report-schedule/:eventId", profileMutationRateLimit, async (req, res) => {
+  const event = await loadEvent(req.params.eventId, req, "registration:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  const removed = await prisma.eventRegistrationReportSchedule.deleteMany({ where: { eventId: event.id, userId: req.user!.id } });
+  if (removed.count > 0) {
+    await logAudit({ actorUserId: req.user!.id, action: "eventRegistration.reportScheduleRemoved", entityType: "Event", entityId: event.id, metadata: { eventId: event.id } });
+  }
+  return res.json({ ok: true });
+});
+
+/** Email the report to the signed-in organizer immediately, using their saved schedule. */
+router.post("/report-schedule/:eventId/send-now", profileMutationRateLimit, async (req, res) => {
+  const event = await loadEvent(req.params.eventId, req, "registration:view");
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  const schedule = await prisma.eventRegistrationReportSchedule.findUnique({ where: { eventId_userId: { eventId: event.id, userId: req.user!.id } } });
+  if (!schedule) return res.status(404).json({ error: "Set up a report schedule first" });
+  const outcome = await sendScheduledReport(schedule.id);
+  if (!outcome.ok) return res.status(outcome.disabled ? 409 : 502).json({ error: outcome.reason });
+  return res.json({ ok: true, count: outcome.count });
 });
 
 router.get("/analytics/:eventId", async (req, res) => {

@@ -146,7 +146,12 @@ export async function sendEmail(params: {
  * Sends a transactional email to an address that may not belong to an account yet
  * (for example a guest checkout code). Same provider, mock and staging-allowlist rules as sendEmail.
  */
-export async function sendEmailToAddress(params: { to: string; content: { title: string; body: string; actionUrl?: string } }): Promise<SendResult> {
+export async function sendEmailToAddress(params: {
+  to: string;
+  content: { title: string; body: string; actionUrl?: string };
+  /** Optional file attachments (sent base64-encoded). */
+  attachments?: Array<{ filename: string; content: Buffer }>;
+}): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!apiKey || !from) {
@@ -173,6 +178,9 @@ export async function sendEmailToAddress(params: { to: string; content: { title:
         to: [params.to],
         subject: params.content.title,
         text: params.content.actionUrl ? `${params.content.body}\n\n${params.content.actionUrl}` : params.content.body,
+        ...(params.attachments?.length
+          ? { attachments: params.attachments.map((file) => ({ filename: file.filename, content: file.content.toString("base64") })) }
+          : {}),
       }),
     });
     const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string };

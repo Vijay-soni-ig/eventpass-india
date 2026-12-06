@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Download, NotebookPen, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, Mail, ChevronLeft, ChevronRight, Download, NotebookPen, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
@@ -43,6 +43,8 @@ type Settings = {
   waitlistEnabled?: boolean;
 };
 
+type ReportSchedule = { frequency: "DAILY" | "WEEKLY"; enabled: boolean; nextRunAt: string; lastSentAt: string | null; lastError: string | null };
+
 type Analytics = {
   totals: { total: number; pending: number; confirmed: number; cancelled: number; waitlisted?: number };
   capacity: { configured: number | null; utilization: number | null };
@@ -77,6 +79,9 @@ export default function OrganizerRegistrations() {
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsDraft, setSettingsDraft] = useState<{ enabled: boolean; capacity: string; requiresApproval: boolean; waitlistEnabled: boolean } | null>(null);
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [report, setReport] = useState<ReportSchedule | null>(null);
+  const [reportFrequency, setReportFrequency] = useState<"DAILY" | "WEEKLY">("DAILY");
+  const [reportBusy, setReportBusy] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +132,56 @@ export default function OrganizerRegistrations() {
       .finally(() => { if (!cancelled) setSettingsLoading(false); });
     return () => { cancelled = true; };
   }, [eventId]);
+
+  useEffect(() => {
+    if (!eventId) return;
+    let cancelled = false;
+    setReport(null);
+    api.get<{ schedule: ReportSchedule | null }>(`/api/organizer/registrations/report-schedule/${eventId}`)
+      .then((result) => { if (!cancelled) { setReport(result.schedule); if (result.schedule) setReportFrequency(result.schedule.frequency); } })
+      .catch(() => { if (!cancelled) setReport(null); });
+    return () => { cancelled = true; };
+  }, [eventId]);
+
+  const saveReport = async (enabled: boolean) => {
+    setReportBusy(true);
+    try {
+      const result = await api.put<{ schedule: ReportSchedule }>(`/api/organizer/registrations/report-schedule/${eventId}`, { frequency: reportFrequency, enabled });
+      setReport(result.schedule);
+      toast.success(enabled ? "Report scheduled" : "Report paused");
+    } catch (requestError) {
+      toast.error(requestError instanceof ApiError ? requestError.message : "The report schedule could not be saved");
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const removeReport = async () => {
+    setReportBusy(true);
+    try {
+      await api.delete(`/api/organizer/registrations/report-schedule/${eventId}`);
+      setReport(null);
+      toast.success("Report removed");
+    } catch (requestError) {
+      toast.error(requestError instanceof ApiError ? requestError.message : "The report could not be removed");
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const sendReportNow = async () => {
+    setReportBusy(true);
+    try {
+      await api.post(`/api/organizer/registrations/report-schedule/${eventId}/send-now`, {});
+      toast.success("Report emailed to you");
+      const refreshed = await api.get<{ schedule: ReportSchedule | null }>(`/api/organizer/registrations/report-schedule/${eventId}`);
+      setReport(refreshed.schedule);
+    } catch (requestError) {
+      toast.error(requestError instanceof ApiError ? requestError.message : "The report could not be sent");
+    } finally {
+      setReportBusy(false);
+    }
+  };
 
   const saveSettings = async () => {
     if (!settingsDraft) return;
@@ -500,6 +555,34 @@ export default function OrganizerRegistrations() {
             </div>
           </>
         ) : <p className="mt-4 text-sm text-muted-foreground">Analytics are unavailable for this event.</p>}
+      </div>
+
+      <div className="rounded-xl border bg-card p-5">
+        <div className="flex items-center gap-2"><Mail className="h-5 w-5" /><h2 className="font-semibold">Emailed report</h2></div>
+        <p className="mt-1 text-sm text-muted-foreground">Get the full registrations CSV in your inbox automatically, at 8:00 AM India time. It is sent only to your own account and stops when the event ends.</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="report-frequency">How often</Label>
+            <Select value={reportFrequency} onValueChange={(value) => setReportFrequency(value as "DAILY" | "WEEKLY")}>
+              <SelectTrigger id="report-frequency" className="w-48"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DAILY">Every day</SelectItem>
+                <SelectItem value="WEEKLY">Every Monday</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button size="sm" onClick={() => saveReport(true)} disabled={reportBusy || !eventId}>{report?.enabled ? "Update schedule" : report ? "Turn back on" : "Schedule report"}</Button>
+          {report && <Button size="sm" variant="outline" onClick={sendReportNow} disabled={reportBusy}>Email me a copy now</Button>}
+          {report?.enabled && <Button size="sm" variant="outline" onClick={() => saveReport(false)} disabled={reportBusy}>Pause</Button>}
+          {report && <Button size="sm" variant="ghost" onClick={removeReport} disabled={reportBusy}>Remove</Button>}
+        </div>
+        {report && (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">
+            {report.enabled ? `Next report: ${formatDateTime(report.nextRunAt)}.` : "Paused."}
+            {report.lastSentAt ? ` Last sent ${formatDateTime(report.lastSentAt)}.` : ""}
+          </p>
+        )}
+        {report?.lastError && <p className="mt-2 text-sm text-destructive" role="alert">Last problem: {report.lastError}</p>}
       </div>
 
       <div className="rounded-xl border bg-card p-5">
