@@ -31,6 +31,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
 import { SimilarEvents } from "@/components/events/SimilarEvents";
+import { EventCountdown } from "@/components/events/EventCountdown";
 import { TicketPurchaseCard } from "@/components/exhibition/TicketPurchaseCard";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
@@ -217,6 +218,7 @@ export default function EventDetail() {
           <div className="p-6 md:p-8">
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
             <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
+            {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>

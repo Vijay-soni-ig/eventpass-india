@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { FollowButton } from "@/components/organizer/FollowButton";
 import { SaveButton } from "@/components/SaveButton";
+import { EventCountdown } from "@/components/events/EventCountdown";
 import { downloadExhibitionIcs } from "@/lib/calendar";
 import { formatEventDate, eventDurationDays } from "@/lib/dateFormat";
 import { categoryName } from "@/lib/discovery";
@@ -114,6 +115,8 @@ export function EventHero({ exhibition, eventPhaseLabel, isCompleted }: EventHer
             )}
           </div>
         )}
+
+        {!isCompleted && <EventCountdown className="mt-5" startDate={exhibition.startDate} endDate={exhibition.endDate} />}
 
         {exhibition.organizer && (() => {
           const organizer = exhibition.organizer;
