@@ -41,6 +41,7 @@ Generate each secret separately: `openssl rand -base64 32`.
 - [ ] `DATA_RETENTION_ENABLED=true` on the one API container. Once a day it deletes login codes 7 days after they expire, read notifications older than a year, and expired sessions (DPDP storage limitation). Payments, orders and audit logs are never touched.
 - [ ] Storage: `STORAGE_PROVIDER=s3` + bucket, region, keys, endpoint
 - [ ] `REGISTRATION_REPORTS_ENABLED=true` on the one API container (same one as above). Every 15 minutes it emails due registration CSV reports (organizers opt in per event from the Registrations page; daily or Monday-weekly at 08:00 IST, to the organizer's own account only). Needs `RESEND_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL`.
+- [ ] Exchange rates for the display-only "approximate price" feature: the API fetches ECB reference rates from `api.frankfurter.dev` (no key) at most every 12 hours, so outbound HTTPS to that host must be allowed. Optional `EXCHANGE_RATES_URL` points at another Frankfurter-compatible source. If the feed is unreachable the site serves the last good rates for up to 7 days, then built-in fallback rates; payments are never affected.
 - [ ] Malware scanning: `UPLOAD_MALWARE_SCAN_ENABLED=true`, `CLAMD_HOST` pointing at a reachable ClamAV daemon
 - [ ] Never set `ALLOW_PLATFORM_COLLECTION`, `ALLOW_TEST_MODE_PAYMENTS` or `PAYMENT_PROVIDER=mock` in production
 
