@@ -1,4 +1,5 @@
 import { runRetention } from "./lib/retention";
+import { runDueRegistrationReports } from "./lib/registrationReports";
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
@@ -100,6 +101,27 @@ if (process.env.DATA_RETENTION_ENABLED === "true") {
   void runDataRetention();
 }
 
+// Emailed registration reports (CSV). Off unless enabled; checks every 15 minutes for schedules that are due.
+let registrationReportInterval: ReturnType<typeof setInterval> | null = null;
+let registrationReportRunning = false;
+if (process.env.REGISTRATION_REPORTS_ENABLED === "true") {
+  const runRegistrationReports = async () => {
+    if (registrationReportRunning || shuttingDown) return;
+    registrationReportRunning = true;
+    try {
+      const result = await runDueRegistrationReports();
+      if (result.due > 0) console.log(JSON.stringify({ event: "registration_reports_run", ...result }));
+    } catch (error) {
+      console.error("Registration reports run failed:", error);
+    } finally {
+      registrationReportRunning = false;
+    }
+  };
+  console.log("Registration report emails enabled (every 15 minutes)");
+  registrationReportInterval = setInterval(() => void runRegistrationReports(), 15 * 60 * 1000);
+  void runRegistrationReports();
+}
+
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -107,6 +129,7 @@ async function shutdown(signal: string) {
 
   if (reservationExpiryInterval) clearInterval(reservationExpiryInterval);
   if (retentionInterval) clearInterval(retentionInterval);
+  if (registrationReportInterval) clearInterval(registrationReportInterval);
 
   server.close(async () => {
     try {

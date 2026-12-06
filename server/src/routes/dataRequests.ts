@@ -133,6 +133,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
       });
     }
     await tx.eventRegistrationNote.deleteMany({ where: { registrationId: { in: registrations.map((registration) => registration.id) } } });
+    await tx.eventRegistrationReportSchedule.deleteMany({ where: { userId } });
     await tx.eventTicket.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
     await tx.eventLead.updateMany({ where: { visitorUserId: userId }, data: { visitorName: "Erased", visitorEmail: null, visitorPhone: null, companyName: null } });
     await revokeAllUserSessions(userId, tx);

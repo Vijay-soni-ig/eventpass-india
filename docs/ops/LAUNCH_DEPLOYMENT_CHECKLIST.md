@@ -40,6 +40,7 @@ Generate each secret separately: `openssl rand -base64 32`.
 - [ ] `EVENT_TICKET_RESERVATION_EXPIRY_ENABLED=true` on the one API container. This loop releases unpaid ticket holds and moves paid plans whose 12 months are over back to Free (limits already drop on time without it, but the stored plan and admin screens only update when it runs).
 - [ ] `DATA_RETENTION_ENABLED=true` on the one API container. Once a day it deletes login codes 7 days after they expire, read notifications older than a year, and expired sessions (DPDP storage limitation). Payments, orders and audit logs are never touched.
 - [ ] Storage: `STORAGE_PROVIDER=s3` + bucket, region, keys, endpoint
+- [ ] `REGISTRATION_REPORTS_ENABLED=true` on the one API container (same one as above). Every 15 minutes it emails due registration CSV reports (organizers opt in per event from the Registrations page; daily or Monday-weekly at 08:00 IST, to the organizer's own account only). Needs `RESEND_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL`.
 - [ ] Malware scanning: `UPLOAD_MALWARE_SCAN_ENABLED=true`, `CLAMD_HOST` pointing at a reachable ClamAV daemon
 - [ ] Never set `ALLOW_PLATFORM_COLLECTION`, `ALLOW_TEST_MODE_PAYMENTS` or `PAYMENT_PROVIDER=mock` in production
 
