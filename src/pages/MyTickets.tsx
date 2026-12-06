@@ -13,6 +13,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
 import { api } from "@/lib/apiClient";
+import { MyRegistrations } from "@/components/registrations/MyRegistrations";
 import { MY_TICKET_BADGE, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
@@ -124,6 +125,8 @@ export default function MyTickets() {
           <h1 className="mb-2 font-display text-3xl font-semibold">My tickets</h1>
           <p className="text-muted-foreground">Every ticket you've bought, with its QR code for entry.</p>
         </div>
+
+        <MyRegistrations />
 
         {isError ? (
           <ErrorState
