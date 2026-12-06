@@ -132,3 +132,92 @@ test("organizer registration analytics is event-scoped and returns lifecycle met
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("registration analytics reports the registered → ticketed → checked-in funnel and source split", async () => {
+  const server = app.listen(0);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://localhost:${address.port}`;
+  const suffix = Date.now();
+
+  try {
+    const organizer = await signup(baseUrl, `registration-funnel-org-${suffix}@example.com`, "organizer");
+    const membership = await prisma.organizerMembership.findFirstOrThrow({
+      where: { userId: organizer.user.id, status: "active" },
+    });
+    const event = await prisma.event.create({
+      data: {
+        organizerId: membership.organizerId,
+        ownerId: organizer.user.id,
+        title: `Registration Funnel ${suffix}`,
+        eventType: "CONFERENCE",
+        status: "PUBLISHED",
+        visibility: "public",
+        startDate: new Date("2027-06-01"),
+        endDate: new Date("2027-06-02"),
+        moduleEnablements: { create: [{ moduleType: "REGISTRATION", enabled: true }] },
+      },
+    });
+    const ticketType = await prisma.eventTicketType.create({
+      data: { eventId: event.id, name: "General", price: 100, capacity: 50, status: "ACTIVE" },
+    });
+    const pricingVersion = await prisma.pricingVersion.findFirstOrThrow({ where: { active: true } });
+
+    const makeRegistration = (tag: string, status: "PENDING" | "CONFIRMED" | "CANCELLED", source: "PUBLIC" | "ORGANIZER" = "PUBLIC") =>
+      prisma.eventRegistration.create({
+        data: { eventId: event.id, fullName: `Funnel ${tag}`, email: `funnel-${tag}-${suffix}@example.com`, consentAccepted: true, status, source },
+      });
+
+    // Buy a ticket for a registration and optionally scan it at the door.
+    const purchase = async (registrationId: string, tag: string, checkedIn: boolean, orderStatus: "PAID" | "PAYMENT_PENDING" = "PAID") => {
+      const reservation = await prisma.eventTicketReservation.create({
+        data: {
+          eventId: event.id, eventTicketTypeId: ticketType.id, userId: organizer.user.id, eventRegistrationId: registrationId,
+          attendeeName: `Funnel ${tag}`, attendeeEmail: `funnel-${tag}-${suffix}@example.com`, quantity: 1, unitPrice: 100,
+          status: "CONVERTED", expiresAt: new Date(Date.now() + 600_000),
+        },
+      });
+      const payment = await prisma.payment.create({
+        data: { amount: 100, baseAmount: 100, organizerAmount: 100, provider: "test", status: "paid", pricingVersionId: pricingVersion.id },
+      });
+      const order = await prisma.eventTicketOrder.create({
+        data: { eventId: event.id, reservationId: reservation.id, userId: organizer.user.id, paymentId: payment.id, quantity: 1, unitPrice: 100, subtotal: 100, totalAmount: 100, status: orderStatus },
+      });
+      await prisma.eventTicket.create({
+        data: {
+          eventId: event.id, eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: organizer.user.id,
+          attendeeName: `Funnel ${tag}`, attendeeEmail: `funnel-${tag}-${suffix}@example.com`,
+          ticketCode: `FUN-${tag}-${suffix}`, qrTokenHash: `hash-${tag}-${suffix}`,
+          checkedInAt: checkedIn ? new Date() : null, status: checkedIn ? "USED" : "ACTIVE",
+        },
+      });
+    };
+
+    const a = await makeRegistration("a", "CONFIRMED");              // ticketed + checked in
+    const b = await makeRegistration("b", "CONFIRMED");              // ticketed, did not come
+    await makeRegistration("c", "PENDING", "ORGANIZER");            // no ticket
+    const d = await makeRegistration("d", "CANCELLED");              // cancelled: never counted in the funnel
+    const e = await makeRegistration("e", "CONFIRMED");              // unpaid order: not ticketed
+    await purchase(a.id, "a", true);
+    await purchase(b.id, "b", false);
+    await purchase(d.id, "d", true);
+    await purchase(e.id, "e", false, "PAYMENT_PENDING");
+
+    const response = await fetch(`${baseUrl}/api/organizer/registrations/analytics/${event.id}`, {
+      headers: { Authorization: `Bearer ${organizer.token}` },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json() as {
+      funnel: { registered: number; confirmed: number; ticketed: number; checkedIn: number };
+      bySource: Array<{ source: string; count: number }>;
+    };
+    assert.deepEqual(body.funnel, { registered: 4, confirmed: 3, ticketed: 2, checkedIn: 1 });
+    assert.deepEqual(body.bySource, [
+      { source: "PUBLIC", count: 4 },
+      { source: "ORGANIZER", count: 1 },
+      { source: "ADMIN", count: 0 },
+    ]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

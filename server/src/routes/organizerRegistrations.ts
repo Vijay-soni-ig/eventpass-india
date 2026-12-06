@@ -148,6 +148,22 @@ router.get("/analytics/:eventId", async (req, res) => {
     prisma.eventRegistrationSettings.findUnique({ where: { eventId: event.id } }),
   ]);
 
+  // Funnel: how many active registrations went on to buy a ticket and then actually arrive.
+  // A registration is linked to its purchase through the ticket reservation it created.
+  const activeRegistrations = { eventId: event.id, status: { not: "CANCELLED" as const } };
+  const [ticketed, checkedIn, sourceRows] = await Promise.all([
+    prisma.eventRegistration.count({
+      where: { ...activeRegistrations, eventTicketReservations: { some: { order: { is: { status: "PAID" } } } } },
+    }),
+    prisma.eventRegistration.count({
+      where: {
+        ...activeRegistrations,
+        eventTicketReservations: { some: { order: { is: { status: "PAID", tickets: { some: { checkedInAt: { not: null } } } } } } },
+      },
+    }),
+    prisma.eventRegistration.groupBy({ by: ["source"], where: { eventId: event.id }, _count: { _all: true } }),
+  ]);
+
   const total = counts.reduce((sum, row) => sum + row._count._all, 0);
   const pending = counts.find((row) => row.status === "PENDING")?._count._all ?? 0;
   const confirmed = counts.find((row) => row.status === "CONFIRMED")?._count._all ?? 0;
@@ -183,6 +199,16 @@ router.get("/analytics/:eventId", async (req, res) => {
       utilization: capacity === null ? null : Number(((capacityUsed / capacity) * 100).toFixed(2)),
     },
     approvalRate: total === 0 ? 0 : Number(((confirmed / total) * 100).toFixed(2)),
+    funnel: {
+      registered: pending + confirmed,
+      confirmed,
+      ticketed,
+      checkedIn,
+    },
+    bySource: (["PUBLIC", "ORGANIZER", "ADMIN"] as const).map((source) => ({
+      source,
+      count: sourceRows.find((row) => row.source === source)?._count._all ?? 0,
+    })),
     trend,
   });
 });
