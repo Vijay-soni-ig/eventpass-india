@@ -411,10 +411,11 @@ router.get("/organizers/:id/usage", async (req, res) => {
   const exhibitionScope = { organizerId: organizer.id };
   const [exhibitionsCount, activeExhibitionsCount, teamMemberCount, ticketBookingsCount, stallBookingsCount, revenueAgg] =
     await Promise.all([
-      // Exhibition remains the operational record for this module, but the
-      // universal Event is canonical for shared lifecycle state.
-      prisma.exhibition.count({ where: exhibitionScope }),
-      prisma.event.count({ where: { organizerId: organizer.id, eventType: "EXHIBITION", status: "PUBLISHED" } }),
+      // Counted by Event (every event type), not Exhibition, so conferences,
+      // workshops and seminars are included. The response keys keep their
+      // legacy "exhibitions" names for existing clients.
+      prisma.event.count({ where: { organizerId: organizer.id } }),
+      prisma.event.count({ where: { organizerId: organizer.id, status: "PUBLISHED" } }),
       prisma.organizerMembership.count({ where: { organizerId: organizer.id, status: "active" } }),
       prisma.ticketBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: "paid" } }),
       prisma.stallBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: "paid" } }),
