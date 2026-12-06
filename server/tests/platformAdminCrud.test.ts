@@ -191,6 +191,11 @@ test("platform organizer usage uses canonical Event lifecycle for active exhibit
     const withConference = await adminGet(`/api/platform/organizers/${shared.organizerId}/usage`);
     assert.equal(withConference.body.activeExhibitionsCount, 2, "published conference must count");
     assert.equal(withConference.body.exhibitionsCount, publishedUsage.body.exhibitionsCount + 1);
+    // The platform dashboard KPI counts it as well (Event-based, not Exhibition-only).
+    const before = await adminGet("/api/platform/dashboard");
+    await prisma.event.update({ where: { id: conference.id }, data: { status: "DRAFT" } });
+    const after = await adminGet("/api/platform/dashboard");
+    assert.equal(before.body.kpis.activeExhibitions.current - after.body.kpis.activeExhibitions.current, 1);
   } finally {
     await prisma.event.delete({ where: { id: conference.id } });
   }
