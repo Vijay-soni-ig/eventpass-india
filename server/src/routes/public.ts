@@ -9,6 +9,7 @@ import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { publicReadRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
+import { getExchangeRates } from "../lib/exchangeRates";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 
 const router = Router();
@@ -24,6 +25,13 @@ const router = Router();
 // list query in the app into the paginated search contract. If a future
 // consumer needs search/filter/pagination here, it should call GET
 // /discover instead of this endpoint growing new parameters.
+// Indicative INR exchange rates for the display-only "approximate price" feature. Public and
+// cacheable; never used for charging. Falls back to built-in rates if the provider is down.
+router.get("/exchange-rates", publicReadRateLimit, async (_req, res) => {
+  res.set("Cache-Control", "public, max-age=3600");
+  res.json(await getExchangeRates());
+});
+
 // Public, read-only contact details managed by a Super Admin (Platform Settings).
 // Only the contact/legal-contact fields are exposed — never the rest of the settings row.
 // A null/empty value means "not published": callers must show nothing for it.
