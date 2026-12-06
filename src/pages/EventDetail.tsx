@@ -44,6 +44,15 @@ function dateRange(start: string | null, end: string | null) {
   if (!end || new Date(start).toDateString() === new Date(end).toDateString()) return a;
   return `${a} – ${new Date(end).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`;
 }
+/** "10:00 AM – 6:00 PM", "From 10:00 AM", or "" when no time is set. */
+function timeRange(start?: string | null, end?: string | null) {
+  const label = (time: string) => {
+    const [h, m] = time.split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  };
+  if (!start) return "";
+  return end ? `${label(start)} – ${label(end)}` : `From ${label(start)}`;
+}
 /** "Free" or "₹1,500"; other currencies keep their code. */
 const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
 
@@ -208,7 +217,7 @@ export default function EventDetail() {
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
             <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p></div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
             </div>
@@ -324,7 +333,7 @@ export default function EventDetail() {
             </ul>
             {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
-            {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
+            {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
             {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
           </CardContent></Card>

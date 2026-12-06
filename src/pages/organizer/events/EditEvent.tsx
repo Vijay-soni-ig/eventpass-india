@@ -53,7 +53,7 @@ export default function EditEvent() {
 
   const [form, setForm] = useState({
     title: "", description: "", categoryId: "", city: "", venue: "",
-    startDate: "", endDate: "", visibility: "public" as "public" | "private",
+    startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
     ticketProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
@@ -70,6 +70,8 @@ export default function EditEvent() {
       venue: event.venue ?? "",
       startDate: dateInput(event.startDate),
       endDate: dateInput(event.endDate),
+      startTime: event.startTime ?? "",
+      endTime: event.endTime ?? "",
       visibility: event.visibility ?? "public",
       status: event.status,
       coverImageUrl: event.coverImageUrl ?? "",
@@ -101,6 +103,10 @@ export default function EditEvent() {
   const submit = async () => {
     if (draftMode ? !form.title.trim() : (!form.title.trim() || !form.city.trim() || !form.venue.trim() || !form.startDate || !form.endDate)) {
       toast.error(draftMode ? "Give your event a title to save a draft" : "Title, city, venue, start date and end date are required");
+      return;
+    }
+    if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) {
+      toast.error("End time must be after the start time");
       return;
     }
     if (form.startDate && form.endDate && form.endDate < form.startDate) {
@@ -155,6 +161,8 @@ export default function EditEvent() {
         // A draft may have its dates cleared (sent as null); a blank input is never sent as "" (the API rejects it).
         ...(form.startDate ? { startDate: form.startDate } : draftMode ? { startDate: null } : {}),
         ...(form.endDate ? { endDate: form.endDate } : draftMode ? { endDate: null } : {}),
+        startTime: form.startTime || null,
+        endTime: form.endTime || null,
         coverImageUrl: form.coverImageUrl.trim(),
         seoTitle: form.seoTitle.trim(),
         seoDescription: form.seoDescription.trim(),
@@ -233,6 +241,8 @@ export default function EditEvent() {
           <div className="space-y-2"><Label htmlFor="event-venue">Venue *</Label><Input id="event-venue" value={form.venue} onChange={(e) => set("venue", e.target.value)} maxLength={200} /></div>
           <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="event-start-time">Start time</Label><Input id="event-start-time" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="event-end-time">End time</Label><Input id="event-end-time" type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} /></div>
 
           {!linkedExhibition && <div className="space-y-2 md:col-span-2"><Label htmlFor="event-cover-image">Cover image URL</Label><Input id="event-cover-image" value={form.coverImageUrl} onChange={(e) => set("coverImageUrl", e.target.value)} /></div>}
 

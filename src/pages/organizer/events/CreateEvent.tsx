@@ -28,7 +28,7 @@ export default function CreateEvent() {
   const [categoryCount, setCategoryCount] = useState<number | null>(null);
   const [step, setStep] = useState<"type" | "details">("type");
   const [eventType, setEventType] = useState<Exclude<EventType, "EXHIBITION"> | null>(null);
-  const [form, setForm] = useState({ title: "", description: "", categoryId: "", city: "", venue: "", startDate: "", endDate: "", visibility: "public" as "public" | "private" });
+  const [form, setForm] = useState({ title: "", description: "", categoryId: "", city: "", venue: "", startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private" });
 
   const categoryRequired = categoryCount !== null && categoryCount > 0;
   const chooseType = (type: Exclude<EventType, "EXHIBITION">) => { setEventType(type); setStep("details"); };
@@ -37,9 +37,10 @@ export default function CreateEvent() {
     // A draft can be saved with just a title; the rest is completed later and
     // enforced by the server when the event is published.
     if (!form.title.trim()) { toast.error("Give your event a title to save a draft"); return; }
+    if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) { toast.error("End time must be after the start time"); return; }
     if (form.startDate && form.endDate && form.endDate < form.startDate) { toast.error("End date cannot be before start date"); return; }
     createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined,
-      city: form.city.trim() || undefined, venue: form.venue.trim() || undefined, startDate: form.startDate || undefined, endDate: form.endDate || undefined, visibility: form.visibility, status: "DRAFT" }, {
+      city: form.city.trim() || undefined, venue: form.venue.trim() || undefined, startDate: form.startDate || undefined, endDate: form.endDate || undefined, startTime: form.startTime || undefined, endTime: form.endTime || undefined, visibility: form.visibility, status: "DRAFT" }, {
       onSuccess: (event) => { toast.success("Draft saved. You can finish it any time from My Events."); navigate(`/organizer/events/${event.id}`); },
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to create event"),
     });
@@ -73,6 +74,8 @@ export default function CreateEvent() {
         <div className="space-y-2"><Label htmlFor="event-venue">Venue</Label><Input id="event-venue" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} placeholder="Venue name and address" /></div>
         <div className="space-y-2"><Label htmlFor="event-start-date">Start date</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="event-end-date">End date</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></div>
+        <div className="space-y-2"><Label htmlFor="event-start-time">Start time</Label><Input id="event-start-time" type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} /></div>
+        <div className="space-y-2"><Label htmlFor="event-end-time">End time</Label><Input id="event-end-time" type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} /></div>
       </div>
       <div className="flex justify-between gap-3 border-t pt-5"><Button variant="outline" onClick={() => setStep("type")}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
         <Button onClick={submit} disabled={createEvent.isPending}>{createEvent.isPending ? "Saving..." : "Save draft"} <Check className="ml-2 h-4 w-4" /></Button></div>

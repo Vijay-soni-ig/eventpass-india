@@ -2393,6 +2393,9 @@ model Event {
   // deliberately not upgraded to a full timestamp here.
   startDate                 DateTime?                     @db.Date
   endDate                   DateTime?                     @db.Date
+  // Optional time of day ("HH:mm", 24h) in the event's own timezone; null = all-day.
+  startTime                 String?
+  endTime                   String?
   timezone                  String                        @default("Asia/Kolkata")
   venue                     String?
   city                      String?
