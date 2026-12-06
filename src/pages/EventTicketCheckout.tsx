@@ -18,6 +18,7 @@ import { api, ApiError } from "@/lib/apiClient";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
+import { ApproxPrice } from "@/components/ui/approx-price";
 
 type TicketType = {
   id: string;
@@ -327,7 +328,7 @@ export default function EventTicketCheckout() {
                   {data.ticketTypes.map((ticket) => <button key={ticket.id} type="button" disabled={ticket.soldOut} onClick={() => { setSelectedId(ticket.id); setQuantity(1); }} className={`w-full text-left rounded-xl border p-4 transition ${selectedId === ticket.id ? "border-primary ring-2 ring-primary/20" : "hover:border-primary/50"} ${ticket.soldOut ? "opacity-60 cursor-not-allowed" : ""}`}>
                     <div className="flex items-start justify-between gap-4">
                       <div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
-                      <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}</p>
+                      <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                     </div>
                   </button>)}
                 </div>
@@ -378,7 +379,7 @@ export default function EventTicketCheckout() {
         <aside><Card className="sticky top-24"><CardHeader><CardTitle>Order summary</CardTitle></CardHeader><CardContent className="space-y-4">
           {data.event.coverImageUrl && <img src={data.event.coverImageUrl} alt="" className="w-full h-32 rounded-lg object-cover"/>}
           <div className="space-y-2">
-            <div className="flex justify-between text-sm"><span className="font-medium">{selected?.name ?? "Select a ticket"} × {quantity}</span><span>₹{subtotal.toLocaleString("en-IN")}</span></div>
+            <div className="flex justify-between text-sm"><span className="font-medium">{selected?.name ?? "Select a ticket"} × {quantity}</span><span>₹{subtotal.toLocaleString("en-IN")}<ApproxPrice inr={subtotal} /></span></div>
             {pricingReady && attendeePaysPlatformFee && (pricingBreakdown?.platformFeeAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Platform fee</span><span>₹{pricingBreakdown!.platformFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && (pricingBreakdown?.taxAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Tax</span><span>₹{pricingBreakdown!.taxAmount.toLocaleString("en-IN")}</span></div>}
@@ -388,7 +389,7 @@ export default function EventTicketCheckout() {
             {pricingRequired && pricingQuery.isFetching && <p className="text-xs text-muted-foreground">Updating the current total…</p>}
             {pricingRequired && pricingQuery.isError && <Button variant="outline" size="sm" onClick={() => { void pricingQuery.refetch(); }}>Retry pricing</Button>}
           </div>
-          <div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}</span></div>
+          <div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}{pricingReady && <ApproxPrice inr={total} />}</span></div>
           {linkedCheckoutEnabled && visitDate && <div className="rounded-lg bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Visit date</span><p className="font-medium">{visitDate}</p></div>}
           <div className="text-xs text-muted-foreground space-y-2">{total > 0 && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p>}<p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? "Held for 10 minutes once you pay" : "Reserved when you continue"}</p></div>
         </CardContent></Card></aside>

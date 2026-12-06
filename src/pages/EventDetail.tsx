@@ -37,6 +37,7 @@ import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
+import { ApproxPrice } from "@/components/ui/approx-price";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -257,8 +258,8 @@ export default function EventDetail() {
               <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
-                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
-                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, ticketPreview[0].currency)}</span>.</p>}
+                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
+                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, ticketPreview[0].currency)}</span>{ticketPreview[0].currency === "INR" && <ApproxPrice inr={minTicket} />}.</p>}
                 </>}
               </CardContent>
             </Card>}
@@ -327,7 +328,7 @@ export default function EventDetail() {
             {showEventTickets && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
                 <p className="text-xs text-muted-foreground">Tickets from</p>
-                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, ticketPreview[0].currency)}</p>
+                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, ticketPreview[0].currency)}{ticketPreview[0].currency === "INR" && <ApproxPrice inr={minTicket} />}</p>
               </div>
             )}
             <ul className="space-y-1.5 text-sm text-muted-foreground">

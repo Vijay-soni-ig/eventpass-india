@@ -3,6 +3,7 @@ import { Mail, Phone, MapPin, Building2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
+import { CurrencyPicker } from "@/components/ui/currency-picker";
 
 const Footer = () => {
   const { user } = useAuth();
@@ -20,6 +21,7 @@ const Footer = () => {
             <p className="text-white/60 mb-6 max-w-sm">
               Find events, book stalls and buy tickets across India. One place for visitors, exhibitors and organizers.
             </p>
+            <CurrencyPicker className="max-w-xs text-white/60" triggerClassName="h-10 border-white/20 bg-transparent text-white" />
             {/* Social links are intentionally omitted until real official profiles exist. */}
           </div>
 
