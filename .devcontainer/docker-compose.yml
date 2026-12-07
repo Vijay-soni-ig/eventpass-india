@@ -9,7 +9,8 @@ services:
       JWT_SECRET: exhibit-tix-local-dev-only-secret-change-if-needed
       NODE_ENV: development
       PORT: 4000
-      PAYMENT_PROVIDER: mock
+      # PAYMENT_PROVIDER is chosen by scripts/dev-server.mjs: razorpay when Codespaces secrets
+      # RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET exist, otherwise mock.
     depends_on:
       postgres:
         condition: service_healthy
