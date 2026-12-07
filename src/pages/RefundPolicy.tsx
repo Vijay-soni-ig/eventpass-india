@@ -6,8 +6,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { LEGAL_LAST_UPDATED } from "@/lib/legalEntity";
+import { useSiteContact } from "@/hooks/useSiteContact";
 
 const RefundPolicy = () => {
+  const contact = useSiteContact();
   // Kept to what the product actually does (3 Dec 2026): organizers set and
   // issue refunds for their own events; cancelling an event refunds every
   // paid order automatically, fees included.
@@ -26,9 +29,9 @@ const RefundPolicy = () => {
   ];
 
   const refundTimeline = [
-    { step: "Request", time: "Any time", description: "Contact the organizer from the event page, or our support team, with your booking ID" },
-    { step: "Review", time: "Set by the organizer", description: "The organizer checks the request against the event's refund policy" },
-    { step: "Processing", time: "Same day as approval", description: "The refund is sent to your original payment method" },
+    { step: "Request", time: "Any time", description: "Contact the organizer from the event page, or our support team, with your booking ID. We pass requests on to the organizer" },
+    { step: "Review", time: "Organizer decides; we help if there is no reply", description: "The organizer checks the request against the event's refund policy" },
+    { step: "Processing", time: "On approval", description: "The refund is sent through Razorpay to your original payment method. You get an email when it is sent" },
     { step: "Credit", time: "5-7 working days", description: "Depends on your bank or card issuer" },
   ];
 
@@ -39,7 +42,7 @@ const RefundPolicy = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero eyebrow="Policies" title="Refund and cancellation policy" description="Each event sets its own refund policy. Here is what always applies, and how to ask for a refund." />
+      <MarketingHero eyebrow="Policies" title="Refund and cancellation policy" description={`Each event sets its own refund policy. Here is what always applies, and how to ask for a refund. Last updated: ${LEGAL_LAST_UPDATED}`} />
 
       {/* Quick Overview */}
       <section className="section-padding">
@@ -160,11 +163,16 @@ const RefundPolicy = () => {
                   <div>
                     <h3 className="font-semibold mb-2">Important notes</h3>
                     <ul className="space-y-2 text-sm text-muted-foreground">
-                      <li>• Refunds go to the original payment method only</li>
-                      <li>• Bank times vary: UPI is usually fastest, cards can take up to 7 working days</li>
-                      <li>• Exhibitor stall bookings follow the stall refund terms shown before booking</li>
-                      <li>• ExhibitTix does not charge any booking fee or commission, so there is no ExhibitTix fee to refund</li>
+                      <li>• Refunds go to the original payment method only, in Indian rupees, for the amount you paid</li>
+                      <li>• Bank times vary: UPI is usually fastest, cards can take up to 7 working days after the refund is sent</li>
+                      <li>• If an event is cancelled by the organizer on ExhibitTix, refunds for all paid orders start automatically. You do not need to ask. Tickets already checked in, and free tickets, are not refunded because nothing was paid or the entry was used</li>
+                      <li>• Exhibitor stall bookings follow the stall refund terms shown before booking. If you pay for a stall and the payment fails, the stall is released and any amount debited is returned by your bank or Razorpay</li>
+                      <li>• Organizer plan fees paid to ExhibitTix: ask support within 7 days of buying if you paid twice, were charged by mistake, or the plan was not activated. ExhibitTix reviews each request and, if approved, refunds the full amount to the original payment method. Plans already used for a live event are not refunded</li>
+                      <li>• Homepage banner fees are refunded in full if we do not show the banner, as decided by our team</li>
+                      <li>• ExhibitTix does not charge any booking fee or commission on tickets or stalls, so there is no ExhibitTix fee to refund. The payment gateway fee is shown as its own line at checkout</li>
                       <li>• If an event is postponed, your ticket stays valid for the new date; contact the organizer if the new date does not work for you</li>
+                      <li>• Disputed or charged-back payments are handled with Razorpay and your bank, and we may share the order details needed</li>
+                      <li>• Not satisfied? Write to our <Link to="/grievance" className="text-primary underline">Grievance Officer</Link>. {contact.supportEmail && <>Support: {contact.supportEmail}.</>}</li>
                     </ul>
                   </div>
                 </div>

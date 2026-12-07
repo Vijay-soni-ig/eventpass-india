@@ -60,6 +60,7 @@ const Footer = () => {
               <li><Link to="/about" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">About us</Link></li>
               <li><Link to="/terms" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Terms of service</Link></li>
               <li><Link to="/privacy" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Privacy policy</Link></li>
+              <li><Link to="/grievance" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Grievance redressal</Link></li>
             </ul>
           </div>
         </div>

@@ -36,6 +36,7 @@ export const MARKETING_SITEMAP_PATHS = [
   "/privacy",
   "/terms",
   "/refund-policy",
+  "/grievance",
 ] as const;
 
 export function publicEventUrl(id: string): string {

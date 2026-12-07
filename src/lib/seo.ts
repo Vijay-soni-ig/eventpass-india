@@ -69,7 +69,7 @@ export function getDefaultRobots(pathname = window.location.pathname): string {
     /^\/organizers\/?$/,
     /^\/organizers\/[^/]+\/?$/,
     /^\/exhibitors\/?$/,
-    /^\/(pricing|about|contact|help|how-booking-works|how-exhibitions-work|refund-policy|terms|privacy)\/?$/,
+    /^\/(pricing|about|contact|help|how-booking-works|how-exhibitions-work|refund-policy|terms|privacy|grievance)\/?$/,
   ];
 
   return indexablePaths.some((pattern) => pattern.test(pathname))

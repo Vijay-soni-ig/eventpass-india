@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 
 /** Bump when the terms or privacy policy change in a way people must re-accept. */
-export const TERMS_VERSION = "2026-12";
+export const TERMS_VERSION = "2026-12-07";
 
 /** Records that a person accepted the terms and privacy policy (DPDP proof of consent). Never throws into signup. */
 export async function recordTermsConsent(userId: string, source: "signup" | "email_code_signup"): Promise<void> {
