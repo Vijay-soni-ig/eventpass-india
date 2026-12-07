@@ -249,6 +249,17 @@ export async function requestRefund(params: {
   } catch (error) {
     const rejectionStatus = getDefinitiveProviderRejectionStatus(error);
     if (rejectionStatus !== null) {
+      // Keep the stored reason generic, but log the provider's own short reason
+      // (never credentials) so operators can see why a refund was rejected.
+      const detail = (error as { error?: { code?: unknown; description?: unknown } }).error;
+      console.error(JSON.stringify({
+        event: "refund_provider_rejected",
+        refundId: reservation.refund.id,
+        paymentId: params.paymentId,
+        statusCode: rejectionStatus,
+        providerCode: typeof detail?.code === "string" ? detail.code : null,
+        providerDescription: typeof detail?.description === "string" ? detail.description.slice(0, 200) : null,
+      }));
       return finalizeRefundFailure(
         reservation.refund.id,
         `Payment provider rejected the refund request (HTTP ${rejectionStatus})`,
