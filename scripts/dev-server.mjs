@@ -80,6 +80,6 @@ if (mode === "razorpay") {
 }
 console.log(`${line}\n`);
 
-const child = spawn("npm", ["--prefix", "server", "run", "dev"], { cwd: root, env, stdio: "inherit" });
+const child = spawn("npm", ["--prefix", "server", "run", "dev"], { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
 child.on("exit", (code) => process.exit(code ?? 0));
