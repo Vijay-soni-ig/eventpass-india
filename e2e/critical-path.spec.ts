@@ -280,7 +280,7 @@ test.describe("P0 critical business lifecycle", () => {
 });
 
 
-test("legacy linked Exhibition BookingFlow stays within 320px through tickets, details, payment and confirmation", async ({ request, page }) => {
+test("an old /book/ link lands on the one Event ticket checkout and stays within 320px", async ({ request, page }) => {
   test.setTimeout(120_000);
   const suffix = Date.now();
   const organizer = await signup(request, `mobile-booking-organizer-${suffix}@example.com`, "exhibitor");
@@ -317,48 +317,14 @@ test("legacy linked Exhibition BookingFlow stays within 320px through tickets, d
   await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), visitor.token);
   await page.setViewportSize({ width: 320, height: 780 });
 
-  // This test deliberately exercises the legacy compatibility path. The
-  // canonical linked-Event checkout is covered separately by
-  // linked-exhibition-checkout-real.spec.ts.
-  await page.route(`**/api/public/exhibitions/${exhibition.id}`, async (route) => {
-    const response = await route.fetch();
-    const payload = await response.json();
-    payload.exhibition.linkedEventCheckoutEnabled = false;
-    await route.fulfill({ response, body: JSON.stringify(payload) });
-  });
-
   await page.goto(`/book/${exhibition.id}?ticket=${ticket.id}`);
-  const assertNoHorizontalOverflow = async (step: string) => {
-    const widths = await page.evaluate(() => ({
-      viewport: window.innerWidth,
-      document: document.documentElement.scrollWidth,
-      body: document.body.scrollWidth,
-    }));
-    expect(widths.document, `${step}: document must not overflow the viewport`).toBeLessThanOrEqual(widths.viewport);
-    expect(widths.body, `${step}: body must not overflow the viewport`).toBeLessThanOrEqual(widths.viewport);
-  };
-
-  await expect(page.getByRole("heading", { name: "Select Quantity & Date" })).toBeVisible();
-  await assertNoHorizontalOverflow("tickets");
-  await page.getByLabel("Select Visit Date").fill("2027-06-01");
-  await page.getByRole("button", { name: "Continue to Details" }).click();
-
-  await expect(page.getByRole("heading", { name: "Your Details" })).toBeVisible();
-  await assertNoHorizontalOverflow("details");
-  await page.getByLabel("Full Name").fill("Mobile E2E Visitor");
-  await page.getByLabel("Phone Number").fill("9876543210");
-  await page.getByLabel("Email Address").fill(`mobile-booking-visitor-${suffix}@example.com`);
-  await page.getByRole("button", { name: "Continue to Payment" }).click();
-
-  await expect(page.getByRole("heading", { name: "Payment" })).toBeVisible();
-  await assertNoHorizontalOverflow("payment");
-  await page.getByRole("button", { name: /^Pay ₹/ }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();
-  await assertNoHorizontalOverflow("payment dialog");
-  await page.getByRole("button", { name: "Simulate Success" }).click();
-
-  await expect(page.getByRole("heading", { name: /Booking confirmed/i })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Ticket QR code" })).toBeVisible();
-  await assertNoHorizontalOverflow("confirmation");
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/event\/[^/]+\/tickets$/);
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  const widths = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+  }));
+  expect(widths.document, "ticket checkout: document must not overflow the viewport").toBeLessThanOrEqual(widths.viewport);
+  expect(widths.body, "ticket checkout: body must not overflow the viewport").toBeLessThanOrEqual(widths.viewport);
 });

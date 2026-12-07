@@ -6,6 +6,11 @@ import { linkNewEventToExhibition } from "../src/lib/eventMapping";
 import { calculatePricing } from "../src/lib/pricingEngine";
 import { pricingBreakdownToPaymentData } from "../src/lib/paymentService";
 
+// The Event checkout is on by default; this suite exercises the legacy booking path, so it runs with the explicit rollback value.
+// Tests below that opt in set "true" themselves and restore this value.
+process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED = "false";
+process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED = "false";
+
 // Fixture dates are relative so the events are never "ended" by the calendar.
 const isoDayFromNow = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const DAY_BEFORE = isoDayFromNow(20);
@@ -404,7 +409,7 @@ test("linked Exhibition Event reservations stay disabled by default and serializ
   const flagName = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
   const previousFlag = process.env[flagName];
   try {
-    delete process.env[flagName];
+    process.env[flagName] = "false";
     const disabledReservation = await fetch(baseUrl + "/api/event-ticket-reservations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
@@ -724,7 +729,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
   const previousCheckoutFlag = process.env[checkoutFlag];
   try {
     process.env[reservationFlag] = "true";
-    delete process.env[checkoutFlag];
+    process.env[checkoutFlag] = "false";
 
     const outOfRangeVisitDate = await fetch(baseUrl + "/api/event-ticket-reservations", {
       method: "POST",
@@ -770,7 +775,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     // The reservation flag is also an order-time safety gate. If an operator
     // rolls back reservation creation while an old hold still exists, that
     // hold must not be converted into a new payment order.
-    delete process.env[reservationFlag];
+    process.env[reservationFlag] = "false";
     const disabledReservationFlagOrder = await fetch(baseUrl + "/api/event-ticket-orders", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
@@ -1161,8 +1166,8 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
   };
 
   try {
-    delete process.env[reservationFlag];
-    delete process.env[checkoutFlag];
+    process.env[reservationFlag] = "false";
+    process.env[checkoutFlag] = "false";
     assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,
       "linked Event checkout must remain disabled by default");
 
@@ -1212,14 +1217,14 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
       await prisma.eventTicketType.update({ where: { id: mapped.id }, data: { eventId } });
     }
 
-    delete process.env[checkoutFlag];
+    process.env[checkoutFlag] = "false";
     assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
       "reservation opt-in alone must not enable linked checkout");
     assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,
       "reservation opt-in alone must not enable the public Event checkout path");
 
     process.env[checkoutFlag] = "true";
-    delete process.env[reservationFlag];
+    process.env[reservationFlag] = "false";
     assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
       "checkout opt-in alone must not enable linked checkout");
     assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,

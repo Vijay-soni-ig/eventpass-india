@@ -32,7 +32,6 @@ import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
 import { SimilarEvents } from "@/components/events/SimilarEvents";
 import { EventCountdown } from "@/components/events/EventCountdown";
-import { TicketPurchaseCard } from "@/components/exhibition/TicketPurchaseCard";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
@@ -114,10 +113,8 @@ export default function EventDetail() {
   if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   const { event } = data;
-  // An exhibition that sells through its own ticket types keeps the ticket picker (it hands off to event checkout when
-  // that is enabled); everything else uses the event's ticket list. One of the two, never both.
-  const legacyTicketCard = !!exhibition && !ended && (exhibition.ticketTypes ?? []).length > 0;
-  const showEventTickets = ticketingEnabled && !legacyTicketCard;
+  // One ticket list for every event, exhibitions included; "View tickets" opens the one ticket checkout.
+  const showEventTickets = ticketingEnabled;
   const participants = participantsQuery.data?.participants ?? [];
   const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
     const key = participantLabels[participant.participantType] ?? "Participants";
@@ -322,8 +319,6 @@ export default function EventDetail() {
           </div>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            {/* Exhibitions that sell tickets through the exhibition's own ticket types (not the event ticketing module). */}
-            {legacyTicketCard && exhibition && <TicketPurchaseCard exhibition={exhibition} isCompleted={false} />}
             <Card><CardHeader><CardTitle as="h2">{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
             {showEventTickets && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">

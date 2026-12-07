@@ -26,7 +26,7 @@ const EventTicketCheckout = lazy(() => import("./pages/EventTicketCheckout"));
 const LegacyExhibitionRoute = lazy(() => import("./pages/LegacyExhibitionRoute"));
 const OrganizerPublicProfile = lazy(() => import("./pages/OrganizerPublicProfile"));
 const Notifications = lazy(() => import("./pages/Notifications"));
-const BookingFlow = lazy(() => import("./pages/BookingFlow"));
+const LegacyBookingRoute = lazy(() => import("./pages/LegacyBookingRoute"));
 const StallBookingFlow = lazy(() => import("./pages/StallBookingFlow"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -179,7 +179,7 @@ const App = () => (
                 <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
                 {/* Standalone required-profile step. Deliberately outside every Organizer/Exhibitor shell so a not-yet-onboarded organizer never sees the admin layout. */}
                 <Route path="/onboarding/organization-profile" element={<Navigate to="/onboarding?step=0" replace />} />
-                <Route path="/book/:id" element={<BookingFlow />} />
+                <Route path="/book/:id" element={<LegacyBookingRoute />} />
                 <Route path="/book-stall/:id" element={<StallBookingFlow />} />
                 <Route path="/saved-events" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 {/* Backward-compatible alias for existing bookmarks/links. Visitor navigation uses /saved-events. */}

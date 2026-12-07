@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -6,8 +5,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { usePublicExhibition } from "@/hooks/usePublicExhibitions";
 import { getPublicEventPath } from "@/lib/publicUrls";
 
-// The old standalone page. Only a record that has no Event behind it (or an id that is really an event's) still needs it.
-const ExhibitionDetail = lazy(() => import("./ExhibitionDetail"));
 
 function Shell() {
   return (
@@ -40,9 +37,7 @@ export default function LegacyExhibitionRoute() {
     return <Navigate to={`${getPublicEventPath(exhibition.eventId)}${query ? `?${query}` : ""}${location.hash}`} replace />;
   }
 
-  return (
-    <Suspense fallback={<Shell />}>
-      <ExhibitionDetail />
-    </Suspense>
-  );
+  // There is no separate exhibition page any more. An id that is really an event's goes to the event page; anything
+  // else ends on the event page's "Event not found" message.
+  return <Navigate to={`${getPublicEventPath(id ?? "")}${location.search}${location.hash}`} replace />;
 }

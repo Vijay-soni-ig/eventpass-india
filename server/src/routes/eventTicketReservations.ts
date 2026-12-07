@@ -7,6 +7,7 @@ import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
+import { linkedExhibitionReservationsFlagEnabled } from "../lib/linkedExhibitionCheckout";
 
 const router = Router();
 router.use(requireAuth);
@@ -135,7 +136,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       // This opt-in only enables the shared-inventory reservation hold. EventTicketOrder
       // remains guarded for linked Exhibitions until payment and issuance cutover is accepted.
       const linkedExhibitionReservationsEnabled = !linkedExhibition || (
-        process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED === "true" &&
+        linkedExhibitionReservationsFlagEnabled() &&
         ticket?.event.eventType === "EXHIBITION" &&
         linkedExhibition.eventId === ticket?.event.id &&
         ticket?.legacyTicketTypeId != null &&
