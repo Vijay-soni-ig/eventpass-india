@@ -206,6 +206,19 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
   } catch (error) {
     if (paymentId) {
+      // A provider rejection (bad keys, network, invalid order) was previously swallowed
+      // and shown only as a generic 502. Log the provider's own short reason (never
+      // credentials) so operators can tell "Authentication failed" from a network error.
+      const providerError = error as { statusCode?: unknown; error?: { code?: unknown; description?: unknown } } | null;
+      console.error(JSON.stringify({
+        event: "event_ticket_checkout_init_failed",
+        paymentId,
+        provider: error instanceof Error ? error.name : "unknown",
+        statusCode: typeof providerError?.statusCode === "number" ? providerError.statusCode : null,
+        providerCode: typeof providerError?.error?.code === "string" ? providerError.error.code : null,
+        providerDescription: typeof providerError?.error?.description === "string" ? providerError.error.description.slice(0, 200) : null,
+        message: error instanceof Error ? error.message.slice(0, 200) : null,
+      }));
       // Snapshot the narrowed value before entering the async transaction callback;
       // TypeScript cannot preserve narrowing of the mutable outer variable there.
       const failedPaymentId = paymentId;
