@@ -9,7 +9,7 @@
 export const LEGAL_LAST_UPDATED = "7 December 2026";
 
 /** Registered business name (company, LLP or proprietorship) that operates ExhibitTix. Null until the owner supplies it. */
-export const LEGAL_ENTITY_NAME: string | null = null;
+export const LEGAL_ENTITY_NAME: string | null = "ExhibitTix";
 
 /** City whose courts handle disputes, e.g. "Ahmedabad". Null means "courts in India" without naming a city. */
-export const DISPUTE_COURTS_CITY: string | null = null;
+export const DISPUTE_COURTS_CITY: string | null = "Ahmedabad";
