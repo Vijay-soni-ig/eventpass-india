@@ -9,7 +9,7 @@
     "4000": { "label": "ExhibitTix API", "onAutoForward": "notify" },
     "5432": { "label": "PostgreSQL", "onAutoForward": "silent" }
   },
-  "postCreateCommand": "npm ci && npm --prefix server ci && npm --prefix server run prisma:generate",
+  "postCreateCommand": "npm ci && npm --prefix server ci && npm --prefix server run prisma:generate && cd server && npx prisma migrate deploy && npm run seed",
   "customizations": {
     "vscode": {
       "extensions": [

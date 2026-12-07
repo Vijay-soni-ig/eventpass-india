@@ -7,6 +7,8 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    // GitHub Codespaces serves the preview from <name>-8080.app.github.dev (development server only).
+    allowedHosts: [".app.github.dev"],
     proxy: {
       "/api": {
         target: "http://localhost:4000",

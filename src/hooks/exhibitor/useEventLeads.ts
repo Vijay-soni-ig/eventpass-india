@@ -173,7 +173,7 @@ export async function exportEventLeads(filters: { search?: string; status?: stri
   const params = new URLSearchParams();
   const businessId = getActiveExhibitorBusinessId();
   Object.entries({ ...filters, exhibitorBusinessId: businessId ?? undefined }).forEach(([key, value]) => { if (value) params.set(key, value); });
-  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+  const apiUrl = import.meta.env.VITE_API_URL || "";
   const token = getToken();
   const response = await fetch(`${apiUrl}/api/event-leads/export?${params.toString()}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
