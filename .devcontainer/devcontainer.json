@@ -6,10 +6,11 @@
   "forwardPorts": [8080, 4000, 5432],
   "portsAttributes": {
     "8080": { "label": "ExhibitTix Web", "onAutoForward": "openBrowser" },
-    "4000": { "label": "ExhibitTix API", "onAutoForward": "notify" },
+    "4000": { "label": "ExhibitTix API (payment webhook)", "onAutoForward": "notify", "visibility": "public" },
     "5432": { "label": "PostgreSQL", "onAutoForward": "silent" }
   },
   "postCreateCommand": "npm ci && npm --prefix server ci && npm --prefix server run prisma:generate && cd server && npx prisma migrate deploy && npm run seed",
+  "postStartCommand": "if [ -n \"$CODESPACE_NAME\" ]; then gh codespace ports visibility 4000:public -c \"$CODESPACE_NAME\" >/dev/null 2>&1 || echo 'Could not make port 4000 public automatically: set it in the Ports tab.'; fi",
   "customizations": {
     "vscode": {
       "extensions": [

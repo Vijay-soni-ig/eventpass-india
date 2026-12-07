@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:server": "npm --prefix server run dev",
+    "dev:server": "node scripts/dev-server.mjs",
     "predev:all": "npm install --no-audit --no-fund && npm --prefix server install --no-audit --no-fund && npm --prefix server run prisma:generate && (cd server && npx prisma migrate deploy || echo 'Skipped database migration (database not reachable).')",
     "dev:all": "concurrently \"npm run dev:server\" \"npm run dev\"",
     "build": "vite build",

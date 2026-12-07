@@ -39,3 +39,4 @@ backups/
 server/.migration-upgrade-baseline/
 test-results/
 !.env.production.example
+server/.dev-webhook-secret

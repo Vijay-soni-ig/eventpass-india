@@ -324,6 +324,18 @@ The devcontainer starts PostgreSQL, applies migrations and loads demo data on fi
 
 Do not set `VITE_API_URL` in a Codespace. If you copied `.env.example`, leave that line commented out, otherwise the browser tries to reach an API on your own computer.
 
+### Razorpay test payments in a Codespace
+
+Never put payment keys in the repository. Use Codespaces secrets instead:
+
+1. GitHub > your profile picture > **Settings** > **Codespaces** > **Secrets** > **New secret**. Add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (Razorpay **test** keys, `rzp_test_...`) and give each access to the `eventpass-india` repository. `RAZORPAY_WEBHOOK_SECRET` is optional; one is generated for you if you skip it.
+2. Rebuild or restart the Codespace so it picks up the secrets, then run `git pull`.
+3. Run `npm run dev:all`. The banner shows the payment mode (RAZORPAY or MOCK) and the exact webhook URL.
+4. In the Razorpay Dashboard (Test mode) > **Settings** > **Webhooks** > **Add new webhook**, paste that URL, use the secret shown (`cat server/.dev-webhook-secret` if it was generated) and tick `payment.captured`, `payment.failed`, `refund.processed`.
+5. Port 4000 is made public automatically so Razorpay can reach it. If the Ports tab shows it as Private, right-click it > Port Visibility > Public (this can be restricted by an organisation policy).
+
+Without the keys everything stays on the simulated (mock) gateway. Live keys (`rzp_live_`) are never auto-enabled in development, and production ignores all of this: it never uses the mock and reads its own explicit configuration.
+
 The frontend and backend ports are controlled by the configured environment values. The example configuration uses the frontend at `http://localhost:5173` and backend API at `http://localhost:4000`.
 
 ---
