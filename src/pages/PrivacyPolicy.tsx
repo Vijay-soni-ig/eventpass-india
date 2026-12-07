@@ -1,207 +1,141 @@
-import { MarketingHero } from "@/components/layout/MarketingHero";
-import SeoHead from "@/components/SeoHead";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
+import { Link } from "react-router-dom";
+import { LegalPage } from "@/components/legal/LegalPage";
 import { useSiteContact } from "@/hooks/useSiteContact";
+import { LEGAL_ENTITY_NAME } from "@/lib/legalEntity";
 
 const PrivacyPolicy = () => {
   // Contact, address and Grievance Officer come from Super Admin > Settings. Nothing is
   // invented here: an unset address or officer is simply not shown.
   const contact = useSiteContact();
   return (
-    <div className="min-h-screen bg-background">
-      <SeoHead title="Privacy Policy | ExhibitTix" description="How ExhibitTix collects, uses and protects your personal information." canonicalUrl="/privacy" />
-      <Header />
-      <main>
+    <LegalPage
+      title="Privacy policy"
+      seoTitle="Privacy Policy | ExhibitTix"
+      description="How ExhibitTix collects, uses and protects your personal information, and the rights you have."
+      canonicalUrl="/privacy"
+    >
+      <h2>1. Who we are and what this covers</h2>
+      <p>
+        This policy explains what personal data {LEGAL_ENTITY_NAME ? <strong>{LEGAL_ENTITY_NAME}</strong> : "ExhibitTix"} (&quot;ExhibitTix&quot;, &quot;we&quot;)
+        collects when you use the ExhibitTix website and apps, why, who sees it, how long we keep it, and what you can do about it.
+        It is written to follow India&apos;s Digital Personal Data Protection Act, 2023 (DPDP Act) and the Information Technology Act, 2000.
+      </p>
+      <p>
+        Two roles matter. For your <strong>account</strong>, we decide why and how your data is used. For an <strong>event</strong> you register for or buy a
+        ticket to, the organizer decides why that event needs your data and we process it for them on the Platform.
+        Organizers have their own duties as to the data they receive.
+      </p>
 
-      {/* Hero Section */}
-      <MarketingHero eyebrow="Legal" title="Privacy policy" description="Last updated: January 1, 2024" />
+      <h2>2. What we collect</h2>
+      <ul>
+        <li><strong>Account:</strong> name, email, phone (if you give it), password (stored only in hashed form), role and your organizer or company details.</li>
+        <li><strong>Tickets, registrations and bookings:</strong> what you bought or booked, attendee names and contact details you enter, visit date, payment status, QR tickets, and check-in time and result.</li>
+        <li><strong>Payments:</strong> the amount, status, payment and refund references from Razorpay. <strong>We never see or store your card, UPI or bank details;</strong> Razorpay collects them.</li>
+        <li><strong>Exhibitors and organizers:</strong> company profile, representatives, documents you upload for verification (such as KYC), stall bookings, invoices and leads.</li>
+        <li><strong>Leads:</strong> when you interact with an exhibitor, for example by letting them scan your ticket, they may receive your name and contact details, plus notes they add.</li>
+        <li><strong>Technical:</strong> IP address, browser and device type, and security and audit logs (for example sign-ins and who changed what), needed to run and protect the Platform.</li>
+        <li><strong>Messages:</strong> what you send our support, and a record of notices we send you.</li>
+      </ul>
+      <p>We do not collect your data to sell it, and we do not run advertising trackers.</p>
 
-      {/* Content */}
-      <section className="section-padding">
-        <div className="container mx-auto">
-          <div className="max-w-3xl mx-auto prose prose-neutral dark:prose-invert">
-            <h2>1. Introduction</h2>
-            <p>
-              ExhibitTix Technologies Private Limited ("ExhibitTix", "we", "us", or "our") is committed to 
-              protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and 
-              safeguard your information when you use our platform.
-            </p>
-            <p>
-              By using ExhibitTix, you agree to the collection and use of information in accordance with 
-              this policy. If you do not agree, please do not use our services.
-            </p>
+      <h2>3. Why we use it, and on what basis</h2>
+      <p>We use your data only for these purposes:</p>
+      <ul>
+        <li>to create your account and keep it secure;</li>
+        <li>to sell and deliver tickets and stall bookings, take and verify payments, issue refunds and send QR tickets;</li>
+        <li>to let organizers run their events: registrations, check-in, exhibitor and lead management, reports;</li>
+        <li>to send you service messages: confirmations, payment and refund updates, event changes and cancellations, security codes;</li>
+        <li>to give support, prevent fraud and abuse, and keep audit records;</li>
+        <li>to meet legal, tax and accounting duties.</li>
+      </ul>
+      <p>
+        Where the law needs your consent, we ask for it, and we record it (what you agreed to, which version of these documents, when) when you sign up.
+        Where you give data to do something you asked for, such as buying a ticket, we use it for that purpose. We do not send promotional messages without your consent.
+      </p>
 
-            <h2>2. Information we collect</h2>
-            <h3>2.1 Personal information</h3>
-            <p>We may collect the following personal information:</p>
-            <ul>
-              <li>Name, email address, and phone number</li>
-              <li>Billing and payment information</li>
-              <li>Demographic information (age, gender, location)</li>
-              <li>Profile picture and preferences</li>
-              <li>Booking history and transaction details</li>
-            </ul>
+      <h2>4. Who we share it with</h2>
+      <ul>
+        <li><strong>The organizer</strong> of an event you register for or buy a ticket to receives your attendee and order details so they can run the event, and may contact you about it.</li>
+        <li><strong>Exhibitors</strong> you interact with at an event may receive your name and contact details as a lead.</li>
+        <li><strong>Razorpay</strong> processes payments and refunds.</li>
+        <li><strong>Our service providers:</strong> cloud hosting and storage, our email provider (Resend) to send messages, browser push services if you turn on notifications, and OpenStreetMap, which serves the map tiles on venue maps (it can see your IP address when a map loads). They may process data on servers in or outside India, and only to provide their service to us.</li>
+        <li><strong>Authorities</strong> when the law, a court order or a lawful government request requires it.</li>
+        <li><strong>A buyer of our business</strong>, if ExhibitTix is merged or sold, under the same protections as this policy.</li>
+      </ul>
+      <p>We do not sell your personal data.</p>
 
-            <h3>2.2 Automatically collected information</h3>
-            <p>When you use our platform, we automatically collect:</p>
-            <ul>
-              <li>Device information (type, operating system, browser)</li>
-              <li>IP address and location data</li>
-              <li>Usage data (pages visited, time spent, clicks)</li>
-              <li>Cookies and similar tracking technologies</li>
-            </ul>
+      <h2>5. Cookies and storage in your browser</h2>
+      <p>
+        ExhibitTix does not use advertising or analytics cookies. To keep you signed in and remember choices, the Platform stores a sign-in
+        token and a few preferences (for example your display currency) in your browser&apos;s local storage. Sign-in sessions expire after 8 hours.
+        You can clear this in your browser, which signs you out. Third parties such as Razorpay&apos;s checkout may set their own cookies on their pages under their own policies.
+      </p>
 
-            <h3>2.3 Information from third parties</h3>
-            <p>
-              We may receive information from payment processors, social media platforms (if you sign in 
-              using them), and marketing partners.
-            </p>
+      <h2>6. How we protect it</h2>
+      <ul>
+        <li>Traffic to the Platform is encrypted with HTTPS.</li>
+        <li>Access is limited by role, and each organizer can only reach its own events, orders and attendees.</li>
+        <li>Passwords are stored hashed. Payment card details never reach our servers.</li>
+        <li>Sensitive actions (sign-ins, payments, refunds, role changes, check-ins, erasures) are written to an audit log.</li>
+        <li>We have a written process for responding to a data breach.</li>
+      </ul>
+      <p>
+        No system is perfectly secure. If a breach of your personal data happens, we will tell you and report it to the Data Protection
+        Board of India as the law requires.
+      </p>
 
-            <h2>3. How we use your information</h2>
-            <p>We use the collected information to:</p>
-            <ul>
-              <li>Process bookings and payments</li>
-              <li>Send booking confirmations and QR tickets</li>
-              <li>Communicate about your account and transactions</li>
-              <li>Provide customer support</li>
-              <li>Personalize your experience and recommendations</li>
-              <li>Send promotional communications (with your consent)</li>
-              <li>Analyze usage patterns to improve our services</li>
-              <li>Detect and prevent fraud</li>
-              <li>Comply with legal obligations</li>
-            </ul>
+      <h2>7. How long we keep it</h2>
+      <ul>
+        <li>One-time login codes: deleted after they expire, within about a week.</li>
+        <li>Read in-app notifications: about 1 year.</li>
+        <li>Sign-in sessions: expire after 8 hours and expired ones are cleared.</li>
+        <li>Orders, payments, refunds, invoices and audit records: kept for as long as tax, accounting and other laws require, even if you ask for erasure (see below), but no longer identifying you by name after erasure.</li>
+        <li>Everything else: while your account is active or as needed for the purposes above, then erased or anonymised.</li>
+      </ul>
 
-            <h2>4. Information sharing</h2>
-            <h3>4.1 With exhibition organizers</h3>
-            <p>
-              When you book tickets, we share necessary information (name, contact details, booking details) 
-              with the exhibition organizer to facilitate your visit.
-            </p>
+      <h2>8. Your rights, and how to use them</h2>
+      <p>Under the DPDP Act you can:</p>
+      <ul>
+        <li><strong>Get a copy</strong> of your data. Sign in, open <em>Account settings</em> and choose <strong>Download my data</strong> to get a file instantly.</li>
+        <li><strong>Correct</strong> your details in <em>Account settings</em>, or ask us to.</li>
+        <li><strong>Ask for erasure.</strong> In <em>Account settings</em> choose <strong>Request erasure</strong>. Our team reviews it, anonymises your account, registrations, tickets and leads, and emails you when it is done. Payment, order and tax records are kept as the law requires but no longer name you.</li>
+        <li><strong>Withdraw consent</strong> for anything that depends on it, and unsubscribe from non-essential messages. Some services need your data to work, so withdrawing may mean we cannot provide them.</li>
+        <li><strong>Nominate</strong> someone to exercise these rights if you die or cannot act. Write to us to arrange it.</li>
+        <li><strong>Complain.</strong> Write to our Grievance Officer (section 11). If you are not satisfied, you can approach the Data Protection Board of India.</li>
+      </ul>
+      <p>
+        Attendee data an organizer already holds for their event is also under that organizer&apos;s control. We will pass on your request, but
+        you may also need to contact them.
+      </p>
 
-            <h3>4.2 With service providers</h3>
-            <p>
-              We share information with third-party service providers who assist us with payment processing, 
-              email delivery, analytics, and customer support.
-            </p>
+      <h2>9. Children</h2>
+      <p>
+        ExhibitTix is for people 18 and over. We do not knowingly create accounts for, or track, children. A parent or guardian may buy a ticket for
+        a child, using their own account. If you believe a child has an account, tell us and we will remove it.
+      </p>
 
-            <h3>4.3 Legal requirements</h3>
-            <p>
-              We may disclose information if required by law, court order, or government regulation, or 
-              to protect our rights and safety.
-            </p>
+      <h2>10. Changes to this policy</h2>
+      <p>
+        We may update this policy. The date at the top shows when it last changed. For significant changes we will tell you by email or on the
+        Platform, and ask for your consent again where the law requires.
+      </p>
 
-            <h3>4.4 Business transfers</h3>
-            <p>
-              In case of merger, acquisition, or sale of assets, your information may be transferred to 
-              the acquiring entity.
-            </p>
-
-            <h2>5. Data security</h2>
-            <p>
-              We implement industry-standard security measures to protect your information:
-            </p>
-            <ul>
-              <li>256-bit SSL encryption for data transmission</li>
-              <li>Secure payment processing (PCI-DSS compliant)</li>
-              <li>Regular security audits and monitoring</li>
-              <li>Access controls and authentication</li>
-              <li>Data encryption at rest</li>
-            </ul>
-            <p>
-              However, no method of transmission over the internet is 100% secure. We cannot guarantee 
-              absolute security but strive to use commercially acceptable means to protect your data.
-            </p>
-
-            <h2>6. Cookies and tracking</h2>
-            <p>We use cookies and similar technologies to:</p>
-            <ul>
-              <li>Keep you logged in</li>
-              <li>Remember your preferences</li>
-              <li>Analyze site usage</li>
-              <li>Deliver relevant advertisements</li>
-            </ul>
-            <p>
-              You can control cookies through your browser settings. Disabling cookies may affect some 
-              features of our platform.
-            </p>
-
-            <h2>7. Your rights</h2>
-            <p>You have the right to:</p>
-            <ul>
-              <li><strong>Access:</strong> Request a copy of your personal data</li>
-              <li><strong>Correction:</strong> Update or correct inaccurate data</li>
-              <li><strong>Deletion:</strong> Request deletion of your data (subject to legal requirements)</li>
-              <li><strong>Opt-out:</strong> Unsubscribe from marketing communications</li>
-              <li><strong>Portability:</strong> Receive your data in a structured format</li>
-              <li><strong>Withdraw consent:</strong> Revoke previously given consent</li>
-            </ul>
-            <p>
-              To exercise these rights, contact us at <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a>.
-            </p>
-
-            <h2>8. Data retention</h2>
-            <p>
-              We retain your personal information for as long as your account is active or as needed to 
-              provide services. We may retain certain information for legal compliance, dispute resolution, 
-              and business purposes (typically 5-7 years).
-            </p>
-
-            <h2>9. Children's privacy</h2>
-            <p>
-              Our services are not intended for children under 13. We do not knowingly collect personal 
-              information from children. If you believe a child has provided us with personal information, 
-              please contact us.
-            </p>
-
-            <h2>10. International users</h2>
-            <p>
-              ExhibitTix is based in India. If you access our services from outside India, your information 
-              may be transferred to and processed in India, where data protection laws may differ from your country.
-            </p>
-
-            <h2>11. Third-party links</h2>
-            <p>
-              Our platform may contain links to third-party websites. We are not responsible for their 
-              privacy practices. We encourage you to read their privacy policies.
-            </p>
-
-            <h2>12. Changes to this policy</h2>
-            <p>
-              We may update this Privacy Policy periodically. We will notify you of significant changes 
-              via email or through the Platform. Your continued use after changes constitutes acceptance.
-            </p>
-
-            <h2>13. Contact us</h2>
-            <p>
-              For privacy-related questions or to exercise your rights, please contact us:
-            </p>
-            <ul>
-              <li>Email: <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a></li>
-              {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
-            </ul>
-
-            <h2>14. Grievance officer</h2>
-            <p>
-              In accordance with Information Technology Act 2000 and rules made thereunder, grievances
-              about how your personal information is handled can be raised with our Grievance Officer:
-            </p>
-            <ul>
-              {contact.grievanceOfficerName && <li>Name: {contact.grievanceOfficerName}</li>}
-              <li>
-                Email:{" "}
-                <a href={`mailto:${contact.grievanceOfficerEmail ?? contact.supportEmail}`}>
-                  {contact.grievanceOfficerEmail ?? contact.supportEmail}
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      </main>
-      <Footer />
-    </div>
+      <h2 id="grievance">11. Contact and Grievance Officer</h2>
+      <p>For any privacy question, request or complaint:</p>
+      <ul>
+        {contact.grievanceOfficerName && <li>Grievance Officer: {contact.grievanceOfficerName}</li>}
+        <li>
+          Email:{" "}
+          <a href={`mailto:${contact.grievanceOfficerEmail ?? contact.supportEmail}`}>{contact.grievanceOfficerEmail ?? contact.supportEmail}</a>
+        </li>
+        {contact.supportPhone && <li>Phone: {contact.supportPhone}</li>}
+        {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
+      </ul>
+      <p>
+        We acknowledge a complaint within 48 hours and aim to resolve it within one month. See the{" "}
+        <Link to="/grievance">Grievance redressal page</Link> for more.
+      </p>
+    </LegalPage>
   );
 };
 

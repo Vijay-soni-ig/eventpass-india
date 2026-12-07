@@ -1,161 +1,162 @@
-import { MarketingHero } from "@/components/layout/MarketingHero";
-import SeoHead from "@/components/SeoHead";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
+import { Link } from "react-router-dom";
+import { LegalPage } from "@/components/legal/LegalPage";
 import { useSiteContact } from "@/hooks/useSiteContact";
+import { DISPUTE_COURTS_CITY, LEGAL_ENTITY_NAME } from "@/lib/legalEntity";
 
 const TermsOfService = () => {
-  const contact = useSiteContact(); // Super Admin > Settings; unset address is not shown
+  const contact = useSiteContact(); // Super Admin > Settings; an unset address is not shown
   return (
-    <div className="min-h-screen bg-background">
-      <SeoHead title="Terms of Service | ExhibitTix" description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer." canonicalUrl="/terms" />
-      <Header />
-      <main>
+    <LegalPage
+      title="Terms of service"
+      seoTitle="Terms of Service | ExhibitTix"
+      description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer."
+      canonicalUrl="/terms"
+    >
+      <h2>1. About these terms</h2>
+      <p>
+        These terms apply when you use the ExhibitTix website and apps (the &quot;Platform&quot;) as a visitor, exhibitor,
+        organizer or in any other way. By creating an account, buying a ticket, booking a stall or otherwise using the
+        Platform, you agree to them, together with our <Link to="/privacy">Privacy policy</Link> and{" "}
+        <Link to="/refund-policy">Refund and cancellation policy</Link>. If you do not agree, please do not use the Platform.
+      </p>
+      <p>
+        ExhibitTix is operated by {LEGAL_ENTITY_NAME ? <strong>{LEGAL_ENTITY_NAME}</strong> : "the ExhibitTix business"} (&quot;ExhibitTix&quot;,
+        &quot;we&quot;, &quot;us&quot;) in India. Our contact details are in section 14.
+      </p>
 
-      {/* Hero Section */}
-      <MarketingHero eyebrow="Legal" title="Terms of service" description="Last updated: January 1, 2024" />
+      <h2>2. What ExhibitTix is, and what it is not</h2>
+      <p>
+        ExhibitTix is software that lets organizers publish events and exhibitions, sell tickets, take stall bookings and
+        check people in, and lets visitors and exhibitors take part. We are an <strong>intermediary</strong>: we provide the
+        technology. We do not organize, own or run the events listed on the Platform.
+      </p>
+      <ul>
+        <li>The <strong>organizer</strong> is responsible for the event: its description, date, venue, price, refund rules, safety, permits, taxes and for delivering what was sold.</li>
+        <li>A ticket or stall booking is a contract between the buyer and the organizer. ExhibitTix is not a party to it.</li>
+        <li>
+          <strong>We do not hold your ticket or stall money.</strong> Each organizer connects their own Razorpay account, and
+          payments for tickets and stalls are collected by that account and settled to the organizer by Razorpay.
+        </li>
+      </ul>
 
-      {/* Content */}
-      <section className="section-padding">
-        <div className="container mx-auto">
-          <div className="max-w-3xl mx-auto prose prose-neutral dark:prose-invert">
-            <h2>1. Acceptance of terms</h2>
-            <p>
-              Welcome to ExhibitTix. By accessing or using our platform, you agree to be bound by these 
-              Terms of Service ("Terms"). If you do not agree to these Terms, please do not use our services.
-            </p>
-            <p>
-              ExhibitTix is operated by ExhibitTix Technologies Private Limited ("Company", "we", "us", or "our"), 
-              a company registered in India. These Terms govern your use of our website, mobile applications, 
-              and all related services (collectively, the "Platform").
-            </p>
+      <h2>3. Accounts</h2>
+      <ul>
+        <li>You must be 18 or older, or use the Platform only through an adult&apos;s account, and give accurate information.</li>
+        <li>You are responsible for keeping your login safe and for what happens under your account. Tell us promptly if you suspect misuse.</li>
+        <li>One person should not share an account with others. Organizers can invite team members with their own logins and roles.</li>
+      </ul>
 
-            <h2>2. Description of services</h2>
-            <p>
-              ExhibitTix is an online platform that connects visitors with exhibition organizers. Our services include:
-            </p>
-            <ul>
-              <li>Exhibition discovery and ticket booking for visitors</li>
-              <li>Exhibition listing and ticket management for organizers</li>
-              <li>Stall booking services for trade exhibitions</li>
-              <li>Payment processing and refund management</li>
-              <li>QR-based entry management</li>
-            </ul>
+      <h2>4. Visitors: tickets and entry</h2>
+      <ul>
+        <li>The price you see at checkout is what you pay. If the organizer passes on the payment processing fee, it is shown as its own line before you pay.</li>
+        <li>Your ticket is a QR code. It admits the person and quantity stated on it, once. Do not share or post it: anyone who scans it first can use it, and a ticket already checked in will be refused.</li>
+        <li>A payment is confirmed only when our server has verified it with the payment provider, not when your browser says it succeeded. If you were charged and see no ticket, contact us with the payment reference.</li>
+        <li>The organizer can set entry rules (age, ID, bag checks, timings). Entry can be refused for breaking them, and that is between you and the organizer.</li>
+        <li>Refunds follow the event&apos;s own refund rules and our <Link to="/refund-policy">Refund and cancellation policy</Link>.</li>
+      </ul>
 
-            <h2>3. User accounts</h2>
-            <h3>3.1 Account creation</h3>
-            <p>
-              To access certain features, you must create an account. You agree to provide accurate, 
-              current, and complete information during registration and to update such information to keep it accurate.
-            </p>
-            <h3>3.2 Account security</h3>
-            <p>
-              You are responsible for maintaining the confidentiality of your account credentials and for all 
-              activities that occur under your account. Notify us immediately of any unauthorized use.
-            </p>
-            <h3>3.3 Account types</h3>
-            <p>
-              We offer different account types for visitors and exhibitors. Each account type has specific 
-              features and obligations as described in the Platform.
-            </p>
+      <h2>5. Exhibitors: applications and stalls</h2>
+      <ul>
+        <li>Stall booking is between you and the organizer. We provide the booking, payment and floor-plan tools.</li>
+        <li>A stall is held for a short time while you pay. If payment is not completed in that time, or fails, the stall goes back on sale. Only a confirmed, verified payment secures a stall.</li>
+        <li>Your company profile, documents and claims must be accurate and lawful. The organizer may ask for verification documents.</li>
+        <li>Stall refund terms are shown before you book and are set by the organizer.</li>
+      </ul>
 
-            <h2>4. Booking and payments</h2>
-            <h3>4.1 Ticket purchases</h3>
-            <p>
-              When you purchase tickets, you agree to pay the specified price plus any applicable fees. 
-              All prices are in Indian Rupees (INR) unless otherwise stated.
-            </p>
-            <h3>4.2 Payment processing</h3>
-            <p>
-              We use third-party payment processors. By making a payment, you agree to their terms of service. 
-              We are not responsible for payment processing errors by third parties.
-            </p>
-            <h3>4.3 Refunds</h3>
-            <p>
-              Refunds are subject to our Refund Policy. Generally, cancellations made 24+ hours before the 
-              event are eligible for a full refund.
-            </p>
+      <h2>6. Organizers</h2>
+      <ul>
+        <li>You are responsible for everything you publish and for running the event as described. You must have the right to hold it and to use the names, images and materials you upload.</li>
+        <li>
+          To sell tickets or stalls you connect your own Razorpay account. You are responsible for your account with Razorpay,
+          for its terms and fees, and for your own tax obligations, including any GST or other tax that applies to your sales, and for
+          issuing any tax invoice you owe your buyers.
+        </li>
+        <li>You set the refund rules for each event, and they must be shown clearly before purchase. You must honour them. You must not change them to the disadvantage of people who already bought.</li>
+        <li>If you cancel an event, cancel it on the Platform. Doing so refunds every paid order automatically (see the Refund policy). Do not just stop responding and leave buyers to chase you.</li>
+        <li>You are responsible for the personal data of your attendees that you receive, and for using it only for your event and as the law allows.</li>
+        <li>You must not use the Platform to collect money for events that do not exist or that you do not intend to hold.</li>
+      </ul>
 
-            <h2>5. For exhibitors</h2>
-            <h3>5.1 Listing requirements</h3>
-            <p>
-              Exhibitors must provide accurate information about their events. Misleading or false information 
-              may result in listing removal and account suspension.
-            </p>
-            <h3>5.2 Plans and fees</h3>
-            <p>
-              Organizers pay the price of their chosen plan, as listed on the Pricing page. ExhibitTix charges
-              no commission on ticket or stall sales. The payment gateway&apos;s processing fee applies to each
-              paid order; the organizer chooses whether to absorb it or show it to the buyer as a separate
-              line. Prices may change with prior notice and never apply to a plan already paid for.
-            </p>
-            <h3>5.3 Event cancellation</h3>
-            <p>
-              If you cancel an event, you must notify us immediately. Full refunds will be issued to all 
-              ticket holders, and you may be liable for processing costs.
-            </p>
+      <h2>7. Fees and plans</h2>
+      <ul>
+        <li>Organizers pay for the plan they choose, at the price on the <Link to="/pricing">Pricing page</Link> when they buy. ExhibitTix takes <strong>0% commission</strong> on ticket and stall sales.</li>
+        <li>The payment gateway charges a processing fee (about 2.36% at the time of writing) on each paid order. The organizer chooses whether to absorb it or show it to the buyer as a separate line.</li>
+        <li>Plan prices are shown as charged. ExhibitTix is not currently registered for GST and does not add GST to plan prices. If that changes, GST will be shown separately on the invoice before you pay, and never applied to a plan you already paid for.</li>
+        <li>A per-event plan covers that event, of up to 7 days, for 12 months from purchase. An annual plan runs for 12 months. When a paid plan ends, the account returns to the Free plan limits; your data is not deleted.</li>
+        <li>
+          <strong>Founding offer.</strong> The first 50 organizers to buy a plan get their first Growth event free and 50% off any plan for 24 months.
+          Growth Annual is ₹99,000 for the first year if paid before 31 March 2027. The offer cannot be transferred. We can end the offer for new organizers at any time; it never changes a plan already bought.
+        </li>
+        <li>Paid homepage banner slots are paid only after we approve the banner. Prices are on the banner request page.</li>
+        <li>Plan fees are refunded only as set out in the <Link to="/refund-policy">Refund policy</Link>. We may change prices for future purchases with notice.</li>
+      </ul>
 
-            <h2>6. Prohibited activities</h2>
-            <p>You agree not to:</p>
-            <ul>
-              <li>Use the Platform for any illegal purpose</li>
-              <li>Violate any applicable laws or regulations</li>
-              <li>Infringe on intellectual property rights</li>
-              <li>Transmit viruses or malicious code</li>
-              <li>Attempt to gain unauthorized access to our systems</li>
-              <li>Engage in fraudulent ticket reselling</li>
-              <li>Create fake reviews or ratings</li>
-              <li>Impersonate another person or entity</li>
-            </ul>
+      <h2>8. Rules for everyone</h2>
+      <p>You agree not to:</p>
+      <ul>
+        <li>break any law, or use the Platform for fraud, money laundering or illegal resale of tickets;</li>
+        <li>post content that is false, misleading, defamatory, obscene, infringing, or that targets or harms others;</li>
+        <li>impersonate anyone, or use someone else&apos;s payment method without permission;</li>
+        <li>probe, scrape, overload or try to break into the Platform, or work around limits, roles or payments;</li>
+        <li>upload malware, or files you do not have the right to share;</li>
+        <li>use another person&apos;s personal data from the Platform for anything other than the event it was shared for.</li>
+      </ul>
 
-            <h2>7. Intellectual property</h2>
-            <p>
-              All content on the Platform, including logos, text, graphics, and software, is the property 
-              of ExhibitTix or its licensors. You may not use, copy, or distribute this content without permission.
-            </p>
+      <h2>9. Content and reporting</h2>
+      <p>
+        You keep ownership of what you upload, and you give us permission to host, display and process it so the Platform works
+        (for example showing your event page). You promise you have the right to do so. If we receive a complaint, or an order
+        from a court or authority, we may remove content or restrict access. To report content or an event, use the grievance
+        process in section 14.
+      </p>
 
-            <h2>8. Limitation of liability</h2>
-            <p>
-              To the maximum extent permitted by law, ExhibitTix shall not be liable for any indirect, 
-              incidental, special, consequential, or punitive damages arising from your use of the Platform.
-            </p>
-            <p>
-              Our total liability shall not exceed the amount you paid us in the 12 months preceding the claim.
-            </p>
+      <h2>10. Suspension and ending</h2>
+      <p>
+        We may suspend or close an account, or unpublish an event, if these terms are broken, if we suspect fraud or a risk to
+        others, or if the law requires. Where we can, we will tell you why. If an event is taken down after tickets were sold,
+        buyers will be refunded as per the Refund policy. You can stop using the Platform at any time and ask us to erase your
+        account (see the Privacy policy); some records are kept as the law requires.
+      </p>
 
-            <h2>9. Dispute resolution</h2>
-            <p>
-              Any disputes arising from these Terms shall be resolved through arbitration in Ahmedabad, 
-              Gujarat, India, in accordance with the Arbitration and Conciliation Act, 1996.
-            </p>
+      <h2>11. Our ownership</h2>
+      <p>
+        The ExhibitTix name, logo, software and design belong to us or our licensors. You may use the Platform for its intended
+        purpose but may not copy it, or reverse engineer it.
+      </p>
 
-            <h2>10. Governing law</h2>
-            <p>
-              These Terms shall be governed by and construed in accordance with the laws of India. 
-              Courts in Ahmedabad, Gujarat shall have exclusive jurisdiction.
-            </p>
+      <h2>12. Availability and liability</h2>
+      <ul>
+        <li>We work to keep the Platform running and secure, but we do not promise it will always be available or error-free. Maintenance and outages can happen.</li>
+        <li>We are not responsible for events, organizers, exhibitors or visitors, for events that are late, changed or cancelled, or for what happens at a venue.</li>
+        <li>We are not responsible for delays or failures by banks, Razorpay, email or telecom providers outside our control.</li>
+        <li>
+          To the extent the law allows, we are not liable for indirect or consequential loss, or for lost profits or opportunities. Our total
+          liability to you for any claim is limited to the amount you paid <em>to ExhibitTix</em> (plan fees) in the 12 months before the claim.
+          Nothing here limits liability that cannot be limited by law, and nothing here removes your rights as a consumer under Indian law.
+        </li>
+        <li>You agree to cover losses we suffer because you broke these terms or the law, or infringed someone&apos;s rights, to the extent the law permits.</li>
+      </ul>
 
-            <h2>11. Changes to terms</h2>
-            <p>
-              We may modify these Terms at any time. We will notify you of significant changes via email 
-              or through the Platform. Continued use after changes constitutes acceptance.
-            </p>
+      <h2>13. Changes, governing law and disputes</h2>
+      <p>
+        We may update these terms. For significant changes we will tell you by email or on the Platform before they apply, and
+        continued use after that means you accept them. These terms are governed by the laws of India.
+        Please raise any problem with us first through the grievance process; most can be solved that way. If a dispute is not solved,
+        {DISPUTE_COURTS_CITY ? ` the courts at ${DISPUTE_COURTS_CITY}, India` : " the competent courts in India"} will have jurisdiction, without
+        limiting any rights you have as a consumer to approach a consumer commission that has jurisdiction over you.
+      </p>
 
-            <h2>12. Contact information</h2>
-            <p>
-              For questions about these Terms, please contact us at:
-            </p>
-            <ul>
-              <li>Email: <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a></li>
-              {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      </main>
-      <Footer />
-    </div>
+      <h2>14. Contact and grievance officer</h2>
+      <ul>
+        <li>Email: <a href={`mailto:${contact.supportEmail}`}>{contact.supportEmail}</a></li>
+        {contact.supportPhone && <li>Phone: {contact.supportPhone}</li>}
+        {contact.supportAddress && <li>Address: {contact.supportAddress}</li>}
+      </ul>
+      <p>
+        Complaints about the Platform, content or a transaction go to our Grievance Officer. See the{" "}
+        <Link to="/grievance">Grievance redressal page</Link> for the officer&apos;s details and how long we take.
+      </p>
+    </LegalPage>
   );
 };
 

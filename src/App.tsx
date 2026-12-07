@@ -138,6 +138,7 @@ const HowExhibitionsWork = lazy(() => import("./pages/HowExhibitionsWork"));
 const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const Grievance = lazy(() => import("./pages/Grievance"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -305,6 +306,7 @@ const App = () => (
                 <Route path="/refund-policy" element={<RefundPolicy />} />
                 <Route path="/terms" element={<TermsOfService />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
+                <Route path="/grievance" element={<Grievance />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
