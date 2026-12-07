@@ -74,6 +74,7 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     expect(response.ok(), await response.text()).toBeTruthy();
     const ticketPayload = await response.json();
     const original = ticketPayload.ticketTypes[0];
+    ticketPayload.linkedEventCheckoutEnabled = true;
     ticketPayload.ticketTypes = [
       original,
       { ...original, id: "e2e-linked-exhibition-ticket-002", name: "E2E Alternate Visitor Pass" },
@@ -88,10 +89,18 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     await ticketChoice.focus();
     await page.keyboard.press("Enter");
 
+    // An exhibition ticket is for one visit day, so Continue stays disabled until a day inside the event is chosen.
+    const eventResponse = await page.request.get(`/api/public/events/${LINKED_EVENT_ID}`);
+    expect(eventResponse.ok(), await eventResponse.text()).toBeTruthy();
+    const visitDate = new Date((await eventResponse.json()).event.startDate).toISOString().slice(0, 10);
     const continueButton = page.getByRole("button", { name: "Continue", exact: true });
+    await expect(continueButton).toBeDisabled();
+    await page.locator("#visit-date").fill(visitDate);
     await expect(continueButton).toBeEnabled();
     await continueButton.focus();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/book\/e2e-linked-exhibition-001\?ticket=e2e-linked-exhibition-ticket-002/);
+    // The one checkout carries on to the details step on the same screen; there is no second booking page.
+    await expect(page).toHaveURL(new RegExp(`/event/${LINKED_EVENT_ID}/tickets`));
+    await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
   });
 });
