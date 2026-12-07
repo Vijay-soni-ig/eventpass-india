@@ -133,19 +133,18 @@ test("a sold-out preselected Exhibition ticket is not silently replaced", async 
   await expect(continueButton).toBeEnabled();
 });
 
-test("disabled linked Exhibition checkout preserves the legacy BookingFlow fallback", async ({ page }) => {
+test("when the tickets are not linked to the event catalog, checkout says so instead of opening a second booking screen", async ({ page }) => {
   await mockLinkedTicketCatalog(page, false);
   await page.goto("/event/linked-event/tickets?ticket=legacy-ticket");
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
-  await expect(page.getByLabel("Visit date")).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-
-  await expect(page).toHaveURL(/\/book\/legacy-exhibition\?ticket=legacy-ticket/);
+  await expect(page.getByRole("alert")).toContainText("Online ticket booking is not available");
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await expect(page).toHaveURL(/\/event\/linked-event\/tickets/);
 });
 
 
-test("direct legacy BookingFlow URLs redirect to canonical Event checkout when linked checkout is enabled", async ({ page }) => {
+test("old /book/ links redirect to the one Event ticket checkout", async ({ page }) => {
   await mockLinkedTicketCatalog(page, true);
   await mockLinkedExhibition(page, true);
   const registrationId = "00000000-0000-4000-8000-000000000123";
@@ -163,14 +162,4 @@ test("direct legacy BookingFlow URLs redirect to canonical Event checkout when l
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
   await expect(page.getByLabel("Visit date")).toHaveValue("2027-06-02");
-});
-
-test("direct legacy BookingFlow URLs remain available while linked checkout is disabled", async ({ page }) => {
-  await mockLinkedTicketCatalog(page, false);
-  await mockLinkedExhibition(page, false);
-  await page.goto("/book/legacy-exhibition?ticket=legacy-ticket&quantity=2&visitDate=2027-06-02");
-
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/book/legacy-exhibition");
-  await expect(page.getByLabel("Select Visit Date")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue to Details" })).toBeVisible();
 });

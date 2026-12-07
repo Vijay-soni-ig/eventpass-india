@@ -117,6 +117,9 @@ export default function EventTicketCheckout() {
 
   const selected = data?.ticketTypes.find((ticket) => ticket.id === selectedId);
   const linkedCheckoutEnabled = Boolean(legacyExhibitionId && data?.linkedEventCheckoutEnabled);
+  // An exhibition's tickets are only sold here once they are all linked to this event's catalog. If they are not (or
+  // checkout was switched off), say so instead of sending the visitor to a second booking screen.
+  const checkoutUnavailable = Boolean(legacyExhibitionId && !data?.linkedEventCheckoutEnabled);
   const startDate = data?.event.startDate?.slice(0, 10);
   const endDate = data?.event.endDate?.slice(0, 10);
   const visitDateValid = !linkedCheckoutEnabled || Boolean(
@@ -148,26 +151,9 @@ export default function EventTicketCheckout() {
   };
 
   const beginCheckout = () => {
-    if (!selected || selected.soldOut) return;
+    if (!selected || selected.soldOut || checkoutUnavailable) return;
     if (!pricingReady) {
       toast.error("Pricing is unavailable", { description: "Wait for the current fee and tax quote, then retry." });
-      return;
-    }
-
-    // Keep the legacy BookingFlow as the fail-closed path unless the public
-    // Event catalog confirms both linked-Exhibition feature gates and all
-    // same-Event ticket mappings. The query id remains the legacy TicketType
-    // id so existing Exhibition URLs and history stay compatible.
-    if (legacyExhibitionId && !linkedCheckoutEnabled) {
-      const params = new URLSearchParams({
-        ticket: selected.id,
-        remaining: String(selected.remaining),
-        quantity: String(quantity),
-      });
-      if (visitDate) params.set("visitDate", visitDate);
-      const registration = new URLSearchParams(window.location.search).get("registration");
-      if (registration) params.set("registration", registration);
-      navigate(`/book/${legacyExhibitionId}?${params.toString()}`);
       return;
     }
 
@@ -351,7 +337,8 @@ export default function EventTicketCheckout() {
                     Choose a day within the Exhibition dates. Your selected date will appear on your ticket.
                   </p>
                 </div>}
-                <Button className="w-full" size="lg" onClick={beginCheckout} disabled={!selected || selected.soldOut || !visitDateValid || !pricingReady}>Continue</Button>
+                {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
+                <Button className="w-full" size="lg" onClick={beginCheckout} disabled={!selected || selected.soldOut || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
               </>}
 
               {step === "details" && <>

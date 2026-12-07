@@ -61,8 +61,8 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 test("legacy ticket bookings remain readable, scannable and single-counted after linked checkout cutover", async () => {
   // Cutover flags are OFF while the legacy booking is made.
-  delete process.env[RESERVATIONS_FLAG];
-  delete process.env[CHECKOUT_FLAG];
+  process.env[RESERVATIONS_FLAG] = "false";
+  process.env[CHECKOUT_FLAG] = "false";
 
   const organizer = await signup("organizer", "exhibitor");
   organizerToken = organizer.token;

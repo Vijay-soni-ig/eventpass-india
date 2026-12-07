@@ -91,14 +91,15 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   const visitor = await visitorSignup.json();
   const visitorHeaders = { Authorization: `Bearer ${visitor.token as string}` };
 
-  // The browser must enter through the legacy Exhibition public URL and be
-  // routed to the canonical Event checkout without creating TicketBooking rows.
+  // The browser enters through the legacy Exhibition public URL, lands on the one event page, and
+  // buys through the one Event checkout without creating TicketBooking rows.
   await page.goto(`/exhibition/${EXHIBITION_ID}`);
-  const ticketOption = page.getByRole("radio", { name: /E2E Linked Visitor Pass/ });
+  await expect(page).toHaveURL(new RegExp(`/event/${eventId}$`));
+  await page.getByRole("link", { name: "View tickets", exact: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets`));
+  const ticketOption = page.getByRole("button", { name: /E2E Linked Visitor Pass/ });
   await expect(ticketOption).toBeVisible();
   await ticketOption.click();
-  await page.getByRole("button", { name: "Continue to Book" }).click();
-  await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets\\?ticket=${LEGACY_TICKET_TYPE_ID}`));
 
   const visitDate = new Date(exhibition.startDate).toISOString().slice(0, 10);
   await page.locator("#visit-date").fill(visitDate);

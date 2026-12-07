@@ -11,6 +11,7 @@ import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQ
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
+import { linkedExhibitionCheckoutFlagsEnabled } from "../lib/linkedExhibitionCheckout";
 
 const router = Router();
 
@@ -459,8 +460,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
     event.exhibition.visibility === "public" &&
     ticketTypes.length > 0 &&
     ticketTypes.every((ticket) => ticket.eventTicketTypeId) &&
-    process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED === "true" &&
-    process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED === "true"
+    linkedExhibitionCheckoutFlagsEnabled()
   );
   res.json({
     exhibition: {
@@ -1590,8 +1590,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       event.exhibition.visibility === "public" &&
       ticketTypes.length > 0 &&
       ticketTypes.every((ticket) => ticket.eventTicketTypeId) &&
-      process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED === "true" &&
-      process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED === "true"
+      linkedExhibitionCheckoutFlagsEnabled()
     );
     const publicPhysicalVenue = event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue

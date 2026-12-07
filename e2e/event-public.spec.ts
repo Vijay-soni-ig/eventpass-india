@@ -66,10 +66,9 @@ test.describe("Universal public Event", () => {
     await expect(page.getByRole("link", { name: "View exhibition tickets", exact: true })).toHaveCount(0);
     await expect(page).not.toHaveURL(/\/exhibition\//);
 
-    // The exhibition's own ticket picker sits on this one page; picking a pass carries on to booking.
-    await page.getByRole("radio", { name: /E2E Linked Visitor Pass/ }).click();
-    await page.getByRole("button", { name: "Continue to Book" }).first().click();
-    await expect(page).toHaveURL(/\/book\/e2e-linked-exhibition-001\?ticket=e2e-linked-exhibition-ticket-001/);
+    // One event page, one ticket checkout: "View tickets" opens it directly.
+    await page.getByRole("link", { name: "View tickets", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/event\/e2e-linked-event-001\/tickets$/);
   });
 
   test("routes confirmed linked Event registration to canonical Event tickets", async ({ page }) => {

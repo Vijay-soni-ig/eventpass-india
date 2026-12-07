@@ -10,7 +10,6 @@ const exhibitionState: { data: { eventId: string | null } | undefined; isLoading
 vi.mock("@/hooks/usePublicExhibitions", () => ({ usePublicExhibition: () => exhibitionState }));
 vi.mock("@/components/layout/Header", () => ({ default: () => null }));
 vi.mock("@/components/layout/Footer", () => ({ default: () => null }));
-vi.mock("./ExhibitionDetail", () => ({ default: () => createElement("div", { "data-testid": "legacy-page" }, "legacy page") }));
 
 import LegacyExhibitionRoute from "./LegacyExhibitionRoute";
 
@@ -82,17 +81,16 @@ describe("LegacyExhibitionRoute", () => {
     expect(where()).toBeUndefined();
   });
 
-  it("only uses the old page for a record with no event behind it", async () => {
-    exhibitionState.data = { eventId: null };
-    await visit("/exhibition/orphan");
-    await act(async () => {});
-    expect(container.querySelector('[data-testid="legacy-page"]')).not.toBeNull();
+  it("sends an id that is not an exhibition on to the event page, which resolves it or says not found", async () => {
+    exhibitionState.data = undefined;
+    await visit("/exhibition/some-event-id?ticket=t-5");
+    expect(where()).toBe("/event/some-event-id?ticket=t-5");
   });
 
-  it("falls through to the old page when the id is not an exhibition (it resolves standalone events itself)", async () => {
-    exhibitionState.data = undefined;
-    await visit("/exhibition/some-event-id");
-    await act(async () => {});
-    expect(container.querySelector('[data-testid="legacy-page"]')).not.toBeNull();
+  it("has no separate old page any more, even for a record with no event behind it", async () => {
+    exhibitionState.data = { eventId: null };
+    await visit("/exhibition/orphan");
+    expect(container.querySelector('[data-testid="legacy-page"]')).toBeNull();
+    expect(where()).toBe("/event/orphan");
   });
 });

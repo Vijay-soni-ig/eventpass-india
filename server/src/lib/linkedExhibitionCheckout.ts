@@ -2,12 +2,20 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-/** Both cutover flags are explicit opt-ins; unset or anything but "true" is off. */
+/**
+ * The Event checkout is the only ticket checkout for an Exhibition, so both cutover flags are ON by default.
+ * Set a flag to the exact string "false" to switch it off (an emergency rollback to the legacy TicketBooking flow).
+ */
+export function linkedExhibitionReservationsFlagEnabled(): boolean {
+  return process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED?.trim().toLowerCase() !== "false";
+}
+
+export function linkedExhibitionCheckoutFlagEnabled(): boolean {
+  return process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED?.trim().toLowerCase() !== "false";
+}
+
 export function linkedExhibitionCheckoutFlagsEnabled(): boolean {
-  return (
-    process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED === "true" &&
-    process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED === "true"
-  );
+  return linkedExhibitionReservationsFlagEnabled() && linkedExhibitionCheckoutFlagEnabled();
 }
 
 /**

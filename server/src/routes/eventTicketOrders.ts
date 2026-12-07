@@ -9,6 +9,7 @@ import { getProviderForPayment, PaymentAccountError, resolveCheckoutAccount } fr
 import { pricingBreakdownToPaymentData, applyPaymentOutcome } from "../lib/paymentService";
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit } from "../middleware/rateLimit";
+import { linkedExhibitionCheckoutFlagsEnabled } from "../lib/linkedExhibitionCheckout";
 
 const router = Router();
 router.use(requireAuth);
@@ -161,8 +162,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
             })
           : null;
         const linkedCheckoutAllowed =
-          process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED === "true" &&
-          process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED === "true" &&
+          linkedExhibitionCheckoutFlagsEnabled() &&
           current.event.eventType === "EXHIBITION" &&
           linkedExhibition.eventId === current.event.id &&
           linkedExhibition.status === "live" &&

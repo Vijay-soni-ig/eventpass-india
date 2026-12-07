@@ -25,7 +25,7 @@ before(async () => {
 });
 
 after(async () => {
-  setFlags(previous.reservations, previous.checkout);
+  restoreOriginalFlags();
   const exhibitions = await prisma.exhibition.findMany({ where: { organizerId: { in: organizerIds } }, select: { id: true } });
   const bookings = await prisma.ticketBooking.findMany({ where: { exhibitionId: { in: exhibitions.map((e) => e.id) } }, select: { id: true, paymentId: true } });
   await prisma.checkIn.deleteMany({ where: { ticketBookingId: { in: bookings.map((b) => b.id) } } });
@@ -37,9 +37,14 @@ after(async () => {
   await prisma.$disconnect();
 });
 
+// The flags are ON unless set to "false", so "off" in this suite means an explicit "false".
 function setFlags(reservations: string | undefined, checkout: string | undefined) {
-  if (reservations === undefined) delete process.env[RESERVATIONS_FLAG]; else process.env[RESERVATIONS_FLAG] = reservations;
-  if (checkout === undefined) delete process.env[CHECKOUT_FLAG]; else process.env[CHECKOUT_FLAG] = checkout;
+  process.env[RESERVATIONS_FLAG] = reservations ?? "false";
+  process.env[CHECKOUT_FLAG] = checkout ?? "false";
+}
+function restoreOriginalFlags() {
+  if (previous.reservations === undefined) delete process.env[RESERVATIONS_FLAG]; else process.env[RESERVATIONS_FLAG] = previous.reservations;
+  if (previous.checkout === undefined) delete process.env[CHECKOUT_FLAG]; else process.env[CHECKOUT_FLAG] = previous.checkout;
 }
 
 async function signup(label: string, userType: "exhibitor" | "visitor") {
