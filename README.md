@@ -318,7 +318,7 @@ npm run dev:all
 
 The devcontainer starts PostgreSQL, applies migrations and loads demo data on first creation. After the Codespace opens:
 
-1. In the terminal run `npm run dev:all` (starts the API on port 4000 and the web app on port 8080).
+1. In the terminal run `npm run dev:all`. It first installs any new packages, regenerates the database client and applies new migrations (so it is safe to run after every `git pull`), then starts the API on port 4000 and the web app on port 8080.
 2. Open the **Ports** tab and open port **8080** (ExhibitTix Web). Only 8080 needs to be opened; the web server forwards `/api` to the API itself.
 3. Sign in at `/auth` with a demo user such as `platform.admin@eventpass.test` / `DevPassword123!`.
 
