@@ -314,6 +314,16 @@ Or run both together:
 npm run dev:all
 ```
 
+### GitHub Codespaces (preview in the browser)
+
+The devcontainer starts PostgreSQL, applies migrations and loads demo data on first creation. After the Codespace opens:
+
+1. In the terminal run `npm run dev:all` (starts the API on port 4000 and the web app on port 8080).
+2. Open the **Ports** tab and open port **8080** (ExhibitTix Web). Only 8080 needs to be opened; the web server forwards `/api` to the API itself.
+3. Sign in at `/auth` with a demo user such as `platform.admin@eventpass.test` / `DevPassword123!`.
+
+Do not set `VITE_API_URL` in a Codespace. If you copied `.env.example`, leave that line commented out, otherwise the browser tries to reach an API on your own computer.
+
 The frontend and backend ports are controlled by the configured environment values. The example configuration uses the frontend at `http://localhost:5173` and backend API at `http://localhost:4000`.
 
 ---

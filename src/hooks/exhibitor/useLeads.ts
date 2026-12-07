@@ -154,7 +154,7 @@ export function useExhibitorLeadAnalytics(options: { enabled?: boolean; business
 
 /** Triggers a browser download of the filtered lead list as CSV. */
 export async function exportLeads(filters: LeadFilters = {}) {
-  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+  const apiUrl = import.meta.env.VITE_API_URL || "";
   const token = getToken();
   const res = await fetch(`${apiUrl}/api/leads/export${toQueryString(filters)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},

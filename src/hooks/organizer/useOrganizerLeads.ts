@@ -39,7 +39,7 @@ export function useOrganizerLead(id: string | undefined) {
 
 /** Triggers a browser download of the filtered lead list as CSV, scoped to the organizer's own tenant. */
 export async function exportOrganizerLeads(filters: OrganizerLeadFilters = {}) {
-  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4000";
+  const apiUrl = import.meta.env.VITE_API_URL || "";
   const token = getToken();
   const res = await fetch(`${apiUrl}/api/organizer/leads/export${toQueryString(filters)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
