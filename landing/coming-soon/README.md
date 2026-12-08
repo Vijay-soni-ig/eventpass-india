@@ -16,5 +16,8 @@ Super Admin only: `GET /api/platform/early-access?role=organizer&page=1&limit=50
 Duplicates: one row per email; submitting again updates the role/city.
 Protection: 8 signups per IP per hour, a hidden honeypot field, strict validation, explicit consent tick.
 
+## Footer and policy links
+The footer shows the business address, phone and email and links to `/pricing`, `/terms`, `/privacy`, `/refund-policy`, `/grievance` and `/contact`. Those pages belong to the full app, so the links only work once the app is served on the same domain.
+
 ## Pictures
 The page deliberately uses brand artwork only. Screenshots from test data would show fixture events, so add real product screenshots once real events exist.
