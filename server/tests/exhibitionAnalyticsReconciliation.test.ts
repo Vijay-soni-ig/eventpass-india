@@ -164,16 +164,9 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   const visitorSignup = await visitorSignupResponse.json() as { token: string; user: { id: string } };
   visitorUserIds.push(visitorSignup.user.id);
 
-  const reservationFlag = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const checkoutFlag = "LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED";
-  const previousReservationFlag = process.env[reservationFlag];
-  const previousCheckoutFlag = process.env[checkoutFlag];
   let linkedOrderId = "";
   let linkedPaymentId = "";
-  try {
-    process.env[reservationFlag] = "true";
-    process.env[checkoutFlag] = "true";
-
+  {
     const reservationResponse = await fetch(`${baseUrl}/api/event-ticket-reservations`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
@@ -245,11 +238,6 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
       });
       linkedEventCheckInIds.push(checkIn.id);
     });
-  } finally {
-    if (previousReservationFlag === undefined) delete process.env[reservationFlag];
-    else process.env[reservationFlag] = previousReservationFlag;
-    if (previousCheckoutFlag === undefined) delete process.env[checkoutFlag];
-    else process.env[checkoutFlag] = previousCheckoutFlag;
   }
 
   const exhibitor = await applyAsExhibitor(baseUrl, exhibitionId, "exhibition-analytics-reconciliation-exhibitor", ts);

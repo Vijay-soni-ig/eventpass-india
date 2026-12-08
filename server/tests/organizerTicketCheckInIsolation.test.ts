@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, bookFreeTicket, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { holdEventArchive, holdOrganizerMembershipChange, waitForBlockedEventAccess, waitForBlockedOrganizerAccess } from "./helpers/organizerLockRace";
@@ -46,21 +47,14 @@ test("organizers cannot look up, check in, or inspect check-ins for another orga
   });
   const visitor = await createVisitor("owner");
 
-  const bookingResponse = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({
-      exhibitionId: owner.firstExhibitionId,
-      ticketTypeId: ticketType.id,
-      attendeeName: "Check-in Isolation Visitor",
-      attendeeEmail: visitor.email,
-      quantity: 1,
-    }),
+  const created = await createLegacyTicketBooking({
+    buyerUserId: visitor.userId,
+    exhibitionId: owner.firstExhibitionId,
+    ticketTypeId: ticketType.id,
+    attendeeName: "Check-in Isolation Visitor",
+    attendeeEmail: visitor.email,
   });
-  const bookingBody = await bookingResponse.json() as { booking?: { id: string } };
-  assert.equal(bookingResponse.status, 201, `free ticket booking should succeed: ${JSON.stringify(bookingBody)}`);
-  assert.ok(bookingBody.booking?.id);
-  const ticketId = bookingBody.booking.id;
+  const ticketId = created.booking.id;
   const storedBefore = await prisma.ticketBooking.findUniqueOrThrow({
     where: { id: ticketId },
     select: { qrCode: true, checkInStatus: true },

@@ -4,6 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { signupUser, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -42,78 +43,34 @@ async function createLimitedTicketType(baseUrl: string, organizerToken: string, 
 
 async function bookTicket(baseUrl: string, exhibitionId: string, ticketTypeId: string, label: string, quantity: number) {
   const email = `phase21c-stock-${label}-${ts}@example.com`;
-  const { userId, token } = await signupUser(baseUrl, email, `Stock ${label}`, "visitor");
+  const { userId } = await signupUser(baseUrl, email, `Stock ${label}`, "visitor");
   visitorUserIds.push(userId);
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ exhibitionId, ticketTypeId, attendeeName: `Stock ${label}`, attendeeEmail: email, quantity }),
-  });
-  return { status: res.status, body: await res.json() };
+  return createLegacyTicketBooking({ buyerUserId: userId, exhibitionId, ticketTypeId, attendeeName: `Stock ${label}`, attendeeEmail: email, quantity });
+}
+
+async function publicRemaining(baseUrl: string, exhibitionId: string, ticketTypeId: string) {
+  const res = await fetch(`${baseUrl}/api/public/exhibitions/${exhibitionId}`);
+  const body = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(body));
+  return body.exhibition.ticketTypes.find((t: { id: string }) => t.id === ticketTypeId).remaining as number;
 }
 
 // -------- P2-3: Sold Out / remaining stall inventory (ticket-type stock enforcement) --------
-
-test("a booking within remaining stock succeeds", async () => {
-  const org = await bootstrapOrganizer(baseUrl, "stock-ok", ts);
-  organizerIds.push(org.organizerId);
-  const ticketTypeId = await createLimitedTicketType(baseUrl, org.token, org.firstExhibitionId, 5);
-
-  const result = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "ok", 3);
-  assert.equal(result.status, 201, JSON.stringify(result.body));
-});
-
-test("a booking that would exceed remaining stock is rejected with 409, and no booking is created", async () => {
-  const org = await bootstrapOrganizer(baseUrl, "stock-exceed", ts);
-  organizerIds.push(org.organizerId);
-  const ticketTypeId = await createLimitedTicketType(baseUrl, org.token, org.firstExhibitionId, 2);
-
-  const first = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "exceed-1", 2);
-  assert.equal(first.status, 201, JSON.stringify(first.body));
-
-  const second = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "exceed-2", 1);
-  assert.equal(second.status, 409, JSON.stringify(second.body));
-  assert.equal(second.body.remaining, 0);
-
-  const count = await prisma.ticketBooking.count({ where: { ticketTypeId } });
-  assert.equal(count, 1, "the rejected booking must not have been created");
-});
 
 test("a refunded booking's quantity is released back to remaining stock", async () => {
   const org = await bootstrapOrganizer(baseUrl, "stock-refund-release", ts);
   organizerIds.push(org.organizerId);
   const ticketTypeId = await createLimitedTicketType(baseUrl, org.token, org.firstExhibitionId, 1);
 
-  const first = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-1", 1);
-  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const { booking } = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-1", 1);
+  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 0, "the legacy booking holds the last seat");
 
-  const blocked = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-2", 1);
-  assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
-
-  // Simulate the booking's payment being refunded (frees the seat) —
+  // Simulate the booking's payment being refunded (frees the seat) -
   // directly flipping paymentStatus, mirroring what applyPaymentOutcome
   // would do on a real refund, without touching refund architecture itself.
-  await prisma.ticketBooking.update({ where: { id: first.body.booking.id }, data: { paymentStatus: "refunded" } });
+  await prisma.ticketBooking.update({ where: { id: booking.id }, data: { paymentStatus: "refunded" } });
 
-  const afterRefund = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-3", 1);
-  assert.equal(afterRefund.status, 201, JSON.stringify(afterRefund.body), "a refunded booking must release its seat back to remaining stock");
-});
-
-test("concurrent bookings for the last remaining seats never oversell", async () => {
-  const org = await bootstrapOrganizer(baseUrl, "stock-concurrent", ts);
-  organizerIds.push(org.organizerId);
-  const ticketTypeId = await createLimitedTicketType(baseUrl, org.token, org.firstExhibitionId, 1);
-
-  const [a, b] = await Promise.all([
-    bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "race-1", 1),
-    bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "race-2", 1),
-  ]);
-
-  const statuses = [a.status, b.status].sort();
-  assert.deepEqual(statuses, [201, 409], "exactly one concurrent request must win the last seat");
-
-  const count = await prisma.ticketBooking.count({ where: { ticketTypeId, paymentStatus: { not: "failed" } } });
-  assert.equal(count, 1, "the ticket type must never be oversold");
+  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 1, "a refunded booking must release its seat back to remaining stock");
 });
 
 test("the public exhibition detail endpoint reports real remaining stock, not the raw total allotment", async () => {

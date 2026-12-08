@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, createExhibition, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
@@ -78,21 +79,9 @@ test("exhibition floor-plan and booking organizer boundaries reject cross-tenant
   const visitor = await signupUser(baseUrl, visitorEmail, "A1 Booking Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  const bookingResponse = await fetch(baseUrl + "/api/bookings/tickets", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + visitor.token, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      exhibitionId,
-      ticketTypeId,
-      attendeeName: "A1 Booking Visitor",
-      attendeeEmail: visitorEmail,
-      quantity: 1,
-    }),
-  });
-  const bookingBody = await bookingResponse.json();
-  assert.equal(bookingResponse.status, 201, JSON.stringify(bookingBody));
-  const bookingId = bookingBody.booking.id as string;
-  const qrCode = bookingBody.booking.qrCode as string;
+  const legacyBooking = await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId, ticketTypeId, attendeeName: "A1 Booking Visitor", attendeeEmail: visitorEmail });
+  const bookingId = legacyBooking.booking.id;
+  const qrCode = legacyBooking.booking.qrCode as string;
 
   const bookingList = await fetch(baseUrl + "/api/bookings/tickets?exhibitionId=" + exhibitionId, {
     headers: { Authorization: "Bearer " + other.token },

@@ -159,25 +159,31 @@ For each test: **Preconditions**, **Action**, **Expected result**, **Failure con
 
 ## 8. Ticket booking
 
+Tickets are bought only through the Event checkout: `POST /api/event-ticket-reservations`, then `POST /api/event-ticket-orders`. `POST /api/bookings/tickets` no longer exists (it returns 404); the `/api/bookings/tickets/...` routes that remain read, scan and check in bookings made before the move.
+
 **8.1 — Free ticket skips payment entirely**
-- Action: `POST /api/bookings/tickets` as any visitor with `ticketTypeId: seed-tickettype-general`.
-- Expected: `201`; `payment.status === "paid"`, `payment.provider === "free"`, `order === null`, no gateway order created.
-- Failure: A gateway order is created for a ₹0 ticket, or `paymentStatus` isn't immediately `paid`.
+- Action: reserve an exhibition's free ticket (`eventTicketTypeId` of a `price: 0` ticket, with `visitDate`) as any visitor, then `POST /api/event-ticket-orders` with the `reservationId`.
+- Expected: `201`; the order is `PAID` immediately, `payment.provider === "free"`, no gateway order created.
+- Failure: A gateway order is created for a ₹0 ticket, or the order is not immediately `PAID`.
 
 **8.2 — Priced ticket starts unpaid**
-- Action: `POST /api/bookings/tickets` with `ticketTypeId: seed-tickettype-standard`.
-- Expected: `201`; `booking.paymentStatus === "created"`; a `Payment` row with `status: "created"` and a `providerOrderId`.
-- Failure: `paymentStatus` is already `"paid"` before any verify/webhook call — would mean the booking trusts the client.
+- Action: the same flow with a priced ticket.
+- Expected: `201`; the order is `PAYMENT_PENDING`; a `Payment` row with `status: "created"` and a `providerOrderId`.
+- Failure: the order is already `PAID` before any verify/webhook call — would mean checkout trusts the client.
 
-**8.3 — Invalid ticket type / wrong exhibition is rejected**
-- Action: `POST /api/bookings/tickets` with a `ticketTypeId` that belongs to a different exhibition than the `exhibitionId` given.
-- Expected: `404 { error: "Ticket type not found" }`.
-- Failure: `500`, or the booking is created against the mismatched pair.
+**8.3 — Ticket from a different exhibition is rejected**
+- Action: reserve with an `eventTicketTypeId` whose legacy mapping belongs to a different exhibition.
+- Expected: `404`, no hold created.
+- Failure: `500`, or a reservation is created against the mismatched pair.
 
-**8.4 — Malformed date no longer crashes the process**
-- Action: `POST /api/bookings/tickets` with `visitDate: "not-a-date"`.
-- Expected: `400`, clean validation error. Server keeps running; a second, valid request immediately after still succeeds.
-- Failure: Hang, 500 with a stack trace leaking to the client, or the process exits (regression of the security-audit `dateString` fix).
+**8.4 — Visit date must be one of the event days**
+- Action: reserve with a `visitDate` outside the event dates, and again with no `visitDate`.
+- Expected: `400` with a clean validation error and no hold. A second, valid request immediately after still succeeds.
+- Failure: Hang, 500 with a stack trace leaking to the client, or a hold on a date outside the event.
+
+**8.5 — The organizer's plan applies**
+- Action: on a Free plan with 300 visitor registrations already, reserve one more ticket; on an organizer whose subscription has expired, reserve any ticket.
+- Expected: `409 PLAN_LIMIT_EXCEEDED` for the 301st; `403 SUBSCRIPTION_NOT_ELIGIBLE` when expired. No hold created.
 
 ---
 

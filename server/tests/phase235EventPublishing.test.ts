@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, createExhibition, setSubscription } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
@@ -133,12 +134,7 @@ test("live event editing: shrinking the date range to strand an existing ticket 
 
   const visitor = await signupUser(baseUrl, `phase235-strand-${ts}@example.com`, "Strand Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
-  const booking = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({ exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Strand Visitor", attendeeEmail: visitor.userId + "@example.com", quantity: 1, visitDate: "2027-08-08" }),
-  });
-  assert.equal(booking.status, 201, JSON.stringify(await booking.json()));
+  await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Strand Visitor", attendeeEmail: visitor.userId + "@example.com", visitDate: "2027-08-08" });
 
   // Shrinking endDate to before the booking's visitDate (2027-08-08) must be rejected.
   const shrink = await fetch(`${baseUrl}/api/exhibitions/${id}`, {
@@ -171,11 +167,7 @@ test("ticket type deletion: a ticket type with existing bookings cannot be delet
 
   const visitor = await signupUser(baseUrl, `phase235-delguard-${ts}@example.com`, "Del Guard Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
-  await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({ exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Del Guard Visitor", attendeeEmail: visitor.userId + "@example.com", quantity: 1 }),
-  });
+  await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Del Guard Visitor", attendeeEmail: visitor.userId + "@example.com" });
 
   const del = await fetch(`${baseUrl}/api/exhibitions/${id}/tickets/${ticket.ticket.id}`, {
     method: "DELETE",

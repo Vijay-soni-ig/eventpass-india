@@ -4,6 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, createExhibition, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -58,20 +59,15 @@ test("organizer payment reads and refund mutations remain tenant-scoped", async 
   const visitor = await signupUser(baseUrl, visitorEmail, "A1 Payment Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  const bookingResponse = await fetch(baseUrl + "/api/bookings/tickets", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + visitor.token, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      exhibitionId,
-      ticketTypeId,
-      attendeeName: "A1 Payment Visitor",
-      attendeeEmail: visitorEmail,
-      quantity: 1,
-    }),
+  const { payment: bookedPayment } = await createLegacyTicketBooking({
+    buyerUserId: visitor.userId,
+    exhibitionId,
+    ticketTypeId,
+    attendeeName: "A1 Payment Visitor",
+    attendeeEmail: visitorEmail,
+    quantity: 1,
   });
-  const bookingBody = await bookingResponse.json();
-  assert.equal(bookingResponse.status, 201, JSON.stringify(bookingBody));
-  const paymentId = bookingBody.payment.id as string;
+  const paymentId = bookedPayment.id;
 
   const detail = await fetch(baseUrl + "/api/organizer/payments/" + paymentId, {
     headers: { Authorization: "Bearer " + other.token },

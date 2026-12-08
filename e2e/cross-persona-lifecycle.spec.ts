@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { seedLegacyBooking } from "./helpers/legacyBooking";
 
 const PASSWORD = "DevPassword123!";
 const EXHIBITION_ID = "seed-exhibition-1";
@@ -56,7 +57,9 @@ test.describe("Cross-persona exhibition lifecycle", () => {
       "exhibitor lead analytics before lifecycle",
     );
 
-    // Persona 1: visitor purchases a free ticket through the real booking API.
+    // Persona 1: a visitor holds a free ticket. Tickets are bought through the Event checkout now (covered by
+    // linked-exhibition-real-lifecycle.spec.ts); this lifecycle checks that a booking made before that move still
+    // resolves, checks in and reconciles across personas, so it is seeded as a legacy booking.
     const visitorSignup = await request.post("/api/auth/signup", {
       data: { acceptedTerms: true,
         email: visitorEmail,
@@ -69,18 +72,14 @@ test.describe("Cross-persona exhibition lifecycle", () => {
     const visitor = await visitorSignup.json();
     const visitorHeaders = { Authorization: `Bearer ${visitor.token}` };
 
-    const bookingResponse = await request.post("/api/bookings/tickets", {
-      headers: { ...visitorHeaders, "Idempotency-Key": `cross-persona-${runId}` },
-      data: {
-        exhibitionId: EXHIBITION_ID,
-        ticketTypeId: TICKET_TYPE_ID,
-        attendeeName: visitorName,
-        attendeeEmail: visitorEmail,
-        quantity: 1,
-      },
+    const bookingPayload = seedLegacyBooking({
+      buyerUserId: visitor.user.id as string,
+      exhibitionId: EXHIBITION_ID,
+      ticketTypeId: TICKET_TYPE_ID,
+      attendeeName: visitorName,
+      attendeeEmail: visitorEmail,
+      quantity: 1,
     });
-    expect(bookingResponse.status(), `visitor ticket booking failed: ${await bookingResponse.text()}`).toBe(201);
-    const bookingPayload = await bookingResponse.json();
     const booking = bookingPayload.booking as {
       id: string;
       exhibitionId: string;

@@ -2,19 +2,12 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, createStall, bookFreeTicket, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
+import { bootstrapOrganizer, createStall, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
-// A booking attempt that gets BLOCKED (409) still signs up its visitor
-// user first — that signup succeeds regardless of the booking outcome, so
-// it's tracked here explicitly rather than relying on cleanupOrganizers'
-// ticketBooking-based discovery (which only finds buyers of bookings that
-// actually got created).
-const blockedVisitorUserIds: string[] = [];
-
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
@@ -22,111 +15,8 @@ before(async () => {
 after(async () => {
   await cleanupOrganizers(organizerIds);
   await cleanupOrphanFreePayments();
-  if (blockedVisitorUserIds.length) await prisma.user.deleteMany({ where: { id: { in: blockedVisitorUserIds } } });
   await stop();
   await prisma.$disconnect();
-});
-
-async function createTicketType(exhibitionId: string, organizerToken: string, price = 0) {
-  const res = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${organizerToken}` },
-    body: JSON.stringify({ name: "General", price, quantity: 10000 }),
-  }).then((r) => r.json());
-  return res.ticket.id as string;
-}
-
-async function fillTicketBookingsDirectly(exhibitionId: string, ticketTypeId: string, count: number, paymentStatus: "paid" = "paid") {
-  for (let i = 0; i < count; i++) {
-    const payment = await prisma.payment.create({
-      data: {
-        amount: 0, currency: "INR", provider: "free", status: "paid",
-        baseAmount: 0, organizerAmount: 0, pricingVersionId: "pv-legacy-unversioned",
-      },
-    });
-    await prisma.ticketBooking.create({
-      data: {
-        exhibitionId, ticketTypeId, attendeeName: `Bulk ${ts}-${i}`, attendeeEmail: `bulk-${ts}-${i}@example.com`,
-        quantity: 1, unitPrice: 0, amountPaid: 0, paymentStatus, paymentId: payment.id,
-      },
-    });
-  }
-}
-
-// Test — visitor boundary + over-limit, at the real edge via the real API.
-test("Free allows exactly 300 visitor registrations, blocks the 301st", async () => {
-  const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "visitor-boundary", ts);
-  organizerIds.push(organizerId);
-  const ticketTypeId = await createTicketType(firstExhibitionId, token);
-
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 299);
-  const booking300 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v300", ts);
-  assert.equal(booking300.status, 201, JSON.stringify(booking300.body)); // 300th — at the limit, allowed
-
-  const booking301 = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "v301", ts);
-  blockedVisitorUserIds.push(booking301.userId);
-  assert.equal(booking301.status, 409, JSON.stringify(booking301.body));
-  assert.equal(booking301.body.error.code, "PLAN_LIMIT_EXCEEDED");
-  assert.equal(booking301.body.error.resource, "visitor");
-  assert.equal(booking301.body.error.currentUsage, 300);
-  assert.equal(booking301.body.error.limit, 300);
-});
-
-// Test — scope: organizer-wide, across exhibitions (not per-exhibition).
-test("visitor limit is organizer-wide: usage from one exhibition counts against a second exhibition's booking attempt", async () => {
-  const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "visitor-scope", ts);
-  organizerIds.push(organizerId);
-  // Proves the organizer-wide SCOPE rule with the Free plan's 300-visitor
-  // limit. Free counts ACTIVE events (eventLimit=1), so completing
-  // exhibition #1 frees a slot for exhibition #2.
-  const ticketTypeId1 = await createTicketType(firstExhibitionId, token);
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId1, 300); // fill via exhibition #1 entirely
-
-  // Complete exhibition #1 (frees an EXHIBITION slot, not a visitor slot — visitor usage is historical and organizer-wide, so it should NOT reset).
-  await prisma.exhibition.update({ where: { id: firstExhibitionId }, data: { status: "completed" } });
-  const second = await fetch(`${baseUrl}/api/exhibitions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      name: "Second Exhibition For Scope Test",
-      status: "live",
-      visibility: "public",
-      venue: "Test Venue",
-      city: "Test City",
-      startDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      endDate: new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10),
-      ticketTypes: [{ name: "General", price: 0, quantity: 100 }],
-      stalls: [],
-    }),
-  }).then((r) => r.json());
-  assert.ok(second.exhibition?.id, `second exhibition should be creatable (Free, first one completed): ${JSON.stringify(second)}`);
-
-  const ticketTypeId2 = second.exhibition.ticketTypes[0].id as string;
-  const blockedOnSecond = await bookFreeTicket(baseUrl, second.exhibition.id, ticketTypeId2, "cross-exhibition", ts);
-  blockedVisitorUserIds.push(blockedOnSecond.userId);
-  assert.equal(blockedOnSecond.status, 409, JSON.stringify(blockedOnSecond.body));
-  assert.equal(blockedOnSecond.body.error.resource, "visitor");
-});
-
-// Test — failed/refunded bookings don't consume a visitor slot.
-test("failed and refunded ticket bookings do not count toward the visitor limit", async () => {
-  const { organizerId, firstExhibitionId, token } = await bootstrapOrganizer(baseUrl, "visitor-noncounting", ts);
-  organizerIds.push(organizerId);
-  const ticketTypeId = await createTicketType(firstExhibitionId, token);
-
-  await fillTicketBookingsDirectly(firstExhibitionId, ticketTypeId, 300, "paid");
-  // At the limit already — a booking should be blocked now.
-  const blocked = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "over", ts);
-  blockedVisitorUserIds.push(blocked.userId);
-  assert.equal(blocked.status, 409);
-
-  // Mark one existing booking "failed" and one "refunded" — freeing 2 slots.
-  const twoBookings = await prisma.ticketBooking.findMany({ where: { exhibitionId: firstExhibitionId }, take: 2 });
-  await prisma.ticketBooking.update({ where: { id: twoBookings[0].id }, data: { paymentStatus: "failed" } });
-  await prisma.ticketBooking.update({ where: { id: twoBookings[1].id }, data: { paymentStatus: "refunded" } });
-
-  const allowed = await bookFreeTicket(baseUrl, firstExhibitionId, ticketTypeId, "after-freed", ts);
-  assert.equal(allowed.status, 201, JSON.stringify(allowed.body));
 });
 
 // -------- Stalls --------

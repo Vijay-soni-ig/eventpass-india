@@ -2,20 +2,17 @@ import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 // #931 acceptance criterion 4: legacy bookings stay readable and check-in
 // compatible after linked-Exhibition checkout is cut over to the Universal
 // Event lifecycle, and historical data is not double counted. A legacy
-// TicketBooking is created BEFORE the cutover flags are enabled; every
-// assertion then runs with both flags ON.
-
-const RESERVATIONS_FLAG = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-const CHECKOUT_FLAG = "LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED";
+// TicketBooking is seeded directly (the creation endpoint is removed); every
+// assertion runs against the Event-checkout-only world.
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
-const previous = { reservations: process.env[RESERVATIONS_FLAG], checkout: process.env[CHECKOUT_FLAG] };
 let organizerToken = "";
 let organizerId = "";
 
@@ -24,7 +21,6 @@ before(async () => {
 });
 
 after(async () => {
-  restoreFlags();
   if (organizerId) {
     const exhibitions = await prisma.exhibition.findMany({ where: { organizerId }, select: { id: true, eventId: true } });
     const exhibitionIds = exhibitions.map((e) => e.id);
@@ -39,11 +35,6 @@ after(async () => {
   await stop();
   await prisma.$disconnect();
 });
-
-function restoreFlags() {
-  if (previous.reservations === undefined) delete process.env[RESERVATIONS_FLAG]; else process.env[RESERVATIONS_FLAG] = previous.reservations;
-  if (previous.checkout === undefined) delete process.env[CHECKOUT_FLAG]; else process.env[CHECKOUT_FLAG] = previous.checkout;
-}
 
 async function signup(label: string, userType: "exhibitor" | "visitor") {
   const email = `legacy-compat-${label}-${ts}@example.com`;
@@ -60,10 +51,6 @@ async function signup(label: string, userType: "exhibitor" | "visitor") {
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 test("legacy ticket bookings remain readable, scannable and single-counted after linked checkout cutover", async () => {
-  // Cutover flags are OFF while the legacy booking is made.
-  process.env[RESERVATIONS_FLAG] = "false";
-  process.env[CHECKOUT_FLAG] = "false";
-
   const organizer = await signup("organizer", "exhibitor");
   organizerToken = organizer.token;
   const created = await fetch(`${baseUrl}/api/exhibitions`, {
@@ -90,21 +77,19 @@ test("legacy ticket bookings remain readable, scannable and single-counted after
   const legacyTicketTypeId = createdBody.exhibition.ticketTypes[0].id;
 
   const visitor = await signup("visitor", "visitor");
-  const booked = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...auth(visitor.token) },
-    body: JSON.stringify({ exhibitionId, ticketTypeId: legacyTicketTypeId, attendeeName: "Legacy Attendee", attendeeEmail: visitor.email, quantity: 1 }),
+  const { booking } = await createLegacyTicketBooking({
+    buyerUserId: visitor.userId,
+    exhibitionId,
+    ticketTypeId: legacyTicketTypeId,
+    attendeeName: "Legacy Attendee",
+    attendeeEmail: visitor.email,
+    quantity: 1,
   });
-  const bookedBody = await booked.json() as { booking: { id: string; qrCode: string } };
-  assert.equal(booked.status, 201, JSON.stringify(bookedBody));
-  const bookingId = bookedBody.booking.id;
-  const qrCode = bookedBody.booking.qrCode;
+  const bookingId = booking.id;
+  const qrCode = booking.qrCode;
   assert.ok(qrCode, "legacy booking must carry its QR code");
 
-  // Cutover ON. Prove the flags are really effective for this Exhibition so the
-  // rest of the test is not vacuous.
-  process.env[RESERVATIONS_FLAG] = "true";
-  process.env[CHECKOUT_FLAG] = "true";
+  // Prove Event checkout is really active for this Exhibition so the rest of the test is not vacuous.
   const publicRes = await fetch(`${baseUrl}/api/public/exhibitions/${exhibitionId}`);
   const publicBody = await publicRes.json() as { exhibition: { linkedEventCheckoutEnabled: boolean } };
   assert.equal(publicRes.status, 200);

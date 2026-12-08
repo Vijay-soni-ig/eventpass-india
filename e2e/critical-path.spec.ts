@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { markExhibitorKycVerified } from "./helpers/kyc";
+import { seedLegacyBooking } from "./helpers/legacyBooking";
 
 const ORGANIZER_EMAIL = `e2e-critical-organizer-${Date.now()}@example.com`;
 const PASSWORD = "DevPassword123!";
@@ -148,20 +149,18 @@ test.describe("P0 critical business lifecycle", () => {
     const confirmed = participationRows.find((item: { id: string }) => item.id === participation.id);
     expect(confirmed?.status).toBe("confirmed");
 
-    // 8. Visitor signup and paid ticket booking.
+    // 8. Visitor signup and a paid ticket booking. Tickets are bought through the Event checkout now (covered by
+    // linked-exhibition-real-lifecycle.spec.ts); this lifecycle checks that a booking made before that move still
+    // pays, scans, checks in, becomes a lead and shows up in analytics, so it is seeded as a legacy booking.
     const visitor = await signup(request, VISITOR_EMAIL, "visitor");
-    const ticketBookingResponse = await request.post("/api/bookings/tickets", {
-      headers: { ...auth(visitor.token), "Content-Type": "application/json", "Idempotency-Key": `critical-ticket-${Date.now()}` },
-      data: {
-        exhibitionId,
-        ticketTypeId: ticketType.id,
-        attendeeName: "E2E Critical Visitor",
-        attendeeEmail: VISITOR_EMAIL,
-        quantity: 1,
-      },
+    const ticketBooking = seedLegacyBooking({
+      buyerUserId: visitor.user.id,
+      exhibitionId,
+      ticketTypeId: ticketType.id,
+      attendeeName: "E2E Critical Visitor",
+      attendeeEmail: VISITOR_EMAIL,
+      quantity: 1,
     });
-    expect(ticketBookingResponse.status(), `ticket booking failed: ${await ticketBookingResponse.text()}`).toBe(201);
-    const ticketBooking = await ticketBookingResponse.json();
     expect(ticketBooking.booking.paymentStatus).toBe("created");
 
     // 9. Complete visitor payment through the same provider pipeline.

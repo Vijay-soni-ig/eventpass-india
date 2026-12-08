@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { createTicketType, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
 
 let baseUrl: string;
@@ -32,12 +33,8 @@ async function bookFreeTicket(baseUrl: string, exhibitionId: string, ticketTypeI
   }).then((r) => r.json());
   visitorUserIds.push(signup.user.id);
 
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` },
-    body: JSON.stringify({ exhibitionId, ticketTypeId, attendeeName: `Visitor ${label}`, attendeeEmail: email, quantity: 1 }),
-  });
-  return { status: res.status, body: await res.json() };
+  const created = await createLegacyTicketBooking({ buyerUserId: signup.user.id, exhibitionId, ticketTypeId, attendeeName: `Visitor ${label}`, attendeeEmail: email });
+  return { status: 201, body: { booking: created.booking } };
 }
 
 // -------- P1-1: Organizer Visitors --------

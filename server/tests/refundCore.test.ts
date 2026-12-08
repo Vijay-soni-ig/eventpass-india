@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -72,17 +73,14 @@ async function createPaidTicket(ticketTypeId: string, label: string) {
   }).then((r) => r.json());
   createdUserIds.push(signup.user.id);
 
-  const booking = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` },
-    body: JSON.stringify({
-      exhibitionId: "seed-exhibition-1",
-      ticketTypeId,
-      attendeeName: `Phase19B ${label}`,
-      attendeeEmail: email,
-      quantity: 1,
-    }),
-  }).then((r) => r.json());
+  const booking = await createLegacyTicketBooking({
+    buyerUserId: signup.user.id,
+    exhibitionId: "seed-exhibition-1",
+    ticketTypeId,
+    attendeeName: `Phase19B ${label}`,
+    attendeeEmail: email,
+    quantity: 1,
+  });
   createdTicketBookingIds.push(booking.booking.id);
 
   await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {

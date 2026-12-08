@@ -6,9 +6,6 @@ import { bootstrapOrganizer, setSubscription, cleanupOrganizers, cleanupOrphanFr
 
 // Tickets for an Exhibition are sold through the Event checkout. The organizer's plan (visitor limit, subscription
 // status) must still apply there, exactly as it did on the legacy booking path.
-const RESERVATIONS_FLAG = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-const CHECKOUT_FLAG = "LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED";
-const previousFlags = { reservations: process.env[RESERVATIONS_FLAG], checkout: process.env[CHECKOUT_FLAG] };
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -17,14 +14,10 @@ const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
 
 before(async () => {
-  process.env[RESERVATIONS_FLAG] = "true";
-  process.env[CHECKOUT_FLAG] = "true";
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  if (previousFlags.reservations === undefined) delete process.env[RESERVATIONS_FLAG]; else process.env[RESERVATIONS_FLAG] = previousFlags.reservations;
-  if (previousFlags.checkout === undefined) delete process.env[CHECKOUT_FLAG]; else process.env[CHECKOUT_FLAG] = previousFlags.checkout;
   if (visitorUserIds.length) {
     await prisma.eventTicketReservation.deleteMany({ where: { userId: { in: visitorUserIds } } });
   }
@@ -46,7 +39,7 @@ async function createFreeEventTicket(exhibitionId: string, organizerToken: strin
   return { eventTicketTypeId: eventTicketType.id, legacyTicketTypeId, visitDate: eventTicketType.event.startDate!.toISOString().slice(0, 10) };
 }
 
-async function fillLegacyBookings(exhibitionId: string, ticketTypeId: string, count: number) {
+async function fillLegacyBookings(exhibitionId: string, ticketTypeId: string, count: number, paymentStatus: "paid" | "failed" | "refunded" | "cancelled" = "paid") {
   for (let i = 0; i < count; i++) {
     const payment = await prisma.payment.create({
       data: { amount: 0, currency: "INR", provider: "free", status: "paid", baseAmount: 0, organizerAmount: 0, pricingVersionId: "pv-legacy-unversioned" },
@@ -54,7 +47,7 @@ async function fillLegacyBookings(exhibitionId: string, ticketTypeId: string, co
     await prisma.ticketBooking.create({
       data: {
         exhibitionId, ticketTypeId, attendeeName: `Bulk ${ts}-${i}`, attendeeEmail: `bulk-plan-${ts}-${i}@example.com`,
-        quantity: 1, unitPrice: 0, amountPaid: 0, paymentStatus: "paid", paymentId: payment.id,
+        quantity: 1, unitPrice: 0, amountPaid: 0, paymentStatus, paymentId: payment.id,
       },
     });
   }
@@ -107,4 +100,21 @@ test("Event checkout refuses new ticket holds once the organizer's subscription 
   assert.equal(after.status, 403, JSON.stringify(after.body));
   assert.equal(after.body.error.code, "SUBSCRIPTION_NOT_ELIGIBLE");
   assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId } }), 1, "the blocked attempt must not hold a ticket");
+});
+
+test("failed, cancelled and refunded bookings do not use up the visitor limit", async () => {
+  const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "event-visitor-released", ts);
+  organizerIds.push(organizerId);
+  const { eventTicketTypeId, legacyTicketTypeId, visitDate } = await createFreeEventTicket(firstExhibitionId, token);
+
+  await fillLegacyBookings(firstExhibitionId, legacyTicketTypeId, 100, "failed");
+  await fillLegacyBookings(firstExhibitionId, legacyTicketTypeId, 100, "cancelled");
+  await fillLegacyBookings(firstExhibitionId, legacyTicketTypeId, 100, "refunded");
+  await fillLegacyBookings(firstExhibitionId, legacyTicketTypeId, 299, "paid");
+
+  const at300 = await reserve(eventTicketTypeId, visitDate, "released-300");
+  assert.equal(at300.status, 201, JSON.stringify(at300.body)); // 299 paid + this one = 300; the 300 released rows do not count
+  const at301 = await reserve(eventTicketTypeId, visitDate, "released-301");
+  assert.equal(at301.status, 409, JSON.stringify(at301.body));
+  assert.equal(at301.body.error.currentUsage, 300);
 });
