@@ -320,6 +320,40 @@ export async function assertCanRegisterVisitor(tx: Prisma.TransactionClient, org
 }
 
 /**
+ * The same organizer-wide visitor limit and subscription check as assertCanRegisterVisitor, for tickets sold through
+ * the Event checkout (an Exhibition's Event). Called from POST /api/event-ticket-reservations inside the organizer
+ * lock, before the hold is created. Counts everything that already holds a visitor slot: legacy ticket bookings plus
+ * Event ticket orders still pending or paid plus unexpired reservations, so the cap is one number whichever checkout
+ * sold the ticket. Only Exhibition-linked Events count and are checked (standalone events were never capped).
+ */
+export async function assertCanReserveExhibitionEventTicket(tx: Prisma.TransactionClient, organizerId: string, now: Date = new Date()): Promise<void> {
+  const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
+  assertSubscriptionEligible(subscription, plan.name);
+  if (plan.visitorLimit === null) return;
+
+  const linkedEvents = { organizerId, exhibition: { isNot: null } };
+  const [legacy, orders, holds] = await Promise.all([
+    tx.ticketBooking.count({
+      where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
+    }),
+    tx.eventTicketOrder.count({ where: { event: linkedEvents, status: { in: ["PAYMENT_PENDING", "PAID"] } } }),
+    tx.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now } } }),
+  ]);
+  const count = legacy + orders + holds;
+  if (count >= plan.visitorLimit) {
+    throw new EntitlementError({
+      code: "PLAN_LIMIT_EXCEEDED",
+      resource: "visitor",
+      message: `Your ${plan.name} plan allows ${plan.visitorLimit.toLocaleString("en-IN")} visitor registrations.`,
+      currentUsage: count,
+      limit: plan.visitorLimit,
+      plan: plan.name,
+      action: "upgrade",
+    });
+  }
+}
+
+/**
  * Called before creating a new Stall row — three write paths reach this:
  * the nested `stalls` array in POST /api/exhibitions, the same nested
  * array in POST /api/exhibitions/:id/duplicate, and the standalone

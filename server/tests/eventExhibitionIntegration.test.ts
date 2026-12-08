@@ -364,6 +364,8 @@ async function waitForBlockedInventoryWriters(expectedCount: number) {
         AND (
           query LIKE ${"%legacy-ticket-booking%"}
           OR query LIKE ${"%event-ticket-reservation%"}
+          -- Both writers take the organizer row first (plan limits), so the second one queues there, not on the Event.
+          OR query LIKE ${'%FROM "organizers" WHERE "id"%FOR UPDATE%'}
         )
     `;
     if (Number(rows[0]?.count ?? 0n) >= expectedCount) return;
