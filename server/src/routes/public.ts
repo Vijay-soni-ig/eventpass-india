@@ -128,7 +128,8 @@ router.get("/exhibitions", publicReadRateLimit, async (_req, res) => {
       eventId: event.id,
     }));
 
-  res.json({ exhibitions });
+  // ownerId is the organizer user's internal account id; the public page never needs it.
+  res.json({ exhibitions: exhibitions.map(({ ownerId: _ownerId, ...publicExhibition }) => publicExhibition) });
 });
 
 // Phase 21C (P2-3): the frontend's "Sold Out" state must reflect actual
@@ -462,9 +463,10 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
     ticketTypes.every((ticket) => ticket.eventTicketTypeId) &&
     linkedExhibitionCheckoutFlagsEnabled()
   );
+  const { ownerId: _ownerId, ...publicExhibition } = exhibition;
   res.json({
     exhibition: {
-      ...exhibition,
+      ...publicExhibition,
       ticketTypes,
       eventId: event?.id ?? exhibition.eventId ?? null,
       linkedEventCheckoutEnabled,

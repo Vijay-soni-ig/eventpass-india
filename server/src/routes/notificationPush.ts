@@ -28,7 +28,9 @@ function getVapidConfig() {
 router.get("/push", async (_req, res) => {
   const vapid = getVapidConfig();
   if (!vapid) {
-    return res.status(503).json({ enabled: false, error: "Push notifications are not configured" });
+    // Not configured is a normal state for an environment, not a server failure: answer 200 so it does not show
+    // up as an error in the browser console or in monitoring.
+    return res.json({ enabled: false });
   }
   return res.json({ enabled: true, publicKey: vapid.publicKey });
 });

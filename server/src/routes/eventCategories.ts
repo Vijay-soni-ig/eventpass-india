@@ -98,6 +98,13 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
     if (!parent.active) return res.status(400).json({ error: "parentCategoryId must reference an active Event Category" });
   }
 
+  // Names must be unique per parent regardless of letter case, otherwise "Tech" and "tech" both show in pickers.
+  const sameName = await prisma.eventCategory.findFirst({
+    where: { name: { equals: name.trim(), mode: "insensitive" }, parentCategoryId: parentCategoryId ?? null },
+    select: { id: true },
+  });
+  if (sameName) return res.status(409).json({ error: `A category named "${name.trim()}" already exists` });
+
   let category;
   try {
     category = await prisma.eventCategory.create({
@@ -177,6 +184,18 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
       if (err instanceof CategoryCycleError) return res.status(400).json({ error: err.message });
       throw err;
     }
+  }
+
+  if (data.name !== undefined || data.parentCategoryId !== undefined) {
+    const sameName = await prisma.eventCategory.findFirst({
+      where: {
+        id: { not: existing.id },
+        name: { equals: (data.name ?? existing.name).trim(), mode: "insensitive" },
+        parentCategoryId: data.parentCategoryId === undefined ? existing.parentCategoryId : data.parentCategoryId,
+      },
+      select: { id: true },
+    });
+    if (sameName) return res.status(409).json({ error: `A category named "${(data.name ?? existing.name).trim()}" already exists` });
   }
 
   let category;

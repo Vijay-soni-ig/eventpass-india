@@ -356,6 +356,9 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       })
     : null;
   if (!participation) return res.status(404).json({ error: "Participation not found" });
+  if (participation.status === "stall_reserved") {
+    return res.status(409).json({ error: "You already hold a stall for this exhibition. Pay for it or release it before choosing another." });
+  }
   if (participation.status !== "approved") {
     return res.status(400).json({ error: "Your application must be approved before selecting a stall" });
   }
