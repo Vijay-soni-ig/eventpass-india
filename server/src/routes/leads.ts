@@ -341,6 +341,24 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
         if (existingLead) return { kind: "duplicate" as const };
       }
 
+      // One lead per visitor per exhibitor. Manual captures have no ticket to key on, so match on the
+      // visitor's email (case-insensitive) or phone (digits only). The advisory lock makes concurrent
+      // identical captures serialise so only one of them creates the lead.
+      const emailKey = visitorEmail?.trim().toLowerCase() || null;
+      const phoneKey = visitorPhone?.replace(/\D/g, "") || null;
+      if (emailKey || phoneKey) {
+        await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(hashtext(${participation.id}), hashtext(${`visitor:${emailKey ?? ""}:${phoneKey ?? ""}`}))`;
+        const sameVisitor = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "leads"
+          WHERE "exhibitionExhibitorId" = ${participation.id}
+            AND (
+              (${emailKey}::text IS NOT NULL AND lower("visitorEmail") = ${emailKey}::text)
+              OR (${phoneKey}::text IS NOT NULL AND regexp_replace(coalesce("visitorPhone", ''), '\\D', '', 'g') = ${phoneKey}::text)
+            )
+          LIMIT 1`;
+        if (sameVisitor.length > 0) return { kind: "duplicate" as const };
+      }
+
       const lead = await tx.lead.create({
         data: {
           exhibitionExhibitorId: participation.id,
@@ -367,7 +385,7 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
   }
   if (captureResult.kind === "duplicate") {
     return res.status(409).json({
-      error: "This visitor's ticket has already been captured as a lead for this exhibition",
+      error: "This visitor has already been captured as a lead for this exhibition",
     });
   }
   const lead = captureResult.lead;
