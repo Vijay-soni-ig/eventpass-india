@@ -157,6 +157,7 @@ router.post("/signup", authRateLimit, async (req, res) => {
   }
 
   const token = await issueSession(user.id);
+  await logAudit({ actorUserId: user.id, action: "auth.signup", entityType: "User", entityId: user.id, metadata: { userType, ip: requestIp(req) } });
   res.status(201).json({ token, user: await withRoles(user) });
 });
 
@@ -175,14 +176,18 @@ router.post("/login", authRateLimit, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { email } });
   const valid = await compareLoginPassword(password, user?.passwordHash);
   if (!user || !valid) {
+    // The attempted email is not stored: for an unknown address it would be arbitrary user input.
+    await logAudit({ actorUserId: user?.id ?? null, action: "auth.login_failed", entityType: "User", entityId: user?.id, metadata: { ip: requestIp(req) } });
     return res.status(401).json({ error: "Invalid email or password" });
   }
 
   if (user.suspended) {
+    await logAudit({ actorUserId: user.id, action: "auth.login_blocked_suspended", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
     return res.status(403).json({ error: "This account has been suspended" });
   }
 
   const token = await issueSession(user.id);
+  await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: "password", ip: requestIp(req) } });
   res.json({ token, user: await withRoles(user) });
 });
 
@@ -197,11 +202,13 @@ router.post("/logout", requireAuth, authSessionMutationRateLimit, async (req, re
       // requireAuth already validated the current token; keep logout idempotent.
     }
   }
+  await logAudit({ actorUserId: req.user!.id, action: "auth.logout", entityType: "User", entityId: req.user!.id });
   res.status(204).send();
 });
 
 router.post("/logout-all", requireAuth, authSessionMutationRateLimit, async (req, res) => {
   await revokeAllUserSessions(req.user!.id);
+  await logAudit({ actorUserId: req.user!.id, action: "auth.logout_all", entityType: "User", entityId: req.user!.id });
   res.status(204).send();
 });
 
@@ -426,6 +433,7 @@ router.post("/reset-password", authRateLimit, async (req, res) => {
   });
   if (!consumed) return invalid();
 
+  await logAudit({ actorUserId: record.userId, action: "auth.password_reset_completed", entityType: "User", entityId: record.userId, metadata: { ip: requestIp(req) } });
   res.json({ message: "Your password has been reset. You can now sign in." });
 });
 
@@ -452,6 +460,7 @@ router.post("/change-password", requireAuth, passwordChangeRateLimit, async (req
     await revokeAllUserSessions(req.user!.id, tx);
   });
   const token = await issueSession(req.user!.id);
+  await logAudit({ actorUserId: req.user!.id, action: "auth.password_changed", entityType: "User", entityId: req.user!.id, metadata: { ip: requestIp(req) } });
   res.json({ token });
 });
 

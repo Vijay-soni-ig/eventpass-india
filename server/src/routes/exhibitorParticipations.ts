@@ -454,6 +454,13 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     if (result.expiredFrom) {
       await recordReservationExpiryAudit(participation.exhibitionId, result.stallId, result.expiredFrom);
     }
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "stall.reserved",
+      entityType: "Stall",
+      entityId: result.stallId,
+      metadata: { exhibitionId: participation.exhibitionId, participationId: participation.id, exhibitorBusinessId: participation.exhibitorBusinessId },
+    });
     res.json({ participation: result.full });
   } catch (err) {
     if (err instanceof Error && err.message === "STALL_NOT_FOUND") {

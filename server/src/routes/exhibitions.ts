@@ -1592,6 +1592,13 @@ router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, asyn
     if (result.kind === "already_reviewed") {
       return res.status(409).json({ error: `This application is no longer awaiting review (current status: ${result.status}). Refresh the applications list.` });
     }
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: `exhibitor_application.${parsed.data.status}`,
+      entityType: "ExhibitionExhibitor",
+      entityId: result.participant.id,
+      metadata: { exhibitionId: existing.id, exhibitorBusinessId: result.participant.exhibitorBusinessId },
+    });
     res.json({ participant: result.participant });
   } catch (err) {
     if (err instanceof EntitlementError) {
