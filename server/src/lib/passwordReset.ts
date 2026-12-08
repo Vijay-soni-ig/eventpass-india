@@ -1,3 +1,4 @@
+import { logAudit } from "./audit";
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "./prisma";
 import { sendEmail } from "./notificationProviders";
@@ -50,6 +51,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     }),
   ]);
 
+  await logAudit({ actorUserId: user.id, action: "auth.password_reset_requested", entityType: "User", entityId: user.id });
   const actionUrl = `${appBaseUrl()}/reset-password?token=${token}`;
   const result = await sendEmail({
     recipientUserId: user.id,

@@ -1,3 +1,4 @@
+import { logAudit } from "./audit";
 import { Prisma, type ProcessingFeePayer } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
@@ -148,7 +149,7 @@ export function pricingBreakdownToPaymentData(breakdown: PricingBreakdown) {
 type Outcome = "paid" | "failed" | "cancelled" | "refunded";
 
 /** Single payment-state transition point for verified provider outcomes. */
-export async function applyPaymentOutcome(
+async function applyPaymentOutcomeInner(
   paymentId: string,
   outcome: Outcome,
   details: { providerPaymentId?: string; failureReason?: string } = {},
@@ -357,6 +358,35 @@ export async function applyPaymentOutcome(
     return { applied: true as const, payment: updatedPayment, requiresRefund, refundReason };
   };
   return transaction ? apply(transaction) : prisma.$transaction(apply);
+}
+
+/**
+ * Applies a verified payment outcome and records the state change in the audit trail. Callers that pass their
+ * own transaction write their own audit entry after it commits (an audit row written before the commit could
+ * describe a change that is later rolled back).
+ */
+export async function applyPaymentOutcome(
+  paymentId: string,
+  outcome: Outcome,
+  details: { providerPaymentId?: string; failureReason?: string } = {},
+  transaction?: Prisma.TransactionClient
+) {
+  const result = await applyPaymentOutcomeInner(paymentId, outcome, details, transaction);
+  if (!transaction && result.applied) {
+    await logAudit({
+      actorUserId: null,
+      action: `payment.${outcome}`,
+      entityType: "Payment",
+      entityId: paymentId,
+      metadata: {
+        status: result.payment.status,
+        amount: String(result.payment.amount),
+        currency: result.payment.currency,
+        ...("requiresRefund" in result && result.requiresRefund ? { requiresRefund: true } : {}),
+      },
+    });
+  }
+  return result;
 }
 
 export async function recordWebhookEvent(params: {
