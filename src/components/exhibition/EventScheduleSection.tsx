@@ -22,7 +22,7 @@ function formatDay(dateString: string) {
 // Phase 25 — organizer-entered daily schedule (ExhibitionSchedule), optional
 // and never fabricated: if the organizer never added one, this renders
 // nothing and the hero's own date-range line remains the only schedule
-// information (see EventHero.tsx). A compact date-strip selector, not a
+// information (see the event page). A compact date-strip selector, not a
 // list of cards, per the redesign's "timeline, not another card" direction.
 export function EventScheduleSection({ schedule }: { schedule: ScheduleItem[] | undefined }) {
   const items = schedule ?? [];
