@@ -16,7 +16,7 @@ import Footer from "@/components/layout/Footer";
 import { telHref, useSiteContact, type SiteContact } from "@/hooks/useSiteContact";
 
 // Same Google "search query" map-link format already established in
-// VenueInfo.tsx — no new maps SDK/API key, no invented coordinates.
+// the old venue card — no new maps SDK/API key, no invented coordinates.
 const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 // Email, phone, hours and address come from Super Admin > Settings (see useSiteContact).
