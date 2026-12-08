@@ -293,7 +293,7 @@ export default function PublicProfile() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="profile-business-type">Business type</Label>
-            <Select value={form.businessType || undefined} onValueChange={(value) => setForm((f) => ({ ...f, businessType: value }))}>
+            <Select value={form.businessType || ""} onValueChange={(value) => setForm((f) => ({ ...f, businessType: value }))}>
               <SelectTrigger id="profile-business-type"><SelectValue placeholder="Select business type" /></SelectTrigger>
               <SelectContent>
                 {[...BUSINESS_TYPES, ...(form.businessType && !BUSINESS_TYPES.includes(form.businessType) ? [form.businessType] : [])].map((type) => (

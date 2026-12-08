@@ -149,6 +149,10 @@ export async function requestRefund(params: {
 
     const resolvedAmount = params.amount === undefined ? refundableAmount : round2(params.amount);
     if (!(resolvedAmount > 0)) {
+      if (params.amount === undefined && refundableAmount <= 0) {
+        // Nothing is left to refund: say so instead of blaming the amount, which the caller did not send.
+        throw new RefundError("EXCEEDS_REMAINING", "This payment has already been refunded in full, or a refund for the remaining amount is already in progress");
+      }
       throw new RefundError("INVALID_AMOUNT", "Refund amount must be greater than zero");
     }
     if (eventTicketOrder && Math.abs(resolvedAmount - originalAmount) > 0.005) {
