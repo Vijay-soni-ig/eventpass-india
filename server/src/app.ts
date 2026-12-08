@@ -1,5 +1,5 @@
-import { earlyAccessPublicRouter, earlyAccessAdminRouter } from "./routes/earlyAccess";
 import "./lib/asyncErrors";
+import { earlyAccessPublicRouter, earlyAccessAdminRouter } from "./routes/earlyAccess";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
