@@ -154,29 +154,30 @@ async function resolveOrganizerWidget(
       return { widgetId: definition.id, visualization: definition.visualization, status: count ? "READY" : "NO_DATA", metrics: { ORGANIZER_EVENT_COUNT: metric(count, "COUNT") } };
     }
     case "ORGANIZER_REVENUE_KPI": {
-      const legacyExhibitionWhere: Prisma.ExhibitionWhereInput = {
+      // Gross = money collected, including amounts refunded later (refunds are reported separately).
+      // Stall bookings and legacy ticket bookings belong to the organizer's exhibitions whether or not
+      // the exhibition is linked to an Event, so they must not be limited to unlinked exhibitions.
+      const exhibitionWhere: Prisma.ExhibitionWhereInput = {
         organizerId: ownerId,
-        eventId: null,
-        ...(filters.eventId ? { id: "__no-match__" } : {}),
+        ...(filters.eventId ? { eventId: filters.eventId } : {}),
       };
-      const legacyExhibitions = filters.eventId
-        ? []
-        : await prisma.exhibition.findMany({ where: legacyExhibitionWhere, select: { id: true } });
-      const legacyExhibitionIds = legacyExhibitions.map((row) => row.id);
+      const exhibitions = await prisma.exhibition.findMany({ where: exhibitionWhere, select: { id: true } });
+      const exhibitionIds = exhibitions.map((row) => row.id);
+      const collectedStatuses: Array<"paid" | "refunded" | "partially_refunded"> = ["paid", "refunded", "partially_refunded"];
       const [canonicalTicket, legacyTicket, stall] = await Promise.all([
         prisma.eventTicketOrder.aggregate({
-          where: { event: eventWhere, status: "PAID", createdAt: { gte: filters.from, lte: filters.to } },
+          where: { event: eventWhere, status: { in: ["PAID", "REFUNDED"] }, createdAt: { gte: filters.from, lte: filters.to } },
           _sum: { totalAmount: true },
         }),
-        legacyExhibitionIds.length
+        exhibitionIds.length
           ? prisma.ticketBooking.aggregate({
-              where: { exhibitionId: { in: legacyExhibitionIds }, paymentStatus: "paid", createdAt: { gte: filters.from, lte: filters.to } },
+              where: { exhibitionId: { in: exhibitionIds }, paymentStatus: { in: collectedStatuses }, createdAt: { gte: filters.from, lte: filters.to } },
               _sum: { amountPaid: true },
             })
           : Promise.resolve({ _sum: { amountPaid: null } }),
-        legacyExhibitionIds.length
+        exhibitionIds.length
           ? prisma.stallBooking.aggregate({
-              where: { exhibitionId: { in: legacyExhibitionIds }, paymentStatus: "paid", createdAt: { gte: filters.from, lte: filters.to } },
+              where: { exhibitionId: { in: exhibitionIds }, paymentStatus: { in: collectedStatuses }, createdAt: { gte: filters.from, lte: filters.to } },
               _sum: { amountPaid: true },
             })
           : Promise.resolve({ _sum: { amountPaid: null } }),
