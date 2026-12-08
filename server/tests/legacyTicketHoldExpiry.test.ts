@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
-import { randomUUID } from "node:crypto";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer } from "./helpers/entitlementFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { prisma } from "../src/lib/prisma";
 import { applyPaymentOutcome } from "../src/lib/paymentService";
 import { expireStaleLegacyTicketBookings } from "../src/lib/legacyTicketBookingExpiry";
@@ -28,41 +28,34 @@ async function visitor(name: string) {
     headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `hold-${name}-${ts}` },
     body: JSON.stringify({ email, password: "TestPassword123!", fullName: `Hold ${name}`, userType: "visitor" }),
   }).then((r) => r.json());
-  return { token: signup.token as string, email };
+  return { token: signup.token as string, email, userId: signup.user.id as string };
 }
 
 // Regression: an abandoned exhibition checkout (booking left "created" because
 // the visitor closed the payment window) held its tickets for ever, so one
 // visitor could make an event sold out without paying.
-test("an abandoned unpaid exhibition booking stops holding stock after the hold window", async () => {
+test("an abandoned unpaid exhibition booking is expired by the sweep after the hold window", async () => {
   const { firstExhibitionId } = await bootstrapOrganizer(baseUrl, "hold-expiry", ts);
   const ticketType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: firstExhibitionId } });
   await prisma.ticketType.update({ where: { id: ticketType.id }, data: { quantity: 1, price: 299 } });
 
-  const book = (who: { token: string; email: string }) => fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${who.token}`, "Idempotency-Key": randomUUID() },
-    body: JSON.stringify({ exhibitionId: firstExhibitionId, ticketTypeId: ticketType.id, quantity: 1, visitDate: day(2), attendeeName: "Hold", attendeeEmail: who.email }),
-  });
-
   const first = await visitor("first");
-  const second = await visitor("second");
+  const abandoned = await createLegacyTicketBooking({
+    buyerUserId: first.userId, exhibitionId: firstExhibitionId, ticketTypeId: ticketType.id,
+    quantity: 1, visitDate: day(2), attendeeName: "Hold", attendeeEmail: first.email,
+  });
+  const abandonedId = abandoned.booking.id;
+  assert.equal(abandoned.booking.paymentStatus, "created");
 
-  const abandonedRes = await book(first);
-  assert.equal(abandonedRes.status, 201, await abandonedRes.clone().text());
-  const abandoned = await abandonedRes.json();
-  const abandonedId = abandoned.id ?? abandoned.booking?.id;
-  assert.ok(abandonedId, "booking id returned");
-
-  // While the hold is fresh, the last ticket is taken.
-  const blocked = await book(second);
-  assert.notEqual(blocked.status, 201, "a fresh unpaid hold still reserves the last ticket");
+  // While the hold is fresh, the sweep leaves it alone.
+  const fresh = await expireStaleLegacyTicketBookings({ ticketTypeId: ticketType.id });
+  assert.equal(fresh.expiredCount, 0, "a fresh unpaid hold is not expired");
 
   // The visitor walked away 31 minutes ago.
   await prisma.ticketBooking.update({ where: { id: abandonedId }, data: { createdAt: new Date(Date.now() - 31 * 60_000) } });
 
-  const freed = await book(second);
-  assert.equal(freed.status, 201, await freed.text());
+  const swept = await expireStaleLegacyTicketBookings({ ticketTypeId: ticketType.id });
+  assert.equal(swept.expiredCount, 1);
 
   const released = await prisma.ticketBooking.findUniqueOrThrow({ where: { id: abandonedId }, include: { payment: true } });
   assert.equal(released.paymentStatus, "cancelled");

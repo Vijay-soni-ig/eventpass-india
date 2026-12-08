@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { getActivePricingVersion } from "../src/lib/pricingVersion";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -65,17 +66,14 @@ test("a ticket booking and a stall payment both created under the same active Pr
   }).then((r) => r.json());
   visitorUserId = signup.user.id;
 
-  const ticketResp = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` },
-    body: JSON.stringify({
-      exhibitionId: "seed-exhibition-1",
-      ticketTypeId: "seed-tickettype-vip",
-      attendeeName: "Phase19A Shared Engine",
-      attendeeEmail: visitorEmail,
-      quantity: 1,
-    }),
-  }).then((r) => r.json());
+  const ticketResp = await createLegacyTicketBooking({
+    buyerUserId: signup.user.id,
+    exhibitionId: "seed-exhibition-1",
+    ticketTypeId: "seed-tickettype-vip",
+    attendeeName: "Phase19A Shared Engine",
+    attendeeEmail: visitorEmail,
+    quantity: 1,
+  });
   ticketBookingId = ticketResp.booking.id;
   ticketPaymentId = ticketResp.payment.id;
 

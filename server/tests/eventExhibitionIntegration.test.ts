@@ -6,11 +6,6 @@ import { linkNewEventToExhibition } from "../src/lib/eventMapping";
 import { calculatePricing } from "../src/lib/pricingEngine";
 import { pricingBreakdownToPaymentData } from "../src/lib/paymentService";
 
-// The Event checkout is on by default; this suite exercises the legacy booking path, so it runs with the explicit rollback value.
-// Tests below that opt in set "true" themselves and restore this value.
-process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED = "false";
-process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED = "false";
-
 // Fixture dates are relative so the events are never "ended" by the calendar.
 const isoDayFromNow = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const DAY_BEFORE = isoDayFromNow(20);
@@ -374,7 +369,7 @@ async function waitForBlockedInventoryWriters(expectedCount: number) {
   assert.fail("Both ticket writers must block on the shared Event row before either can consume the final ticket");
 }
 
-test("linked Exhibition Event reservations stay disabled by default and serialize against legacy booking for the final ticket", async () => {
+test("linked Exhibition Event reservations require the visit date, and two visitors cannot both take the final ticket", async () => {
   const { token: organizerToken } = await signupExhibitor("cross-path-final-ticket");
   const { status, body } = await createExhibition(organizerToken, {
     name: "Cross Path Final Ticket " + ts,
@@ -393,126 +388,59 @@ test("linked Exhibition Event reservations stay disabled by default and serializ
   assert.equal(eventTicketType.eventId, eventId);
   assert.equal(eventTicketType.capacity, 1);
 
-  const visitorEmail = "cross-path-final-ticket-visitor-" + ts + "@example.com";
-  const visitorResponse = await fetch(baseUrl + "/api/auth/signup", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: visitorEmail,
-      password: "TestPassword123!",
-      fullName: "Cross Path Final Ticket Visitor",
-      userType: "visitor",
-    }),
-  });
-  const visitorBody = await visitorResponse.json();
-  assert.equal(visitorResponse.status, 201, JSON.stringify(visitorBody));
-  const visitorToken = visitorBody.token as string;
+  const signupVisitor = async (label: string) => {
+    const email = "cross-path-final-ticket-" + label + "-" + ts + "@example.com";
+    const response = await fetch(baseUrl + "/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: "TestPassword123!", fullName: "Cross Path " + label, userType: "visitor" }),
+    });
+    const visitorBody = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(visitorBody));
+    return { email, token: visitorBody.token as string };
+  };
+  const first = await signupVisitor("first");
+  const second = await signupVisitor("second");
+  const reserve = (who: { email: string; token: string }, extra: Record<string, unknown> = {}) =>
+    fetch(baseUrl + "/api/event-ticket-reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + who.token },
+      body: JSON.stringify({ eventTicketTypeId: eventTicketType.id, attendeeName: "Cross Path", attendeeEmail: who.email, quantity: 1, ...extra }),
+    });
 
-  const flagName = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const previousFlag = process.env[flagName];
+  const missingVisitDate = await reserve(first);
+  assert.equal(missingVisitDate.status, 400, await missingVisitDate.clone().text(),
+    "linked Exhibition reservations must include the selected visit date");
+  assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }), 0,
+    "a missing visit date must not consume ticket inventory");
+
+  const held = await holdEventInventoryLock(eventId);
+  const firstPromise = reserve(first, { visitDate });
+  const secondPromise = reserve(second, { visitDate });
   try {
-    process.env[flagName] = "false";
-    const disabledReservation = await fetch(baseUrl + "/api/event-ticket-reservations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
-      body: JSON.stringify({
-        eventTicketTypeId: eventTicketType.id,
-        attendeeName: "Feature Flag Visitor",
-        attendeeEmail: visitorEmail,
-        quantity: 1,
-      }),
-    });
-    const disabledBody = await disabledReservation.json();
-    assert.equal(disabledReservation.status, 404, JSON.stringify(disabledBody));
-    assert.equal(
-      await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }),
-      0,
-      "linked Exhibition reservations must remain disabled unless the explicit opt-in flag is true",
-    );
-
-    process.env[flagName] = "true";
-    const missingVisitDate = await fetch(baseUrl + "/api/event-ticket-reservations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
-      body: JSON.stringify({ eventTicketTypeId: eventTicketType.id, attendeeName: "Missing Date", attendeeEmail: visitorEmail, quantity: 1 }),
-    });
-    assert.equal(missingVisitDate.status, 400, await missingVisitDate.clone().text(),
-      "linked Exhibition reservations must include the selected visit date");
-    assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }), 0,
-      "a missing visit date must not consume ticket inventory");
-    const held = await holdEventInventoryLock(eventId);
-    const reservationPromise = fetch(baseUrl + "/api/event-ticket-reservations", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + visitorToken,
-        "Idempotency-Key": "cross-path-reservation-" + ts,
-      },
-      body: JSON.stringify({
-        eventTicketTypeId: eventTicketType.id,
-        attendeeName: "Cross Path Reservation Winner",
-        attendeeEmail: visitorEmail,
-        quantity: 1,
-        visitDate,
-      }),
-    });
-    const bookingPromise = fetch(baseUrl + "/api/bookings/tickets", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + visitorToken,
-        "Idempotency-Key": "cross-path-booking-" + ts,
-      },
-      body: JSON.stringify({
-        exhibitionId,
-        ticketTypeId,
-        attendeeName: "Cross Path Booking Winner",
-        attendeeEmail: visitorEmail,
-        quantity: 1,
-      }),
-    });
-
-    try {
-      await waitForBlockedInventoryWriters(2);
-    } finally {
-      held.release();
-      await held.transaction;
-    }
-
-    const [reservationResponse, bookingResponse] = await Promise.all([reservationPromise, bookingPromise]);
-    const reservationBody = await reservationResponse.json();
-    const bookingBody = await bookingResponse.json();
-    assert.ok([201, 409].includes(reservationResponse.status), JSON.stringify(reservationBody));
-    assert.ok([201, 409].includes(bookingResponse.status), JSON.stringify(bookingBody));
-    assert.equal(
-      [reservationResponse.status, bookingResponse.status].filter((status) => status === 201).length,
-      1,
-      "exactly one of the Event reservation and legacy booking may consume the final ticket",
-    );
-
-    const [activeReservations, legacyBookings] = await Promise.all([
-      prisma.eventTicketReservation.count({
-        where: { eventTicketTypeId: eventTicketType.id, status: "ACTIVE", expiresAt: { gt: new Date() } },
-      }),
-      prisma.ticketBooking.count({ where: { ticketTypeId } }),
-    ]);
-    assert.equal(activeReservations + legacyBookings, 1, "persisted consuming rows must never exceed the one-ticket capacity");
-    assert.equal(reservationResponse.status === 201, activeReservations === 1);
-    assert.equal(bookingResponse.status === 201, legacyBookings === 1);
-
-    const detailResponse = await fetch(baseUrl + "/api/public/exhibitions/" + exhibitionId);
-    const detailBody = await detailResponse.json();
-    assert.equal(detailResponse.status, 200, JSON.stringify(detailBody));
-    assert.equal(detailBody.exhibition.ticketTypes[0].remaining, 0,
-      "legacy Exhibition detail must report sold out after either writer wins");
+    await waitForBlockedInventoryWriters(2);
   } finally {
-    if (previousFlag === undefined) delete process.env[flagName];
-    else process.env[flagName] = previousFlag;
+    held.release();
+    await held.transaction;
   }
+
+  const [firstResponse, secondResponse] = await Promise.all([firstPromise, secondPromise]);
+  const statuses = [firstResponse.status, secondResponse.status].sort();
+  assert.deepEqual(statuses, [201, 409], "exactly one visitor may hold the final ticket: " + JSON.stringify([await firstResponse.clone().json(), await secondResponse.clone().json()]));
+  assert.equal(
+    await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id, status: "ACTIVE", expiresAt: { gt: new Date() } } }),
+    1,
+    "persisted holds must never exceed the one-ticket capacity",
+  );
+
+  const detailResponse = await fetch(baseUrl + "/api/public/exhibitions/" + exhibitionId);
+  const detailBody = await detailResponse.json();
+  assert.equal(detailResponse.status, 200, JSON.stringify(detailBody));
+  assert.equal(detailBody.exhibition.ticketTypes[0].remaining, 0, "Exhibition detail must report sold out once the final ticket is held");
 });
 
 
-test("linked Exhibition availability and legacy booking enforce the combined legacy/Event inventory union", async () => {
+test("linked Exhibition availability and Event reservations enforce the combined legacy/Event inventory union", async () => {
   const { token: organizerToken } = await signupExhibitor("unified-inventory");
   const { status, body } = await createExhibition(organizerToken, {
     name: "Unified Inventory " + ts,
@@ -659,26 +587,25 @@ test("linked Exhibition availability and legacy booking enforce the combined leg
   assert.equal(publicBody.ticketTypes[0].remaining, 9);
   assert.equal(publicBody.ticketTypes[0].soldOut, false);
 
-  const bookingsBefore = await prisma.ticketBooking.count({ where: { ticketTypeId } });
-  const overCapacity = await fetch(baseUrl + "/api/bookings/tickets", {
+  const reservationsBefore = await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } });
+  const overCapacity = await fetch(baseUrl + "/api/event-ticket-reservations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
     body: JSON.stringify({
-      exhibitionId,
-      ticketTypeId,
+      eventTicketTypeId: eventTicketType.id,
       attendeeName: "Over Capacity Visitor",
       attendeeEmail: visitorEmail,
       quantity: 10,
+      visitDate: new Date(body.exhibition.startDate).toISOString().slice(0, 10),
     }),
   });
   const overCapacityBody = await overCapacity.json();
   assert.equal(overCapacity.status, 409, JSON.stringify(overCapacityBody));
-  assert.equal(overCapacityBody.remaining, 9);
-  assert.equal(await prisma.ticketBooking.count({ where: { ticketTypeId } }), bookingsBefore,
-    "legacy booking must not exceed the shared remaining inventory");
+  assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }), reservationsBefore,
+    "an Event reservation must not exceed the combined legacy/Event remaining inventory");
 });
 
-test("linked Exhibition checkout stays disabled by default and opt-in uses the Universal Event order/payment/ticket lifecycle", async () => {
+test("linked Exhibition checkout uses the Universal Event order/payment/ticket lifecycle", async () => {
   const { token: organizerToken } = await signupExhibitor("linked-event-checkout");
   const { status, body } = await createExhibition(organizerToken, {
     name: "Linked Event Checkout " + ts,
@@ -725,14 +652,7 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     },
   });
 
-  const reservationFlag = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const checkoutFlag = "LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED";
-  const previousReservationFlag = process.env[reservationFlag];
-  const previousCheckoutFlag = process.env[checkoutFlag];
-  try {
-    process.env[reservationFlag] = "true";
-    process.env[checkoutFlag] = "false";
-
+  {
     const outOfRangeVisitDate = await fetch(baseUrl + "/api/event-ticket-reservations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
@@ -759,38 +679,6 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     assert.equal(reservationResponse.status, 201, JSON.stringify(reservationBody));
     assert.equal(reservationBody.reservation.visitDate?.slice(0, 10), DAY_ONE);
     const reservationId = reservationBody.reservation.id as string;
-
-    const ordersBeforeDisabledCheckout = await prisma.eventTicketOrder.count({ where: { reservationId } });
-    const disabledCheckout = await fetch(baseUrl + "/api/event-ticket-orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
-      body: JSON.stringify({ reservationId }),
-    });
-    const disabledBody = await disabledCheckout.json();
-    assert.equal(disabledCheckout.status, 409, JSON.stringify(disabledBody));
-    assert.equal(disabledBody.error, "Event is no longer available");
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), ordersBeforeDisabledCheckout,
-      "disabled linked checkout must not create an order or its transactionally paired payment");
-
-    process.env[checkoutFlag] = "true";
-
-    // The reservation flag is also an order-time safety gate. If an operator
-    // rolls back reservation creation while an old hold still exists, that
-    // hold must not be converted into a new payment order.
-    process.env[reservationFlag] = "false";
-    const disabledReservationFlagOrder = await fetch(baseUrl + "/api/event-ticket-orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
-      body: JSON.stringify({ reservationId }),
-    });
-    const disabledReservationFlagBody = await disabledReservationFlagOrder.json();
-    assert.equal(disabledReservationFlagOrder.status, 409, JSON.stringify(disabledReservationFlagBody));
-    assert.equal(disabledReservationFlagBody.error, "Event is no longer available");
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 0,
-      "disabling linked reservations must also block order creation for an existing hold");
-    assert.equal((await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "ACTIVE",
-      "a feature-gated order rejection must not mutate the visitor's existing reservation");
-    process.env[reservationFlag] = "true";
 
     // Hold the Exhibition row so the pause request reaches its transactional
     // update and remains in flight. With the required Event-first lock order,
@@ -959,11 +847,6 @@ test("linked Exhibition checkout stays disabled by default and opt-in uses the U
     assert.equal(exhibitionDetailResponse.status, 200, JSON.stringify(exhibitionDetailBody));
     assert.equal(exhibitionDetailBody.exhibition.ticketTypes[0].remaining, 0,
       "legacy Exhibition inventory must count the paid Event order exactly once");
-  } finally {
-    if (previousReservationFlag === undefined) delete process.env[reservationFlag];
-    else process.env[reservationFlag] = previousReservationFlag;
-    if (previousCheckoutFlag === undefined) delete process.env[checkoutFlag];
-    else process.env[checkoutFlag] = previousCheckoutFlag;
   }
 });
 
@@ -1027,10 +910,7 @@ test("linked Event reservations preserve confirmed registration ownership and id
     },
   });
 
-  const reservationFlag = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const previousReservationFlag = process.env[reservationFlag];
-  try {
-    process.env[reservationFlag] = "true";
+  {
     const requestBody = {
       eventTicketTypeId: eventTicketType.id,
       attendeeName: "Registered Event Visitor",
@@ -1127,9 +1007,6 @@ test("linked Event reservations preserve confirmed registration ownership and id
     assert.equal(persisted.eventRegistrationId, registration.id);
     assert.equal(await prisma.eventTicketReservation.count({ where: { eventId } }), 2,
       "only the owned confirmed registration and email-matched anonymous registration may create reservations");
-  } finally {
-    if (previousReservationFlag === undefined) delete process.env[reservationFlag];
-    else process.env[reservationFlag] = previousReservationFlag;
   }
 });
 
@@ -1150,10 +1027,6 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
   });
   assert.equal(mapped.eventId, eventId);
 
-  const reservationFlag = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const checkoutFlag = "LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED";
-  const previousReservationFlag = process.env[reservationFlag];
-  const previousCheckoutFlag = process.env[checkoutFlag];
   const readDetail = async () => {
     const response = await fetch(baseUrl + "/api/public/exhibitions/" + exhibitionId);
     const responseBody = await response.json();
@@ -1167,15 +1040,7 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     return responseBody;
   };
 
-  try {
-    process.env[reservationFlag] = "false";
-    process.env[checkoutFlag] = "false";
-    assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,
-      "linked Event checkout must remain disabled by default");
-
-    process.env[reservationFlag] = "true";
-    process.env[checkoutFlag] = "true";
-
+  {
     const detail = await readDetail();
     assert.equal(detail.eventId, eventId);
     assert.equal(detail.ticketTypes[0].id, legacyTicketTypeId,
@@ -1183,7 +1048,7 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     assert.equal(detail.ticketTypes[0].eventTicketTypeId, mapped.id,
       "the public detail contract must expose the canonical ticket row paired to this Event");
     assert.equal(detail.linkedEventCheckoutEnabled, true,
-      "checkout is available only when both reservation and order guards are enabled");
+      "checkout is available when every visible ticket is mapped into this Event's catalog");
 
     const catalogBody = await readCatalog();
     assert.equal(catalogBody.legacyExhibitionId, exhibitionId);
@@ -1191,7 +1056,7 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     assert.equal(catalogBody.ticketTypes[0].eventTicketTypeId, mapped.id,
       "the canonical Event ticket read must preserve both legacy and Event ticket identities");
     assert.equal(catalogBody.linkedEventCheckoutEnabled, true,
-      "the Event ticket catalog must advertise the same server-authoritative opt-in as Exhibition detail");
+      "the Event ticket catalog must advertise the same server-authoritative availability as Exhibition detail");
 
     // A Starter account is entitled to one Exhibition. Use a separate owner
     // for the second Event so this cross-Event mapping assertion exercises
@@ -1219,20 +1084,6 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
       await prisma.eventTicketType.update({ where: { id: mapped.id }, data: { eventId } });
     }
 
-    process.env[checkoutFlag] = "false";
-    assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
-      "reservation opt-in alone must not enable linked checkout");
-    assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,
-      "reservation opt-in alone must not enable the public Event checkout path");
-
-    process.env[checkoutFlag] = "true";
-    process.env[reservationFlag] = "false";
-    assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
-      "checkout opt-in alone must not enable linked checkout");
-    assert.equal((await readCatalog()).linkedEventCheckoutEnabled, false,
-      "checkout opt-in alone must not enable the public Event checkout path");
-
-    process.env[reservationFlag] = "true";
     await prisma.event.update({ where: { id: eventId }, data: { status: "COMPLETED" } });
     assert.equal((await readDetail()).linkedEventCheckoutEnabled, false,
       "a completed Event must never advertise linked checkout as available");
@@ -1243,11 +1094,6 @@ test("public linked Exhibition ticket reads expose the same-Event catalog mappin
     assert.deepEqual(completedCatalog.ticketTypes, [],
       "completed linked Events must not expose a public ticket checkout catalog");
     assert.equal(completedCatalog.ended, true);
-  } finally {
-    if (previousReservationFlag === undefined) delete process.env[reservationFlag];
-    else process.env[reservationFlag] = previousReservationFlag;
-    if (previousCheckoutFlag === undefined) delete process.env[checkoutFlag];
-    else process.env[checkoutFlag] = previousCheckoutFlag;
   }
 });
 
@@ -1300,10 +1146,7 @@ test("linked Exhibition reservations reject a canonical ticket mapped to another
   assert.equal(visitorResponse.status, 201, JSON.stringify(visitorBody));
   const visitorToken = visitorBody.token as string;
 
-  const flagName = "LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED";
-  const previousFlag = process.env[flagName];
   try {
-    process.env[flagName] = "true";
     // Simulate a persisted cross-Exhibition mapping. The database FK and
     // unique constraint permit this shape; the reservation boundary must not.
     await prisma.eventTicketType.update({
@@ -1334,24 +1177,17 @@ test("linked Exhibition reservations reject a canonical ticket mapped to another
       "a cross-Exhibition legacy ticket mapping must not create an inventory hold",
     );
   } finally {
-    try {
-      await prisma.eventTicketType.update({
-        where: { id: eventTicketType.id },
-        data: { legacyTicketTypeId },
-      });
-      await prisma.eventTicketType.update({
-        where: { id: foreignEventTicketType.id },
-        data: { legacyTicketTypeId: foreignLegacyTicketTypeId },
-      });
-    } finally {
-      if (previousFlag === undefined) delete process.env[flagName];
-      else process.env[flagName] = previousFlag;
-    }
+    await prisma.eventTicketType.update({
+      where: { id: eventTicketType.id },
+      data: { legacyTicketTypeId },
+    });
+    await prisma.eventTicketType.update({
+      where: { id: foreignEventTicketType.id },
+      data: { legacyTicketTypeId: foreignLegacyTicketTypeId },
+    });
   }
 
-  const validReservationPreviousFlag = process.env[flagName];
-  process.env[flagName] = "true";
-  try {
+  {
     const validReservation = await fetch(baseUrl + "/api/event-ticket-reservations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + visitorToken },
@@ -1368,8 +1204,5 @@ test("linked Exhibition reservations reject a canonical ticket mapped to another
     assert.equal(validBody.reservation.eventId, eventId);
     assert.equal(validBody.reservation.eventTicketTypeId, eventTicketType.id);
     assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }), 1);
-  } finally {
-    if (validReservationPreviousFlag === undefined) delete process.env[flagName];
-    else process.env[flagName] = validReservationPreviousFlag;
   }
 });

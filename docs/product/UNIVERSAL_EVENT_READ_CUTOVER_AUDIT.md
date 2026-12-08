@@ -17,7 +17,7 @@ The read cutover is substantially complete. Only one C item with a real business
 | `lib/eventBackfill.ts`, `lib/eventMapping.ts` | all | B | Migration and dual-write code; must keep reading Exhibition until legacy removal. |
 | `routes/exhibitions.ts` | 142-728 | B | Exhibition CRUD (stalls, ticket types, duplicate, cover, floor-plan upload). Operational record for the Exhibition module. |
 | `routes/floorPlanLayout.ts`, `lib/lockedExhibitionAccess.ts` | all | B | Floor plan and advisory-lock concurrency are Exhibition-specific; do not migrate. |
-| `routes/exhibitorParticipations.ts`, `routes/exhibitionContent.ts`, `lib/linkedExhibitionCheckout.ts`, `routes/savedExhibitions.ts` | all | B | Exhibition participation, content, checkout of linked exhibitions, saved list. |
+| `routes/exhibitorParticipations.ts`, `routes/exhibitionContent.ts`, `routes/savedExhibitions.ts` | all | B | Exhibition participation, content, checkout of linked exhibitions, saved list. |
 | `routes/organizerAnalytics.ts` | 54 | B | Per-exhibition analytics route. |
 | `routes/platform.ts` | 331, 412, 969 | B/A | Admin organizer detail: exhibition list includes the linked `event` for canonical fields; the "active" count already reads `Event`. |
 | `lib/entitlementService.ts` | 159-176, 372-373 | **C (fixed)** | Plan limit counted only Exhibition rows. `POST /api/events` had no entitlement check, so non-exhibition events could exceed `plan.eventLimit` without bound. Fixed in #1086 with `assertCanCreateStandaloneEvent`. |

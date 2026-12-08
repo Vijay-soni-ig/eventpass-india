@@ -13,6 +13,7 @@ import {
 } from "./helpers/entitlementFixtures";
 import { signupUser, selectStall, initiatePayment } from "./helpers/phase21bFixtures";
 import { holdOrganizerMembershipChange, waitForBlockedOrganizerAccess } from "./helpers/organizerLockRace";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -65,20 +66,15 @@ async function createVisitorPaymentFixture(label: string) {
   const visitor = await signupUser(baseUrl, email, "Organizer Payment Race Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  const bookingResponse = await fetch(baseUrl + "/api/bookings/tickets", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + visitor.token, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      exhibitionId,
-      ticketTypeId,
-      attendeeName: "Organizer Payment Race Visitor",
-      attendeeEmail: email,
-      quantity: 1,
-    }),
+  const { payment: bookedPayment } = await createLegacyTicketBooking({
+    buyerUserId: visitor.userId,
+    exhibitionId,
+    ticketTypeId,
+    attendeeName: "Organizer Payment Race Visitor",
+    attendeeEmail: email,
+    quantity: 1,
   });
-  const bookingBody = await bookingResponse.json();
-  assert.equal(bookingResponse.status, 201, JSON.stringify(bookingBody));
-  const paymentId = bookingBody.payment.id as string;
+  const paymentId = bookedPayment.id;
   paymentIds.push(paymentId);
   return { owner, finance, membership, exhibitionId, paymentId };
 }

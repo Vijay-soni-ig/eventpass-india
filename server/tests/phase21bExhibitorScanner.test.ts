@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { bookTicket, createTicketType, lookupTicketAsExhibitor, checkInAsExhibitor } from "./helpers/phase21bFixtures";
 
 let baseUrl: string;
@@ -53,11 +54,7 @@ test("a pure exhibitor with a CONFIRMED participation can look up and check in a
   }).then((r) => r.json());
   visitorUserIds.push(visitorSignup.user.id);
 
-  const bookRes = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
-    body: JSON.stringify({ exhibitionId: firstExhibitionId, ticketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email, quantity: 1 }),
-  }).then((r) => r.json());
+  const bookRes = await createLegacyTicketBooking({ buyerUserId: visitorSignup.user.id, exhibitionId: firstExhibitionId, ticketTypeId: ticketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email });
   assert.equal(bookRes.booking.paymentStatus, "paid", "a ₹0 ticket type is paid immediately, no gateway needed");
 
   const lookup = await lookupTicketAsExhibitor(baseUrl, exhibitorToken, bookRes.booking.qrCode);
@@ -96,11 +93,7 @@ test("an exhibitor with no confirmed participation in an exhibition cannot look 
   }).then((r) => r.json());
   visitorUserIds.push(visitorSignup.user.id);
 
-  const bookRes = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
-    body: JSON.stringify({ exhibitionId: firstExhibitionId, ticketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email, quantity: 1 }),
-  }).then((r) => r.json());
+  const bookRes = await createLegacyTicketBooking({ buyerUserId: visitorSignup.user.id, exhibitionId: firstExhibitionId, ticketTypeId: ticketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email });
 
   const lookup = await lookupTicketAsExhibitor(baseUrl, outsiderSignup.token, bookRes.booking.qrCode);
   assert.equal(lookup.status, 404, JSON.stringify(lookup.body));
@@ -120,11 +113,7 @@ test("an unpaid ticket cannot be checked in by an authorized exhibitor either", 
   }).then((r) => r.json());
   visitorUserIds.push(visitorSignup.user.id);
 
-  const bookRes = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
-    body: JSON.stringify({ exhibitionId: firstExhibitionId, ticketTypeId: paidTicketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email, quantity: 1 }),
-  }).then((r) => r.json());
+  const bookRes = await createLegacyTicketBooking({ buyerUserId: visitorSignup.user.id, exhibitionId: firstExhibitionId, ticketTypeId: paidTicketTypeId, attendeeName: "Visitor", attendeeEmail: visitorSignup.user.email });
   assert.equal(bookRes.booking.paymentStatus, "created", "a priced ticket must not start paid");
 
   const checkIn = await checkInAsExhibitor(baseUrl, exhibitorToken, bookRes.booking.id);

@@ -95,15 +95,6 @@ export const publicAssetRateLimit = rateLimit({
   message: { error: "Too many asset requests. Please try again shortly." },
 });
 
-export const bookingCreationRateLimit = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: keyByUserOrIp,
-  message: { error: "Too many booking attempts. Please wait a few minutes and try again." },
-});
-
 /** Financial organizer mutations — bound manual payment/refund state changes and mock refund completion without throttling gateway webhooks. */
 /** Platform-admin mutations — bound privileged state changes and reconciliation actions without affecting read-only admin dashboards. */
 export const platformAdminMutationRateLimit = rateLimit({

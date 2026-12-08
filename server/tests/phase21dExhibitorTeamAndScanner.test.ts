@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { signupUser, createTicketType, lookupTicketAsExhibitor, checkInAsExhibitor, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
 
 let baseUrl: string;
@@ -166,11 +167,7 @@ test("exhibitor staff can scan tickets but cannot authorize a duplicate-check-in
   const ticketTypeId = await createTicketType(baseUrl, org.token, org.firstExhibitionId, 0);
   const visitor = await signupUser(baseUrl, `phase21d-scanner-visitor-${ts}@example.com`, "Visitor", "visitor");
   extraUserIds.push(visitor.userId);
-  const bookRes = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({ exhibitionId: org.firstExhibitionId, ticketTypeId, attendeeName: "Visitor", attendeeEmail: `phase21d-scanner-visitor-${ts}@example.com`, quantity: 1 }),
-  }).then((r) => r.json());
+  const bookRes = await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: org.firstExhibitionId, ticketTypeId, attendeeName: "Visitor", attendeeEmail: `phase21d-scanner-visitor-${ts}@example.com` });
 
   // Staff can look up and check in the ticket (scanner:use, granted to staff).
   const lookup = await lookupTicketAsExhibitor(baseUrl, staffSignup.token, bookRes.booking.qrCode);

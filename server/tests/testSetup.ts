@@ -8,13 +8,6 @@ process.env.JWT_SECRET ??= "test-jwt-secret";
 // Razorpay provider set PAYMENT_PROVIDER themselves.
 process.env.PAYMENT_PROVIDER ??= "mock";
 
-// Event checkout is the default ticket checkout in production (both flags on unless set to "false"). Most suites here
-// create tickets through the legacy booking endpoint, which stays available as the rollback path, so the harness runs
-// with the explicit rollback value. Suites about the Event checkout set "true" themselves; the flag defaults are
-// covered by linkedCheckoutFlagDefaults.test.ts. CI exports its own values if it wants different ones.
-process.env.LINKED_EXHIBITION_EVENT_RESERVATIONS_ENABLED ??= "false";
-process.env.LINKED_EXHIBITION_EVENT_CHECKOUT_ENABLED ??= "false";
-
 const LEGACY_FIXTURE_PASSWORD = "testpass123";
 const TEST_FIXTURE_PASSWORD = "TestPassword123!";
 const LEGACY_SEED_STYLE_PASSWORD = "DevPassword123!";

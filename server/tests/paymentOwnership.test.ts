@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { MockPaymentProvider } from "../src/lib/payments/mock";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -26,22 +27,17 @@ async function createVisitor(label: string): Promise<Visitor> {
 }
 
 async function createPayment(visitor: Visitor, label: string) {
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({
-      exhibitionId: "seed-exhibition-1",
-      ticketTypeId: "seed-tickettype-standard",
-      attendeeName: `Payment Owner ${label}`,
-      attendeeEmail: visitor.email,
-      quantity: 1,
-    }),
+  const { booking, payment } = await createLegacyTicketBooking({
+    buyerUserId: visitor.userId,
+    exhibitionId: "seed-exhibition-1",
+    ticketTypeId: "seed-tickettype-standard",
+    attendeeName: `Payment Owner ${label}`,
+    attendeeEmail: visitor.email,
+    quantity: 1,
   });
-  const body = await res.json();
-  assert.equal(res.status, 201, JSON.stringify(body));
-  bookingIds.push(body.booking.id);
-  assert.ok(body.payment?.id, "ticket booking must create a payment");
-  return { paymentId: body.payment.id as string, providerOrderId: body.payment.providerOrderId as string };
+  bookingIds.push(booking.id);
+  assert.ok(payment.id, "ticket booking must create a payment");
+  return { paymentId: payment.id, providerOrderId: payment.providerOrderId as string };
 }
 
 before(async () => {

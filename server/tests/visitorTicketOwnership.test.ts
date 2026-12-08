@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 
@@ -46,22 +47,15 @@ test("visitors can only read their own ticket detail and QR data", async () => {
   const owner = await createVisitor("owner");
   const other = await createVisitor("other");
 
-  const bookingResponse = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
-    body: JSON.stringify({
-      exhibitionId: organizer.firstExhibitionId,
-      ticketTypeId: ticketType.id,
-      attendeeName: "Ticket Isolation Owner",
-      attendeeEmail: owner.email,
-      quantity: 1,
-    }),
+  const created = await createLegacyTicketBooking({
+    buyerUserId: owner.userId,
+    exhibitionId: organizer.firstExhibitionId,
+    ticketTypeId: ticketType.id,
+    attendeeName: "Ticket Isolation Owner",
+    attendeeEmail: owner.email,
   });
-  const bookingBody = await bookingResponse.json() as { booking?: { id: string; buyerUserId?: string } };
-  assert.equal(bookingResponse.status, 201, `free ticket booking should succeed: ${JSON.stringify(bookingBody)}`);
-  assert.ok(bookingBody.booking?.id, "booking response must include the created ticket ID");
 
-  const ticketId = bookingBody.booking.id;
+  const ticketId = created.booking.id;
   const ownerHeaders = { Authorization: `Bearer ${owner.token}` };
   const otherHeaders = { Authorization: `Bearer ${other.token}` };
 

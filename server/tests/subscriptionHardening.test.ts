@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -189,11 +190,14 @@ test("a plan downgrade never touches existing Refund records", async () => {
     body: JSON.stringify({ name: "Paid", price: 500, quantity: 100 }),
   }).then((r) => r.json());
 
-  const booking = await fetch(`${baseUrl}/api/bookings/tickets`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
-    body: JSON.stringify({ exhibitionId, ticketTypeId: ticketType.ticket.id, attendeeName: "Refund Visitor", attendeeEmail: visitorEmail, quantity: 1 }),
-  }).then((r) => r.json());
+  const booking = await createLegacyTicketBooking({
+    buyerUserId: visitorSignup.user.id,
+    exhibitionId,
+    ticketTypeId: ticketType.ticket.id,
+    attendeeName: "Refund Visitor",
+    attendeeEmail: visitorEmail,
+    quantity: 1,
+  });
   await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
