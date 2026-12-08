@@ -1,3 +1,4 @@
+import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import type { Request, Response, NextFunction } from "express";
@@ -259,6 +260,7 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
   if (!(await isExhibitionCreationAllowed())) {
     return res.status(403).json({ error: "New exhibition creation is temporarily disabled." });
   }
+  if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
   const { ticketTypes, stalls, startDate, endDate, venueId, ...rest } = parsed.data;
   const resolvedStartDate = startDate ? new Date(startDate) : null;
   const resolvedEndDate = endDate ? new Date(endDate) : null;
@@ -442,6 +444,9 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
     return res.status(400).json({ error: parsed.error.issues[0].message });
   }
   const { startDate, endDate, venueId, ...rest } = parsed.data;
+  if (rest.status === "live" && existing.status !== "live" && (await isOrganizerOnboardingIncomplete(req.user!))) {
+    return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  }
 
   // Cancelled is terminal: it was reached through the cancel flow, which refunded
   // everyone. Re-opening sales here would sell tickets nobody refunds again.

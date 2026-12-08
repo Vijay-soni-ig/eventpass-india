@@ -68,6 +68,30 @@ async function relaxPlanLimitsForCaller(headers: Headers): Promise<void> {
   }
 }
 
+/**
+ * TEST FIXTURE DEFAULT: creating or publishing an event now requires the organizer to have finished onboarding
+ * (server/src/lib/onboarding.ts, isOrganizerOnboardingIncomplete). Most suites are about event behaviour, not
+ * onboarding, so the caller's organizers are marked as onboarded before those requests, unless the request carries
+ * "X-Test-Enforce-Onboarding". Production code has no bypass.
+ */
+async function activateOnboardingForCaller(headers: Headers): Promise<void> {
+  if (headers.get("X-Test-Enforce-Onboarding")) return;
+  try {
+    const token = (headers.get("Authorization") ?? "").replace(/^Bearer /i, "");
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { userId?: string };
+    if (!claims.userId) return;
+    const { prisma } = await import("../src/lib/prisma");
+    const memberships = await prisma.organizerMembership.findMany({ where: { userId: claims.userId }, select: { organizerId: true } });
+    if (memberships.length === 0) return;
+    await prisma.organizer.updateMany({
+      where: { id: { in: memberships.map((m) => m.organizerId) }, onboardingActivatedAt: null },
+      data: { onboardingActivatedAt: new Date() },
+    });
+  } catch {
+    // Not a JWT, or the user/organizer does not exist — nothing to activate.
+  }
+}
+
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const reqMethod = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const reqPath = (() => {
@@ -79,6 +103,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   })();
   if (reqMethod === "POST" && reqPath === "/api/events") {
     await relaxPlanLimitsForCaller(new Headers(init?.headers));
+  }
+  if (
+    (reqMethod === "POST" && (reqPath === "/api/events" || reqPath === "/api/exhibitions" || /^\/api\/events\/[^/]+\/publish$/.test(reqPath))) ||
+    (reqMethod === "PUT" && /^\/api\/exhibitions\/[^/]+$/.test(reqPath))
+  ) {
+    await activateOnboardingForCaller(new Headers(init?.headers));
   }
   if (reqMethod === "POST" && reqPath.endsWith("/api/exhibitor/participations")) {
     const response = await originalFetch(input, init);
