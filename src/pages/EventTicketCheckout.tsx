@@ -306,7 +306,7 @@ export default function EventTicketCheckout() {
           </nav>
           <Card>
             <CardHeader>
-              <CardTitle className="text-2xl">Get your tickets</CardTitle>
+              <CardTitle className="text-2xl">{step === "details" ? "Your details" : step === "payment" ? "Payment" : "Get your tickets"}</CardTitle>
               <p className="text-sm text-muted-foreground">{data.event.title}</p>
             </CardHeader>
             <CardContent className="space-y-5">
