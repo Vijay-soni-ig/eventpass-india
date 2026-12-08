@@ -57,6 +57,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/notifications | User-owned notification state |
 | /api/platform | Super-admin platform boundary |
 | /api/public | Deliberately public event/discovery operations |
+| /api/platform/early-access | Super Admin only list of pre-launch waitlist signups (the public signup is POST /api/public/early-access: anonymous, IP rate limited, honeypot, uniform response) |
 | /api/public/locations | Public read-only country, state and city lists for location dropdowns (in-memory data, validated codes, rate limited, cacheable) |
 | /api/pricing | Public/platform pricing reads |
 | /api/venues | Organizer-owned reusable venue infrastructure |

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExhibitTix | Events and exhibitions in India, opening soon</title>
+<meta name="description" content="ExhibitTix is a new platform to find events and exhibitions across India, book tickets with a QR pass, and run stalls, exhibitors and check-in. Join the early-access list.">
+<meta name="theme-color" content="#09264D">
+<link rel="canonical" href="https://exhibittix.com/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:site_name" content="ExhibitTix">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ExhibitTix | Every exhibition, one ticket away">
+<meta property="og:description" content="Find events and exhibitions across India, book tickets with a QR pass, and run stalls and check-in in one place. Join the early-access list.">
+<meta property="og:url" content="https://exhibittix.com/">
+<meta property="og:image" content="https://exhibittix.com/og-image.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ExhibitTix | Every exhibition, one ticket away">
+<meta name="twitter:description" content="Join the early-access list for ExhibitTix: events and exhibitions across India, tickets, stalls and check-in.">
+<meta name="twitter:image" content="https://exhibittix.com/og-image.jpg">
+<!-- Where the waitlist form posts. Change only if the API lives somewhere else. -->
+<meta name="exhibittix-api" content="https://api.exhibittix.com">
+<link rel="preload" href="fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Organization","name":"ExhibitTix","url":"https://exhibittix.com/","logo":"https://exhibittix.com/icon-512.png","email":"hello@exhibittix.com"}
+</script>
+<style>
+@font-face{font-family:Poppins;font-weight:600;font-display:swap;src:url(fonts/poppins-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-weight:700;font-display:swap;src:url(fonts/poppins-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+:root{--navy:#09264D;--blue:#0374F8;--cyan:#0FB1EC;--royal:#0566DC;--white:#FCFCFD;--mist:#F2F6FB;--cloud:#DCE4EF;--slate:#4B5D78}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;font:400 1rem/1.6 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--navy);background:var(--white)}
+h1,h2,h3{font-family:Poppins,Inter,system-ui,sans-serif;line-height:1.15;margin:0;color:var(--navy)}
+a{color:var(--royal)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:0;background:var(--navy);color:#fff;padding:.6rem 1rem;z-index:10}
+.skip:focus{left:0}
+.wrap{max-width:68rem;margin:0 auto;padding:0 1.25rem}
+header.top{padding:1.1rem 0}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header.top img{height:2.1rem;width:auto;display:block}
+.pill{font-size:.8rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--royal);background:#E3EEFE;border-radius:999px;padding:.3rem .8rem;white-space:nowrap}
+.hero{background:var(--navy);color:#fff;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0/48px 48px;mask-image:linear-gradient(120deg,transparent 15%,#000 100%);-webkit-mask-image:linear-gradient(120deg,transparent 15%,#000 100%)}
+.hero::after{content:"";position:absolute;right:-8rem;top:-8rem;width:26rem;height:26rem;border-radius:50%;background:radial-gradient(circle,rgba(15,177,236,.35),transparent 65%)}
+.hero .wrap{position:relative;z-index:1;padding-top:3.5rem;padding-bottom:4rem}
+.hero .brand{height:2.2rem;display:block;margin-bottom:2.5rem}
+.eyebrow{color:var(--cyan);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:.85rem;margin:0 0 1rem}
+.hero h1{color:#fff;font-size:clamp(2.1rem,6vw,3.6rem);font-weight:700;max-width:16ch}
+.hero p.lead{font-size:clamp(1.05rem,2.4vw,1.25rem);color:#D6E2F3;max-width:38rem;margin:1.25rem 0 2rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:3rem;padding:.7rem 1.4rem;border-radius:.75rem;font:600 1rem Inter,system-ui,sans-serif;text-decoration:none;border:0;cursor:pointer}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-primary:hover{background:var(--royal)}
+.btn-primary[disabled]{opacity:.7;cursor:wait}
+.btn-ghost{color:#fff;border:1.5px solid rgba(255,255,255,.45);margin-left:.5rem}
+.btn-ghost:hover{background:rgba(255,255,255,.1)}
+section{padding:3.5rem 0}
+section h2{font-size:clamp(1.5rem,3.6vw,2.1rem);font-weight:700;margin-bottom:.6rem}
+.sub{color:var(--slate);max-width:40rem;margin:0 0 2rem}
+.grid{display:grid;gap:1rem}
+@media(min-width:48rem){.grid.three{grid-template-columns:repeat(3,1fr)}.grid.four{grid-template-columns:repeat(4,1fr)}}
+.card{background:#fff;border:1px solid var(--cloud);border-radius:1rem;padding:1.4rem}
+.card h3{font-size:1.1rem;font-weight:600;margin:.2rem 0 .4rem}
+.card p{margin:0;color:var(--slate);font-size:.97rem}
+.ico{width:2.6rem;height:2.6rem;border-radius:.7rem;background:#E3EEFE;color:var(--royal);display:grid;place-items:center}
+.ico svg{width:1.4rem;height:1.4rem}
+.path{display:flex;flex-direction:column;gap:.9rem;align-items:flex-start}
+.path .btn{margin-top:auto;min-height:2.75rem;padding:.5rem 1.1rem;background:var(--mist);color:var(--navy);border:1px solid var(--cloud)}
+.path .btn:hover{border-color:var(--blue);color:var(--royal)}
+.mist{background:var(--mist)}
+.signup{background:var(--navy);color:#fff}
+.signup h2{color:#fff}
+.signup .sub{color:#D6E2F3}
+.formcard{background:#fff;color:var(--navy);border-radius:1.2rem;padding:1.5rem;max-width:36rem}
+fieldset{border:0;padding:0;margin:0 0 1rem}
+legend{font-weight:600;margin-bottom:.5rem;padding:0}
+.roles{display:grid;gap:.5rem}
+@media(min-width:34rem){.roles{grid-template-columns:repeat(3,1fr)}}
+.roles label{display:flex;align-items:center;gap:.5rem;border:1.5px solid var(--cloud);border-radius:.75rem;padding:.7rem .9rem;min-height:3rem;cursor:pointer;font-weight:600}
+.roles input{accent-color:var(--blue);width:1.1rem;height:1.1rem}
+.roles label:has(input:checked){border-color:var(--blue);background:#E3EEFE}
+.roles label:has(input:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.field{margin-bottom:.9rem}
+.field label{display:block;font-weight:600;font-size:.92rem;margin-bottom:.25rem}
+.field .opt{font-weight:400;color:var(--slate)}
+.field input[type=text],.field input[type=email]{width:100%;min-height:3rem;border:1.5px solid #9FB0C8;border-radius:.65rem;padding:.6rem .8rem;font:inherit;color:var(--navy);background:#fff}
+.field input:focus{outline:3px solid var(--blue);outline-offset:1px;border-color:var(--blue)}
+.field .err{display:none;color:#B3261E;font-size:.88rem;margin-top:.25rem}
+.field.bad .err{display:block}
+.field.bad input{border-color:#B3261E}
+.consent{display:flex;gap:.6rem;align-items:flex-start;font-size:.9rem;color:var(--slate);margin:.4rem 0 1rem}
+.consent input{margin-top:.2rem;width:1.1rem;height:1.1rem;accent-color:var(--blue);flex:none}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.status{margin-top:1rem;font-weight:600;min-height:1.5rem}
+.status.ok{color:#116B3B}
+.status.fail{color:#B3261E}
+footer{padding:2rem 0;color:var(--slate);font-size:.9rem}
+footer .legal a{margin-right:1rem;display:inline-block;padding:.3rem 0}
+footer .wrap{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-between}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;position:relative;padding:0 0 0 3rem;margin-bottom:1.1rem}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center}
+.steps strong{display:block}
+.steps span{color:var(--slate)}
+</style>
+</head>
+<body>
+<a class="skip" href="#join">Skip to the sign-up form</a>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="brand" src="logo-reversed.svg" alt="ExhibitTix" width="162" height="36">
+    <p class="eyebrow">Opening soon in India</p>
+    <h1>Every exhibition, one ticket away.</h1>
+    <p class="lead">ExhibitTix helps people find events and exhibitions across India and book their place with a QR pass, and helps organizers run tickets, stalls, exhibitors and check-in in one place.</p>
+    <a class="btn btn-primary" href="#join">Join the early-access list</a>
+    <a class="btn btn-ghost" href="#paths">Who is it for?</a>
+  </div>
+</header>
+
+<main>
+<section id="what">
+  <div class="wrap">
+    <h2>One platform for the whole event</h2>
+    <p class="sub">From the first search to the front gate, everything happens in one place.</p>
+    <div class="grid four">
+      <article class="card"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><h3>Discover events</h3><p>Browse exhibitions, trade fairs, conferences and workshops by city.</p></article>
+      <article class="card"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M14 6v12" stroke-dasharray="2 3"/></svg></div><h3>Tickets with a QR pass</h3><p>Book online and walk in by showing your QR code at the gate.</p></article>
+      <article class="card"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div><h3>Stalls and floor plans</h3><p>Organizers lay out the hall and exhibitors choose and book a stall.</p></article>
+      <article class="card"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></div><h3>Check-in and leads</h3><p>Scan tickets at the entrance and let exhibitors capture the leads they meet.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="paths" class="mist">
+  <div class="wrap">
+    <h2>Pick your side of the show</h2>
+    <p class="sub">Tell us who you are and we will tell you when ExhibitTix is ready for you.</p>
+    <div class="grid three">
+      <article class="card path"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg></div><div><h3>I organize events</h3><p>Sell tickets, plan the floor, manage exhibitors and check people in. We are opening to our first Founding Organizers first.</p></div><a class="btn" href="#join" data-role="organizer">Get early access</a></article>
+      <article class="card path"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></svg></div><div><h3>I exhibit at events</h3><p>Find the right shows, book a stall and collect leads from the visitors who stop by.</p></div><a class="btn" href="#join" data-role="exhibitor">Get early access</a></article>
+      <article class="card path"><div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></div><div><h3>I attend events</h3><p>Discover what is on in your city, get your ticket on your phone and walk straight in.</p></div><a class="btn" href="#join" data-role="visitor">Get early access</a></article>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <ol class="steps" style="margin-top:1.5rem;max-width:40rem">
+      <li><strong>Join the list</strong><span>Leave your email and tell us which side of the show you are on.</span></li>
+      <li><strong>We open in stages</strong><span>The first organizers come on board first, then events appear for exhibitors and visitors.</span></li>
+      <li><strong>We email you</strong><span>You hear from us when ExhibitTix is ready for you. Nothing else.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section id="join" class="signup">
+  <div class="wrap">
+    <h2>Get early access</h2>
+    <p class="sub">Free to join. We will only use your details to tell you about ExhibitTix.</p>
+    <form class="formcard" id="form" novalidate>
+      <fieldset>
+        <legend>I am a(n)</legend>
+        <div class="roles">
+          <label><input type="radio" name="role" value="organizer"> Organizer</label>
+          <label><input type="radio" name="role" value="exhibitor"> Exhibitor</label>
+          <label><input type="radio" name="role" value="visitor" checked> Visitor</label>
+        </div>
+      </fieldset>
+      <div class="field" id="f-email"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="e-email"><div class="err" id="e-email" role="alert">Enter a valid email address.</div></div>
+      <div class="field"><label for="name">Name <span class="opt">(optional)</span></label><input id="name" name="name" type="text" autocomplete="name" maxlength="100"></div>
+      <div class="field"><label for="city">City <span class="opt">(optional)</span></label><input id="city" name="city" type="text" autocomplete="address-level2" maxlength="80"></div>
+      <div class="field" id="f-org" hidden><label for="org">Company or organization <span class="opt">(optional)</span></label><input id="org" name="organization" type="text" autocomplete="organization" maxlength="150"></div>
+      <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="consent"><input id="consent" type="checkbox" name="consent" required><label for="consent">I agree that ExhibitTix may email me about its launch. I can ask to be removed at any time by writing to <a href="mailto:hello@exhibittix.com">hello@exhibittix.com</a>.</label></div>
+      <div class="field bad" id="f-consent" hidden style="margin:0"><div class="err" id="e-consent" role="alert">Please tick the box so we can contact you.</div></div>
+      <button class="btn btn-primary" type="submit" id="submit">Join the list</button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <strong>ExhibitTix</strong><br>
+      <address style="font-style:normal">Nikol, Ahmedabad - 382350, India<br>
+      <a href="tel:+917041807008">+91 7041807008</a> &middot; <a href="mailto:hello@exhibittix.com">hello@exhibittix.com</a></address>
+    </div>
+    <nav aria-label="Policies" class="legal">
+      <a href="/pricing">Pricing</a> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a> <a href="/refund-policy">Refund policy</a> <a href="/grievance">Grievance</a> <a href="/contact">Contact</a>
+    </nav>
+    <span>&copy; <span id="yr">2026</span> ExhibitTix</span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var form=document.getElementById('form'),status=document.getElementById('status'),btn=document.getElementById('submit');
+  var org=document.getElementById('f-org');
+  var api=(document.querySelector('meta[name="exhibittix-api"]')||{}).content||'';
+  document.getElementById('yr').textContent=new Date().getFullYear();
+  function role(){return form.querySelector('input[name=role]:checked').value}
+  function syncOrg(){org.hidden=role()==='visitor'}
+  form.addEventListener('change',function(e){if(e.target.name==='role')syncOrg()});
+  syncOrg();
+  document.querySelectorAll('[data-role]').forEach(function(a){a.addEventListener('click',function(){
+    form.querySelector('input[name=role][value='+a.dataset.role+']').checked=true;syncOrg();
+    setTimeout(function(){document.getElementById('email').focus({preventScroll:true})},400);
+  })});
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    status.className='status';status.textContent='';
+    var email=form.email.value.trim(),okEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    document.getElementById('f-email').classList.toggle('bad',!okEmail);
+    form.email.setAttribute('aria-invalid',String(!okEmail));
+    var consent=form.consent.checked;
+    var fc=document.getElementById('f-consent');fc.hidden=consent;
+    if(!okEmail){form.email.focus();return}
+    if(!consent){form.consent.focus();return}
+    btn.disabled=true;btn.textContent='Sending...';
+    fetch(api+'/api/public/early-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      email:email,role:role(),name:form.name.value.trim(),city:form.city.value.trim(),
+      organization:role()==='visitor'?'':form.organization.value.trim(),consent:true,website:form.website.value
+    })}).then(function(r){
+      if(r.status===202||r.status===201){
+        form.reset();syncOrg();
+        status.className='status ok';status.textContent='You are on the list. We will email you when ExhibitTix is ready for you.';
+      }else if(r.status===429){throw new Error('Too many attempts. Please try again in a little while.')}
+      else if(r.status===400){return r.json().then(function(j){throw new Error(j.error||'Please check your details.')})}
+      else throw new Error('Something went wrong on our side. Please try again, or write to hello@exhibittix.com.');
+    }).catch(function(err){
+      status.className='status fail';
+      status.textContent=err instanceof TypeError?'We could not reach the server. Check your connection and try again.':err.message;
+    }).then(function(){btn.disabled=false;btn.textContent='Join the list'});
+  });
+})();
+</script>
+</body>
+</html>

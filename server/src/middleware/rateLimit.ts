@@ -402,3 +402,13 @@ export const dataRequestRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many data requests. Please try again later." },
 });
+
+/** Anonymous pre-launch waitlist signups: a few per IP per hour is plenty for a real person. */
+export const earlyAccessRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many sign-up attempts. Please try again later." },
+});

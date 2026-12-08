@@ -3683,3 +3683,21 @@ model ConsentRecord {
   @@index([userId, purpose])
   @@map("consent_records")
 }
+
+/// Pre-launch "early access" list captured by the public holding page.
+/// One row per email; repeat submissions update the role/city instead of duplicating.
+model EarlyAccessSignup {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  role         String   // organizer | exhibitor | visitor
+  city         String?
+  organization String?
+  source       String   @default("coming_soon_page")
+  consent      Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([role, createdAt])
+  @@map("early_access_signups")
+}
