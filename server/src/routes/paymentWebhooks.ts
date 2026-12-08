@@ -1,3 +1,4 @@
+import { sendOpsAlert } from "../lib/opsAlert";
 import { Router, type Request, type Response } from "express";
 import { getPaymentProvider, type PaymentProvider } from "../lib/payments";
 import { getProviderForAccountId } from "../lib/paymentAccounts";
@@ -105,6 +106,18 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
   const providerEventId = Array.isArray(providerEventIdHeader) ? providerEventIdHeader[0] : providerEventIdHeader;
 
   if (!provider.verifyWebhookSignature(rawBody, signatureHeader)) return res.status(400).json({ error: "Invalid webhook signature" });
+
+  // Signature is valid, so any rejection from here on is a real provider event we could not apply
+  // (mismatch, missing mapping, server error). Alert the operator; payment handling is unchanged.
+  res.on("finish", () => {
+    if (res.statusCode < 400) return;
+    void sendOpsAlert({
+      kind: "payment_webhook",
+      key: `payment_webhook:${provider.name}:${res.statusCode}`,
+      summary: `Payment webhook from ${provider.name} was rejected (HTTP ${res.statusCode})`,
+      details: { provider: provider.name, status: res.statusCode, providerEventId: providerEventId ?? null, paymentAccountId },
+    });
+  });
 
   let event;
   try {

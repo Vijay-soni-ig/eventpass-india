@@ -49,6 +49,10 @@ Recommended alert thresholds:
 - Disk/CPU/memory: alert before resource exhaustion, using infrastructure-specific thresholds.
 - Database/storage failures: alert immediately for repeated failures.
 
+## Built-in operator alert emails
+
+`server/src/lib/opsAlert.ts` emails `OPS_ALERT_EMAIL` (via Resend) for API 5xx, rejected payment webhooks with a valid signature, failed refunds and failed background jobs. Off unless `OPS_ALERT_EMAIL` and `RESEND_API_KEY` are set. Throttled to one email per problem per 15 minutes; only ids are included (see `sanitizeDetails`). It never alters request or payment handling. A hosted error tracker (for example Sentry) can be added later; it is not required for launch.
+
 ## Logs
 
 Production logs should be centralized outside the application container because containers are replaceable.

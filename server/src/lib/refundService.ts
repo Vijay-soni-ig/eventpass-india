@@ -1,3 +1,4 @@
+import { sendOpsAlert } from "./opsAlert";
 import { Prisma, type Payment, type Refund, type RefundReason } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getProviderForPayment } from "./paymentAccounts";
@@ -433,6 +434,12 @@ export async function finalizeRefundFailure(refundId: string, failureReason: str
       entityType: "Payment",
       entityId: result.payment.id,
       metadata: { refundId: result.refund.id, amount: Number(result.refund.amount), failureReason },
+    });
+    void sendOpsAlert({
+      kind: "refund_failed",
+      key: `refund_failed:${result.refund.id}`,
+      summary: "A refund failed and needs a manual look",
+      details: { refundId: result.refund.id, paymentId: result.payment.id },
     });
   }
 
