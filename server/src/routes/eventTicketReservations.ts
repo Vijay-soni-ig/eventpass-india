@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
 import { linkedExhibitionReservationsFlagEnabled } from "../lib/linkedExhibitionCheckout";
+import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
 router.use(requireAuth);
@@ -110,17 +111,24 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       return res.status(200).json({ reservation: existing, replayed: true });
     }
   }
+  // Set once the ticket's organizer is known, so a plan-limit refusal can be logged against it.
+  let planLimitOrganizerId: string | null = null;
   try {
     // Event lifecycle/module changes lock the Event row. Take that same lock
     // before the ticket-type lock so a pause, archive, visibility change, or
     // TICKETING toggle cannot commit between the availability check and hold.
     const ticketTypeSnapshot = await prisma.eventTicketType.findUnique({
       where: { id: parsed.data.eventTicketTypeId },
-      select: { eventId: true },
+      select: { eventId: true, event: { select: { organizerId: true, exhibition: { select: { id: true } } } } },
     });
     if (!ticketTypeSnapshot) throw new Error("TICKET_NOT_FOUND");
+    // An Exhibition's tickets count against the organizer's plan (visitor limit, subscription status), as they did
+    // before checkout moved to Events. Same lock order as every other entitlement writer: organizer, then event.
+    const planLimitOrganizer = ticketTypeSnapshot.event.exhibition ? ticketTypeSnapshot.event.organizerId : null;
+    planLimitOrganizerId = planLimitOrganizer;
 
     const reservation = await prisma.$transaction(async (tx) => {
+      if (planLimitOrganizer) await lockOrganizerForEntitlement(tx, planLimitOrganizer);
       const eventLocked = await tx.$queryRaw<{ id: string }[]>`SELECT /* event-ticket-reservation */ "id" FROM "events" WHERE "id" = ${ticketTypeSnapshot.eventId} FOR UPDATE`;
       if (eventLocked.length === 0) throw new Error("TICKET_NOT_AVAILABLE");
 
@@ -157,6 +165,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       if (eventHasEnded(ticket.event, now)) throw new Error("EVENT_ENDED");
       if (!isWithinSaleWindow(ticket)) throw new Error("SALE_CLOSED");
       if (parsed.data.quantity > ticket.maxPerOrder) throw new Error("MAX_PER_ORDER");
+      if (planLimitOrganizer && linkedExhibition) await assertCanReserveExhibitionEventTicket(tx, planLimitOrganizer, now);
       const eventRegistrationId = await validateEventRegistration(
         tx,
         parsed.data.registrationId,
@@ -183,6 +192,10 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });
     return res.status(201).json({ reservation, expiresInSeconds: RESERVATION_TTL_MINUTES * 60 });
   } catch (error) {
+    if (error instanceof EntitlementError) {
+      if (planLimitOrganizerId) await logEntitlementBlocked(planLimitOrganizerId, req.user!.id, error);
+      return sendEntitlementError(res, error);
+    }
     const code = error instanceof Error ? error.message : "UNKNOWN";
     const errors: Record<string, { status: number; message: string }> = {
       TICKET_NOT_FOUND: { status: 404, message: "Ticket type not found" },

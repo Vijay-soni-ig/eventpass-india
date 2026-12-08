@@ -3,6 +3,11 @@ process.env.NODE_ENV = "test";
 // so the default has to be set here, before any test module loads. CI exports its own value.
 process.env.JWT_SECRET ??= "test-jwt-secret";
 
+// Tests always use the simulated payment gateway. A developer's server/.env may select Razorpay test mode for
+// manual work (dotenv never overrides a variable that is already set, so this wins); suites that exercise the
+// Razorpay provider set PAYMENT_PROVIDER themselves.
+process.env.PAYMENT_PROVIDER ??= "mock";
+
 // Event checkout is the default ticket checkout in production (both flags on unless set to "false"). Most suites here
 // create tickets through the legacy booking endpoint, which stays available as the rollback path, so the harness runs
 // with the explicit rollback value. Suites about the Event checkout set "true" themselves; the flag defaults are
