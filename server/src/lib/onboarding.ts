@@ -224,3 +224,19 @@ export async function getOnboardingSummary(user: User, roles: RoleContext): Prom
 
   return { required: false, role: null, completed: true, percent: 100, nextStepKey: null, steps: [] };
 }
+
+/**
+ * Server-side onboarding gate. The UI sends an organizer who has not finished onboarding to /onboarding
+ * ("event creation comes after onboarding"), but hiding screens is not authorization: creating or publishing
+ * an event straight through the API must be refused for the same accounts.
+ */
+export async function isOrganizerOnboardingIncomplete(user: User): Promise<boolean> {
+  const roles = await getRoleContext(user);
+  const summary = await getOnboardingSummary(user, roles);
+  return summary.role === "organizer" && summary.required;
+}
+
+export const ONBOARDING_REQUIRED_RESPONSE = {
+  error: "Finish setting up your organizer profile before creating or publishing events.",
+  code: "ONBOARDING_REQUIRED",
+} as const;

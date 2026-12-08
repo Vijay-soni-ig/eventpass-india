@@ -1,3 +1,4 @@
+import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { Router } from "express";
 import { z } from "zod";
 import type { EventModule, Prisma, PrismaClient } from "@prisma/client";
@@ -371,6 +372,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   const parsed = createEventSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const { eventType, category, categoryId, modules, startDate, endDate, venueId, ...rest } = parsed.data;
+  if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   // ETX-EVENT-001C's critical architecture rule: POST /api/exhibitions
   // remains the only creation path for eventType EXHIBITION — it carries
@@ -676,6 +678,7 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
   if (existing.archivedAt) return res.status(409).json({ error: "This event is archived. Restore it before publishing." });
   if (existing.status === "CANCELLED") return res.status(409).json({ error: "Cancelled events cannot be published." });
   if (existing.status === "PUBLISHED") return res.json({ event: existing });
+  if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   try {
     assertEventPublishReady({
