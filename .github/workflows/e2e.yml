@@ -80,6 +80,11 @@ jobs:
       - name: Install Playwright test runner
         run: npm install --no-save @playwright/test@1.55.1
 
+      - name: Let apt wait for the runner's background package jobs
+        # The runner image runs apt in the background right after boot and holds the dpkg lock, which made
+        # "playwright install-deps" fail instantly three times in a row. Make every apt call wait for the lock.
+        run: echo 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
+
       - name: Install Chromium dependencies (retry transient Ubuntu mirror failures)
         run: |
           for attempt in 1 2 3; do
@@ -246,6 +251,11 @@ jobs:
       # Keep this isolated lifecycle runner on the same patched Playwright release.
       - name: Install Playwright test runner
         run: npm install --no-save @playwright/test@1.55.1
+
+      - name: Let apt wait for the runner's background package jobs
+        # The runner image runs apt in the background right after boot and holds the dpkg lock, which made
+        # "playwright install-deps" fail instantly three times in a row. Make every apt call wait for the lock.
+        run: echo 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
 
       - name: Install Chromium dependencies (retry transient Ubuntu mirror failures)
         run: |

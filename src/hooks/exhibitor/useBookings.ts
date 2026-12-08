@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { StallBooking, TicketBooking, CheckIn } from "@/types/exhibitor";
-import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 
 export function useTicketBookings(exhibitionId?: string) {
   return useQuery({
@@ -71,35 +70,6 @@ export function useTicketQr(bookingId: string | undefined) {
     queryKey: ["ticket-qr", bookingId],
     queryFn: () => api.get<{ qrCode: string; qrImage: string }>(`/api/bookings/tickets/${bookingId}/qr`),
     enabled: !!bookingId,
-  });
-}
-
-export function useCreateTicketBooking() {
-  return useMutation({
-    mutationFn: ({
-      idempotencyKey,
-      ...data
-    }: {
-      exhibitionId: string;
-      ticketTypeId: string;
-      attendeeName: string;
-      attendeeEmail: string;
-      attendeePhone?: string;
-      quantity: number;
-      visitDate?: string;
-      /** See src/lib/bookingIntent.ts — stable per booking-intent, so a page
-       * refresh or retry of the SAME attempt reuses the same key instead of
-       * creating a duplicate booking (Phase 21B, P1-1). */
-      idempotencyKey?: string;
-      /** Optional Event Registration bridge. When supplied, the server validates
-       * the registration is confirmed and belongs to this exhibition. */
-      registrationId?: string;
-    }) =>
-      api.post<{ booking: TicketBooking; payment: Payment; order: PaymentOrder | null; replayed?: boolean }>(
-        "/api/bookings/tickets",
-        data,
-        idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined
-      ),
   });
 }
 

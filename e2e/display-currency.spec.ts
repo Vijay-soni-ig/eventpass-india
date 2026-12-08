@@ -53,6 +53,9 @@ test.describe("Approximate prices in other currencies", () => {
     await mockPaidTicketAndRates(page);
     await page.route("**/api/public/exchange-rates", (route) => route.fulfill({ status: 503, body: "unavailable" }));
     await page.goto(`/event/${EVENT_ID}/tickets`);
+    // Wait for the page to finish loading first: the footer picker is re-created when the tickets arrive.
+    await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
+    await expect(page.getByText("₹1,000").first()).toBeVisible();
 
     const picker = page.getByRole("combobox", { name: "Show approximate prices in" });
     await picker.scrollIntoViewIfNeeded();
