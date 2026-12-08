@@ -16,8 +16,11 @@ Super Admin only: `GET /api/platform/early-access?role=organizer&page=1&limit=50
 Duplicates: one row per email; submitting again updates the role/city.
 Protection: 8 signups per IP per hour, a hidden honeypot field, strict validation, explicit consent tick.
 
+## Pages
+index, pricing, terms, privacy, refund-policy, grievance, contact (all `.html`, linked with relative links so the folder works from any location, including opened from disk). `site.css` is shared by every page except the home page, which is self-contained. Legal text was ported from the app on 8 Dec 2026; if the app's policy pages change, update these too. The contact form posts to `/api/public/contact-requests`.
+
 ## Footer and policy links
-The footer shows the business address, phone and email and links to `/pricing`, `/terms`, `/privacy`, `/refund-policy`, `/grievance` and `/contact`. Those pages belong to the full app, so the links only work once the app is served on the same domain.
+The footer shows the business address, phone and email and links to every page above.
 
 ## Pictures
 The page deliberately uses brand artwork only. Screenshots from test data would show fixture events, so add real product screenshots once real events exist.
