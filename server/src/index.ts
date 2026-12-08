@@ -1,3 +1,4 @@
+import { sendOpsAlert } from "./lib/opsAlert";
 import { runRetention } from "./lib/retention";
 import { runDueRegistrationReports } from "./lib/registrationReports";
 import { app } from "./app";
@@ -72,7 +73,7 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
         console.log(JSON.stringify({ event: "homepage_banner_payment_expiry", expiredCount: banners }));
       }
     } catch (error) {
-      console.error("Event ticket reservation expiry failed:", error);
+      console.error("Event ticket reservation expiry failed:", error); void sendOpsAlert({ kind: "background_job", key: "background_job:reservation_expiry", summary: "Background job failed: reservation_expiry", details: { job: "reservation_expiry", errorName: error instanceof Error ? error.name : "unknown" } });
     } finally {
       reservationExpiryRunning = false;
     }
@@ -93,7 +94,7 @@ if (process.env.DATA_RETENTION_ENABLED === "true") {
       const result = await runRetention();
       console.log(JSON.stringify({ event: "data_retention_run", ...result }));
     } catch (error) {
-      console.error("Data retention run failed:", error);
+      console.error("Data retention run failed:", error); void sendOpsAlert({ kind: "background_job", key: "background_job:data_retention", summary: "Background job failed: data_retention", details: { job: "data_retention", errorName: error instanceof Error ? error.name : "unknown" } });
     }
   };
   console.log("Data retention job enabled (daily)");
@@ -112,7 +113,7 @@ if (process.env.REGISTRATION_REPORTS_ENABLED === "true") {
       const result = await runDueRegistrationReports();
       if (result.due > 0) console.log(JSON.stringify({ event: "registration_reports_run", ...result }));
     } catch (error) {
-      console.error("Registration reports run failed:", error);
+      console.error("Registration reports run failed:", error); void sendOpsAlert({ kind: "background_job", key: "background_job:registration_reports", summary: "Background job failed: registration_reports", details: { job: "registration_reports", errorName: error instanceof Error ? error.name : "unknown" } });
     } finally {
       registrationReportRunning = false;
     }

@@ -63,6 +63,7 @@ services:
       APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL is required (public https URL of the web app)}
       # The API process itself sends transactional email (password reset), not only the worker.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      OPS_ALERT_EMAIL: ${OPS_ALERT_EMAIL:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
     expose:
       - "4000"

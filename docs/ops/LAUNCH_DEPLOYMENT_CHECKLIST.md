@@ -109,7 +109,14 @@ See `docs/ops/BACKUP_RESTORE_DRILL.md` for the full drill.
 See `docs/ops/MONITORING_ALERTING.md`.
 
 - [ ] GitHub → Settings → Variables → `PRODUCTION_API_URL=https://api.exhibittix.com` (enables the 15-minute "Production Monitoring" workflow)
-- [ ] External uptime check on `/api/health/ready` every 1–5 minutes, alerting your phone/email
+- [ ] **(a) Site-down alert (UptimeRobot, free, no code):** uptime check on `/api/health/ready` every 1–5 minutes, alerting your phone/email
+  1. Go to uptimerobot.com → Register (free) → confirm your email → log in.
+  2. Click **+ New monitor** → Monitor Type **HTTP(s)** → Friendly name `ExhibitTix API` → URL `https://api.exhibittix.com/api/health/ready` → Monitoring interval **5 minutes**.
+  3. Under **Alert contacts to notify** tick your email (add your phone number for SMS/push via the UptimeRobot mobile app if you like) → **Create monitor**.
+  4. Repeat once for the website: name `ExhibitTix site`, URL `https://exhibittix.com`.
+  5. Test: pause nothing; just check both monitors show a green **Up**.
+- [ ] **(b) Error alert emails (built in, uses the Resend account you already set up):** add one line to the API environment: `OPS_ALERT_EMAIL=you@example.com` (several addresses allowed, comma separated), restart the API. Nothing else is needed (it reuses `RESEND_API_KEY` and `EMAIL_FROM`). You then get a short email when: the API returns a server error (HTTP 5xx), a payment webhook from Razorpay is rejected after its signature was valid, a refund fails, or a background job fails. The same problem emails at most once every 15 minutes and says how many repeats were held back. Emails contain only ids (request id, refund id), never names, emails or card data. If `OPS_ALERT_EMAIL` is empty the feature is simply off.
+  - Test it once after launch: open `https://api.exhibittix.com/api/health/ready`; to trigger a real alert, stop the database container for a minute, open any event page, then start it again; check your inbox (and spam folder the first time).
 - [ ] Container logs retained (Docker log rotation or a log service); payment webhook failures and `refund.failed` searched daily for the first weeks
 - [ ] Daily for the first weeks: run `npm run reconcile:payments` in the API container (or call `GET /api/platform/payment-reconciliation` as Super Admin) and check there are no unmatched provider orders or refunds. See `docs/payment-reconciliation.md`.
 
