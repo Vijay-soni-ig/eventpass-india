@@ -12,6 +12,16 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const env = { ...process.env };
 
+// Real environment variables (Codespaces secrets) win; otherwise take the payment settings from server/.env, so a
+// local machine behaves like a Codespace once its test keys are saved there. Only these names are read.
+const envFile = join(root, "server", ".env");
+if (existsSync(envFile)) {
+  for (const raw of readFileSync(envFile, "utf8").split(/\r?\n/)) {
+    const m = raw.match(/^\s*(PAYMENT_PROVIDER|RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET)\s*=\s*(.*?)\s*$/);
+    if (m && !env[m[1]]?.trim()) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+
 if (env.NODE_ENV === "production") {
   console.error("scripts/dev-server.mjs is for development only. Refusing to run with NODE_ENV=production.");
   process.exit(1);
