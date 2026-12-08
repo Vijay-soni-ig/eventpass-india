@@ -18,6 +18,7 @@
     "test:fresh": "node scripts/test-isolated.mjs --fresh",
     "db:backup": "tsx scripts/backup-db.ts",
     "db:restore": "tsx scripts/restore-db.ts",
+    "db:reset-dev": "node scripts/reset-dev-db.mjs",
     "audit:legacy-teammember": "tsx scripts/auditLegacyTeamMember.ts"
   },
   "prisma": {
