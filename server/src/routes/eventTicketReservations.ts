@@ -7,7 +7,6 @@ import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
-import { linkedExhibitionReservationsFlagEnabled } from "../lib/linkedExhibitionCheckout";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
@@ -141,10 +140,9 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
         include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
       });
       const linkedExhibition = ticket?.event.exhibition ?? null;
-      // This opt-in only enables the shared-inventory reservation hold. EventTicketOrder
-      // remains guarded for linked Exhibitions until payment and issuance cutover is accepted.
+      // An Exhibition's tickets are sold through the Event checkout once the Event, the live public Exhibition and
+      // the ticket type's legacy mapping all agree.
       const linkedExhibitionReservationsEnabled = !linkedExhibition || (
-        linkedExhibitionReservationsFlagEnabled() &&
         ticket?.event.eventType === "EXHIBITION" &&
         linkedExhibition.eventId === ticket?.event.id &&
         ticket?.legacyTicketTypeId != null &&

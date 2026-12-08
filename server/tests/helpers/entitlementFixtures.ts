@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/prisma";
+import { createLegacyTicketBooking } from "./legacyTicketBooking";
 
 const TEST_PASSWORD = "TestPassword123!";
 
@@ -71,8 +72,8 @@ export async function inviteTeamMember(baseUrl: string, organizerToken: string, 
 export async function bookFreeTicket(baseUrl: string, exhibitionId: string, ticketTypeId: string, label: string, ts: number) {
   const email = `phase20c-visitor-${label}-${ts}@example.com`;
   const signup = await fetch(`${baseUrl}/api/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `entitlement-fixture:${email}` }, body: JSON.stringify({ email, password: TEST_PASSWORD, fullName: `Phase20C Visitor ${label}`, userType: "visitor" }) }).then((r) => r.json());
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` }, body: JSON.stringify({ exhibitionId, ticketTypeId, attendeeName: `Phase20C Visitor ${label}`, attendeeEmail: email, quantity: 1 }) });
-  return { userId: signup.user.id as string, status: res.status, body: await res.json() };
+  const created = await createLegacyTicketBooking({ buyerUserId: signup.user.id as string, exhibitionId, ticketTypeId, attendeeName: `Phase20C Visitor ${label}`, attendeeEmail: email });
+  return { userId: signup.user.id as string, status: 201, body: { booking: created.booking, payment: created.payment, order: created.order } };
 }
 
 export async function cleanupOrphanFreePayments() {

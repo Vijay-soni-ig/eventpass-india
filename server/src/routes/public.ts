@@ -11,7 +11,6 @@ import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQ
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
-import { linkedExhibitionCheckoutFlagsEnabled } from "../lib/linkedExhibitionCheckout";
 
 const router = Router();
 
@@ -445,8 +444,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
 
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
   const ticketTypes = await withRemainingStock(exhibition.ticketTypes, event?.id);
-  // The public visitor flow may use Universal Event checkout only when both
-  // server-side guards are enabled and every visible legacy ticket has an
+  // The public visitor flow may use Universal Event checkout only when every visible legacy ticket has an
   // explicit mapping to this Exhibition's canonical Event catalog.
   const linkedEventCheckoutEnabled = Boolean(
     event &&
@@ -460,8 +458,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
     event.exhibition.status === "live" &&
     event.exhibition.visibility === "public" &&
     ticketTypes.length > 0 &&
-    ticketTypes.every((ticket) => ticket.eventTicketTypeId) &&
-    linkedExhibitionCheckoutFlagsEnabled()
+    ticketTypes.every((ticket) => ticket.eventTicketTypeId)
   );
   const { ownerId: _ownerId, ...publicExhibition } = exhibition;
   res.json({
@@ -1591,8 +1588,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       event.exhibition.status === "live" &&
       event.exhibition.visibility === "public" &&
       ticketTypes.length > 0 &&
-      ticketTypes.every((ticket) => ticket.eventTicketTypeId) &&
-      linkedExhibitionCheckoutFlagsEnabled()
+      ticketTypes.every((ticket) => ticket.eventTicketTypeId)
     );
     const publicPhysicalVenue = event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue

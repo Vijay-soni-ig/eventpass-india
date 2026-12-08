@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/prisma";
+import { createLegacyTicketBooking } from "./legacyTicketBooking";
 
 const TEST_PASSWORD = "TestPassword123!";
 
@@ -31,9 +32,20 @@ export async function createTicketType(baseUrl: string, organizerToken: string, 
   return body.ticket.id as string;
 }
 
+/**
+ * Seeds a legacy ticket booking for the signed-in buyer (see helpers/legacyTicketBooking.ts: tickets are bought through
+ * the Event checkout now, and these suites test what happens to bookings that already exist). Same return shape as the
+ * old HTTP helper. A repeated idempotency key for the same buyer returns the original booking, like the old endpoint.
+ */
 export async function bookTicket(baseUrl: string, buyerToken: string, exhibitionId: string, ticketTypeId: string, attendeeEmail: string, idempotencyKey?: string) {
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${buyerToken}`, ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) }, body: JSON.stringify({ exhibitionId, ticketTypeId, attendeeName: "Buyer", attendeeEmail, quantity: 1 }) });
-  return { status: res.status, body: await res.json() };
+  const me = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${buyerToken}` } }).then((r) => r.json());
+  const buyerUserId = (me.user?.id ?? me.id) as string;
+  if (idempotencyKey) {
+    const existing = await prisma.ticketBooking.findFirst({ where: { buyerUserId, idempotencyKey }, include: { payment: true } });
+    if (existing) return { status: 200, body: { booking: existing, payment: existing.payment, order: null, replayed: true } };
+  }
+  const created = await createLegacyTicketBooking({ buyerUserId, exhibitionId, ticketTypeId, attendeeName: "Phase21B Visitor", attendeeEmail, idempotencyKey });
+  return { status: 201, body: { booking: created.booking, payment: created.payment, order: created.order } };
 }
 
 export async function lookupTicketAsExhibitor(baseUrl: string, exhibitorToken: string, qrCode: string) {
