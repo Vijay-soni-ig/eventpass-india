@@ -202,6 +202,18 @@ test("Universal Event analytics reconciles registration and ticket totals with p
   assert.equal(analytics.tickets.checkInRate, 100, "one used ticket out of one issued ticket is a 100% check-in rate");
   assert.equal(analytics.checkIns.total, checkInCount);
   assert.equal(analytics.checkIns.total, 1, "analytics must include the persisted check-in record");
+
+  // A refunded ticket is not a no-show: it stays in the totals but must not lower the check-in rate.
+  const { id: _ignoredId, ...ticketCopy } = await prisma.eventTicket.findUniqueOrThrow({ where: { id: issuedTicket.id } });
+  const refundedCopy = await prisma.eventTicket.create({
+    data: { ...ticketCopy, ticketCode: `${ticketCopy.ticketCode}-R`, qrTokenHash: `${ticketCopy.qrTokenHash}-r`, status: "REFUNDED", checkedInAt: null, refundedAt: new Date() },
+  });
+  const withRefundedTicket = await fetch(`${baseUrl}/api/organizer/event-analytics/${eventId}`, { headers: { Authorization: `Bearer ${signup.token}` } })
+    .then((r) => r.json()) as { tickets: { total: number; refunded: number; checkInRate: number } };
+  assert.equal(withRefundedTicket.tickets.total, 2);
+  assert.equal(withRefundedTicket.tickets.refunded, 1);
+  assert.equal(withRefundedTicket.tickets.checkInRate, 100, "a refunded ticket must not count as a no-show");
+  await prisma.eventTicket.delete({ where: { id: refundedCopy.id } });
   assert.equal(analytics.orders.paid, paidOrderCount);
   assert.equal(analytics.orders.refunded, refundedOrderCount);
   assert.equal(Number(analytics.orders.grossPaid), Number(paidRevenue._sum.totalAmount ?? 0));

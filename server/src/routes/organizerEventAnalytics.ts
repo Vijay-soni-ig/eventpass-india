@@ -88,7 +88,9 @@ router.get("/:id", async (req, res) => {
     registrations,
     tickets: {
       ...tickets,
-      checkInRate: tickets.total ? Math.round((tickets.used / tickets.total) * 10000) / 100 : 0,
+      // Rate over tickets that can still be used: a refunded or cancelled ticket was never going to arrive, so
+      // it must not lower the rate (the organizer dashboard's attendance rate uses the same definition).
+      checkInRate: tickets.active + tickets.used ? Math.round((tickets.used / (tickets.active + tickets.used)) * 10000) / 100 : 0,
     },
     checkIns: { total: checkInCount },
     orders: {
