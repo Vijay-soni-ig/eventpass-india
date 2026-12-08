@@ -101,6 +101,7 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     await page.keyboard.press("Enter");
     // The one checkout carries on to the details step on the same screen; there is no second booking page.
     await expect(page).toHaveURL(new RegExp(`/event/${LINKED_EVENT_ID}/tickets`));
+    await expect(page.getByRole("heading", { name: "Your details", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
   });
 });
