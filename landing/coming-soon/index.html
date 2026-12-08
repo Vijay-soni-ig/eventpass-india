@@ -50,7 +50,7 @@ header.top img{height:2.1rem;width:auto;display:block}
 .hero::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0/48px 48px;mask-image:linear-gradient(120deg,transparent 15%,#000 100%);-webkit-mask-image:linear-gradient(120deg,transparent 15%,#000 100%)}
 .hero::after{content:"";position:absolute;right:-8rem;top:-8rem;width:26rem;height:26rem;border-radius:50%;background:radial-gradient(circle,rgba(15,177,236,.35),transparent 65%)}
 .hero .wrap{position:relative;z-index:1;padding-top:3.5rem;padding-bottom:4rem}
-.hero .brand{height:2.2rem;display:block;margin-bottom:2.5rem}
+.hero .brand{height:2.2rem;display:block}.hnav{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:2.5rem}.hnav nav a{color:#fff;font-weight:600;text-decoration:none;margin-left:1.2rem;padding:.4rem 0;display:inline-block}.hnav nav a:hover{text-decoration:underline}
 .eyebrow{color:var(--cyan);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:.85rem;margin:0 0 1rem}
 .hero h1{color:#fff;font-size:clamp(2.1rem,6vw,3.6rem);font-weight:700;max-width:16ch}
 .hero p.lead{font-size:clamp(1.05rem,2.4vw,1.25rem);color:#D6E2F3;max-width:38rem;margin:1.25rem 0 2rem}
@@ -115,7 +115,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-
 
 <header class="hero">
   <div class="wrap">
-    <img class="brand" src="logo-reversed.svg" alt="ExhibitTix" width="162" height="36">
+    <div class="hnav"><img class="brand" src="logo-reversed.svg" alt="ExhibitTix" width="162" height="36"><nav aria-label="Main"><a href="pricing.html">Pricing</a><a href="contact.html">Contact</a></nav></div>
     <p class="eyebrow">Opening soon in India</p>
     <h1>Every exhibition, one ticket away.</h1>
     <p class="lead">ExhibitTix helps people find events and exhibitions across India and book their place with a QR pass, and helps organizers run tickets, stalls, exhibitors and check-in in one place.</p>
@@ -196,7 +196,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-
       <a href="tel:+917041807008">+91 7041807008</a> &middot; <a href="mailto:hello@exhibittix.com">hello@exhibittix.com</a></address>
     </div>
     <nav aria-label="Policies" class="legal">
-      <a href="/pricing">Pricing</a> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a> <a href="/refund-policy">Refund policy</a> <a href="/grievance">Grievance</a> <a href="/contact">Contact</a>
+      <a href="pricing.html">Pricing</a> <a href="terms.html">Terms</a> <a href="privacy.html">Privacy</a> <a href="refund-policy.html">Refund policy</a> <a href="grievance.html">Grievance</a> <a href="contact.html">Contact</a>
     </nav>
     <span>&copy; <span id="yr">2026</span> ExhibitTix</span>
   </div>

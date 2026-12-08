@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us | ExhibitTix</title>
+<meta name="description" content="Contact ExhibitTix: address, phone, email and a message form.">
+<meta name="theme-color" content="#09264D">
+<link rel="canonical" href="https://exhibittix.com/contact.html">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:title" content="Contact us | ExhibitTix"><meta property="og:description" content="Contact ExhibitTix: address, phone, email and a message form."><meta property="og:image" content="https://exhibittix.com/og-image.jpg">
+<link rel="stylesheet" href="site.css">
+</head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap"><a href="index.html" class="logo"><img src="logo.svg" alt="ExhibitTix home" width="150" height="33"></a><nav aria-label="Main"><a href="index.html">Home</a><a href="pricing.html">Pricing</a><a href="contact.html" aria-current="page">Contact</a></nav></div></header>
+<main id="main"><section class="phead"><div class="wrap"><p class="eyebrow">Contact</p><h1>Contact us</h1><p>Questions about events, stalls, tickets, plans or refunds? Write to us and we will reply by email.</p></div></section>
+<section class="doc"><div class="wrap"><div class="cgrid"><div class="prose"><h2>Our details</h2><p><strong>ExhibitTix</strong><br><address>Nikol, Ahmedabad - 382350, India</address></p><p>Phone: <a href="tel:+917041807008">+91 7041807008</a><br>Email: <a href="mailto:hello@exhibittix.com">hello@exhibittix.com</a></p><p>Complaints: see <a href="grievance.html">Grievance redressal</a>. Refunds: see the <a href="refund-policy.html">Refund policy</a>.</p></div>
+<form class="formcard" id="cform" novalidate><fieldset><legend>I am a(n)</legend><div class="roles"><label><input type="radio" name="userType" value="visitor" checked> Visitor</label><label><input type="radio" name="userType" value="exhibitor"> Exhibitor or organizer</label></div></fieldset>
+<div class="field"><label for="c-name">Name</label><input id="c-name" name="name" type="text" autocomplete="name" required maxlength="100"></div>
+<div class="field"><label for="c-email">Email</label><input id="c-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+<div class="field"><label for="c-phone">Phone <span class="muted">(optional)</span></label><input id="c-phone" name="phone" type="text" autocomplete="tel" inputmode="tel" maxlength="20"></div>
+<div class="field"><label for="c-subject">Subject</label><input id="c-subject" name="subject" type="text" required minlength="3" maxlength="150"></div>
+<div class="field"><label for="c-msg">Message</label><textarea id="c-msg" name="message" rows="5" required minlength="10" maxlength="2000"></textarea></div>
+<div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<button class="btn" type="submit" id="csubmit">Send message</button><div class="status" id="cstatus" role="status" aria-live="polite"></div></form></div></div></section>
+<script>
+(function(){var f=document.getElementById('cform'),s=document.getElementById('cstatus'),b=document.getElementById('csubmit');
+var api='https://api.exhibittix.com';
+f.addEventListener('submit',function(e){e.preventDefault();s.className='status';s.textContent='';
+var d={userType:f.userType.value,name:f.name.value.trim(),email:f.email.value.trim(),phone:f.phone.value.trim(),subject:f.subject.value.trim(),message:f.message.value.trim(),website:f.website.value};
+if(d.name.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)||d.subject.length<3||d.message.length<10){s.className='status fail';s.textContent='Please fill in your name, a valid email, a subject and a message of at least 10 characters.';return}
+b.disabled=true;b.textContent='Sending...';
+fetch(api+'/api/public/contact-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){
+if(r.ok){f.reset();s.className='status ok';s.textContent='Thank you. We have received your message and will reply by email.'}
+else if(r.status===429)throw new Error('Too many attempts. Please try again later.');
+else if(r.status===400)return r.json().then(function(j){throw new Error(j.error||'Please check your details.')});
+else throw new Error('Something went wrong on our side. Please email hello@exhibittix.com.')}).catch(function(err){s.className='status fail';s.textContent=err instanceof TypeError?'We could not reach the server. Please email hello@exhibittix.com.':err.message}).then(function(){b.disabled=false;b.textContent='Send message'})})})();
+</script></main>
+<footer class="foot"><div class="wrap">
+<div><strong>ExhibitTix</strong><br><address>Nikol, Ahmedabad - 382350, India<br><a href="tel:+917041807008">+91 7041807008</a> &middot; <a href="mailto:hello@exhibittix.com">hello@exhibittix.com</a></address></div>
+<nav aria-label="Policies" class="legal"><a href="pricing.html">Pricing</a> <a href="terms.html">Terms</a> <a href="privacy.html">Privacy</a> <a href="refund-policy.html">Refund policy</a> <a href="grievance.html">Grievance</a> <a href="contact.html">Contact</a></nav>
+<span>&copy; 2026 ExhibitTix</span></div></footer>
+</body></html>
