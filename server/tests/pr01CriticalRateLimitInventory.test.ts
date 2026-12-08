@@ -11,7 +11,7 @@ const criticalRateLimitContracts: Array<{
   requiredExports: string[];
 }> = [
   { routeFile: "auth.ts", requiredExports: ["authRateLimit"] },
-  { routeFile: "bookings.ts", requiredExports: ["bookingCreationRateLimit"] },
+  { routeFile: "bookings.ts", requiredExports: ["eventTicketCheckInRateLimit"] },
   { routeFile: "payments.ts", requiredExports: ["paymentVerifyRateLimit"] },
   {
     routeFile: "eventTicketReservations.ts",
