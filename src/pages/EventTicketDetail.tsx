@@ -12,6 +12,7 @@ import { api } from "@/lib/apiClient";
 import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
+import { formatPlace } from "@/lib/place";
 
 type TicketDetail = EventTicketRow & {
   eventDescription: string | null;
@@ -34,7 +35,7 @@ export default function EventTicketDetail() {
   const row = fromEventTicket(t, todayInIndia());
   const badge = MY_TICKET_BADGE[row.status];
   const when = formatEventDays(t.visitDate ?? t.eventStartDate, t.visitDate ?? t.eventEndDate);
-  const location = [t.venue, t.city].filter(Boolean).join(", ");
+  const location = formatPlace(t.venue, t.city);
   const calendarEvent = {
     id: t.id,
     title: t.eventTitle,

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useTicketBooking, useTicketQr } from "@/hooks/exhibitor/useBookings";
+import { formatPlace } from "@/lib/place";
 
 function formatDate(dateString: string | null) {
   if (!dateString) return "Date to be announced";
@@ -160,7 +161,7 @@ export default function TicketDetail() {
                 <div>
                   <p className="text-muted-foreground text-xs">Venue</p>
                   <p className="font-medium">
-                    {[exhibition?.venue, exhibition?.city].filter(Boolean).join(", ") || "To be announced"}
+                    {formatPlace(exhibition?.venue, exhibition?.city) || "To be announced"}
                   </p>
                 </div>
               </div>

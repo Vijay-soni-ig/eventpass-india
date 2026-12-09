@@ -24,6 +24,7 @@ import EventCancellationStatus from "@/components/organizer/events/EventCancella
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { getEventChecklist } from "@/lib/publishChecklist";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
+import { formatPlace } from "@/lib/place";
 const MODULE_LABELS: Record<string, string> = {
   EXHIBITION: "Exhibition",
   REGISTRATION: "Registration",
@@ -149,7 +150,7 @@ export default function UniversalEventOverview() {
             {event.exhibition && <Badge variant="outline">Exhibition module</Badge>}
             {event.archivedAt && <Badge variant="destructive">Archived</Badge>}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${[event.venue, event.city].filter(Boolean).join(", ")}` : ""}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${formatPlace(event.venue, event.city)}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}

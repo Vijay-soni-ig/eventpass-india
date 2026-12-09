@@ -15,6 +15,7 @@ import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings"
 import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
 import { MY_TICKET_BADGE, isForToday, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
+import { formatPlace } from "@/lib/place";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
   { key: "upcoming", label: "Upcoming", empty: "No upcoming tickets. Tickets you buy appear here with their QR codes." },
@@ -66,7 +67,7 @@ function TicketRow({ ticket, today }: { ticket: MyTicket; today: boolean }) {
               <div className="space-y-1 text-sm text-muted-foreground">
                 <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDay(ticket.date)}</p>
                 {(ticket.venue || ticket.city) && (
-                  <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{[ticket.venue, ticket.city].filter(Boolean).join(", ")}</span></p>
+                  <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{formatPlace(ticket.venue, ticket.city)}</span></p>
                 )}
                 <p className="flex items-center gap-2"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{ticket.ticketName}{ticket.quantity > 1 ? ` × ${ticket.quantity}` : ""}</p>
               </div>

@@ -17,6 +17,7 @@ import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib
 import { useApplyToEvent, useMyEventParticipations } from "@/hooks/exhibitor/useEventExhibitorParticipations";
 import { parseTerms } from "@/lib/eventTerms";
 import { formatDateRange } from "@/lib/dateRange";
+import { formatPlace } from "@/lib/place";
 
 const participationLabels: Record<string, string> = {
   applied: "Application submitted", approved: "Approved — stall selection available", rejected: "Application not accepted",
@@ -112,7 +113,7 @@ export default function ExhibitorExhibitionDetail() {
           <h1 className="font-display text-page-title">{event.title}</h1>
           <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
             <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />{formatDateRange(event.startDate, event.endDate)}</p>
-            {(event.venue || event.city) && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{[event.venue, event.city].filter(Boolean).join(", ")}</p>}
+            {(event.venue || event.city) && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{formatPlace(event.venue, event.city)}</p>}
             <p className="flex items-center gap-2"><Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by {organizer.name}</p>
           </div>
           <div className="hidden gap-3 lg:flex lg:max-w-md">
