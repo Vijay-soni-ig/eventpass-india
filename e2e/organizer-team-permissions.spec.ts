@@ -138,7 +138,7 @@ test.describe("Organizer team permissions and tenant isolation", () => {
     expect(membersResponse.status()).toBe(200);
     expect((await membersResponse.json()).members.some((member: { id: string }) => member.id === memberId)).toBe(true);
 
-    await row.getByRole("button").click();
+    await page.getByRole("button", { name: `Actions for ${invitedEmail}` }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(emailText).toHaveCount(0);
