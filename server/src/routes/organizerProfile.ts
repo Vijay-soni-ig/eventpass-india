@@ -10,6 +10,7 @@ import { profileMutationRateLimit, uploadRateLimit } from "../middleware/rateLim
 import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
 import { resolveOrganizerId } from "../lib/organizer";
 import { logAudit } from "../lib/audit";
+import { isOrganizerActivationComplete } from "../lib/onboarding";
 import { generateFollowerNotifications } from "../lib/notificationService";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
@@ -210,17 +211,7 @@ router.put("/", profileMutationRateLimit, async (req, res) => {
       // Activation is a one-time gate. Keep it on Organizer rather than the
       // optional-insights profile so required setup does not create an
       // insights record before the organizer supplies those optional answers.
-      const activationComplete = Boolean(
-        updated.name &&
-        updated.businessType &&
-        updated.address &&
-        updated.city &&
-        updated.state &&
-        updated.country &&
-        updated.description &&
-        (updated.logoUrl || updated.coverImageUrl || updated.website) &&
-        updated.slug,
-      );
+      const activationComplete = isOrganizerActivationComplete(updated);
 
       if (activationComplete && !updated.onboardingActivatedAt) {
         await tx.organizer.update({ where: { id: resolved.organizerId }, data: { onboardingActivatedAt: new Date() } });
@@ -331,7 +322,7 @@ router.post("/logo", requireProfileManageBeforeUpload, uploadRateLimit, handleUp
   }
   // The organizer row now references the object. Later onboarding/audit failures
   // must not delete an asset that is already persisted in the database.
-  const activationComplete = Boolean(organizer.name && organizer.businessType && organizer.address && organizer.city && organizer.state && organizer.country && organizer.description && (organizer.logoUrl || organizer.coverImageUrl || organizer.website) && organizer.slug);
+  const activationComplete = isOrganizerActivationComplete(organizer);
   if (activationComplete && !organizer.onboardingActivatedAt) await prisma.organizer.update({ where: { id: organizer.id }, data: { onboardingActivatedAt: new Date() } });
   await logAudit({ actorUserId: req.user!.id, action: "organizer.logo_updated", entityType: "Organizer", entityId: organizerId });
   res.json({ organizer });
@@ -358,7 +349,7 @@ router.post("/cover", requireProfileManageBeforeUpload, uploadRateLimit, handleU
   }
   // The organizer row now references the object. Later onboarding/audit failures
   // must not delete an asset that is already persisted in the database.
-  const activationComplete = Boolean(organizer.name && organizer.businessType && organizer.address && organizer.city && organizer.state && organizer.country && organizer.description && (organizer.logoUrl || organizer.coverImageUrl || organizer.website) && organizer.slug);
+  const activationComplete = isOrganizerActivationComplete(organizer);
   if (activationComplete && !organizer.onboardingActivatedAt) await prisma.organizer.update({ where: { id: organizer.id }, data: { onboardingActivatedAt: new Date() } });
   await logAudit({ actorUserId: req.user!.id, action: "organizer.cover_updated", entityType: "Organizer", entityId: organizerId });
   res.json({ organizer });

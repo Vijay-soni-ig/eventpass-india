@@ -21,6 +21,8 @@ import { eventSummaryQueryKey, fetchEventCancellationPreview, fetchEventSummary,
 import EventCancellationStatus from "@/components/organizer/events/EventCancellationStatus";
 
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
+import { getEventChecklist } from "@/lib/publishChecklist";
+import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 const MODULE_LABELS: Record<string, string> = {
   EXHIBITION: "Exhibition",
   REGISTRATION: "Registration",
@@ -179,25 +181,7 @@ export default function UniversalEventOverview() {
 
       <UniversalEventWorkspaceNav eventId={event.id} />
 
-      {isDraft(event) && !event.exhibition && (() => {
-        const gaps = getPublishGaps(event);
-        return (
-          <Card className="border-warning/30 bg-warning/5" role="status">
-            <CardContent className="pt-6 text-sm">
-              <p className="font-medium">This event is a draft — only your team can see it.</p>
-              {gaps.length > 0 ? (
-                <>
-                  <p className="mt-1 text-muted-foreground">Add these before you can publish:</p>
-                  <ul className="mt-2 list-disc space-y-0.5 pl-5">{gaps.map((gap) => <li key={gap.key}>{gap.label}</li>)}</ul>
-                  {canUpdate && <Button asChild size="sm" className="mt-3"><Link to={`/organizer/events/${event.id}/edit`}>Continue editing</Link></Button>}
-                </>
-              ) : (
-                <p className="mt-1 text-muted-foreground">Everything required is filled in. Publish when you're ready.</p>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })()}
+      {isDraft(event) && !event.exhibition && <PublishChecklist items={getEventChecklist(event)} canEdit={canUpdate} />}
 
       {event.status === "CANCELLED" && <EventCancellationStatus eventId={event.id} canRetry={canCancel} />}
 
@@ -216,7 +200,10 @@ export default function UniversalEventOverview() {
 
       {!event.archivedAt && <div className="flex flex-wrap gap-3">
         {canUpdate && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED" && (
-          <Button onClick={() => publishEvent.mutate(event.id, { onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event") })} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
+          <Button onClick={() => publishEvent.mutate(event.id, {
+            onSuccess: () => toast.success(event.status === "PAUSED" ? "Event resumed" : "Event published. Visitors can now find it.", { action: { label: "View page", onClick: () => window.open(`/event/${event.id}`, "_blank", "noopener") } }),
+            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
+          })} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
             {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume event" : "Publish"}
           </Button>
         )}

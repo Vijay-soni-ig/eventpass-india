@@ -233,7 +233,25 @@ export async function getOnboardingSummary(user: User, roles: RoleContext): Prom
 export async function isOrganizerOnboardingIncomplete(user: User): Promise<boolean> {
   const roles = await getRoleContext(user);
   const summary = await getOnboardingSummary(user, roles);
-  return summary.role === "organizer" && summary.required;
+  // `required` only says this account has an onboarding flow; the gate is whether its required
+  // steps are done. Checking `required` alone refused organizers the onboarding screen had
+  // already shown as complete.
+  return summary.role === "organizer" && summary.required && !summary.completed;
+}
+
+/**
+ * The one-time activation rule, shared by every route that can complete it. It matches the
+ * required onboarding steps above: logo, cover image and website are optional, so they are not
+ * part of it.
+ */
+export function isOrganizerActivationComplete(organizer: {
+  name: string | null; businessType: string | null; address: string | null; city: string | null;
+  state: string | null; country: string | null; description: string | null; slug: string | null;
+}): boolean {
+  return Boolean(
+    organizer.name && organizer.businessType && organizer.address && organizer.city &&
+    organizer.state && organizer.country && organizer.description && organizer.slug,
+  );
 }
 
 export const ONBOARDING_REQUIRED_RESPONSE = {

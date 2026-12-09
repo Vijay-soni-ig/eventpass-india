@@ -112,7 +112,7 @@ function formatRole(role: string, prefix: string): string {
  * sign in first and are returned to it.
  */
 export function getListExhibitionHref(user: AppUser | null): string {
-  if (!user) return `/auth?redirect=${encodeURIComponent(HOST_ONBOARDING_PATH)}`;
+  if (!user) return `/auth?tab=signup&as=organizer&redirect=${encodeURIComponent(HOST_ONBOARDING_PATH)}`;
   if ((user.roles?.organizer.length ?? 0) > 0) return "/organizer/events/new";
   return HOST_ONBOARDING_PATH;
 }

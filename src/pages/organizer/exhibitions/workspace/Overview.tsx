@@ -6,12 +6,14 @@ import { soldTotals } from "@/lib/bookingTotals";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
+import { PublishChecklist } from "@/components/organizer/PublishChecklist";
+import { getExhibitionChecklist } from "@/lib/publishChecklist";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
 
 export default function Overview() {
-  const { exhibition, canManageStalls, canManageTickets, canViewBookings } = useOutletContext<EventWorkspaceContext>();
+  const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit } = useOutletContext<EventWorkspaceContext>();
   const { user } = useAuth();
   const canViewLeads = hasOrganizerPermission(user?.roles, "lead:view");
   const canViewPayments = hasOrganizerPermission(user?.roles, "payment:view");
@@ -38,6 +40,8 @@ export default function Overview() {
 
   return (
     <div className="space-y-6">
+      {exhibition.status === "draft" && <PublishChecklist noun="exhibition" items={getExhibitionChecklist(exhibition)} canEdit={canEdit} />}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {canViewBookings ? (
           <>

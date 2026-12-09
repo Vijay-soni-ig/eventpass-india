@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
+import { useFieldFromHash } from "@/hooks/useFieldFromHash";
 import { PageHeader } from "@/components/ui/page-header";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -48,6 +49,8 @@ export default function EditEvent() {
   const { data: event, isLoading, isError, refetch } = useEvent(id);
   const { data: modules = [] } = useEventModules(id);
   const updateEvent = useUpdateEvent();
+  // A checklist link (…/edit#field-venue) lands on that field once the form has rendered.
+  useFieldFromHash(Boolean(event));
   const updateExhibition = useUpdateExhibition();
 
   const participantsEnabled = modules.some((module) =>
@@ -226,10 +229,10 @@ export default function EditEvent() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
-          <div className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={200} /></div>
-          <div className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => set("description", e.target.value)} rows={5} maxLength={5000} /></div>
+          <div id="field-title" className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={200} /></div>
+          <div id="field-description" className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => set("description", e.target.value)} rows={5} maxLength={5000} /></div>
           <div className="grid gap-6 md:col-span-2 md:grid-cols-3">
-            <div className="space-y-2"><Label htmlFor="event-category">Category</Label>
+            <div id="field-category" className="space-y-2"><Label htmlFor="event-category">Category</Label>
               {linkedExhibition
                 ? <Input id="event-category" value={event.category?.name ?? ""} disabled aria-label="Exhibition category" />
                 : <EventCategorySelector value={form.categoryId} onChange={(v) => set("categoryId", v)} allowNone placeholder="Search and select category" />}
@@ -250,9 +253,9 @@ export default function EditEvent() {
             </div>
             <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           </div>
-          <CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} />
-          <VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} />
-          <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
+          <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>
+          <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>
+          <div id="field-dates" className="grid gap-6 sm:grid-cols-2 md:col-span-2">
             <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
           </div>
@@ -261,7 +264,7 @@ export default function EditEvent() {
             <div className="space-y-2"><Label htmlFor="event-end-time">End time</Label><Input id="event-end-time" type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} /></div>
           </div>
 
-          {!linkedExhibition && <div className="md:col-span-2"><EventImageField id="event-cover" label="Cover image" hint="The main picture on the event page and in listings. Upload one or paste a link." value={form.coverImageUrl} onChange={(url) => set("coverImageUrl", url)} disabled={!canUpdate} /></div>}
+          {!linkedExhibition && <div id="field-cover" className="md:col-span-2"><EventImageField id="event-cover" label="Cover image" hint="The main picture on the event page and in listings. Upload one or paste a link." value={form.coverImageUrl} onChange={(url) => set("coverImageUrl", url)} disabled={!canUpdate} /></div>}
 
           <div className="md:col-span-2"><EventSeoSection values={{ seoTitle: form.seoTitle, seoDescription: form.seoDescription, seoImageUrl: form.seoImageUrl }} onChange={(seo) => setForm((f) => ({ ...f, ...seo }))} fallbackTitle={form.title} fallbackDescription={form.description} disabled={!canUpdate} /></div>
 
@@ -278,7 +281,7 @@ export default function EditEvent() {
             </div>
           </div>
 
-          <div className="space-y-2 md:col-span-2"><Label htmlFor="event-refund-policy">Refund policy</Label><Textarea id="event-refund-policy" value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} rows={3} /></div>
+          <div id="field-refund" className="space-y-2 md:col-span-2"><Label htmlFor="event-refund-policy">Refund policy</Label><Textarea id="event-refund-policy" value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} rows={3} /></div>
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-terms">Terms</Label><Textarea id="event-terms" value={form.terms} onChange={(e) => set("terms", e.target.value)} rows={3} /></div>
         </div>
       </fieldset>
