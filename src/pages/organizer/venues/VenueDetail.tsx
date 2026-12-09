@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { api } from "@/lib/apiClient";
 import { FlatSection } from "./FlatSection";
+import { VenueMaps } from "./VenueMaps";
 import { Hierarchy, type Building } from "./Hierarchy";
 import { flatSections } from "./venueFields";
 
@@ -41,6 +42,7 @@ export function VenueDetail({ venueId, canManage }: Props) {
         </Button>
       </div>
       <Hierarchy venueId={venueId} buildings={buildings} canManage={canManage} showArchived={showArchived} onChanged={load} />
+      <VenueMaps key={`maps-${showArchived}`} venueId={venueId} buildings={buildings} canManage={canManage} showArchived={showArchived} />
       <div className="grid gap-4 lg:grid-cols-2">
         {(Object.keys(flatSections) as Array<keyof typeof flatSections>).map((key) => (
           <FlatSection key={`${key}-${showArchived}`} venueId={venueId} config={flatSections[key]} canManage={canManage} showArchived={showArchived} />
