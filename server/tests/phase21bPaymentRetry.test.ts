@@ -49,6 +49,10 @@ test("retrying payment on a fresh payment_pending attempt returns the same order
   assert.equal(retry.status, 200, JSON.stringify(retry.body));
   assert.equal(retry.body.booking.id, first.body.booking.id, "a fresh, unresolved attempt must be resumed, not duplicated");
   assert.equal(retry.body.payment.id, first.body.payment.id);
+  // The exhibitor must be able to carry on paying: the resumed attempt hands back its open order.
+  assert.ok(retry.body.order, "a resumed attempt must return its provider order");
+  assert.equal(retry.body.order.providerOrderId, first.body.order.providerOrderId);
+  assert.equal(retry.body.alreadyPaid, undefined);
 
   const bookingCount = await prisma.stallBooking.count({ where: { exhibitionExhibitorId: participationId } });
   assert.equal(bookingCount, 1, "no second StallBooking must have been created");
