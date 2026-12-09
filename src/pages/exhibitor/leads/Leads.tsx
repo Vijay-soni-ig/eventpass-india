@@ -219,7 +219,6 @@ export default function Leads() {
         title="Leads" description="Visitors who showed interest at your exhibition or event"
         actions={
           <>
-            <div className="flex gap-3">
           {canCapture && (
             <Button variant="outline" asChild>
               <Link to="/exhibitor-dashboard/leads/capture">
@@ -240,7 +239,6 @@ export default function Leads() {
               Add lead
             </Button>
           )}
-        </div>
           </>
         }
       />

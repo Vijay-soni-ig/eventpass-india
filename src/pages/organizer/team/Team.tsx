@@ -20,8 +20,12 @@ import {
   useInviteOrganizerMember,
   useUpdateOrganizerMember,
   useRemoveOrganizerMember,
+  type OrganizerMembership,
   type OrganizerRole,
 } from "@/hooks/organizer/useOrganizerMembers";
+
+/** The member's email: the one invited, or the joined user's own (the owner was never invited). */
+const memberEmail = (member: OrganizerMembership) => member.invitedEmail ?? member.user?.email ?? null;
 
 const roleLabels: Record<OrganizerRole, string> = {
   owner: "Owner",
@@ -192,21 +196,23 @@ export default function Team() {
         ) : (
           <div className="divide-y divide-border">
             {members.map((member) => (
-              <div key={member.id} className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+              <div key={member.id} className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-secondary/30 transition-colors">
+                {/* On a phone the role, status and actions drop below the email instead of being cut off. */}
+                <div className="flex min-w-0 flex-1 basis-56 items-center gap-4">
+                  <div className="w-10 h-10 shrink-0 rounded-full bg-primary/20 flex items-center justify-center">
                     <span className="text-primary font-medium">
-                      {(member.invitedEmail ?? "?").slice(0, 2).toUpperCase()}
+                      {(member.user?.fullName || memberEmail(member) || "?").slice(0, 2).toUpperCase()}
                     </span>
                   </div>
-                  <div>
-                    <p className="font-medium flex items-center gap-1">
-                      <Mail className="w-3 h-3 text-muted-foreground" />
-                      {member.invitedEmail ?? "Unknown"}
+                  <div className="min-w-0">
+                    {member.user?.fullName && <p className="truncate text-sm font-semibold">{member.user.fullName}</p>}
+                    <p className="font-medium flex min-w-0 items-center gap-1">
+                      <Mail className="w-3 h-3 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{memberEmail(member) ?? "Unknown"}</span>
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="ml-auto flex items-center gap-3">
                   <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
                     {roleLabels[member.role]}
                   </span>
@@ -214,7 +220,7 @@ export default function Team() {
                   {canManage && member.role !== "owner" && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label={`Actions for ${member.invitedEmail ?? "team member"}`}>
+                        <Button variant="ghost" size="icon" aria-label={`Actions for ${memberEmail(member) ?? "team member"}`}>
                           <MoreHorizontal className="w-4 h-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -227,7 +233,7 @@ export default function Team() {
                               Set as {roleLabels[role]}
                             </DropdownMenuItem>
                           ))}
-                        <DropdownMenuItem className="text-destructive" onClick={() => setMemberToRemove({ id: member.id, email: member.invitedEmail })}>
+                        <DropdownMenuItem className="text-destructive" onClick={() => setMemberToRemove({ id: member.id, email: memberEmail(member) })}>
                           <Trash2 className="w-4 h-4 mr-2" />
                           Remove
                         </DropdownMenuItem>

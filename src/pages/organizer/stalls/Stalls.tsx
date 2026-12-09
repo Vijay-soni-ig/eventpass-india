@@ -152,7 +152,7 @@ export default function Stalls() {
         title="Stalls" description="Stall inventory and bookings across all exhibitions"
         actions={
           <>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
           {canManage && (
             <Button variant="outline" onClick={() => setAddOnsOpen(true)} disabled={!layoutExhibitionId}>
               <PackagePlus className="w-4 h-4 mr-2" />

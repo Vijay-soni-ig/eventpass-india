@@ -98,7 +98,9 @@ router.get("/:organizerId", async (req, res) => {
 
     const members = await tx.organizerMembership.findMany({
       where: { organizerId: req.params.organizerId },
-      select: organizerMembershipResponseSelect,
+      // Who each joined member is, so the team list can name members who were never invited
+      // by email (the owner). Visible only to members allowed to view the team.
+      select: { ...organizerMembershipResponseSelect, user: { select: { fullName: true, email: true } } },
       orderBy: { createdAt: "asc" },
     });
     return { kind: "ok" as const, members };

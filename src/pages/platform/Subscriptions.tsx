@@ -185,7 +185,7 @@ export default function PlatformSubscriptions() {
         title="Subscriptions" description="Manage plans, subscription status, usage and entitlements across all organizers."
         actions={
           <>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={handleExport} disabled={rows.length === 0}>
             <Download className="w-4 h-4 mr-2" />
             Export page CSV

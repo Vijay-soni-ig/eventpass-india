@@ -85,7 +85,7 @@ export default function PlatformSettings() {
         title="System settings" description="Configure platform-wide preferences and operational controls."
         actions={
           <>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
           {dirty && <span className="text-xs text-warning-ink font-medium">Unsaved changes</span>}
           <Button variant="outline" onClick={handleReset} disabled={!dirty}>
             Reset
