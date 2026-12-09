@@ -462,6 +462,13 @@ test.describe("Organizer Universal Event flows", () => {
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
 
+    // Going live offers the share links straight away, WhatsApp included.
+    const shareDialog = page.getByRole("dialog", { name: "Your event is live" });
+    await expect(shareDialog).toBeVisible();
+    await expect(shareDialog.getByRole("link", { name: "Share visitor link on WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/\?text=/);
+    await page.keyboard.press("Escape");
+    await expect(shareDialog).toHaveCount(0);
+
     await page.getByRole("link", { name: "Edit event" }).click();
     await expect(page.getByRole("heading", { name: "Edit Event" })).toBeVisible();
     await expect(page.getByLabel("Venue Latitude (Optional)")).toHaveCount(0);
