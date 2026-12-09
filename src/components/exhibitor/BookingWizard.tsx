@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { parseTerms } from "@/lib/eventTerms";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import type { Business, StallBooking } from "@/types/exhibitor";
+import { formatPlace } from "@/lib/place";
 
 export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder }
 export type AddOnSelection = { addOnId: string; quantity: number };
@@ -150,7 +151,7 @@ export function BookingWizard({ participation, business, contactName, review, in
               <section className="space-y-1 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Exhibition details</h3>
                 <p className="font-medium">{exhibition?.name ?? "Exhibition"}</p>
-                <p className="text-sm text-muted-foreground">{[exhibition?.venue, exhibition?.city].filter(Boolean).join(", ") || "Venue to be announced"}</p>
+                <p className="text-sm text-muted-foreground">{formatPlace(exhibition?.venue, exhibition?.city) || "Venue to be announced"}</p>
               </section>
               <section className="space-y-2 rounded-xl border border-border p-4">
                 <h3 className="text-sm font-semibold">Selected stall</h3>

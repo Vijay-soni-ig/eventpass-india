@@ -6,6 +6,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { ApiError } from "@/lib/apiClient";
 import { useParticipationInvoice, type InvoiceParty } from "@/hooks/exhibitor/useBookingDocuments";
+import { formatPlace } from "@/lib/place";
 
 const money = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (value: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -69,7 +70,7 @@ export default function StallInvoicePage() {
         </section>
 
         <section className="text-sm text-muted-foreground">
-          <p>{[invoice.exhibition.venue, invoice.exhibition.city].filter(Boolean).join(", ")}</p>
+          <p>{formatPlace(invoice.exhibition.venue, invoice.exhibition.city)}</p>
           <p>{day(invoice.exhibition.startDate)}{invoice.exhibition.endDate && invoice.exhibition.endDate !== invoice.exhibition.startDate ? ` – ${day(invoice.exhibition.endDate)}` : ""}</p>
         </section>
 

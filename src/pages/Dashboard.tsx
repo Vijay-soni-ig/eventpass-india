@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useSavedExhibitionsList, useSaveExhibition, type SavedExhibitionEntry } from "@/hooks/useSavedExhibitions";
 import { getPublicDetailPath } from "@/lib/publicUrls";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
+import { formatPlace } from "@/lib/place";
 
 // Phase 23.3 — one card per saved event. A dedicated component (not inlined
 // in the .map) so its own useSaveExhibition (for the Remove action) is a
@@ -89,7 +90,7 @@ function SavedEventCard({ entry }: { entry: SavedExhibitionEntry }) {
             {(exhibition.venue || exhibition.city) && (
               <p className="flex items-center gap-2">
                 <MapPin className="w-4 h-4" />
-                {[exhibition.venue, exhibition.city].filter(Boolean).join(", ")}
+                {formatPlace(exhibition.venue, exhibition.city)}
               </p>
             )}
           </div>

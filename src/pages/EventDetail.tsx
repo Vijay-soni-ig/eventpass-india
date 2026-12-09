@@ -37,6 +37,7 @@ import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplicati
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
+import { formatPlace } from "@/lib/place";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -124,7 +125,7 @@ export default function EventDetail() {
   const availableTickets = ticketsQuery.data?.ticketTypes.filter(ticket => !ticket.soldOut) ?? [];
   const ticketPreview = availableTickets.slice(0, 3);
   const minTicket = ticketPreview.length ? Math.min(...ticketPreview.map(ticket => Number(ticket.price))) : null;
-  const mapQuery = [event.venue, event.city].filter(Boolean).join(", ");
+  const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
   const mapUrl = pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;

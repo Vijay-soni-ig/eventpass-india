@@ -8,6 +8,7 @@ import { SaveButton } from "@/components/SaveButton";
 import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import type { Exhibition } from "@/types/exhibitor";
 import { ApproxPrice } from "@/components/ui/approx-price";
+import { formatPlace } from "@/lib/place";
 
 interface ExhibitionCardProps {
   exhibition: Exhibition;
@@ -204,7 +205,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">{[exhibition.venue, exhibition.city].filter(Boolean).join(", ")}</span>
+            <span className="truncate">{formatPlace(exhibition.venue, exhibition.city)}</span>
           </p>
         </div>
       </CardContent>

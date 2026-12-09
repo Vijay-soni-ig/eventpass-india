@@ -6,6 +6,7 @@ import { SaveButton } from "@/components/SaveButton";
 import { getMinTicketPrice } from "@/components/ExhibitionCard";
 import { canSaveListing, getPublicDetailPath } from "@/lib/publicUrls";
 import type { Exhibition } from "@/types/exhibitor";
+import { formatPlace } from "@/lib/place";
 
 interface EventPosterCardProps {
   exhibition: Exhibition;
@@ -34,7 +35,7 @@ export function EventPosterCard({ exhibition, tag, onPrimaryClick, footer }: Eve
   const minPrice = getMinTicketPrice(exhibition);
   // Linked events price their tickets on the event page; only a plain listing has a price to show here.
   const price = exhibition.eventId ? null : minPrice === 0 ? "Free" : `From ₹${minPrice.toLocaleString("en-IN")}`;
-  const place = [exhibition.venue, exhibition.city].filter(Boolean).join(", ");
+  const place = formatPlace(exhibition.venue, exhibition.city);
 
   return (
     <li className="w-44 shrink-0 snap-start sm:w-52 lg:w-56">

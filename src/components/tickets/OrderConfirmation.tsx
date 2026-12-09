@@ -7,6 +7,7 @@ import { api } from "@/lib/apiClient";
 import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import type { EventTicketRow } from "@/lib/myTickets";
+import { formatPlace } from "@/lib/place";
 
 interface Props {
   orderId: string;
@@ -52,7 +53,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
 
   const start = visitDate ?? event.startDate;
   const end = visitDate ?? event.endDate;
-  const location = [event.venue, event.city].filter(Boolean).join(", ");
+  const location = formatPlace(event.venue, event.city);
   const calendarEvent = {
     id: `order-${orderId}`,
     title: event.title,
