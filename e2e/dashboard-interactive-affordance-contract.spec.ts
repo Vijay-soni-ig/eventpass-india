@@ -71,6 +71,7 @@ async function createCompletedOrganizerSession(page: Page) {
   await page.getByRole("button", { name: "Save organizer page" }).click();
   await expect(page).toHaveURL(/\/organizer$/);
   await expect(page.getByRole("heading", { name: "Organizer dashboard" })).toBeVisible();
+  return payload.token;
 }
 
 async function createVisitorSession(page: Page) {
@@ -169,7 +170,16 @@ test.describe("Authenticated dashboard interactive affordance contract", () => {
   });
 
   test("organizer dashboard reset reports completion", async ({ page }) => {
-    await createCompletedOrganizerSession(page);
+    const token = await createCompletedOrganizerSession(page);
+    // With no event yet, the dashboard guides the organizer to their first event instead of empty widgets.
+    await expect(page.getByRole("heading", { name: "Get your first event live" })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Customize" })).toHaveCount(0);
+    const draft = await page.request.post("/api/events", {
+      headers: { Authorization: "Bearer " + token },
+      data: { eventType: "CONFERENCE", title: "E2E Dashboard Reset Draft" },
+    });
+    expect(draft.status(), await draft.text()).toBe(201);
+    await page.reload();
     await expect(page.getByRole("button", { name: "Customize" })).toBeVisible({ timeout: 15000 });
     await page.getByRole("button", { name: "Customize" }).click();
     const resetButton = page.getByRole("button", { name: "Reset layout" });

@@ -112,7 +112,8 @@ export default function OrganizerDashboard() {
         )}
       </section>
 
-      {!showGuide && <ConfigurableDashboard />}
+      {/* A brand-new organizer sees only the guide; once a draft exists the widgets come back below it. */}
+      {(!showGuide || (anyEvent.data?.events.length ?? 0) > 0) && <ConfigurableDashboard />}
 
       <PlanUsageCard />
 
