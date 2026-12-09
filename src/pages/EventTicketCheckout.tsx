@@ -276,6 +276,16 @@ export default function EventTicketCheckout() {
     }
   };
 
+  const STEP_LABELS = ["Tickets", "Details", "Payment", "Done"] as const;
+  const stepIndex = ["select", "details", "payment", "confirmed"].indexOf(step);
+  // On phones the order summary sits below the form, so the total is repeated above the button.
+  const mobileTotal = pricingReady && selected ? (
+    <p className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-2.5 text-sm lg:hidden" aria-live="polite">
+      <span className="text-muted-foreground">Total{quantity > 1 ? ` for ${quantity} tickets` : ""}</span>
+      <span className="font-semibold">{total <= 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`}</span>
+    </p>
+  ) : null;
+
   if (loading) return <div className="min-h-screen"><Header/><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3"/><Skeleton className="h-72 w-full"/><Skeleton className="h-40 w-full"/></main><Footer/></div>;
   if (error || !data) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20"><ErrorState centered title="Tickets unavailable" description={error || "This event is no longer available."} onRetry={() => window.location.reload()}/></main><Footer/></div>;
   if (data.ended) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20 px-4 text-center"><Ticket className="mx-auto h-12 w-12 text-muted-foreground mb-4"/><h1 className="text-2xl font-semibold">This event has ended</h1><p className="text-muted-foreground mt-2">Tickets for {data.event.title} are no longer on sale.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to={`/event/${data.event.id}`}>View event details</Link></Button><Button asChild><Link to="/events">Browse upcoming events</Link></Button></div></main><Footer/></div>;
@@ -287,6 +297,7 @@ export default function EventTicketCheckout() {
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-6">
           <nav aria-label="Checkout progress">
+            {step !== "confirmed" && <p className="mb-2 text-sm text-muted-foreground sm:hidden" aria-hidden="true">Step {stepIndex + 1} of 4 · <span className="font-medium text-foreground">{STEP_LABELS[stepIndex]}</span></p>}
             <ol className="flex items-center gap-2 text-sm">
               {([["select", "Tickets"], ["details", "Details"], ["payment", "Payment"], ["confirmed", "Done"]] as const).map(([key, label], i, all) => {
                 const current = all.findIndex(([k]) => k === step);
@@ -312,7 +323,7 @@ export default function EventTicketCheckout() {
             <CardContent className="space-y-5">
               {step === "select" && <>
                 <div className="space-y-3">
-                  {data.ticketTypes.map((ticket) => <button key={ticket.id} type="button" disabled={ticket.soldOut} onClick={() => { setSelectedId(ticket.id); setQuantity(1); }} className={`w-full text-left rounded-xl border p-4 transition ${selectedId === ticket.id ? "border-primary ring-2 ring-primary/20" : "hover:border-primary/50"} ${ticket.soldOut ? "opacity-60 cursor-not-allowed" : ""}`}>
+                  {data.ticketTypes.map((ticket) => <button key={ticket.id} type="button" aria-pressed={selectedId === ticket.id} disabled={ticket.soldOut} onClick={() => { setSelectedId(ticket.id); setQuantity(1); }} className={`w-full text-left rounded-xl border p-4 transition ${selectedId === ticket.id ? "border-primary ring-2 ring-primary/20" : "hover:border-primary/50"} ${ticket.soldOut ? "opacity-60 cursor-not-allowed" : ""}`}>
                     <div className="flex items-start justify-between gap-4">
                       <div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
                       <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
@@ -339,19 +350,21 @@ export default function EventTicketCheckout() {
                   </p>
                 </div>}
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
+                {mobileTotal}
                 <Button className="w-full" size="lg" onClick={beginCheckout} disabled={!selected || selected.soldOut || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
               </>}
 
               {step === "details" && <>
                 {user && <div className="flex items-center gap-3 rounded-lg bg-primary/5 border border-primary/10 p-4"><User className="h-5 w-5 text-primary"/><div><p className="font-medium">Signed in</p><p className="text-sm text-muted-foreground">{user.email}</p></div></div>}
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div><Label htmlFor="attendee-name">Full name</Label><Input id="attendee-name" className="mt-2" value={attendee.name} onChange={(e) => setAttendee({...attendee,name:e.target.value})} maxLength={200} disabled={Boolean(activeReservationId)}/></div>
-                  <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)} aria-invalid={emailInvalid} aria-describedby={emailInvalid ? "attendee-email-error" : undefined}/>{emailInvalid && <p id="attendee-email-error" className="mt-1 text-xs text-destructive">Enter a valid email address, like name@example.com.</p>}</div>
-                  <div><Label htmlFor="attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="attendee-phone" type="tel" className="mt-2" value={attendee.phone} onChange={(e) => setAttendee({...attendee,phone:e.target.value})} maxLength={20} disabled={Boolean(activeReservationId)}/></div>
+                  <div><Label htmlFor="attendee-name">Full name</Label><Input id="attendee-name" autoComplete="name" className="mt-2" value={attendee.name} onChange={(e) => setAttendee({...attendee,name:e.target.value})} maxLength={200} disabled={Boolean(activeReservationId)}/></div>
+                  <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" autoComplete="email" inputMode="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)} aria-invalid={emailInvalid} aria-describedby={emailInvalid ? "attendee-email-error" : undefined}/>{emailInvalid && <p id="attendee-email-error" className="mt-1 text-xs text-destructive">Enter a valid email address, like name@example.com.</p>}</div>
+                  <div><Label htmlFor="attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="attendee-phone" type="tel" autoComplete="tel" inputMode="tel" className="mt-2" value={attendee.phone} onChange={(e) => setAttendee({...attendee,phone:e.target.value})} maxLength={20} disabled={Boolean(activeReservationId)}/></div>
                 </div>
                 {activeReservationId && <p className="text-xs text-muted-foreground">Your reservation is held. Retry payment with these details, or release the hold before changing your ticket or attendee information.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? "We hold your tickets for 10 minutes once you continue to payment." : "Your free tickets are reserved when you continue."}</div>
                 {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
+                {user && mobileTotal}
                 <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim())}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? "Get free ticket" : "Continue to payment"}</Button>}</div>
               </>}
 

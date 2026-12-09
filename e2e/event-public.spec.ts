@@ -299,11 +299,13 @@ test.describe("Universal public Event", () => {
     await page.goto(`/event/${EVENT_ID}/register`);
     expect((await authReady).ok()).toBeTruthy();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
-    await page.getByLabel("Full name").fill("E2E Registered Visitor");
-    await page.getByLabel("Email").fill(visitorEmail);
+    // A signed-in visitor does not retype who they are.
+    await expect(page.getByLabel("Full name")).toHaveValue("E2E Registered Visitor");
+    await expect(page.getByLabel("Email")).toHaveValue(visitorEmail);
     await page.getByLabel(/consent/i).check();
     await page.getByRole("button", { name: "Complete registration" }).click();
     await expect(page.getByRole("heading", { name: "You're registered" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "View my registrations" })).toHaveAttribute("href", "/my-tickets");
     await page.getByRole("link", { name: "Continue to tickets" }).click();
 
     await expect(page).toHaveURL(new RegExp(`/event/${EVENT_ID}/tickets\\?registration=${registrationId}$`));
