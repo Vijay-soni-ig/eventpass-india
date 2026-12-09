@@ -44,6 +44,7 @@ import {
 import { generateFollowerNotifications } from "../lib/notificationService";
 import { linkNewEventToExhibition, syncLinkedEventFields, syncLegacyTicketTypeToEventTicketType } from "../lib/eventMapping";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
+import { eventImageAddress } from "../lib/imageAddress";
 
 const router = Router();
 
@@ -248,6 +249,11 @@ const createSchema = z.object({
   visibility: z.enum(["public", "private"]).default("public"),
   refundPolicy: z.string().optional(),
   terms: z.string().optional(),
+  // A cover address (upload through POST /api/events/cover, or a link). The SEO fields live on the paired Event.
+  coverImageUrl: eventImageAddress.optional(),
+  seoTitle: z.string().trim().max(70).optional(),
+  seoDescription: z.string().trim().max(160).optional(),
+  seoImageUrl: eventImageAddress.optional().or(z.literal("")),
   ticketTypes: z.array(ticketInput).default([]),
   stalls: z.array(stallInput).default([]),
 });
@@ -261,7 +267,7 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
     return res.status(403).json({ error: "New exhibition creation is temporarily disabled." });
   }
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
-  const { ticketTypes, stalls, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { ticketTypes, stalls, startDate, endDate, venueId, seoTitle, seoDescription, seoImageUrl, ...rest } = parsed.data;
   const resolvedStartDate = startDate ? new Date(startDate) : null;
   const resolvedEndDate = endDate ? new Date(endDate) : null;
   try {
@@ -313,6 +319,13 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
       // exists and Exhibition.eventId is set" always commit or roll back
       // together. See lib/eventMapping.ts.
       await linkNewEventToExhibition(tx, created, venueId);
+      // SEO details belong to the paired Event (the cover is mirrored from the Exhibition by the link above).
+      if (seoTitle || seoDescription || seoImageUrl) {
+        const linked = await tx.exhibition.findUniqueOrThrow({ where: { id: created.id }, select: { eventId: true } });
+        if (linked.eventId) {
+          await tx.event.update({ where: { id: linked.eventId }, data: { seoTitle: seoTitle || null, seoDescription: seoDescription || null, seoImageUrl: seoImageUrl || null } });
+        }
+      }
 
       return tx.exhibition.findUniqueOrThrow({
         where: { id: created.id },

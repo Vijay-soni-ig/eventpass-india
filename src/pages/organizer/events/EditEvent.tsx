@@ -102,6 +102,10 @@ export default function EditEvent() {
   const feeSettingsChanged =
     form.ticketProcessingFeePaidBy !== (event.ticketProcessingFeePaidBy ?? "organizer") ||
     form.stallProcessingFeePaidBy !== (event.stallProcessingFeePaidBy ?? "organizer");
+  const seoChanged =
+    form.seoTitle.trim() !== (event.seoTitle ?? "") ||
+    form.seoDescription.trim() !== (event.seoDescription ?? "") ||
+    form.seoImageUrl.trim() !== (event.seoImageUrl ?? "");
   const sellsStalls = Boolean(linkedExhibition) || event.eventType === "EXHIBITION";
 
   const submit = async () => {
@@ -126,8 +130,9 @@ export default function EditEvent() {
 
       try {
         // Fee settings live on the Event (they are not mirrored from the Exhibition), so they are saved there.
-        if (feeSettingsChanged) {
-          await updateEvent.mutateAsync({ id: event.id, data: feeSettings });
+        // SEO details are Event-owned too (not mirrored from the Exhibition), so they are saved here as well.
+        if (feeSettingsChanged || seoChanged) {
+          await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
         }
         await updateExhibition.mutateAsync({
           id: linkedExhibition.id,
@@ -258,7 +263,7 @@ export default function EditEvent() {
 
           {!linkedExhibition && <div className="md:col-span-2"><EventImageField id="event-cover" label="Cover image" hint="The main picture on the event page and in listings. Upload one or paste a link." value={form.coverImageUrl} onChange={(url) => set("coverImageUrl", url)} disabled={!canUpdate} /></div>}
 
-          {!linkedExhibition && <div className="md:col-span-2"><EventSeoSection values={{ seoTitle: form.seoTitle, seoDescription: form.seoDescription, seoImageUrl: form.seoImageUrl }} onChange={(seo) => setForm((f) => ({ ...f, ...seo }))} fallbackTitle={form.title} fallbackDescription={form.description} disabled={!canUpdate} /></div>}
+          <div className="md:col-span-2"><EventSeoSection values={{ seoTitle: form.seoTitle, seoDescription: form.seoDescription, seoImageUrl: form.seoImageUrl }} onChange={(seo) => setForm((f) => ({ ...f, ...seo }))} fallbackTitle={form.title} fallbackDescription={form.description} disabled={!canUpdate} /></div>
 
           <div className="md:col-span-2 rounded-xl border bg-muted/30 p-4 space-y-4">
             <div>

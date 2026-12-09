@@ -18,6 +18,12 @@ export interface CreateExhibitionInput {
   visibility?: "public" | "private";
   refundPolicy?: string;
   terms?: string;
+  /** Address from POST /api/events/cover, or a link. */
+  coverImageUrl?: string;
+  /** Search and sharing details; stored on the paired Event. */
+  seoTitle?: string;
+  seoDescription?: string;
+  seoImageUrl?: string;
   ticketTypes?: Array<{ name: string; price: number; quantity: number; taxPercent?: number; visible?: boolean }>;
   stalls?: Array<{ code?: string; stallType?: string; size?: string; price: number }>;
 }
