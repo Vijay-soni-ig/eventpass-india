@@ -12,6 +12,7 @@ import { logAudit } from "../lib/audit";
 import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
 import { httpUrl } from "../lib/httpUrl";
+import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import {
   EventCancellationError,
@@ -31,9 +32,6 @@ import {
 } from "../lib/entitlementService";
 
 const router = Router();
-
-/** An image the platform itself stored for an event (see POST /cover): a same-origin path, not a full http(s) address. */
-const uploadedEventImagePath = z.string().regex(/^\/(uploads|api\/storage\/public)\/event-covers(\/|%2F)[A-Za-z0-9._-]+$/, "Invalid image address");
 
 // ETX-EVENT-001C — genuinely independent, non-Exhibition Events only.
 // Organizer-scoped throughout: no bootstrap exemption (unlike
@@ -304,7 +302,7 @@ const createEventSchema = z.object({
   coverImageUrl: z.string().optional(),
   seoTitle: z.string().trim().max(70).optional(),
   seoDescription: z.string().trim().max(160).optional(),
-  seoImageUrl: httpUrl(2000).or(uploadedEventImagePath).optional().or(z.literal("")),
+  seoImageUrl: eventImageAddress.optional().or(z.literal("")),
   refundPolicy: z.string().optional(),
   terms: z.string().optional(),
   ticketProcessingFeePaidBy: z.enum(["organizer", "buyer"]).optional(),
@@ -565,7 +563,7 @@ const updateEventSchema = z
     coverImageUrl: z.string(),
     seoTitle: z.string().trim().max(70),
     seoDescription: z.string().trim().max(160),
-    seoImageUrl: httpUrl(2000).or(uploadedEventImagePath).or(z.literal("")),
+    seoImageUrl: eventImageAddress.or(z.literal("")),
     refundPolicy: z.string(),
     terms: z.string(),
     // Who pays the payment processing fee on NEW orders, separately for

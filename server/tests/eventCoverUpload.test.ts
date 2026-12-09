@@ -12,14 +12,14 @@ after(async () => { await stop(); });
 // A real 1x1 PNG: the upload middleware checks the bytes, not just the declared type.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
-async function signup(label: string, userType: "exhibitor" | "visitor") {
+async function signup(label: string, userType: "exhibitor" | "visitor", bootstrap = true) {
   const res = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `ecu-${label}` },
     body: JSON.stringify({ email: `ecu-${label}-${ts}@example.com`, password: "TestPassword123!", fullName: `ECU ${label}`, userType }),
   });
   const { token } = await res.json();
-  if (userType === "exhibitor") {
+  if (userType === "exhibitor" && bootstrap) {
     const boot = await fetch(`${baseUrl}/api/exhibitions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -78,4 +78,31 @@ test("event cover upload needs sign-in and an organizer role, and only accepts r
   const token = await signup("org2", "exhibitor");
   assert.equal((await upload(token, Buffer.from("not an image"), "image/png", "fake.png")).status, 400);
   assert.equal((await upload(token, Buffer.from("hello"), "text/plain", "a.txt")).status, 400);
+});
+
+test("an exhibition can be created with a cover and SEO details; the cover is mirrored and the SEO lands on its Event", async () => {
+  // No bootstrap exhibition: the first exhibition is the one this test creates.
+  const token = await signup("exh", "exhibitor", false);
+  const sample = await signup("exh-up", "exhibitor");
+  const { url } = await (await upload(sample, PNG, "image/png", "cover.png")).json();
+  const res = await fetch(`${baseUrl}/api/exhibitions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ name: `Exh cover ${ts}`, status: "draft", visibility: "public", coverImageUrl: url, seoTitle: "Exhibition SEO title", seoDescription: "Exhibition SEO description", seoImageUrl: url, ticketTypes: [], stalls: [] }),
+  });
+  assert.equal(res.status, 201);
+  const exhibition = (await res.json()).exhibition;
+  assert.equal(exhibition.coverImageUrl, url);
+  const event = (await (await fetch(`${baseUrl}/api/events/${exhibition.eventId ?? exhibition.event.id}`, { headers: { Authorization: `Bearer ${token}` } })).json()).event;
+  assert.equal(event.coverImageUrl, url);
+  assert.equal(event.seoTitle, "Exhibition SEO title");
+  assert.equal(event.seoDescription, "Exhibition SEO description");
+  assert.equal(event.seoImageUrl, url);
+
+  const bad = await fetch(`${baseUrl}/api/exhibitions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ name: `Exh bad ${ts}`, coverImageUrl: "/uploads/exhibitor-documents/secret.pdf", ticketTypes: [], stalls: [] }),
+  });
+  assert.equal(bad.status, 400);
 });

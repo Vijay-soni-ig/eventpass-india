@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
+import { EventImageField } from "@/components/events/EventImageField";
+import { EventSeoSection } from "@/components/events/EventSeoSection";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
@@ -42,6 +44,10 @@ export default function CreateExhibition() {
     name: "",
     category: "",
     description: "",
+    coverImageUrl: "",
+    seoTitle: "",
+    seoDescription: "",
+    seoImageUrl: "",
     venue: "",
     city: "",
     startDate: "",
@@ -73,6 +79,10 @@ export default function CreateExhibition() {
     name: formData.name,
     category: formData.category || undefined,
     description: formData.description || undefined,
+    coverImageUrl: formData.coverImageUrl || undefined,
+    seoTitle: formData.seoTitle.trim() || undefined,
+    seoDescription: formData.seoDescription.trim() || undefined,
+    seoImageUrl: formData.seoImageUrl || undefined,
     venue: formData.venue || undefined,
     venueId: venueId ?? undefined,
     city: formData.city || undefined,
@@ -224,6 +234,26 @@ export default function CreateExhibition() {
                   rows={4}
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <EventImageField
+                  id="exhibition-cover"
+                  label="Cover image"
+                  hint="The main picture on the exhibition page and in listings. Upload one or paste a link."
+                  value={formData.coverImageUrl}
+                  onChange={(url) => setFormData((f) => ({ ...f, coverImageUrl: url }))}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <EventSeoSection
+                  idPrefix="exhibition"
+                  values={{ seoTitle: formData.seoTitle, seoDescription: formData.seoDescription, seoImageUrl: formData.seoImageUrl }}
+                  onChange={(seo) => setFormData((f) => ({ ...f, ...seo }))}
+                  fallbackTitle={formData.name}
+                  fallbackDescription={formData.description}
                 />
               </div>
             </div>
