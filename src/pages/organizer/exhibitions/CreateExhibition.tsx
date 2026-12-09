@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/apiClient";
+import { VenuePicker } from "@/components/venue/VenuePicker";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Calendar, MapPin, Ticket, Store } from "lucide-react";
@@ -31,39 +30,14 @@ interface FieldErrors {
   endDate?: string;
 }
 
-interface SavedVenue { id: string; name: string; address: string | null; city: string | null }
-const MANUAL_VENUE = "manual";
 
 export default function CreateExhibition() {
   const navigate = useNavigate();
   const createExhibition = useCreateExhibition();
   const [currentStep, setCurrentStep] = useState(1);
   const [errors, setErrors] = useState<FieldErrors>({});
-  // Venues the organizer already manages (Venues screen). Picking one links the
-  // exhibition to it; typing a venue by hand still works. A member without
-  // venue access just gets the text box.
-  const venuesQuery = useQuery({
-    queryKey: ["wizard-venues"],
-    queryFn: () => api.get<{ venues: SavedVenue[] }>("/api/venues?pageSize=100").then((r) => r.venues),
-    retry: false,
-  });
-  const savedVenues = venuesQuery.data ?? [];
+  // Picking a saved venue (Venues screen) links the exhibition to it; typing a venue by hand still works.
   const [venueId, setVenueId] = useState<string | null>(null);
-  const pickVenue = (value: string) => {
-    if (value === MANUAL_VENUE) {
-      setVenueId(null);
-      return;
-    }
-    const venue = savedVenues.find((v) => v.id === value);
-    if (!venue) return;
-    setVenueId(venue.id);
-    setErrors((e) => ({ ...e, venue: undefined, city: undefined }));
-    setFormData((f) => ({
-      ...f,
-      venue: [venue.name, venue.address].filter(Boolean).join(", "),
-      city: venue.city ?? f.city,
-    }));
-  };
   const [formData, setFormData] = useState({
     name: "",
     category: "",
@@ -270,37 +244,19 @@ export default function CreateExhibition() {
                 error={errors.city}
               />
 
-              {savedVenues.length > 0 && (
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="exhibition-saved-venue">Saved venue</Label>
-                  <Select value={venueId ?? MANUAL_VENUE} onValueChange={pickVenue}>
-                    <SelectTrigger id="exhibition-saved-venue"><SelectValue placeholder="Choose a saved venue" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={MANUAL_VENUE}>Enter a venue by hand</SelectItem>
-                      {savedVenues.map((v) => (
-                        <SelectItem key={v.id} value={v.id}>{[v.name, v.city].filter(Boolean).join(" · ")}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">Saved venues keep their map pin, halls and directions on the public page.</p>
-                </div>
-              )}
-
-              <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="exhibition-venue">Venue *</Label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    id="exhibition-venue"
-                    placeholder="Venue name and address"
-                    className="pl-9"
-                    value={formData.venue}
-                    onChange={(e) => { setVenueId(null); setFormData({ ...formData, venue: e.target.value }); }}
-                    aria-invalid={!!errors.venue}
-                  />
-                </div>
-                {errors.venue && <p className="text-xs text-destructive">{errors.venue}</p>}
-              </div>
+              <VenuePicker
+                className="md:col-span-2"
+                idPrefix="exhibition"
+                required
+                venueId={venueId}
+                venue={formData.venue}
+                error={errors.venue}
+                onChange={(choice) => {
+                  setVenueId(choice.venueId);
+                  if (choice.venueId) setErrors((e) => ({ ...e, venue: undefined, city: undefined }));
+                  setFormData((f) => ({ ...f, venue: choice.venue, city: choice.city ?? f.city }));
+                }}
+              />
 
               <div className="space-y-2">
                 <Label htmlFor="exhibition-start-date">Start Date *</Label>
