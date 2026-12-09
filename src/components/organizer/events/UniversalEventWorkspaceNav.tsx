@@ -1,4 +1,4 @@
-import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store } from "lucide-react";
+import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store, MapPin } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -46,6 +46,7 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
       icon: Users,
       show: canManageParticipants && PARTICIPANT_MODULES.some((module) => enabled.has(module as typeof modules[number]["moduleType"])),
     },
+    { label: "Venue spaces", to: `/organizer/events/${eventId}/venue`, icon: MapPin, show: Boolean(event?.venueId) },
     {
       label: "Tickets",
       to: `/organizer/events/${eventId}/tickets`,

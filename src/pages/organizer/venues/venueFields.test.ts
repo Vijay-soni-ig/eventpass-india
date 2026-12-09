@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyVenueForm, validateVenueForm, venuePayload } from "./VenueForm";
+import { emptyVenueForm, validateVenueForm, venuePayload } from "@/components/venue/VenueForm";
 import { flatSections, initialValues, toPayload, validateValues } from "./venueFields";
 
 describe("venue fields", () => {

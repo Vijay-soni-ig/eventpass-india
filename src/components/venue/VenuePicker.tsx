@@ -1,7 +1,7 @@
-import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MapPin, Plus } from "lucide-react";
+import { AddVenueDialog } from "./AddVenueDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -46,6 +46,7 @@ export function VenuePicker({ idPrefix, venueId, venue, onChange, required, disa
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "venue:manage");
   const { data: venues = [], isLoading } = useSavedVenues();
+  const [adding, setAdding] = useState(false);
 
   const options = useMemo(() => {
     const list = venues.map((v) => ({
@@ -111,12 +112,15 @@ export function VenuePicker({ idPrefix, venueId, venue, onChange, required, disa
         <p className="text-xs text-muted-foreground">
           {hasSaved ? "Saved venues keep their map pin, halls and directions on the public page. " : "Save your venue once and pick it here next time. "}
           {canManage && (
-            <Link to="/organizer/venues" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+            <button type="button" disabled={disabled} onClick={() => setAdding(true)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
               <Plus className="h-3 w-3" aria-hidden="true" />Add a new venue
-            </Link>
+            </button>
           )}
         </p>
       </div>
+      {canManage && (
+        <AddVenueDialog open={adding} onOpenChange={setAdding} onCreated={(v) => onChange({ venueId: v.id, venue: venueDisplayText(v), city: v.city ?? undefined })} />
+      )}
     </div>
   );
 }

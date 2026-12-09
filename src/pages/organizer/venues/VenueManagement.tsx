@@ -12,7 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { can, hasOrganizerPermission } from "@/lib/permissions";
 import { api } from "@/lib/apiClient";
 import { VenueDetail } from "./VenueDetail";
-import { VenueForm, emptyVenueForm, validateVenueForm, venuePayload, type VenueFormValues } from "./VenueForm";
+import { VenueForm, emptyVenueForm, validateVenueForm, venuePayload, type VenueFormValues } from "@/components/venue/VenueForm";
 
 type Venue = { id: string; name: string; code: string | null; description: string | null; address: string | null; city: string | null; state: string | null; country: string; postalCode: string | null; latitude: number | null; longitude: number | null; status: string };
 type Tab = "active" | "archived";
