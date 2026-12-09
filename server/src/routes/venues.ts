@@ -14,7 +14,7 @@ const statusSchema = z.enum(["active", "inactive", "archived"]);
 const locationText = /^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 .,'’()&/-]*$/u;
 const postalCode = /^[A-Za-z0-9][A-Za-z0-9 .-]{2,14}$/;
 
-const venueCreateSchema = z.object({
+const venueBase = z.object({
   name: z.string().trim().min(2, "Venue name must be at least 2 characters").max(160),
   code: z.string().trim().max(80).transform((value) => value || undefined).optional(),
   description: z.string().trim().max(5000).transform((value) => value || undefined).optional(),
@@ -25,7 +25,10 @@ const venueCreateSchema = z.object({
   postalCode: z.string().trim().max(30).refine((value) => !value || postalCode.test(value), "Invalid postal / ZIP code").transform((value) => value || undefined).optional(),
   latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable().optional(),
   longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable().optional(),
-}).strict();
+});
+
+/** A user who manages venues for several organizations says which one the new venue belongs to; omitted = their first. */
+const venueCreateSchema = venueBase.extend({ organizerId: z.string().uuid().optional() }).strict();
 
 /** A map pin needs both numbers (or neither, which clears it); a half pin would plot nowhere. */
 function coordinateError(data: { latitude?: number | null; longitude?: number | null }): string | null {
@@ -36,7 +39,15 @@ function coordinateError(data: { latitude?: number | null; longitude?: number | 
   return null;
 }
 
-const venueUpdateSchema = venueCreateSchema.partial().extend({ status: statusSchema.optional() });
+/** An empty value clears an optional field on edit (null), instead of being dropped and leaving the old value in place. */
+const clearable = (max: number) => z.string().trim().max(max).transform((value) => value || null).nullable().optional();
+
+const venueUpdateSchema = venueBase.partial().extend({
+  status: statusSchema.optional(),
+  code: clearable(80),
+  description: clearable(5000),
+  postalCode: z.string().trim().max(30).refine((value) => !value || postalCode.test(value), "Invalid postal / ZIP code").transform((value) => value || null).nullable().optional(),
+}).strict();
 
 const buildingCreateSchema = z.object({
   name: z.string().trim().min(1).max(160),
@@ -114,10 +125,14 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
 
   const organizerIds = await organizerIdsWithPermission(req.user!, "venue:manage");
   if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to manage venues" });
-  const organizerId = organizerIds[0];
+  const { organizerId: requestedOrganizerId, ...venueData } = parsed.data;
+  if (requestedOrganizerId && !organizerIds.includes(requestedOrganizerId)) {
+    return res.status(403).json({ error: "You do not have permission to manage venues for that organization" });
+  }
+  const organizerId = requestedOrganizerId ?? organizerIds[0];
 
   try {
-    const venue = await prisma.venue.create({ data: { ...parsed.data, organizerId } });
+    const venue = await prisma.venue.create({ data: { ...venueData, organizerId } });
     await logAudit({
       actorUserId: req.user!.id,
       action: "venue.created",
@@ -133,16 +148,18 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
 
 router.get("/:id", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "venue:view");
+  // The Venues screen can show archived zones, spaces and capacity rules (with a Restore button) when asked.
+  const live = req.query.includeArchived === "1" ? {} : { status: { not: "archived" as const } };
   const venue = organizerIds.length
     ? await prisma.venue.findFirst({
         where: { id: req.params.id, organizerId: { in: organizerIds } },
         include: {
-          parkingAreas: { where: { status: { not: "archived" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
-          facilities: { where: { status: { not: "archived" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
-          seatingAreas: { where: { status: { not: "archived" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
+          parkingAreas: { where: live, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
+          facilities: { where: live, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
+          seatingAreas: { where: live, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
           buildings: {
             orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-            include: { floors: { orderBy: [{ sortOrder: "asc" }, { level: "asc" }], include: { zones: { where: { status: { not: "archived" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { spaces: { where: { status: { not: "archived" } }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { capacityRules: { where: { status: { not: "archived" } }, orderBy: { name: "asc" } } } } } } } } },
+            include: { floors: { orderBy: [{ sortOrder: "asc" }, { level: "asc" }], include: { zones: { where: live, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { spaces: { where: live, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { capacityRules: { where: live, orderBy: { name: "asc" } } } } } } } } },
           },
         },
       })

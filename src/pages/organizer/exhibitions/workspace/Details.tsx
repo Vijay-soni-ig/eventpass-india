@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { VenuePicker } from "@/components/venue/VenuePicker";
+import { useEvent } from "@/hooks/useEvents";
 import { useUpdateExhibition, useUploadCover } from "@/hooks/exhibitor/useExhibitions";
 import type { ExhibitionStatus } from "@/types/exhibitor";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
@@ -24,6 +26,11 @@ export default function Details() {
   const { exhibition, canEdit } = useOutletContext<EventWorkspaceContext>();
   const updateExhibition = useUpdateExhibition();
   const uploadCover = useUploadCover(exhibition.id);
+  // The saved-venue link lives on the linked Event.
+  const { data: linkedEvent } = useEvent(exhibition.eventId ?? undefined);
+  const savedVenueId = linkedEvent?.venueId ?? null;
+  const [venueId, setVenueId] = useState<string | null>(null);
+  useEffect(() => { setVenueId(savedVenueId); }, [savedVenueId]);
 
   const [settings, setSettings] = useState({
     name: "",
@@ -66,7 +73,7 @@ export default function Details() {
     // Cancelled is terminal and only set by the cancel flow; never send it back.
     const { status, ...rest } = settings;
     updateExhibition.mutate(
-      { id: exhibition.id, ...rest, ...(status === "cancelled" ? {} : { status }) },
+      { id: exhibition.id, ...rest, ...(venueId !== savedVenueId ? { venueId } : {}), ...(status === "cancelled" ? {} : { status }) },
       {
         onSuccess: () => toast.success("Exhibition updated"),
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update exhibition"),
@@ -165,14 +172,13 @@ export default function Details() {
         )}
 
         <CityPicker idPrefix="details" disabled={!canEdit} value={settings.city} onChange={(city) => setSettings({ ...settings, city })} />
-        <div className="space-y-2">
-          <Label>Venue</Label>
-          <Input
-            value={settings.venue}
-            onChange={(e) => setSettings({ ...settings, venue: e.target.value })}
-            disabled={!canEdit}
-          />
-        </div>
+        <VenuePicker
+          idPrefix="details"
+          disabled={!canEdit}
+          venueId={venueId}
+          venue={settings.venue}
+          onChange={(c) => { setVenueId(c.venueId); setSettings((cur) => ({ ...cur, venue: c.venue, city: c.city ?? cur.city })); }}
+        />
         <div className="space-y-2">
           <Label>Start date</Label>
           <Input

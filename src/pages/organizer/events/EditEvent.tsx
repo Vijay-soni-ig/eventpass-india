@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvent, useEventModules, useUpdateEvent, type EventStatus, type ProcessingFeePayer } from "@/hooks/useEvents";
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
+import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
 import EventModuleConfiguration from "@/components/events/EventModuleConfiguration";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
@@ -52,7 +53,7 @@ export default function EditEvent() {
   );
 
   const [form, setForm] = useState({
-    title: "", description: "", categoryId: "", city: "", venue: "",
+    title: "", description: "", categoryId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
@@ -68,6 +69,7 @@ export default function EditEvent() {
       categoryId: event.category?.id ?? "",
       city: event.city ?? "",
       venue: event.venue ?? "",
+      venueId: event.venueId ?? null,
       startDate: dateInput(event.startDate),
       endDate: dateInput(event.endDate),
       startTime: event.startTime ?? "",
@@ -93,7 +95,7 @@ export default function EditEvent() {
   // full readiness rules when it is published. Anything already published (or
   // being published) stays strictly validated.
   const draftMode = !linkedExhibition && event.status === "DRAFT" && form.status === "DRAFT";
-  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "status" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
   const feeSettings = { ticketProcessingFeePaidBy: form.ticketProcessingFeePaidBy, stallProcessingFeePaidBy: form.stallProcessingFeePaidBy };
   const feeSettingsChanged =
     form.ticketProcessingFeePaidBy !== (event.ticketProcessingFeePaidBy ?? "organizer") ||
@@ -132,6 +134,7 @@ export default function EditEvent() {
           category: event.category?.name ?? undefined,
           city: form.city.trim(),
           venue: form.venue.trim(),
+          ...(form.venueId !== (event.venueId ?? null) ? { venueId: form.venueId } : {}),
           startDate: form.startDate,
           endDate: form.endDate,
           status: EXHIBITION_STATUS[form.status as keyof typeof EXHIBITION_STATUS],
@@ -158,6 +161,7 @@ export default function EditEvent() {
         visibility: form.visibility,
         city: form.city.trim(),
         venue: form.venue.trim(),
+        ...(form.venueId !== (event.venueId ?? null) ? { venueId: form.venueId } : {}),
         // A draft may have its dates cleared (sent as null); a blank input is never sent as "" (the API rejects it).
         ...(form.startDate ? { startDate: form.startDate } : draftMode ? { startDate: null } : {}),
         ...(form.endDate ? { endDate: form.endDate } : draftMode ? { endDate: null } : {}),
@@ -238,7 +242,7 @@ export default function EditEvent() {
           </div>
           <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           <CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} />
-          <div className="space-y-2"><Label htmlFor="event-venue">Venue *</Label><Input id="event-venue" value={form.venue} onChange={(e) => set("venue", e.target.value)} maxLength={200} /></div>
+          <VenuePicker idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} />
           <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="event-start-time">Start time</Label><Input id="event-start-time" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} /></div>
