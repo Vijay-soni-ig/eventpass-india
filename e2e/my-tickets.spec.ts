@@ -148,6 +148,22 @@ test.describe("My Tickets", () => {
     expect(order.status(), `order failed: ${await order.text()}`).toBe(201);
 
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
+    // The QR service is down until the test lets it recover. The list's thumbnail and the ticket
+    // page share one cached QR request, so the outage has to start before the list loads.
+    let qrAvailable = false;
+    let qrRequests = 0;
+    await page.route(/\/api\/event-tickets\/[^/]+\/qr$/, async (route) => {
+      qrRequests += 1;
+      if (!qrAvailable) {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Temporary QR service failure" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
     await page.goto("/my-tickets");
 
     await expect(page.getByRole("heading", { name: "My Tickets" })).toBeVisible();
@@ -158,20 +174,6 @@ test.describe("My Tickets", () => {
 
     const view = page.getByRole("link", { name: `Show ticket for ${EVENT_TITLE}` });
     await expect(view).toHaveAttribute("href", /\/my-tickets\/event\/.+/);
-    let qrRequests = 0;
-    await page.route(/\/api\/event-tickets\/[^/]+\/qr$/, async (route) => {
-      qrRequests += 1;
-      if (qrRequests === 1) {
-        await route.fulfill({
-          status: 503,
-          contentType: "application/json",
-          body: JSON.stringify({ error: "Temporary QR service failure" }),
-        });
-        return;
-      }
-      await route.continue();
-    });
-
     await view.click();
     await expect(page).toHaveURL(/\/my-tickets\/event\/.+/);
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
@@ -179,9 +181,11 @@ test.describe("My Tickets", () => {
 
     // A temporary QR API failure must be visible and recoverable, not a silent blank ticket.
     await expect(page.getByRole("alert").getByText("QR code couldn’t be loaded.")).toBeVisible();
+    const failedRequests = qrRequests;
+    qrAvailable = true;
     await page.getByRole("button", { name: "Retry QR code" }).click();
     await expect(page.getByRole("img", { name: new RegExp("QR code for " + EVENT_TITLE) })).toBeVisible();
-    expect(qrRequests).toBe(2);
+    expect(qrRequests).toBe(failedRequests + 1);
   });
 
   test("event-ticket list, detail, and QR APIs require an authenticated visitor", async ({ request }) => {

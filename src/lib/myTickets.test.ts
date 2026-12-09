@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeMyTickets, type EventTicketRow } from "./myTickets";
+import { isForToday, mergeMyTickets, type EventTicketRow } from "./myTickets";
 import type { TicketBooking } from "@/types/exhibitor";
 
 const today = "2026-12-02";
@@ -45,5 +45,16 @@ describe("mergeMyTickets", () => {
   it("keeps a multi-day event upcoming until its last day has passed", () => {
     const [t] = mergeMyTickets([eventTicket({ eventStartDate: "2026-12-01T00:00:00.000Z", eventEndDate: "2026-12-02T00:00:00.000Z" })], [], today);
     expect(t.bucket).toBe("upcoming");
+  });
+});
+
+describe("isForToday", () => {
+  it("is true only for a valid ticket whose dates include today", () => {
+    expect(isForToday({ status: "active", date: "2026-12-01", lastDay: "2026-12-03" }, today)).toBe(true);
+    expect(isForToday({ status: "active", date: "2026-12-02", lastDay: null }, today)).toBe(true);
+    expect(isForToday({ status: "active", date: "2026-12-03", lastDay: "2026-12-04" }, today)).toBe(false);
+    expect(isForToday({ status: "active", date: "2026-11-30", lastDay: "2026-12-01" }, today)).toBe(false);
+    expect(isForToday({ status: "used", date: "2026-12-02", lastDay: "2026-12-02" }, today)).toBe(false);
+    expect(isForToday({ status: "active", date: null, lastDay: null }, today)).toBe(false);
   });
 });
