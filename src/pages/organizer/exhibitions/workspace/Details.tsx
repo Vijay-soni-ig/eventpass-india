@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useOutletContext } from "react-router-dom";
-import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { EventImageField } from "@/components/events/EventImageField";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import { useEvent } from "@/hooks/useEvents";
-import { useUpdateExhibition, useUploadCover } from "@/hooks/exhibitor/useExhibitions";
+import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import type { ExhibitionStatus } from "@/types/exhibitor";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
@@ -25,7 +25,6 @@ const statusLabels: Record<ExhibitionStatus, string> = {
 export default function Details() {
   const { exhibition, canEdit } = useOutletContext<EventWorkspaceContext>();
   const updateExhibition = useUpdateExhibition();
-  const uploadCover = useUploadCover(exhibition.id);
   // The saved-venue link lives on the linked Event.
   const { data: linkedEvent } = useEvent(exhibition.eventId ?? undefined);
   const savedVenueId = linkedEvent?.venueId ?? null;
@@ -81,10 +80,15 @@ export default function Details() {
     );
   };
 
-  const handleCoverUpload = (file: File) => {
-    uploadCover.mutate(file, {
-      onSuccess: () => toast.success("Cover image uploaded"),
-      onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to upload cover image"),
+  // The cover saves as soon as it changes (as the old upload button did), so there is no unsaved image to lose.
+  const [cover, setCover] = useState(exhibition.coverImageUrl ?? "");
+  useEffect(() => { setCover(exhibition.coverImageUrl ?? ""); }, [exhibition.coverImageUrl]);
+  const saveCover = (url: string) => {
+    const previous = cover;
+    setCover(url);
+    updateExhibition.mutate({ id: exhibition.id, coverImageUrl: url }, {
+      onSuccess: () => toast.success(url ? "Cover image saved" : "Cover image removed"),
+      onError: (err) => { setCover(previous); toast.error(err instanceof Error ? err.message : "Could not save the cover image"); },
     });
   };
 
@@ -136,40 +140,18 @@ export default function Details() {
           />
         </div>
 
-        {canEdit && (
-          <div className="space-y-2 md:col-span-2">
-            <Label>Cover image</Label>
-            <p className="text-xs text-muted-foreground">
-              Shown on the event card and detail page — visitors see this before anything else.
-            </p>
-            <div className="flex items-center gap-3">
-              <Button variant="outline" asChild disabled={uploadCover.isPending} type="button">
-                <label className="cursor-pointer">
-                  <Upload className="w-4 h-4 mr-2" />
-                  {uploadCover.isPending ? "Uploading..." : "Upload Cover Image"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleCoverUpload(file);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              </Button>
-              {exhibition.coverImageUrl && <span className="text-sm text-success-ink">Cover image uploaded</span>}
-            </div>
-            {exhibition.coverImageUrl && (
-              <img
-                src={exhibition.coverImageUrl}
-                alt="Current cover"
-                className="mt-2 h-32 rounded-lg object-cover border border-border"
-              />
-            )}
-          </div>
-        )}
+        {(canEdit || cover) && <div className="md:col-span-2">
+          <EventImageField
+            id="details-cover"
+            label="Cover image"
+            hint="Shown on the event card and detail page. Visitors see this before anything else. Changes here save straight away."
+            value={cover}
+            onChange={(url) => void saveCover(url)}
+            disabled={!canEdit}
+            saving={updateExhibition.isPending}
+            uploadedMessage="Cover image uploaded"
+          />
+        </div>}
 
         <CityPicker idPrefix="details" disabled={!canEdit} value={settings.city} onChange={(city) => setSettings({ ...settings, city })} />
         <VenuePicker

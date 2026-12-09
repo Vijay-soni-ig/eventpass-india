@@ -446,6 +446,8 @@ const updateSchema = z.object({
   visibility: z.enum(["public", "private"]).optional(),
   refundPolicy: z.string().optional(),
   terms: z.string().optional(),
+  // An uploaded image address or a link; an empty string removes the cover.
+  coverImageUrl: eventImageAddress.or(z.literal("").transform(() => null)).optional(),
 });
 
 router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
