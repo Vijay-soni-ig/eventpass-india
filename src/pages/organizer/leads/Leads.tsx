@@ -75,7 +75,7 @@ export default function OrganizerLeads() {
         title="Leads" description="Leads captured by exhibitors across your exhibitions"
         actions={
           <>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
             <Link to="/organizer/leads/analytics">
               <BarChart3 className="w-4 h-4 mr-2" />

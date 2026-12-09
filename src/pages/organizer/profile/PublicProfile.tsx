@@ -159,7 +159,7 @@ export default function PublicProfile() {
         title="Public profile" description="Manage how your organization appears to visitors"
         actions={
           <>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
           {publicUrl && (
             <>
               <Button variant="outline" size="sm" onClick={copyUrl} className="gap-2">

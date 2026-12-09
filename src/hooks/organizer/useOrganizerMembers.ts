@@ -13,6 +13,8 @@ export interface OrganizerMembership {
   status: OrganizerMembershipStatus;
   createdAt: string;
   updatedAt: string;
+  /** The joined user, on the team list. */
+  user?: { fullName: string | null; email: string } | null;
 }
 
 export function useOrganizerMembers(organizerId: string | undefined) {
