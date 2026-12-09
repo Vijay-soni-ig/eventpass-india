@@ -93,7 +93,8 @@ test("enabled linked Exhibition checkout stays on Event reservations and require
   await page.goto("/event/linked-event/tickets?ticket=legacy-ticket");
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
-  await expect(page.getByText("₹275")).toBeVisible();
+  // The order total in the summary; the phone-only total line above Continue repeats it.
+  await expect(page.locator("aside").getByText("₹275")).toBeVisible();
   const visitDate = page.getByLabel("Visit date");
   await expect(visitDate).toBeVisible();
   const continueButton = page.getByRole("button", { name: "Continue", exact: true });
