@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { StackTable } from "@/components/ui/stack-table";
+import { RejectApplicationDialog } from "@/components/organizer/exhibitions/RejectApplicationDialog";
 import { useOutletContext } from "react-router-dom";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,11 +14,16 @@ export default function Applications() {
   const { data: applications = [], isLoading, isError, refetch } = useExhibitionExhibitors(exhibition.id);
   const reviewApplication = useReviewApplication(exhibition.id);
 
-  const handleReview = (participantId: string, status: "approved" | "rejected") => {
+  const [rejecting, setRejecting] = useState<{ id: string; name: string } | null>(null);
+
+  const handleReview = (participantId: string, status: "approved" | "rejected", reviewNote?: string) => {
     reviewApplication.mutate(
-      { participantId, status },
+      { participantId, status, reviewNote },
       {
-        onSuccess: () => toast.success(status === "approved" ? "Application approved" : "Application rejected"),
+        onSuccess: () => {
+          setRejecting(null);
+          toast.success(status === "approved" ? "Application approved" : "Application rejected");
+        },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update application"),
       }
     );
@@ -59,7 +66,7 @@ export default function Applications() {
                         variant="ghost"
                         disabled={reviewApplication.isPending}
                         className="text-destructive"
-                        onClick={() => handleReview(app.id, "rejected")}
+                        onClick={() => setRejecting({ id: app.id, name: app.business?.companyName ?? "this exhibitor" })}
                       >
                         <X className="w-4 h-4 mr-1" />
                         Reject
@@ -79,6 +86,12 @@ export default function Applications() {
           )}
         </tbody>
       </StackTable>
+      <RejectApplicationDialog
+        businessName={rejecting?.name ?? null}
+        pending={reviewApplication.isPending}
+        onCancel={() => setRejecting(null)}
+        onConfirm={(note) => { if (rejecting) handleReview(rejecting.id, "rejected", note); }}
+      />
     </div>
   );
 }

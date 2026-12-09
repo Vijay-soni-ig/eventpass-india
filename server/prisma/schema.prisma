@@ -1278,6 +1278,8 @@ model ExhibitionExhibitor {
   business            ExhibitorBusiness    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
   status              ParticipationStatus  @default(applied)
   boothNumber         String?
+  /// The organizer's note when reviewing the application, shown to the exhibitor.
+  reviewNote          String?              @db.VarChar(500)
   invitedAt           DateTime             @default(now())
   confirmedAt         DateTime?
   createdAt           DateTime             @default(now())
