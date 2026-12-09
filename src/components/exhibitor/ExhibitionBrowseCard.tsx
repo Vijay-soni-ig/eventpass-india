@@ -43,6 +43,9 @@ export function ExhibitionBrowseCard({ event }: { event: UniversalEventListItem 
           <div className="text-right">
             {summary.available > 0 ? (
               <p className="text-sm font-semibold text-success-ink">{summary.available} of {summary.total} {summary.total === 1 ? "stall" : "stalls"} available</p>
+            ) : summary.total === 0 ? (
+              // No stalls listed yet is not the same as every stall taken.
+              <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Stalls coming soon</span>
             ) : (
               <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">Sold out</span>
             )}

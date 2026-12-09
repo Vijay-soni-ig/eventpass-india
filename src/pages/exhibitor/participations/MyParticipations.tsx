@@ -44,6 +44,7 @@ import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
 import { BookingWizard, type AddOnSelection, type BookingReview } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { formatShortDate } from "@/lib/dateFormat";
+import { BookingProgress } from "@/components/exhibitor/BookingProgress";
 
 const statusCopy: Record<Participation["status"], string> = {
   applied: "Awaiting organizer approval",
@@ -363,15 +364,15 @@ export default function MyParticipations() {
           description="Browse exhibitions and apply to participate as an exhibitor."
           action={
             <Button asChild>
-              <Link to="/exhibitions">Browse exhibitions</Link>
+              <Link to="/exhibitor-dashboard/discover">Discover exhibitions</Link>
             </Button>
           }
         />
       ) : (
         <div className="space-y-6">
-          {([["Upcoming", grouped.upcoming], ["Past", grouped.past]] as const).map(([title, items]) => items.length > 0 && (
-            <section key={title} aria-labelledby={`bookings-${title}`} className="space-y-3">
-              <h2 id={`bookings-${title}`} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+          {([["upcoming", "Upcoming", grouped.upcoming], ["past", "Past and closed", grouped.past]] as const).map(([key, title, items]) => items.length > 0 && (
+            <section key={key} aria-labelledby={`bookings-${key}`} className="space-y-3">
+              <h2 id={`bookings-${key}`} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
               <div className="grid gap-4">
           {items.map((p) => {
             const reservedStall = p.stalls?.[0];
@@ -426,7 +427,19 @@ export default function MyParticipations() {
                   </div>
                 </div>
 
+                <BookingProgress status={p.status} />
+
                 <p className="text-sm text-muted-foreground">{statusCopy[p.status]}</p>
+
+                {p.reviewNote && (
+                  <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                    <p className="font-medium">Organizer's note</p>
+                    <p className="mt-1 whitespace-pre-line text-muted-foreground">{p.reviewNote}</p>
+                  </div>
+                )}
+                {p.status === "rejected" && (
+                  <Link to="/exhibitor-dashboard/discover" className="inline-block text-sm text-primary hover:underline">Find other exhibitions →</Link>
+                )}
 
                 {p.status === "payment_pending" && (
                   <div className="flex items-center gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
@@ -440,7 +453,7 @@ export default function MyParticipations() {
                     <Store className="w-4 h-4 text-primary" />
                     <span>
                       Stall <span className="font-mono font-medium">{reservedStall.code ?? reservedStall.id.slice(0, 6)}</span>
-                      {p.boothNumber ? ` · Stall ${p.boothNumber}` : ""} — ₹{Number(reservedStall.price).toLocaleString("en-IN")}
+                      {p.boothNumber && p.boothNumber !== reservedStall.code ? ` · Booth ${p.boothNumber}` : ""} — ₹{Number(reservedStall.price).toLocaleString("en-IN")}
                     </span>
                     {p.status === "stall_reserved" && <HoldCountdown expiresAt={p.holdExpiresAt} />}
                   </div>

@@ -22,6 +22,8 @@ export interface Participation {
   /** While stall_reserved: when the unpaid hold lapses and the stall is released (server clock). */
   holdExpiresAt?: string | null;
   boothNumber: string | null;
+  /** The organizer's note from reviewing the application, e.g. why it was not approved. */
+  reviewNote?: string | null;
   invitedAt: string;
   confirmedAt: string | null;
   createdAt: string;

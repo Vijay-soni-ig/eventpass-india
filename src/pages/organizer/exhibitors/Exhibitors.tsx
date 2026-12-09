@@ -15,6 +15,7 @@ import { useReviewApplication } from "@/hooks/organizer/useExhibitionExhibitors"
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { toast } from "sonner";
+import { RejectApplicationDialog } from "@/components/organizer/exhibitions/RejectApplicationDialog";
 
 // Minimum useful cross-exhibition exhibitor view: who has applied/is
 // participating, which exhibition, current status, and — for the one
@@ -25,9 +26,22 @@ import { toast } from "sonner";
 // before.
 function ReviewActions({ row, canManage }: { row: OrganizerExhibitorRow; canManage: boolean }) {
   const reviewApplication = useReviewApplication(row.exhibitionId);
+  const [rejecting, setRejecting] = useState(false);
   if (!canManage || row.status !== "applied") return null;
   return (
     <div className="flex justify-end gap-2">
+      <RejectApplicationDialog
+        businessName={rejecting ? (row.business?.companyName ?? "this exhibitor") : null}
+        pending={reviewApplication.isPending}
+        onCancel={() => setRejecting(false)}
+        onConfirm={(reviewNote) => reviewApplication.mutate(
+          { participantId: row.id, status: "rejected", reviewNote },
+          {
+            onSuccess: () => { setRejecting(false); toast.success("Exhibitor application rejected"); },
+            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to reject application"),
+          },
+        )}
+      />
       <Button
         size="sm"
         variant="outline"
@@ -48,13 +62,7 @@ function ReviewActions({ row, canManage }: { row: OrganizerExhibitorRow; canMana
         variant="ghost"
         className="text-destructive"
         disabled={reviewApplication.isPending}
-        onClick={() => reviewApplication.mutate(
-          { participantId: row.id, status: "rejected" },
-          {
-            onSuccess: () => toast.success("Exhibitor application rejected"),
-            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to reject application"),
-          },
-        )}
+        onClick={() => setRejecting(true)}
       >
         <X className="w-4 h-4 mr-1" />
         Reject

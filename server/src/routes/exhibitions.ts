@@ -1542,6 +1542,8 @@ router.get("/:id/exhibitors", async (req, res) => {
 const reviewApplicationSchema = z.object({
   status: z.enum(["approved", "rejected"]),
   boothNumber: z.string().optional(),
+  // Optional reason or instructions for the exhibitor; an empty string means no note.
+  reviewNote: z.string().trim().max(500, "Keep the note under 500 characters").optional(),
 });
 
 router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, async (req, res) => {
@@ -1595,11 +1597,11 @@ router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, asyn
       if (parsed.data.status === "approved") await assertCanAddExhibitor(tx, existing.organizerId);
       const updated = await tx.exhibitionExhibitor.updateMany({
         where: { id: current.id, exhibitionId: existing.id, status: "applied" },
-        data: { status: parsed.data.status, boothNumber: parsed.data.boothNumber },
+        data: { status: parsed.data.status, boothNumber: parsed.data.boothNumber, reviewNote: parsed.data.reviewNote || null },
       });
       if (updated.count !== 1) return { kind: "already_reviewed" as const, status: "changed" };
       const participant = await tx.exhibitionExhibitor.findUniqueOrThrow({ where: { id: current.id } });
-      await enqueueExhibitorApplicationReviewed(tx, participant.id, parsed.data.status, req.user!.id);
+      await enqueueExhibitorApplicationReviewed(tx, participant.id, parsed.data.status, req.user!.id, parsed.data.reviewNote || null);
       return { kind: "updated" as const, participant };
     });
     if (result.kind === "not_found") return res.status(404).json({ error: "Application not found" });

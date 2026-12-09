@@ -151,7 +151,7 @@ export default function ExhibitorExhibitionDetail() {
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{participationLabels[status ?? ""] ?? status}</p>
                   <p className="text-xs text-muted-foreground">Your business already has an application for this event.</p>
-                  {existingEvent?.reviewNote && <p className="text-sm text-muted-foreground">Organizer response: {existingEvent.reviewNote}</p>}
+                  {(existingEvent?.reviewNote ?? existingLegacy?.reviewNote) && <p className="text-sm text-muted-foreground">Organizer response: {existingEvent?.reviewNote ?? existingLegacy?.reviewNote}</p>}
                 </div>
               ) : <p className="text-sm text-muted-foreground">No application has been submitted by your business yet.</p>}
             </CardContent>

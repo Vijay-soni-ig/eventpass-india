@@ -64,7 +64,7 @@ export async function enqueueExhibitorApplicationSubmitted(tx: Prisma.Transactio
   });
 }
 
-export async function enqueueExhibitorApplicationReviewed(tx: Prisma.TransactionClient, participationId: string, status: ReviewStatus, actorUserId: string): Promise<void> {
+export async function enqueueExhibitorApplicationReviewed(tx: Prisma.TransactionClient, participationId: string, status: ReviewStatus, actorUserId: string, reviewNote: string | null = null): Promise<void> {
   const participation = await loadParticipationContext(tx, participationId);
   const approved = status === "approved";
   await enqueueParticipationNotification(tx, {
@@ -76,7 +76,7 @@ export async function enqueueExhibitorApplicationReviewed(tx: Prisma.Transaction
     title: approved ? "Application approved" : "Application not approved",
     message: approved
       ? `Your application for "${participation.exhibition.name}" has been approved. You can now reserve a stall.`
-      : `Your application for "${participation.exhibition.name}" was not approved.`,
+      : `Your application for "${participation.exhibition.name}" was not approved.${reviewNote ? ` The organizer said: ${reviewNote}` : ""}`,
     actionUrl: "/exhibitor-dashboard/participations",
   });
 }

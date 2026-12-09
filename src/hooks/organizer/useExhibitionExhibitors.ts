@@ -9,6 +9,7 @@ export interface ExhibitionExhibitor {
   exhibitorBusinessId: string;
   status: ParticipationStatus;
   boothNumber: string | null;
+  reviewNote?: string | null;
   invitedAt: string;
   confirmedAt: string | null;
   business?: { id: string; companyName: string | null };
@@ -29,10 +30,11 @@ export function useExhibitionExhibitors(exhibitionId: string | undefined) {
 export function useReviewApplication(exhibitionId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ participantId, status }: { participantId: string; status: "approved" | "rejected" }) =>
+    mutationFn: ({ participantId, status, reviewNote }: { participantId: string; status: "approved" | "rejected"; reviewNote?: string }) =>
       api
         .patch<{ participant: ExhibitionExhibitor }>(`/api/exhibitions/${exhibitionId}/exhibitors/${participantId}`, {
           status,
+          ...(reviewNote?.trim() ? { reviewNote: reviewNote.trim() } : {}),
         })
         .then((r) => r.participant),
     // Reconcile the list after both success and conflict: another organizer
