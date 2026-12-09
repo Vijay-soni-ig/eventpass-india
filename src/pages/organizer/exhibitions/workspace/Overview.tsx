@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useOutletContext, Link } from "react-router-dom";
 import { Store, Ticket, Users, CreditCard, Target, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
@@ -13,7 +14,8 @@ import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/E
 const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
 
 export default function Overview() {
-  const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit } = useOutletContext<EventWorkspaceContext>();
+  const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit, justPublished, clearJustPublished } = useOutletContext<EventWorkspaceContext>();
+  const [shareOpen, setShareOpen] = useState(false);
   const { user } = useAuth();
   const canViewLeads = hasOrganizerPermission(user?.roles, "lead:view");
   const canViewPayments = hasOrganizerPermission(user?.roles, "payment:view");
@@ -60,7 +62,14 @@ export default function Overview() {
 
       {exhibition.eventId && exhibition.status === "live" && (
         <div className="flex justify-end">
-          <ShareEventLinks eventId={exhibition.eventId} exhibitionId={exhibition.id} />
+          <ShareEventLinks
+            eventId={exhibition.eventId}
+            exhibitionId={exhibition.id}
+            title={exhibition.name}
+            open={shareOpen || justPublished}
+            onOpenChange={(next) => { setShareOpen(next); if (!next) clearJustPublished(); }}
+            justPublished={justPublished}
+          />
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -68,6 +69,9 @@ export default function UniversalEventOverview() {
   const modulesQuery = useEventModules(id);
 
   const publishEvent = usePublishEvent();
+  // Opened right after a first publish, so the organizer can spread the word straight away.
+  const [shareOpen, setShareOpen] = useState(false);
+  const [justPublished, setJustPublished] = useState(false);
   const updateEvent = useUpdateEvent();
   const archiveEvent = useArchiveEvent();
   const restoreEvent = useRestoreEvent();
@@ -132,11 +136,12 @@ export default function UniversalEventOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
           <Link to="/organizer/events" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Link>
         </Button>
-        <div className="min-w-0 flex-1">
+        {/* On a phone the actions wrap below, so the title and dates keep the full width. */}
+        <div className="min-w-0 flex-1 basis-60">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-display text-page-title truncate">{event.title}</h1>
             <Badge variant="secondary">{EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}</Badge>
@@ -147,7 +152,7 @@ export default function UniversalEventOverview() {
           <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${[event.venue, event.city].filter(Boolean).join(", ")}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} />}
+          {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
             <Link to={`/organizer/events/${event.id}/edit`}>Edit event <ExternalLink className="ml-2 h-4 w-4" /></Link>
           </Button>}
@@ -201,7 +206,15 @@ export default function UniversalEventOverview() {
       {!event.archivedAt && <div className="flex flex-wrap gap-3">
         {canUpdate && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED" && (
           <Button onClick={() => publishEvent.mutate(event.id, {
-            onSuccess: () => toast.success(event.status === "PAUSED" ? "Event resumed" : "Event published. Visitors can now find it.", { action: { label: "View page", onClick: () => window.open(`/event/${event.id}`, "_blank", "noopener") } }),
+            onSuccess: () => {
+              if (event.status === "PAUSED") {
+                toast.success("Event resumed");
+                return;
+              }
+              toast.success("Event published. Visitors can now find it.", { action: { label: "View page", onClick: () => window.open(`/event/${event.id}`, "_blank", "noopener") } });
+              setJustPublished(true);
+              setShareOpen(true);
+            },
             onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
           })} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
             {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume event" : "Publish"}

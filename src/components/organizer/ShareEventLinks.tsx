@@ -1,20 +1,38 @@
-import { Copy, Check, Share2, Users, Building2, ExternalLink } from "lucide-react";
+import { Copy, Check, Share2, Users, Building2, MessageCircle, PartyPopper } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { shareMessage, whatsappShareUrl } from "@/lib/shareLinks";
 
-type Props = { eventId: string; exhibitionId?: string | null };
+type Props = {
+  eventId: string;
+  exhibitionId?: string | null;
+  /** The event's name, used in the message a share sends. */
+  title?: string;
+  /** Controlled open state, e.g. to open the dialog right after publishing. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** The event has just gone live: the dialog celebrates that and asks the organizer to spread the word. */
+  justPublished?: boolean;
+};
 
-export default function ShareEventLinks({ eventId, exhibitionId }: Props) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState<"visitor" | "exhibitor" | null>(null);
+type Audience = "visitor" | "exhibitor";
+
+export default function ShareEventLinks({ eventId, exhibitionId, title, open: openProp, onOpenChange, justPublished = false }: Props) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setOpenState(next);
+    onOpenChange?.(next);
+  };
+  const [copied, setCopied] = useState<Audience | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const visitorUrl = `${origin}/event/${eventId}`;
   const exhibitorUrl = exhibitionId ? `${origin}/exhibition/${exhibitionId}/exhibit` : null;
 
-  const copy = async (kind: "visitor" | "exhibitor", url: string) => {
+  const copy = async (kind: Audience, url: string) => {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(kind);
@@ -25,17 +43,35 @@ export default function ShareEventLinks({ eventId, exhibitionId }: Props) {
     }
   };
 
-  const share = async (title: string, url: string) => {
+  const share = async (kind: Audience, url: string) => {
     if (navigator.share) {
       try {
-        await navigator.share({ title, url });
-        return;
+        await navigator.share({ title: title ?? (kind === "visitor" ? "Visitor event link" : "Exhibitor event link"), text: shareMessage(kind, title), url });
       } catch {
-        return;
+        // The person closed the share sheet; nothing to do.
       }
+      return;
     }
-    await copy(title.toLowerCase().includes("visitor") ? "visitor" : "exhibitor", url);
+    await copy(kind, url);
   };
+
+  const linkActions = (kind: Audience, url: string) => (
+    <>
+      <div className="rounded-md border bg-muted/30 p-2 text-xs break-all">{url}</div>
+      <div className="flex gap-2">
+        <Button size="sm" className="flex-1" onClick={() => copy(kind, url)}>
+          {copied === kind ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+          {copied === kind ? "Copied" : "Copy"}
+        </Button>
+        <Button asChild size="sm" variant="outline">
+          <a href={whatsappShareUrl(kind, url, title)} target="_blank" rel="noopener noreferrer" aria-label={`Share ${kind} link on WhatsApp`}>
+            <MessageCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />WhatsApp
+          </a>
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => share(kind, url)} aria-label={`Share ${kind} link`}><Share2 className="h-4 w-4" /></Button>
+      </div>
+    </>
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -44,22 +80,22 @@ export default function ShareEventLinks({ eventId, exhibitionId }: Props) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Share event</DialogTitle>
-          <DialogDescription>Use the visitor link for attendees and the exhibitor link for businesses applying for a stall.</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            {justPublished && <PartyPopper className="h-5 w-5 text-primary" aria-hidden="true" />}
+            {justPublished ? "Your event is live" : "Share event"}
+          </DialogTitle>
+          <DialogDescription>
+            {justPublished
+              ? "Visitors can find and book it now. Share the links so people hear about it: the visitor link for attendees, the exhibitor link for businesses booking a stall."
+              : "Use the visitor link for attendees and the exhibitor link for businesses applying for a stall."}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" />Visitors</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">Event details, registration and ticket purchase.</p>
-              <div className="rounded-md border bg-muted/30 p-2 text-xs break-all">{visitorUrl}</div>
-              <div className="flex gap-2">
-                <Button size="sm" className="flex-1" onClick={() => copy("visitor", visitorUrl)}>
-                  {copied === "visitor" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-                  {copied === "visitor" ? "Copied" : "Copy"}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => share("Visitor event link", visitorUrl)} aria-label="Share visitor link"><Share2 className="h-4 w-4" /></Button>
-              </div>
+              {linkActions("visitor", visitorUrl)}
             </CardContent>
           </Card>
 
@@ -68,16 +104,7 @@ export default function ShareEventLinks({ eventId, exhibitionId }: Props) {
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">Exhibitor information, application and stall booking.</p>
               {exhibitorUrl ? (
-                <>
-                  <div className="rounded-md border bg-muted/30 p-2 text-xs break-all">{exhibitorUrl}</div>
-                  <div className="flex gap-2">
-                    <Button size="sm" className="flex-1" onClick={() => copy("exhibitor", exhibitorUrl)}>
-                      {copied === "exhibitor" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-                      {copied === "exhibitor" ? "Copied" : "Copy"}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => share("Exhibitor event link", exhibitorUrl)} aria-label="Share exhibitor link"><ExternalLink className="h-4 w-4" /></Button>
-                  </div>
-                </>
+                linkActions("exhibitor", exhibitorUrl)
               ) : (
                 <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This event does not have the Exhibition module enabled, so an exhibitor stall link is not available.</p>
               )}

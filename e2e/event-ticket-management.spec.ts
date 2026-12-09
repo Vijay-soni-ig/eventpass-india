@@ -159,6 +159,10 @@ test.describe("Universal Event ticket management", () => {
     await page.getByRole("link", { name: "Back to event" }).click();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    // Publishing opens the share links; close them to carry on managing the event.
+    await expect(page.getByRole("dialog", { name: "Your event is live" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Your event is live" })).toHaveCount(0);
 
     const publicTickets = async () => ((await (await request.get(`/api/public/events/${eventId}/tickets`)).json()).ticketTypes as Array<{ name: string; price: string; remaining: number }>);
     expect((await publicTickets()).map((t) => t.name)).toEqual(["E2E Free Pass"]);

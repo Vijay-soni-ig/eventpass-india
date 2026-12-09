@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Outlet, useLocation, useParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, MapPin, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -24,6 +24,9 @@ export interface EventWorkspaceContext {
   canManageApplications: boolean;
   canViewBookings: boolean;
   canManageParticipants: boolean;
+  /** The exhibition was just published here: Overview opens its share links. */
+  justPublished: boolean;
+  clearJustPublished: () => void;
 }
 
 const SECTION_LABELS: Record<EventWorkspaceSection, string> = {
@@ -58,6 +61,8 @@ export default function EventWorkspaceLayout() {
   const { data: exhibition, isLoading, isError, refetch } = useExhibition(id);
   const updateExhibition = useUpdateExhibition();
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
+  const [justPublished, setJustPublished] = useState(false);
+  const navigate = useNavigate();
 
   if (isLoading) return <LoadingState label="Loading exhibition..." />;
 
@@ -81,7 +86,15 @@ export default function EventWorkspaceLayout() {
     updateExhibition.mutate(
       { id: exhibition.id, status: nextStatus },
       {
-        onSuccess: () => { setPublishDialogOpen(false); toast.success(nextStatus === "live" ? "Exhibition published" : "Exhibition unpublished"); },
+        onSuccess: () => {
+          setPublishDialogOpen(false);
+          toast.success(nextStatus === "live" ? "Exhibition published" : "Exhibition unpublished");
+          // Straight after going live, offer the share links (they live on Overview).
+          if (nextStatus === "live" && exhibition.eventId) {
+            setJustPublished(true);
+            if (currentSection !== "overview") navigate("/organizer/exhibitions/" + exhibition.id + "/overview");
+          }
+        },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update status"),
       }
     );
@@ -96,6 +109,8 @@ export default function EventWorkspaceLayout() {
     canManageApplications,
     canViewBookings,
     canManageParticipants,
+    justPublished,
+    clearJustPublished: () => setJustPublished(false),
   };
 
   return (
