@@ -136,7 +136,7 @@ test.describe("Keyboard interaction and focus management", () => {
     const closeToggle = page.getByRole("button", { name: "Close menu" });
     await expect(closeToggle).toHaveAttribute("aria-expanded", "true");
 
-    const search = page.getByRole("textbox", { name: "Search exhibitions" });
+    const search = page.getByRole("textbox", { name: "Search all events" });
     await page.keyboard.press("Tab");
     await expect(search).toBeFocused();
 

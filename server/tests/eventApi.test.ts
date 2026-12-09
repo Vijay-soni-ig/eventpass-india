@@ -984,6 +984,20 @@ test("Universal public discovery: only published public non-archived Events are 
   assert.equal(body.events[0].id, ready.body.event.id);
   assert.equal(body.events[0].eventType, "CONFERENCE");
   assert.equal(body.events[0].organizer.name.startsWith("EvtApi"), true);
+
+  // Each word may match a different field, in any order: title words plus the city.
+  const wordsRes = await fetch(`${baseUrl}/api/public/events?q=${encodeURIComponent(`ahmedabad ${ts}  conference`)}`);
+  assert.equal(wordsRes.status, 200);
+  const wordsBody = await wordsRes.json();
+  assert.ok(wordsBody.events.some((event: { id: string }) => event.id === ready.body.event.id));
+
+  // A word naming the event type finds it even where no text field contains it ("conferences").
+  const typeRes = await fetch(`${baseUrl}/api/public/events?q=${encodeURIComponent(`conferences ${ts}`)}`);
+  assert.ok((await typeRes.json()).events.some((event: { id: string }) => event.id === ready.body.event.id));
+
+  // Every word still has to match somewhere.
+  const missRes = await fetch(`${baseUrl}/api/public/events?q=${encodeURIComponent(`${ts} conference kolkata`)}`);
+  assert.equal((await missRes.json()).events.length, 0);
 });
 
 test("Universal public Event detail: published Event is readable without auth and private Event is hidden", async () => {

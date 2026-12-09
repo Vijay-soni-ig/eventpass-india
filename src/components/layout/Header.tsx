@@ -187,7 +187,7 @@ const Header = () => {
                   placeholder="Search events, cities, venues"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search exhibitions"
+                  aria-label="Search all events"
                   maxLength={200}
                   className="pl-10 h-10 bg-muted/50 border-border/50 focus:border-primary focus:bg-card text-sm w-full"
                 />
@@ -281,7 +281,7 @@ const Header = () => {
                     placeholder="Search events, cities"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Search exhibitions"
+                    aria-label="Search all events"
                     maxLength={200}
                     className="pl-10"
                   />

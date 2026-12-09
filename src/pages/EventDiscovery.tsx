@@ -246,12 +246,27 @@ export default function EventDiscovery() {
       ) : query.isError ? (
         <ErrorState title="Couldn't load events" description="Please try again." onRetry={() => query.refetch()} />
       ) : query.data?.events.length === 0 ? (
-        <EmptyState
-          icon={Calendar}
-          title={when === "past" ? "No past events found" : "No events found"}
-          description={chips.length > 0 ? "Nothing matches these filters. Try removing one." : when === "past" ? "Finished events appear here after they end." : "No events are on right now. Check back soon."}
-          action={chips.length > 0 ? <Button variant="outline" onClick={clearAll}>Clear filters</Button> : undefined}
-        />
+        q ? (
+          // A search that finds nothing is usually a spelling or a word too many, not a filter.
+          <EmptyState
+            icon={Calendar}
+            title={`No ${when === "past" ? "past " : ""}events match "${q}"`}
+            description={`Check the spelling, or try fewer or different words.${chips.length > 1 ? " Other filters are applied too." : ""}`}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" onClick={() => { setSearch(""); update("q", ""); }}>Clear search</Button>
+                {chips.length > 1 && <Button variant="ghost" onClick={clearAll}>Clear all filters</Button>}
+              </div>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Calendar}
+            title={when === "past" ? "No past events found" : "No events found"}
+            description={chips.length > 0 ? "Nothing matches these filters. Try removing one." : when === "past" ? "Finished events appear here after they end." : "No events are on right now. Check back soon."}
+            action={chips.length > 0 ? <Button variant="outline" onClick={clearAll}>Clear filters</Button> : undefined}
+          />
+        )
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {query.data?.events.map((event) => <EventListCard key={event.id} event={event} ended={when === "past"} />)}

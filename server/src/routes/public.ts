@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
 import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
@@ -1112,6 +1113,15 @@ async function getPublicTicketSummaries(events: Array<{ id: string; exhibitionId
   return result;
 }
 
+const SEARCHABLE_EVENT_TYPES = ["EXHIBITION", "CONFERENCE", "WORKSHOP", "SEMINAR", "CONCERT", "FESTIVAL", "SPORTS", "COMMUNITY"] as const;
+
+/** Event types a search word names: the word, or its singular, is the start of the type's name. */
+function searchableEventTypes(word: string) {
+  const stem = word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word;
+  if (stem.length < 3) return [];
+  return SEARCHABLE_EVENT_TYPES.filter((type) => type.toLowerCase().startsWith(stem));
+}
+
 router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -1129,7 +1139,32 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     return res.status(400).json({ error: "minPrice must not be above maxPrice" });
   }
 
-  const query = q?.toLowerCase();
+  // The whole phrase is tried first, as typed. When it finds nothing, each word only has to appear
+  // somewhere (title, description, venue, city, category or event type), in any order, so
+  // "summit ahmedabad" still finds "Ahmedabad Tech Summit" and "concerts" finds concerts.
+  const phrase = q?.toLowerCase();
+  const phraseClauses: Prisma.EventWhereInput[] = phrase
+    ? [{
+        OR: [
+          { title: { contains: phrase, mode: "insensitive" } },
+          { description: { contains: phrase, mode: "insensitive" } },
+          { venue: { contains: phrase, mode: "insensitive" } },
+          { city: { contains: phrase, mode: "insensitive" } },
+        ],
+      }]
+    : [];
+  const searchWords = (q ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  const wordClauses: Prisma.EventWhereInput[] = searchWords.map((word) => ({
+    OR: [
+      // "conference", "concerts" or "workshop" also find events of that type.
+      ...searchableEventTypes(word).map((type) => ({ eventType: type })),
+      { title: { contains: word, mode: "insensitive" as const } },
+      { description: { contains: word, mode: "insensitive" as const } },
+      { venue: { contains: word, mode: "insensitive" as const } },
+      { city: { contains: word, mode: "insensitive" as const } },
+      { category: { name: { contains: word, mode: "insensitive" as const } } },
+    ],
+  }));
   const today = startOfUtcDay();
   // Upcoming and past are two views of the same table. "Ended" is read from the dates because
   // nothing moves PUBLISHED events to COMPLETED on its own. Events without an end date are
@@ -1137,15 +1172,15 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const endedClause = { OR: [{ status: "COMPLETED" as const }, { endDate: { lt: today } }, { endDate: null, startDate: { lt: today } }] };
   const notEndedClause = { status: "PUBLISHED" as const, OR: [{ endDate: { gte: today } }, { endDate: null, startDate: { gte: today } }, { endDate: null, startDate: null }] };
   const windowClause = when === "past" ? endedClause : validDateFrom ? {} : notEndedClause;
-  const where = {
+  const buildWhere = (searchClauses: Prisma.EventWhereInput[]): Prisma.EventWhereInput => ({
     status: { in: when === "past" ? [...PUBLIC_EVENT_STATUSES] : ["PUBLISHED" as const] },
     visibility: "public" as const,
     archivedAt: null,
-    AND: [windowClause],
+    AND: [windowClause, ...searchClauses],
     ...(eventType ? { eventType } : {}),
     ...(exhibitorEligible
       ? {
-          AND: [windowClause, {
+          AND: [windowClause, ...searchClauses, {
             OR: [
               { eventType: "EXHIBITION" as const, exhibition: { isNot: null } },
               {
@@ -1179,20 +1214,16 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
       : {}),
     ...(validDateTo ? { startDate: { lte: validDateTo } } : {}),
     ...(validDateFrom ? { endDate: { gte: validDateFrom } } : {}),
-    ...(query
-      ? {
-          OR: [
-            { title: { contains: query, mode: "insensitive" as const } },
-            { description: { contains: query, mode: "insensitive" as const } },
-            { venue: { contains: query, mode: "insensitive" as const } },
-            { city: { contains: query, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
+  });
 
-  const [total, events] = await Promise.all([
-    prisma.event.count({ where }),
+  let where = buildWhere(phraseClauses);
+  let total = await prisma.event.count({ where });
+  if (total === 0 && searchWords.length > 0) {
+    where = buildWhere(wordClauses);
+    total = await prisma.event.count({ where });
+  }
+
+  const [events] = await Promise.all([
     prisma.event.findMany({
       where,
       select: {
