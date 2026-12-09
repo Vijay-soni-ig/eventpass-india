@@ -14,12 +14,12 @@ import Footer from "@/components/layout/Footer";
 import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
 import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
-import { MY_TICKET_BADGE, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
+import { MY_TICKET_BADGE, isForToday, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
   { key: "upcoming", label: "Upcoming", empty: "No upcoming tickets. Tickets you buy appear here with their QR codes." },
   { key: "past", label: "Past", empty: "Tickets for events that have ended, or that you've checked in with, appear here." },
-  { key: "cancelled", label: "Cancelled and refunded", empty: "No cancelled, refunded or failed orders." },
+  { key: "cancelled", label: "Cancelled", empty: "Cancelled, refunded and failed orders appear here." },
 ];
 
 function formatDay(value: string | null) {
@@ -27,16 +27,24 @@ function formatDay(value: string | null) {
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-function ExhibitionQrThumb({ bookingId }: { bookingId: string }) {
-  const { data } = useTicketQr(bookingId);
-  return data?.qrImage ? (
-    <img src={data.qrImage} alt="" aria-hidden="true" className="h-16 w-16" />
-  ) : (
-    <QrCode className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
-  );
+/** The ticket's QR code, from whichever checkout issued it. Shares its cache with the ticket page. */
+function TicketQr({ ticket, large }: { ticket: MyTicket; large: boolean }) {
+  const exhibitionQr = useTicketQr(ticket.source === "exhibition" ? ticket.id : undefined);
+  const eventQr = useQuery({
+    queryKey: ["event-ticket-qr", ticket.id],
+    queryFn: () => api.get<{ qrImage: string; ticketCode: string }>("/api/event-tickets/" + ticket.id + "/qr"),
+    enabled: ticket.source === "event",
+    retry: false,
+  });
+  const image = ticket.source === "exhibition" ? exhibitionQr.data?.qrImage : eventQr.data?.qrImage;
+  if (!image) return <QrCode className="h-10 w-10 text-muted-foreground" aria-hidden="true" />;
+  // On the day the code is scanned straight from this list, so it is named for screen readers then.
+  return large
+    ? <img src={image} alt={`QR code for ${ticket.title}, ref ${ticket.reference}`} className="h-full w-full object-contain" />
+    : <img src={image} alt="" aria-hidden="true" className="h-16 w-16" />;
 }
 
-function TicketRow({ ticket }: { ticket: MyTicket }) {
+function TicketRow({ ticket, today }: { ticket: MyTicket; today: boolean }) {
   const badge = MY_TICKET_BADGE[ticket.status];
   const showQr = ticket.status === "active";
   return (
@@ -50,7 +58,10 @@ function TicketRow({ ticket }: { ticket: MyTicket }) {
         <CardContent className="flex-1 p-5">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
-              <StatusBadge status={badge.status} label={badge.label} className="mb-2" />
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <StatusBadge status={badge.status} label={badge.label} />
+                {today && <StatusBadge status="live" label="Today" />}
+              </div>
               <h3 className="mb-1 truncate font-display text-lg font-semibold">{ticket.title}</h3>
               <div className="space-y-1 text-sm text-muted-foreground">
                 <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDay(ticket.date)}</p>
@@ -60,12 +71,20 @@ function TicketRow({ ticket }: { ticket: MyTicket }) {
                 <p className="flex items-center gap-2"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{ticket.ticketName}{ticket.quantity > 1 ? ` × ${ticket.quantity}` : ""}</p>
               </div>
             </div>
-            {showQr && (
+            {showQr && !today && (
               <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white">
-                {ticket.source === "exhibition" ? <ExhibitionQrThumb bookingId={ticket.id} /> : <QrCode className="h-10 w-10 text-foreground" aria-hidden="true" />}
+                <TicketQr ticket={ticket} large={false} />
               </div>
             )}
           </div>
+          {today && (
+            <div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-border bg-muted/40 p-4">
+              <div className="flex h-48 w-48 items-center justify-center overflow-hidden rounded-lg bg-white p-2">
+                <TicketQr ticket={ticket} large />
+              </div>
+              <p className="text-center text-xs text-muted-foreground">Show this QR code at the entrance{ticket.quantity > 1 ? ` for all ${ticket.quantity} tickets` : ""}.</p>
+            </div>
+          )}
           <div className="mt-4 flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-muted-foreground">Ref {ticket.reference}</span>
             <Button asChild size="sm">
@@ -110,9 +129,10 @@ export default function MyTickets() {
     };
   }, []);
 
+  const today = todayInIndia();
   const tickets = useMemo(
-    () => mergeMyTickets(eventTicketsQuery.data ?? [], bookingsQuery.data ?? [], todayInIndia()),
-    [eventTicketsQuery.data, bookingsQuery.data],
+    () => mergeMyTickets(eventTicketsQuery.data ?? [], bookingsQuery.data ?? [], today),
+    [eventTicketsQuery.data, bookingsQuery.data, today],
   );
   const isLoading = bookingsQuery.isLoading || eventTicketsQuery.isLoading;
   const isError = bookingsQuery.isError || eventTicketsQuery.isError;
@@ -145,7 +165,7 @@ export default function MyTickets() {
           />
         ) : (
           <Tabs value={tab} onValueChange={(value) => setTab(value as MyTicketBucket)}>
-            <TabsList className="mb-6 flex h-auto w-full flex-wrap justify-start sm:w-auto">
+            <TabsList className="mb-6 flex h-auto w-full justify-start overflow-x-auto sm:w-auto">
               {TABS.map((t) => {
                 const count = tickets.filter((ticket) => ticket.bucket === t.key).length;
                 return <TabsTrigger key={t.key} value={t.key}>{t.label}{count > 0 && <span className="ml-1.5 text-xs text-muted-foreground">({count})</span>}</TabsTrigger>;
@@ -158,7 +178,7 @@ export default function MyTickets() {
                   {inTab.length === 0 ? (
                     <EmptyState icon={Ticket} title={`No ${t.label.toLowerCase()} tickets`} description={t.empty} />
                   ) : (
-                    <div className="space-y-4">{inTab.map((ticket) => <TicketRow key={ticket.key} ticket={ticket} />)}</div>
+                    <div className="space-y-4">{inTab.map((ticket) => <TicketRow key={ticket.key} ticket={ticket} today={isForToday(ticket, today)} />)}</div>
                   )}
                 </TabsContent>
               );

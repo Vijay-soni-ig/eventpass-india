@@ -128,5 +128,11 @@ export function mergeMyTickets(eventTickets: EventTicketRow[], bookings: TicketB
   });
 }
 
+/** A valid ticket for an event running today: the day its QR code is needed at the gate. */
+export function isForToday(ticket: Pick<MyTicket, "status" | "date" | "lastDay">, today: string): boolean {
+  if (ticket.status !== "active" || !ticket.date) return false;
+  return ticket.date <= today && (ticket.lastDay ?? ticket.date) >= today;
+}
+
 export const todayInIndia = (now = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
