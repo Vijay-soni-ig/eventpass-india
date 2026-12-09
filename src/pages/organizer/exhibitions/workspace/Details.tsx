@@ -1,3 +1,4 @@
+import EventCategorySelector from "@/components/events/EventCategorySelector";
 import { useEffect, useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useOutletContext } from "react-router-dom";
@@ -104,10 +105,12 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>Category</Label>
-          <Input
+          <Label htmlFor="exhibition-category">Category</Label>
+          <EventCategorySelector
+            id="exhibition-category"
+            valueBy="name"
             value={settings.category}
-            onChange={(e) => setSettings({ ...settings, category: e.target.value })}
+            onChange={(category) => setSettings({ ...settings, category })}
             disabled={!canEdit}
           />
         </div>

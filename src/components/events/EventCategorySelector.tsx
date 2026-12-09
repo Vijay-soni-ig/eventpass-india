@@ -12,6 +12,13 @@ interface EventCategorySelectorProps {
   disabled?: boolean;
   placeholder?: string;
   onTotalChange?: (total: number) => void;
+  /**
+   * What value/onChange carry. Events store the category id; exhibitions still store the
+   * category name (the server maps it onto the same taxonomy), so they pass "name".
+   */
+  valueBy?: "id" | "name";
+  id?: string;
+  invalid?: boolean;
 }
 
 export default function EventCategorySelector({
@@ -21,7 +28,11 @@ export default function EventCategorySelector({
   disabled = false,
   placeholder = "Select category",
   onTotalChange,
+  valueBy = "id",
+  id = "event-category",
+  invalid = false,
 }: EventCategorySelectorProps) {
+  const byName = valueBy === "name";
   const [open, setOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -31,8 +42,8 @@ export default function EventCategorySelector({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const { data, isLoading, isFetching } = useOrganizerEventCategories(search);
-  const { data: selectedCategory } = useOrganizerEventCategory(value || undefined);
+  const { data, isLoading, isFetching } = useOrganizerEventCategories(search, 1, 100);
+  const { data: selectedCategory } = useOrganizerEventCategory(byName ? undefined : value || undefined);
   const categories = data?.categories ?? [];
 
   // Create Event uses this callback to determine whether the platform has any
@@ -43,8 +54,9 @@ export default function EventCategorySelector({
     if (data && !search) onTotalChange?.(data.total);
   }, [data, onTotalChange, search]);
 
-  const selected = selectedCategory ?? categories.find((category) => category.id === value);
-  const visibleCategories = categories.filter((category) => category.active || category.id === value);
+  const isSelected = (category: PlatformEventCategory) => (byName ? category.name.toLowerCase() === value.trim().toLowerCase() : category.id === value);
+  const selectedLabel = byName ? value.trim() : (selectedCategory ?? categories.find((category) => category.id === value))?.name;
+  const visibleCategories = categories.filter((category) => category.active || isSelected(category));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -52,13 +64,14 @@ export default function EventCategorySelector({
         <Button
           type="button"
           variant="outline"
-          id="event-category"
+          id={id}
+          aria-invalid={invalid || undefined}
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
           className="w-full justify-between font-normal"
         >
-          <span className="truncate">{selected?.name ?? (allowNone && !value ? placeholder : "Select category")}</span>
+          <span className="truncate">{selectedLabel || (allowNone && !value ? placeholder : "Select category")}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -69,7 +82,7 @@ export default function EventCategorySelector({
             value={searchInput}
             onValueChange={setSearchInput}
           />
-          <CommandList>
+          <CommandList className="max-h-72">
             {allowNone ? (
               <CommandItem
                 value="none"
@@ -93,11 +106,11 @@ export default function EventCategorySelector({
                 key={category.id}
                 value={category.id}
                 onSelect={() => {
-                  onChange(category.id);
+                  onChange(byName ? category.name : category.id);
                   setOpen(false);
                 }}
               >
-                <Check className={`mr-2 h-4 w-4 ${value === category.id ? "opacity-100" : "opacity-0"}`} />
+                <Check className={`mr-2 h-4 w-4 ${isSelected(category) ? "opacity-100" : "opacity-0"}`} />
                 <span className="truncate">{category.name}</span>
               </CommandItem>
             ))}

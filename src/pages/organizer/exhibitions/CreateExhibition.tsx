@@ -1,3 +1,4 @@
+import EventCategorySelector from "@/components/events/EventCategorySelector";
 import { useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
 import { EventImageField } from "@/components/events/EventImageField";
@@ -210,19 +211,14 @@ export default function CreateExhibition() {
 
               <div className="space-y-2">
                 <Label htmlFor="exhibition-category">Category *</Label>
-                <Select value={formData.category} onValueChange={(v) => setFormData({ ...formData, category: v })}>
-                  <SelectTrigger id="exhibition-category" aria-invalid={!!errors.category}>
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Technology">Technology</SelectItem>
-                    <SelectItem value="Fashion">Fashion</SelectItem>
-                    <SelectItem value="Food">Food & beverage</SelectItem>
-                    <SelectItem value="Art">Art & design</SelectItem>
-                    <SelectItem value="Startup">Startup</SelectItem>
-                    <SelectItem value="Energy">Energy</SelectItem>
-                  </SelectContent>
-                </Select>
+                <EventCategorySelector
+                  id="exhibition-category"
+                  valueBy="name"
+                  allowNone={false}
+                  value={formData.category}
+                  onChange={(category) => setFormData({ ...formData, category })}
+                  invalid={!!errors.category}
+                />
                 {errors.category && <p className="text-xs text-destructive">{errors.category}</p>}
               </div>
 
