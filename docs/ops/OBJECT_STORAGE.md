@@ -36,6 +36,7 @@ Application-generated keys use controlled prefixes:
 
 - business-logos/
 - exhibition-covers/
+- event-covers/
 - floor-plans/
 - organizer-logos/
 - organizer-covers/

@@ -253,12 +253,14 @@ test.describe("Organizer Universal Event flows", () => {
 
     // Event-native exhibitor participation and lead capture are supported;
     // stall booking remains Exhibition-bound until standalone inventory exists.
-    const stallCheckbox = page.getByRole("checkbox", { name: "Unavailable Stall Booking" });
-    await expect(stallCheckbox).toBeVisible();
-    await expect(stallCheckbox).toBeDisabled();
-    const leadsCheckbox = page.getByRole("checkbox", { name: "Enable Leads" });
-    await expect(leadsCheckbox).toBeVisible();
-    await expect(leadsCheckbox).toBeEnabled();
+    await page.getByRole("combobox", { name: "Add a module" }).click();
+    const stallOption = page.getByRole("option", { name: /Stall booking/ });
+    await expect(stallOption).toBeVisible();
+    await expect(stallOption).toHaveAttribute("aria-disabled", "true");
+    const leadsOption = page.getByRole("option", { name: /Leads/ });
+    await expect(leadsOption).toBeVisible();
+    await expect(leadsOption).not.toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
 
     const exhibitorsResponse = await page.request.put(`/api/events/${EVENT_ID}/modules/EXHIBITORS`, {
       headers: { Authorization: `Bearer ${token}` },
