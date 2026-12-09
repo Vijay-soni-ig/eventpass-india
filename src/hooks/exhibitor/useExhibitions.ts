@@ -18,7 +18,7 @@ export interface CreateExhibitionInput {
   visibility?: "public" | "private";
   refundPolicy?: string;
   terms?: string;
-  /** Address from POST /api/events/cover, or a link. */
+  /** Address from POST /api/events/cover, or a link; "" removes it on update. */
   coverImageUrl?: string;
   /** Search and sharing details; stored on the paired Event. */
   seoTitle?: string;
@@ -77,18 +77,6 @@ export function useDuplicateExhibition() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post<{ exhibition: Exhibition }>(`/api/exhibitions/${id}/duplicate`).then((r) => r.exhibition),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exhibitions"] }),
-  });
-}
-
-export function useUploadCover(exhibitionId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (file: File) => {
-      const formData = new FormData();
-      formData.append("cover", file);
-      return api.post<{ exhibition: Exhibition }>(`/api/exhibitions/${exhibitionId}/cover`, formData).then((r) => r.exhibition);
-    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exhibitions"] }),
   });
 }

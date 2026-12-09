@@ -19,6 +19,10 @@ interface Props {
   value: string;
   onChange: (url: string) => void;
   disabled?: boolean;
+  /** True while the page is saving the change this field just made (disables the controls). */
+  saving?: boolean;
+  /** Shown after an upload; pass a different one when the page saves the image straight away. */
+  uploadedMessage?: string;
 }
 
 const isHttpUrl = (text: string) => {
@@ -34,7 +38,8 @@ const isHttpUrl = (text: string) => {
  * Add, see, replace and remove an event image. An image comes from an upload (stored by the platform) or a link; either way the
  * form keeps just the address, and the page's own Save button stores it. Removing only unlinks it from the event.
  */
-export function EventImageField({ id, label, hint, value, onChange, disabled }: Props) {
+export function EventImageField({ id, label, hint, value, onChange, disabled: disabledProp, saving, uploadedMessage = "Image uploaded. Save the event to keep it." }: Props) {
+  const disabled = disabledProp || saving;
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"upload" | "link">("upload");
   const [link, setLink] = useState("");
@@ -54,7 +59,7 @@ export function EventImageField({ id, label, hint, value, onChange, disabled }: 
       body.append("cover", file);
       const { url } = await api.post<{ url: string }>("/api/events/cover", body);
       setImage(url);
-      toast.success("Image uploaded. Save the event to keep it.");
+      toast.success(uploadedMessage);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not upload the image");
     } finally {

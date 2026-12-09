@@ -106,3 +106,29 @@ test("an exhibition can be created with a cover and SEO details; the cover is mi
   });
   assert.equal(bad.status, 400);
 });
+
+test("an exhibition's cover can be replaced and removed after creation, mirrored to its Event", async () => {
+  const token = await signup("exh-edit", "exhibitor"); // the bootstrap exhibition is the one edited
+  const { url } = await (await upload(token, PNG, "image/png", "cover.png")).json();
+  const auth = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  const { exhibitions } = await (await fetch(`${baseUrl}/api/exhibitions`, { headers: auth })).json();
+  const exhibition = exhibitions.find((e: { name: string }) => e.name.startsWith("ECU bootstrap exh-edit"));
+  assert.ok(exhibition);
+
+  const set = await fetch(`${baseUrl}/api/exhibitions/${exhibition.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ coverImageUrl: url }) });
+  assert.equal(set.status, 200);
+  assert.equal((await set.json()).exhibition.coverImageUrl, url);
+  const eventId = exhibition.eventId;
+  assert.equal((await (await fetch(`${baseUrl}/api/events/${eventId}`, { headers: auth })).json()).event.coverImageUrl, url);
+
+  const link = await fetch(`${baseUrl}/api/exhibitions/${exhibition.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ coverImageUrl: "https://example.com/cover.jpg" }) });
+  assert.equal(link.status, 200);
+
+  const removed = await fetch(`${baseUrl}/api/exhibitions/${exhibition.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ coverImageUrl: "" }) });
+  assert.equal(removed.status, 200);
+  assert.equal((await removed.json()).exhibition.coverImageUrl, null);
+  assert.equal((await (await fetch(`${baseUrl}/api/events/${eventId}`, { headers: auth })).json()).event.coverImageUrl, null);
+
+  const bad = await fetch(`${baseUrl}/api/exhibitions/${exhibition.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ coverImageUrl: "/uploads/exhibitor-documents/secret.pdf" }) });
+  assert.equal(bad.status, 400);
+});
