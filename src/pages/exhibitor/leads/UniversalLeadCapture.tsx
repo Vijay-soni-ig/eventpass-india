@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
 import { QrCode, Keyboard, CheckCircle2, AlertCircle, Users, MapPin } from "lucide-react";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
@@ -149,11 +150,20 @@ export default function UniversalLeadCapture() {
 
   if (contexts.length === 0) {
     return (
-      <EmptyState
-        icon={Users}
-        title="No lead capture events"
-        description="You need confirmed participation in an event with lead capture enabled before you can capture checked-in visitor leads."
-      />
+      <div className="space-y-6">
+        <PageHeader title="Capture visitor lead" />
+        <EmptyState
+          icon={Users}
+          title="No lead capture events"
+          description="Leads are captured at events where your booking is confirmed and lead capture is on. Finish any pending booking to start."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild><Link to="/exhibitor-dashboard/participations">View my bookings</Link></Button>
+              <Button asChild variant="outline"><Link to="/exhibitor-dashboard/leads">Back to leads</Link></Button>
+            </div>
+          }
+        />
+      </div>
     );
   }
 
