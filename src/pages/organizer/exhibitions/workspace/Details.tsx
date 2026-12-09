@@ -2,6 +2,7 @@ import EventCategorySelector from "@/components/events/EventCategorySelector";
 import { useEffect, useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useOutletContext } from "react-router-dom";
+import { useFieldFromHash } from "@/hooks/useFieldFromHash";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ const statusLabels: Record<ExhibitionStatus, string> = {
 export default function Details() {
   const { exhibition, canEdit } = useOutletContext<EventWorkspaceContext>();
   const updateExhibition = useUpdateExhibition();
+  useFieldFromHash(true);
   // The saved-venue link lives on the linked Event.
   const { data: linkedEvent } = useEvent(exhibition.eventId ?? undefined);
   const savedVenueId = linkedEvent?.venueId ?? null;
@@ -96,15 +98,16 @@ export default function Details() {
   return (
     <div className="bg-card border border-border rounded-xl p-6 space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="space-y-2 md:col-span-2">
-          <Label>Exhibition name</Label>
+        <div id="field-title" className="space-y-2 md:col-span-2">
+          <Label htmlFor="exhibition-name">Exhibition name</Label>
           <Input
+            id="exhibition-name"
             value={settings.name}
             onChange={(e) => setSettings({ ...settings, name: e.target.value })}
             disabled={!canEdit}
           />
         </div>
-        <div className="space-y-2">
+        <div id="field-category" className="space-y-2">
           <Label htmlFor="exhibition-category">Category</Label>
           <EventCategorySelector
             id="exhibition-category"
@@ -115,13 +118,13 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>Status</Label>
+          <Label htmlFor="exhibition-status">Status</Label>
           <Select
             value={settings.status}
             onValueChange={(v) => setSettings({ ...settings, status: v as ExhibitionStatus })}
             disabled={!canEdit || settings.status === "cancelled"}
           >
-            <SelectTrigger aria-label="Status">
+            <SelectTrigger id="exhibition-status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -133,9 +136,10 @@ export default function Details() {
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-2 md:col-span-2">
-          <Label>Description</Label>
+        <div id="field-description" className="space-y-2 md:col-span-2">
+          <Label htmlFor="exhibition-description">Description</Label>
           <Textarea
+            id="exhibition-description"
             rows={3}
             value={settings.description}
             onChange={(e) => setSettings({ ...settings, description: e.target.value })}
@@ -143,7 +147,7 @@ export default function Details() {
           />
         </div>
 
-        {(canEdit || cover) && <div className="md:col-span-2">
+        {(canEdit || cover) && <div id="field-cover" className="md:col-span-2">
           <EventImageField
             id="details-cover"
             label="Cover image"
@@ -156,17 +160,19 @@ export default function Details() {
           />
         </div>}
 
-        <CityPicker idPrefix="details" disabled={!canEdit} value={settings.city} onChange={(city) => setSettings({ ...settings, city })} />
-        <VenuePicker
+        <div id="field-city" className="contents"><CityPicker idPrefix="details" disabled={!canEdit} value={settings.city} onChange={(city) => setSettings({ ...settings, city })} /></div>
+        <div id="field-venue" className="contents"><VenuePicker
           idPrefix="details"
           disabled={!canEdit}
           venueId={venueId}
           venue={settings.venue}
           onChange={(c) => { setVenueId(c.venueId); setSettings((cur) => ({ ...cur, venue: c.venue, city: c.city ?? cur.city })); }}
-        />
+        /></div>
+        <div id="field-dates" className="contents">
         <div className="space-y-2">
-          <Label>Start date</Label>
+          <Label htmlFor="exhibition-start-date">Start date</Label>
           <Input
+            id="exhibition-start-date"
             type="date"
             value={settings.startDate}
             onChange={(e) => setSettings({ ...settings, startDate: e.target.value })}
@@ -174,18 +180,21 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>End date</Label>
+          <Label htmlFor="exhibition-end-date">End date</Label>
           <Input
+            id="exhibition-end-date"
             type="date"
             value={settings.endDate}
             onChange={(e) => setSettings({ ...settings, endDate: e.target.value })}
             disabled={!canEdit}
           />
         </div>
+        </div>
 
-        <div className="space-y-2">
-          <Label>Refund policy</Label>
+        <div id="field-refund" className="space-y-2">
+          <Label htmlFor="exhibition-refund-policy">Refund policy</Label>
           <Textarea
+            id="exhibition-refund-policy"
             rows={2}
             value={settings.refundPolicy}
             onChange={(e) => setSettings({ ...settings, refundPolicy: e.target.value })}
@@ -193,8 +202,9 @@ export default function Details() {
           />
         </div>
         <div className="space-y-2">
-          <Label>Terms</Label>
+          <Label htmlFor="exhibition-terms">Terms</Label>
           <Textarea
+            id="exhibition-terms"
             rows={2}
             value={settings.terms}
             onChange={(e) => setSettings({ ...settings, terms: e.target.value })}

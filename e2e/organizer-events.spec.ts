@@ -341,6 +341,25 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
   });
 
+  test("a title-only draft shows the publish checklist, and each missing item opens its field", async ({ page }) => {
+    await login(page, "org1.admin@eventpass.test");
+    await page.goto("/organizer/events/new");
+    await page.getByRole("button").filter({ hasText: "Conference" }).first().click();
+    await page.getByRole("textbox", { name: "Event title *" }).fill(`E2E Checklist Draft ${Date.now()}`);
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
+
+    const checklist = page.getByRole("region", { name: "Get your event ready to publish" });
+    await expect(checklist).toBeVisible();
+    await expect(checklist).toContainText("1 of 8 ready");
+    await expect(checklist).toContainText("Add the 3 required items to publish.");
+    await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+
+    await checklist.getByRole("link", { name: /Start and end dates/ }).click();
+    await expect(page).toHaveURL(/\/edit#field-dates$/);
+    await expect(page.getByLabel("Start date *")).toBeFocused();
+  });
+
   test("rejects missing required event details without creating an event", async ({ page }) => {
     await login(page, "org1.admin@eventpass.test");
     await page.goto("/organizer/events/new");

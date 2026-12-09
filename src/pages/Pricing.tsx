@@ -36,7 +36,7 @@ const plans: Plan[] = [
     description: "Run a small event end to end, with every feature switched on.",
     limits: "1 active event · 300 visitors · 20 stalls · 2 team seats",
     cta: "Start free",
-    href: "/auth",
+    href: "/auth?tab=signup&as=organizer",
     features: [
       "Event page, ticketing and registration",
       "Floor plan and stall booking",

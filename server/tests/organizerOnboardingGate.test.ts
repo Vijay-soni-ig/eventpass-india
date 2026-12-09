@@ -57,3 +57,34 @@ test("an organizer who has not finished onboarding cannot create or publish even
   // The Free plan allows one event, so a plan-limit 409 is acceptable here; the point is it is no longer 403.
   assert.notEqual(draftConf.status, 403);
 });
+
+test("an organizer who finishes the required onboarding steps without a logo, cover or website can create events", async () => {
+  const signup = await fetch(baseUrl + "/api/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": "onboarding-nobrand-" + ts },
+    body: JSON.stringify({ email: `onboarding-nobrand-${ts}@example.com`, password: "TestPassword123!", fullName: "No Brand Org", userType: "organizer" }),
+  }).then((r) => r.json());
+  assert.ok(signup.token, JSON.stringify(signup));
+  const headers = { "Content-Type": "application/json", Authorization: "Bearer " + signup.token, ...ENFORCE };
+
+  // Exactly what the onboarding screen asks for; logo, cover image and website are optional there.
+  const profile = await fetch(baseUrl + "/api/organizer/profile", {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      name: "No Brand Events", businessType: "LLP", address: "12 Ashram Road", city: "Ahmedabad", state: "Gujarat", country: "India",
+      description: "We run trade fairs.", slug: `no-brand-${ts}`, insightsSkipped: true,
+    }),
+  });
+  assert.equal(profile.status, 200, await profile.clone().text());
+
+  const me = await fetch(baseUrl + "/api/auth/me", { headers }).then((r) => r.json());
+  assert.equal(me.user.onboarding.completed, true);
+
+  const created = await fetch(baseUrl + "/api/events", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ eventType: "CONFERENCE", title: "No brand conf", status: "DRAFT" }),
+  });
+  assert.notEqual(created.status, 403, await created.clone().text());
+});

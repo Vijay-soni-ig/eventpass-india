@@ -106,12 +106,13 @@ test.describe("Header profile menu", () => {
     }
   });
 
-  test("logged-out List your exhibition link signs in first and returns to the create page", async ({ page }) => {
+  test("logged-out List your exhibition link opens organizer sign-up and returns to the create page", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "List your exhibition" }).first()).toHaveAttribute(
-      "href",
-      "/auth?redirect=%2Fhost%2Fexhibitions%2Fnew",
-    );
+    const link = page.getByRole("link", { name: "List your exhibition" }).first();
+    await expect(link).toHaveAttribute("href", "/auth?tab=signup&as=organizer&redirect=%2Fhost%2Fexhibitions%2Fnew");
+    await link.click();
+    await expect(page.getByRole("tab", { name: "Sign Up" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("radio", { name: "Organizer" })).toBeChecked();
   });
 });
 

@@ -97,6 +97,13 @@ const Auth = () => {
     }
   }, [user, navigate, redirectTarget]);
 
+  // Links from "List your exhibition", pricing and the exhibitor page open sign-up with the
+  // right role already chosen (?tab=signup&as=organizer), so a new organizer is not dropped on
+  // the login form with "Visitor" selected.
+  const initialTab = searchParams.get('tab') === 'signup' ? 'signup' : 'login';
+  const asParam = searchParams.get('as');
+  const initialUserType: SignupFormData['userType'] = asParam === 'organizer' || asParam === 'exhibitor' ? asParam : 'visitor';
+
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -104,7 +111,7 @@ const Auth = () => {
 
   const signupForm = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: 'visitor', companyName: '', phone: '', acceptedTerms: false },
+    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: initialUserType, companyName: '', phone: '', acceptedTerms: false },
   });
   const signupUserType = signupForm.watch('userType');
   const acceptedTerms = signupForm.watch('acceptedTerms');
@@ -159,7 +166,7 @@ const Auth = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="login" className="w-full">
+            <Tabs defaultValue={initialTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
                 <TabsTrigger value="login">Login</TabsTrigger>
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
@@ -369,8 +376,8 @@ const Auth = () => {
                   <div className="space-y-3">
                     <Label>I am a</Label>
                     <RadioGroup
-                      defaultValue="visitor"
-                      onValueChange={(value) => signupForm.setValue('userType', value as 'visitor' | 'exhibitor')}
+                      value={signupUserType}
+                      onValueChange={(value) => signupForm.setValue('userType', value as SignupFormData['userType'])}
                       className="flex gap-4"
                     >
                       <div className="flex items-center space-x-2">
