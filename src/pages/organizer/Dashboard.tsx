@@ -12,6 +12,9 @@ import { useEvents } from "@/hooks/useEvents";
 import { PlanUsageCard } from "@/components/organizer/PlanUsageCard";
 import { ConfigurableDashboard } from "@/components/dashboard/ConfigurableDashboard";
 import { NeedsAttention } from "@/components/organizer/dashboard/NeedsAttention";
+import { FirstEventGuide } from "@/components/organizer/dashboard/FirstEventGuide";
+import { useSavedVenues } from "@/components/venue/VenuePicker";
+import { getFirstEventGuide } from "@/lib/firstEventGuide";
 
 const QUICK_ACTIONS = [
   { label: "Create event", description: "Set up a new event", href: "/organizer/events/new", icon: Plus, permission: "event:create" as const },
@@ -37,13 +40,26 @@ export default function OrganizerDashboard() {
     limit: 5,
   });
 
-  if (eventsLoading) return <LoadingState label="Loading your dashboard..." centered />;
+  // Any event at all, draft included, decides where the first-event guide points.
+  const anyEvent = useEvents({ archived: false, page: 1, limit: 1 });
+  const savedVenues = useSavedVenues();
+
+  if (eventsLoading || anyEvent.isLoading) return <LoadingState label="Loading your dashboard..." centered />;
   if (eventsError) {
     return <ErrorState centered description="Couldn't load your dashboard." onRetry={() => refetchEvents()} />;
   }
 
   const visibleEvents = eventList?.events ?? [];
-
+  // Until something is published there is nothing to attend to or chart, so a new organizer
+  // gets the steps to their first live event instead.
+  const showGuide = canCreate && (eventList?.total ?? visibleEvents.length) === 0;
+  const guideSteps = showGuide
+    ? getFirstEventGuide({
+        firstEvent: anyEvent.data?.events[0] ?? null,
+        hasPublished: false,
+        hasVenue: (savedVenues.data?.length ?? 0) > 0,
+      })
+    : [];
 
   const availableQuickActions = QUICK_ACTIONS.filter((action) => hasOrganizerPermission(user?.roles, action.permission));
 
@@ -65,7 +81,7 @@ export default function OrganizerDashboard() {
         }
       />
 
-      <NeedsAttention />
+      {showGuide ? <FirstEventGuide steps={guideSteps} /> : <NeedsAttention />}
 
       <section aria-labelledby="quick-actions-heading" className="bg-card border border-border rounded-xl p-4 sm:p-5">
         <div className="mb-4">
@@ -96,11 +112,11 @@ export default function OrganizerDashboard() {
         )}
       </section>
 
-      <ConfigurableDashboard />
+      {!showGuide && <ConfigurableDashboard />}
 
       <PlanUsageCard />
 
-      <div className="bg-card border border-border rounded-xl p-4 sm:p-5">
+      {!showGuide && <div className="bg-card border border-border rounded-xl p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <div>
             <h2 className="text-sm font-semibold">Active events</h2>
@@ -154,7 +170,7 @@ export default function OrganizerDashboard() {
             }
           />
         )}
-      </div>
+      </div>}
     </div>
   );
 }
