@@ -831,7 +831,14 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       return res.status(200).json({ booking: resume.booking, payment: resume.payment, alreadyPaid: true });
     }
     if (resume.kind === "pending") {
-      return res.status(200).json({ booking: resume.booking, payment: resume.payment });
+      // Hand back the attempt's open provider order so the exhibitor can carry on paying.
+      // Reusing an existing order never creates a new one; an attempt whose order is still
+      // being opened by a concurrent request has none yet, and the client asks to retry.
+      if (resume.payment.providerOrderId) {
+        const opened = await createProviderOrderForPayment({ paymentId: resume.payment.id });
+        return res.status(200).json({ booking: resume.booking, payment: opened.payment, order: opened.order });
+      }
+      return res.status(200).json({ booking: resume.booking, payment: resume.payment, order: null });
     }
     // Stale/failed/cancelled attempts fall through to the normal transition
     // and fresh-attempt claim below. Only the preflight's stale marker is

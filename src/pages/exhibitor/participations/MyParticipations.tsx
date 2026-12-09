@@ -260,9 +260,14 @@ export default function MyParticipations() {
   const [openWizardAfterReserve, setOpenWizardAfterReserve] = useState<string | null>(
     () => (location.state as { openBookingFor?: string } | null)?.openBookingFor ?? null
   );
+  // The dashboard's next steps send the exhibitor here to carry on with one booking.
+  const [continueBooking, setContinueBooking] = useState<string | null>(
+    () => (location.state as { continueBooking?: string } | null)?.continueBooking ?? null
+  );
   useEffect(() => {
     // Consume the hand-off so a refresh or back-navigation doesn't reopen the wizard.
-    if ((location.state as { openBookingFor?: string } | null)?.openBookingFor) {
+    const handOff = location.state as { openBookingFor?: string; continueBooking?: string } | null;
+    if (handOff?.openBookingFor || handOff?.continueBooking) {
       navigate(location.pathname, { replace: true, state: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -282,10 +287,17 @@ export default function MyParticipations() {
     new Promise((resolve) => {
       initiatePayment.mutate({ id, addOns }, {
         onSuccess: ({ booking, payment, order, alreadyPaid }) => {
-          if (alreadyPaid || !order) {
+          if (alreadyPaid) {
             toast.success("This participation has already been paid for.");
             closeWizard();
             resolve(true);
+            return;
+          }
+          if (!order) {
+            // Another tab or request is still opening this payment; nothing was charged.
+            toast.info("Your payment is still being set up. Please try again in a moment.");
+            closeWizard();
+            resolve(false);
             return;
           }
           setBookingReview({ booking, payment, order });
@@ -309,6 +321,19 @@ export default function MyParticipations() {
     setWizardFor(participation);
     if (participation.status === "payment_pending") startPayment(participation.id, []);
   };
+
+  useEffect(() => {
+    if (!continueBooking || isLoading || businessQuery.isLoading) return;
+    const target = participations.find((item) => item.id === continueBooking);
+    setContinueBooking(null);
+    if (!target) return;
+    document.getElementById(`booking-${target.id}`)?.scrollIntoView({ block: "center" });
+    if (!canManage || bookingBlock) return;
+    if (target.status === "approved") setStallPickerFor(target);
+    else if (target.status === "stall_reserved" && (target.stalls?.length ?? 0) > 0) setWizardFor(target);
+    else if (target.status === "payment_pending") handlePay(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [continueBooking, isLoading, businessQuery.isLoading, participations]);
 
   const handlePaymentSettled = (status: Payment["status"]) => {
     if (status === "paid") toast.success("Payment verified — your participation is now confirmed.");
@@ -378,7 +403,7 @@ export default function MyParticipations() {
             const reservedStall = p.stalls?.[0];
             const cancellable = ["applied", "stall_reserved"].includes(p.status);
             return (
-              <div key={p.id} className="bg-card border border-border rounded-xl p-5 space-y-3">
+              <div key={p.id} id={`booking-${p.id}`} className="scroll-mt-24 bg-card border border-border rounded-xl p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-3 mb-1">

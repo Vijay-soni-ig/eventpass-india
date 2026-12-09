@@ -17,6 +17,7 @@ import { hasExhibitorPermission } from "@/lib/permissions";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
+import { BookingNextSteps } from "@/components/exhibitor/BookingNextSteps";
 import { hasPendingExhibitorOnboarding } from "@/lib/exhibitorOnboarding";
 import { Reveal } from "@/components/ui/reveal";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -112,6 +113,8 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      {!participationsQuery.isError && <BookingNextSteps participations={participations} />}
 
       {businessQuery.isSelectionRequired ? (
         <div className="bg-muted/50 border border-border rounded-lg p-3.5 text-sm text-muted-foreground">
