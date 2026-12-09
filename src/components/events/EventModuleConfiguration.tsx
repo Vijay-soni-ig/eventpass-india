@@ -1,7 +1,9 @@
-import { useMemo } from "react";
-import { AlertCircle, Info, Loader2 } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
+import { useMemo, useState } from "react";
+import { AlertCircle, Check, ChevronsUpDown, Loader2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { useEvent, useEventModules, useSetEventModule, type EventModule } from "@/hooks/useEvents";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,6 +41,7 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
   const { user } = useAuth();
   const canUpdate = hasOrganizerPermission(user?.roles, "event:update");
   const setModule = useSetEventModule();
+  const [open, setOpen] = useState(false);
   // Archived events do not expose the module endpoint (409), so read-only state comes from the event payload.
   const archivedModules = event?.moduleEnablements;
   const enabled = useMemo(() => {
@@ -61,43 +64,58 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
   if (isLoading) return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading modules...</div>;
   if (isError || !event) return <div className="rounded-xl border border-destructive/30 bg-card p-6 text-sm text-destructive"><AlertCircle className="mr-2 inline h-4 w-4" />Could not load event modules. Refresh and try again.</div>;
 
-  return <section className="rounded-xl border border-border bg-card p-6 space-y-4">
+  const enabledModules = MODULES.filter((module) => enabled.get(module.value) === true);
+  const locked = !canUpdate || isArchived;
+
+  return <section className="rounded-xl border border-border bg-card p-6 space-y-3">
     <div>
       <h2 className="text-lg font-semibold">Event modules</h2>
-      <p className="text-sm text-muted-foreground">Enable only the capabilities this event needs. Disabled modules are also blocked at the API layer.</p>
-      {eventIsStandalone && <div className="mt-3 flex items-start gap-2 rounded-lg border border-info/30 bg-info/5 px-3 py-2 text-sm text-info-ink">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Stall booking still requires Exhibition-owned inventory. Event-native exhibitor participation and lead capture are available for standalone events.</span>
-      </div>}
-      {isArchived && <div className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">This event is archived. Restore it before changing modules.</div>}
-      {!canUpdate && <p className="text-sm text-warning-ink">You have view-only access to this event. Module changes require event update permission.</p>}
+      <p className="text-sm text-muted-foreground">Pick only what this event needs. Changes save as soon as you make them.</p>
+      {isArchived && <p className="mt-2 text-sm text-warning-ink">This event is archived. Restore it before changing modules.</p>}
+      {!canUpdate && !isArchived && <p className="mt-2 text-sm text-warning-ink">You have view-only access to this event. Module changes require event update permission.</p>}
     </div>
-    <div className="grid gap-3 md:grid-cols-2">
-      {MODULES.map((module) => {
-        const unsupported = eventIsStandalone && STANDALONE_UNSUPPORTED_MODULES.has(module.value);
-        const isEnabled = enabled.get(module.value) === true;
+
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Add a module" disabled={locked} className="w-full justify-between font-normal text-muted-foreground">
+          <span>Search and add modules</span>
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+        <Command>
+          <CommandInput placeholder="Search modules" aria-label="Search modules" />
+          <CommandList className="max-h-72">
+            <CommandEmpty>No module matches.</CommandEmpty>
+            <CommandGroup>
+              {MODULES.map((module) => {
+                const unsupported = eventIsStandalone && STANDALONE_UNSUPPORTED_MODULES.has(module.value);
+                const isEnabled = enabled.get(module.value) === true;
+                return <CommandItem key={module.value} value={`${module.label} ${module.description}`} disabled={unsupported || (setModule.isPending && setModule.variables?.moduleType === module.value)} onSelect={() => toggle(module.value, !isEnabled)}>
+                  <Check className={cn("mr-2 h-4 w-4 shrink-0", isEnabled ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{module.label}</span>
+                    <span className="block truncate text-xs opacity-70">{unsupported ? "Unavailable: needs an Exhibition event and its stall inventory." : module.description}</span>
+                  </span>
+                </CommandItem>;
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+
+    <ul className="flex flex-wrap gap-2" aria-label="Enabled modules">
+      {enabledModules.length === 0 && <li className="text-sm text-muted-foreground">No modules enabled yet.</li>}
+      {enabledModules.map((module) => {
         const busy = setModule.isPending && setModule.variables?.moduleType === module.value;
-        const disabled = !canUpdate || isArchived || unsupported || busy;
-        return <label key={module.value} className={`flex items-start gap-3 rounded-lg border p-4 ${disabled ? "cursor-default opacity-70" : "cursor-pointer hover:bg-muted/30"}`}>
-          <Checkbox
-            checked={isEnabled}
-            disabled={disabled}
-            onCheckedChange={(value) => toggle(module.value, value === true)}
-            aria-label={`${unsupported ? "Unavailable" : "Enable"} ${module.label}`}
-          />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2 font-medium">
-              {module.label}
-              {isEnabled && <Badge variant="secondary">Enabled</Badge>}
-              {unsupported && <Badge variant="outline">Unavailable</Badge>}
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">
-              {unsupported ? "Requires an Exhibition event and its stall inventory model." : module.description}
-            </span>
-          </span>
-        </label>;
+        return <li key={module.value} className="inline-flex items-center gap-1 rounded-full border bg-secondary py-1 pl-3 pr-1 text-sm">
+          {module.label}
+          <button type="button" disabled={locked || busy} onClick={() => toggle(module.value, false)} aria-label={`Remove ${module.label}`} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
+            {busy ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <X className="h-3 w-3" aria-hidden="true" />}
+          </button>
+        </li>;
       })}
-    </div>
+    </ul>
   </section>;
 }

@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { EventModule, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
-import { eventMutationRateLimit } from "../middleware/rateLimit";
+import { eventMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
+import { uploadEventCover, fileUrl, handleUpload } from "../middleware/upload";
 import { organizerIdsWithPermission } from "../lib/access";
 import { dateString, timeString } from "../lib/validation";
 import { logAudit } from "../lib/audit";
@@ -30,6 +31,9 @@ import {
 } from "../lib/entitlementService";
 
 const router = Router();
+
+/** An image the platform itself stored for an event (see POST /cover): a same-origin path, not a full http(s) address. */
+const uploadedEventImagePath = z.string().regex(/^\/(uploads|api\/storage\/public)\/event-covers(\/|%2F)[A-Za-z0-9._-]+$/, "Invalid image address");
 
 // ETX-EVENT-001C — genuinely independent, non-Exhibition Events only.
 // Organizer-scoped throughout: no bootstrap exemption (unlike
@@ -127,6 +131,27 @@ const listQuerySchema = z.object({
   if (query.dateFrom && query.dateTo && Date.parse(query.dateTo) < Date.parse(query.dateFrom)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateTo"], message: "dateTo cannot be before dateFrom" });
   }
+});
+
+// A cover image is uploaded before the event exists (Create Event) or while it is edited, so the upload is not tied
+// to an event row: it stores the file and returns its URL, which the form then saves as coverImageUrl.
+// Anyone who may create or edit events may upload one; the file is public like the exhibition covers.
+async function requireEventCoverUploadAccess(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) {
+  try {
+    const [creators, editors] = await Promise.all([
+      organizerIdsWithPermission(req.user!, "event:create"),
+      organizerIdsWithPermission(req.user!, "event:update"),
+    ]);
+    if (creators.length === 0 && editors.length === 0) return res.status(403).json({ error: "You do not have permission to upload an event cover" });
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+router.post("/cover", requireEventCoverUploadAccess, uploadRateLimit, handleUpload(uploadEventCover, "cover"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  return res.status(201).json({ url: fileUrl(req, "event-covers", req.file.filename) });
 });
 
 router.get("/", async (req, res) => {
@@ -279,7 +304,7 @@ const createEventSchema = z.object({
   coverImageUrl: z.string().optional(),
   seoTitle: z.string().trim().max(70).optional(),
   seoDescription: z.string().trim().max(160).optional(),
-  seoImageUrl: httpUrl(2000).optional().or(z.literal("")),
+  seoImageUrl: httpUrl(2000).or(uploadedEventImagePath).optional().or(z.literal("")),
   refundPolicy: z.string().optional(),
   terms: z.string().optional(),
   ticketProcessingFeePaidBy: z.enum(["organizer", "buyer"]).optional(),
@@ -540,7 +565,7 @@ const updateEventSchema = z
     coverImageUrl: z.string(),
     seoTitle: z.string().trim().max(70),
     seoDescription: z.string().trim().max(160),
-    seoImageUrl: httpUrl(2000).or(z.literal("")),
+    seoImageUrl: httpUrl(2000).or(uploadedEventImagePath).or(z.literal("")),
     refundPolicy: z.string(),
     terms: z.string(),
     // Who pays the payment processing fee on NEW orders, separately for

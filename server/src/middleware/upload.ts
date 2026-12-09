@@ -54,6 +54,7 @@ function makeUploader(subfolder: string, allowedMimeExtensions: Record<string, s
 
 export const uploadLogo = makeUploader("business-logos", IMAGE_MIME_EXTENSIONS, 2 * 1024 * 1024);
 export const uploadCover = makeUploader("exhibition-covers", IMAGE_MIME_EXTENSIONS);
+export const uploadEventCover = makeUploader("event-covers", IMAGE_MIME_EXTENSIONS);
 export const uploadFloorPlan = makeUploader("floor-plans", IMAGE_MIME_EXTENSIONS);
 export const uploadDocument = makeUploader("exhibitor-documents", DOCUMENT_MIME_EXTENSIONS);
 export const uploadParticipantDocument = makeUploader("participant-documents", DOCUMENT_MIME_EXTENSIONS);

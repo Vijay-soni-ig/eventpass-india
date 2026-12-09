@@ -26,7 +26,7 @@ export interface CreateEventInput {
   eventType: Exclude<EventType, "EXHIBITION">; title: string; description?: string; categoryId?: string;
   status?: EventStatus; visibility?: "public" | "private"; startDate?: string; endDate?: string; startTime?: string | null; endTime?: string | null;
   timezone?: string; venue?: string; venueId?: string | null; city?: string; latitude?: number | null; longitude?: number | null;
-  coverImageUrl?: string; modules?: EventModule[];
+  coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; modules?: EventModule[];
 }
 export interface UpdateEventInput {
   title?: string; description?: string; category?: string; categoryId?: string | null; status?: EventStatus;

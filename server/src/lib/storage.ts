@@ -8,6 +8,7 @@ export type StorageProvider = "local" | "s3";
 const PUBLIC_SUBFOLDERS = new Set([
   "business-logos",
   "exhibition-covers",
+  "event-covers",
   "floor-plans",
   "organizer-logos",
   "organizer-covers",

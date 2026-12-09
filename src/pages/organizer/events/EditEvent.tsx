@@ -17,6 +17,8 @@ import { useEvent, useEventModules, useUpdateEvent, type EventStatus, type Proce
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
+import { EventImageField } from "@/components/events/EventImageField";
+import { EventSeoSection } from "@/components/events/EventSeoSection";
 import EventModuleConfiguration from "@/components/events/EventModuleConfiguration";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 
@@ -221,41 +223,42 @@ export default function EditEvent() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={200} /></div>
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => set("description", e.target.value)} rows={5} maxLength={5000} /></div>
-          <div className="space-y-2"><Label htmlFor="event-category">Category</Label>
-            {linkedExhibition
-              ? <Input id="event-category" value={event.category?.name ?? ""} disabled aria-label="Exhibition category" />
-              : <EventCategorySelector value={form.categoryId} onChange={(v) => set("categoryId", v)} allowNone placeholder="Search and select category" />}
+          <div className="grid gap-6 md:col-span-2 md:grid-cols-3">
+            <div className="space-y-2"><Label htmlFor="event-category">Category</Label>
+              {linkedExhibition
+                ? <Input id="event-category" value={event.category?.name ?? ""} disabled aria-label="Exhibition category" />
+                : <EventCategorySelector value={form.categoryId} onChange={(v) => set("categoryId", v)} allowNone placeholder="Search and select category" />}
+            </div>
+            <div className="space-y-2"><Label htmlFor="event-status">Status</Label>
+              <Select value={form.status} onValueChange={(v) => set("status", v as EventStatus)}>
+                <SelectTrigger id="event-status"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(linkedExhibition
+                    ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES.filter((status) => status.value !== "CANCELLED")]
+                    // Cancelling refunds every order, so it is only offered from the event hub's "Cancel event and refund" dialog.
+                    : (event.status === "PUBLISHED" ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES] : STATUSES).filter((status) => status.value !== "CANCELLED" || event.status === "CANCELLED")
+                  ).map((status) =>
+                    <SelectItem key={status.value} value={status.value}>{status.label}</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           </div>
-          <div className="space-y-2"><Label htmlFor="event-status">Status</Label>
-            <Select value={form.status} onValueChange={(v) => set("status", v as EventStatus)}>
-              <SelectTrigger id="event-status"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {(linkedExhibition
-                  ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES.filter((status) => status.value !== "CANCELLED")]
-                  // Cancelling refunds every order, so it is only offered from the event hub's "Cancel event and refund" dialog.
-                  : (event.status === "PUBLISHED" ? [{ value: "PUBLISHED" as EventStatus, label: "Published" }, ...STATUSES] : STATUSES).filter((status) => status.value !== "CANCELLED" || event.status === "CANCELLED")
-                ).map((status) =>
-                  <SelectItem key={status.value} value={status.value}>{status.label}</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           <CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} />
-          <VenuePicker idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} />
-          <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="event-start-time">Start time</Label><Input id="event-start-time" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="event-end-time">End time</Label><Input id="event-end-time" type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} /></div>
+          <VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} />
+          <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
+            <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
+            <div className="space-y-2"><Label htmlFor="event-start-time">Start time</Label><Input id="event-start-time" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="event-end-time">End time</Label><Input id="event-end-time" type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} /></div>
+          </div>
 
-          {!linkedExhibition && <div className="space-y-2 md:col-span-2"><Label htmlFor="event-cover-image">Cover image URL</Label><Input id="event-cover-image" value={form.coverImageUrl} onChange={(e) => set("coverImageUrl", e.target.value)} /></div>}
+          {!linkedExhibition && <div className="md:col-span-2"><EventImageField id="event-cover" label="Cover image" hint="The main picture on the event page and in listings. Upload one or paste a link." value={form.coverImageUrl} onChange={(url) => set("coverImageUrl", url)} disabled={!canUpdate} /></div>}
 
-          {!linkedExhibition && <div className="md:col-span-2 rounded-xl border bg-muted/30 p-4 space-y-4">
-            <div><h2 className="font-semibold">SEO settings</h2><p className="text-sm text-muted-foreground">Optional metadata for the public event page. Leave blank to use the event title, description and cover image.</p></div>
-            <div className="space-y-2"><Label htmlFor="event-seo-title">SEO title</Label><Input id="event-seo-title" value={form.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} maxLength={70} placeholder={form.title || "Event title"} /><p className="text-xs text-muted-foreground">{form.seoTitle.length}/70 characters</p></div>
-            <div className="space-y-2"><Label htmlFor="event-seo-description">SEO description</Label><Textarea id="event-seo-description" value={form.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} maxLength={160} rows={3} placeholder={form.description || "Event description"} /><p className="text-xs text-muted-foreground">{form.seoDescription.length}/160 characters</p></div>
-            <div className="space-y-2"><Label htmlFor="event-seo-image">SEO image URL</Label><Input id="event-seo-image" value={form.seoImageUrl} onChange={(e) => set("seoImageUrl", e.target.value)} placeholder={form.coverImageUrl || "https://..."} /></div>
-          </div>}
+          {!linkedExhibition && <div className="md:col-span-2"><EventSeoSection values={{ seoTitle: form.seoTitle, seoDescription: form.seoDescription, seoImageUrl: form.seoImageUrl }} onChange={(seo) => setForm((f) => ({ ...f, ...seo }))} fallbackTitle={form.title} fallbackDescription={form.description} disabled={!canUpdate} /></div>}
 
           <div className="md:col-span-2 rounded-xl border bg-muted/30 p-4 space-y-4">
             <div>
