@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { Search, X, Calendar as CalendarIcon, MapPin, Grid, List, SlidersHorizontal, IndianRupee, ChevronDown, Tag } from "lucide-react";
@@ -22,6 +22,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import ExhibitionCard from "@/components/ExhibitionCard";
 import { useDiscover } from "@/hooks/useDiscover";
+import { usePublicEventCategories } from "@/hooks/usePublicEvents";
 import { EXHIBITION_CATEGORIES } from "@/lib/discovery";
 import type { DiscoverEventsResponse } from "@/types/discovery";
 
@@ -76,6 +77,12 @@ const ExhibitionListing = () => {
   const urlSearch = searchParams.get("search") || "";
   const selectedCity = searchParams.get("city") || "";
   const selectedCategory = searchParams.get("category") || "";
+  // The same platform taxonomy organizers pick from; the curated list is only the fallback while it loads.
+  const platformCategories = usePublicEventCategories();
+  const categoryNames = useMemo(() => {
+    const names = platformCategories.data?.categories.map((c) => c.name) ?? [];
+    return names.length > 0 ? names : [...EXHIBITION_CATEGORIES];
+  }, [platformCategories.data]);
   const selectedSort = searchParams.get("sort") || "featured";
   const urlMinPrice = searchParams.get("minPrice");
   const urlMaxPrice = searchParams.get("maxPrice");
@@ -239,7 +246,7 @@ const ExhibitionListing = () => {
     <div className="p-3 w-72">
       <p className="text-sm font-medium mb-2">Category</p>
       <div className="flex flex-wrap gap-2 max-h-64 overflow-y-auto">
-        {EXHIBITION_CATEGORIES.map((cat) => (
+        {categoryNames.map((cat) => (
           <button
             key={cat}
             type="button"
@@ -294,7 +301,7 @@ const ExhibitionListing = () => {
       <div>
         <Label className="text-base font-semibold mb-4 block">Category</Label>
         <div className="flex flex-wrap gap-2">
-          {EXHIBITION_CATEGORIES.map((cat) => (
+          {categoryNames.map((cat) => (
             <button
               key={cat}
               type="button"

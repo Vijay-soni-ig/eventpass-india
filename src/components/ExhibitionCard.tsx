@@ -87,6 +87,12 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
     </>
   );
 
+  const categoryChip = exhibition.category ? (
+    <span className="inline-flex max-w-full items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+      <span className="truncate">{exhibition.category}</span>
+    </span>
+  ) : null;
+
   if (layout === "list") {
     return (
       <Card className="overflow-hidden group transition-all duration-300 hover:shadow-lg border-border/50">
@@ -100,6 +106,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
 
           <CardContent className="flex-1 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="flex-1 min-w-0">
+              {categoryChip && <div className="mb-1">{categoryChip}</div>}
               <Link to={detailPath} className="block py-2.5 -my-2.5 md:py-0 md:my-0" onClick={onPrimaryClick}>
                 <h3 className="font-display text-base font-semibold leading-snug line-clamp-1 mb-1 text-foreground group-hover:text-primary transition-colors">
                   {exhibition.name}
@@ -181,6 +188,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
           </div>
         )}
         <div className="min-w-0 flex-1">
+          {categoryChip && <div className="mb-1">{categoryChip}</div>}
           <h3 className="font-display text-base font-semibold leading-snug line-clamp-2 text-foreground transition-colors duration-fast group-hover:text-primary">
             <Link
               to={detailPath}
