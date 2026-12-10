@@ -65,6 +65,16 @@ describe("otsuThreshold", () => {
   });
 });
 
+describe("narrow stalls", () => {
+  it("keeps a column of narrow stalls beside much bigger ones", () => {
+    const img = blank(900, 500);
+    for (let r = 0; r < 2; r += 1) for (let c = 0; c < 4; c += 1) outline(img, 40 + c * 140, 40 + r * 140, 120, 120);
+    for (let k = 0; k < 4; k += 1) outline(img, 700, 40 + k * 100, 28, 66);
+    const shapes = detectStallShapes(img);
+    expect(shapes.length).toBe(12);
+  });
+});
+
 describe("detectStallShapes", () => {
   it("finds every outlined stall in a grid with the right size", () => {
     const img = blank(800, 500);

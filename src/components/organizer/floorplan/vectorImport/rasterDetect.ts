@@ -356,12 +356,21 @@ const boxOf = (s: ShapeEntity) => {
 /** An outlined region this many times smaller than the typical stall is the inside of a letter or a symbol, not a stall. */
 const TINY_OUTLIER_FACTOR = 8;
 
+/** A small region whose short side is at least this share of the typical stall's side is a narrow stall, not a letter. */
+const THIN_STALL_SIDE = 0.15;
+
 /** Drops regions far smaller than the typical stall (counters of letters such as A, 0 or 8 enclose small paper regions). */
 function dropTinyOutliers(shapes: ShapeEntity[]): ShapeEntity[] {
   if (shapes.length < 6) return shapes;
   const areas = shapes.map((s) => boxOf(s).area).sort((a, b) => a - b);
   const median = areas[Math.floor(areas.length / 2)];
-  return shapes.filter((s) => boxOf(s).area >= median / TINY_OUTLIER_FACTOR);
+  // A narrow stall (a counter, a pillar-side booth) is small too, but its short side is still a stall's width, which
+  // a letter's counter never reaches.
+  const keepSide = Math.sqrt(median) * THIN_STALL_SIDE;
+  return shapes.filter((s) => {
+    const b = boxOf(s);
+    return b.area >= median / TINY_OUTLIER_FACTOR || Math.min(b.maxX - b.minX, b.maxY - b.minY) >= keepSide;
+  });
 }
 
 /** A shape this many times smaller than the box around it is a symbol or fixture inside that box, not a stall of its own. */
