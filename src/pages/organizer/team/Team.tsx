@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -47,14 +47,17 @@ const roleColors: Record<OrganizerRole, string> = {
 
 const invitableRoles: OrganizerRole[] = ["admin", "operations", "finance", "marketing", "scanner"];
 
+// What each role can do, matching the permission table on the server (server/src/lib/permissions.ts).
 const roleDescriptions: Record<OrganizerRole, string> = {
-  owner: "Full access",
-  admin: "Full operational control",
-  operations: "Manage exhibitions & stalls",
-  finance: "View payments & bookings",
-  marketing: "Content & promotion (read-only)",
-  scanner: "Check-in only",
+  owner: "Everything, including payouts, the plan and billing.",
+  admin: "Everything except payouts, the plan and billing.",
+  operations: "Events, exhibitions, tickets, stalls, exhibitors, registrations and check-in. No money.",
+  finance: "Payments and refunds, and bookings to check them against. Changes no event setup.",
+  marketing: "WhatsApp campaigns, registrations and leads. No money, changes no event setup.",
+  scanner: "Checks tickets in at the entrance, nothing else.",
 };
+
+const statusLabel = (status: string) => (status === "invited" ? "Invitation sent" : status === "active" ? "Active" : status.replace(/_/g, " "));
 
 export default function Team() {
   const { user } = useAuth();
@@ -124,6 +127,7 @@ export default function Team() {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Invite team member</DialogTitle>
+                <DialogDescription>They get an email with a link to join. The invitation expires in 7 days.</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2">
@@ -137,9 +141,9 @@ export default function Team() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Role</Label>
+                  <Label htmlFor="organizer-team-invite-role">Role</Label>
                   <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as OrganizerRole)}>
-                    <SelectTrigger aria-label="Role">
+                    <SelectTrigger id="organizer-team-invite-role" aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -150,6 +154,7 @@ export default function Team() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {inviteRole && <p className="text-xs text-muted-foreground" role="status">{roleDescriptions[inviteRole]}</p>}
                 </div>
                 <div className="flex justify-end gap-3 pt-4">
                   <Button variant="outline" onClick={() => setIsInviteOpen(false)}>
@@ -167,26 +172,26 @@ export default function Team() {
         }
       />
 
-      {/* Role Permissions Info */}
-      <div className="bg-card border border-border rounded-xl p-6">
-        <h3 className="font-semibold flex items-center gap-2 mb-4">
-          <Users className="w-5 h-5 text-primary" />
-          Role Permissions
-        </h3>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {Object.entries(roleLabels).map(([key, label]) => (
-            <div key={key} className={`rounded-lg p-3 ${roleColors[key as OrganizerRole]}`}>
-              <p className="font-medium text-sm">{label}</p>
-              <p className="text-xs mt-1">{roleDescriptions[key as OrganizerRole]}</p>
+      {/* What each role can do */}
+      <details className="group rounded-xl border border-border bg-card p-4">
+        <summary className="flex cursor-pointer items-center gap-2 font-semibold">
+          <Users className="h-5 w-5 text-primary" aria-hidden="true" />
+          What each role can do
+        </summary>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {(Object.keys(roleLabels) as OrganizerRole[]).map((role) => (
+            <div key={role} className="rounded-lg border border-border p-3">
+              <dt><span className={`rounded-md px-2 py-0.5 text-xs font-medium ${roleColors[role]}`}>{roleLabels[role]}</span></dt>
+              <dd className="mt-2 text-sm text-muted-foreground">{roleDescriptions[role]}</dd>
             </div>
           ))}
-        </div>
-      </div>
+        </dl>
+      </details>
 
       {/* Team Members List */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         <div className="p-4 border-b border-border">
-          <h3 className="font-semibold">Team Members ({members.length})</h3>
+          <h3 className="font-semibold">Team members ({members.length})</h3>
         </div>
 
         {isLoading ? (
@@ -205,7 +210,12 @@ export default function Team() {
                     </span>
                   </div>
                   <div className="min-w-0">
-                    {member.user?.fullName && <p className="truncate text-sm font-semibold">{member.user.fullName}</p>}
+                    {member.user?.fullName && (
+                      <p className="truncate text-sm font-semibold">
+                        {member.user.fullName}
+                        {member.userId === user?.id && <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span>}
+                      </p>
+                    )}
                     <p className="font-medium flex min-w-0 items-center gap-1">
                       <Mail className="w-3 h-3 shrink-0 text-muted-foreground" />
                       <span className="truncate">{memberEmail(member) ?? "Unknown"}</span>
@@ -216,7 +226,7 @@ export default function Team() {
                   <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
                     {roleLabels[member.role]}
                   </span>
-                  <StatusBadge status={member.status} />
+                  <StatusBadge status={member.status} label={statusLabel(member.status)} />
                   {canManage && member.role !== "owner" && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

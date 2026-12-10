@@ -103,7 +103,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
     "checkin:override", "lead:manage", "lead:analytics", "lead:view", "lead:export",
     "organizerMember:manage", "organizerMember:view", "organizerProfile:manage", "organizerGallery:manage",
     "exhibitionExhibitor:manage", "exhibitionExhibitor:view", "eventExhibitor:manage", "eventExhibitor:view", "registration:view", "registration:manage",
-    "dashboard:view", "dashboard:manage",
+    "dashboard:view", "dashboard:manage", "whatsappCampaign:view", "whatsappCampaign:manage",
   ],
   // Operations runs the show day-to-day, but has no visibility into money
   // and cannot manage who's on the team.
@@ -122,10 +122,11 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
     "exhibition:view", "event:view", "venue:view", "booking:view", "payment:view", "payment:manage",
     "organizerMember:view", "exhibitionExhibitor:view", "dashboard:view",
   ],
-  // No marketing/campaign features exist yet, but lead conversion stats are
-  // squarely a marketing concern, so this role gets read-only analytics.
+  // Marketing reads lead conversion and registrations, and runs the WhatsApp
+  // campaigns; it sees no money and changes no event setup.
   ORGANIZER_MARKETING: [
     "exhibition:view", "event:view", "venue:view", "organizerMember:view", "exhibitionExhibitor:view", "registration:view", "lead:analytics", "lead:view", "dashboard:view",
+    "whatsappCampaign:view", "whatsappCampaign:manage",
   ],
   // Scanner can see exhibition context (to know what they're scanning for)
   // and scan, nothing else.
