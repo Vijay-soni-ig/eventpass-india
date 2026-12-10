@@ -54,6 +54,7 @@ test.describe("Organizer registration tools", () => {
     const { token, headers, eventId } = await createOrganizerWithRegistrationEvent(request);
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
     await page.goto(`/organizer/registrations?eventId=${eventId}`);
+    await page.getByRole("tab", { name: "Settings & reports" }).click();
 
     await expect(page.getByRole("heading", { name: "Registration settings" })).toBeVisible();
     const waitlist = page.getByLabel("Waitlist when full");
@@ -71,7 +72,7 @@ test.describe("Organizer registration tools", () => {
     expect(settings.capacity).toBe(5);
     expect(settings.waitlistEnabled).toBe(true);
 
-    // A reload shows what was saved.
+    // A reload shows what was saved, on the same tab.
     await page.reload();
     await expect(page.getByLabel("Waitlist when full")).toBeChecked();
     await expect(page.getByLabel(/^Capacity/)).toHaveValue("5");
@@ -81,6 +82,7 @@ test.describe("Organizer registration tools", () => {
     const { token, headers, eventId } = await createOrganizerWithRegistrationEvent(request);
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
     await page.goto(`/organizer/registrations?eventId=${eventId}`);
+    await page.getByRole("tab", { name: "Settings & reports" }).click();
 
     await expect(page.getByRole("heading", { name: "Emailed report" })).toBeVisible();
     await page.getByLabel("How often").click();
