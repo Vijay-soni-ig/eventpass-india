@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckCircle2, Mail, ChevronLeft, ChevronRight, Download, NotebookPen, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, Mail, ChevronLeft, ChevronRight, Download, NotebookPen, Search, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
@@ -18,6 +18,18 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import {
+  REGISTRATION_STATUS,
+  REGISTRATION_VIEWS,
+  registrationSummary,
+  registrationTabFromParam,
+  registrationViewCounts,
+  type RegistrationStatus,
+  type RegistrationTab,
+  type RegistrationView,
+} from "@/lib/registrationList";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/dateFormat";
 
@@ -27,7 +39,7 @@ type Registration = {
   email: string;
   phone: string | null;
   companyName: string | null;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
+  status: RegistrationStatus;
   registeredAt: string;
   confirmedAt: string | null;
   cancelledAt: string | null;
@@ -54,8 +66,7 @@ type Analytics = {
   trend: Array<{ date: string; registrations: number }>;
 };
 
-const statusBadge = (status: Registration["status"]) =>
-  status === "CONFIRMED" ? "verified" : status === "PENDING" ? "pending" : status === "WAITLISTED" ? "reserved" : "suspended";
+const PAGE_SIZE = 25;
 
 const toDraft = (settings: Settings) => ({
   enabled: settings.enabled,
@@ -70,8 +81,10 @@ export default function OrganizerRegistrations() {
   const events = (eventsData?.events ?? []).filter((event) => event.moduleEnablements?.some((module) => module.moduleType === "REGISTRATION" && module.enabled));
   const requestedEventId = params.get("eventId");
   const eventId = requestedEventId && events.some((event) => event.id === requestedEventId) ? requestedEventId : events[0]?.id || "";
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("ALL");
+  const [status, setStatus] = useState<RegistrationView>("ALL");
+  const tab = registrationTabFromParam(params.get("tab"));
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ registrations: Registration[]; total: number; pageSize: number } | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -98,6 +111,19 @@ export default function OrganizerRegistrations() {
   const [addForm, setAddForm] = useState({ fullName: "", email: "", phone: "", companyName: "" });
 
   useEffect(() => { setSelected(new Set()); }, [eventId, page, search, status, retryKey]);
+  // Another event's rows must not show while the new event loads.
+  useEffect(() => { setData(null); setAnalytics(null); }, [eventId]);
+
+  // Search once typing pauses, not on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const setTab = (next: RegistrationTab) => setParams((current) => {
+    if (next === "list") current.delete("tab"); else current.set("tab", next);
+    return current;
+  }, { replace: true });
 
   const selectedEvent = useMemo(() => events.find((event) => event.id === eventId), [events, eventId]);
 
@@ -112,7 +138,7 @@ export default function OrganizerRegistrations() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const query = new URLSearchParams({ eventId, page: String(page), limit: "20" });
+    const query = new URLSearchParams({ eventId, page: String(page), limit: String(PAGE_SIZE) });
     if (status !== "ALL") query.set("status", status);
     if (search.trim()) query.set("search", search.trim());
     api.get<{ registrations: Registration[]; total: number; page: number; pageSize: number }>(`/api/organizer/registrations?${query}`)
@@ -214,17 +240,25 @@ export default function OrganizerRegistrations() {
     return () => { cancelled = true; };
   }, [eventId, retryKey]);
 
-  const updateStatus = async (id: string, next: "CONFIRMED" | "CANCELLED") => {
+  const updateStatus = async (registration: Registration, next: "CONFIRMED" | "CANCELLED") => {
+    if (next === "CANCELLED") {
+      const ok = await confirm({
+        title: `Cancel ${registration.fullName}'s registration?`,
+        description: "They will be notified and their spot released. A cancelled registration cannot be reopened.",
+        confirmLabel: "Cancel registration",
+        cancelLabel: "Keep it",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     try {
-      await api.patch<{ registration: Registration }>(`/api/organizer/registrations/${id}/status`, {
+      await api.patch<{ registration: Registration }>(`/api/organizer/registrations/${registration.id}/status`, {
         status: next,
         ...(next === "CANCELLED" ? { cancellationReason: "Cancelled by organizer" } : {}),
       });
       toast.success(next === "CONFIRMED" ? "Registration confirmed" : "Registration cancelled");
-      setData((current) => current ? {
-        ...current,
-        registrations: current.registrations.map((item) => item.id === id ? { ...item, status: next, confirmedAt: next === "CONFIRMED" ? new Date().toISOString() : item.confirmedAt, cancelledAt: next === "CANCELLED" ? new Date().toISOString() : null } : item),
-      } : current);
+      // Reload the list and the counts: a cancellation can move someone up from the waitlist.
+      setRetryKey((value) => value + 1);
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Unable to update registration");
     }
@@ -349,20 +383,21 @@ export default function OrganizerRegistrations() {
 
   if (eventsLoading) return <LoadingState label="Loading events..." />;
   if (!events.length) return <EmptyState icon={UserRoundCheck} title="No registration-enabled events" description="Enable the Registration module for an event to manage visitor registrations here." />;
-  if (error) return <ErrorState title="Couldn't load registrations" description={error} onRetry={() => setRetryKey((value) => value + 1)} />;
 
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)));
+  const total = data?.total ?? 0;
+  const pageSize = data?.pageSize ?? PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const counts = registrationViewCounts(analytics?.totals);
+  const summary = registrationSummary(settings, analytics?.totals);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Registrations" description="Manage visitor registrations, approvals, capacity and cancellations."
+        title="Registrations" description="Approve, add and manage the people registering for your events."
         actions={
           <>
-            <Select value={eventId} onValueChange={(value) => { setParams({ eventId: value }); setPage(1); }}>
-          <SelectTrigger aria-label="Event" className="w-full lg:w-80"><SelectValue placeholder="Select event" /></SelectTrigger>
-          <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
-        </Select>
             <Button onClick={() => setAddOpen(true)}>
               <UserPlus className="mr-1.5 h-4 w-4" />Add attendee
             </Button>
@@ -412,190 +447,219 @@ export default function OrganizerRegistrations() {
         </DialogContent>
       </Dialog>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{data?.total ?? 0}</p><p className="text-sm text-muted-foreground">Matching registrations</p></div>
-        <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{settings?.capacity ?? "∞"}</p><p className="text-sm text-muted-foreground">Capacity</p></div>
-        <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{settings?.requiresApproval ? "Manual" : "Automatic"}</p><p className="text-sm text-muted-foreground">Approval mode</p></div>
-        <div className="rounded-xl border bg-card p-4"><p className="text-2xl font-bold">{settings?.enabled === false ? "Off" : "On"}</p><p className="text-sm text-muted-foreground">Registration</p></div>
-      </div>
-
-      <div className="rounded-xl border bg-card p-4 flex flex-col gap-3 md:flex-row">
-        <Input aria-label="Search registrations by name, email or company" className="md:max-w-md" placeholder="Search name, email or company..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-          <SelectTrigger aria-label="Filter by status" className="w-full md:w-48"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All statuses</SelectItem>
-            <SelectItem value="PENDING">Pending</SelectItem>
-            <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-            <SelectItem value="WAITLISTED">Waitlisted</SelectItem>
-            <SelectItem value="CANCELLED">Cancelled</SelectItem>
-          </SelectContent>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search registrations by name, email or company" className="pl-9" placeholder="Search name, email or company..." value={searchInput} onChange={(event) => setSearchInput(event.target.value)} />
+        </div>
+        <Select value={eventId} onValueChange={(value) => { setParams({ eventId: value, ...(tab !== "list" ? { tab } : {}) }); setPage(1); }}>
+          <SelectTrigger aria-label="Event" className="sm:w-72"><SelectValue placeholder="Select event" /></SelectTrigger>
+          <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
         </Select>
       </div>
 
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-secondary/40 p-3" role="region" aria-label="Bulk actions">
-          <span className="text-sm font-medium">{selected.size} selected</span>
-          <Button size="sm" disabled={bulkBusy || pendingSelected === 0} onClick={() => bulkUpdate("CONFIRMED")} title={pendingSelected === 0 ? "None of the selected registrations are pending" : undefined}>
-            <CheckCircle2 className="mr-1.5 h-4 w-4" />Approve{pendingSelected ? ` ${pendingSelected}` : ""} pending
-          </Button>
-          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => bulkUpdate("CANCELLED")}>
-            <XCircle className="mr-1.5 h-4 w-4" />Cancel selected
-          </Button>
-          <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setSelected(new Set())}>Clear selection</Button>
+      <div>
+        <div role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {REGISTRATION_VIEWS.map((tile) => (
+            <button
+              key={tile.value}
+              type="button"
+              aria-pressed={status === tile.value}
+              onClick={() => { setStatus(tile.value); setPage(1); setTab("list"); }}
+              className={cn(
+                "rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-primary/50",
+                status === tile.value ? "border-primary ring-1 ring-primary" : "border-border"
+              )}
+            >
+              <span className={cn("block text-xl font-bold", tile.tone)}>{counts ? counts[tile.value] : "–"}</span>
+              <span className="block text-sm text-muted-foreground">{tile.label}</span>
+            </button>
+          ))}
         </div>
-      )}
-
-      {loading ? <LoadingState label="Loading registrations..." /> : !data?.registrations.length ? (
-        <EmptyState icon={UserRoundCheck} title="No registrations found" description={search || status !== "ALL" ? "Try changing your filters." : `No registrations have been submitted for ${selectedEvent?.title ?? "this event"} yet.`} />
-      ) : (
-        <div className="rounded-xl border bg-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <StackTable className="w-full">
-              <thead className="bg-secondary/50"><tr>
-                <th className="w-10 p-4"><Checkbox aria-label="Select all registrations on this page" checked={allSelected} disabled={selectableIds.length === 0} onCheckedChange={(checked) => setSelected(checked ? new Set(selectableIds) : new Set())} /></th>
-                <th className="text-left p-4 text-sm font-medium">Visitor</th>
-                <th className="text-left p-4 text-sm font-medium">Company</th>
-                <th className="text-left p-4 text-sm font-medium">Status</th>
-                <th className="text-left p-4 text-sm font-medium">Registered</th>
-                <th className="text-right p-4 text-sm font-medium">Actions</th>
-              </tr></thead>
-              <tbody className="divide-y divide-border">
-                {data.registrations.map((registration) => (
-                  <tr key={registration.id}>
-                    <td className="p-4"><Checkbox aria-label={`Select registration for ${registration.fullName}`} checked={selected.has(registration.id)} disabled={registration.status === "CANCELLED"} onCheckedChange={(checked) => toggleSelected(registration.id, checked === true)} /></td>
-                    <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p>{registration.organizerNote?.note && <p className="mt-1 max-w-md truncate text-sm italic text-muted-foreground" title={registration.organizerNote.note}>Note: {registration.organizerNote.note}</p>}</td>
-                    <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
-                    <td className="p-4"><StatusBadge status={statusBadge(registration.status)} label={registration.status === "WAITLISTED" ? "Waitlisted" : undefined} /></td>
-                    <td className="p-4 text-sm text-muted-foreground">{formatDateTime(registration.registeredAt)}</td>
-                    <td className="p-4"><div className="flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => openNote(registration)} aria-label={`${registration.organizerNote?.note ? "Edit" : "Add"} note for ${registration.fullName}`}><NotebookPen className="mr-1.5 h-4 w-4" />{registration.organizerNote?.note ? "Edit note" : "Add note"}</Button>
-                      {registration.status === "PENDING" && <Button size="sm" onClick={() => updateStatus(registration.id, "CONFIRMED")}><CheckCircle2 className="mr-1.5 h-4 w-4" />Approve</Button>}
-                      {registration.status !== "CANCELLED" && <Button size="sm" variant="outline" onClick={() => updateStatus(registration.id, "CANCELLED")}><XCircle className="mr-1.5 h-4 w-4" />Cancel</Button>}
-                    </div></td>
-                  </tr>
-                ))}
-              </tbody>
-            </StackTable>
-          </div>
-          <div className="flex items-center justify-between border-t p-4">
-            <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
-            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft className="h-4 w-4" />Previous</Button><Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next<ChevronRight className="h-4 w-4" /></Button></div>
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex items-center gap-2"><BarChart3 className="h-5 w-5" /><h2 className="font-semibold">Registration analytics</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Event-scoped registration performance for the selected event.</p>
-        {analyticsLoading ? <div className="mt-4"><LoadingState label="Loading analytics..." /></div> : analytics ? (
-          <>
-            <div className="mt-4 grid grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="rounded-lg border p-3"><p className="text-xl font-bold">{analytics.totals.total}</p><p className="text-xs text-muted-foreground">Total</p></div>
-              <div className="rounded-lg border p-3"><p className="text-xl font-bold">{analytics.totals.pending}</p><p className="text-xs text-muted-foreground">Pending</p></div>
-              <div className="rounded-lg border p-3"><p className="text-xl font-bold">{analytics.totals.confirmed}</p><p className="text-xs text-muted-foreground">Confirmed</p></div>
-              <div className="rounded-lg border p-3"><p className="text-xl font-bold">{analytics.totals.cancelled}</p><p className="text-xs text-muted-foreground">Cancelled</p></div>
-              <div className="rounded-lg border p-3"><p className="text-xl font-bold">{analytics.approvalRate}%</p><p className="text-xs text-muted-foreground">Confirmation rate</p></div>
-            </div>
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">Capacity utilization</span>
-                <span className="text-muted-foreground">{analytics.capacity.utilization === null ? "Unlimited" : `${analytics.capacity.utilization}% of ${analytics.capacity.configured}`}</span>
-              </div>
-              {analytics.capacity.utilization !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, analytics.capacity.utilization)}%` }} /></div>}
-            </div>
-            {analytics.funnel && (() => {
-              const funnel = analytics.funnel;
-              const steps = [
-                { label: "Registered", value: funnel.registered },
-                { label: "Confirmed", value: funnel.confirmed },
-                { label: "Bought a ticket", value: funnel.ticketed },
-                { label: "Checked in", value: funnel.checkedIn },
-              ];
-              const base = Math.max(1, funnel.registered);
-              return (
-                <div className="mt-5">
-                  <p className="text-sm font-medium">Registration funnel</p>
-                  <p className="text-xs text-muted-foreground">Active registrations only (cancelled ones are left out).</p>
-                  <ul className="mt-3 space-y-2">
-                    {steps.map((step) => {
-                      const percent = Math.round((step.value / base) * 100);
-                      return (
-                        <li key={step.label}>
-                          <div className="flex items-center justify-between text-sm"><span>{step.label}</span><span className="text-muted-foreground">{step.value} · {percent}%</span></div>
-                          <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} /></div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })()}
-            {analytics.bySource && analytics.bySource.some((item) => item.count > 0) && (
-              <div className="mt-5">
-                <p className="text-sm font-medium">Where registrations came from</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {analytics.bySource.filter((item) => item.count > 0).map((item) => (
-                    <span key={item.source} className="rounded-full border px-3 py-1 text-sm">
-                      {item.source === "PUBLIC" ? "Visitor sign-up" : item.source === "ORGANIZER" ? "Added by organizer" : "Added by admin"}: <strong>{item.count}</strong>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="mt-5">
-              <p className="text-sm font-medium">Registrations — last 30 days</p>
-              <div className="mt-3 grid grid-cols-10 gap-1 items-end h-24">
-                {analytics.trend.map((point) => {
-                  const max = Math.max(1, ...analytics.trend.map((item) => item.registrations));
-                  return <div key={point.date} title={`${point.date}: ${point.registrations}`} className="flex h-full flex-col justify-end"><div className="rounded-t bg-primary/70" style={{ height: `${Math.max(4, (point.registrations / max) * 100)}%` }} /></div>;
-                })}
-              </div>
-              <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{analytics.trend[0]?.date}</span><span>{analytics.trend.at(-1)?.date}</span></div>
-            </div>
-          </>
-        ) : <p className="mt-4 text-sm text-muted-foreground">Analytics are unavailable for this event.</p>}
-      </div>
-
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex items-center gap-2"><Mail className="h-5 w-5" /><h2 className="font-semibold">Emailed report</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Get the full registrations CSV in your inbox automatically, at 8:00 AM India time. It is sent only to your own account and stops when the event ends.</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <div className="grid gap-2">
-            <Label htmlFor="report-frequency">How often</Label>
-            <Select value={reportFrequency} onValueChange={(value) => setReportFrequency(value as "DAILY" | "WEEKLY")}>
-              <SelectTrigger id="report-frequency" className="w-48"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="DAILY">Every day</SelectItem>
-                <SelectItem value="WEEKLY">Every Monday</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <Button size="sm" onClick={() => saveReport(true)} disabled={reportBusy || !eventId}>{report?.enabled ? "Update schedule" : report ? "Turn back on" : "Schedule report"}</Button>
-          {report && <Button size="sm" variant="outline" onClick={sendReportNow} disabled={reportBusy}>Email me a copy now</Button>}
-          {report?.enabled && <Button size="sm" variant="outline" onClick={() => saveReport(false)} disabled={reportBusy}>Pause</Button>}
-          {report && <Button size="sm" variant="ghost" onClick={removeReport} disabled={reportBusy}>Remove</Button>}
-        </div>
-        {report && (
-          <p className="mt-3 text-sm text-muted-foreground" role="status">
-            {report.enabled ? `Next report: ${formatDateTime(report.nextRunAt)}.` : "Paused."}
-            {report.lastSentAt ? ` Last sent ${formatDateTime(report.lastSentAt)}.` : ""}
+        {summary && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {summary}
+            {" · "}
+            <button type="button" className="text-primary hover:underline" onClick={() => setTab("settings")}>Change settings</button>
           </p>
         )}
-        {report?.lastError && <p className="mt-2 text-sm text-destructive" role="alert">Last problem: {report.lastError}</p>}
       </div>
 
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex items-center gap-2"><Settings2 className="h-5 w-5" /><h2 className="font-semibold">Registration settings</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Control who can register and what happens when the event fills up.</p>
-        {settingsLoading ? <LoadingState label="Loading settings..." /> : settingsDraft && <div className="mt-4 space-y-4 text-sm">
-          <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-enabled">Registration open</Label><Switch id="reg-enabled" checked={settingsDraft.enabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, enabled: checked })} /></div>
-          <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-approval">Approve each registration manually</Label><Switch id="reg-approval" checked={settingsDraft.requiresApproval} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, requiresApproval: checked })} /></div>
-          <div className="grid gap-2 sm:max-w-xs"><Label htmlFor="reg-capacity">Capacity <span className="text-muted-foreground">(empty for unlimited)</span></Label><Input id="reg-capacity" type="number" min={1} inputMode="numeric" value={settingsDraft.capacity} onChange={(e) => setSettingsDraft({ ...settingsDraft, capacity: e.target.value })} /></div>
-          <div className="flex items-start justify-between gap-4"><div><Label htmlFor="reg-waitlist">Waitlist when full</Label><p className="text-xs text-muted-foreground">People who register after capacity is reached join a queue and are moved up automatically, oldest first, when a seat frees up.</p></div><Switch id="reg-waitlist" checked={settingsDraft.waitlistEnabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, waitlistEnabled: checked })} /></div>
-          <Button size="sm" onClick={saveSettings} disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</Button>
-        </div>}
-      </div>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as RegistrationTab)}>
+        <TabsList>
+          <TabsTrigger value="list">Registrations</TabsTrigger>
+          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="settings">Settings &amp; reports</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="list" className="mt-4 space-y-4">
+          {selected.size > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-secondary/40 p-3" role="region" aria-label="Bulk actions">
+              <span className="text-sm font-medium">{selected.size} selected</span>
+              <Button size="sm" disabled={bulkBusy || pendingSelected === 0} onClick={() => bulkUpdate("CONFIRMED")} title={pendingSelected === 0 ? "None of the selected registrations need approval" : undefined}>
+                <CheckCircle2 className="mr-1.5 h-4 w-4" />Approve{pendingSelected ? ` ${pendingSelected}` : ""}
+              </Button>
+              <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => bulkUpdate("CANCELLED")}>
+                <XCircle className="mr-1.5 h-4 w-4" />Cancel selected
+              </Button>
+              <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setSelected(new Set())}>Clear selection</Button>
+            </div>
+          )}
+
+          {error ? (
+            <ErrorState title="Couldn't load registrations" description={error} onRetry={() => setRetryKey((value) => value + 1)} />
+          ) : loading && !data ? <LoadingState label="Loading registrations..." /> : !data?.registrations.length ? (
+            <EmptyState icon={UserRoundCheck} title={search || status !== "ALL" ? "No registrations match your filters" : "No registrations yet"} description={search || status !== "ALL" ? undefined : `No one has registered for ${selectedEvent?.title ?? "this event"} yet. You can add walk-ins and guests with Add attendee.`} />
+          ) : (
+            <div className={cn("rounded-xl border bg-card overflow-hidden", loading && "opacity-70")} aria-busy={loading}>
+              <div className="overflow-x-auto">
+                <StackTable className="w-full">
+                  <thead className="bg-secondary/50"><tr>
+                    <th className="w-10 p-4"><Checkbox aria-label="Select all registrations on this page" checked={allSelected} disabled={selectableIds.length === 0} onCheckedChange={(checked) => setSelected(checked ? new Set(selectableIds) : new Set())} /></th>
+                    <th className="text-left p-4 text-sm font-medium">Visitor</th>
+                    <th className="text-left p-4 text-sm font-medium">Company</th>
+                    <th className="text-left p-4 text-sm font-medium">Status</th>
+                    <th className="text-left p-4 text-sm font-medium">Registered</th>
+                    <th className="text-right p-4 text-sm font-medium">Actions</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {data.registrations.map((registration) => {
+                      const meta = REGISTRATION_STATUS[registration.status];
+                      return (
+                        <tr key={registration.id} className="hover:bg-secondary/30">
+                          <td className="p-4"><Checkbox aria-label={`Select registration for ${registration.fullName}`} checked={selected.has(registration.id)} disabled={registration.status === "CANCELLED"} onCheckedChange={(checked) => toggleSelected(registration.id, checked === true)} /></td>
+                          <td className="p-4"><p className="font-medium">{registration.fullName}</p><p className="text-sm text-muted-foreground break-all">{registration.email}{registration.phone ? ` · ${registration.phone}` : ""}</p>{registration.organizerNote?.note && <p className="mt-1 max-w-md truncate text-sm italic text-muted-foreground" title={registration.organizerNote.note}>Note: {registration.organizerNote.note}</p>}</td>
+                          <td className="p-4 text-muted-foreground">{registration.companyName || "—"}</td>
+                          <td className="p-4"><StatusBadge status={meta.badge} label={meta.label} /></td>
+                          <td className="p-4 text-sm text-muted-foreground whitespace-nowrap">{formatDateTime(registration.registeredAt)}</td>
+                          <td className="p-4"><div className="flex justify-end gap-2">
+                            {registration.status === "PENDING" && <Button size="sm" onClick={() => updateStatus(registration, "CONFIRMED")} aria-label={`Approve ${registration.fullName}`}><CheckCircle2 className="mr-1.5 h-4 w-4" />Approve</Button>}
+                            {registration.status !== "CANCELLED" && <Button size="sm" variant="outline" onClick={() => updateStatus(registration, "CANCELLED")} aria-label={`Cancel ${registration.fullName}'s registration`}><XCircle className="mr-1.5 h-4 w-4" />Cancel</Button>}
+                            <Button size="sm" variant="ghost" onClick={() => openNote(registration)} aria-label={`${registration.organizerNote?.note ? "Edit" : "Add"} note for ${registration.fullName}`}><NotebookPen className="mr-1.5 h-4 w-4" />{registration.organizerNote?.note ? "Edit note" : "Note"}</Button>
+                          </div></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </StackTable>
+              </div>
+              <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm text-muted-foreground" aria-live="polite">Showing {from}–{to} of {total} registrations · Page {page} of {totalPages}</span>
+                <div className="flex gap-2"><Button size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}><ChevronLeft className="h-4 w-4" />Previous</Button><Button size="sm" variant="outline" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next<ChevronRight className="h-4 w-4" /></Button></div>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="analytics" className="mt-4">
+          <div className="rounded-xl border bg-card p-5">
+            <div className="flex items-center gap-2"><BarChart3 className="h-5 w-5" /><h2 className="font-semibold">Registration analytics</h2></div>
+            <p className="mt-1 text-sm text-muted-foreground">How registrations for {selectedEvent?.title ?? "this event"} are doing.</p>
+            {analyticsLoading ? <div className="mt-4"><LoadingState label="Loading analytics..." /></div> : analytics ? (
+              <>
+                <p className="mt-4 text-sm"><span className="font-medium">Confirmation rate:</span> <span className="text-muted-foreground">{analytics.approvalRate}% of registrations are confirmed</span></p>
+                <div className="mt-4">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Capacity utilization</span>
+                    <span className="text-muted-foreground">{analytics.capacity.utilization === null ? "Unlimited" : `${analytics.capacity.utilization}% of ${analytics.capacity.configured}`}</span>
+                  </div>
+                  {analytics.capacity.utilization !== null && <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, analytics.capacity.utilization)}%` }} /></div>}
+                </div>
+                {analytics.funnel && (() => {
+                  const funnel = analytics.funnel;
+                  const steps = [
+                    { label: "Registered", value: funnel.registered },
+                    { label: "Confirmed", value: funnel.confirmed },
+                    { label: "Bought a ticket", value: funnel.ticketed },
+                    { label: "Checked in", value: funnel.checkedIn },
+                  ];
+                  const base = Math.max(1, funnel.registered);
+                  return (
+                    <div className="mt-5">
+                      <p className="text-sm font-medium">Registration funnel</p>
+                      <p className="text-xs text-muted-foreground">Active registrations only (cancelled ones are left out).</p>
+                      <ul className="mt-3 space-y-2">
+                        {steps.map((step) => {
+                          const percent = Math.round((step.value / base) * 100);
+                          return (
+                            <li key={step.label}>
+                              <div className="flex items-center justify-between text-sm"><span>{step.label}</span><span className="text-muted-foreground">{step.value} · {percent}%</span></div>
+                              <div className="mt-1 h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} /></div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })()}
+                {analytics.bySource && analytics.bySource.some((item) => item.count > 0) && (
+                  <div className="mt-5">
+                    <p className="text-sm font-medium">Where registrations came from</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {analytics.bySource.filter((item) => item.count > 0).map((item) => (
+                        <span key={item.source} className="rounded-full border px-3 py-1 text-sm">
+                          {item.source === "PUBLIC" ? "Visitor sign-up" : item.source === "ORGANIZER" ? "Added by organizer" : "Added by admin"}: <strong>{item.count}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="mt-5">
+                  <p className="text-sm font-medium">Registrations — last 30 days</p>
+                  <div className="mt-3 grid grid-cols-10 gap-1 items-end h-24">
+                    {analytics.trend.map((point) => {
+                      const max = Math.max(1, ...analytics.trend.map((item) => item.registrations));
+                      return <div key={point.date} title={`${point.date}: ${point.registrations}`} className="flex h-full flex-col justify-end"><div className="rounded-t bg-primary/70" style={{ height: `${Math.max(4, (point.registrations / max) * 100)}%` }} /></div>;
+                    })}
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{analytics.trend[0]?.date}</span><span>{analytics.trend.at(-1)?.date}</span></div>
+                </div>
+              </>
+            ) : <p className="mt-4 text-sm text-muted-foreground">Analytics are unavailable for this event.</p>}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="settings" className="mt-4 space-y-6">
+          <div className="rounded-xl border bg-card p-5">
+            <div className="flex items-center gap-2"><Settings2 className="h-5 w-5" /><h2 className="font-semibold">Registration settings</h2></div>
+            <p className="mt-1 text-sm text-muted-foreground">Control who can register and what happens when the event fills up.</p>
+            {settingsLoading ? <LoadingState label="Loading settings..." /> : settingsDraft && <div className="mt-4 space-y-4 text-sm">
+              <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-enabled">Registration open</Label><Switch id="reg-enabled" checked={settingsDraft.enabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, enabled: checked })} /></div>
+              <div className="flex items-center justify-between gap-4"><Label htmlFor="reg-approval">Approve each registration manually</Label><Switch id="reg-approval" checked={settingsDraft.requiresApproval} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, requiresApproval: checked })} /></div>
+              <div className="grid gap-2 sm:max-w-xs"><Label htmlFor="reg-capacity">Capacity <span className="text-muted-foreground">(empty for unlimited)</span></Label><Input id="reg-capacity" type="number" min={1} inputMode="numeric" value={settingsDraft.capacity} onChange={(e) => setSettingsDraft({ ...settingsDraft, capacity: e.target.value })} /></div>
+              <div className="flex items-start justify-between gap-4"><div><Label htmlFor="reg-waitlist">Waitlist when full</Label><p className="text-xs text-muted-foreground">People who register after capacity is reached join a queue and are moved up automatically, oldest first, when a seat frees up.</p></div><Switch id="reg-waitlist" checked={settingsDraft.waitlistEnabled} onCheckedChange={(checked) => setSettingsDraft({ ...settingsDraft, waitlistEnabled: checked })} /></div>
+              <Button size="sm" onClick={saveSettings} disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</Button>
+            </div>}
+          </div>
+          <div className="rounded-xl border bg-card p-5">
+            <div className="flex items-center gap-2"><Mail className="h-5 w-5" /><h2 className="font-semibold">Emailed report</h2></div>
+            <p className="mt-1 text-sm text-muted-foreground">Get the full registrations CSV in your inbox automatically, at 8:00 AM India time. It is sent only to your own account and stops when the event ends.</p>
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="grid gap-2">
+                <Label htmlFor="report-frequency">How often</Label>
+                <Select value={reportFrequency} onValueChange={(value) => setReportFrequency(value as "DAILY" | "WEEKLY")}>
+                  <SelectTrigger id="report-frequency" className="w-48"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="DAILY">Every day</SelectItem>
+                    <SelectItem value="WEEKLY">Every Monday</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button size="sm" onClick={() => saveReport(true)} disabled={reportBusy || !eventId}>{report?.enabled ? "Update schedule" : report ? "Turn back on" : "Schedule report"}</Button>
+              {report && <Button size="sm" variant="outline" onClick={sendReportNow} disabled={reportBusy}>Email me a copy now</Button>}
+              {report?.enabled && <Button size="sm" variant="outline" onClick={() => saveReport(false)} disabled={reportBusy}>Pause</Button>}
+              {report && <Button size="sm" variant="ghost" onClick={removeReport} disabled={reportBusy}>Remove</Button>}
+            </div>
+            {report && (
+              <p className="mt-3 text-sm text-muted-foreground" role="status">
+                {report.enabled ? `Next report: ${formatDateTime(report.nextRunAt)}.` : "Paused."}
+                {report.lastSentAt ? ` Last sent ${formatDateTime(report.lastSentAt)}.` : ""}
+              </p>
+            )}
+            {report?.lastError && <p className="mt-2 text-sm text-destructive" role="alert">Last problem: {report.lastError}</p>}
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
