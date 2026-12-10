@@ -487,12 +487,14 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     if (error instanceof HoldStockError) {
       // Say which type is short, so the visitor can change just that line.
       return res.status(409).json({
-        error: error.remaining > 0
-          ? `Only ${error.remaining} ${error.ticketTypeName} ticket${error.remaining === 1 ? "" : "s"} left`
-          : `${error.ticketTypeName} tickets are sold out`,
-        code: "SOLD_OUT",
-        eventTicketTypeId: error.ticketTypeId,
-        remaining: error.remaining,
+        error: {
+          code: "SOLD_OUT",
+          message: error.remaining > 0
+            ? `Only ${error.remaining} ${error.ticketTypeName} ticket${error.remaining === 1 ? "" : "s"} left`
+            : `${error.ticketTypeName} tickets are sold out`,
+          eventTicketTypeId: error.ticketTypeId,
+          remaining: error.remaining,
+        },
       });
     }
     const code = error instanceof Error ? error.message : "UNKNOWN";

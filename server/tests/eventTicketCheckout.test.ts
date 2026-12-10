@@ -144,10 +144,10 @@ test("when one type is short, nothing is held and the answer names that type", a
   const response = await checkout(visitorBToken, { ...attendee, lines: [{ eventTicketTypeId: adultId, quantity: 1 }, { eventTicketTypeId: studentId, quantity: 3 }] });
   const body = await response.json();
   assert.equal(response.status, 409, JSON.stringify(body));
-  assert.equal(body.code, "SOLD_OUT");
-  assert.equal(body.eventTicketTypeId, studentId);
-  assert.equal(body.remaining, 2);
-  assert.equal(body.error, "Only 2 Student tickets left");
+  assert.equal(body.error.code, "SOLD_OUT");
+  assert.equal(body.error.eventTicketTypeId, studentId);
+  assert.equal(body.error.remaining, 2);
+  assert.equal(body.error.message, "Only 2 Student tickets left");
   assert.equal(await prisma.eventTicketReservation.count({ where: { eventId, status: "ACTIVE" } }), heldBefore, "the Adult line was not held either");
 });
 
