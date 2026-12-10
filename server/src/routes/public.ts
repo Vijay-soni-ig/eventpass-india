@@ -12,6 +12,7 @@ import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQ
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
+import { checkoutPaymentOptions } from "../lib/directPayments";
 
 const router = Router();
 
@@ -1498,6 +1499,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     },
     select: {
       id: true,
+      organizerId: true,
       title: true,
       eventType: true,
       status: true,
@@ -1639,6 +1641,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       ticketTypes,
       legacyExhibitionId: event.exhibition.id,
       linkedEventCheckoutEnabled,
+      paymentOptions: await checkoutPaymentOptions(event.organizerId),
     });
   }
 
@@ -1679,6 +1682,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     ticketTypes: tickets,
     legacyExhibitionId: null,
     linkedEventCheckoutEnabled: false,
+    paymentOptions: await checkoutPaymentOptions(event.organizerId),
   });
 });
 

@@ -4,6 +4,7 @@ import { runDueRegistrationReports } from "./lib/registrationReports";
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
+import { closeExpiredDirectTicketPayments } from "./lib/directPayments";
 import { expireStaleLegacyTicketBookings } from "./lib/legacyTicketBookingExpiry";
 import { endLapsedPlans } from "./lib/planExpiry";
 import { expireUnpaidBanners } from "./lib/bannerSlots";
@@ -50,6 +51,11 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
           event: "event_ticket_reservation_expiry",
           expiredCount: result.expiredCount,
         }));
+      }
+      // Direct UPI orders whose reference never came or that the organizer never confirmed.
+      const directClosed = await closeExpiredDirectTicketPayments({ batchSize: Math.min(batchSize, 1000) });
+      if (directClosed > 0) {
+        console.log(JSON.stringify({ event: "direct_payment_expiry", closedCount: directClosed }));
       }
       // Abandoned legacy exhibition checkouts (unpaid TicketBooking rows).
       const legacy = await expireStaleLegacyTicketBookings({ batchSize });

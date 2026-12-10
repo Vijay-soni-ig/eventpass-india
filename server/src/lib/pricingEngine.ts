@@ -30,6 +30,11 @@ export interface PricingOptions {
    * never from the client. Defaults to the organizer.
    */
   processingFeePaidBy?: ProcessingFeePayer;
+  /**
+   * The buyer pays the organizer directly (UPI or bank), so no gateway takes a
+   * processing fee: none is added for the buyer or deducted from the organizer.
+   */
+  noProcessingFee?: boolean;
 }
 
 /**
@@ -114,7 +119,7 @@ export async function calculatePricing(baseAmount: number, options: PricingOptio
   // Payment processing fee. The gateway charges its rate on the full amount
   // captured, so when the buyer pays it the total is grossed up: the
   // organizer still nets the same amount as before the fee was added.
-  const processingRate = pricingVersion.processingFeePercent ? Number(pricingVersion.processingFeePercent) / 100 : 0;
+  const processingRate = options.noProcessingFee ? 0 : pricingVersion.processingFeePercent ? Number(pricingVersion.processingFeePercent) / 100 : 0;
   let gatewayFeeAmount = 0;
   let totalAmount = amountBeforeProcessing;
   if (amountBeforeProcessing > 0 && processingRate > 0 && processingRate < 1) {

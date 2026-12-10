@@ -112,6 +112,12 @@ export function RefundDialog({
               </div>
             </div>
 
+            {data?.payment.provider === "organizer_direct" && (
+              <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                This was paid straight to your UPI, so ExhibitTix can't send the money back. Return it to the buyer from your UPI or bank app first. Saving here records the refund and cancels the tickets.
+              </p>
+            )}
+
             {!allowPartialRefund && (
               <p className="text-sm text-muted-foreground">Event ticket orders require a full refund; partial refunds are not supported.</p>
             )}

@@ -19,6 +19,7 @@ import {
   type EventTicketOrderPaymentRow,
 } from "@/hooks/organizer/useOrganizerPayments";
 import { RefundDialog } from "@/components/organizer/payments/RefundDialog";
+import { DirectPaymentsAwaiting } from "@/components/organizer/payments/DirectPaymentsAwaiting";
 
 type Row = {
   paymentId: string | null;
@@ -68,7 +69,8 @@ function toRows(
     type: "event ticket",
     who: order.reservations[0]?.attendeeName || order.reservations[0]?.attendeeEmail || "—",
     exhibitionName: order.event.exhibition?.name ?? order.event.title,
-    what: ticketOrderLinesLabel(order.reservations.map((line) => ({ name: line.eventTicketType.name, quantity: line.quantity }))) || `${order.quantity} tickets`,
+    what: (ticketOrderLinesLabel(order.reservations.map((line) => ({ name: line.eventTicketType.name, quantity: line.quantity }))) || `${order.quantity} tickets`)
+      + (order.payment?.provider === "organizer_direct" ? " · paid to your UPI" : ""),
     amount: order.payment?.amount ?? order.totalAmount,
     status: order.payment?.status ?? order.status.toLowerCase(),
     createdAt: order.createdAt,
@@ -105,6 +107,8 @@ export default function OrganizerPayments() {
   return (
     <div className="space-y-6">
       <PageHeader title="Payments" description="Event ticket, exhibition ticket and stall payments across the organizers you manage" />
+
+      <DirectPaymentsAwaiting canManage={canManage} />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
