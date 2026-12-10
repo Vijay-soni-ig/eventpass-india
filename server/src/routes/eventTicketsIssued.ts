@@ -22,7 +22,10 @@ router.get("/mine", async (req, res) => {
       JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
       JOIN "event_ticket_orders" o ON o."id" = t."event_ticket_order_id"
       LEFT JOIN "event_ticket_reservations" r ON r."orderId" = o."id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
-      WHERE t."user_id" = $1 ORDER BY t."created_at" DESC`,
+      WHERE t."user_id" = $1
+      -- Tickets of one order are issued together and share a timestamp; list them in the
+      -- event's own ticket type order so the same order always reads the same way.
+      ORDER BY t."created_at" DESC, t."event_ticket_order_id", tt."sortOrder" ASC, tt."price" ASC, tt."name" ASC, t."id" ASC`,
     req.user!.id,
   );
   res.json({ tickets });

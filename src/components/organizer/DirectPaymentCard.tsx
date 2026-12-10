@@ -106,8 +106,8 @@ function DirectSettingsForm({ row, showName }: { row: Row; showName: boolean }) 
       ) : (
         <form onSubmit={onSubmit} className="space-y-4 rounded-lg border p-4">
           <div className="flex items-center justify-between gap-4">
-            <Label htmlFor={`${idPrefix}-enabled`} className="leading-snug">Offer "Pay the organizer directly" at checkout</Label>
-            <Switch id={`${idPrefix}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
+            <Label id={`${idPrefix}-enabled-label`} htmlFor={`${idPrefix}-enabled`} className="leading-snug">Offer "Pay the organizer directly" at checkout</Label>
+            <Switch id={`${idPrefix}-enabled`} aria-labelledby={`${idPrefix}-enabled-label`} checked={enabled} onCheckedChange={setEnabled} />
           </div>
           <div className="space-y-2">
             <Label htmlFor={`${idPrefix}-upi`}>UPI ID</Label>
