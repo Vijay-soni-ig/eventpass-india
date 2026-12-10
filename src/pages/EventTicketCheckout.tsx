@@ -17,6 +17,8 @@ import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
 import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerification";
+import { PromoCodeBox } from "@/components/checkout/PromoCodeBox";
+import type { PromoQuote } from "@/lib/promoQuote";
 import { api, ApiError } from "@/lib/apiClient";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
@@ -159,7 +161,11 @@ export default function EventTicketCheckout() {
   const payingDirect = paymentMethod === "direct";
   // Money paid straight to the organizer carries no gateway processing fee.
   const directFeeSaving = payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" ? pricingBreakdown.gatewayFeeAmount : 0;
-  const total = (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
+  const checkoutTicketTypeId = (ticket: TicketType) => (linkedCheckoutEnabled ? ticket.eventTicketTypeId : ticket.id);
+  // A promo code is priced by the server for the current basket and payment method; it replaces the generic quote.
+  const [appliedPromo, setAppliedPromo] = useState<PromoQuote | null>(null);
+  const promoActive = Boolean(appliedPromo?.promoCode) && !registrationId;
+  const total = promoActive ? appliedPromo!.totalAmount : (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
   const holdMinutes = payingDirect ? 15 : 10;
   const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
@@ -204,7 +210,6 @@ export default function EventTicketCheckout() {
     }
     // Reservations are authenticated; a guest must confirm their email first.
     if (!user) return;
-    const checkoutTicketTypeId = (ticket: TicketType) => (linkedCheckoutEnabled ? ticket.eventTicketTypeId : ticket.id);
     if (basketLines.some((line) => !checkoutTicketTypeId(line.ticket))) {
       toast.error("Ticket mapping unavailable", { description: "This Exhibition ticket is not linked to the Event checkout catalog." });
       return;
@@ -244,6 +249,7 @@ export default function EventTicketCheckout() {
             attendeePhone: attendee.phone || undefined,
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
             ...(payingDirect ? { paymentMethod: "direct" } : {}),
+            ...(promoActive ? { promoCode: appliedPromo!.promoCode } : {}),
           },
           { "Idempotency-Key": orderKey.current },
         );
@@ -309,6 +315,8 @@ export default function EventTicketCheckout() {
 
   const handleBackToSelection = async () => {
     if (submitting || cancellingReservation) return;
+    // The basket may change next, so a promo quote made for this one no longer holds.
+    setAppliedPromo(null);
     if (activeReservationId) {
       setCancellingReservation(true);
       try {
@@ -451,6 +459,15 @@ export default function EventTicketCheckout() {
                     </label>
                   ))}
                 </fieldset>}
+                {user && !registrationId && !activeReservationId && pricingRequired && basketLines.length > 0 && (
+                  <PromoCodeBox
+                    lines={basketLines.map((line) => ({ eventTicketTypeId: checkoutTicketTypeId(line.ticket), quantity: line.quantity }))}
+                    paymentMethod={paymentMethod}
+                    applied={appliedPromo}
+                    onChange={setAppliedPromo}
+                    disabled={submitting}
+                  />
+                )}
                 {total > 0 && directAvailable && !gatewayAvailable && <p className="rounded-lg border p-3 text-sm text-muted-foreground">You'll pay the organizer directly by UPI. Your tickets are issued once they confirm your payment.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? `We hold your tickets for ${holdMinutes} minutes once you continue to payment.` : "Your free tickets are reserved when you continue."}</div>
                 {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
@@ -480,7 +497,8 @@ export default function EventTicketCheckout() {
             {pricingReady && attendeePaysPlatformFee && (pricingBreakdown?.platformFeeAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Platform fee</span><span>₹{pricingBreakdown!.platformFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && !payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && (pricingBreakdown?.taxAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Tax</span><span>₹{pricingBreakdown!.taxAmount.toLocaleString("en-IN")}</span></div>}
-            {pricingReady && (pricingBreakdown?.discountAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Discount</span><span>−₹{pricingBreakdown!.discountAmount.toLocaleString("en-IN")}</span></div>}
+            {promoActive && appliedPromo!.discountAmount > 0 && <div className="flex justify-between text-sm text-success-ink"><span>Promo code {appliedPromo!.promoCode}</span><span>−₹{appliedPromo!.discountAmount.toLocaleString("en-IN")}</span></div>}
+            {!promoActive && pricingReady && (pricingBreakdown?.discountAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Discount</span><span>−₹{pricingBreakdown!.discountAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && pricingBreakdown?.feePaidBy === "organizer" && pricingBreakdown.platformFeeAmount > 0 && <p className="text-xs text-muted-foreground">The organizer covers the platform fee.</p>}
             {pricingRequired && pricingQuery.isError && <div role="alert" className="text-xs text-destructive">Current pricing could not be loaded. Checkout is paused until the quote is available.</div>}
             {pricingRequired && pricingQuery.isFetching && <p className="text-xs text-muted-foreground">Updating the current total…</p>}
