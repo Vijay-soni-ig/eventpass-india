@@ -57,19 +57,60 @@ export function dominantFill(image: RasterImage, points: Point[]): Rgb | null {
   return best ? [best.r / best.n, best.g / best.n, best.b / best.n] : null;
 }
 
+/** Outlines are thin and anti-aliased, so their colour is only roughly known; a wider match than for fills. */
+export const SAME_OUTLINE_DISTANCE = 55;
+
+/**
+ * The colour a box is outlined with: the darkest quarter of the pixels in a thin band along its edge. Null when
+ * the box is too small to have an edge band.
+ */
+export function outlineColour(image: RasterImage, points: Point[]): Rgb | null {
+  const samples: { luma: number; rgb: Rgb }[] = [];
+  const band = 2;
+  for (let i = 0; i < points.length; i += 1) {
+    const [ax, ay] = points[i];
+    const [bx, by] = points[(i + 1) % points.length];
+    const length = Math.hypot(bx - ax, by - ay);
+    if (length < 4) continue;
+    const steps = Math.max(2, Math.floor(length));
+    const nx = -(by - ay) / length;
+    const ny = (bx - ax) / length;
+    for (let s = 0; s <= steps; s += 1) {
+      const px = ax + ((bx - ax) * s) / steps;
+      const py = ay + ((by - ay) * s) / steps;
+      for (let d = -band; d <= band; d += 1) {
+        const x = Math.round(px + nx * d);
+        const y = Math.round(py + ny * d);
+        if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
+        const p = (y * image.width + x) * 4;
+        const r = image.data[p];
+        const g = image.data[p + 1];
+        const b = image.data[p + 2];
+        samples.push({ luma: 0.299 * r + 0.587 * g + 0.114 * b, rgb: [r, g, b] });
+      }
+    }
+  }
+  if (samples.length < 8) return null;
+  samples.sort((a, b) => a.luma - b.luma);
+  const take = Math.max(1, Math.floor(samples.length / 4));
+  const sum: Rgb = [0, 0, 0];
+  for (let i = 0; i < take; i += 1) for (let c = 0; c < 3; c += 1) sum[c] += samples[i].rgb[c];
+  return [sum[0] / take, sum[1] / take, sum[2] / take];
+}
+
 /**
  * Stalls on one plan share a few fill colours (white, a tier colour, "reserved"). Given the fills of the numbered
  * stalls, returns the indexes of other shapes whose fill matches none of them: the catering, lounge, legend and
  * room boxes that are drawn in their own colours. Returns nothing when the numbered stalls are too few to tell.
  */
-export function oddFills(fills: (Rgb | null)[], numbered: ReadonlySet<number>, minNumbered: number): Set<number> {
+export function oddFills(fills: (Rgb | null)[], numbered: ReadonlySet<number>, minNumbered: number, tolerance = SAME_FILL_DISTANCE): Set<number> {
   const odd = new Set<number>();
   const anchors = Array.from(numbered).map((i) => fills[i]).filter((f): f is Rgb => f !== null);
   if (anchors.length < minNumbered) return odd;
   // Group the numbered stalls' fills; keep the colours that several stalls share.
   const groups: { colour: Rgb; n: number }[] = [];
   for (const colour of anchors) {
-    const group = groups.find((g) => distance(g.colour, colour) <= SAME_FILL_DISTANCE);
+    const group = groups.find((g) => distance(g.colour, colour) <= tolerance);
     if (group) group.n += 1;
     else groups.push({ colour, n: 1 });
   }
@@ -77,7 +118,7 @@ export function oddFills(fills: (Rgb | null)[], numbered: ReadonlySet<number>, m
   if (stallFills.length === 0) return odd;
   fills.forEach((fill, i) => {
     if (numbered.has(i) || !fill) return;
-    if (!stallFills.some((c) => distance(c, fill) <= SAME_FILL_DISTANCE)) odd.add(i);
+    if (!stallFills.some((c) => distance(c, fill) <= tolerance)) odd.add(i);
   });
   return odd;
 }

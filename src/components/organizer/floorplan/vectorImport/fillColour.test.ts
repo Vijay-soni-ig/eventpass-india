@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dominantFill, oddFills, type Rgb } from "./fillColour";
+import { dominantFill, oddFills, outlineColour, type Rgb } from "./fillColour";
 import type { RasterImage } from "./rasterDetect";
 
 function paint(width: number, height: number, colourAt: (x: number, y: number) => Rgb): RasterImage {
@@ -49,5 +49,29 @@ describe("oddFills", () => {
 
   it("does nothing when too few stalls were numbered", () => {
     expect(oddFills(fills, new Set([0, 1]), 5).size).toBe(0);
+  });
+});
+
+describe("outlineColour", () => {
+  const ring = (colour: Rgb) =>
+    paint(100, 100, (x, y) => {
+      const onEdge = (x >= 20 && x <= 22 && y >= 20 && y <= 80) || (x >= 78 && x <= 80 && y >= 20 && y <= 80) || (y >= 20 && y <= 22 && x >= 20 && x <= 80) || (y >= 78 && y <= 80 && x >= 20 && x <= 80);
+      return onEdge ? colour : [255, 255, 255];
+    });
+  const box = [[21, 21], [79, 21], [79, 79], [21, 79]] as [number, number][];
+
+  it("returns the colour of the outline, not the paper around it", () => {
+    const teal = outlineColour(ring([20, 160, 180]), box)!;
+    expect(Math.round(teal[0])).toBeLessThan(60);
+    expect(Math.round(teal[1])).toBeGreaterThan(140);
+    const black = outlineColour(ring([0, 0, 0]), box)!;
+    expect(Math.max(...black)).toBeLessThan(40);
+  });
+
+  it("tells a differently outlined box from the numbered ones", () => {
+    const teal: Rgb = [20, 160, 180];
+    const black: Rgb = [0, 0, 0];
+    const outlines: (Rgb | null)[] = [teal, teal, teal, teal, teal, black];
+    expect(Array.from(oddFills(outlines, new Set([0, 1, 2, 3, 4]), 5, 55))).toEqual([5]);
   });
 });

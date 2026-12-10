@@ -1,6 +1,6 @@
 import type { Point, ShapeEntity, TextEntity } from "../types";
 import type { RasterImage } from "../rasterDetect";
-import { dominantFill, oddFills } from "../fillColour";
+import { dominantFill, oddFills, outlineColour, SAME_OUTLINE_DISTANCE } from "../fillColour";
 import { chooseCodes, cleanOcrText, isWordRead, type OcrRead } from "./normalize";
 import { cropStall, rotateQuarter, RETRY_TEXT_HEIGHTS, TARGET_TEXT_HEIGHT, toOcrBitmap, type GrayImage, type OcrBitmap } from "./prepare";
 
@@ -224,6 +224,8 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
     if (numbered.size >= MIN_COLOUR_COVERAGE * (shapes.length - blank)) {
       const fills = shapes.map((shape) => dominantFill(image, shape.points));
       oddFills(fills, numbered, MIN_NUMBERED_FOR_WORDS).forEach((i) => flagged.add(i));
+      const outlines = shapes.map((shape) => outlineColour(image, shape.points));
+      oddFills(outlines, numbered, MIN_NUMBERED_FOR_WORDS, SAME_OUTLINE_DISTANCE).forEach((i) => flagged.add(i));
     }
     flagged.forEach((i) => {
       const [x, y] = centreOf(shapes[i].points);
