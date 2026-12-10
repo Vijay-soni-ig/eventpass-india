@@ -84,7 +84,7 @@ Stalls were counted by hand on 10 of the plan images (stored locally in `plans/e
 
 What changed the number, in order of effect:
 
-- **Reading the number only:** the reader keeps the largest line in a box (not "6 m2" under the number), ignores outline pieces, tries lettering turned either way, and enlarges small crops bicubically. Numbers read on the estiv plan went from 19 to 34 of 31 real boxes' worth of codes; on the small exhibition_floor_plan from 6 to 12 of 13.
+- **Reading the number only:** the reader keeps the largest line in a box (not "6 m2" under the number), ignores outline pieces, tries lettering turned either way, and enlarges small crops bicubically. Codes read on the estiv plan went from 19 to 34 (31 real stalls; a few reads are noise); on the small exhibition_floor_plan from 6 to 12 (13 real).
 - **Numbers printed beside empty boxes** are read from a strip next to the box (architectural-style plans): 40 to 50 of 51 on the plan that had ten narrow stalls with numbers outside.
 - **Narrow stalls** were being dropped as "letter counters"; a small region whose short side is a stall's width is now kept.
 - **Not-a-stall boxes** are unticked once numbers dominate: boxes holding a word (Catering), boxes filled with, or outlined in, a colour no numbered stall has, and (with 15+ numbered) boxes outside a 3x size band.
