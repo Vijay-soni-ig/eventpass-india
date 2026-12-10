@@ -337,7 +337,9 @@ export async function assertCanReserveExhibitionEventTicket(tx: Prisma.Transacti
       where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
     }),
     tx.eventTicketOrder.count({ where: { event: linkedEvents, status: { in: ["PAYMENT_PENDING", "PAID"] } } }),
-    tx.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now } } }),
+    // A hold that already belongs to an order is counted with that order: one purchase counts once,
+    // however many ticket types it covers.
+    tx.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now }, orderId: null } }),
   ]);
   const count = legacy + orders + holds;
   if (count >= plan.visitorLimit) {

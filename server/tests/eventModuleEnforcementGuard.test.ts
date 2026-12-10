@@ -77,9 +77,24 @@ test("an exempt file is never also listed as enforced", () => {
   assert.deepEqual(Object.keys(EXEMPT).filter((f) => f in ENFORCED), []);
 });
 
+/**
+ * Route files whose gate lives in a shared helper they import. The helper (path from src/) must
+ * contain the gate, and the route must import it, so removing either still fails this guard.
+ */
+const DELEGATED_GATES: Record<string, string> = {
+  "eventTicketReservations.ts": "lib/eventTicketHolds.ts",
+};
+
 for (const [file, modules] of Object.entries(ENFORCED)) {
   test(`${file} enforces its module(s) on the server: ${modules.join(", ")}`, () => {
-    const source = read(file);
+    const helper = DELEGATED_GATES[file];
+    if (helper) {
+      const importPath = "../" + helper.replace(/\.ts$/, "");
+      assert.ok(read(file).includes(`from "${importPath}"`), `${file} no longer imports its module gate from ${helper}`);
+    }
+    const source = helper
+      ? fs.readFileSync(path.resolve(routesDir, "..", helper), "utf8")
+      : read(file);
     assert.match(source, GATE, `${file} no longer contains any module-enablement check`);
     for (const moduleName of modules) {
       assert.ok(
