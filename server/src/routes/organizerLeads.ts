@@ -5,6 +5,9 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
+import { escapeCsvCell } from "../lib/csv";
+import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
+import { LEAD_PAGE_SIZE, LEAD_VIEWS, MAX_LEAD_EXPORT_ROWS, buildLeadsCsv, countLeads, listLeads, type LeadFilters } from "../lib/organizerLeadList";
 
 const router = Router();
 
@@ -82,7 +85,7 @@ router.get("/export", async (req, res) => {
   const leads = await prisma.lead.findMany({ where, include: leadInclude, orderBy: { createdAt: "desc" } });
 
   const header = ["Name", "Email", "Phone", "Exhibition", "Exhibitor Business", "Status", "Priority", "Assigned To", "Follow-up Date", "Notes", "Captured At"];
-  const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const escape = escapeCsvCell;
   const rows = leads.map((l) =>
     [
       l.visitorName ?? l.ticketBooking?.attendeeName ?? "",
@@ -189,6 +192,93 @@ router.get("/analytics", async (req, res) => {
 
 // Registered LAST — a param route must never precede /export or /analytics,
 // or it would swallow those literal paths as an ":id" value.
+// ---------------------------------------------------------------------------
+// One list of every lead captured at the organizer's events: exhibitor leads
+// from exhibitions (`leads`) and event lead capture (`event_leads`), paged on
+// the server. Read-only for the organizer, like the rest of this router.
+// ---------------------------------------------------------------------------
+
+const overviewQuery = z.object({
+  event: z.string().max(80).optional(),
+  view: z.enum(LEAD_VIEWS).default("all"),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+
+async function overviewFilters(user: User, permission: "lead:view" | "lead:export", query: unknown) {
+  const parsed = overviewQuery.safeParse(query);
+  if (!parsed.success) return { error: parsed.error.issues[0].message } as const;
+  const scope = parseVisitorScope(parsed.data.event);
+  if (scope === "invalid") return { error: "Unknown event" } as const;
+  const organizerIds = await organizerIdsWithPermission(user, permission);
+  const filters: LeadFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+  return { filters, page: parsed.data.page } as const;
+}
+
+router.get("/overview", async (req, res) => {
+  const result = await overviewFilters(req.user!, "lead:view", req.query);
+  if ("error" in result) return res.status(400).json({ error: result.error });
+  const { filters, page } = result;
+  if (filters.organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to view leads" });
+  const [events, counts] = await Promise.all([visitorEventOptions(filters.organizerIds), countLeads(filters)]);
+  const total = counts[filters.view];
+  const current = Math.min(page, Math.max(1, Math.ceil(total / LEAD_PAGE_SIZE)));
+  const leads = await listLeads(filters, { skip: (current - 1) * LEAD_PAGE_SIZE, take: LEAD_PAGE_SIZE });
+  return res.json({ events, counts, total, page: current, pageSize: LEAD_PAGE_SIZE, leads });
+});
+
+router.get("/overview/export", async (req, res) => {
+  const result = await overviewFilters(req.user!, "lead:export", req.query);
+  if ("error" in result) return res.status(400).json({ error: result.error });
+  const { filters } = result;
+  if (filters.organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to export leads" });
+  const counts = await countLeads(filters);
+  if (counts[filters.view] > MAX_LEAD_EXPORT_ROWS) {
+    return res.status(413).json({ error: `Export is limited to ${MAX_LEAD_EXPORT_ROWS.toLocaleString("en-US")} leads. Pick one event or a status and try again.` });
+  }
+  const { csv, count } = await buildLeadsCsv(filters);
+  await logAudit({ actorUserId: req.user!.id, action: "lead.exported_by_organizer", entityType: "Lead", metadata: { count, view: filters.view, event: req.query.event ?? null, search: filters.search ?? null } });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return res.send(csv);
+});
+
+/** An event lead, shaped like an exhibition lead so the detail page shows either. */
+router.get("/event/:id", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "lead:view");
+  if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to view leads" });
+  const lead = await prisma.eventLead.findFirst({
+    where: { id: req.params.id, archivedAt: null, event: { organizerId: { in: organizerIds }, archivedAt: null } },
+    include: {
+      event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } },
+      exhibitorBusiness: { select: { id: true, companyName: true } },
+      capturedByUser: { select: { id: true, fullName: true, email: true } },
+      assignedToUser: { select: { id: true, fullName: true, email: true } },
+    },
+  });
+  if (!lead) return res.status(404).json({ error: "Lead not found" });
+  return res.json({
+    lead: {
+      id: lead.id,
+      visitorName: lead.visitorName,
+      visitorEmail: lead.visitorEmail,
+      visitorPhone: lead.visitorPhone,
+      companyName: lead.companyName,
+      status: lead.status.toLowerCase(),
+      priority: lead.priority.toLowerCase(),
+      notes: lead.notes,
+      capturedAt: lead.capturedAt,
+      capturedByUser: lead.capturedByUser,
+      assignedToUser: lead.assignedToUser,
+      ticketBooking: null,
+      exhibitionExhibitor: {
+        exhibition: { id: lead.event.exhibition?.id ?? lead.event.id, name: lead.event.exhibition?.name ?? lead.event.title },
+        business: { id: lead.exhibitorBusiness?.id ?? null, companyName: lead.exhibitorBusiness?.companyName ?? null },
+      },
+    },
+  });
+});
+
 router.get("/:id", async (req, res) => {
   const { where } = await buildOrganizerScopedWhere(req.user!, "lead:view", req.query);
   const lead = await prisma.lead.findFirst({ where: { ...where, id: req.params.id }, include: leadInclude });

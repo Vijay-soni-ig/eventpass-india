@@ -265,6 +265,7 @@ const App = () => (
                   <Route path="/organizer/leads" element={<OrganizerLeads />} />
                   <Route path="/organizer/leads/analytics" element={<OrganizerLeadAnalytics />} />
                   <Route path="/organizer/leads/:id" element={<OrganizerLeadDetail />} />
+                  <Route path="/organizer/leads/event/:id" element={<OrganizerLeadDetail kind="event" />} />
                   <Route path="/organizer/marketing" element={<OrganizerMarketing />} />
                   <Route path="/organizer/payments" element={<OrganizerPayments />} />
                   <Route path="/organizer/analytics" element={<Navigate to="/organizer/event-analytics" replace />} />
