@@ -1348,8 +1348,11 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
   });
 
   if (!event) return res.status(404).json({ error: "Event not found" });
+  const { kycStatus: organizerKyc, ...organizerPublic } = event.organizer;
   const publicEvent = {
     ...event,
+    // Only a yes/no badge is public; the KYC status itself stays private.
+    organizer: { ...organizerPublic, verified: organizerKyc === "verified" },
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,
