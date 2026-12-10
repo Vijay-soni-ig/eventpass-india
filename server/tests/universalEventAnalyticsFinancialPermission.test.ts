@@ -95,6 +95,7 @@ test("Universal Event analytics exposes financial fields only to payment:view me
   assert.equal(marketingAnalytics.orders.refundedAmount, null);
   assert.equal(marketingAnalytics.orders.netTicketRevenue, null);
   assert.ok(marketingAnalytics.ticketTypes.every((type: { price: unknown }) => type.price === null));
+  assert.ok(marketingAnalytics.ticketTypes.every((type: { revenue: unknown }) => type.revenue === null), "per-type revenue is money too");
 });
 
 test("finance:view member cannot read analytics for another organizer's Event", async () => {

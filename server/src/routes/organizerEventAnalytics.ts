@@ -3,6 +3,24 @@ import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { prisma } from "../lib/prisma";
+import { eventTypeSales } from "../lib/organizerTicketTypes";
+
+const TREND_DAYS = 30;
+
+/** The last 30 days, oldest first, in the event's own timezone (YYYY-MM-DD). */
+function lastDays(timezone: string, now = new Date()): string[] {
+  const format = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
+  return Array.from({ length: TREND_DAYS }, (_, i) => format.format(new Date(now.getTime() - (TREND_DAYS - 1 - i) * 86_400_000)));
+}
+
+function safeTimezone(timezone: string | null | undefined): string {
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: timezone ?? "Asia/Kolkata" });
+    return timezone ?? "Asia/Kolkata";
+  } catch {
+    return "Asia/Kolkata";
+  }
+}
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -99,8 +117,27 @@ router.get("/:id", async (req, res) => {
     }))
     .sort((a, b) => b.orders - a.orders);
 
+  // Tickets sold per day (paid orders, by when they were placed) over the last 30 days.
+  const timezone = safeTimezone(event.timezone);
+  const days = lastDays(timezone);
+  const trendRows = await prisma.$queryRaw<Array<{ day: string; orders: bigint; tickets: bigint }>>`
+    SELECT to_char(o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone}, 'YYYY-MM-DD') AS day,
+           COUNT(*)::bigint AS orders,
+           COALESCE(SUM(o.quantity), 0)::bigint AS tickets
+      FROM event_ticket_orders o
+     WHERE o."eventId" = ${event.id}
+       AND o.status = 'PAID'
+       AND o."createdAt" >= ${new Date(Date.now() - (TREND_DAYS + 1) * 86_400_000)}
+     GROUP BY 1
+  `;
+  const byDay = new Map(trendRows.map((row) => [row.day, row]));
+  const salesTrend = days.map((day) => ({ date: day, orders: Number(byDay.get(day)?.orders ?? 0), tickets: Number(byDay.get(day)?.tickets ?? 0) }));
+
+  const typeSales = await eventTypeSales(ticketTypes.map((type) => type.id), new Date());
+
   return res.json({
     event,
+    salesTrend,
     salesBySource,
     registrations,
     tickets: {
@@ -125,6 +162,9 @@ router.get("/:id", async (req, res) => {
       capacity: type.capacity,
       price: canSeeFinancials ? Number(type.price) : null,
       status: type.status,
+      sold: typeSales.get(type.id)?.sold ?? 0,
+      held: typeSales.get(type.id)?.held ?? 0,
+      revenue: canSeeFinancials ? Math.round((typeSales.get(type.id)?.revenue ?? 0) * 100) / 100 : null,
     })),
   });
 });
