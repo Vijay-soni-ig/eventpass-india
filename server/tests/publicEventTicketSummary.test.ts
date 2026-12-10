@@ -69,3 +69,21 @@ test("public discovery can filter to exhibitions", async () => {
   const body = (await res.json()) as { events: Array<{ eventType: string }> };
   assert.ok(body.events.every((e) => e.eventType === "EXHIBITION"));
 });
+
+test("price=free keeps only events with a free ticket and ticketing on", async () => {
+  const free = await publishedEvent("freefilter", true, [{ price: 0, capacity: 5 }, { price: 500, capacity: 5 }]);
+  const paidOnly = await publishedEvent("paidfilter", true, [{ price: 500, capacity: 5 }]);
+  const freeNoTicketing = await publishedEvent("freenoticketing", false, [{ price: 0, capacity: 5 }]);
+
+  const res = await fetch(`${baseUrl}/api/public/events?city=SummaryCity${ts}&price=free&limit=50`);
+  assert.equal(res.status, 200, await res.clone().text());
+  const body = (await res.json()) as { events: Array<{ id: string }>; total: number };
+  const ids = body.events.map((e) => e.id);
+  assert.ok(ids.includes(free));
+  assert.ok(!ids.includes(paidOnly));
+  assert.ok(!ids.includes(freeNoTicketing));
+  assert.equal(body.total, ids.length);
+
+  const bad = await fetch(`${baseUrl}/api/public/events?price=cheap`);
+  assert.equal(bad.status, 400);
+});

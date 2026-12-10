@@ -8,6 +8,8 @@ export interface PublicEventParams {
   q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; city?: string; dateFrom?: string; dateTo?: string;
   /** Exhibitor discovery: venue state, and the price band of stalls that can still be booked. */
   state?: string; minPrice?: number; maxPrice?: number;
+  /** "free": events with at least one free ticket type. (Not the stall price band above.) */
+  price?: "free";
   sort?: "soonest" | "newest" | "title"; page?: number; limit?: number;
   /** "upcoming" (default) hides events that have finished; "past" lists them, most recent first. */
   when?: "upcoming" | "past";

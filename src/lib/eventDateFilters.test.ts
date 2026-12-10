@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activePreset, localDateString, presetRange } from "./eventDateFilters";
+import { activePreset, localDateString, presetRange, toggleDatePreset } from "./eventDateFilters";
 
 // Wednesday 10 June 2026, late evening: toISOString() in India would already say the 11th.
 const WED = new Date(2026, 5, 10, 23, 30);
@@ -44,5 +44,19 @@ describe("activePreset", () => {
     expect(activePreset("2026-06-10", "2026-06-11", WED)).toBeNull();
     expect(activePreset("", "", WED)).toBeNull();
     expect(activePreset("2026-06-10", "", WED)).toBeNull();
+  });
+});
+
+describe("toggleDatePreset", () => {
+  it("picks a range, then clears it on the second tap", () => {
+    const now = new Date(2026, 11, 10, 12);
+    const range = toggleDatePreset("weekend", "", "", now);
+    expect(range).toEqual(presetRange("weekend", now));
+    expect(toggleDatePreset("weekend", range.dateFrom, range.dateTo, now)).toEqual({ dateFrom: "", dateTo: "" });
+  });
+  it("switches to another preset when a different one is active", () => {
+    const now = new Date(2026, 11, 10, 12);
+    const today = presetRange("today", now);
+    expect(toggleDatePreset("week", today.dateFrom, today.dateTo, now)).toEqual(presetRange("week", now));
   });
 });
