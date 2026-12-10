@@ -55,6 +55,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
+  { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },
   {
     reason: "Provider webhooks: authenticated by signature, not by login",
     routes: ["POST /api/webhooks/payments/:provider", "POST /api/webhooks/payments/:provider/accounts/:accountId", "GET /api/webhooks/whatsapp/"],
