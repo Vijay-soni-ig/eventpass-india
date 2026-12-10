@@ -48,7 +48,7 @@ const NO_SALES: Sales = { sold: 0, held: 0, revenue: 0 };
 type EventSalesRow = { id: string; sold: bigint | number; held: bigint | number; gross: Prisma.Decimal | number | string; refunded: Prisma.Decimal | number | string };
 type LegacySalesRow = { id: string; sold: bigint | number; gross: Prisma.Decimal | number | string; refunded: Prisma.Decimal | number | string };
 
-async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<string, Sales>> {
+export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<string, Sales>> {
   if (typeIds.length === 0) return new Map();
   const rows = await prisma.$queryRaw<EventSalesRow[]>`
     SELECT r."eventTicketTypeId" AS id,

@@ -219,13 +219,28 @@ test("Universal Event analytics reconciles registration and ticket totals with p
   assert.equal(Number(analytics.orders.grossPaid), Number(paidRevenue._sum.totalAmount ?? 0));
   assert.equal(Number(analytics.orders.refundedAmount), Number(refundedRevenue._sum.refundedAmount ?? 0));
   assert.equal(analytics.orders.netTicketRevenue, Number(paidRevenue._sum.totalAmount ?? 0) - Number(refundedRevenue._sum.refundedAmount ?? 0));
-  assert.deepEqual(analytics.ticketTypes, [{
+  const [typeRow] = analytics.ticketTypes as Array<{ id: string; name: string; capacity: number; price: number; status: string; sold: number; held: number; revenue: number }>;
+  assert.deepEqual({ id: typeRow.id, name: typeRow.name, capacity: typeRow.capacity, price: typeRow.price, status: typeRow.status }, {
     id: storedTicketType.id,
     name: storedTicketType.name,
     capacity: storedTicketType.capacity,
     price: Number(storedTicketType.price),
     status: storedTicketType.status,
-  }]);
+  });
+  const paidTicketsOfType = await prisma.eventTicketReservation.aggregate({
+    where: { eventTicketTypeId: ticketType.id, order: { is: { status: "PAID" } } },
+    _sum: { quantity: true },
+  });
+  assert.equal(typeRow.sold, paidTicketsOfType._sum.quantity ?? 0, "sold per ticket type must match paid order lines");
+  assert.equal(typeRow.held, 0);
+  assert.equal(typeof typeRow.revenue, "number");
+
+  // The daily trend covers the last 30 days and adds up to the paid tickets placed in them.
+  const trend = (analytics as unknown as { salesTrend: Array<{ date: string; orders: number; tickets: number }> }).salesTrend;
+  assert.equal(trend.length, 30);
+  assert.match(trend[29].date, /^\d{4}-\d{2}-\d{2}$/);
+  const paidTickets = await prisma.eventTicketOrder.aggregate({ where: { eventId, status: "PAID" }, _sum: { quantity: true } });
+  assert.equal(trend.reduce((sum, day) => sum + day.tickets, 0), paidTickets._sum.quantity ?? 0);
   
   // Reconcile gross revenue against a fully refunded non-zero order. The order
   // must remain in historical gross paid sales and be subtracted exactly once
