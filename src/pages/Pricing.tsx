@@ -8,6 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
+import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
+
+const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 
 type Plan = {
   name: string;
@@ -243,6 +246,32 @@ const Pricing = () => {
               </tbody>
             </StackTable>
           </div>
+        </section>
+
+        <section className="container mx-auto px-4 py-12 md:py-16" aria-labelledby="pricing-example-heading">
+          <div className="mx-auto max-w-3xl text-center">
+            <h2 id="pricing-example-heading" className="text-3xl font-semibold tracking-tight">What you keep</h2>
+            <p className="mt-3 text-muted-foreground">
+              An exhibition with {EXAMPLE_EVENT.tickets.toLocaleString("en-IN")} tickets at {rupees(EXAMPLE_EVENT.ticketPrice)} and {EXAMPLE_EVENT.stalls} stalls at {rupees(EXAMPLE_EVENT.stallPrice)} sells {rupees(exampleSales())} in all.
+            </p>
+          </div>
+          <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3">
+            {pricingExampleRows().map((row, index, rows) => {
+              const isExhibitTix = index === rows.length - 1;
+              return (
+                <div key={row.label} className={isExhibitTix ? "rounded-2xl border-2 border-primary bg-card p-6" : "rounded-2xl border border-border bg-card p-6"}>
+                  <h3 className="text-sm font-semibold text-muted-foreground">{row.label}</h3>
+                  <p className="mt-4 text-xs uppercase tracking-wide text-muted-foreground">Fee to the platform</p>
+                  <p className="text-2xl font-semibold">{rupees(row.fee)}</p>
+                  <p className="mt-3 text-xs uppercase tracking-wide text-muted-foreground">You keep</p>
+                  <p className={isExhibitTix ? "text-2xl font-semibold text-primary" : "text-2xl font-semibold"}>{rupees(row.kept)}</p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-muted-foreground">
+            An illustration, not a quote: other platforms set their own rates. Payment gateway processing fees apply on every platform, so they are left out of all three. The example fits the Starter plan (up to 2,000 visitors and 100 stalls).
+          </p>
         </section>
 
         <section className="border-y border-border bg-muted/30">
