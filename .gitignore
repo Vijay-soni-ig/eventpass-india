@@ -40,3 +40,6 @@ server/.migration-upgrade-baseline/
 test-results/
 !.env.production.example
 server/.dev-webhook-secret
+
+# Real organizer plans used by tools/floorplan-eval (customer files, never commit)
+tools/floorplan-eval/plans/
