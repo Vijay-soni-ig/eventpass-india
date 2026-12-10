@@ -27,12 +27,14 @@ import { useHomeBanners } from "@/hooks/useHomepage";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { useCity } from "@/hooks/useCityContext";
 import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
+import { localDateString, presetRange } from "@/lib/eventDateFilters";
 import heroBanner from "@/assets/hero-banner-1920.webp";
 
-type UpcomingFilter = "all" | "week" | "month";
+type UpcomingFilter = "all" | "weekend" | "week" | "month";
 
 const UPCOMING_FILTERS: { key: UpcomingFilter; label: string }[] = [
   { key: "all", label: "All" },
+  { key: "weekend", label: "This weekend" },
   { key: "week", label: "This Week" },
   { key: "month", label: "This Month" },
 ];
@@ -104,9 +106,14 @@ const Index = () => {
     const now = new Date();
     const weekEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    const weekend = presetRange("weekend", now);
     const filtered = upcomingAll.filter((ex) => {
       if (upcomingFilter === "all") return true;
       const start = new Date(ex.startDate!);
+      if (upcomingFilter === "weekend") {
+        const day = localDateString(start);
+        return day >= weekend.dateFrom && day <= weekend.dateTo;
+      }
       if (upcomingFilter === "week") return start <= weekEnd;
       return start <= monthEnd;
     });
