@@ -211,11 +211,15 @@ test.describe("Dashboard sidebar navigation audit", () => {
         shellOverflow: getComputedStyle(shell).overflow,
       };
     });
+    // The page scrolls in main; the sidebar list scrolls on its own so no item is cut off on short screens.
     expect(scrollContract).toEqual({
       mainOverflowY: "auto",
-      sidebarNavOverflowY: "hidden",
+      sidebarNavOverflowY: "auto",
       shellOverflow: "hidden",
     });
+    const lastNavItem = nav.getByRole("link", { name: "Settings" });
+    await lastNavItem.scrollIntoViewIfNeeded();
+    await expect(lastNavItem).toBeInViewport();
 
     const sidebarPlan = page.locator("aside nav").getByRole("link", { name: "Plan & billing" });
     await expect(sidebarPlan).toBeVisible();
