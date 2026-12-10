@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CalendarPlus, Download, MapPin, Navigation, QrCode, Ticket, User } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarPlus, Download, MapPin, Navigation, QrCode, Ticket } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
+import { TicketHolderEditor } from "@/components/tickets/TicketHolderEditor";
 
 type TicketDetail = EventTicketRow & {
   eventDescription: string | null;
@@ -64,7 +65,7 @@ export default function EventTicketDetail() {
       <div className="space-y-5 p-6">
         <div><h1 className="font-display text-2xl font-semibold">{t.eventTitle}</h1><p className="text-muted-foreground">{t.ticketTypeName}</p></div>
         <div className="grid gap-4 text-sm sm:grid-cols-2">
-          <div className="flex gap-2"><User className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Attendee</p><p className="font-medium">{t.attendeeName}</p></div></div>
+          <TicketHolderEditor ticketId={t.id} name={t.attendeeName} email={t.attendeeEmail} canEdit={t.status === "ACTIVE" && isUpcoming} />
           <div className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">{t.visitDate ? "Visit date" : "Date"}</p><p className="font-medium">{when}</p></div></div>
           <div className="flex gap-2 sm:col-span-2"><MapPin className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Venue</p><p className="font-medium">{location || "To be announced"}</p></div></div>
           <div className="flex gap-2 sm:col-span-2"><Ticket className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Ticket reference</p><p className="font-mono font-medium">{t.ticketCode}</p></div></div>
