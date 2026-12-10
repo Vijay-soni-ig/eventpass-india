@@ -70,8 +70,19 @@ export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<
      WHERE r."eventTicketTypeId" IN (${Prisma.join(typeIds)})
      GROUP BY r."eventTicketTypeId"
   `;
+  // Tickets refunded one by one leave their order PAID; they are no longer sold.
+  const refundedSingly = await prisma.$queryRaw<Array<{ id: string; count: bigint }>>`
+    SELECT t.event_ticket_type_id AS id, COUNT(*)::bigint AS count
+      FROM event_tickets t
+      JOIN event_ticket_orders o ON o.id = t.event_ticket_order_id
+     WHERE t.event_ticket_type_id IN (${Prisma.join(typeIds)})
+       AND t.status = 'REFUNDED'
+       AND o.status = 'PAID'
+     GROUP BY t.event_ticket_type_id
+  `;
+  const refundedById = new Map(refundedSingly.map((row) => [row.id, Number(row.count)]));
   return new Map(rows.map((row) => [row.id, {
-    sold: Number(row.sold),
+    sold: Number(row.sold) - (refundedById.get(row.id) ?? 0),
     held: Number(row.held),
     revenue: Number(row.gross) - Number(row.refunded),
   }]));

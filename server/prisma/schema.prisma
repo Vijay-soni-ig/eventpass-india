@@ -1895,6 +1895,9 @@ model Refund {
   failureReason     String?
   requestedByUserId String?
   requestedByUser   User?        @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  /// Set when one ticket of an event ticket order is refunded on its own; null for a whole payment.
+  eventTicketId     String?
+  eventTicket       EventTicket? @relation(fields: [eventTicketId], references: [id], onDelete: SetNull)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   completedAt       DateTime?
@@ -1902,6 +1905,7 @@ model Refund {
   @@unique([paymentId, idempotencyKey])
   @@index([paymentId])
   @@index([status])
+  @@index([eventTicketId])
   @@map("refunds")
 }
 
@@ -2623,6 +2627,7 @@ model EventTicket {
   updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at")
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
+  refunds            Refund[]
 
   @@index([userId, status, createdAt])
   @@index([eventId, status])

@@ -90,6 +90,11 @@ export async function requestRefund(params: {
   idempotencyKey: string;
   /** Null only for system-initiated refunds whose requesting user no longer exists. */
   requestedByUserId: string | null;
+  /**
+   * Refund one ticket of an event ticket order instead of the whole payment.
+   * The amount is that ticket's share of what was paid, worked out here.
+   */
+  eventTicketId?: string;
 }, authorize?: RefundAuthorization): Promise<{ refund: Refund; payment: Payment }> {
   // Phase 1: authorize and reserve the amount atomically. The optional
   // authorization callback runs before the payment lock so callers can take
@@ -133,24 +138,59 @@ export async function requestRefund(params: {
       throw new RefundError("PAYMENT_NOT_REFUNDABLE", "A checked-in ticket cannot be refunded");
     }
 
-    const pending = await tx.refund.aggregate({
+    const pendingRefunds = await tx.refund.findMany({
       where: { paymentId: params.paymentId, status: { in: ["REQUESTED", "PROCESSING"] } },
-      _sum: { amount: true },
+      select: { amount: true, eventTicketId: true },
     });
     const originalAmount = Number(payment.amount);
     const refundedAmount = Number(payment.refundedAmount);
 
-    // Universal Event tickets are indivisible admission rights. A partial gateway refund would leave an issued ticket active after money was returned, so only a full refund is permitted for this payment type. A used ticket is also non-refundable through the standard organizer refund path.
-    const eventTicketOrder = await tx.eventTicketOrder.findUnique({ where: { paymentId: payment.id }, include: { tickets: { select: { id: true, status: true } } } });
-    if (eventTicketOrder) {
+    // Universal Event tickets are indivisible admission rights: money goes back
+    // whole tickets at a time, never a slice of one, so no issued ticket stays
+    // active after its money was returned. A used ticket is never refunded here.
+    const eventTicketOrder = await tx.eventTicketOrder.findUnique({
+      where: { paymentId: payment.id },
+      include: {
+        tickets: { select: { id: true, status: true, eventTicketTypeId: true } },
+        reservations: { select: { eventTicketTypeId: true, unitPrice: true } },
+      },
+    });
+    if (params.eventTicketId && !eventTicketOrder) {
+      throw new RefundError("PAYMENT_NOT_REFUNDABLE", "Only an event ticket order can be refunded one ticket at a time");
+    }
+    const pendingAmount = round2(pendingRefunds.reduce((sum, row) => sum + Number(row.amount), 0));
+    const refundableAmount = round2(originalAmount - refundedAmount - pendingAmount);
+
+    let ticketShare: number | null = null;
+    if (eventTicketOrder && params.eventTicketId) {
+      const ticket = eventTicketOrder.tickets.find((t) => t.id === params.eventTicketId);
+      if (!ticket) throw new RefundError("PAYMENT_NOT_REFUNDABLE", "That ticket is not part of this payment");
+      if (ticket.status === "USED") throw new RefundError("PAYMENT_NOT_REFUNDABLE", "A checked-in ticket cannot be refunded");
+      if (ticket.status !== "ACTIVE") throw new RefundError("PAYMENT_NOT_REFUNDABLE", "This ticket has already been refunded or cancelled");
+      if (pendingRefunds.some((row) => row.eventTicketId === null || row.eventTicketId === ticket.id)) {
+        throw new RefundError("EXCEEDS_REMAINING", "A refund covering this ticket is already in progress");
+      }
+      const othersStillHeld = eventTicketOrder.tickets.some((t) => t.id !== ticket.id && (t.status === "ACTIVE" || t.status === "USED"));
+      if (!othersStillHeld) {
+        // The last ticket standing takes whatever is left, so shares never leave a few paise behind.
+        ticketShare = refundableAmount;
+      } else {
+        const unitPrice = Number(eventTicketOrder.reservations.find((r) => r.eventTicketTypeId === ticket.eventTicketTypeId)?.unitPrice ?? 0);
+        const subtotal = Number(eventTicketOrder.subtotal);
+        // What was paid (after discounts, with fees) shared by list price.
+        ticketShare = subtotal > 0 ? round2(originalAmount * (unitPrice / subtotal)) : 0;
+        ticketShare = Math.min(ticketShare, refundableAmount);
+      }
+      if (params.amount !== undefined && Math.abs(round2(params.amount) - ticketShare) > 0.005) {
+        throw new RefundError("INVALID_AMOUNT", `A single ticket is refunded at its share of the order (${ticketShare})`);
+      }
+    } else if (eventTicketOrder) {
       if (eventTicketOrder.tickets.some((ticket) => ticket.status === "USED")) {
         throw new RefundError("PAYMENT_NOT_REFUNDABLE", "A checked-in event ticket cannot be refunded through the standard refund flow");
       }
     }
-    const pendingAmount = Number(pending._sum.amount ?? 0);
-    const refundableAmount = round2(originalAmount - refundedAmount - pendingAmount);
 
-    const resolvedAmount = params.amount === undefined ? refundableAmount : round2(params.amount);
+    const resolvedAmount = ticketShare ?? (params.amount === undefined ? refundableAmount : round2(params.amount));
     if (!(resolvedAmount > 0)) {
       if (params.amount === undefined && refundableAmount <= 0) {
         // Nothing is left to refund: say so instead of blaming the amount, which the caller did not send.
@@ -158,7 +198,8 @@ export async function requestRefund(params: {
       }
       throw new RefundError("INVALID_AMOUNT", "Refund amount must be greater than zero");
     }
-    if (eventTicketOrder && Math.abs(resolvedAmount - originalAmount) > 0.005) {
+    // The whole order returns everything that is left (all of it, unless some tickets were refunded one by one).
+    if (eventTicketOrder && ticketShare === null && Math.abs(resolvedAmount - refundableAmount) > 0.005) {
       throw new RefundError("INVALID_AMOUNT", "Universal event tickets require a full refund");
     }
     // A plan purchase is refunded in full or not at all: a partial refund
@@ -191,6 +232,7 @@ export async function requestRefund(params: {
           idempotencyKey: params.idempotencyKey,
           provider: provider?.name ?? DIRECT_PAYMENT_PROVIDER,
           requestedByUserId: params.requestedByUserId,
+          eventTicketId: ticketShare !== null ? params.eventTicketId : null,
         },
       });
     } catch (err) {
@@ -336,12 +378,20 @@ export async function finalizeRefundSuccess(
       data: { refundedAmount: newRefundedAmount, status: newStatus },
     });
 
-    if (newStatus === "refunded") {
-      const eventTicketOrder = await tx.eventTicketOrder.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
-      if (eventTicketOrder) {
-        await tx.eventTicketOrder.update({ where: { id: eventTicketOrder.id }, data: { status: "REFUNDED" } });
-        await tx.eventTicket.updateMany({ where: { eventTicketOrderId: eventTicketOrder.id, status: { in: ["ACTIVE", "CANCELLED"] } }, data: { status: "REFUNDED", refundedAt: new Date() } });
+    const settledOrder = await tx.eventTicketOrder.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
+    if (settledOrder && currentRefund.eventTicketId) {
+      // One ticket went back: only that ticket stops working. The order itself
+      // is refunded once none of its tickets is left (the payment says so too).
+      await tx.eventTicket.updateMany({
+        where: { id: currentRefund.eventTicketId, eventTicketOrderId: settledOrder.id, status: "ACTIVE" },
+        data: { status: "REFUNDED", refundedAt: new Date() },
+      });
+      if (newStatus === "refunded") {
+        await tx.eventTicketOrder.update({ where: { id: settledOrder.id }, data: { status: "REFUNDED" } });
       }
+    } else if (settledOrder && newStatus === "refunded") {
+      await tx.eventTicketOrder.update({ where: { id: settledOrder.id }, data: { status: "REFUNDED" } });
+      await tx.eventTicket.updateMany({ where: { eventTicketOrderId: settledOrder.id, status: { in: ["ACTIVE", "CANCELLED"] } }, data: { status: "REFUNDED", refundedAt: new Date() } });
     }
 
     if (newStatus === "refunded") {

@@ -224,7 +224,9 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       });
       return { kind: "already_processed" as const, status: current.status, last };
     }
-    if (current.order_status !== "PAID" || current.payment_status !== "paid") {
+    // A payment is "partially_refunded" when some other ticket of the order was
+    // refunded on its own; this ticket is still paid for while it is ACTIVE.
+    if (current.order_status !== "PAID" || (current.payment_status !== "paid" && current.payment_status !== "partially_refunded")) {
       await tx.auditLog.create({
         data: {
           actorUserId: req.user!.id,
@@ -237,7 +239,8 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       return { kind: "payment_invalid" as const };
     }
     const pendingRefund = await tx.refund.findFirst({
-      where: { paymentId, status: { in: ["REQUESTED", "PROCESSING"] } },
+      // Only a refund of this ticket, or of the whole order, stops this ticket at the gate.
+      where: { paymentId, status: { in: ["REQUESTED", "PROCESSING"] }, OR: [{ eventTicketId: null }, { eventTicketId: current.id }] },
       select: { id: true },
     });
     if (pendingRefund) {

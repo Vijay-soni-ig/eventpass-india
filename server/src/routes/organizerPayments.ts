@@ -385,6 +385,8 @@ const refundRequestSchema = z.object({
   reason: z.enum(["CUSTOMER_REQUEST", "EVENT_CANCELLED", "DUPLICATE_PAYMENT", "ADMINISTRATIVE", "OTHER"]),
   reasonNote: z.string().max(1000).optional(),
   idempotencyKey: z.string().min(1).max(200),
+  /** Refund just this ticket of an event ticket order, at its share of what was paid. */
+  eventTicketId: z.string().uuid().optional(),
 });
 
 router.post("/:paymentId/refund", financialMutationRateLimit, async (req, res) => {
@@ -412,6 +414,7 @@ router.post("/:paymentId/refund", financialMutationRateLimit, async (req, res) =
       reasonNote: parsed.data.reasonNote,
       idempotencyKey: parsed.data.idempotencyKey,
       requestedByUserId: req.user!.id,
+      eventTicketId: parsed.data.eventTicketId,
     }, authorize);
     const totals = await withLockedOrganizerPaymentPermission(organizerId, req.user!, "payment:manage", (tx) =>
       getRefundTotals(updatedPayment.id, tx));

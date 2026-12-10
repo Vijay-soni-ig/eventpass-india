@@ -89,6 +89,11 @@ async function withTicketEventAccess<T>(
 const CLOSED_EVENT_STATUSES = ["CANCELLED", "COMPLETED"];
 const CLOSED_EVENT_MESSAGE = "This event is cancelled or completed, so its tickets can no longer be changed";
 
+/** Tickets refunded one by one: their order stays PAID, but they are no longer sold. */
+function countRefundedSingly(tx: Prisma.TransactionClient, ticketTypeId: string) {
+  return tx.eventTicket.count({ where: { eventTicketTypeId: ticketTypeId, status: "REFUNDED", eventTicketOrder: { status: "PAID" } } });
+}
+
 async function ticketInventory(tx: Prisma.TransactionClient, ticketTypeId: string) {
   const now = new Date();
   const held = await tx.eventTicketReservation.aggregate({
@@ -99,7 +104,8 @@ async function ticketInventory(tx: Prisma.TransactionClient, ticketTypeId: strin
     where: { eventTicketTypeId: ticketTypeId, order: { is: { status: "PAID" } } },
     _sum: { quantity: true },
   });
-  return { reserved: held._sum.quantity ?? 0, sold: paid._sum.quantity ?? 0 };
+  const refundedSingly = await countRefundedSingly(tx, ticketTypeId);
+  return { reserved: held._sum.quantity ?? 0, sold: (paid._sum.quantity ?? 0) - refundedSingly };
 }
 
 function validateQuantityLimits(capacity: number, maxPerOrder: number, maxPerAttendee: number | null | undefined) {
@@ -272,7 +278,7 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
         _sum: { quantity: true },
       });
       const reserved = held._sum.quantity ?? 0;
-      const sold = paid._sum.quantity ?? 0;
+      const sold = (paid._sum.quantity ?? 0) - (await countRefundedSingly(tx, existing.id));
       if (parsed.data.capacity < sold + reserved) {
         return { kind: "capacity_conflict", total: sold + reserved, sold, reserved } as const;
       }

@@ -12,6 +12,10 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useOrganizerVisitors } from "@/hooks/organizer/useVisitors";
+import { useQueryClient } from "@tanstack/react-query";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
 import { cn } from "@/lib/utils";
@@ -23,6 +27,7 @@ import {
   visitorEventFromParams,
   visitorEventPath,
   visitorQuery,
+  type VisitorRow,
   type VisitorView,
 } from "@/lib/visitorList";
 
@@ -38,6 +43,11 @@ export default function OrganizerVisitors() {
   const [view, setView] = useState<VisitorView>("all");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
+  const [refundingId, setRefundingId] = useState<string | null>(null);
+  const { user } = useAuth();
+  const canRefund = hasOrganizerPermission(user?.roles, "payment:manage");
+  const confirm = useConfirm();
+  const queryClient = useQueryClient();
 
   // Search once typing pauses, not on every key.
   useEffect(() => {
@@ -54,6 +64,34 @@ export default function OrganizerVisitors() {
     if (value === "all") next.delete("event");
     else next.set("event", value);
     setSearchParams(next, { replace: true });
+  };
+
+  /** Return one ticket's money: its share of what the order paid. The others in the order stay valid. */
+  const refundTicket = async (row: VisitorRow) => {
+    if (!row.paymentId) return;
+    const ok = await confirm({
+      title: `Refund ${row.name || "this"}'s ticket?`,
+      description: "Their share of what the order paid goes back to the buyer, and this ticket stops working. Other tickets in the same order stay valid.",
+      confirmLabel: "Refund ticket",
+      cancelLabel: "Keep it",
+      destructive: true,
+    });
+    if (!ok) return;
+    setRefundingId(row.id);
+    try {
+      const result = await api.post<{ refund: { amount: string | number; status: string } }>(`/api/organizer/payments/${row.paymentId}/refund`, {
+        eventTicketId: row.id,
+        reason: "CUSTOMER_REQUEST",
+        // One key per attempt: a retry after a failed refund must start a new one.
+        idempotencyKey: `ticket-refund-${row.id}-${crypto.randomUUID()}`,
+      });
+      toast.success(`Refund of ₹${Number(result.refund.amount).toLocaleString("en-IN")} started. The ticket stops working once it completes.`);
+      void queryClient.invalidateQueries({ queryKey: ["organizer-visitors"] });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Couldn't refund this ticket");
+    } finally {
+      setRefundingId(null);
+    }
   };
 
   const handleExport = async () => {
@@ -172,6 +210,7 @@ export default function OrganizerVisitors() {
                       <th className="text-left p-4 text-sm font-medium">Ticket</th>
                       <th className="text-left p-4 text-sm font-medium">Status</th>
                       <th className="text-left p-4 text-sm font-medium">Issued on</th>
+                      {canRefund && <th className="p-4"><span className="sr-only">Actions</span></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -209,6 +248,15 @@ export default function OrganizerVisitors() {
                             )}
                           </td>
                           <td className="p-4 text-muted-foreground whitespace-nowrap">{formatDate(row.issuedAt)}</td>
+                          {canRefund && (
+                            <td className="p-4 text-right">
+                              {row.source === "ticket" && row.status === "active" && row.paymentId && (
+                                <Button size="sm" variant="outline" disabled={refundingId === row.id} onClick={() => void refundTicket(row)} aria-label={`Refund ${row.name || "this"}'s ticket`}>
+                                  {refundingId === row.id ? "Refunding…" : "Refund"}
+                                </Button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
