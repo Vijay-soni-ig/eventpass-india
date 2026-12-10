@@ -110,5 +110,6 @@ const WORD_CONFIDENCE = 55;
  */
 export function isWordRead(read: OcrRead | null | undefined): boolean {
   if (!read || read.confidence < WORD_CONFIDENCE) return false;
-  return /^[A-Z]{4,}$/.test(cleanOcrText(read.text));
+  // A trailing digit is the recogniser taking an S for a 5 or an I for a 1 at the end of a word.
+  return /^[A-Z]{4,}[0-9]?$/.test(cleanOcrText(read.text));
 }
