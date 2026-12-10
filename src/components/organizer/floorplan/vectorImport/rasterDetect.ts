@@ -364,6 +364,36 @@ function dropTinyOutliers(shapes: ShapeEntity[]): ShapeEntity[] {
   return shapes.filter((s) => boxOf(s).area >= median / TINY_OUTLIER_FACTOR);
 }
 
+/** A shape this many times smaller than the box around it is a symbol or fixture inside that box, not a stall of its own. */
+const NESTED_FACTOR = 3;
+
+/**
+ * Drops small shapes sitting inside a larger shape that holds only one or two of them: the chair inside a table box,
+ * the symbol inside a labelled room. A shape holding three or more others is a hall or zone outline, so what is inside
+ * it is kept (the outline itself is removed later as a frame).
+ */
+export function dropNestedFixtures(shapes: ShapeEntity[]): ShapeEntity[] {
+  if (shapes.length < 2) return shapes;
+  const boxes = shapes.map(boxOf);
+  const children: number[][] = boxes.map(() => []);
+  for (let i = 0; i < boxes.length; i += 1) {
+    const outer = boxes[i];
+    if (outer.area <= 0) continue;
+    for (let j = 0; j < boxes.length; j += 1) {
+      if (i === j) continue;
+      const inner = boxes[j];
+      if (inner.area * NESTED_FACTOR > outer.area) continue;
+      // Allow a pixel of slack: outlines and anti-aliasing make the inner box touch the outer one.
+      if (inner.minX >= outer.minX - 1 && inner.maxX <= outer.maxX + 1 && inner.minY >= outer.minY - 1 && inner.maxY <= outer.maxY + 1) children[i].push(j);
+    }
+  }
+  const drop = new Set<number>();
+  children.forEach((inside) => {
+    if (inside.length >= 1 && inside.length <= 2) inside.forEach((j) => drop.add(j));
+  });
+  return drop.size === 0 ? shapes : shapes.filter((_, index) => !drop.has(index));
+}
+
 /**
  * Finds stall-shaped regions in a floor plan image. Two kinds of plan are handled: outlined stalls (enclosed paper-coloured
  * areas bounded by lines, dark lines on a light background or the reverse) and stalls drawn as solid colour blocks.
@@ -382,7 +412,7 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
   // Letters and icons are solid colour too, so colour blocks must be clearly bigger than text to count as stalls.
   const filledMinSide = Math.max(minSide, 8, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
   const filled = detectFilledStalls(image, filledMinSide, maxAspect);
-  if (filled.length === 0) return outlined;
+  if (filled.length === 0) return dropNestedFixtures(outlined);
 
   // A filled block that sits on a stall already found from its outline is the same stall.
   const known = outlined.map(boxOf);
@@ -397,11 +427,11 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
 
   // Colour blocks far bigger or smaller than the typical stall are zones, legends and icons.
   const sizes = outlined.concat(fresh).map((s) => boxOf(s).area).sort((a, b) => a - b);
-  if (sizes.length < 6) return outlined.concat(fresh);
+  if (sizes.length < 6) return dropNestedFixtures(outlined.concat(fresh));
   const median = sizes[Math.floor(sizes.length / 2)];
   const kept = fresh.filter((s) => {
     const a = boxOf(s).area;
     return a <= median * SIZE_OUTLIER_FACTOR && a >= median / SIZE_OUTLIER_FACTOR;
   });
-  return outlined.concat(kept);
+  return dropNestedFixtures(outlined.concat(kept));
 }

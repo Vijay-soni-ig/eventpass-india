@@ -67,3 +67,13 @@ Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor p
 1. Collect real organizer plans and measure (this decides whether OCR or Phase 4 is worth building).
 2. If images dominate, build OCR behind a lazy-loaded option; if DXF/SVG dominate, invest in the parsers' edge cases first.
 3. Revisit vitest 4+ once the supported Node versions are settled.
+
+## Real-plan check, 2026-12-10 (34 exhibition and venue plan images)
+
+Measured with `tools/floorplan-eval` (see its README). All files were PNG/JPG; no real DXF, SVG or PDF plans yet.
+
+- Clean plans with large printed numbers read well: roughly 40 of 41, 41 of 46 and 82 of 108 stalls numbered correctly on the three best plans. Small images (under about 800px wide) have lettering too small to read, and fewer than a quarter of stalls got a number there.
+- The detector also boxes things that are not stalls on busy plans: round tables and chairs, rooms, legend icons, the building outline. On one plan with about 30 real stalls it found 105 shapes.
+- Two changes reduce that (this PR): shapes nested inside a larger stall-sized box are dropped (the chair inside a table box), and once numbers are read, unnumbered shapes more than 5x bigger or smaller than the numbered stalls are unticked in the review screen (never removed, never when fewer than 5 numbers were read). On that plan the 42 tables were all unticked. The review preview now shows the plan picture under the boxes, with each box's code.
+- Several files in the folder were not exhibition plans (a church, an auditorium, offices), so their counts say nothing.
+- Still missing: expected stall counts per plan for a real pass-rate, and real DXF/SVG/PDF plans.
