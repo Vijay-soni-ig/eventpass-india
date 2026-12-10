@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { OcrPanel } from "./OcrPanel";
+import { unlikeNumberedStalls } from "./vectorImport/lookalike";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
@@ -50,6 +51,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [layers, setLayers] = useState<string[]>([]);
   const [codeEdits, setCodeEdits] = useState<Record<string, string>>({});
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  // Shapes unticked because they are far from the size of the stalls whose numbers were read.
+  const [autoUnticked, setAutoUnticked] = useState<Set<string>>(new Set());
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
   const [typicalSide, setTypicalSide] = useState("");
@@ -72,6 +75,18 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
 
   // Per-stall sizes from the organizer's one real-world measurement; a typed size label overrides them.
   const sizes = useMemo(() => sizeLabels(candidates, Number(typicalSide)), [candidates, typicalSide]);
+
+  // The plan picture itself, so each box can be checked against what it sits on.
+  const [previewUrl, setPreviewUrl] = useState("");
+  useEffect(() => {
+    if (!parsedMeta.imageFile) {
+      setPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(parsedMeta.imageFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [parsedMeta.imageFile]);
 
   const rows = useMemo(
     () => fitted.stalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
@@ -99,6 +114,16 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
   function applyOcrLabels(labels: TextEntity[]) {
     setEntities((current) => (current ? [...current.filter((e) => !(e.kind === "text" && e.layer === OCR_LAYER)), ...labels] : current));
+    // Chairs, tables, rooms and legend icons are boxes too. Once numbers are read, untick the unnumbered boxes that are
+    // far from the size of the numbered stalls; an earlier automatic unticking is replaced, the organizer's own choices stay.
+    const flagged = unlikeNumberedStalls(allCandidates, new Set(assignLabels(allCandidates, labels).keys()));
+    setExcluded((current) => {
+      const next = new Set(current);
+      autoUnticked.forEach((id) => next.delete(id));
+      flagged.forEach((id) => next.add(id));
+      return next;
+    });
+    setAutoUnticked(flagged);
   }
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
@@ -111,6 +136,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     setLayers([]);
     setCodeEdits({});
     setExcluded(new Set());
+    setAutoUnticked(new Set());
   }
 
   async function handleFile(file: File) {
@@ -273,6 +299,17 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                     role="img"
                     aria-label={`Preview of ${included.length} stalls to import`}
                   >
+                    {previewUrl && parsedMeta.frame && (
+                      <image
+                        href={previewUrl}
+                        x={(canvasWidth - parsedMeta.frame.width * fitted.scale) / 2}
+                        y={(canvasHeight - parsedMeta.frame.height * fitted.scale) / 2}
+                        width={parsedMeta.frame.width * fitted.scale}
+                        height={parsedMeta.frame.height * fitted.scale}
+                        opacity={0.55}
+                        preserveAspectRatio="none"
+                      />
+                    )}
                     {rows.map((r) => (
                       <rect
                         key={r.id}
@@ -292,6 +329,25 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                         vectorEffect="non-scaling-stroke"
                       />
                     ))}
+                    {previewUrl &&
+                      rows
+                        .filter((r) => r.include && r.code && Math.min(r.width, r.height) >= 12)
+                        .map((r) => (
+                          <text
+                            key={r.id}
+                            x={r.x + r.width / 2}
+                            y={r.y + r.height / 2}
+                            fontSize={Math.min(16, Math.max(6, Math.min(r.width, r.height) * 0.4))}
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            className="fill-foreground font-medium pointer-events-none"
+                            paintOrder="stroke"
+                            stroke="hsl(var(--background))"
+                            strokeWidth={2}
+                          >
+                            {r.code}
+                          </text>
+                        ))}
                   </svg>
                   <p className="text-xs text-muted-foreground">
                     {included.length} of {rows.length} stalls selected, scaled to fit this plan. Existing stalls on the plan may overlap them; drag to
@@ -327,6 +383,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                             onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
                           />
                           {issue && <span className="text-xs text-destructive w-36 shrink-0">{ISSUE_TEXT[issue]}</span>}
+                          {!issue && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
                         </div>
                       );
                     })}
@@ -336,6 +393,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
 
               {parsedMeta.source === "image" && parsedMeta.imageFile && (
                 <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={detectedShapes} disabled={pending} onLabels={applyOcrLabels} />
+              )}
+              {autoUnticked.size > 0 && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  {autoUnticked.size} shape{autoUnticked.size === 1 ? " was" : "s were"} unticked because {autoUnticked.size === 1 ? "it is" : "they are"} much bigger or smaller than the stalls
+                  whose numbers were read (tables, chairs, rooms, legend). Tick any that are real stalls.
+                </p>
               )}
               {parsedMeta.source === "image" && (
                 <p className="text-xs text-muted-foreground">

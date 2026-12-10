@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { test, expect, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 const { resetE2eFloorPlans } = createRequire(import.meta.url)("./reset-floor-plans.cjs") as {
   resetE2eFloorPlans: (exhibitionId: string) => Promise<number>;
@@ -595,5 +596,45 @@ test.describe("Floor plan", () => {
     expect(detail.objects).toHaveLength(5);
     const created = (await loadStalls(page, token)).filter((s) => (s.code ?? "").startsWith("E2E-I"));
     expect(created.map((s) => s.status)).toEqual(["available", "available", "available", "available", "available"]);
+  });
+
+  test("a plan image import shows the picture under the detected stalls, with their codes", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+
+    // A clean line drawing: eight outlined boxes on white, in two rows.
+    const png = new PNG({ width: 800, height: 400 });
+    png.data.fill(255);
+    const ink = (x: number, y: number) => {
+      const i = (y * 800 + x) * 4;
+      png.data[i] = png.data[i + 1] = png.data[i + 2] = 0;
+    };
+    for (let row = 0; row < 2; row += 1) {
+      for (let col = 0; col < 4; col += 1) {
+        const x0 = 60 + col * 180;
+        const y0 = 60 + row * 160;
+        for (let t = 0; t < 3; t += 1) {
+          for (let i = 0; i <= 140; i += 1) {
+            ink(x0 + i, y0 + t);
+            ink(x0 + i, y0 + 100 - t);
+          }
+          for (let j = 0; j <= 100; j += 1) {
+            ink(x0 + t, y0 + j);
+            ink(x0 + 140 - t, y0 + j);
+          }
+        }
+      }
+    }
+
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: PNG.sync.write(png) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(8);
+
+    // The plan picture sits under the boxes and every box shows its code, so a wrong box can be spotted.
+    const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
+    await expect(preview.locator("image")).toHaveCount(1);
+    await expect(preview.locator("text")).toHaveCount(8);
+    await page.getByRole("button", { name: "Cancel" }).click();
   });
 });
