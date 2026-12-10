@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { DateFilter } from "@/components/events/DateFilter";
+import { QuickFilters } from "@/components/events/QuickFilters";
 import { EventListCard } from "@/components/events/EventListCard";
 import { usePublicEventCategories, usePublicEventCities, usePublicEvents } from "@/hooks/usePublicEvents";
 import SeoHead from "@/components/SeoHead";
@@ -32,6 +33,7 @@ export default function EventDiscovery() {
   const categoryId = params.get("categoryId") ?? params.get("category") ?? "";
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
+  const free = params.get("price") === "free";
   const sort = (params.get("sort") as "soonest" | "newest" | "title" | null) ?? "soonest";
   // Finished events stay reachable: "Past events" lists them, most recent first.
   const when: "upcoming" | "past" = params.get("when") === "past" ? "past" : "upcoming";
@@ -49,11 +51,11 @@ export default function EventDiscovery() {
   }, [citiesQuery.data, city]);
   const categoryOptions = useMemo(() => categories.map((c) => ({ value: c.id, label: c.name })), [categories]);
 
-  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, sort, when, page, limit: PAGE_SIZE });
+  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && when === "upcoming");
+  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && when === "upcoming");
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -104,6 +106,7 @@ export default function EventDiscovery() {
     eventType && { key: "eventType", label: eventTypeLabel(eventType), clear: () => update("eventType", "") },
     categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => update("categoryId", "") },
     city && { key: "city", label: city, clear: () => update("city", "") },
+    free && { key: "price", label: "Free", clear: () => update("price", "") },
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => Boolean(chip));
   const clearAll = () => { setSearch(""); setParams({}); };
@@ -206,6 +209,8 @@ export default function EventDiscovery() {
           <SelectContent><SelectItem value="soonest">Soonest</SelectItem><SelectItem value="newest">Newest</SelectItem><SelectItem value="title">Event name</SelectItem></SelectContent>
         </Select>
       </div>
+
+      <QuickFilters dateFrom={dateFrom} dateTo={dateTo} free={free} onDates={(range) => setMany(range)} onFree={(on) => update("price", on ? "free" : "")} />
 
       {chips.length > 0 && (
         <ul className="mb-5 flex flex-wrap items-center gap-2" aria-label="Active filters">

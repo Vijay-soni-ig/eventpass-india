@@ -53,3 +53,8 @@ export function activePreset(dateFrom: string, dateTo: string, now: Date = new D
     return range.dateFrom === dateFrom && range.dateTo === dateTo;
   })?.key ?? null;
 }
+
+/** What a tap on a quick date chip does: pick that range, or clear it if it is already the chosen one. */
+export function toggleDatePreset(preset: DatePreset, dateFrom: string, dateTo: string, now: Date = new Date()): { dateFrom: string; dateTo: string } {
+  return activePreset(dateFrom, dateTo, now) === preset ? { dateFrom: "", dateTo: "" } : presetRange(preset, now);
+}
