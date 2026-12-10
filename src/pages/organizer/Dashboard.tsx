@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Calendar, Ticket, ArrowRight, Plus, Building2, QrCode, CreditCard, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ const QUICK_ACTIONS = [
   { label: "Manage tickets", description: "Ticket types and sales", href: "/organizer/tickets", icon: Ticket, permission: "ticketType:manage" as const },
   { label: "Check-in scanner", description: "Scan visitor tickets", href: "/organizer/checkin", icon: QrCode, permission: "scanner:use" as const },
   { label: "Payments", description: "Review transactions", href: "/organizer/payments", icon: CreditCard, permission: "payment:view" as const },
-  { label: "Analytics", description: "Track event performance", href: "/organizer/analytics", icon: BarChart3, permission: "exhibition:view" as const },
+  { label: "Event analytics", description: "Sales, registrations and check-ins", href: "/organizer/event-analytics", icon: BarChart3, permission: "event:view" as const },
 ];
 
 export default function OrganizerDashboard() {
@@ -121,11 +122,11 @@ export default function OrganizerDashboard() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <div>
             <h2 className="text-sm font-semibold">Active events</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Published events from the canonical Event catalog.</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Your published events, soonest first.</p>
           </div>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-8 text-xs text-primary self-start sm:self-auto">
             <Link to="/organizer/events">
-              View All <ArrowRight className="w-3 h-3 ml-1" />
+              View all <ArrowRight className="w-3 h-3 ml-1" />
             </Link>
           </Button>
         </div>
@@ -152,7 +153,7 @@ export default function OrganizerDashboard() {
                 </div>
                 <div className="text-right shrink-0">
                   <StatusBadge status={event.status.toLowerCase()} />
-                  <p className="text-xs text-muted-foreground">{event.eventType}</p>
+                  <p className="text-xs text-muted-foreground">{eventTypeLabel(event.eventType)}</p>
                 </div>
               </Link>
             ))}
