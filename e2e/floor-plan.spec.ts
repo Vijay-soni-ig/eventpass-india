@@ -635,6 +635,8 @@ test.describe("Floor plan", () => {
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
     await expect(preview.locator("image")).toHaveCount(1);
     await expect(preview.locator("text")).toHaveCount(8);
+    // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
+    await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 });
