@@ -17,7 +17,8 @@
     "verify:tokens": "node scripts/verify-design-tokens.mjs",
     "preview": "vite preview",
     "seo:verify:production": "node scripts/verify-production-seo.mjs",
-    "eval:floorplans": "vitest run --config vitest.eval.config.ts"
+    "eval:floorplans": "vitest run --config vitest.eval.config.ts measure",
+    "eval:floorplans:ocr": "vitest run --config vitest.eval.config.ts ocr"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
