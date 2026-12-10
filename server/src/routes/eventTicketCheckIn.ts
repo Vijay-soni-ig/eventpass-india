@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { prisma } from "../lib/prisma";
 import { getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
@@ -8,9 +9,64 @@ import { eventTicketCheckInRateLimit } from "../middleware/rateLimit";
 const router = Router();
 router.use(requireAuth);
 
-const checkInSchema = z.object({
-  qrPayload: z.string().trim().min(10).max(4096),
-  eventId: z.string().trim().min(1).max(128).optional(),
+/**
+ * A scan sends the signed QR payload. Staff at the gate can also check someone
+ * in by hand after finding their ticket with GET /lookup: that sends the
+ * ticket id with the event, and is recorded as a MANUAL check-in. Both go
+ * through the same locks and checks below.
+ */
+const checkInSchema = z.union([
+  z.object({
+    qrPayload: z.string().trim().min(10).max(4096),
+    eventId: z.string().trim().min(1).max(128).optional(),
+  }),
+  z.object({
+    ticketId: z.string().trim().uuid(),
+    eventId: z.string().trim().min(1).max(128),
+  }),
+]);
+
+type CheckInMethod = "QR" | "MANUAL";
+
+const lookupSchema = z.object({
+  eventId: z.string().trim().min(1).max(128),
+  q: z.string().trim().min(2, "Type at least 2 characters").max(120),
+});
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+/** Find an event's tickets by ticket code, name or email, for checking someone in by hand. */
+router.get("/lookup", async (req, res) => {
+  const parsed = lookupSchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid search" });
+  const { eventId, q } = parsed.data;
+  const pattern = `%${escapeLike(q)}%`;
+
+  const result = await withLockedEventAccess(eventId, req.user!, "scanner:use", async (tx, event) => {
+    const checkInModule = await tx.eventModuleEnablement.findUnique({
+      where: { eventId_moduleType: { eventId: event.id, moduleType: "CHECK_IN" } },
+      select: { enabled: true },
+    });
+    if (!checkInModule?.enabled) return { kind: "module_disabled" as const };
+    const tickets = await tx.$queryRaw<Array<{
+      id: string; ticketCode: string; attendeeName: string; attendeeEmail: string; status: string;
+      checkedInAt: Date | null; ticketTypeName: string;
+    }>>`
+      SELECT t.id, t.ticket_code AS "ticketCode", t.attendee_name AS "attendeeName", t.attendee_email AS "attendeeEmail",
+             t.status::text AS status, t.checked_in_at AS "checkedInAt", tt.name AS "ticketTypeName"
+        FROM event_tickets t
+        JOIN event_ticket_types tt ON tt.id = t.event_ticket_type_id
+       WHERE t.event_id = ${event.id}
+         AND (t.ticket_code ILIKE ${pattern} OR t.attendee_name ILIKE ${pattern} OR t.attendee_email ILIKE ${pattern})
+       ORDER BY (upper(t.ticket_code) = upper(${q})) DESC, t.attendee_name ASC
+       LIMIT 10
+    `;
+    return { kind: "ok" as const, tickets };
+  }, true);
+
+  if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
+  if (result.kind === "module_disabled") return res.status(409).json({ error: "Check-in module is not enabled for this event" });
+  return res.json({ tickets: result.tickets });
 });
 
 router.get("/summary", async (req, res) => {
@@ -96,8 +152,13 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid QR payload" });
   }
 
-  const ticket = await getEventTicketByQrPayload(parsed.data.qrPayload);
-  if (!ticket) return res.status(404).json({ error: "Invalid or unrecognized ticket QR code" });
+  const method: CheckInMethod = "ticketId" in parsed.data ? "MANUAL" : "QR";
+  const ticket = "ticketId" in parsed.data
+    ? await prisma.eventTicket
+        .findFirst({ where: { id: parsed.data.ticketId, eventId: parsed.data.eventId }, select: { id: true, eventId: true } })
+        .then((found) => (found ? { id: found.id, event_id: found.eventId } : null))
+    : await getEventTicketByQrPayload(parsed.data.qrPayload);
+  if (!ticket) return res.status(404).json({ error: method === "MANUAL" ? "Ticket not found" : "Invalid or unrecognized ticket QR code" });
 
   if (parsed.data.eventId && String(ticket.event_id) !== parsed.data.eventId) {
     return res.status(409).json({ error: "This ticket belongs to a different event" });
@@ -158,7 +219,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           action: current.status === "USED" ? "EVENT_TICKET_DUPLICATE_CHECKIN_REJECTED" : "EVENT_TICKET_CHECKIN_REJECTED",
           entityType: "EventTicket",
           entityId: current.id,
-          metadata: { eventId: current.event_id, status: current.status, method: "QR" },
+          metadata: { eventId: current.event_id, status: current.status, method },
         },
       });
       return { kind: "already_processed" as const, status: current.status, last };
@@ -170,7 +231,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           action: "EVENT_TICKET_CHECKIN_REJECTED_UNPAID",
           entityType: "EventTicket",
           entityId: current.id,
-          metadata: { eventId: current.event_id, orderStatus: current.order_status, method: "QR" },
+          metadata: { eventId: current.event_id, orderStatus: current.order_status, method },
         },
       });
       return { kind: "payment_invalid" as const };
@@ -186,7 +247,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           action: "EVENT_TICKET_CHECKIN_REJECTED_REFUND_PENDING",
           entityType: "EventTicket",
           entityId: current.id,
-          metadata: { eventId: current.event_id, refundId: pendingRefund.id, method: "QR" },
+          metadata: { eventId: current.event_id, refundId: pendingRefund.id, method },
         },
       });
       return { kind: "refund_pending" as const };
@@ -198,7 +259,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           action: "EVENT_TICKET_CHECKIN_REJECTED_EVENT_UNAVAILABLE",
           entityType: "EventTicket",
           entityId: current.id,
-          metadata: { eventId: current.event_id, eventStatus: current.event_status, archived: Boolean(current.archived_at), method: "QR" },
+          metadata: { eventId: current.event_id, eventStatus: current.event_status, archived: Boolean(current.archived_at), method },
         },
       });
       return { kind: "event_unavailable" as const };
@@ -223,7 +284,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
         eventTicketId: current.id,
         eventId: current.event_id,
         scannedByUserId: req.user!.id,
-        method: "QR",
+        method,
         scannedAt: now,
       },
     });
@@ -237,7 +298,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           eventId: current.event_id,
           ticketCode: updated.ticketCode,
           checkInId: checkIn.id,
-          method: "QR",
+          method,
         },
       },
     });

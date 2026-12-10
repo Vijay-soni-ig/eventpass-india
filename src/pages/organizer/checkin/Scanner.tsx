@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
-import { AlertCircle, BarChart3, CheckCircle2, Clock3, Keyboard, QrCode, ShieldAlert, ShieldCheck, UserRound, XCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { AlertCircle, BarChart3, CheckCircle2, Clock3, QrCode, Search, ShieldAlert, UserRound, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,15 @@ import { ApiError } from "@/lib/apiClient";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
 import { OfflineIndicator } from "@/components/exhibitor/scanner/OfflineIndicator";
 import { useEvents } from "@/hooks/useEvents";
-import { useUniversalEventTicketCheckIn, useUniversalEventTicketCheckInSummary } from "@/hooks/organizer/useUniversalCheckIn";
+import {
+  useEventTicketCheckInLookup,
+  useUniversalEventTicketCheckIn,
+  useUniversalEventTicketCheckInSummary,
+  type UniversalCheckInInput,
+} from "@/hooks/organizer/useUniversalCheckIn";
+import { CHECK_IN_EVENT_KEY, defaultCheckInEventId, scanResultTone, type CheckInScanState } from "@/lib/checkInEvent";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { cn } from "@/lib/utils";
 import { useLegacyTicketScan, type CheckInResult } from "@/hooks/useLegacyTicketScan";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
@@ -25,7 +34,7 @@ import type { ScannerTicketBooking } from "@/types/exhibitor";
  * Both pipelines are unchanged and server-validated: duplicate scans are
  * rejected and every check-in/override is audited on the server.
  */
-type ScanState = "success" | "duplicate" | "rejected" | "error" | "queued";
+type ScanState = CheckInScanState;
 
 interface ScanResult {
   state: ScanState;
@@ -42,6 +51,15 @@ interface ScanResult {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isExhibitionTicketCode = (code: string) => UUID.test(code);
+/** A whole scanned code pasted or typed in, rather than a search for a name or ticket code. */
+const isScannableCode = (value: string) => value.startsWith("ETX1.") || UUID.test(value);
+
+const LOOKUP_STATUS: Record<string, { badge: string; label: string }> = {
+  ACTIVE: { badge: "active", label: "Not checked in" },
+  USED: { badge: "checked_in", label: "Checked in" },
+  CANCELLED: { badge: "cancelled", label: "Cancelled" },
+  REFUNDED: { badge: "refunded", label: "Refunded" },
+};
 
 function resultIcon(state: ScanState, size = "h-12 w-12") {
   if (state === "success") return <CheckCircle2 className={`${size} text-success-ink`} />;
@@ -79,14 +97,45 @@ export default function OrganizerScanner() {
   const { user } = useAuth();
   const canOverride = hasOrganizerPermission(user?.roles, "checkin:override");
   const { data, isLoading, isError, refetch } = useEvents({ status: "PUBLISHED", archived: false, page: 1, limit: 100 });
-  const events = useMemo(() => data?.events ?? [], [data]);
-  const [selectedEventId, setSelectedEventId] = useState("");
-  const [manualPayload, setManualPayload] = useState("");
+  const publishedEvents = useMemo(() => data?.events ?? [], [data]);
+  // Only events whose Check-in module is on can accept scans.
+  const events = useMemo(
+    () => publishedEvents.filter((event) => event.moduleEnablements?.some((module) => module.moduleType === "CHECK_IN" && module.enabled) ?? true),
+    [publishedEvents],
+  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedEventId, setSelectedEventIdState] = useState("");
+  const [lookupInput, setLookupInput] = useState("");
+  const [lookupQuery, setLookupQuery] = useState("");
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
   const [recent, setRecent] = useState<ScanResult[]>([]);
   const [universalProcessing, setUniversalProcessing] = useState(false);
   const checkIn = useUniversalEventTicketCheckIn();
   const { data: summary } = useUniversalEventTicketCheckInSummary(selectedEventId);
+  const lookup = useEventTicketCheckInLookup(selectedEventId, lookupQuery);
+
+  // Open on the right event without asking: the link, this device's last one, or today's.
+  useEffect(() => {
+    if (selectedEventId || events.length === 0) return;
+    let remembered: string | null = null;
+    try { remembered = localStorage.getItem(CHECK_IN_EVENT_KEY); } catch { /* storage unavailable */ }
+    setSelectedEventIdState(defaultCheckInEventId(events, { requested: searchParams.get("eventId"), remembered, today: new Date().toISOString() }));
+  }, [events, searchParams, selectedEventId]);
+
+  const setSelectedEventId = (id: string) => {
+    setSelectedEventIdState(id);
+    setLookupInput("");
+    setLookupQuery("");
+    try { localStorage.setItem(CHECK_IN_EVENT_KEY, id); } catch { /* storage unavailable */ }
+    setSearchParams((current) => { current.set("eventId", id); return current; }, { replace: true });
+  };
+
+  // Search once typing pauses; a whole scanned code is checked in directly instead.
+  useEffect(() => {
+    const value = lookupInput.trim();
+    const timer = window.setTimeout(() => setLookupQuery(isScannableCode(value) ? "" : value), 300);
+    return () => window.clearTimeout(timer);
+  }, [lookupInput]);
   const selectedEvent = useMemo(() => events.find((event) => event.id === selectedEventId), [events, selectedEventId]);
   const linkedExhibitionId = selectedEvent?.exhibition?.id ?? "";
 
@@ -99,10 +148,10 @@ export default function OrganizerScanner() {
   const processing = universalProcessing || legacy.isProcessing;
 
   const processUniversal = useCallback(
-    async (qrPayload: string) => {
+    async (input: UniversalCheckInInput) => {
       setUniversalProcessing(true);
       try {
-        const response = await checkIn.mutateAsync({ qrPayload, eventId: selectedEventId || undefined });
+        const response = await checkIn.mutateAsync(input);
         record({
           state: "success",
           title: "Check-in Successful",
@@ -117,14 +166,17 @@ export default function OrganizerScanner() {
         const apiError = error instanceof ApiError ? error : null;
         const duplicate = apiError?.status === 409 && apiError.message.toLowerCase().includes("already");
         const state: ScanState = duplicate ? "duplicate" : apiError ? "rejected" : "error";
-        const message = apiError?.message ?? "The check-in request failed. Please try again.";
+        const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
+        const message = duplicate && firstScan
+          ? `This ticket was already checked in at ${new Date(firstScan).toLocaleTimeString()}${new Date(firstScan).toDateString() === new Date().toDateString() ? "" : ` on ${new Date(firstScan).toLocaleDateString()}`}.`
+          : apiError?.message ?? "The check-in request failed. Please try again.";
         record({ state, title: duplicate ? "Already Checked In" : "Check-in Rejected", message, timestamp: new Date() });
         toast.error(duplicate ? "Already checked in" : "Check-in rejected", { description: message });
       } finally {
         setUniversalProcessing(false);
       }
     },
-    [checkIn, record, selectedEventId],
+    [checkIn, record],
   );
 
   const processScan = useCallback(
@@ -132,7 +184,7 @@ export default function OrganizerScanner() {
       const code = raw.trim();
       if (processing || !code || !selectedEventId) return;
       if (!isExhibitionTicketCode(code)) {
-        await processUniversal(code);
+        await processUniversal({ qrPayload: code, eventId: selectedEventId });
         return;
       }
       if (!linkedExhibitionId) {
@@ -147,10 +199,16 @@ export default function OrganizerScanner() {
   );
 
   const manualSubmit = () => {
-    const value = manualPayload.trim();
-    if (!value) return;
-    setManualPayload("");
+    const value = lookupInput.trim();
+    if (!value || !isScannableCode(value)) return;
+    setLookupInput("");
+    setLookupQuery("");
     void processScan(value);
+  };
+
+  const checkInFound = (ticketId: string) => {
+    if (processing || !selectedEventId) return;
+    void processUniversal({ ticketId, eventId: selectedEventId });
   };
 
   const sessionSuccess = recent.filter((r) => r.state === "success").length;
@@ -162,13 +220,7 @@ export default function OrganizerScanner() {
         title="Check-in"
         description="Scan any ticket for your event at the entrance: event tickets and exhibition tickets work in the same scanner."
         actions={
-          <>
-            <OfflineIndicator />
-            <div className="flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm">
-              <ShieldCheck className="h-4 w-4 text-success-ink" />
-              Server validated
-            </div>
-          </>
+<OfflineIndicator />
         }
       />
 
@@ -201,7 +253,11 @@ export default function OrganizerScanner() {
           </div>
         )}
         {!isLoading && !isError && events.length === 0 && (
-          <p className="mt-3 text-sm text-muted-foreground">You have no published events yet. Publish an event to start checking people in.</p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {publishedEvents.length === 0
+              ? "You have no published events yet. Publish an event to start checking people in."
+              : "None of your published events has Check-in turned on. Turn on the Check-in module in an event's settings to scan tickets for it."}
+          </p>
         )}
       </div>
 
@@ -238,8 +294,8 @@ export default function OrganizerScanner() {
                 Camera
               </TabsTrigger>
               <TabsTrigger value="manual">
-                <Keyboard className="mr-2 h-4 w-4" />
-                Manual
+                <Search className="mr-2 h-4 w-4" />
+                Find a ticket
               </TabsTrigger>
             </TabsList>
             <TabsContent value="camera" className="mt-4">
@@ -253,32 +309,64 @@ export default function OrganizerScanner() {
                 <QRCodeScanner onScan={(code) => void processScan(code)} isActive={!processing} />
               )}
             </TabsContent>
-            <TabsContent value="manual" className="mt-4">
-              <div className="flex aspect-square flex-col items-center justify-center rounded-lg bg-secondary p-6">
-                <Keyboard className="mb-4 h-12 w-12 text-muted-foreground" />
-                <Input
-                  value={manualPayload}
-                  onChange={(event) => setManualPayload(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") manualSubmit();
-                  }}
-                  placeholder="Paste the ticket QR code"
-                  aria-label="QR payload"
-                />
-                <Button className="mt-3 w-full max-w-xs" disabled={!selectedEventId || !manualPayload.trim() || processing} onClick={manualSubmit}>
-                  Validate & check in
-                </Button>
-                <p className="mt-3 max-w-md text-center text-xs text-muted-foreground">
-                  Works for event tickets and exhibition tickets. The code is validated on the server; ticket status is never trusted from the browser.
-                </p>
+            <TabsContent value="manual" className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="checkin-lookup" className="text-sm font-medium">Ticket code, name or email</label>
+                <div className="relative mt-1.5">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    id="checkin-lookup"
+                    className="pl-9"
+                    value={lookupInput}
+                    disabled={!selectedEventId}
+                    onChange={(event) => setLookupInput(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === "Enter") manualSubmit(); }}
+                    placeholder={selectedEventId ? "e.g. ETX-F1A4FCCF1D or Asha" : "Select an event first"}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">For someone without their QR code. Event tickets only; exhibition tickets are checked in with the camera.</p>
               </div>
+              {isScannableCode(lookupInput.trim()) ? (
+                <Button className="w-full" disabled={!selectedEventId || processing} onClick={manualSubmit}>Check in this code</Button>
+              ) : lookupQuery.length < 2 ? null : lookup.isLoading ? (
+                <p className="text-sm text-muted-foreground">Searching…</p>
+              ) : lookup.isError ? (
+                <p className="text-sm text-destructive" role="alert">{lookup.error instanceof ApiError ? lookup.error.message : "Couldn't search tickets."}</p>
+              ) : !lookup.data?.tickets.length ? (
+                <p className="text-sm text-muted-foreground">No ticket for this event matches “{lookupQuery}”.</p>
+              ) : (
+                <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Matching tickets">
+                  {lookup.data.tickets.map((ticket) => {
+                    const status = LOOKUP_STATUS[ticket.status] ?? { badge: "inactive", label: ticket.status };
+                    return (
+                      <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{ticket.attendeeName}</p>
+                          <p className="truncate text-xs text-muted-foreground">{ticket.attendeeEmail}</p>
+                          <p className="text-xs text-muted-foreground"><span className="font-mono">{ticket.ticketCode}</span> · {ticket.ticketTypeName}</p>
+                        </div>
+                        {ticket.status === "ACTIVE" ? (
+                          <Button size="sm" disabled={processing} onClick={() => checkInFound(ticket.id)} aria-label={`Check in ${ticket.attendeeName}`}>
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" />Check in
+                          </Button>
+                        ) : (
+                          <div className="text-right">
+                            <StatusBadge status={status.badge} label={status.label} />
+                            {ticket.checkedInAt && <p className="mt-1 text-xs text-muted-foreground">{new Date(ticket.checkedInAt).toLocaleTimeString()}</p>}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </TabsContent>
           </Tabs>
         </div>
 
         <div className="space-y-6">
           {lastResult ? (
-            <div className="rounded-xl border-2 border-border bg-card p-6">
+            <div className={cn("rounded-xl border-2 p-6", scanResultTone(lastResult.state))} role="status" aria-live="polite">
               <div className="flex items-center gap-4">
                 {resultIcon(lastResult.state)}
                 <div>

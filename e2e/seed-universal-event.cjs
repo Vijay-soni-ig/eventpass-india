@@ -148,6 +148,14 @@ async function main() {
     create: { eventId: "e2e-linked-event-001", moduleType: "TICKETING", enabled: true },
   });
 
+  // A second published event with Check-in on, so the scanner UI test can pick
+  // the wrong event and see a ticket refused for it.
+  await prisma.eventModuleEnablement.upsert({
+    where: { eventId_moduleType: { eventId: "e2e-linked-event-001", moduleType: "CHECK_IN" } },
+    update: { enabled: true },
+    create: { eventId: "e2e-linked-event-001", moduleType: "CHECK_IN", enabled: true },
+  });
+
   await prisma.ticketType.upsert({
     where: { id: "e2e-linked-exhibition-ticket-001" },
     update: { exhibitionId: linkedExhibition.id, name: "E2E Linked Visitor Pass", price: 250, quantity: 100, taxPercent: 0, visible: true },

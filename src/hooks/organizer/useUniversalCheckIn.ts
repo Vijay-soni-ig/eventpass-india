@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 
 export interface UniversalCheckInTicket {
@@ -17,10 +17,37 @@ export interface UniversalCheckInResponse {
   checkIn: { id: string; eventTicketId: string; eventId: string; method: string; scannedAt: string };
 }
 
+/** A scan sends the QR payload; checking someone in by hand sends the ticket id found with the lookup. */
+export type UniversalCheckInInput = { qrPayload: string; eventId?: string } | { ticketId: string; eventId: string };
+
 export function useUniversalEventTicketCheckIn() {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ qrPayload, eventId }: { qrPayload: string; eventId?: string }) =>
-      api.post<UniversalCheckInResponse>("/api/event-ticket-check-ins", { qrPayload, eventId }),
+    mutationFn: (input: UniversalCheckInInput) => api.post<UniversalCheckInResponse>("/api/event-ticket-check-ins", input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["event-ticket-check-in-lookup"] }),
+  });
+}
+
+export interface CheckInLookupTicket {
+  id: string;
+  ticketCode: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  status: "ACTIVE" | "USED" | "CANCELLED" | "REFUNDED";
+  checkedInAt: string | null;
+  ticketTypeName: string;
+}
+
+/** An event's tickets matching a ticket code, name or email (at least 2 characters). */
+export function useEventTicketCheckInLookup(eventId: string, query: string) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: ["event-ticket-check-in-lookup", eventId, q],
+    queryFn: () =>
+      api.get<{ tickets: CheckInLookupTicket[] }>(
+        `/api/event-ticket-check-ins/lookup?eventId=${encodeURIComponent(eventId)}&q=${encodeURIComponent(q)}`,
+      ),
+    enabled: Boolean(eventId) && q.length >= 2,
   });
 }
 

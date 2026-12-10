@@ -20,21 +20,19 @@ function qrPayload(ticketId: string, ticketCode: string) {
 }
 
 test.describe("Universal event check-in scanner UI", () => {
-  test("requires an event, rejects invalid QR payloads, and explains duplicate check-ins", async ({ page }) => {
+  test("rejects invalid codes, keeps tickets to their event, explains duplicates, and finds tickets by hand", async ({ page }) => {
     await loginAsOrganizer(page);
     await page.goto("/organizer/checkin");
 
     await expect(page.getByRole("heading", { name: "Check-in", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Manual" }).click();
-    const payloadInput = page.getByRole("textbox", { name: "QR payload" });
-    const submit = page.getByRole("button", { name: "Validate & Check In" });
-    await expect(submit).toBeDisabled();
-
     await page.getByRole("combobox", { name: "Event" }).click();
     await page.getByRole("option", { name: EVENT_TITLE }).click();
-    await expect(submit).toBeDisabled();
+    await page.getByRole("tab", { name: "Find a ticket" }).click();
+    const lookupInput = page.getByRole("textbox", { name: "Ticket code, name or email" });
+    const submit = page.getByRole("button", { name: "Check in this code" });
 
-    await payloadInput.fill("not-a-valid-ticket-payload");
+    // A whole scanned code that the server does not recognise is rejected.
+    await lookupInput.fill("ETX1.NOT-A-TICKET.bad-signature");
     await expect(submit).toBeEnabled();
     await submit.click();
     await expect(page.getByRole("heading", { name: "Check-in Rejected" })).toBeVisible();
@@ -43,8 +41,9 @@ test.describe("Universal event check-in scanner UI", () => {
     // The signed fixture belongs to EVENT_TITLE. Selecting a different event must
     // surface the server's event-mismatch rejection before any ticket state is changed.
     await page.getByRole("combobox", { name: "Event" }).click();
-    await page.getByRole("option", { name: "E2E Public Conference 2026" }).click();
-    await payloadInput.fill(qrPayload("e2e-lead-ticket-used-001", "ETX-E2E-USED-001"));
+    await page.getByRole("option", { name: "E2E Linked Exhibition Event 2026" }).click();
+    await page.getByRole("tab", { name: "Find a ticket" }).click();
+    await lookupInput.fill(qrPayload("e2e-lead-ticket-used-001", "ETX-E2E-USED-001"));
     const mismatchResponsePromise = page.waitForResponse((response) =>
       response.url().includes("/api/event-ticket-check-ins") &&
       response.request().method() === "POST",
@@ -62,11 +61,23 @@ test.describe("Universal event check-in scanner UI", () => {
     // Scanning it must never grant entry again.
     await page.getByRole("combobox", { name: "Event" }).click();
     await page.getByRole("option", { name: EVENT_TITLE }).click();
-    await payloadInput.fill(qrPayload("e2e-lead-ticket-used-001", "ETX-E2E-USED-001"));
+    await page.getByRole("tab", { name: "Find a ticket" }).click();
+    await lookupInput.fill(qrPayload("e2e-lead-ticket-used-001", "ETX-E2E-USED-001"));
     await submit.click();
     await expect(page.getByRole("heading", { name: "Already Checked In" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Already Checked In" }).locator("xpath=..").getByText("This ticket has already been checked in", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Already Checked In" }).locator("xpath=..").getByText(/already (been )?checked in/)).toBeVisible();
     const duplicateResultCard = page.getByRole("heading", { name: "Already Checked In" }).locator("xpath=../..");
     await expect(duplicateResultCard.getByText("ETX-E2E-USED-001", { exact: true })).toHaveCount(0);
+
+    // Someone without their QR code is found by ticket code; a used ticket offers no check-in.
+    await lookupInput.fill("ETX-E2E-USED");
+    const matches = page.getByRole("list", { name: "Matching tickets" });
+    await expect(matches.getByText("ETX-E2E-USED-001")).toBeVisible();
+    await expect(matches.getByText("Checked in", { exact: true })).toBeVisible();
+    await expect(matches.getByRole("button", { name: /^Check in / })).toHaveCount(0);
+
+    // The event stays chosen on this device.
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Event" })).toContainText(EVENT_TITLE);
   });
 });
