@@ -30,17 +30,26 @@ function grayAt(image: RasterImage, x: number, y: number): number {
   return 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
 }
 
-/** Bilinear gray sample at a fractional pixel position. */
+/** Catmull-Rom weights for the four samples around a fractional position (t in 0..1 between the middle two). */
+function cubicWeights(t: number): [number, number, number, number] {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return [(-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2, (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2];
+}
+
+/** Bicubic gray sample at a fractional pixel position: sharper than bilinear when small lettering is enlarged. */
 function sample(image: RasterImage, fx: number, fy: number): number {
   const x0 = Math.floor(fx - 0.5);
   const y0 = Math.floor(fy - 0.5);
-  const tx = fx - 0.5 - x0;
-  const ty = fy - 0.5 - y0;
-  const a = grayAt(image, x0, y0);
-  const b = grayAt(image, x0 + 1, y0);
-  const c = grayAt(image, x0, y0 + 1);
-  const d = grayAt(image, x0 + 1, y0 + 1);
-  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+  const wx = cubicWeights(fx - 0.5 - x0);
+  const wy = cubicWeights(fy - 0.5 - y0);
+  let total = 0;
+  for (let j = 0; j < 4; j += 1) {
+    let row = 0;
+    for (let i = 0; i < 4; i += 1) row += wx[i] * grayAt(image, x0 - 1 + i, y0 - 1 + j);
+    total += wy[j] * row;
+  }
+  return Math.max(0, Math.min(255, total));
 }
 
 /**
