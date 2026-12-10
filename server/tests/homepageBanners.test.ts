@@ -465,3 +465,24 @@ test("homepage spotlight: organizers with live events and public performers only
   assert.ok(!after.organizers.some((o) => o.slug === `spotlight-${ts}`));
   assert.ok(!after.performers.some((p) => p.name === "Asha Rao"));
 });
+
+test("homepage banner clicks are counted for live banners only, once per visitor per half hour, and shown to the organizer", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "banner-clicks", ts + 31);
+  organizerIds.push(owner.organizerId);
+  const eventId = await publishedEventFor(owner.firstExhibitionId);
+  const live = await prisma.homepageBanner.create({ data: { organizerId: owner.organizerId, eventId, imageUrl: "/uploads/homepage-banners/clicks.png", status: "APPROVED", startsAt: new Date(Date.now() - 3_600_000), endsAt: new Date(Date.now() + 86_400_000) } });
+  const pending = await prisma.homepageBanner.create({ data: { organizerId: owner.organizerId, eventId, imageUrl: "/uploads/homepage-banners/clicks-pending.png", status: "PENDING", startsAt: new Date(Date.now() - 3_600_000), endsAt: new Date(Date.now() + 86_400_000) } });
+
+  const click = (id: string) => fetch(`${baseUrl}/api/public/home/banners/${id}/click`, { method: "POST" });
+  assert.equal((await click(live.id)).status, 204);
+  assert.equal((await click(live.id)).status, 204, "a repeat click answers the same");
+  assert.equal((await click(pending.id)).status, 204);
+  assert.equal((await click("not-a-uuid")).status, 204);
+
+  assert.equal((await prisma.homepageBanner.findUniqueOrThrow({ where: { id: live.id } })).clickCount, 1, "the same visitor counts once per half hour");
+  assert.equal((await prisma.homepageBanner.findUniqueOrThrow({ where: { id: pending.id } })).clickCount, 0, "a banner that is not live is not counted");
+
+  const mine = await api("/api/organizer/promotions", owner.token);
+  const listed = ((await mine.json()) as { banners: Array<{ id: string; clickCount: number }> }).banners.find((b) => b.id === live.id);
+  assert.equal(listed?.clickCount, 1);
+});

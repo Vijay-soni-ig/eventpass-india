@@ -460,7 +460,13 @@ export default function Promotions() {
                         )}
                       </p>
                     )}
-                    <p className="text-xs text-muted-foreground">{status.hint}</p>
+                    {(timing === "live" || timing === "ended" || b.status === "PAUSED") && (
+                    <p className="text-sm">
+                      <span className="font-semibold">{(b.clickCount ?? 0).toLocaleString("en-IN")}</span>
+                      <span className="text-muted-foreground"> click{b.clickCount === 1 ? "" : "s"} from the homepage</span>
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">{status.hint}</p>
                     {b.status === "AWAITING_PAYMENT" && b.payBy && (
                       <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-ink">
                         Pay by {formatDateTime(b.payBy)} to keep this position.

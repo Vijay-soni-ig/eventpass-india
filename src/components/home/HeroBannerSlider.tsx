@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { trackBannerClick } from "@/lib/bannerClicks";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { cn, resolveAssetUrl } from "@/lib/utils";
@@ -14,6 +15,8 @@ export interface HeroSlide {
   sponsored?: boolean;
   /** Used when there is no event to open (the plain brand picture). */
   href?: string;
+  /** Set for an organizer's homepage banner, whose clicks are counted for them. */
+  bannerId?: string;
 }
 
 interface HeroBannerSliderProps {
@@ -171,7 +174,7 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
               )}
             >
               {to ? (
-                <Link to={to} tabIndex={i === index ? 0 : -1} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary">
+                <Link to={to} tabIndex={i === index ? 0 : -1} onClick={slide.bannerId ? () => trackBannerClick(slide.bannerId!) : undefined} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary">
                   {picture}
                 </Link>
               ) : (

@@ -62,6 +62,16 @@ export const publicReadRateLimit = rateLimit({
   message: { error: "Too many public requests. Please try again shortly." },
 });
 
+/** Homepage banner clicks are counted anonymously; a visitor clicking a lot is capped instead of inflating the count. */
+export const bannerClickRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many requests. Please try again shortly." },
+});
+
 export const publicSearchRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
   limit: 300,
