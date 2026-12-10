@@ -153,7 +153,7 @@ test.describe("Exhibitor event discovery", () => {
       }
 
       await organizerPage.reload();
-      await expect(organizerPage.getByText("WITHDRAWN", { exact: true })).toBeVisible();
+      await expect(organizerPage.getByTestId("application-status")).toHaveText("Withdrawn");
     } finally {
       await organizerContext.close();
     }
