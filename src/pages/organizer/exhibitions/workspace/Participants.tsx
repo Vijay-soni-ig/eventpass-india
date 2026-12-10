@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { readableCode } from "@/lib/eventLabels";
 import { ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -310,7 +311,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-medium">{item.name}</h3>
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{item.status}</span>
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{readableCode(item.status)}</span>
                         </div>
                         <p className="text-sm text-muted-foreground">{[item.title, item.organization].filter(Boolean).join(" · ") || "No role or organization"}</p>
                         {item.email && <p className="text-sm mt-1">{item.email}</p>}

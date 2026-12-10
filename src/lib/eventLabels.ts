@@ -37,3 +37,13 @@ export function eventCountLabel(total: number, type: string | null | undefined):
   if (noun === "other") return `${total.toLocaleString("en-IN")} ${total === 1 ? "other event" : "other events"}`;
   return `${total.toLocaleString("en-IN")} ${total === 1 ? noun : plural}`;
 }
+
+/**
+ * A status or other stored code in plain words: "PAYMENT_PENDING" -> "Payment pending",
+ * "applied" -> "Applied". For codes with no dedicated label of their own.
+ */
+export function readableCode(code: string | null | undefined): string {
+  if (!code) return "";
+  const words = code.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { readableCode } from "@/lib/eventLabels";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
@@ -161,7 +162,7 @@ export default function UniversalEventTickets() {
         <div className="min-w-0 flex-1 basis-48">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-display text-page-title">Tickets</h1>
-            <Badge>{event.status}</Badge>
+            <Badge>{readableCode(event.status)}</Badge>
           </div>
           <p className="mt-1 truncate text-sm text-muted-foreground">{event.title}</p>
         </div>

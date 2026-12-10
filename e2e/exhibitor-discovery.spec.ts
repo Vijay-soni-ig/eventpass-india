@@ -116,10 +116,11 @@ test.describe("Exhibitor event discovery", () => {
       if (status === "APPLIED") {
         await organizerPage.getByRole("textbox", { name: "Review note" }).fill("Approved by the organizer E2E flow.");
         await organizerPage.getByRole("button", { name: "Approve" }).click();
-        await expect(organizerPage.getByText("CONFIRMED", { exact: true })).toBeVisible();
+        await expect(organizerPage.getByTestId("application-status")).toHaveText("Confirmed");
         status = "CONFIRMED";
       } else {
-        await expect(organizerPage.getByText(status, { exact: true })).toBeVisible();
+        // The organizer sees the status in plain words ("Confirmed", "Withdrawn").
+        await expect(organizerPage.getByTestId("application-status")).toHaveText(status.charAt(0) + status.slice(1).toLowerCase());
       }
 
       const staffContext = await browser.newContext({ baseURL: test.info().project.use.baseURL ?? "http://127.0.0.1:8080" });

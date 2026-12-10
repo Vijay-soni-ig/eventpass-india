@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { eventTypeLabel } from "@/lib/eventLabels";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useFieldFromHash } from "@/hooks/useFieldFromHash";
 import { PageHeader } from "@/components/ui/page-header";
@@ -225,7 +226,7 @@ export default function EditEvent() {
     <div className="rounded-xl border border-border bg-card p-6 space-y-6">
       <fieldset disabled={!canUpdate} className="contents">
         <div className="rounded-lg bg-muted/50 px-4 py-3 text-sm">
-          <span className="font-medium">{event.eventType}</span> · Event ID {event.id}
+          <span className="font-medium">{eventTypeLabel(event.eventType)}</span> · Event ID {event.id}
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
