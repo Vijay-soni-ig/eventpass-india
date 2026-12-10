@@ -47,11 +47,13 @@ export interface EventTicketOrderPaymentRow {
   status: "PAYMENT_PENDING" | "PAID" | "FAILED" | "CANCELLED" | "REFUNDED";
   createdAt: string;
   event: { id: string; title: string; exhibition: { id: string; name: string } | null };
-  reservation: {
+  /** One per ticket type in the order. */
+  reservations: {
     attendeeName: string;
     attendeeEmail: string;
+    quantity: number;
     eventTicketType: { id: string; name: string };
-  };
+  }[];
   tickets: { status: "ACTIVE" | "CANCELLED" | "REFUNDED" | "USED" }[];
   payment: OrganizerPayment | null;
 }

@@ -163,7 +163,7 @@ async function applyPaymentOutcomeInner(
     await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
-      include: { ticketBooking: true, eventTicketOrder: { include: { reservation: true } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, homepageBanner: true },
+      include: { ticketBooking: true, eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, homepageBanner: true },
     });
     if (!payment) return { applied: false as const, reason: "PAYMENT_NOT_FOUND" as const };
 
@@ -212,19 +212,25 @@ async function applyPaymentOutcomeInner(
     // ticket from released inventory. The payment remains financially
     // authoritative as "paid", the order is held out of the PAID state, and
     // the caller is instructed to run the normal refund pipeline.
-    let lockedEventTicketReservation: { id: string; status: string; expiresAt: Date } | null = null;
+    // An order covers one reservation per ticket type. It is all-or-nothing:
+    // if any of its holds was released, none of its tickets are issued.
+    const orderReservationIds = payment.eventTicketOrder?.reservations.map((reservation) => reservation.id) ?? [];
     if (payment.eventTicketOrder && nextStatus === "paid") {
-      const lockedRows = await tx.$queryRaw<Array<{ id: string; status: string; expiresAt: Date }>>`
-        SELECT "id", "status", "expiresAt"
-        FROM "event_ticket_reservations"
-        WHERE "id" = ${payment.eventTicketOrder.reservationId}
-        FOR UPDATE
-      `;
-      lockedEventTicketReservation = lockedRows[0] ?? null;
+      // Lock in id order, the same order checkout creation uses, so two writers cannot deadlock.
+      const lockedRows = orderReservationIds.length > 0
+        ? await tx.$queryRaw<Array<{ id: string; status: string; expiresAt: Date }>>`
+            SELECT "id", "status", "expiresAt"
+            FROM "event_ticket_reservations"
+            WHERE "id" IN (${Prisma.join(orderReservationIds)})
+            ORDER BY "id"
+            FOR UPDATE
+          `
+        : [];
+      const now = new Date();
       if (
-        !lockedEventTicketReservation ||
-        lockedEventTicketReservation.status !== "ACTIVE" ||
-        lockedEventTicketReservation.expiresAt <= new Date()
+        lockedRows.length === 0 ||
+        lockedRows.length !== orderReservationIds.length ||
+        lockedRows.some((row) => row.status !== "ACTIVE" || row.expiresAt <= now)
       ) {
         requiresRefund = true;
         refundReason = "Event ticket reservation expired or was cancelled before payment confirmation";
@@ -267,10 +273,10 @@ async function applyPaymentOutcomeInner(
                 : "PAYMENT_PENDING";
       await tx.eventTicketOrder.update({ where: { id: order.id }, data: { status: nextOrderStatus } });
       if (nextStatus === "paid" && !requiresRefund) {
-        await tx.eventTicketReservation.update({ where: { id: order.reservationId }, data: { status: "CONVERTED" } });
+        await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CONVERTED" } });
         await issueEventTicketsForPaidOrder(tx, order.id);
       } else if (nextStatus === "failed" || nextStatus === "cancelled") {
-        await tx.eventTicketReservation.update({ where: { id: order.reservationId }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+        await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CANCELLED", cancelledAt: new Date() } });
       }
     }
 

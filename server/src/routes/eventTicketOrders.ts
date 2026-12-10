@@ -24,13 +24,13 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     if (!idempotencyKey) return false;
     const existing = await prisma.eventTicketOrder.findFirst({
       where: { userId: req.user!.id, idempotencyKey },
-      include: { payment: true, reservation: true },
+      include: { payment: true, reservation: true, reservations: true },
     });
     if (!existing) return false;
 
     // An idempotency key identifies one request payload. Never let a retry
     // silently return an order for a different reservation.
-    if (existing.reservationId !== parsed.data.reservationId) {
+    if (!existing.reservations.some((reservation) => reservation.id === parsed.data.reservationId)) {
       res.status(409).json({
         error: "Idempotency key has already been used for a different reservation",
       });
@@ -66,7 +66,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     // sweeper may not have marked an elapsed reservation EXPIRED yet.
     if (
       existing.status === "PAYMENT_PENDING" &&
-      (existing.reservation.status !== "ACTIVE" || existing.reservation.expiresAt <= new Date())
+      existing.reservations.some((reservation) => reservation.status !== "ACTIVE" || reservation.expiresAt <= new Date())
     ) {
       res.status(409).json({
         error: {
@@ -187,6 +187,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         data: { eventId: current.eventId, reservationId: current.id, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal: Number(current.unitPrice) * current.quantity, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey },
         include: { reservation: true, payment: true },
       });
+      await tx.eventTicketReservation.update({ where: { id: current.id }, data: { orderId: order.id } });
       return { order, payment, breakdown };
     });
 
@@ -198,7 +199,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     }
 
     const provider = checkoutAccount.provider;
-    const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId: created.order.eventId, reservationId: created.order.reservationId, eventTicketOrderId: created.order.id, userId: req.user!.id } });
+    const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId: created.order.eventId, reservationId: reservation.id, eventTicketOrderId: created.order.id, userId: req.user!.id } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: created.order.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
     return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
@@ -232,7 +233,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
 
         const order = await tx.eventTicketOrder.findFirst({
           where: { paymentId: failedPaymentId, status: "PAYMENT_PENDING" },
-          select: { id: true, reservationId: true },
+          select: { id: true },
         });
         if (!order) return false;
 
@@ -249,7 +250,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         if (failedOrder.count !== 1) throw new Error("EVENT_TICKET_ORDER_FAILURE_TRANSITION_CONFLICT");
 
         await tx.eventTicketReservation.updateMany({
-          where: { id: order.reservationId, status: "ACTIVE" },
+          where: { orderId: order.id, status: "ACTIVE" },
           data: { status: "CANCELLED", cancelledAt: new Date() },
         });
         return true;
@@ -277,7 +278,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
 });
 
 router.get("/mine", async (req, res) => {
-  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, reservation: { include: { event: true, eventTicketType: true } } }, orderBy: { createdAt: "desc" } });
+  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, reservation: { include: { event: true, eventTicketType: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
   res.json({ orders });
 });
 

@@ -242,7 +242,7 @@ test("organizer dashboard scopes linked Event revenue and leads to each membersh
     const order = await prisma.eventTicketOrder.create({
       data: {
         eventId,
-        reservationId,
+        reservationId, reservations: { connect: { id: reservationId } },
         userId: owner.userId,
         paymentId,
         quantity: 1,

@@ -33,20 +33,11 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
   const orderRows = await db.$queryRawUnsafe<Array<{
     id: string;
     eventId: string;
-    eventTicketTypeId: string;
     userId: string;
-    quantity: number;
     status: string;
-    attendee_name: string;
-    attendee_email: string;
-    attendee_phone: string | null;
   }>>(
-    `SELECT o."id", o."eventId", r."eventTicketTypeId", o."userId", o."quantity", o."status",
-            r."attendeeName" AS "attendee_name",
-            r."attendeeEmail" AS "attendee_email",
-            r."attendeePhone" AS "attendee_phone"
+    `SELECT o."id", o."eventId", o."userId", o."status"
        FROM "event_ticket_orders" o
-       INNER JOIN "event_ticket_reservations" r ON r."id" = o."reservationId"
       WHERE o."id" = $1`,
     orderId,
   );
@@ -54,67 +45,92 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
   if (!order) throw new Error("EVENT_TICKET_ORDER_NOT_FOUND");
   if (order.status !== "PAID") return [];
 
-  const existing = await db.$queryRawUnsafe<Array<{ id: string }>>(
-    `SELECT "id" FROM "event_tickets" WHERE "event_ticket_order_id" = $1 ORDER BY "created_at" ASC`,
+  // One reservation per ticket type in the order. Each carries the attendee
+  // identity entered during checkout and how many tickets of its type to issue.
+  const reservations = await db.$queryRawUnsafe<Array<{
+    eventTicketTypeId: string;
+    quantity: number;
+    attendee_name: string;
+    attendee_email: string;
+    attendee_phone: string | null;
+  }>>(
+    `SELECT r."eventTicketTypeId", r."quantity",
+            r."attendeeName" AS "attendee_name",
+            r."attendeeEmail" AS "attendee_email",
+            r."attendeePhone" AS "attendee_phone"
+       FROM "event_ticket_reservations" r
+      WHERE r."orderId" = $1
+      ORDER BY r."id" ASC`,
     orderId,
   );
-  if (existing.length >= order.quantity) {
+  if (reservations.length === 0) throw new Error("EVENT_TICKET_ORDER_NOT_FOUND");
+
+  const existing = await db.$queryRawUnsafe<Array<{ event_ticket_type_id: string }>>(
+    `SELECT "event_ticket_type_id" FROM "event_tickets" WHERE "event_ticket_order_id" = $1`,
+    orderId,
+  );
+  const issuedByType = new Map<string, number>();
+  for (const row of existing) issuedByType.set(row.event_ticket_type_id, (issuedByType.get(row.event_ticket_type_id) ?? 0) + 1);
+  const totalQuantity = reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
+  if (existing.length >= totalQuantity) {
     return db.$queryRawUnsafe(
       `SELECT * FROM "event_tickets" WHERE "event_ticket_order_id" = $1 ORDER BY "created_at" ASC`,
       orderId,
     );
   }
 
-  const missing = order.quantity - existing.length;
-  // The reservation captures the attendee identity entered during checkout.
-  // Do not replace it with the purchasing account's profile: one account may
-  // legitimately buy tickets for other attendees.
-  const attendee = {
-    name: order.attendee_name,
-    email: order.attendee_email,
-    phone: order.attendee_phone,
-  };
-  if (!attendee.name || !attendee.email) throw new Error("EVENT_TICKET_ATTENDEE_NOT_FOUND");
-
   const tickets = [];
-  for (let i = 0; i < missing; i += 1) {
-    const id = randomUUID();
-    const ticketCode = `ETX-${randomBytes(5).toString("hex").toUpperCase()}`;
-    const qrPayload = buildQrPayload(id, ticketCode);
-    const rawToken = qrPayload.split(".")[2];
-    const qrTokenHash = hashQrToken(rawToken);
+  for (const reservation of reservations) {
+    const missing = reservation.quantity - (issuedByType.get(reservation.eventTicketTypeId) ?? 0);
+    // The reservation captures the attendee identity entered during checkout.
+    // Do not replace it with the purchasing account's profile: one account may
+    // legitimately buy tickets for other attendees.
+    const attendee = {
+      name: reservation.attendee_name,
+      email: reservation.attendee_email,
+      phone: reservation.attendee_phone,
+    };
+    if (!attendee.name || !attendee.email) throw new Error("EVENT_TICKET_ATTENDEE_NOT_FOUND");
 
-    await db.$executeRawUnsafe(
-      `INSERT INTO "event_tickets"
-        ("id","event_id","event_ticket_order_id","event_ticket_type_id","user_id",
-         "attendee_name","attendee_email","attendee_phone","ticket_code","qr_token_hash",
-         "status","issued_at","created_at","updated_at")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
-      id,
-      order.eventId,
-      order.id,
-      order.eventTicketTypeId,
-      order.userId,
-      attendee.name,
-      attendee.email,
-      attendee.phone,
-      ticketCode,
-      qrTokenHash,
-    );
+    for (let i = 0; i < missing; i += 1) {
+      const id = randomUUID();
+      const ticketCode = `ETX-${randomBytes(5).toString("hex").toUpperCase()}`;
+      const qrPayload = buildQrPayload(id, ticketCode);
+      const rawToken = qrPayload.split(".")[2];
+      const qrTokenHash = hashQrToken(rawToken);
 
-    tickets.push({
-      id,
-      eventId: order.eventId,
-      orderId: order.id,
-      ticketTypeId: order.eventTicketTypeId,
-      userId: order.userId,
-      attendeeName: attendee.name,
-      attendeeEmail: attendee.email,
-      attendeePhone: attendee.phone,
-      ticketCode,
-      qrPayload,
-      status: "ACTIVE",
-    });
+      await db.$executeRawUnsafe(
+        `INSERT INTO "event_tickets"
+          ("id","event_id","event_ticket_order_id","event_ticket_type_id","user_id",
+           "attendee_name","attendee_email","attendee_phone","ticket_code","qr_token_hash",
+           "status","issued_at","created_at","updated_at")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        id,
+        order.eventId,
+        order.id,
+        reservation.eventTicketTypeId,
+        order.userId,
+        attendee.name,
+        attendee.email,
+        attendee.phone,
+        ticketCode,
+        qrTokenHash,
+      );
+
+      tickets.push({
+        id,
+        eventId: order.eventId,
+        orderId: order.id,
+        ticketTypeId: reservation.eventTicketTypeId,
+        userId: order.userId,
+        attendeeName: attendee.name,
+        attendeeEmail: attendee.email,
+        attendeePhone: attendee.phone,
+        ticketCode,
+        qrPayload,
+        status: "ACTIVE",
+      });
+    }
   }
 
   return tickets;

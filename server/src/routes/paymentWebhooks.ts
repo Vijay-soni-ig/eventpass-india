@@ -27,7 +27,7 @@ async function ensureLatePaymentCompensation(paymentId: string) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
     include: {
-      eventTicketOrder: { include: { reservation: true } },
+      eventTicketOrder: { include: { reservations: true } },
       stallBooking: { include: { stall: true } },
     },
   });
@@ -37,7 +37,7 @@ async function ensureLatePaymentCompensation(paymentId: string) {
   const lateTicketCapture = Boolean(
     order &&
     order.status === "FAILED" &&
-    (order.reservation.status !== "ACTIVE" || order.reservation.expiresAt <= new Date())
+    order.reservations.some((reservation) => reservation.status !== "ACTIVE" || reservation.expiresAt <= new Date())
   );
   // applyPaymentOutcome deliberately leaves a cancelled stall booking and its
   // inventory untouched when a provider reports a late capture. Replays must

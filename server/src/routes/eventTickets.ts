@@ -95,8 +95,8 @@ async function ticketInventory(tx: Prisma.TransactionClient, ticketTypeId: strin
     where: { eventTicketTypeId: ticketTypeId, status: "ACTIVE", expiresAt: { gt: now } },
     _sum: { quantity: true },
   });
-  const paid = await tx.eventTicketOrder.aggregate({
-    where: { status: "PAID", reservation: { eventTicketTypeId: ticketTypeId } },
+  const paid = await tx.eventTicketReservation.aggregate({
+    where: { eventTicketTypeId: ticketTypeId, order: { is: { status: "PAID" } } },
     _sum: { quantity: true },
   });
   return { reserved: held._sum.quantity ?? 0, sold: paid._sum.quantity ?? 0 };
@@ -267,8 +267,8 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
         where: { eventTicketTypeId: existing.id, status: "ACTIVE", expiresAt: { gt: now } },
         _sum: { quantity: true },
       });
-      const paid = await tx.eventTicketOrder.aggregate({
-        where: { status: "PAID", reservation: { eventTicketTypeId: existing.id } },
+      const paid = await tx.eventTicketReservation.aggregate({
+        where: { eventTicketTypeId: existing.id, order: { is: { status: "PAID" } } },
         _sum: { quantity: true },
       });
       const reserved = held._sum.quantity ?? 0;

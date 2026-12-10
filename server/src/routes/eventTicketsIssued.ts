@@ -21,7 +21,7 @@ router.get("/mine", async (req, res) => {
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
       JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
       JOIN "event_ticket_orders" o ON o."id" = t."event_ticket_order_id"
-      LEFT JOIN "event_ticket_reservations" r ON r."id" = o."reservationId"
+      LEFT JOIN "event_ticket_reservations" r ON r."orderId" = o."id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
       WHERE t."user_id" = $1 ORDER BY t."created_at" DESC`,
     req.user!.id,
   );
@@ -43,7 +43,7 @@ router.get("/:id", async (req, res) => {
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
       JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
       JOIN "event_ticket_orders" o ON o."id" = t."event_ticket_order_id"
-      LEFT JOIN "event_ticket_reservations" r ON r."id" = o."reservationId"
+      LEFT JOIN "event_ticket_reservations" r ON r."orderId" = o."id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
       WHERE t."id" = $1 AND t."user_id" = $2 LIMIT 1`,
     req.params.id,
     req.user!.id,

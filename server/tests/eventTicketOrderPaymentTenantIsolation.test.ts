@@ -104,14 +104,14 @@ test("organizer payment detail and refund endpoints isolate universal event-tick
   const listedOrder = ownerPaymentListBody.eventTicketOrders.find((row: {
     paymentId: string;
     event: { id: string; title: string };
-    reservation: { attendeeEmail: string; eventTicketType: { name: string } };
+    reservations: { attendeeEmail: string; quantity: number; eventTicketType: { name: string } }[];
     payment: { id: string; status: string };
   }) => row.paymentId === paymentId);
   assert.ok(listedOrder, "the owning organizer must see the Universal Event ticket payment in the organizer payment list");
   assert.equal(listedOrder.event.id, eventId);
   assert.equal(listedOrder.event.title, "Universal Event Payment Isolation " + ts);
-  assert.equal(listedOrder.reservation.attendeeEmail, "event-order-payment-visitor-" + ts + "@example.com");
-  assert.equal(listedOrder.reservation.eventTicketType.name, "Paid Test Ticket");
+  assert.equal(listedOrder.reservations[0].attendeeEmail, "event-order-payment-visitor-" + ts + "@example.com");
+  assert.equal(listedOrder.reservations[0].eventTicketType.name, "Paid Test Ticket");
   assert.equal(listedOrder.payment.id, paymentId);
 
   const otherPaymentList = await fetch(baseUrl + "/api/organizer/payments", {

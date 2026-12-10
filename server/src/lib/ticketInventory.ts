@@ -31,6 +31,9 @@ export interface TicketInventoryUsage {
  * entitlement rule: only failed and fully refunded rows are non-consuming.
  * For Event inventory, an unexpired ACTIVE reservation consumes stock until
  * it is converted; a PAID EventTicketOrder consumes stock after conversion.
+ * An order may cover several reservations (one per ticket type), so paid
+ * stock is the paid order's reservation quantity for this type, never the
+ * order's own total quantity.
  * The relation predicate also de-duplicates a defensive ACTIVE+PAID
  * inconsistency rather than counting that purchase twice. Failed/cancelled/
  * refunded orders and expired/cancelled reservations do not consume stock.
@@ -66,15 +69,15 @@ export async function getTicketInventoryUsage(
           AND NOT EXISTS (
             SELECT 1
             FROM "event_ticket_orders" AS o
-            WHERE o."reservationId" = r."id"
+            WHERE o."id" = r."orderId"
               AND o."status" = 'PAID'
           )
       ), 0)::bigint AS "activeReservationQuantity",
       COALESCE((
-        SELECT SUM(o."quantity")
+        SELECT SUM(r."quantity")
         FROM "event_ticket_orders" AS o
         INNER JOIN "event_ticket_reservations" AS r
-          ON r."id" = o."reservationId"
+          ON r."orderId" = o."id"
         WHERE r."eventTicketTypeId" = ${eventTicketTypeId}
           AND o."status" = 'PAID'
       ), 0)::bigint AS "paidOrderQuantity"

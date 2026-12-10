@@ -539,7 +539,7 @@ test("linked Exhibition availability and Event reservations enforce the combined
       await prisma.eventTicketOrder.create({
         data: {
           eventId,
-          reservationId: reservation.id,
+          reservationId: reservation.id, reservations: { connect: { id: reservation.id } },
           userId: visitorId,
           paymentId: payment.id,
           quantity: params.quantity,

@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import { ticketOrderLinesLabel } from "@/lib/ticketOrderLines";
 import {
   useOrganizerPayments,
   type StallPaymentRow,
@@ -65,9 +66,9 @@ function toRows(
   const eventTicketRows: Row[] = eventTicketOrders.map((order) => ({
     paymentId: order.payment?.id ?? order.paymentId,
     type: "event ticket",
-    who: order.reservation.attendeeName || order.reservation.attendeeEmail || "—",
+    who: order.reservations[0]?.attendeeName || order.reservations[0]?.attendeeEmail || "—",
     exhibitionName: order.event.exhibition?.name ?? order.event.title,
-    what: `${order.reservation.eventTicketType.name} × ${order.quantity}`,
+    what: ticketOrderLinesLabel(order.reservations.map((line) => ({ name: line.eventTicketType.name, quantity: line.quantity }))) || `${order.quantity} tickets`,
     amount: order.payment?.amount ?? order.totalAmount,
     status: order.payment?.status ?? order.status.toLowerCase(),
     createdAt: order.createdAt,
