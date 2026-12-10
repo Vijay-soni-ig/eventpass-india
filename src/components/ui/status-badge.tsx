@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-type StatusType = "live" | "draft" | "paused" | "completed" | "approved" | "pending" | "suspended" | "sold" | "reserved" | "available" | "active" | "invited" | "verified" | "refunded" | "partially_refunded" | "trialing" | "expired" | "cancelled" | "inactive" | "open" | "in_progress" | "waiting_customer" | "resolved" | "closed" | "urgent" | "high" | "medium" | "low" | "paid" | "failed" | "created" | "checked_in" | "overdue";
+type StatusType = "live" | "draft" | "paused" | "completed" | "approved" | "pending" | "suspended" | "sold" | "reserved" | "available" | "active" | "invited" | "verified" | "refunded" | "partially_refunded" | "trialing" | "expired" | "cancelled" | "inactive" | "open" | "in_progress" | "waiting_customer" | "resolved" | "closed" | "urgent" | "high" | "medium" | "low" | "paid" | "failed" | "created" | "checked_in" | "overdue" | "applied" | "rejected" | "stall_pending" | "stall_reserved" | "payment_pending" | "confirmed";
 
 const statusStyles: Record<StatusType, string> = {
   live: "bg-success/20 text-success-ink border-success/30",
@@ -36,6 +36,13 @@ const statusStyles: Record<StatusType, string> = {
   high: "bg-warning/20 text-warning-ink border-warning/30",
   medium: "bg-info/10 text-info-ink border-info/30",
   low: "bg-muted text-muted-foreground border-muted",
+  // Exhibitor participation: needs review, then stall and payment steps, then confirmed.
+  applied: "bg-warning/20 text-warning-ink border-warning/30",
+  stall_pending: "bg-info/10 text-info-ink border-info/30",
+  stall_reserved: "bg-info/10 text-info-ink border-info/30",
+  payment_pending: "bg-warning/20 text-warning-ink border-warning/30",
+  confirmed: "bg-success/20 text-success-ink border-success/30",
+  rejected: "bg-destructive/20 text-destructive-ink border-destructive/30",
 };
 
 interface StatusBadgeProps {
