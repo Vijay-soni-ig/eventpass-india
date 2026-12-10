@@ -1,0 +1,130 @@
+import { Router } from "express";
+import { z } from "zod";
+import { prisma } from "../lib/prisma";
+import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
+import { withLockedEventAccess } from "../lib/lockedEventAccess";
+import { logAudit } from "../lib/audit";
+import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
+import { PROMO_CODE_PATTERN, normalizePromoCode } from "../lib/promoCodes";
+
+const router = Router();
+router.use(requireAuth, requireOrganizerAccess);
+
+const money = z.number().finite().min(0.01).max(99999999.99)
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Amount can have at most 2 decimal places");
+
+const createSchema = z.object({
+  eventId: z.string().uuid(),
+  code: z.string().trim().max(40).transform(normalizePromoCode).refine((v) => PROMO_CODE_PATTERN.test(v), "Use 3 to 32 letters, numbers, dashes or underscores"),
+  discountType: z.enum(["PERCENT", "FIXED"]),
+  discountValue: money,
+  maxRedemptions: z.number().int().min(1).max(1000000).nullable().optional(),
+  startsAt: z.string().datetime().nullable().optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+}).superRefine((body, ctx) => {
+  if (body.discountType === "PERCENT" && (body.discountValue < 1 || body.discountValue > 100)) {
+    ctx.addIssue({ code: "custom", path: ["discountValue"], message: "A percentage discount must be between 1 and 100" });
+  }
+  if (body.startsAt && body.expiresAt && new Date(body.startsAt) >= new Date(body.expiresAt)) {
+    ctx.addIssue({ code: "custom", path: ["expiresAt"], message: "Expiry must be after the start" });
+  }
+});
+
+/** The discount itself is fixed once created; only whether and when it can be used can change. */
+const updateSchema = z.object({
+  active: z.boolean().optional(),
+  maxRedemptions: z.number().int().min(1).max(1000000).nullable().optional(),
+  startsAt: z.string().datetime().nullable().optional(),
+  expiresAt: z.string().datetime().nullable().optional(),
+}).strict();
+
+const COUNTED = ["PAYMENT_PENDING", "PAID"] as const;
+
+async function withRedemptions<T extends { id: string }>(promos: T[]) {
+  if (promos.length === 0) return [];
+  const groups = await prisma.eventTicketOrder.groupBy({
+    by: ["promoCodeId"],
+    where: { promoCodeId: { in: promos.map((p) => p.id) }, status: { in: [...COUNTED] } },
+    _count: { _all: true },
+  });
+  const counts = new Map(groups.map((g) => [g.promoCodeId, g._count._all]));
+  return promos.map((promo) => ({ ...promo, redemptions: counts.get(promo.id) ?? 0 }));
+}
+
+router.get("/", async (req, res) => {
+  const eventId = z.string().uuid().safeParse(req.query.eventId);
+  if (!eventId.success) return res.status(400).json({ error: "eventId is required" });
+  const access = await withLockedEventAccess(eventId.data, req.user!, "ticketType:manage", async (tx, event) => {
+    return tx.eventPromoCode.findMany({ where: { eventId: event.id }, orderBy: { createdAt: "desc" } });
+  });
+  if (!access) return res.status(404).json({ error: "Event not found" });
+  return res.json({ promoCodes: await withRedemptions(access) });
+});
+
+router.post("/", eventTicketMutationRateLimit, async (req, res) => {
+  const parsed = createSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const body = parsed.data;
+  const access = await withLockedEventAccess(body.eventId, req.user!, "ticketType:manage", async (tx, event) => {
+    const clash = await tx.eventPromoCode.findUnique({ where: { eventId_code: { eventId: event.id, code: body.code } }, select: { id: true } });
+    if (clash) return { kind: "exists" } as const;
+    const promo = await tx.eventPromoCode.create({
+      data: {
+        eventId: event.id,
+        code: body.code,
+        discountType: body.discountType,
+        discountValue: body.discountValue,
+        maxRedemptions: body.maxRedemptions ?? null,
+        startsAt: body.startsAt ? new Date(body.startsAt) : null,
+        expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
+        createdByUserId: req.user!.id,
+      },
+    });
+    return { kind: "created", promo } as const;
+  });
+  if (!access) return res.status(404).json({ error: "Event not found" });
+  if (access.kind === "exists") return res.status(409).json({ error: "This code already exists for this event" });
+  await logAudit({
+    actorUserId: req.user!.id, action: "eventPromoCode.created", entityType: "EventPromoCode", entityId: access.promo.id,
+    metadata: { eventId: body.eventId, code: access.promo.code, discountType: body.discountType, discountValue: body.discountValue, maxRedemptions: body.maxRedemptions ?? null },
+  });
+  return res.status(201).json({ promoCode: { ...access.promo, redemptions: 0 } });
+});
+
+router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const scope = await prisma.eventPromoCode.findUnique({ where: { id: req.params.id }, select: { eventId: true } });
+  if (!scope) return res.status(404).json({ error: "Promo code not found" });
+  const body = parsed.data;
+  const access = await withLockedEventAccess(scope.eventId, req.user!, "ticketType:manage", async (tx, event) => {
+    const existing = await tx.eventPromoCode.findFirst({ where: { id: req.params.id, eventId: event.id } });
+    if (!existing) return { kind: "not_found" } as const;
+    const startsAt = body.startsAt !== undefined ? (body.startsAt ? new Date(body.startsAt) : null) : existing.startsAt;
+    const expiresAt = body.expiresAt !== undefined ? (body.expiresAt ? new Date(body.expiresAt) : null) : existing.expiresAt;
+    if (startsAt && expiresAt && startsAt >= expiresAt) return { kind: "invalid", message: "Expiry must be after the start" } as const;
+    if (body.maxRedemptions != null) {
+      const used = await tx.eventTicketOrder.count({ where: { promoCodeId: existing.id, status: { in: [...COUNTED] } } });
+      if (body.maxRedemptions < used) return { kind: "invalid", message: `This code has already been used ${used} times, so the limit cannot be lower` } as const;
+    }
+    const promo = await tx.eventPromoCode.update({
+      where: { id: existing.id },
+      data: {
+        ...(body.active !== undefined ? { active: body.active } : {}),
+        ...(body.maxRedemptions !== undefined ? { maxRedemptions: body.maxRedemptions } : {}),
+        startsAt, expiresAt,
+      },
+    });
+    return { kind: "updated", promo } as const;
+  });
+  if (!access || access.kind === "not_found") return res.status(404).json({ error: "Promo code not found" });
+  if (access.kind === "invalid") return res.status(400).json({ error: access.message });
+  await logAudit({
+    actorUserId: req.user!.id, action: "eventPromoCode.updated", entityType: "EventPromoCode", entityId: access.promo.id,
+    metadata: { eventId: scope.eventId, changes: body },
+  });
+  const [withCount] = await withRedemptions([access.promo]);
+  return res.json({ promoCode: withCount });
+});
+
+export default router;

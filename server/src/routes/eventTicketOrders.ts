@@ -12,6 +12,7 @@ import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../m
 import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
+import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode, resolvePromoCode } from "../lib/promoCodes";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
@@ -317,6 +318,8 @@ const checkoutSchema = z.object({
   visitDate: visitDateSchema.optional(),
   /** "direct": pay the organizer's own UPI and wait for the organizer to confirm. Default: the payment gateway. */
   paymentMethod: z.enum(["gateway", "direct"]).optional(),
+  /** An organizer promo code for this event. Checked and priced on the server. */
+  promoCode: z.string().trim().max(40).optional(),
 })
   .refine((body) => new Set(body.lines.map((line) => line.eventTicketTypeId)).size === body.lines.length, "Each ticket type can appear only once in an order")
   .refine((body) => body.lines.reduce((sum, line) => sum + line.quantity, 0) <= MAX_TICKETS_PER_ORDER, `An order can hold at most ${MAX_TICKETS_PER_ORDER} tickets`);
@@ -324,8 +327,9 @@ const checkoutSchema = z.object({
 type CheckoutRequest = z.infer<typeof checkoutSchema>;
 
 /** Whether an order created earlier with this Idempotency-Key was for exactly this request. */
-function checkoutMatchesRequest(order: { reservations: Array<{ eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
+function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; reservations: Array<{ eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
   if (order.reservations.length !== request.lines.length) return false;
+  if ((order.promoCode?.code ?? null) !== (request.promoCode ? normalizePromoCode(request.promoCode) : null)) return false;
   return request.lines.every((line) => order.reservations.some((reservation) =>
     reservation.eventTicketTypeId === line.eventTicketTypeId &&
     reservation.quantity === line.quantity &&
@@ -352,7 +356,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     if (!idempotencyKey) return false;
     const existing = await prisma.eventTicketOrder.findFirst({
       where: { userId, idempotencyKey },
-      include: { payment: true, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
+      include: { payment: true, promoCode: { select: { code: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
     });
     if (!existing) return false;
     if (!checkoutMatchesRequest(existing, request)) {
@@ -431,17 +435,21 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       if ((subtotal > 0) !== (estimatedSubtotal > 0)) throw new Error("PRICE_CHANGED");
       const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketProcessingFeePaidBy: true } });
       const currency = tickets[0].ticket.currency;
+      // A promo code is checked under the Event lock, so the last redemption goes to one buyer only.
+      const promo = request.promoCode ? await resolvePromoCode(tx, { eventId, code: request.promoCode, userId, subtotal, now }) : null;
       // No gateway takes a fee on money paid straight to the organizer.
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct });
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: promo?.discountAmount ?? 0 });
+      // A code that takes the whole price off makes a free order: no gateway, no UPI step.
+      const becomesFree = subtotal > 0 && breakdown.totalAmount === 0;
       const newPaymentId = randomUUID();
       const payment = await tx.payment.create({ data: {
         ...pricingBreakdownToPaymentData(breakdown),
         id: newPaymentId,
         currency,
-        provider: checkoutAccount.providerName,
-        paymentAccountId: checkoutAccount.paymentAccountId,
+        provider: becomesFree ? getPaymentProvider().name : checkoutAccount.providerName,
+        paymentAccountId: becomesFree ? null : checkoutAccount.paymentAccountId,
         status: "created",
-        ...(direct ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
+        ...(direct && !becomesFree ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
       } });
       paymentId = payment.id;
       const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
@@ -455,13 +463,15 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
           unitPrice: tickets.length === 1 ? tickets[0].ticket.price : null,
           subtotal,
           totalAmount: breakdown.totalAmount,
+          discountAmount: breakdown.discountAmount,
+          promoCodeId: promo?.promo.id ?? null,
           currency,
           status: "PAYMENT_PENDING",
           idempotencyKey,
         },
       });
       // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.
-      const expiresAt = new Date(now.getTime() + (direct ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
+      const expiresAt = new Date(now.getTime() + (direct && !becomesFree ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
       for (const { ticket, quantity } of tickets) {
         await tx.eventTicketReservation.create({
           data: {
@@ -485,11 +495,13 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         where: { id: order.id },
         include: { payment: true, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
       });
-      return { order: fullOrder, payment, breakdown, expiresAt };
+      return { order: fullOrder, payment, breakdown, expiresAt, promoCode: promo?.promo.code ?? null };
     });
 
     const auditMetadata = {
       eventId,
+      promoCode: created.promoCode,
+      discountAmount: created.breakdown.discountAmount,
       paymentId: created.payment.id,
       lines: created.order.reservations.map((reservation) => ({ eventTicketTypeId: reservation.eventTicketTypeId, reservationId: reservation.id, quantity: reservation.quantity })),
       expiresAt: created.expiresAt,
@@ -520,6 +532,9 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       if (planLimitOrganizer) await logEntitlementBlocked(planLimitOrganizer, userId, error);
       return sendEntitlementError(res, error);
     }
+    if (error instanceof PromoCodeError) {
+      return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
+    }
     if (error instanceof HoldStockError) {
       // Say which type is short, so the visitor can change just that line.
       return res.status(409).json({
@@ -542,6 +557,52 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     };
     const mapped = errors[code];
     if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+    throw error;
+  }
+});
+
+const quoteSchema = z.object({
+  lines: checkoutSchema.shape.lines,
+  promoCode: z.string().trim().max(40).optional(),
+  paymentMethod: z.enum(["gateway", "direct"]).optional(),
+});
+
+/**
+ * What an order would cost right now, with an optional promo code applied.
+ * Nothing is held or created. The amounts come from the same server-side
+ * pricing as checkout, so the visitor sees what they will be asked to pay.
+ */
+router.post("/checkout/quote", eventTicketOrderRateLimit, async (req, res) => {
+  const parsed = quoteSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { lines, promoCode, paymentMethod } = parsed.data;
+  if (new Set(lines.map((line) => line.eventTicketTypeId)).size !== lines.length) return res.status(400).json({ error: "Each ticket type can appear only once in an order" });
+  const types = await prisma.eventTicketType.findMany({
+    where: { id: { in: lines.map((line) => line.eventTicketTypeId) } },
+    select: { id: true, eventId: true, price: true, currency: true, event: { select: { ticketProcessingFeePaidBy: true } } },
+  });
+  if (types.length !== lines.length) return res.status(404).json({ error: TICKET_HOLD_ERRORS.TICKET_NOT_FOUND.message });
+  const eventId = types[0].eventId;
+  if (types.some((type) => type.eventId !== eventId)) return res.status(400).json({ error: "All tickets in one order must be for the same event" });
+  const quantityById = new Map(lines.map((line) => [line.eventTicketTypeId, line.quantity]));
+  const subtotal = types.reduce((sum, type) => sum + Number(type.price) * (quantityById.get(type.id) ?? 0), 0);
+  try {
+    const promo = promoCode ? await resolvePromoCode(prisma, { eventId, code: promoCode, userId: req.user!.id, subtotal, now: new Date() }) : null;
+    const breakdown = await calculatePricing(subtotal, {
+      processingFeePaidBy: types[0].event.ticketProcessingFeePaidBy,
+      noProcessingFee: paymentMethod === "direct",
+      discountAmount: promo?.discountAmount ?? 0,
+    });
+    return res.json({
+      currency: types[0].currency,
+      subtotal: breakdown.baseAmount,
+      discountAmount: breakdown.discountAmount,
+      processingFee: breakdown.processingFeePaidBy === "buyer" ? breakdown.gatewayFeeAmount : 0,
+      totalAmount: breakdown.totalAmount,
+      promoCode: promo?.promo.code ?? null,
+    });
+  } catch (error) {
+    if (error instanceof PromoCodeError) return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
     throw error;
   }
 });

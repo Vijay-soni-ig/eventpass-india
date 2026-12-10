@@ -102,3 +102,17 @@ test("free ticket: organizerAmount and platformRevenueAmount are both ₹0", asy
   assert.equal(breakdown.organizerAmount, 0);
   assert.equal(breakdown.platformRevenueAmount, 0);
 });
+
+test("a promo discount lowers the total and the organizer's share, and never goes below zero", async () => {
+  const some = await calculatePricing(1000, { discountAmount: 250 });
+  assert.equal(some.baseAmount, 1000);
+  assert.equal(some.discountAmount, 250);
+  assert.equal(some.totalAmount, 750);
+  assert.equal(some.organizerAmount, Math.round((750 - some.gatewayFeeAmount) * 100) / 100, "the organizer absorbs the processing fee on the discounted amount");
+  const over = await calculatePricing(1000, { discountAmount: 5000 });
+  assert.equal(over.discountAmount, 1000);
+  assert.equal(over.totalAmount, 0);
+  const negative = await calculatePricing(1000, { discountAmount: -5 });
+  assert.equal(negative.discountAmount, 0);
+  assert.equal(negative.totalAmount, 1000);
+});
