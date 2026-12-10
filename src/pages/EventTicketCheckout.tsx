@@ -18,6 +18,7 @@ import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
 import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerification";
 import { api, ApiError } from "@/lib/apiClient";
+import { recallSource } from "@/lib/trafficSource";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
@@ -244,6 +245,7 @@ export default function EventTicketCheckout() {
             attendeePhone: attendee.phone || undefined,
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
             ...(payingDirect ? { paymentMethod: "direct" } : {}),
+            ...(recallSource() ?? {}),
           },
           { "Idempotency-Key": orderKey.current },
         );

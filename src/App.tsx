@@ -1,3 +1,4 @@
+import { SourceCapture } from "@/components/SourceCapture";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -158,6 +159,7 @@ const App = () => (
           <Sonner />
           <BrowserRouter>
             <RouteSeoDefaults />
+            <SourceCapture />
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />

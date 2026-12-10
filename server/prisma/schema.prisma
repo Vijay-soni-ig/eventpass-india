@@ -2677,6 +2677,9 @@ model EventTicketOrder {
   currency       String                   @default("INR")
   status         EventTicketOrderStatus   @default(PAYMENT_PENDING)
   idempotencyKey String?
+  /// Where the buyer came from (utm_source / utm_campaign on the link they followed), cleaned to a-z 0-9 _ -.
+  source         String?                  @db.VarChar(40)
+  campaign       String?                  @db.VarChar(40)
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
   tickets        EventTicket[]
@@ -2685,6 +2688,7 @@ model EventTicketOrder {
   @@index([eventId, status, createdAt])
   @@index([userId, status, createdAt])
   @@index([paymentId])
+  @@index([eventId, source])
   @@map("event_ticket_orders")
 }
 

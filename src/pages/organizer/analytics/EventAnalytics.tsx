@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/apiClient";
 import { useEvents } from "@/hooks/useEvents";
+import { sourceLabel } from "@/lib/trafficSource";
 
 interface Analytics {
   event: { id: string; title: string; status: string; startDate: string | null; endDate: string | null; timezone: string };
@@ -17,6 +18,7 @@ interface Analytics {
   checkIns: { total: number };
   orders: { paid: number; refunded: number; grossPaid: number; refundedAmount: number; netTicketRevenue: number };
   ticketTypes: Array<{ id: string; name: string; capacity: number; price: number; status: string }>;
+  salesBySource?: Array<{ source: string | null; orders: number; tickets: number; revenue: number | null }>;
 }
 
 export default function EventAnalytics() {
@@ -74,6 +76,10 @@ export default function EventAnalytics() {
             <StatCard title="Gross ticket revenue" value={`₹${Number(analytics.orders.grossPaid).toLocaleString("en-IN")}`} icon={BarChart3} />
             <StatCard title="Refunded" value={`₹${Number(analytics.orders.refundedAmount).toLocaleString("en-IN")}`} icon={ClipboardList} />
             <StatCard title="Net ticket revenue" value={`₹${Number(analytics.orders.netTicketRevenue).toLocaleString("en-IN")}`} icon={BarChart3} />
+          </div>
+          <div className="bg-card border border-border rounded-xl overflow-hidden" data-testid="sales-by-source">
+            <div className="p-4 border-b border-border"><h2 className="font-semibold">Where ticket sales came from</h2><p className="text-sm text-muted-foreground">Paid orders by the link the buyer followed. Add a source when you share the event to see it here.</p></div>
+            {analytics.salesBySource?.length ? <div className="overflow-x-auto"><StackTable className="w-full"><thead className="bg-secondary/50"><tr><th className="text-left p-4 text-sm font-medium">Source</th><th className="text-left p-4 text-sm font-medium">Orders</th><th className="text-left p-4 text-sm font-medium">Tickets</th><th className="text-left p-4 text-sm font-medium">Revenue</th></tr></thead><tbody className="divide-y divide-border">{analytics.salesBySource.map((row) => <tr key={row.source ?? "direct"}><td className="p-4 font-medium">{sourceLabel(row.source)}</td><td className="p-4 text-muted-foreground">{row.orders}</td><td className="p-4 text-muted-foreground">{row.tickets}</td><td className="p-4">{row.revenue === null ? "—" : `₹${row.revenue.toLocaleString("en-IN")}`}</td></tr>)}</tbody></StackTable></div> : <p className="p-6 text-center text-muted-foreground">No paid orders yet.</p>}
           </div>
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border"><h2 className="font-semibold">Ticket types</h2></div>
