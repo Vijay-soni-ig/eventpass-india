@@ -492,7 +492,7 @@ export default function CreateExhibition() {
 
             <p className="text-xs text-muted-foreground">
               Individual stall positions can be arranged afterwards in the Stall Layout Editor, from the exhibition's
-              page.
+              page. Booking add-ons for exhibitors are set up on its Details tab once it is created.
             </p>
           </div>
         )}

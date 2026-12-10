@@ -15,6 +15,10 @@ import { useEvent } from "@/hooks/useEvents";
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import type { ExhibitionStatus } from "@/types/exhibitor";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
+import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/ExhibitionAddOnsDialog";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
+import { PackagePlus } from "lucide-react";
 
 const statusLabels: Record<ExhibitionStatus, string> = {
   draft: "Draft",
@@ -27,6 +31,10 @@ const statusLabels: Record<ExhibitionStatus, string> = {
 export default function Details() {
   const { exhibition, canEdit } = useOutletContext<EventWorkspaceContext>();
   const updateExhibition = useUpdateExhibition();
+  const { user } = useAuth();
+  // UI gating only; the add-on API checks stall:manage itself.
+  const canManageAddOns = hasOrganizerPermission(user?.roles, "stall:manage");
+  const [addOnsOpen, setAddOnsOpen] = useState(false);
   useFieldFromHash(true);
   // The saved-venue link lives on the linked Event.
   const { data: linkedEvent } = useEvent(exhibition.eventId ?? undefined);
@@ -96,6 +104,7 @@ export default function Details() {
   };
 
   return (
+    <div className="space-y-6">
     <div className="bg-card border border-border rounded-xl p-6 space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div id="field-title" className="space-y-2 md:col-span-2">
@@ -220,6 +229,28 @@ export default function Details() {
           </Button>
         </div>
       )}
+    </div>
+
+    {canManageAddOns && (
+      <div id="field-booking-add-ons" className="bg-card border border-border rounded-xl p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h3 className="font-semibold flex items-center gap-2">
+            <PackagePlus className="w-5 h-5 text-primary" aria-hidden="true" />
+            Booking add-ons
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Extras every exhibitor can add when booking a stall here, such as power points, furniture or extra badges.
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => setAddOnsOpen(true)}>Manage add-ons</Button>
+        <ExhibitionAddOnsDialog
+          open={addOnsOpen}
+          onOpenChange={setAddOnsOpen}
+          exhibitionId={exhibition.id}
+          exhibitionName={exhibition.name}
+        />
+      </div>
+    )}
     </div>
   );
 }
