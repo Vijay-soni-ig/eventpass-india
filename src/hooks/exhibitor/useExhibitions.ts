@@ -103,6 +103,7 @@ export function useCreateTicketType(exhibitionId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
       queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] });
     },
   });
 }
@@ -115,6 +116,7 @@ export function useUpdateTicketType(exhibitionId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
       queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] });
     },
   });
 }
@@ -126,6 +128,7 @@ export function useDeleteTicketType(exhibitionId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
       queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] });
     },
   });
 }
