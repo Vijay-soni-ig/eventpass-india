@@ -12,6 +12,7 @@ import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../m
 import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
+import { cleanSourceTag } from "../lib/trafficSource";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
@@ -317,6 +318,9 @@ const checkoutSchema = z.object({
   visitDate: visitDateSchema.optional(),
   /** "direct": pay the organizer's own UPI and wait for the organizer to confirm. Default: the payment gateway. */
   paymentMethod: z.enum(["gateway", "direct"]).optional(),
+  /** Where the buyer came from; cleaned on the server and never trusted for anything but reporting. */
+  source: z.string().max(100).optional(),
+  campaign: z.string().max(100).optional(),
 })
   .refine((body) => new Set(body.lines.map((line) => line.eventTicketTypeId)).size === body.lines.length, "Each ticket type can appear only once in an order")
   .refine((body) => body.lines.reduce((sum, line) => sum + line.quantity, 0) <= MAX_TICKETS_PER_ORDER, `An order can hold at most ${MAX_TICKETS_PER_ORDER} tickets`);
@@ -458,6 +462,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
           currency,
           status: "PAYMENT_PENDING",
           idempotencyKey,
+          source: cleanSourceTag(request.source),
+          campaign: cleanSourceTag(request.campaign),
         },
       });
       // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.

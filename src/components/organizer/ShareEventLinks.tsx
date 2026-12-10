@@ -1,10 +1,12 @@
 import { Copy, Check, Share2, Users, Building2, MessageCircle, PartyPopper } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { shareMessage, whatsappShareUrl } from "@/lib/shareLinks";
+import { SHARE_SOURCES, tagLink } from "@/lib/trafficSource";
 
 type Props = {
   eventId: string;
@@ -29,7 +31,9 @@ export default function ShareEventLinks({ eventId, exhibitionId, title, open: op
   };
   const [copied, setCopied] = useState<Audience | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const visitorUrl = `${origin}/event/${eventId}`;
+  // The organizer can tag the visitor link with where it is shared, so sales can be traced back to it.
+  const [source, setSource] = useState<string>("");
+  const visitorUrl = tagLink(`${origin}/event/${eventId}`, source || null);
   const exhibitorUrl = exhibitionId ? `${origin}/exhibition/${exhibitionId}/exhibit` : null;
 
   const copy = async (kind: Audience, url: string) => {
@@ -64,7 +68,7 @@ export default function ShareEventLinks({ eventId, exhibitionId, title, open: op
           {copied === kind ? "Copied" : "Copy"}
         </Button>
         <Button asChild size="sm" variant="outline">
-          <a href={whatsappShareUrl(kind, url, title)} target="_blank" rel="noopener noreferrer" aria-label={`Share ${kind} link on WhatsApp`}>
+          <a href={whatsappShareUrl(kind, kind === "visitor" ? tagLink(`${origin}/event/${eventId}`, "whatsapp") : url, title)} target="_blank" rel="noopener noreferrer" aria-label={`Share ${kind} link on WhatsApp`}>
             <MessageCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />WhatsApp
           </a>
         </Button>
@@ -95,6 +99,13 @@ export default function ShareEventLinks({ eventId, exhibitionId, title, open: op
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" />Visitors</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">Event details, registration and ticket purchase.</p>
+              <div>
+                <Label htmlFor="share-source" className="text-xs text-muted-foreground">Where will you share it? <span>(optional, shows up in your sales)</span></Label>
+                <select id="share-source" className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={source} onChange={(e) => setSource(e.target.value)}>
+                  <option value="">Not tagged</option>
+                  {SHARE_SOURCES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+              </div>
               {linkActions("visitor", visitorUrl)}
             </CardContent>
           </Card>
