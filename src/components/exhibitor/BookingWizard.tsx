@@ -3,6 +3,8 @@ import { ArrowLeft, Check, Clock, Minus, Package, Plus, ShieldCheck } from "luci
 import { Link } from "react-router-dom";
 import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -16,6 +18,8 @@ import { formatPlace } from "@/lib/place";
 
 export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder }
 export type AddOnSelection = { addOnId: string; quantity: number };
+/** How preparing the booking went; a refused promo code comes back as its reason. */
+export type InitiateResult = { ok: boolean; promoError?: string };
 
 const money = (value: number | string | null | undefined) =>
   `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -73,8 +77,8 @@ interface Props {
   /** A payment is already in flight: add-ons are locked, go straight to payment. */
   resuming: boolean;
   onClose: () => void;
-  /** Resolves true once the booking is prepared, false if it failed (the user may then adjust and retry). */
-  onInitiate: (selections: AddOnSelection[]) => Promise<boolean>;
+  /** Resolves ok once the booking is prepared; otherwise the user may adjust add-ons or the promo code and retry. */
+  onInitiate: (selections: AddOnSelection[], promoCode?: string) => Promise<InitiateResult>;
   onPay: () => void;
 }
 
@@ -87,6 +91,10 @@ export function BookingWizard({ participation, business, contactName, review, in
   const [localStep, setLocalStep] = useState<1 | 2>(1);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [termsAccepted, setTermsAccepted] = useState(false);
+  // The organizer's promo code, if the exhibitor has one; the server checks and prices it on Continue.
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoCode, setPromoCode] = useState("");
+  const [promoError, setPromoError] = useState<string | null>(null);
   const step: 1 | 2 | 3 = resuming || review ? 3 : localStep;
   // The unpaid hold runs on the server's clock; once payment starts the hold no longer lapses this way.
   const holdLeft = useCountdown(step < 3 ? participation.holdExpiresAt : null);
@@ -210,6 +218,27 @@ export function BookingWizard({ participation, business, contactName, review, in
                   })}
                 </ul>
               )}
+              {promoOpen ? (
+                <div className="space-y-2">
+                  <Label htmlFor="stall-promo-code">Promo code</Label>
+                  <Input
+                    id="stall-promo-code"
+                    value={promoCode}
+                    onChange={(e) => { setPromoCode(e.target.value); setPromoError(null); }}
+                    maxLength={40}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    disabled={initiating}
+                    aria-invalid={Boolean(promoError)}
+                    aria-describedby={promoError ? "stall-promo-code-error" : "stall-promo-code-hint"}
+                  />
+                  {promoError
+                    ? <p id="stall-promo-code-error" role="alert" className="text-xs text-destructive">{promoError}</p>
+                    : <p id="stall-promo-code-hint" className="text-xs text-muted-foreground">Checked when you continue. The discount shows on the next step.</p>}
+                </div>
+              ) : (
+                <button type="button" className="text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => setPromoOpen(true)}>Have a promo code?</button>
+              )}
             </>
           )}
 
@@ -286,7 +315,12 @@ export function BookingWizard({ participation, business, contactName, review, in
               className="h-12 w-full"
               onClick={() => {
                 setProceeded(true);
-                void onInitiate(selections).then((ok) => { if (!ok) setProceeded(false); });
+                setPromoError(null);
+                void onInitiate(selections, promoCode.trim() || undefined).then((result) => {
+                  if (result.ok) return;
+                  setProceeded(false);
+                  if (result.promoError) setPromoError(result.promoError);
+                });
               }}
               disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating || holdExpired}
             >

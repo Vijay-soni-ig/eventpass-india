@@ -9,8 +9,18 @@ export interface OrganizerPromoCode {
   startsAt: string | null;
   expiresAt: string | null;
   active: boolean;
+  /** Visitor tickets, stall bookings, or both. */
+  appliesTo: PromoAppliesTo;
   redemptions: number;
 }
+
+export type PromoAppliesTo = "TICKETS" | "STALLS" | "ALL";
+
+export const APPLIES_TO_LABEL: Record<PromoAppliesTo, string> = {
+  TICKETS: "Visitor tickets",
+  STALLS: "Stall bookings",
+  ALL: "Tickets and stalls",
+};
 
 export function describeDiscount(promo: Pick<OrganizerPromoCode, "discountType" | "discountValue">): string {
   const value = Number(promo.discountValue);
@@ -30,7 +40,7 @@ export function describeUses(promo: Pick<OrganizerPromoCode, "redemptions" | "ma
   return promo.maxRedemptions === null ? `${promo.redemptions} used` : `${promo.redemptions} of ${promo.maxRedemptions} used`;
 }
 
-export interface PromoFormInput { code: string; discountType: "PERCENT" | "FIXED"; value: string; limit: string; expires: string }
+export interface PromoFormInput { code: string; discountType: "PERCENT" | "FIXED"; value: string; limit: string; expires: string; appliesTo: PromoAppliesTo }
 
 /** Turns the form into the API payload, or the first thing the organizer must fix. */
 export function buildPromoPayload(input: PromoFormInput): { ok: true; payload: Record<string, unknown> } | { ok: false; message: string } {
@@ -51,5 +61,5 @@ export function buildPromoPayload(input: PromoFormInput): { ok: true; payload: R
     if (Number.isNaN(end.getTime())) return { ok: false, message: "Choose a valid expiry date" };
     expiresAt = end.toISOString();
   }
-  return { ok: true, payload: { code, discountType: input.discountType, discountValue: value, maxRedemptions, expiresAt } };
+  return { ok: true, payload: { code, discountType: input.discountType, discountValue: value, maxRedemptions, expiresAt, appliesTo: input.appliesTo } };
 }

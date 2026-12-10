@@ -196,12 +196,12 @@ export function useLeaveWaitlist(participationId: string) {
 export function useInitiatePayment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, addOns }: { id: string; addOns: Array<{ addOnId: string; quantity: number }> }) =>
+    mutationFn: ({ id, addOns, promoCode }: { id: string; addOns: Array<{ addOnId: string; quantity: number }>; promoCode?: string }) =>
       // The server reuses any existing pending/paid booking and only applies
-      // the submitted selection when creating a new payment attempt.
+      // the submitted selection (and promo code) when creating a new payment attempt.
       api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder | null; alreadyPaid?: boolean }>(
         `/api/exhibitor/participations/${id}/payment`,
-        { addOns }
+        promoCode ? { addOns, promoCode } : { addOns }
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
   });

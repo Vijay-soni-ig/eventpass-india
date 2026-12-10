@@ -33,9 +33,11 @@ export async function createPaymentRecord(params: {
   processingFeePaidBy?: ProcessingFeePayer;
   /** The organizer who is selling. Their connected payment account collects the money. */
   organizerId: string;
+  /** A promo code's discount, already checked by the caller. */
+  discountAmount?: number;
 }) {
   const currency = params.currency ?? "INR";
-  const breakdown = await calculatePricing(params.baseAmount, { processingFeePaidBy: params.processingFeePaidBy });
+  const breakdown = await calculatePricing(params.baseAmount, { processingFeePaidBy: params.processingFeePaidBy, discountAmount: params.discountAmount ?? 0 });
   // A free order never reaches a gateway, so it never needs a connected account.
   const { provider, paymentAccountId } = breakdown.totalAmount > 0
     ? await resolveCheckoutAccount(params.organizerId)

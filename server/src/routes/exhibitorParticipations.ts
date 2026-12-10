@@ -11,6 +11,7 @@ import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatfo
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { createPaymentRecord, createProviderOrderForPayment, applyPaymentOutcome } from "../lib/paymentService";
+import { PROMO_MESSAGES, PromoCodeError, resolvePromoCode } from "../lib/promoCodes";
 import { PaymentAccountError } from "../lib/paymentAccounts";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit, releaseExpiredReservations, RESERVATION_EXPIRY_MS } from "../lib/stallReservationExpiry";
@@ -629,6 +630,8 @@ const initiateStallPaymentSchema = z.object({
     addOnId: z.string().uuid(),
     quantity: z.number().int().min(1).max(50),
   }).strict()).max(50).default([]),
+  /** An organizer promo code for this event; checked and priced on the server. */
+  promoCode: z.string().trim().max(40).optional(),
 }).strict();
 
 type StallAddOnSelection = z.infer<typeof initiateStallPaymentSchema>["addOns"][number];
@@ -743,7 +746,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   const participation = businessIds.length
     ? await prisma.exhibitionExhibitor.findFirst({
         where: { id: req.params.id, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
-        include: { stalls: true, exhibition: { select: { organizerId: true, event: { select: { stallProcessingFeePaidBy: true } } } } },
+        include: { stalls: true, exhibition: { select: { organizerId: true, event: { select: { id: true, stallProcessingFeePaidBy: true } } } } },
       })
     : null;
   if (!participation) return res.status(404).json({ error: "Participation not found" });
@@ -782,7 +785,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   const latestBooking = await prisma.stallBooking.findFirst({
     where: { exhibitionExhibitorId: participation.id },
     orderBy: { createdAt: "desc" },
-    include: { payment: true, addOnItems: true },
+    include: { payment: true, addOnItems: true, promoCode: { select: { code: true } } },
   });
 
   if (latestBooking?.payment) {
@@ -881,6 +884,23 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     return res.status(400).json({ error: "The combined booking subtotal exceeds the supported amount limit." });
   }
 
+  // A resumed attempt keeps the code its first attempt used, like its add-ons.
+  const promoCodeInput = preserveExistingAddOnSnapshots ? latestBooking?.promoCode?.code : parsedRequest.data.promoCode;
+  const promoEventId = participation.exhibition.event?.id;
+  let preflightDiscount = 0;
+  if (promoCodeInput) {
+    if (!promoEventId) return res.status(409).json({ error: { code: "PROMO_NOT_FOUND", message: PROMO_MESSAGES.PROMO_NOT_FOUND } });
+    try {
+      ({ discountAmount: preflightDiscount } = await resolvePromoCode(prisma, {
+        eventId: promoEventId, code: promoCodeInput, subtotal: baseAmount, now: new Date(), lock: false,
+        buyer: { kind: "stalls", participationId: participation.id },
+      }));
+    } catch (error) {
+      if (error instanceof PromoCodeError) return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
+      throw error;
+    }
+  }
+
   // Persist the payment locally first. The database claim and booking below
   // must win before any provider order is created; otherwise concurrent stale
   // retries can create multiple external orders even though only one booking
@@ -889,6 +909,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   try {
     ({ payment } = await createPaymentRecord({
       baseAmount,
+      discountAmount: preflightDiscount,
       processingFeePaidBy: participation.exhibition.event?.stallProcessingFeePaidBy,
       organizerId: participation.exhibition.organizerId,
     }));
@@ -937,6 +958,22 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       return { kind: "addons_changed" as const };
     }
 
+    // Recheck the code under its own lock so the last use goes to one buyer, and
+    // make sure the price on the payment is still the price the code gives.
+    let promo: Awaited<ReturnType<typeof resolvePromoCode>> | null = null;
+    if (promoCodeInput && promoEventId) {
+      try {
+        promo = await resolvePromoCode(tx, {
+          eventId: promoEventId, code: promoCodeInput, subtotal: baseAmount, now: new Date(),
+          buyer: { kind: "stalls", participationId: participation.id },
+        });
+      } catch (error) {
+        if (error instanceof PromoCodeError) return { kind: "promo_rejected" as const, code: error.code };
+        throw error;
+      }
+      if (promo.discountAmount !== preflightDiscount) return { kind: "promo_rejected" as const, code: "PROMO_CHANGED" as const };
+    }
+
     // Conditional update guards against a second concurrent retry request
     // that raced through the same stale-attempt branch above — only the
     // first request to reach here can actually flip the participation, so
@@ -956,6 +993,8 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
         amountPaid: stall.price,
         paymentStatus: "created",
         paymentId: payment.id,
+        promoCodeId: promo?.promo.id ?? null,
+        discountAmount: promo?.discountAmount ?? 0,
         addOnItems: preflightSnapshots.length ? { create: currentSnapshots! } : undefined,
       },
       include: { addOnItems: true },
@@ -977,6 +1016,10 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       eligibility: result.eligibility,
     });
     return res.status(403).json(bookingBlockedBody(result.eligibility));
+  }
+  if (result.kind === "promo_rejected") {
+    await applyPaymentOutcome(payment.id, "cancelled");
+    return res.status(409).json({ error: { code: result.code, message: PROMO_MESSAGES[result.code] } });
   }
   if (result.kind === "addons_changed") {
     await applyPaymentOutcome(payment.id, "cancelled");

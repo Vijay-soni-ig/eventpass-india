@@ -1974,9 +1974,14 @@ model StallBooking {
   addOnItems            StallBookingAddOn[]
   exhibitionExhibitorId String?
   exhibitionExhibitor   ExhibitionExhibitor? @relation(fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
+  promoCodeId           String?
+  promoCode             EventPromoCode?      @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
+  /// Money taken off by the promo code; Payment.discountAmount holds the same figure.
+  discountAmount        Decimal              @default(0) @db.Decimal(10, 2)
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
+  @@index([promoCodeId, paymentStatus])
   @@index([stallId])
   @@index([exhibitionId])
   @@index([buyerUserId])
@@ -2662,6 +2667,13 @@ enum EventPromoDiscountType {
   FIXED
 }
 
+/// What a promo code can be used for.
+enum EventPromoAppliesTo {
+  TICKETS
+  STALLS
+  ALL
+}
+
 /// An organizer-created code that takes money off one event's ticket order.
 /// Redemptions are the event's non-failed orders that carry the code (see lib/promoCodes.ts).
 model EventPromoCode {
@@ -2678,10 +2690,13 @@ model EventPromoCode {
   startsAt        DateTime?
   expiresAt       DateTime?
   active          Boolean                @default(true)
+  /// Visitor tickets, stall bookings, or both. Fixed once the code exists.
+  appliesTo       EventPromoAppliesTo    @default(TICKETS)
   createdByUserId String?
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
   orders          EventTicketOrder[]
+  stallBookings   StallBooking[]
 
   @@unique([eventId, code])
   @@index([eventId, active])

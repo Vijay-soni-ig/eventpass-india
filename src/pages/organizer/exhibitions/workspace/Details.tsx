@@ -19,6 +19,7 @@ import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/Exhibition
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { PackagePlus } from "lucide-react";
+import EventPromoCodes from "@/components/events/EventPromoCodes";
 
 const statusLabels: Record<ExhibitionStatus, string> = {
   draft: "Draft",
@@ -34,6 +35,8 @@ export default function Details() {
   const { user } = useAuth();
   // UI gating only; the add-on API checks stall:manage itself.
   const canManageAddOns = hasOrganizerPermission(user?.roles, "stall:manage");
+  // Promo codes belong to the linked Event and are managed with ticket permissions.
+  const canManagePromoCodes = hasOrganizerPermission(user?.roles, "ticketType:manage");
   const [addOnsOpen, setAddOnsOpen] = useState(false);
   useFieldFromHash(true);
   // The saved-venue link lives on the linked Event.
@@ -250,6 +253,10 @@ export default function Details() {
           exhibitionName={exhibition.name}
         />
       </div>
+    )}
+
+    {canManagePromoCodes && exhibition.eventId && (
+      <EventPromoCodes eventId={exhibition.eventId} canEdit={canManagePromoCodes} defaultAppliesTo="STALLS" />
     )}
     </div>
   );
