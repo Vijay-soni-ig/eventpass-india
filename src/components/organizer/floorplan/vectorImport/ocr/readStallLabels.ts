@@ -33,13 +33,13 @@ export interface ReadLabelsResult {
 
 export const OCR_LAYER = "(ocr)";
 
+/** Share of the non-blank boxes that must carry a read number before an unseen fill colour is held against a box. */
+const MIN_COLOUR_COVERAGE = 0.5;
+
 /** Need at least this many numbered stalls before words in boxes are taken as "not a stall". */
 const MIN_NUMBERED_FOR_WORDS = 5;
 
 const centreOf = (points: Point[]): Point => [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
-
-/** A tall stall may carry its number turned a quarter. */
-const TALL_STALL = 1.5;
 
 const usable = (r: OcrRead) => cleanOcrText(r.text).length > 0 && r.confidence >= 60;
 
@@ -60,9 +60,15 @@ async function readOne(image: RasterImage, shape: ShapeEntity, recognize: Recogn
   const crop = cropStall(image, shape.points);
   if (!crop || !toOcrBitmap(crop)) return "blank";
   let best = await readLettering(crop, recognize);
-  if ((!best || !usable(best)) && crop.height >= crop.width * TALL_STALL) {
-    const turned = await readLettering(rotateQuarter(crop), recognize);
-    if (turned && (!best || turned.confidence > best.confidence)) best = turned;
+  // Lettering printed along a stall is turned a quarter, to the right or to the left.
+  if (!best || !usable(best)) {
+    const right = rotateQuarter(crop);
+    const quarters = [right, rotateQuarter(rotateQuarter(right))];
+    for (const turned of quarters) {
+      const read = await readLettering(turned, recognize);
+      if (read && (!best || read.confidence > best.confidence)) best = read;
+      if (best && usable(best)) break;
+    }
   }
   return best;
 }
@@ -125,8 +131,12 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
     codes.forEach((code, key) => {
       if (!wordKeys.has(key) && /[0-9]/.test(code)) numbered.add(Number(key));
     });
-    const fills = shapes.map((shape) => dominantFill(image, shape.points));
-    oddFills(fills, numbered, MIN_NUMBERED_FOR_WORDS).forEach((i) => flagged.add(i));
+    // Colour is only evidence when the numbered stalls cover most of the lettered boxes: where many were not read,
+    // a colour never seen on a numbered stall may well be a stall colour (plans coloured by size or tier).
+    if (numbered.size >= MIN_COLOUR_COVERAGE * (shapes.length - blank)) {
+      const fills = shapes.map((shape) => dominantFill(image, shape.points));
+      oddFills(fills, numbered, MIN_NUMBERED_FOR_WORDS).forEach((i) => flagged.add(i));
+    }
     flagged.forEach((i) => {
       const [x, y] = centreOf(shapes[i].points);
       notStalls.push({ kind: "text", text: "", x, y, layer: OCR_LAYER });
