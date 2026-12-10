@@ -30,6 +30,7 @@ This is the repository-side A1 inventory baseline. It records every API prefix m
 | `/api/registrations` | Public/event registration | abuse limits and event-capacity integrity |
 | `/api/organizer/registrations` | Organizer registration management | organizer authorization and tenant isolation |
 | `/api/organizer/event-tickets` | Organizer ticket configuration | organizer authorization, inventory mutation limits |
+| `/api/organizer/event-promo-codes` | Organizer ticket promo codes | organizer authorization (ticketType:manage), ticketing module gate, mutation rate limit |
 | `/api/event-ticket-reservations` | Ticket reservations | authenticated ownership, inventory races, rate limits |
 | `/api/event-ticket-orders` | Ticket orders/payment initiation | ownership, idempotency, payment abuse limits |
 | `/api/event-tickets` | Issued tickets | ownership and event scoping |

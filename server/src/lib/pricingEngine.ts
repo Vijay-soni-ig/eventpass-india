@@ -35,6 +35,12 @@ export interface PricingOptions {
    * processing fee: none is added for the buyer or deducted from the organizer.
    */
   noProcessingFee?: boolean;
+  /**
+   * An organizer promo code's discount, already validated and computed on the
+   * server (see lib/promoCodes.ts). Taken off what the buyer pays and off what
+   * the organizer is owed; never more than the base amount.
+   */
+  discountAmount?: number;
 }
 
 /**
@@ -101,14 +107,14 @@ export async function calculatePricing(baseAmount: number, options: PricingOptio
   let taxAmount = 0;
   if (pricingVersion.taxMode === "configured") {
     const taxPercent = pricingVersion.taxPercent ? Number(pricingVersion.taxPercent) : 0;
-    const taxableBase = pricingVersion.taxBasis === "base_plus_fee" ? baseAmount + platformFeeAmount : baseAmount;
+    const discountedBase = baseAmount - round2(Math.min(Math.max(options.discountAmount ?? 0, 0), baseAmount));
+    const taxableBase = pricingVersion.taxBasis === "base_plus_fee" ? discountedBase + platformFeeAmount : discountedBase;
     taxAmount = round2(taxableBase * (taxPercent / 100));
   }
 
-  // No discount/coupon system exists yet (explicitly out of scope for this
-  // phase) — always 0, kept as an explicit field so the formula and the
-  // schema are ready for one without a future signature change here.
-  const discountAmount = 0;
+  // Only an organizer promo code produces a discount, and it is capped at the
+  // base amount so the total can reach zero but never go below it.
+  const discountAmount = round2(Math.min(Math.max(options.discountAmount ?? 0, 0), baseAmount));
 
   const attendeePaysFee = pricingVersion.feePaidBy === "attendee";
   const organizerPaysFee = pricingVersion.feePaidBy === "organizer";

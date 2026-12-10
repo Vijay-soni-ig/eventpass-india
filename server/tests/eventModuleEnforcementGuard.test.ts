@@ -30,6 +30,7 @@ const ENFORCED: Record<string, string[]> = {
   "eventParticipants.ts": ["PARTICIPANTS"],
   "eventPartnerSpecialization.ts": ["PARTNERS"],
   "eventPartners.ts": ["PARTNERS"],
+  "eventPromoCodes.ts": ["TICKETING"],
   "eventSessions.ts": ["SESSIONS", "SPEAKERS"],
   "eventSpeakers.ts": ["SPEAKERS"],
   "eventSponsorPackages.ts": ["SPONSORS"],
