@@ -24,8 +24,17 @@ const TYPE_PHOTO: Record<string, EventCoverPhoto> = {
   WORKSHOP: "workshop",
 };
 
-export function pickEventCoverPhoto(category?: string | null, type?: string | null): EventCoverPhoto {
-  const name = (category ?? "").trim();
+/** Some payloads carry the category as a name, others as { name }; accept both so a card never crashes on it. */
+export type CategoryLike = string | { name?: string | null } | null | undefined;
+
+function categoryName(category: CategoryLike): string {
+  if (typeof category === "string") return category.trim();
+  if (category && typeof category === "object" && typeof category.name === "string") return category.name.trim();
+  return "";
+}
+
+export function pickEventCoverPhoto(category?: CategoryLike, type?: string | null): EventCoverPhoto {
+  const name = categoryName(category);
   if (name) {
     for (const [photo, pattern] of CATEGORY_WORDS) if (pattern.test(name)) return photo;
   }

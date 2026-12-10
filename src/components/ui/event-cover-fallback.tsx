@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { CalendarDays, Mic2, Store, Ticket } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { eventCoverPhotoSources, pickEventCoverPhoto } from "@/lib/eventCoverPhoto";
+import { eventCoverPhotoSources, pickEventCoverPhoto, type CategoryLike } from "@/lib/eventCoverPhoto";
 
 interface EventCoverFallbackProps {
   /** Event type from the API (EXHIBITION, CONFERENCE, ...). */
   type?: string | null;
   /** Category name, if known. Picks the default photo before the event type does. */
-  category?: string | null;
+  category?: CategoryLike;
   className?: string;
   iconClassName?: string;
 }

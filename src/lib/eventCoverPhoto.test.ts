@@ -15,6 +15,12 @@ describe("pickEventCoverPhoto", () => {
     expect(pickEventCoverPhoto(undefined, "OTHER")).toBe("general");
     expect(pickEventCoverPhoto(null, null)).toBe("general");
   });
+  it("accepts a category object and ignores odd values instead of throwing", () => {
+    expect(pickEventCoverPhoto({ name: "Fashion" }, null)).toBe("fashion");
+    expect(pickEventCoverPhoto({ name: null }, "EXHIBITION")).toBe("exhibition");
+    expect(pickEventCoverPhoto({} as never, null)).toBe("general");
+    expect(pickEventCoverPhoto(42 as never, "CONFERENCE")).toBe("conference");
+  });
   it("builds the public paths", () => {
     expect(eventCoverPhotoSources("food").src).toBe("/event-covers/food-960.webp");
     expect(eventCoverPhotoSources("food").srcSet).toMatch(/food-480\.webp 480w/);
