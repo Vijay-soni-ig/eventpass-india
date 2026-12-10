@@ -170,8 +170,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
       { label: "Manage tickets", path: "/organizer/tickets" },
       { label: "Check-in scanner", path: "/organizer/checkin" },
       { label: "Payments", path: "/organizer/payments" },
-      // The legacy analytics shortcut intentionally redirects to the canonical event analytics route.
-      { label: "Analytics", path: "/organizer/event-analytics" },
+      { label: "Event analytics", path: "/organizer/event-analytics" },
     ];
 
     for (const destination of expectedDestinations) {
