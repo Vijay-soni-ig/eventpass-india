@@ -245,6 +245,7 @@ describe("readStallLabels", () => {
 
 describe("isWordRead", () => {
   it("recognises plain words, not numbers or short codes", () => {
+    expect(isWordRead({ text: "REFRESHMENT5", confidence: 80 })).toBe(true);
     expect(isWordRead({ text: "Catering", confidence: 90 })).toBe(true);
     expect(isWordRead({ text: "PARALLEL SESSIONS", confidence: 80 })).toBe(true);
     expect(isWordRead({ text: "A12", confidence: 90 })).toBe(false);

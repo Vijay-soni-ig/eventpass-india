@@ -4,6 +4,9 @@ import type { RectCandidate } from "./types";
 export const MIN_NUMBERED = 5;
 /** A shape whose area is this many times bigger or smaller than the typical numbered stall is probably not a stall. */
 export const SIZE_BAND = 5;
+/** With this many numbered stalls the typical size is well established, so the band can be narrower. */
+export const MANY_NUMBERED = 15;
+export const SIZE_BAND_MANY = 3;
 
 const area = (c: RectCandidate) => c.width * c.height;
 
@@ -26,10 +29,11 @@ export function unlikeNumberedStalls(candidates: RectCandidate[], numbered: Read
   // A box holding a word on a plan of numbered stalls ("Catering", "Refreshments") is not a stall, whatever its size.
   for (const c of candidates) if (words.has(c.id) && !numbered.has(c.id)) flagged.add(c.id);
   const typical = median(anchors.map(area));
+  const band = anchors.length >= MANY_NUMBERED ? SIZE_BAND_MANY : SIZE_BAND;
   for (const c of candidates) {
     if (numbered.has(c.id) || flagged.has(c.id)) continue;
     const a = area(c);
-    if (a > typical * SIZE_BAND || a * SIZE_BAND < typical) flagged.add(c.id);
+    if (a > typical * band || a * band < typical) flagged.add(c.id);
   }
   return flagged;
 }
