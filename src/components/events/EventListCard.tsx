@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, MapPin } from "lucide-react";
+import { ArrowRight, Heart, MapPin } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
+import { savedCountLabel } from "@/lib/socialProof";
 import { ApproxPrice } from "@/components/ui/approx-price";
 
 /** The few fields of an event the card needs (the list API returns more). */
@@ -17,6 +18,7 @@ export interface EventCardData {
   category: { name: string } | null;
   organizer: { name: string };
   ticketSummary?: Parameters<typeof ticketPriceLabel>[0];
+  savedCount?: number;
 }
 
 function dateBadge(value: string | null): { day: string; month: string } | null {
@@ -35,6 +37,7 @@ function dateLine(value: string | null): string {
 export function EventListCard({ event, ended }: { event: EventCardData; ended: boolean }) {
   const badge = dateBadge(event.startDate);
   const price = ended ? null : ticketPriceLabel(event.ticketSummary);
+  const saved = ended ? null : savedCountLabel(event.savedCount);
   return (
     <li className="min-w-0">
       <Link
@@ -66,6 +69,12 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
         <div className="flex flex-1 flex-col gap-2 p-4">
           <h2 className="line-clamp-2 font-semibold leading-snug group-hover:text-primary">{event.title}</h2>
           <p className="text-sm text-muted-foreground">{dateLine(event.startDate)}</p>
+          {saved && (
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="event-card-saved">
+              <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {saved}
+            </p>
+          )}
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">

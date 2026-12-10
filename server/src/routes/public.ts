@@ -1282,8 +1282,15 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const ticketSummaries = await getPublicTicketSummaries(
     events.filter((event) => event.moduleEnablements.length > 0).map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })),
   );
+  // Light social proof: how many people saved the event (linked exhibition saves).
+  const savedIds = events.map((event) => event.exhibition?.id).filter((id): id is string => Boolean(id));
+  const savedGroups = savedIds.length
+    ? await prisma.savedExhibition.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: savedIds } }, _count: { _all: true } })
+    : [];
+  const savedByExhibition = new Map(savedGroups.map((group) => [group.exhibitionId, group._count._all]));
   const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
+    savedCount: event.exhibition ? savedByExhibition.get(event.exhibition.id) ?? 0 : 0,
     ticketSummary: ticketSummaries.get(event.id) ?? null,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue

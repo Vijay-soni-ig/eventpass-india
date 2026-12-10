@@ -20,6 +20,7 @@ import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerifica
 import { PromoCodeBox } from "@/components/checkout/PromoCodeBox";
 import type { PromoQuote } from "@/lib/promoQuote";
 import { api, ApiError } from "@/lib/apiClient";
+import { recallSource } from "@/lib/trafficSource";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
@@ -250,6 +251,7 @@ export default function EventTicketCheckout() {
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
             ...(payingDirect ? { paymentMethod: "direct" } : {}),
             ...(promoActive ? { promoCode: appliedPromo!.promoCode } : {}),
+            ...(recallSource() ?? {}),
           },
           { "Idempotency-Key": orderKey.current },
         );
