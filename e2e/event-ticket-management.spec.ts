@@ -213,9 +213,17 @@ test.describe("Universal Event ticket management", () => {
 
       // Paid checkout must traverse the real rendered flow and let the server
       // settle the payment through the deterministic mock provider in CI.
+      // Two ticket types in one order: 1 Free Pass and 2 Paid Passes, paid with one payment.
       await visitorPage.goto(`/event/${eventId}/tickets`);
       await expect(visitorPage.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
+      await visitorPage.getByRole("button", { name: /E2E Free Pass/ }).click();
       await visitorPage.getByRole("button", { name: /E2E Paid Pass/ }).click();
+      // The − / + buttons sit in the same card as the ticket type's own button.
+      const paidCard = visitorPage.getByRole("button", { name: /E2E Paid Pass/ }).locator("xpath=..");
+      await paidCard.getByRole("button", { name: "More tickets" }).click();
+      const summary = visitorPage.locator("aside");
+      await expect(summary).toContainText("E2E Free Pass × 1");
+      await expect(summary).toContainText("E2E Paid Pass × 2");
       await visitorPage.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(visitorPage.getByLabel("Full name")).toBeVisible();
       await visitorPage.getByLabel("Full name").fill("E2E Paid Ticket Buyer");
@@ -225,20 +233,21 @@ test.describe("Universal Event ticket management", () => {
       const gateway = visitorPage.getByRole("dialog");
       await expect(gateway.getByRole("heading", { name: "Test Payment Gateway" })).toBeVisible();
       await expect(gateway.getByText(/No live payment gateway is configured/)).toBeVisible();
-      await expect(gateway.getByText(/₹599/)).toBeVisible();
+      await expect(gateway.getByText(/₹1,198/)).toBeVisible();
       await gateway.getByRole("button", { name: "Simulate Success" }).click();
       // Successful settlement closes the gateway dialog immediately; assert
       // the checkout's durable confirmation state instead of the transient dialog.
       await expect(gateway).toBeHidden();
-      await expect(visitorPage.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+      await expect(visitorPage.getByRole("heading", { name: "3 tickets confirmed" })).toBeVisible({ timeout: 20_000 });
+      await expect(visitorPage.getByText("E2E Free Pass × 1, E2E Paid Pass × 2")).toBeVisible();
 
       // Confirmation is a server-backed paid checkout result, not a client-only
       // dialog state; the ticket must be visible to the visitor afterwards.
       await expect(visitorPage.getByText("Payment received and verified.", { exact: false })).toBeVisible();
       await visitorPage.goto("/my-tickets");
       await expect(visitorPage.getByRole("heading", { name: "My tickets" })).toBeVisible();
-      // Both of this visitor's tickets are in one Upcoming list.
-      await expect(visitorPage.getByRole("link", { name: `Show ticket for ${title}` })).toHaveCount(2);
+      // All four of this visitor's tickets (1 earlier, 3 from the mixed order) are in one Upcoming list.
+      await expect(visitorPage.getByRole("link", { name: `Show ticket for ${title}` })).toHaveCount(4);
     } finally {
       await visitorContext.close();
     }
@@ -246,8 +255,8 @@ test.describe("Universal Event ticket management", () => {
     // --- The organizer's counts now include the sale -----------------------------------------
     await page.reload();
     const free = row("E2E Free Pass").locator("dd");
-    await expect(free.nth(2)).toHaveText("1");
-    await expect(free.nth(3)).toHaveText("9");
+    await expect(free.nth(2)).toHaveText("2");
+    await expect(free.nth(3)).toHaveText("8");
   });
 
   test("turning the Ticketing module off blocks the screen and the API", async ({ page, request }) => {

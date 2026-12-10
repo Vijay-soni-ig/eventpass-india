@@ -157,9 +157,12 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
     order.eventId === eventId && order.status === "PAID",
   );
   expect(paidOrder).toBeTruthy();
-  expect(paidOrder.reservation.eventId).toBe(eventId);
-  expect(paidOrder.reservation.eventTicketTypeId).toBe(legacyTicket?.eventTicketTypeId);
-  expect(String(paidOrder.reservation.visitDate).slice(0, 10)).toBe(visitDate);
+  // An order covers one reservation per ticket type; this one bought a single type.
+  expect(paidOrder.reservations).toHaveLength(1);
+  const [reservation] = paidOrder.reservations;
+  expect(reservation.eventId).toBe(eventId);
+  expect(reservation.eventTicketTypeId).toBe(legacyTicket?.eventTicketTypeId);
+  expect(String(reservation.visitDate).slice(0, 10)).toBe(visitDate);
   expect(paidOrder.payment.status).toBe("paid");
   expect(paidOrder.payment.provider).toBe("mock");
 
