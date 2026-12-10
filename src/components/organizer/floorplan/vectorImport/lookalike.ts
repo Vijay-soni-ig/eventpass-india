@@ -17,15 +17,17 @@ function median(values: number[]): number {
  * Shapes without a number and far outside that size (chairs, tables, rooms, legend icons, the building outline) are
  * returned so the review screen can untick them. Plans where fewer than MIN_NUMBERED stalls were read are left alone:
  * there is nothing reliable to compare against. Nothing is removed, only unticked, and shapes that were numbered are
- * never flagged.
+ * never flagged. `words` are the boxes found to hold a plain word instead of a number.
  */
-export function unlikeNumberedStalls(candidates: RectCandidate[], numbered: ReadonlySet<string>): Set<string> {
+export function unlikeNumberedStalls(candidates: RectCandidate[], numbered: ReadonlySet<string>, words: ReadonlySet<string> = new Set()): Set<string> {
   const flagged = new Set<string>();
   const anchors = candidates.filter((c) => numbered.has(c.id) && area(c) > 0);
   if (anchors.length < MIN_NUMBERED) return flagged;
+  // A box holding a word on a plan of numbered stalls ("Catering", "Refreshments") is not a stall, whatever its size.
+  for (const c of candidates) if (words.has(c.id) && !numbered.has(c.id)) flagged.add(c.id);
   const typical = median(anchors.map(area));
   for (const c of candidates) {
-    if (numbered.has(c.id)) continue;
+    if (numbered.has(c.id) || flagged.has(c.id)) continue;
     const a = area(c);
     if (a > typical * SIZE_BAND || a * SIZE_BAND < typical) flagged.add(c.id);
   }

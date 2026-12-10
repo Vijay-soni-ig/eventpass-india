@@ -1,6 +1,7 @@
 import type { Point, ShapeEntity, TextEntity } from "../types";
 import type { RasterImage } from "../rasterDetect";
-import { chooseCodes, cleanOcrText, type OcrRead } from "./normalize";
+import { dominantFill, oddFills } from "../fillColour";
+import { chooseCodes, cleanOcrText, isWordRead, type OcrRead } from "./normalize";
 import { cropStall, rotateQuarter, RETRY_TEXT_HEIGHTS, TARGET_TEXT_HEIGHT, toOcrBitmap, type GrayImage, type OcrBitmap } from "./prepare";
 
 /** Recognises the lettering in one prepared crop. Supplied by the OCR engine (or a fake in tests). */
@@ -17,6 +18,12 @@ export interface ReadLabelsOptions {
 export interface ReadLabelsResult {
   /** One label per stall whose number could be read, positioned at the stall's centre. */
   labels: TextEntity[];
+  /**
+   * Boxes that are probably not stalls, on a plan where the stalls carry numbers: boxes holding a plain word
+   * ("Catering", "Refreshments") and boxes filled with a colour none of the numbered stalls has (rooms, service points,
+   * legend). Positioned at the box centre. Empty when too few numbers were read to tell.
+   */
+  notStalls: TextEntity[];
   /** Stalls that held lettering but gave no usable read. */
   unreadable: number;
   /** Stalls with nothing written in them. */
@@ -25,6 +32,9 @@ export interface ReadLabelsResult {
 }
 
 export const OCR_LAYER = "(ocr)";
+
+/** Need at least this many numbered stalls before words in boxes are taken as "not a stall". */
+const MIN_NUMBERED_FOR_WORDS = 5;
 
 const centreOf = (points: Point[]): Point => [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
 
@@ -95,11 +105,33 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
   if (signal?.aborted) throw new DOMException("OCR cancelled", "AbortError");
 
   const codes = chooseCodes(reads);
+  const wordKeys = new Set<string>();
+  reads.forEach((read, key) => {
+    if (isWordRead(read)) wordKeys.add(key);
+  });
+  const numberedCount = Array.from(codes.entries()).filter(([key, code]) => !wordKeys.has(key) && /[0-9]/.test(code)).length;
+  // Numbers dominate: words in boxes are rooms and service points. Otherwise the stalls are named (exhibitor names), keep them.
+  const wordsAreNotStalls = numberedCount >= MIN_NUMBERED_FOR_WORDS && numberedCount > wordKeys.size;
   const labels: TextEntity[] = [];
   codes.forEach((text, key) => {
+    if (wordsAreNotStalls && wordKeys.has(key)) return;
     const [x, y] = centreOf(shapes[Number(key)].points);
     labels.push({ kind: "text", text, x, y, layer: OCR_LAYER });
   });
+  const notStalls: TextEntity[] = [];
+  if (wordsAreNotStalls) {
+    const flagged = new Set<number>(Array.from(wordKeys, Number));
+    const numbered = new Set<number>();
+    codes.forEach((code, key) => {
+      if (!wordKeys.has(key) && /[0-9]/.test(code)) numbered.add(Number(key));
+    });
+    const fills = shapes.map((shape) => dominantFill(image, shape.points));
+    oddFills(fills, numbered, MIN_NUMBERED_FOR_WORDS).forEach((i) => flagged.add(i));
+    flagged.forEach((i) => {
+      const [x, y] = centreOf(shapes[i].points);
+      notStalls.push({ kind: "text", text: "", x, y, layer: OCR_LAYER });
+    });
+  }
   const unreadable = shapes.length - blank - labels.length;
-  return { labels, unreadable: Math.max(0, unreadable), blank, total: shapes.length };
+  return { labels, notStalls, unreadable: Math.max(0, unreadable), blank, total: shapes.length };
 }

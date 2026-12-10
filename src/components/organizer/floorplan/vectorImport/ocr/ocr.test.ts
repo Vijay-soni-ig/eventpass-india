@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseCodes, cleanOcrText, shapeOf, type OcrRead } from "./normalize";
+import { chooseCodes, cleanOcrText, isWordRead, shapeOf, type OcrRead } from "./normalize";
 import { cropStall, rotateQuarter, toOcrBitmap, type GrayImage } from "./prepare";
 import { readStallLabels } from "./readStallLabels";
 import type { RasterImage } from "../rasterDetect";
@@ -218,5 +218,52 @@ describe("readStallLabels", () => {
       },
     });
     await expect(run).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
+describe("isWordRead", () => {
+  it("recognises plain words, not numbers or short codes", () => {
+    expect(isWordRead({ text: "Catering", confidence: 90 })).toBe(true);
+    expect(isWordRead({ text: "PARALLEL SESSIONS", confidence: 80 })).toBe(true);
+    expect(isWordRead({ text: "A12", confidence: 90 })).toBe(false);
+    expect(isWordRead({ text: "SR3", confidence: 90 })).toBe(false);
+    expect(isWordRead({ text: "B7", confidence: 90 })).toBe(false);
+    expect(isWordRead({ text: "Catering", confidence: 30 })).toBe(false);
+    expect(isWordRead(null)).toBe(false);
+  });
+});
+
+describe("readStallLabels: words in boxes", () => {
+  const cols = 7;
+  const stalls = Array.from({ length: cols }, (_, i) => box(10 + i * 100, 10, 90, 60));
+  const marks = stalls.map((_, i) => (x: number, y: number) => Math.abs(x - (55 + i * 100)) < 14 && Math.abs(y - 40) < 7);
+  const page = image(10 + cols * 100, 80, (x, y) => (marks.some((m) => m(x, y)) ? 0 : 255));
+  const shapes: ShapeEntity[] = stalls.map((points) => ({ kind: "shape", points, layer: "(image)" }));
+  const run = (answers: string[]) => {
+    let call = 0;
+    return readStallLabels(page, shapes, { concurrency: 1, recognize: async () => ({ text: answers[call++], confidence: 90 }) });
+  };
+
+  it("sets words aside when most stalls carry numbers", async () => {
+    const result = await run(["1", "2", "3", "4", "5", "6", "Catering"]);
+    expect(result.labels.map((l) => l.text)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    expect(result.notStalls).toHaveLength(1);
+    expect(result.notStalls[0]).toMatchObject({ x: 655, y: 40 });
+  });
+
+  it("also sets aside boxes filled with a colour none of the numbered stalls has", async () => {
+    const tinted = image(10 + cols * 100, 80, (x, y) => (marks.some((m) => m(x, y)) ? 0 : x > 610 ? 140 : 255));
+    let call = 0;
+    const answers = ["1", "2", "3", "4", "5", "6", ""];
+    const result = await readStallLabels(tinted, shapes, { concurrency: 1, recognize: async () => ({ text: answers[call++], confidence: 90 }) });
+    expect(result.labels).toHaveLength(6);
+    expect(result.notStalls).toHaveLength(1);
+    expect(result.notStalls[0]).toMatchObject({ x: 655, y: 40 });
+  });
+
+  it("keeps named stalls when words are not the exception", async () => {
+    const result = await run(["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark", "5"]);
+    expect(result.notStalls).toHaveLength(0);
+    expect(result.labels).toHaveLength(7);
   });
 });

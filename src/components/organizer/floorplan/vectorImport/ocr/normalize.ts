@@ -100,3 +100,15 @@ export function chooseCodes(reads: Map<string, OcrRead | null>): Map<string, str
   }
   return codes;
 }
+
+/** Reads at or above this score count as clearly written. */
+const WORD_CONFIDENCE = 55;
+
+/**
+ * True when a read is a plain word ("CATERING", "REFRESHMENTS", "PARALLEL SESSIONS"), not a stall number.
+ * Stall numbers carry a digit; a word of four or more letters in a box is a room or a service point.
+ */
+export function isWordRead(read: OcrRead | null | undefined): boolean {
+  if (!read || read.confidence < WORD_CONFIDENCE) return false;
+  return /^[A-Z]{4,}$/.test(cleanOcrText(read.text));
+}

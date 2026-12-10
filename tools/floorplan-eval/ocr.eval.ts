@@ -98,6 +98,7 @@ describe("stall number reader (OCR) on real plans", () => {
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: WHITELIST, preserve_interword_spaces: "0", user_defined_dpi: "300" });
     const recognize = async (bitmap: OcrBitmap) => {
       const { data } = await worker.recognize(toPng(bitmap));
+      if (process.env.DEBUG_READS) console.log(`READ ${bitmap.width}x${bitmap.height} "${(data.text ?? "").trim()}" ${data.confidence}`);
       return { text: data.text ?? "", confidence: typeof data.confidence === "number" ? data.confidence : 0 };
     };
 
@@ -136,7 +137,7 @@ describe("stall number reader (OCR) on real plans", () => {
             // Candidate/label matching the dialog would then do (for the labelled count only).
             const candidates = buildCandidates(shapes);
             const numbered = new Set(assignLabels(candidates, result.labels.map((l) => ({ ...l, layer: OCR_LAYER }))).keys());
-            const flagged = unlikeNumberedStalls(candidates, numbered);
+            const flagged = unlikeNumberedStalls(candidates, numbered, new Set(assignLabels(candidates, result.notStalls).keys()));
             row.unticked = flagged.size;
             const index = new Map(candidates.map((c) => [c.id, c]));
             // Overlay: flagged boxes are drawn blue so they can be told apart from unread stalls.

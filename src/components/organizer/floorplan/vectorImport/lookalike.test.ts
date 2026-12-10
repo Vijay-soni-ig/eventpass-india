@@ -29,6 +29,24 @@ describe("unlikeNumberedStalls", () => {
   });
 });
 
+describe("unlikeNumberedStalls: boxes holding a word", () => {
+  const numbered = ["a", "b", "c", "d", "e"].map((id) => stall(id, 100, 100));
+  const ids = new Set(numbered.map((c) => c.id));
+
+  it("flags a stall-sized box that holds a word instead of a number", () => {
+    const flagged = unlikeNumberedStalls([...numbered, stall("catering", 100, 100), stall("blank", 100, 100)], ids, new Set(["catering"]));
+    expect(Array.from(flagged)).toEqual(["catering"]);
+  });
+
+  it("never flags a numbered box, even if a word was also found in it", () => {
+    expect(unlikeNumberedStalls(numbered, ids, new Set(["a"])).size).toBe(0);
+  });
+
+  it("does nothing when too few stalls were numbered", () => {
+    expect(unlikeNumberedStalls(numbered, new Set(["a", "b"]), new Set(["c"])).size).toBe(0);
+  });
+});
+
 describe("dropNestedFixtures", () => {
   it("drops a small shape inside a stall-sized box", () => {
     const table = box(0, 0, 60, 60);
