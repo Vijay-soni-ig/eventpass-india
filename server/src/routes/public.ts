@@ -1341,15 +1341,18 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       seoTitle: true,
       seoDescription: true,
       seoImageUrl: true,
-      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true } },
+      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true, kycStatus: true } },
       moduleEnablements: { where: { enabled: true }, select: { moduleType: true, config: true } },
       exhibition: { select: { id: true } },
     },
   });
 
   if (!event) return res.status(404).json({ error: "Event not found" });
+  const { kycStatus: organizerKyc, ...organizerPublic } = event.organizer;
   const publicEvent = {
     ...event,
+    // Only a yes/no badge is public; the KYC status itself stays private.
+    organizer: { ...organizerPublic, verified: organizerKyc === "verified" },
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,

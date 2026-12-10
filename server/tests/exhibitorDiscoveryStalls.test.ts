@@ -147,6 +147,10 @@ test("the public event detail exposes the organizer's published contact, and not
   assert.equal(detail.body.event.organizer.publicPhone, "+91 79 5550 1234");
   const organizerKeys = Object.keys(detail.body.event.organizer);
   for (const secret of ["gst", "pan", "bankAccountName", "kycStatus"]) assert.ok(!organizerKeys.includes(secret), `${secret} must not be public`);
+  assert.equal(detail.body.event.organizer.verified, false, "only a yes/no verified flag is public");
+  await prisma.organizer.update({ where: { id: ctx.organizerId }, data: { kycStatus: "verified" } });
+  const again = await getJson(`/api/public/events/${ctx.eventId}`);
+  assert.equal(again.body.event.organizer.verified, true);
 });
 
 test("event-filters returns real cities, states and the bookable price range", async () => {
