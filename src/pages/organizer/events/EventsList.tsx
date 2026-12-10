@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
@@ -28,9 +29,14 @@ export default function EventsList() {
   const canCreate = hasOrganizerPermission(user?.roles, "event:create");
   const canUpdate = hasOrganizerPermission(user?.roles, "event:update");
   const canDelete = hasOrganizerPermission(user?.roles, "event:delete");
-  const [search, setSearch] = useState(""); const [eventType, setEventType] = useState("all");
+  const [searchInput, setSearchInput] = useState(""); const [search, setSearch] = useState(""); const [eventType, setEventType] = useState("all");
   const [status, setStatus] = useState("all"); const [sort, setSort] = useState("createdAt_desc");
   const [page, setPage] = useState(1); const [archived, setArchived] = useState(false);
+  // Search once typing pauses, not on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
   const { data, isLoading, isError, refetch } = useEvents({ search, eventType: eventType === "all" ? undefined : eventType, status: status === "all" ? undefined : status, sort, archived, excludeExhibitions: true, page, limit: 20 });
   const archiveEvent = useArchiveEvent(); const restoreEvent = useRestoreEvent(); const publishEvent = usePublishEvent();
   const events = data?.events ?? [];
@@ -87,7 +93,7 @@ export default function EventsList() {
     />
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input aria-label="Search events" className="pl-9" placeholder="Search events..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        <Input aria-label="Search events" className="pl-9" placeholder="Search events..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
       </div>
       <Select value={eventType} onValueChange={(value) => { setEventType(value); setPage(1); }}>
         <SelectTrigger aria-label="Filter by event type" className="w-full sm:w-48"><Filter className="mr-2 h-4 w-4" /><SelectValue placeholder="Event type" /></SelectTrigger>
@@ -110,8 +116,8 @@ export default function EventsList() {
     ) : <>
       <div className="grid gap-4">{events.map((event) => <div key={event.id} className="rounded-xl border border-border bg-card p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold">{event.title}</h2>
-            <StatusBadge status={event.status.toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{event.eventType}</span></div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold"><Link to={"/organizer/events/" + event.id} className="hover:text-primary hover:underline">{event.title}</Link></h2>
+            <StatusBadge status={event.status.toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{eventTypeLabel(event.eventType)}</span></div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               {event.city && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.city}</span>}
               {event.startDate && <span>{formatShortDate(event.startDate)}</span>}
@@ -128,12 +134,12 @@ export default function EventsList() {
             <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id}>Open</Link></Button>
             {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={"/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
             {!archived && canUpdate && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
-            {archived ? <Button variant="outline" onClick={() => handleRestore(event.id)} disabled={restoreEvent.isPending || !canDelete}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
-              : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id)} disabled={archiveEvent.isPending || !canDelete}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>}
+            {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id)} disabled={restoreEvent.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
+              : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id)} disabled={archiveEvent.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
           </div>
         </div>
       </div>)}</div>
-      <div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">Page {data?.page ?? page} · {data?.total ?? 0} events</p>
+      <div className="flex items-center justify-between"><p className="text-sm text-muted-foreground" aria-live="polite">{(() => { const total = data?.total ?? 0; const size = data?.pageSize ?? 20; const current = data?.page ?? page; const from = total === 0 ? 0 : (current - 1) * size + 1; return `Showing ${from}–${Math.min(current * size, total)} of ${total} events · Page ${current} of ${Math.max(1, Math.ceil(total / size))}`; })()}</p>
         <div className="flex gap-2"><Button variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
           <Button variant="outline" disabled={!data || page * data.pageSize >= data.total} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
       </div>
