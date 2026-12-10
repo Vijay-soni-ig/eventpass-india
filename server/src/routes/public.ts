@@ -1032,6 +1032,8 @@ const publicEventsQuerySchema = z.object({
   state: z.string().trim().max(100).optional(),
   minPrice: z.coerce.number().min(0).max(100_000_000).optional(),
   maxPrice: z.coerce.number().min(0).max(100_000_000).optional(),
+  // "free": events that have at least one free ticket type (what the card shows as "Free"). Not the stall price band above.
+  price: z.enum(["free"]).optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   sort: z.enum(["soonest", "newest", "title"]).default("soonest"),
@@ -1127,7 +1129,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { q, eventType, exhibitorEligible, categoryId, city, state, minPrice, maxPrice, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
+  const { q, eventType, exhibitorEligible, categoryId, city, state, minPrice, maxPrice, price, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
   const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
   const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
   const validDateFrom = parsedDateFrom && !Number.isNaN(parsedDateFrom.getTime()) ? parsedDateFrom : undefined;
@@ -1173,15 +1175,26 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const endedClause = { OR: [{ status: "COMPLETED" as const }, { endDate: { lt: today } }, { endDate: null, startDate: { lt: today } }] };
   const notEndedClause = { status: "PUBLISHED" as const, OR: [{ endDate: { gte: today } }, { endDate: null, startDate: { gte: today } }, { endDate: null, startDate: null }] };
   const windowClause = when === "past" ? endedClause : validDateFrom ? {} : notEndedClause;
+  // Free: ticketing is on and there is a visible free ticket type on the linked exhibition, or an active free one on
+  // the event itself. Same rule as the card, which shows a price only when the ticketing module is enabled.
+  const freeClause: Prisma.EventWhereInput[] = price === "free"
+    ? [{
+        moduleEnablements: { some: { moduleType: "TICKETING" as const, enabled: true } },
+        OR: [
+          { exhibition: { is: { ticketTypes: { some: { visible: true, price: 0 } } } } },
+          { ticketTypes: { some: { status: "ACTIVE" as const, price: 0 } } },
+        ],
+      }]
+    : [];
   const buildWhere = (searchClauses: Prisma.EventWhereInput[]): Prisma.EventWhereInput => ({
     status: { in: when === "past" ? [...PUBLIC_EVENT_STATUSES] : ["PUBLISHED" as const] },
     visibility: "public" as const,
     archivedAt: null,
-    AND: [windowClause, ...searchClauses],
+    AND: [windowClause, ...freeClause, ...searchClauses],
     ...(eventType ? { eventType } : {}),
     ...(exhibitorEligible
       ? {
-          AND: [windowClause, ...searchClauses, {
+          AND: [windowClause, ...freeClause, ...searchClauses, {
             OR: [
               { eventType: "EXHIBITION" as const, exhibition: { isNot: null } },
               {
