@@ -87,3 +87,31 @@ test("price=free keeps only events with a free ticket and ticketing on", async (
   const bad = await fetch(`${baseUrl}/api/public/events?price=cheap`);
   assert.equal(bad.status, 400);
 });
+
+test("discovery returns how many people saved a linked exhibition event", async () => {
+  const owner = await prisma.user.findFirstOrThrow({ where: { email: "org1.owner@eventpass.test" }, select: { id: true } });
+  const membership = await prisma.organizerMembership.findFirstOrThrow({ where: { userId: owner.id }, select: { organizerId: true } });
+  const exhibition = await prisma.exhibition.create({
+    data: { ownerId: owner.id, organizerId: membership.organizerId, name: `Saved count ${ts}`, status: "live", visibility: "public" },
+  });
+  const event = await prisma.event.create({
+    data: {
+      organizerId: membership.organizerId, ownerId: owner.id, title: `Saved count event ${ts}`, eventType: "EXHIBITION",
+      status: "PUBLISHED", visibility: "public", startDate: new Date(Date.now() + 30 * 86400000), endDate: new Date(Date.now() + 31 * 86400000),
+      city: `SavedCity${ts}`, exhibition: { connect: { id: exhibition.id } },
+    },
+    select: { id: true },
+  });
+  eventIds.push(event.id);
+  const users = await prisma.user.findMany({ take: 3, select: { id: true } });
+  assert.equal(users.length, 3);
+  try {
+    await prisma.savedExhibition.createMany({ data: users.map((u) => ({ userId: u.id, exhibitionId: exhibition.id })) });
+    const res = await fetch(`${baseUrl}/api/public/events?city=SavedCity${ts}&limit=50`);
+    assert.equal(res.status, 200, await res.clone().text());
+    const body = (await res.json()) as { events: Array<{ id: string; savedCount: number }> };
+    assert.equal(body.events.find((e) => e.id === event.id)?.savedCount, 3);
+  } finally {
+    await prisma.exhibition.delete({ where: { id: exhibition.id } }); // cascades the saves
+  }
+});

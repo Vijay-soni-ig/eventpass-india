@@ -10,6 +10,8 @@ export interface UniversalEventListItem {
   stallSummary?: StallSummary | null;
   /** Discovery list only: cheapest and dearest ticket still in stock, or null when no ticket is on sale. */
   ticketSummary?: TicketSummary | null;
+  /** Discovery list only: how many people saved this event. */
+  savedCount?: number;
 }
 export interface TicketSummary { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" }
 /** Stall inventory at a glance: cheapest price, free stalls and total stalls. */
