@@ -154,7 +154,7 @@ export default function VenueManagement() {
       {creating && (
         <div className="rounded-xl border bg-card p-5">
           <h2 className="mb-1 font-semibold">Add venue</h2>
-          <p className="mb-4 text-sm text-muted-foreground">Enter the real venue address. City accepts any city, so the form is not limited to a preset city list.</p>
+          <p className="mb-4 text-sm text-muted-foreground">Enter the venue's full address. You can reuse it for every event you hold there.</p>
           <VenueForm idPrefix="venue" mode="create" value={createForm} onChange={setCreateForm} errors={createErrors} busy={busy} organizers={organizers} onSubmit={() => void createVenue()} onCancel={() => setCreating(false)} />
         </div>
       )}
@@ -183,10 +183,10 @@ export default function VenueManagement() {
                       {openId === venue.id ? <ChevronUp className="mr-1.5 h-4 w-4" /> : <ChevronDown className="mr-1.5 h-4 w-4" />}Manage spaces
                     </Button>
                   )}
-                  {tab === "active" && <Button variant="ghost" size="icon" disabled={!canManage} aria-label={`Edit ${venue.name}`} onClick={() => { setEditingId(venue.id); setEditForm(toForm(venue)); setEditErrors({}); }}><Pencil className="h-4 w-4" /></Button>}
-                  {tab === "active"
-                    ? <Button variant="ghost" size="icon" disabled={!canManage} aria-label={`Archive ${venue.name}`} onClick={() => void archiveVenue(venue)}><Archive className="h-4 w-4" /></Button>
-                    : <Button variant="outline" size="sm" disabled={!canManage} aria-label={`Restore ${venue.name}`} onClick={() => void restoreVenue(venue)}><RotateCcw className="mr-1.5 h-4 w-4" />Restore</Button>}
+                  {tab === "active" && canManage && <Button variant="ghost" size="icon" aria-label={`Edit ${venue.name}`} onClick={() => { setEditingId(venue.id); setEditForm(toForm(venue)); setEditErrors({}); }}><Pencil className="h-4 w-4" /></Button>}
+                  {canManage && (tab === "active"
+                    ? <Button variant="ghost" size="icon" aria-label={`Archive ${venue.name}`} onClick={() => void archiveVenue(venue)}><Archive className="h-4 w-4" /></Button>
+                    : <Button variant="outline" size="sm" aria-label={`Restore ${venue.name}`} onClick={() => void restoreVenue(venue)}><RotateCcw className="mr-1.5 h-4 w-4" />Restore</Button>)}
                 </div>
               </div>
               {editingId === venue.id && (
