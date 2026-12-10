@@ -34,6 +34,13 @@ import { BANNER_MAX_BYTES, BANNER_RECOMMENDED, bannerFileProblem, bannerSizeProb
 import { PRIMARY_CITIES } from "@/lib/discovery";
 import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
 import { formatCurrency, cn, resolveAssetUrl } from "@/lib/utils";
+import { confirmedBannerTiming, groupBanners, type BannerGroup } from "@/lib/bannerList";
+
+const GROUP_TITLE: Record<BannerGroup, string> = {
+  action: "Needs your action",
+  current: "Current bookings",
+  past: "Past bookings",
+};
 
 const STATUS_COPY: Record<BannerStatus, { label: string; variant: "secondary" | "success" | "destructive" | "outline" | "warning"; hint: string }> = {
   PENDING: { label: "Waiting for review", variant: "secondary", hint: "We check the picture within a couple of working days. You pay only after it is approved." },
@@ -362,14 +369,18 @@ export default function Promotions() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [withdrawTarget, setWithdrawTarget] = useState<PromotionBanner | null>(null);
   const [checkout, setCheckout] = useState<{ banner: PromotionBanner; data: BannerCheckout } | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
   if (isLoading) return <LoadingState label="Loading your banner requests..." />;
   if (isError) return <ErrorState description="Couldn't load your banner requests." onRetry={() => refetch()} />;
 
   const copy = withdrawCopy(withdrawTarget);
+  const grouped = groupBanners(banners);
 
   function startPayment(banner: PromotionBanner) {
+    setPayingId(banner.id);
     pay.mutate(banner.id, {
+      onSettled: () => setPayingId(null),
       onSuccess: (result) => setCheckout({ banner, data: result }),
       onError: (err) => {
         toast.error(err instanceof Error ? err.message : "Could not start the payment.");
@@ -401,72 +412,92 @@ export default function Promotions() {
           action={canRequest ? <Button onClick={() => setRequestOpen(true)}>Book a banner</Button> : undefined}
         />
       ) : (
-        <ul className="grid gap-4 lg:grid-cols-2">
-          {banners.map((b) => {
-            const status = STATUS_COPY[b.status];
-            const canWithdraw = canRequest && ["PENDING", "AWAITING_PAYMENT", "APPROVED", "PAUSED"].includes(b.status);
+        <div className="space-y-8">
+          {(["action", "current", "past"] as const).map((group) => {
+            const list = grouped[group];
+            if (list.length === 0) return null;
             return (
-              <li key={b.id} className="overflow-hidden rounded-xl border border-border bg-card">
-                <img src={resolveAssetUrl(b.imageUrl)} alt={b.altText || b.event.title} className="aspect-[16/6] w-full bg-muted object-cover" loading="lazy" />
-                <div className="space-y-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold">{b.event.title}</p>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {formatShortDate(b.startsAt)} to {formatShortDate(b.endsAt)}
-                    {b.slot !== null && ` · position ${b.slot} · ${b.targetCity ?? "all of India"}`}
-                  </p>
-                  {b.slot !== null && (
-                    <p className="text-sm">
-                      {b.complimentary ? (
-                        <span className="font-medium">No fee (waived by us)</span>
-                      ) : (
-                        <>
-                          <span className="font-semibold">{formatCurrency(b.amount)}</span>
-                          <span className="text-muted-foreground">
-                            {" "}
-                            for {b.days} day{b.days === 1 ? "" : "s"}
-                            {b.paidAt ? ` · paid ${formatShortDate(b.paidAt)}` : ""}
-                          </span>
-                        </>
-                      )}
+              <section key={group} aria-labelledby={`banners-${group}`} className="space-y-3">
+                <h2 id={`banners-${group}`} className="font-semibold">
+                  {GROUP_TITLE[group]} <span className="text-sm font-normal text-muted-foreground">({list.length})</span>
+                </h2>
+                <ul className="grid gap-4 lg:grid-cols-2">
+              {list.map((b) => {
+              const timing = confirmedBannerTiming(b);
+              const status = timing === "live"
+                ? { ...STATUS_COPY.APPROVED, label: "Live now", hint: "Showing on the homepage now, while your event is public." }
+                : timing === "upcoming"
+                  ? { ...STATUS_COPY.APPROVED, label: `Confirmed, starts ${formatShortDate(b.startsAt)}` }
+                  : timing === "ended"
+                    ? { ...STATUS_COPY.APPROVED, label: "Finished", variant: "outline" as const, hint: "This banner has run its dates." }
+                    : STATUS_COPY[b.status];
+              const canWithdraw = canRequest && timing !== "ended" && ["PENDING", "AWAITING_PAYMENT", "APPROVED", "PAUSED"].includes(b.status);
+              return (
+                <li key={b.id} className="overflow-hidden rounded-xl border border-border bg-card">
+                  <img src={resolveAssetUrl(b.imageUrl)} alt={b.altText || b.event.title} className="aspect-[16/6] w-full bg-muted object-cover" loading="lazy" />
+                  <div className="space-y-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold">{b.event.title}</p>
+                      <Badge variant={status.variant}>{status.label}</Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {formatShortDate(b.startsAt)} to {formatShortDate(b.endsAt)}
+                      {b.slot !== null && ` · position ${b.slot} · ${b.targetCity ?? "all of India"}`}
                     </p>
-                  )}
-                  <p className="text-xs text-muted-foreground">{status.hint}</p>
-                  {b.status === "AWAITING_PAYMENT" && b.payBy && (
-                    <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-ink">
-                      Pay by {formatDateTime(b.payBy)} to keep this position.
-                    </p>
-                  )}
-                  {b.reviewNote && (
-                    <p className="rounded-md bg-muted px-3 py-2 text-sm">
-                      <span className="font-medium">From the reviewer: </span>
-                      {b.reviewNote}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {b.status === "AWAITING_PAYMENT" &&
-                      (b.canPay ? (
-                        <Button size="sm" onClick={() => startPayment(b)} disabled={pay.isPending}>
-                          <CreditCard className="mr-1 h-4 w-4" />
-                          {pay.isPending ? "Opening..." : `Pay ${formatCurrency(b.amount)}`}
-                        </Button>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">Ask your organization's owner to pay for this banner.</p>
-                      ))}
-                    {canWithdraw && (
-                      <Button variant="outline" size="sm" onClick={() => setWithdrawTarget(b)}>
-                        <Undo2 className="mr-1 h-4 w-4" />
-                        {b.status === "PENDING" || b.status === "AWAITING_PAYMENT" ? "Withdraw request" : "Stop this banner"}
-                      </Button>
+                    {b.slot !== null && (
+                      <p className="text-sm">
+                        {b.complimentary ? (
+                          <span className="font-medium">No fee (waived by us)</span>
+                        ) : (
+                          <>
+                            <span className="font-semibold">{formatCurrency(b.amount)}</span>
+                            <span className="text-muted-foreground">
+                              {" "}
+                              for {b.days} day{b.days === 1 ? "" : "s"}
+                              {b.paidAt ? ` · paid ${formatShortDate(b.paidAt)}` : ""}
+                            </span>
+                          </>
+                        )}
+                      </p>
                     )}
+                    <p className="text-xs text-muted-foreground">{status.hint}</p>
+                    {b.status === "AWAITING_PAYMENT" && b.payBy && (
+                      <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-ink">
+                        Pay by {formatDateTime(b.payBy)} to keep this position.
+                      </p>
+                    )}
+                    {b.reviewNote && (
+                      <p className="rounded-md bg-muted px-3 py-2 text-sm">
+                        <span className="font-medium">From the reviewer: </span>
+                        {b.reviewNote}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {b.status === "AWAITING_PAYMENT" &&
+                        (b.canPay ? (
+                          <Button size="sm" onClick={() => startPayment(b)} disabled={pay.isPending}>
+                            <CreditCard className="mr-1 h-4 w-4" />
+                            {payingId === b.id ? "Opening..." : `Pay ${formatCurrency(b.amount)}`}
+                          </Button>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">Ask your organization's owner to pay for this banner.</p>
+                        ))}
+                      {canWithdraw && (
+                        <Button variant="outline" size="sm" onClick={() => setWithdrawTarget(b)}>
+                          <Undo2 className="mr-1 h-4 w-4" />
+                          {b.status === "PENDING" || b.status === "AWAITING_PAYMENT" ? "Withdraw request" : "Stop this banner"}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </li>
+                </li>
+              );
+            })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
 
       <RequestDialog open={requestOpen} onOpenChange={setRequestOpen} />
