@@ -77,7 +77,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
           onError={() => setImgFailed(true)}
         />
       ) : (
-        <EventCoverFallback type="EXHIBITION" />
+        <EventCoverFallback type="EXHIBITION" category={exhibition.category} />
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-foreground/40 to-transparent" />
       {badgeType && (
@@ -161,7 +161,7 @@ const ExhibitionCard = ({ exhibition, badgeType, layout = "grid", onPrimaryClick
             onError={() => setImgFailed(true)}
           />
         ) : (
-          <EventCoverFallback type="EXHIBITION" />
+          <EventCoverFallback type="EXHIBITION" category={exhibition.category} />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-foreground/40 to-transparent" />
         {badgeType && (

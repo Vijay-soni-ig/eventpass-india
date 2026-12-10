@@ -56,7 +56,7 @@ export function EventPosterCard({ exhibition, tag, onPrimaryClick, footer }: Eve
                 className="h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none"
               />
             ) : (
-              <EventCoverFallback type="EXHIBITION" />
+              <EventCoverFallback type="EXHIBITION" category={exhibition.category} />
             )}
             {tag && <span className="absolute left-2 top-2 rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">{tag}</span>}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 via-foreground/40 to-transparent px-3 pb-2.5 pt-8">
