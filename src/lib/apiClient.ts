@@ -29,11 +29,14 @@ export class ApiError extends Error {
   /** Present when the server returned a structured error body (e.g. Phase 20C's `{error: {code, message, resource, currentUsage, limit, plan, action}}` entitlement shape) instead of the older plain `{error: "string"}` shape — lets a caller branch on `.code`/`.action` for richer handling, while `.message` always stays a sensible display string either way. */
   details?: Record<string, unknown>;
   requestId?: string;
-  constructor(status: number, message: string, details?: Record<string, unknown>, requestId?: string) {
+  /** The whole JSON error body, for the few callers that need fields beside `error` (e.g. a duplicate check-in's `lastCheckIn`). */
+  body?: Record<string, unknown>;
+  constructor(status: number, message: string, details?: Record<string, unknown>, requestId?: string, body?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.details = details;
     this.requestId = requestId;
+    this.body = body;
   }
 }
 
@@ -53,8 +56,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     let message = res.statusText;
     let details: Record<string, unknown> | undefined;
+    let errorBody: Record<string, unknown> | undefined;
     try {
       const body = await res.json();
+      if (body && typeof body === "object") errorBody = body;
       if (typeof body.error === "string") {
         message = body.error;
       } else if (body.error && typeof body.error === "object") {
@@ -66,7 +71,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // ignore non-JSON error bodies
     }
-    throw new ApiError(res.status, message, details, res.headers.get("X-Request-Id") ?? undefined);
+    throw new ApiError(res.status, message, details, res.headers.get("X-Request-Id") ?? undefined, errorBody);
   }
 
   if (res.status === 204) {

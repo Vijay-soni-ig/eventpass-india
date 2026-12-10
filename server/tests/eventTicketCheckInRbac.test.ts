@@ -454,3 +454,55 @@ test("universal scanner: disabled CHECK_IN module blocks scan without mutating t
     "a blocked scan must not create a check-in record",
   );
 });
+
+test("manual check-in: staff find a ticket by code, name or email and check it in by id", async () => {
+  const owner = await signup(`scanner-manual-${ts}@example.com`, "organizer");
+  const fixture = await createEvent(owner, "manual");
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` };
+  const ticket = await prisma.eventTicket.findUniqueOrThrow({ where: { id: fixture.ticketId } });
+
+  const byCode = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${fixture.eventId}&q=${encodeURIComponent(ticket.ticketCode.toLowerCase())}`, { headers });
+  assert.equal(byCode.status, 200);
+  const found = (await byCode.json()).tickets;
+  assert.equal(found.length, 1);
+  assert.equal(found[0].id, ticket.id);
+  assert.equal(found[0].status, "ACTIVE");
+  assert.equal(found[0].ticketTypeName, "Scanner Test");
+
+  const byName = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${fixture.eventId}&q=scanner%20test`, { headers });
+  assert.equal((await byName.json()).tickets.length, 1);
+  const wildcard = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${fixture.eventId}&q=%25%25`, { headers });
+  assert.equal((await wildcard.json()).tickets.length, 0, "% is searched literally");
+  const tooShort = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${fixture.eventId}&q=a`, { headers });
+  assert.equal(tooShort.status, 400);
+
+  const checkIn = await fetch(`${baseUrl}/api/event-ticket-check-ins`, { method: "POST", headers, body: JSON.stringify({ ticketId: ticket.id, eventId: fixture.eventId }) });
+  assert.equal(checkIn.status, 200, await checkIn.clone().text());
+  assert.equal((await checkIn.json()).checkIn.method, "MANUAL");
+  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "USED");
+
+  const again = await fetch(`${baseUrl}/api/event-ticket-check-ins`, { method: "POST", headers, body: JSON.stringify({ ticketId: ticket.id, eventId: fixture.eventId }) });
+  assert.equal(again.status, 409);
+  const body = await again.json();
+  assert.equal(body.status, "USED");
+  assert.ok(body.lastCheckIn?.scannedAt, "a duplicate says when the ticket was first checked in");
+  assert.equal(await prisma.eventTicketCheckIn.count({ where: { eventTicketId: ticket.id } }), 1);
+});
+
+test("manual check-in: another organizer can neither look up nor check in the ticket", async () => {
+  const owner = await signup(`scanner-manual-owner-${ts}@example.com`, "organizer");
+  const other = await signup(`scanner-manual-other-${ts}@example.com`, "organizer");
+  const fixture = await createEvent(owner, "manual-tenant");
+  await createEvent(other, "manual-tenant-other");
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${other.token}` };
+
+  const lookup = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${fixture.eventId}&q=scanner`, { headers });
+  assert.equal(lookup.status, 403);
+  const checkIn = await fetch(`${baseUrl}/api/event-ticket-check-ins`, { method: "POST", headers, body: JSON.stringify({ ticketId: fixture.ticketId, eventId: fixture.eventId }) });
+  assert.equal(checkIn.status, 403);
+  // A ticket id from one event cannot be checked in under another event.
+  const otherFixtureEvent = eventIds[eventIds.length - 1];
+  const crossEvent = await fetch(`${baseUrl}/api/event-ticket-check-ins`, { method: "POST", headers, body: JSON.stringify({ ticketId: fixture.ticketId, eventId: otherFixtureEvent }) });
+  assert.equal(crossEvent.status, 404);
+  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: fixture.ticketId } })).status, "ACTIVE");
+});
