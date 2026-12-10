@@ -1,8 +1,10 @@
+import { useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Permission } from "@/lib/permissions";
+import { groupNavItems, isNavItemActive, readClosedSections, writeClosedSections } from "@/lib/navGroups";
 
 export interface NavItem {
   label: string;
@@ -28,6 +30,32 @@ interface DashboardSidebarProps {
 
 export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, brandLabel }: DashboardSidebarProps) {
   const { pathname } = useLocation();
+  const groups = useMemo(() => groupNavItems(navItems), [navItems]);
+  // Groups start open; the ones a user folds away stay folded on this device.
+  const [closedSections, setClosedSections] = useState<Set<string>>(() => readClosedSections(homePath));
+
+  const activeSection = groups.find((group) => group.items.some((item) => isNavItemActive(item, pathname, homePath)))?.section;
+  // Opening a page always shows its group, so the current page is never hidden.
+  useEffect(() => {
+    if (!activeSection) return;
+    setClosedSections((current) => {
+      if (!current.has(activeSection)) return current;
+      const next = new Set(current);
+      next.delete(activeSection);
+      writeClosedSections(homePath, next);
+      return next;
+    });
+  }, [activeSection, homePath]);
+
+  const toggleSection = (section: string) =>
+    setClosedSections((current) => {
+      const next = new Set(current);
+      if (next.has(section)) next.delete(section);
+      else next.add(section);
+      writeClosedSections(homePath, next);
+      return next;
+    });
+
   return (
     <aside
       className={cn(
@@ -44,35 +72,57 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Workspace navigation" className="min-h-0 flex-1 overflow-hidden py-3">
-        <ul className="space-y-0.5 px-2">
-          {navItems.map((item, index) => (
-            <li key={item.path}>
-              {item.section && item.section !== navItems[index - 1]?.section && (
+      <nav aria-label="Workspace navigation" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
+        {groups.map((group, groupIndex) => {
+          const open = collapsed || !group.section || !closedSections.has(group.section);
+          const listId = group.section ? `nav-group-${groupIndex}` : undefined;
+          return (
+            <div key={group.section ?? `group-${groupIndex}`}>
+              {group.section && (
                 collapsed
-                  ? <div aria-hidden="true" className="mx-2 mb-1 mt-2 border-t border-border" />
-                  : <p className="px-2.5 pb-0.5 pt-2 text-xs leading-4 font-medium uppercase tracking-wide text-muted-foreground">{item.section}</p>
+                  ? <div aria-hidden="true" className="mx-4 mb-1 mt-2 border-t border-border" />
+                  : (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={listId}
+                      onClick={() => toggleSection(group.section!)}
+                      className="mx-2 mt-2 flex w-[calc(100%-1rem)] items-center justify-between rounded-md px-2.5 py-1 text-xs leading-4 font-medium uppercase tracking-wide text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <span>{group.section}</span>
+                      <ChevronDown aria-hidden="true" className={cn("h-3.5 w-3.5 transition-transform duration-200", !open && "-rotate-90")} />
+                    </button>
+                  )
               )}
-              <NavLink
-                to={item.path}
-                end={item.path === homePath}
-                className={({ isActive }) => {
-                  const active = isActive || (item.alsoActivePrefixes ?? []).some((prefix) => pathname.startsWith(prefix));
-                  return cn(
-                    "flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-md text-sm transition-all duration-200 lg:min-h-0",
-                    "hover:bg-muted active:scale-[0.98]",
-                    active
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "text-muted-foreground hover:text-foreground hover:-translate-x-0.5"
-                  );
-                }}
-              >
-                <item.icon className="w-4 h-4 flex-shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
+              {open && (
+                <ul id={listId} className="space-y-0.5 px-2">
+                  {group.items.map((item) => (
+                    <li key={item.path}>
+                      <NavLink
+                        to={item.path}
+                        end={item.path === homePath}
+                        title={collapsed ? item.label : undefined}
+                        className={({ isActive }) => {
+                          const active = isActive || (item.alsoActivePrefixes ?? []).some((prefix) => pathname.startsWith(prefix));
+                          return cn(
+                            "flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-md text-sm transition-all duration-200 lg:min-h-0",
+                            "hover:bg-muted active:scale-[0.98]",
+                            active
+                              ? "bg-primary/10 text-primary font-medium"
+                              : "text-muted-foreground hover:text-foreground hover:-translate-x-0.5"
+                          );
+                        }}
+                      >
+                        <item.icon className="w-4 h-4 flex-shrink-0" />
+                        {collapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
       {/* Collapse Toggle */}
