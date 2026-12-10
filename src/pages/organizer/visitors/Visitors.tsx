@@ -1,8 +1,10 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Users, Search, Filter, CheckCircle, XCircle, Mail, Phone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Users, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -10,182 +12,226 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useOrganizerVisitors } from "@/hooks/organizer/useVisitors";
-import type { PaymentStatus } from "@/types/exhibitor";
+import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
+import { cn } from "@/lib/utils";
+import {
+  VISITOR_STATUS,
+  VISITOR_VIEWS,
+  attendanceRate,
+  pageBounds,
+  visitorEventFromParams,
+  visitorEventPath,
+  visitorQuery,
+  type VisitorView,
+} from "@/lib/visitorList";
 
-// Same PaymentStatus -> badge mapping already used by the exhibitor Sales
-// page (src/pages/exhibitor/sales/Sales.tsx) — kept consistent rather than
-// inventing a second convention for the same enum.
-const statusBadge = (status: PaymentStatus) =>
-  status === "paid" ? "verified" : status === "pending" ? "pending" : "suspended";
+const formatDate = (value: string) =>
+  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-// Phase 21C (P1-1 fix): replaces the "Visitors — Coming soon" stub. Sourced
-// from the same real, organizer-scoped ticket-booking data the Tickets/Sales
-// pages already use — see hooks/organizer/useVisitors.ts.
+/** Everyone holding a ticket to the organizer's events, conferences and exhibitions alike. */
 export default function OrganizerVisitors() {
-  const { data: bookings, isLoading, isError, refetch } = useOrganizerVisitors();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const event = visitorEventFromParams(searchParams);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  // Lets the event workspace's "Manage this exhibition" links deep-link here
-  // pre-filtered (e.g. /organizer/visitors?exhibitionId=X).
-  const [exhibitionFilter, setExhibitionFilter] = useState(searchParams.get("exhibitionId") ?? "all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [view, setView] = useState<VisitorView>("all");
+  const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
 
-  const rows = bookings ?? [];
-  const exhibitionOptions = useMemo(
-    () => Array.from(new Map(rows.map((b) => [b.exhibitionId, b.exhibition?.name ?? "Exhibition"])).entries()),
-    [rows]
-  );
+  // Search once typing pauses, not on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+  useEffect(() => setPage(1), [event, search, view]);
 
-  const filtered = rows.filter((b) => {
-    if (exhibitionFilter !== "all" && b.exhibitionId !== exhibitionFilter) return false;
-    if (statusFilter === "checked" && !b.checkInStatus) return false;
-    if (statusFilter === "pending" && b.checkInStatus) return false;
-    if (search) {
-      const q = search.toLowerCase();
-      const matches = (b.attendeeName ?? "").toLowerCase().includes(q) || (b.attendeeEmail ?? "").toLowerCase().includes(q);
-      if (!matches) return false;
+  const { data, isLoading, isError, isFetching, refetch } = useOrganizerVisitors({ event, view, search, page });
+
+  const setEvent = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("exhibitionId");
+    if (value === "all") next.delete("event");
+    else next.set("event", value);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const blob = await api.download(`/api/bookings/visitors/export${visitorQuery({ event, view, search })}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `visitors-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${data?.total ?? 0} visitor${data?.total === 1 ? "" : "s"}.`);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Unable to export visitors");
+    } finally {
+      setExporting(false);
     }
-    return true;
-  });
+  };
 
-  if (isLoading) return <LoadingState label="Loading visitors..." />;
-  if (isError) return <ErrorState description="Could not load visitors." onRetry={() => refetch()} />;
-
-  const total = rows.length;
-  const checkedIn = rows.filter((b) => b.checkInStatus).length;
+  const events = data?.events ?? [];
+  const counts = data?.counts;
+  const total = data?.total ?? 0;
+  const rate = counts ? attendanceRate(counts) : null;
+  const bounds = pageBounds(data?.page ?? 1, data?.pageSize ?? 25, total);
+  const showEventColumn = event === "all";
+  const nothingYet = counts?.all === 0 && event === "all" && !search;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Visitors" description="Everyone who has registered for a ticket at your exhibitions" />
+      <PageHeader
+        title="Visitors"
+        description="Everyone holding a ticket to your events and exhibitions"
+        actions={
+          <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0} title={total === 0 ? "No visitors to export" : "Export the visitors in this list"}>
+            <Download className="w-4 h-4 mr-2" />
+            {exporting ? "Exporting..." : "Export"}
+          </Button>
+        }
+      />
 
-      {rows.length === 0 ? (
-        <EmptyState icon={Users} title="No visitors yet" description="Once visitors book tickets to your exhibitions, they'll appear here." />
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+          <Input
+            aria-label="Search visitors by name, email, phone or ticket code"
+            placeholder="Search by name, email, phone or ticket code..."
+            className="pl-9"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
+        <Select value={event} onValueChange={setEvent}>
+          <SelectTrigger aria-label="Filter by event" className="sm:w-72">
+            <SelectValue placeholder="All events" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All events</SelectItem>
+            {events.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.name}
+                {option.kind === "exhibition" ? " (exhibition)" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <LoadingState label="Loading visitors..." />
+      ) : isError || !data || !counts ? (
+        <ErrorState description="Could not load visitors." onRetry={() => refetch()} />
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-card border border-border rounded-xl p-4">
-              <p className="text-2xl font-bold">{total}</p>
-              <p className="text-sm text-muted-foreground">Total Registered</p>
+          <div>
+            <div role="group" aria-label="Filter by check-in status" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {VISITOR_VIEWS.map((tile) => (
+                <button
+                  key={tile.value}
+                  type="button"
+                  aria-pressed={view === tile.value}
+                  onClick={() => setView(tile.value)}
+                  className={cn(
+                    "rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-primary/50",
+                    view === tile.value ? "border-primary ring-1 ring-primary" : "border-border"
+                  )}
+                >
+                  <span className={cn("block text-xl font-bold", tile.tone)}>{counts[tile.value]}</span>
+                  <span className="block text-sm text-muted-foreground">{tile.label}</span>
+                </button>
+              ))}
             </div>
-            <div className="bg-card border border-border rounded-xl p-4">
-              <p className="text-2xl font-bold text-success-ink">{checkedIn}</p>
-              <p className="text-sm text-muted-foreground">Checked In</p>
-            </div>
-            <div className="bg-card border border-border rounded-xl p-4">
-              <p className="text-2xl font-bold">{total - checkedIn}</p>
-              <p className="text-sm text-muted-foreground">Pending</p>
-            </div>
-            <div className="bg-card border border-border rounded-xl p-4">
-              <p className="text-2xl font-bold">{total > 0 ? Math.round((checkedIn / total) * 100) : 0}%</p>
-              <p className="text-sm text-muted-foreground">Attendance Rate</p>
-            </div>
+            {rate !== null && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Attendance: {rate}% of valid tickets checked in
+              </p>
+            )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                aria-label="Search visitors by name or email"
-                placeholder="Search by name or email..."
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+          {total === 0 ? (
+            <EmptyState
+              icon={Users}
+              title={nothingYet ? "No visitors yet" : "No visitors match your filters"}
+              description={nothingYet ? "Once people buy tickets to your events, they'll appear here." : undefined}
+            />
+          ) : (
+            <div className={cn("bg-card border border-border rounded-xl overflow-hidden", isFetching && "opacity-70")} aria-busy={isFetching}>
+              <div className="overflow-x-auto">
+                <StackTable className="w-full">
+                  <thead className="bg-secondary/50">
+                    <tr>
+                      <th className="text-left p-4 text-sm font-medium">Visitor</th>
+                      {showEventColumn && <th className="text-left p-4 text-sm font-medium">Event</th>}
+                      <th className="text-left p-4 text-sm font-medium">Ticket</th>
+                      <th className="text-left p-4 text-sm font-medium">Status</th>
+                      <th className="text-left p-4 text-sm font-medium">Issued on</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {data.visitors.map((row) => {
+                      const status = VISITOR_STATUS[row.status];
+                      const eventPath = visitorEventPath(row);
+                      return (
+                        <tr key={`${row.source}-${row.id}`} className="hover:bg-secondary/30">
+                          <td className="p-4">
+                            <p className="font-medium">{row.name || "Name not given"}</p>
+                            <p className="text-sm text-muted-foreground break-all">
+                              {[row.email, row.phone].filter(Boolean).join(" · ") || "No contact details"}
+                            </p>
+                          </td>
+                          {showEventColumn && (
+                            <td className="p-4">
+                              {eventPath ? (
+                                <Link to={eventPath} className="text-primary hover:underline">{row.eventName}</Link>
+                              ) : (
+                                row.eventName
+                              )}
+                            </td>
+                          )}
+                          <td className="p-4">
+                            <p className="text-sm">
+                              {row.ticketTypeName ?? "Ticket"}
+                              {row.quantity > 1 ? ` × ${row.quantity}` : ""}
+                            </p>
+                            <p className="font-mono text-xs text-muted-foreground">{row.reference}</p>
+                          </td>
+                          <td className="p-4">
+                            <StatusBadge status={status.badge} label={status.label} />
+                            {row.checkedInAt && (
+                              <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(row.checkedInAt)}</p>
+                            )}
+                          </td>
+                          <td className="p-4 text-muted-foreground whitespace-nowrap">{formatDate(row.issuedAt)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </StackTable>
+              </div>
+              <div className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm text-muted-foreground" aria-live="polite">
+                  Showing {bounds.from}–{bounds.to} of {total} visitors · Page {data.page} of {bounds.totalPages}
+                </span>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={data.page <= 1 || isFetching} onClick={() => setPage(data.page - 1)}>
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={data.page >= bounds.totalPages || isFetching} onClick={() => setPage(data.page + 1)}>
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
             </div>
-            <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-              <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
-                <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Exhibition" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All exhibitions</SelectItem>
-                {exhibitionOptions.map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger aria-label="Filter by status" className="w-full sm:w-36">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All status</SelectItem>
-                <SelectItem value="checked">Checked in</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-            <StackTable className="w-full">
-              <thead className="bg-secondary/50">
-                <tr>
-                  <th className="text-left p-4 text-sm font-medium">Visitor</th>
-                  <th className="text-left p-4 text-sm font-medium">Exhibition</th>
-                  <th className="text-left p-4 text-sm font-medium">Ticket Type</th>
-                  <th className="text-left p-4 text-sm font-medium">Booking Status</th>
-                  <th className="text-left p-4 text-sm font-medium">Check-in</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((b) => (
-                  <tr key={b.id} className="hover:bg-secondary/30">
-                    <td className="p-4">
-                      <p className="font-medium">{b.attendeeName ?? "Unknown"}</p>
-                      <p className="text-sm text-muted-foreground flex items-center gap-2">
-                        {b.attendeeEmail && (
-                          <span className="flex items-center gap-1">
-                            <Mail className="w-3 h-3" />
-                            {b.attendeeEmail}
-                          </span>
-                        )}
-                        {b.attendeePhone && (
-                          <span className="flex items-center gap-1">
-                            <Phone className="w-3 h-3" />
-                            {b.attendeePhone}
-                          </span>
-                        )}
-                      </p>
-                    </td>
-                    <td className="p-4 text-muted-foreground">{b.exhibition?.name ?? "—"}</td>
-                    <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary">
-                        {b.ticketType?.name ?? "—"}
-                      </span>
-                    </td>
-                    <td className="p-4">
-                      <StatusBadge status={statusBadge(b.paymentStatus)} />
-                    </td>
-                    <td className="p-4">
-                      {b.checkInStatus ? (
-                        <div className="flex items-center gap-2 text-success-ink">
-                          <CheckCircle className="w-4 h-4" />
-                          <span className="text-sm">
-                            Checked in{b.checkInTime ? ` ${formatDateTime(b.checkInTime)}` : ""}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <XCircle className="w-4 h-4" />
-                          <span className="text-sm">Not checked in</span>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      No visitors match your filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </StackTable>
-          </div>
+          )}
         </>
       )}
     </div>

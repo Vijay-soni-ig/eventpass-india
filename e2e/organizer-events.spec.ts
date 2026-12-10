@@ -647,7 +647,7 @@ test.describe("Organizer Universal Event flows", () => {
     await login(page);
     let requests = 0;
     let allowRecovery = false;
-    await page.route(/\/api\/bookings\/tickets(?:\?.*)?$/, async (route) => {
+    await page.route(/\/api\/bookings\/visitors(?:\?.*)?$/, async (route) => {
       requests += 1;
       if (!allowRecovery) {
         await route.fulfill({

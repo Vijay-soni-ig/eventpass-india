@@ -10,6 +10,16 @@ import { generateQrDataUrl } from "../lib/qrcode";
 import { parseExhibitorPassToken } from "../lib/exhibitorPass";
 import { logAudit } from "../lib/audit";
 import { canCheckInForExhibitionStatus } from "../lib/scannerEligibility";
+import {
+  MAX_VISITOR_EXPORT_ROWS,
+  VISITOR_PAGE_SIZE,
+  VISITOR_VIEWS,
+  buildVisitorsCsv,
+  countVisitors,
+  listVisitors,
+  parseVisitorScope,
+  visitorEventOptions,
+} from "../lib/organizerVisitors";
 
 const router = Router();
 
@@ -265,6 +275,64 @@ router.get("/tickets", requireOrganizerAccess, async (req, res) => {
       })
     : [];
   res.json({ bookings });
+});
+
+// -------- Visitors: every ticket holder across the organizer's events --------
+
+const visitorsQuery = z.object({
+  event: z.string().max(80).optional(),
+  view: z.enum(VISITOR_VIEWS).default("all"),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+
+async function visitorFilters(req: import("express").Request) {
+  const parsed = visitorsQuery.safeParse(req.query);
+  if (!parsed.success) return { error: parsed.error.issues[0].message } as const;
+  const scope = parseVisitorScope(parsed.data.event);
+  if (scope === "invalid") return { error: "Unknown event" } as const;
+  const organizerIds = await organizerIdsWithPermission(req.user!, "booking:view");
+  return {
+    filters: { organizerIds, scope, search: parsed.data.search, view: parsed.data.view },
+    page: parsed.data.page,
+  } as const;
+}
+
+router.get("/visitors", requireOrganizerAccess, async (req, res) => {
+  const result = await visitorFilters(req);
+  if ("error" in result) return res.status(400).json({ error: result.error });
+  const { filters, page } = result;
+  if (filters.organizerIds.length === 0) {
+    return res.json({ events: [], counts: { all: 0, checked_in: 0, not_checked_in: 0, cancelled: 0 }, total: 0, page: 1, pageSize: VISITOR_PAGE_SIZE, visitors: [] });
+  }
+  const [events, counts] = await Promise.all([visitorEventOptions(filters.organizerIds), countVisitors(filters)]);
+  const total = counts[filters.view];
+  const lastPage = Math.max(1, Math.ceil(total / VISITOR_PAGE_SIZE));
+  const current = Math.min(page, lastPage);
+  const visitors = await listVisitors(filters, { skip: (current - 1) * VISITOR_PAGE_SIZE, take: VISITOR_PAGE_SIZE });
+  return res.json({ events, counts, total, page: current, pageSize: VISITOR_PAGE_SIZE, visitors });
+});
+
+router.get("/visitors/export", requireOrganizerAccess, async (req, res) => {
+  const result = await visitorFilters(req);
+  if ("error" in result) return res.status(400).json({ error: result.error });
+  const { filters } = result;
+  if (filters.organizerIds.length === 0) return res.status(403).json({ error: "You don't have access to visitors" });
+  const counts = await countVisitors(filters);
+  if (counts[filters.view] > MAX_VISITOR_EXPORT_ROWS) {
+    return res.status(413).json({ error: `Export is limited to ${MAX_VISITOR_EXPORT_ROWS.toLocaleString("en-US")} visitors. Pick one event or a status and try again.` });
+  }
+  const { csv, count } = await buildVisitorsCsv(filters);
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "visitors.exported",
+    entityType: "Organizer",
+    entityId: filters.organizerIds[0],
+    metadata: { count, organizerIds: filters.organizerIds, event: req.query.event ?? null, view: filters.view, search: filters.search ?? null },
+  });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="visitors-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return res.send(csv);
 });
 
 // -------- Stall bookings --------
