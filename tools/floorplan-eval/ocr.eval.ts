@@ -1,0 +1,152 @@
+/**
+ * Measures the stall-number reader (OCR) on real plan images.
+ *
+ *   npm run eval:floorplans:ocr
+ *
+ * For every PNG/JPG in the plans folder it finds the stalls with the app's detector, reads the number in each
+ * with the app's own reader (Tesseract, here running in Node instead of the browser), and writes:
+ *   - ocr-report.md / ocr-report.json: per plan, how many stalls were found, read, left blank, or unreadable
+ *   - overlays/<name>.png: the plan with every stall boxed (green = number read, red = lettering that could not
+ *     be read, grey = empty), so you can judge by eye. Slow: allow about a minute per busy plan.
+ * Set `ONLY` to a substring to run a single plan.
+ */
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import path from "node:path";
+import { describe, it } from "vitest";
+import { PNG } from "pngjs";
+import { createWorker, OEM, PSM } from "tesseract.js";
+import { decodeImage } from "./decode";
+import { detectStallShapes } from "@/components/organizer/floorplan/vectorImport/rasterDetect";
+import { readStallLabels, OCR_LAYER } from "@/components/organizer/floorplan/vectorImport/ocr/readStallLabels";
+import { assignLabels, buildCandidates } from "@/components/organizer/floorplan/vectorImport/candidates";
+import type { OcrBitmap } from "@/components/organizer/floorplan/vectorImport/ocr/prepare";
+import type { ShapeEntity } from "@/components/organizer/floorplan/vectorImport/types";
+
+const DIR = path.resolve(process.env.FLOORPLAN_DIR ?? "tools/floorplan-eval/plans");
+const ONLY = (process.env.ONLY ?? "").toLowerCase();
+const WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.";
+const LANG_PATH = path.resolve("node_modules/@tesseract.js-data/eng/4.0.0_best_int");
+
+interface Row {
+  file: string;
+  width: number;
+  height: number;
+  stalls: number;
+  read: number;
+  blank: number;
+  unreadable: number;
+  /** Distinct codes among those read; fewer than `read` means repeated reads (a sign of misreads). */
+  distinct: number;
+  sample: string[];
+  seconds: number;
+  note: string;
+}
+
+function toPng(bitmap: OcrBitmap): Buffer {
+  const png = new PNG({ width: bitmap.width, height: bitmap.height });
+  png.data = Buffer.from(bitmap.data.buffer, bitmap.data.byteOffset, bitmap.data.byteLength);
+  return PNG.sync.write(png);
+}
+
+function drawOverlay(image: { width: number; height: number; data: Uint8ClampedArray }, shapes: ShapeEntity[], state: Map<number, "read" | "bad" | "blank">): Buffer {
+  const png = new PNG({ width: image.width, height: image.height });
+  png.data = Buffer.from(image.data);
+  const colour = { read: [0, 170, 60], bad: [230, 30, 30], blank: [140, 140, 140] } as const;
+  const put = (x: number, y: number, c: readonly number[]) => {
+    const xi = Math.round(x);
+    const yi = Math.round(y);
+    if (xi < 0 || yi < 0 || xi >= image.width || yi >= image.height) return;
+    const p = (yi * image.width + xi) * 4;
+    png.data[p] = c[0];
+    png.data[p + 1] = c[1];
+    png.data[p + 2] = c[2];
+    png.data[p + 3] = 255;
+  };
+  shapes.forEach((shape, index) => {
+    const c = colour[state.get(index) ?? "bad"];
+    for (let i = 0; i < shape.points.length; i++) {
+      const [x0, y0] = shape.points[i];
+      const [x1, y1] = shape.points[(i + 1) % shape.points.length];
+      const steps = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+      for (let s = 0; s <= steps; s++) {
+        const t = steps === 0 ? 0 : s / steps;
+        put(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, c);
+        put(x0 + (x1 - x0) * t + 1, y0 + (y1 - y0) * t, c);
+      }
+    }
+  });
+  return PNG.sync.write(png);
+}
+
+describe("stall number reader (OCR) on real plans", () => {
+  it("reads every plan image in the folder", { timeout: 4 * 60 * 60 * 1000 }, async () => {
+    if (!existsSync(DIR)) {
+      console.log(`No plans folder at ${DIR}. See tools/floorplan-eval/README.md.`);
+      return;
+    }
+    const files = readdirSync(DIR)
+      .filter((f) => /\.(png|jpe?g)$/i.test(f) && f.toLowerCase().includes(ONLY))
+      .sort((a, b) => a.localeCompare(b));
+    const out = path.join(DIR, "overlays");
+    mkdirSync(out, { recursive: true });
+
+    const worker = await createWorker("eng", OEM.LSTM_ONLY, { langPath: LANG_PATH, gzip: true });
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: WHITELIST, preserve_interword_spaces: "0", user_defined_dpi: "300" });
+    const recognize = async (bitmap: OcrBitmap) => {
+      const { data } = await worker.recognize(toPng(bitmap));
+      return { text: data.text ?? "", confidence: typeof data.confidence === "number" ? data.confidence : 0 };
+    };
+
+    const rows: Row[] = [];
+    try {
+      for (const file of files) {
+        const started = Date.now();
+        const row: Row = { file, width: 0, height: 0, stalls: 0, read: 0, blank: 0, unreadable: 0, distinct: 0, sample: [], seconds: 0, note: "" };
+        try {
+          const image = decodeImage(readFileSync(path.join(DIR, file)), file);
+          row.width = image.width;
+          row.height = image.height;
+          const shapes = detectStallShapes(image).filter((e): e is ShapeEntity => e.kind === "shape");
+          row.stalls = shapes.length;
+          if (shapes.length === 0) {
+            row.note = "detector found no stalls";
+          } else {
+            const result = await readStallLabels(image, shapes, { recognize, concurrency: 1 });
+            row.read = result.labels.length;
+            row.blank = result.blank;
+            row.unreadable = result.unreadable;
+            row.distinct = new Set(result.labels.map((l) => l.text)).size;
+            row.sample = result.labels.slice(0, 12).map((l) => l.text);
+            // Which box got which state, for the overlay.
+            const state = new Map<number, "read" | "bad" | "blank">();
+            const labelled = new Set<number>();
+            result.labels.forEach((label) => {
+              const index = shapes.findIndex((s) => {
+                const cx = s.points.reduce((a, p) => a + p[0], 0) / s.points.length;
+                const cy = s.points.reduce((a, p) => a + p[1], 0) / s.points.length;
+                return Math.abs(cx - label.x) < 0.5 && Math.abs(cy - label.y) < 0.5;
+              });
+              if (index >= 0) labelled.add(index);
+            });
+            shapes.forEach((_, i) => state.set(i, labelled.has(i) ? "read" : "bad"));
+            writeFileSync(path.join(out, file.replace(/\.[^.]+$/, "") + ".png"), drawOverlay(image, shapes, state));
+            // Candidate/label matching the dialog would then do (for the labelled count only).
+            void assignLabels(buildCandidates(shapes), [...shapes, ...result.labels.map((l) => ({ ...l, layer: OCR_LAYER }))]);
+          }
+        } catch (error) {
+          row.note = error instanceof Error ? error.message : String(error);
+        }
+        row.seconds = Math.round((Date.now() - started) / 100) / 10;
+        rows.push(row);
+        console.log(`${file}: stalls ${row.stalls}, read ${row.read}, unreadable ${row.unreadable}, blank ${row.blank} (${row.seconds}s) ${row.note}`);
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    const lines = ["# OCR measurement", "", "| File | Size | Stalls | Read | Unreadable | Blank | Distinct | First reads | Seconds | Note |", "|---|---|---|---|---|---|---|---|---|---|"];
+    for (const r of rows) lines.push(`| ${r.file} | ${r.width}x${r.height} | ${r.stalls} | ${r.read} | ${r.unreadable} | ${r.blank} | ${r.distinct} | ${r.sample.join(" ")} | ${r.seconds} | ${r.note} |`);
+    writeFileSync(path.join(DIR, "ocr-report.md"), lines.join("\n") + "\n");
+    writeFileSync(path.join(DIR, "ocr-report.json"), JSON.stringify(rows, null, 2));
+  });
+});

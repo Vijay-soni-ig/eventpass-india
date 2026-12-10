@@ -42,3 +42,9 @@ Options (environment variables): `FLOORPLAN_DIR` plans folder, `TOLERANCE` allow
 - SVG/DXF within tolerance on most plans: the parsers are good enough; fix the failing files' edge cases.
 - Images within tolerance on most plans: keep the classical detector.
 - Images mostly `missed` on scanned, shaded or photographed plans: that is the case for a trained model. Collect corrected imports as labelled data, train offline, run the model in the browser (ONNX).
+
+## Stall-number reader (OCR)
+
+`npm run eval:floorplans:ocr` runs the app's own detector and number reader (Tesseract, in Node here, in the browser in the app) over every PNG/JPG in the plans folder. It writes `plans/ocr-report.md` and, for each plan, `plans/overlays/<name>.png`: the plan with every detected box drawn green (number read), red (lettering that could not be read) or grey (empty). Judge by eye; set `ONLY=<part of a file name>` to run one plan. It takes a few seconds per plan.
+
+What the numbers mean: "Read" is how many stalls got a code, "Unreadable" had lettering but no usable read, "Blank" had nothing in them. A red box is not always a stall: the detector also boxes furniture, rooms and legend items on busy plans, which is why unreadable counts are high there.
