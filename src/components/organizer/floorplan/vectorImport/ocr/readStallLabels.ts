@@ -73,6 +73,58 @@ async function readOne(image: RasterImage, shape: ShapeEntity, recognize: Recogn
   return best;
 }
 
+/** Gap between a box and the strip beside it that is searched for its number (skips the outline). */
+const BESIDE_GAP = 3;
+/** A number printed beside a box is accepted only when the recogniser is quite sure and it is plain digits. */
+const BESIDE_CONFIDENCE = 80;
+
+/** The page with the inside of every detected box painted white, so a strip beside one box never picks up another box's number. */
+function maskShapes(image: RasterImage, shapes: ShapeEntity[]): RasterImage {
+  const data = new Uint8ClampedArray(image.data);
+  for (const shape of shapes) {
+    const xs = shape.points.map((p) => p[0]);
+    const ys = shape.points.map((p) => p[1]);
+    const x0 = Math.max(0, Math.floor(Math.min(...xs)));
+    const x1 = Math.min(image.width - 1, Math.ceil(Math.max(...xs)));
+    const y0 = Math.max(0, Math.floor(Math.min(...ys)));
+    const y1 = Math.min(image.height - 1, Math.ceil(Math.max(...ys)));
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) data.fill(255, (y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
+    }
+  }
+  return { width: image.width, height: image.height, data };
+}
+
+/** The two strips just outside a box, along its own width: where a number printed beside an empty box would be. */
+function besideStrips(corners: Point[]): Point[][] {
+  const [p0, p1, , p3] = corners;
+  const u: Point = [p1[0] - p0[0], p1[1] - p0[1]];
+  const v: Point = [p3[0] - p0[0], p3[1] - p0[1]];
+  const w = Math.hypot(u[0], u[1]);
+  const h = Math.hypot(v[0], v[1]);
+  if (!(w > 0) || !(h > 0)) return [];
+  const length = Math.max(w * 2, h * 0.8);
+  const unit: Point = [u[0] / w, u[1] / w];
+  const shift = (p: Point, d: number): Point => [p[0] + unit[0] * d, p[1] + unit[1] * d];
+  return [
+    [shift(p0, -(BESIDE_GAP + length)), shift(p0, -BESIDE_GAP), shift(p3, -BESIDE_GAP), shift(p3, -(BESIDE_GAP + length))],
+    [shift(p1, BESIDE_GAP), shift(p1, BESIDE_GAP + length), shift([p1[0] + v[0], p1[1] + v[1]], BESIDE_GAP + length), shift([p1[0] + v[0], p1[1] + v[1]], BESIDE_GAP)],
+  ];
+}
+
+/** Reads the digits printed next to an empty box (a number outside the box, as on architectural plans), or null. */
+async function readBeside(masked: RasterImage, shape: ShapeEntity, recognize: RecognizeBitmap): Promise<OcrRead | null> {
+  let best: OcrRead | null = null;
+  for (const strip of besideStrips(shape.points)) {
+    const crop = cropStall(masked, strip);
+    if (!crop) continue;
+    const read = await readLettering(crop, recognize);
+    if (!read || read.confidence < BESIDE_CONFIDENCE || !/^[0-9]{1,3}$/.test(cleanOcrText(read.text))) continue;
+    if (!best || read.confidence > best.confidence) best = read;
+  }
+  return best;
+}
+
 /**
  * Reads the number printed inside each detected stall of a plan image. Each stall is cut out, straightened and
  * cleaned up on its own, which is far more reliable than reading the whole page: no neighbouring lines, no
@@ -84,6 +136,7 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
   const concurrency = Math.max(1, options.concurrency ?? 2);
   const reads = new Map<string, OcrRead | null>();
   let blank = 0;
+  const blankIndexes: number[] = [];
   let done = 0;
   let next = 0;
   onProgress?.(0, shapes.length);
@@ -95,7 +148,10 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
       if (index >= shapes.length) return;
       try {
         const result = await readOne(image, shapes[index], recognize);
-        if (result === "blank") blank += 1;
+        if (result === "blank") {
+          blank += 1;
+          blankIndexes.push(index);
+        }
         else reads.set(String(index), result);
       } catch (error) {
         if (signal?.aborted) return;
@@ -109,6 +165,38 @@ export async function readStallLabels(image: RasterImage, shapes: ShapeEntity[],
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(1, shapes.length)) }, worker));
   if (signal?.aborted) throw new DOMException("OCR cancelled", "AbortError");
+
+  // Empty boxes may have their number printed beside them rather than inside.
+  if (blankIndexes.length > 0) {
+    const masked = maskShapes(image, shapes);
+    let at = 0;
+    const beside = new Map<string, OcrRead>();
+    const besideWorker = async () => {
+      while (!signal?.aborted) {
+        const index = blankIndexes[at++];
+        if (index === undefined) return;
+        try {
+          const read = await readBeside(masked, shapes[index], recognize);
+          if (read) beside.set(String(index), read);
+        } catch (error) {
+          if (signal?.aborted) return;
+          if (error instanceof Error && /terminated|out of memory/i.test(error.message)) throw error;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, blankIndexes.length) }, besideWorker));
+    if (signal?.aborted) throw new DOMException("OCR cancelled", "AbortError");
+    // A number already read inside another box, or seen beside several boxes, is a dimension or a note, not a stall number.
+    const taken = new Set(Array.from(reads.values()).map((r) => (r ? cleanOcrText(r.text) : "")));
+    const seen = new Map<string, number>();
+    beside.forEach((read) => seen.set(cleanOcrText(read.text), (seen.get(cleanOcrText(read.text)) ?? 0) + 1));
+    beside.forEach((read, key) => {
+      const text = cleanOcrText(read.text);
+      if (taken.has(text) || (seen.get(text) ?? 0) > 1) return;
+      reads.set(key, read);
+      blank -= 1;
+    });
+  }
 
   const codes = chooseCodes(reads);
   const wordKeys = new Set<string>();

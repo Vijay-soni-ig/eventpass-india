@@ -290,3 +290,32 @@ describe("readStallLabels: words in boxes", () => {
     expect(result.labels).toHaveLength(7);
   });
 });
+
+describe("readStallLabels: numbers beside empty boxes", () => {
+  // Two empty boxes, each with its number written to the left of it (outside the box).
+  const empty = [box(120, 10, 40, 60), box(120, 110, 40, 60)];
+  const marks = [(x: number, y: number) => x >= 85 && x < 105 && y >= 33 && y < 47, (x: number, y: number) => x >= 85 && x < 105 && y >= 133 && y < 147];
+  const page = image(200, 180, (x, y) => (marks.some((m) => m(x, y)) ? 0 : 255));
+  const shapes: ShapeEntity[] = empty.map((points) => ({ kind: "shape", points, layer: "(image)" }));
+
+  it("reads a number printed outside an empty box and gives it to that box", async () => {
+    let call = 0;
+    const answers = ["12", "13"];
+    const result = await readStallLabels(page, shapes, { concurrency: 1, recognize: async () => ({ text: answers[Math.floor(call++ / 1) % 2], confidence: 95 }) });
+    expect(result.labels.map((l) => l.text).sort()).toEqual(["12", "13"]);
+    expect(result.blank).toBe(0);
+    expect(result.labels.find((l) => l.text === "12")).toMatchObject({ x: 140, y: 40 });
+  });
+
+  it("ignores the same number seen beside several boxes (a note, not a stall number)", async () => {
+    const result = await readStallLabels(page, shapes, { concurrency: 1, recognize: async () => ({ text: "8", confidence: 95 }) });
+    expect(result.labels).toHaveLength(0);
+  });
+
+  it("ignores words and unsure reads", async () => {
+    const result = await readStallLabels(page, shapes, { concurrency: 1, recognize: async () => ({ text: "BAR", confidence: 95 }) });
+    expect(result.labels).toHaveLength(0);
+    const unsure = await readStallLabels(page, shapes, { concurrency: 1, recognize: async () => ({ text: "5", confidence: 60 }) });
+    expect(unsure.labels).toHaveLength(0);
+  });
+});
