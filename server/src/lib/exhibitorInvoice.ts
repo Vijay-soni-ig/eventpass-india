@@ -67,8 +67,43 @@ export interface InvoiceSource {
   buyer: InvoiceParty;
 }
 
+/** The payment part every invoice shares: where the money came from, all taken from the stored payment. */
+export type PaymentInvoiceSource = Pick<InvoiceSource,
+  "paymentId" | "paymentStatus" | "currency" | "paidAt" | "baseAmount" | "platformFeeAmount" | "feePaidBy" |
+  "gatewayFeeAmount" | "processingFeePaidBy" | "taxAmount" | "taxPercent" | "discountAmount" | "amount" | "refundedAmount">;
+
+export function invoicePayment(source: PaymentInvoiceSource) {
+  const fee = round2(num(source.platformFeeAmount));
+  const processingFee = source.processingFeePaidBy === "buyer" ? round2(num(source.gatewayFeeAmount)) : 0;
+  const tax = round2(num(source.taxAmount));
+  const status: StallInvoice["status"] = source.paymentStatus === "refunded" ? "refunded" : source.paymentStatus === "partially_refunded" ? "partially_refunded" : "paid";
+  return {
+    invoiceNumber: `INV-${source.paidAt.getUTCFullYear()}-${source.paymentId.replace(/-/g, "").slice(0, 8).toUpperCase()}`,
+    issuedAt: source.paidAt.toISOString(),
+    status,
+    currency: source.currency,
+    subtotal: round2(num(source.baseAmount)),
+    platformFee: fee > 0 ? { amount: fee, paidBy: source.feePaidBy } : null,
+    tax: tax > 0 ? { percent: source.taxPercent === null || source.taxPercent === undefined ? null : num(source.taxPercent), amount: tax } : null,
+    processingFee: processingFee > 0 ? processingFee : null,
+    discount: round2(num(source.discountAmount)),
+    total: round2(num(source.amount)),
+    refunded: round2(num(source.refundedAmount)),
+  };
+}
+
+/** Lines that always add up to the subtotal charged: any difference gets its own line. */
+export function balanceLines(lines: InvoiceLine[], subtotal: number): InvoiceLine[] {
+  const itemised = round2(lines.reduce((sum, line) => sum + line.amount, 0));
+  if (itemised === subtotal) return lines;
+  return [...lines, { description: "Price adjustment", quantity: 1, unitPrice: round2(subtotal - itemised), amount: round2(subtotal - itemised) }];
+}
+
 export function buildStallInvoice(source: InvoiceSource): StallInvoice {
-  const lines: InvoiceLine[] = [
+  const payment = invoicePayment(source);
+  // Prices can change between booking and payment (e.g. a pricing rule). Never show lines that
+  // disagree with the subtotal actually charged: put any difference on its own line.
+  const lines = balanceLines([
     {
       description: ["Exhibition stall", source.stall.code, [source.stall.stallType, source.stall.size].filter(Boolean).join(" ")].filter(Boolean).join(" — "),
       quantity: 1,
@@ -76,23 +111,12 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
       amount: round2(num(source.stall.price)),
     },
     ...source.addOns.map((item) => ({ description: item.name, quantity: item.quantity, unitPrice: round2(num(item.unitPrice)), amount: round2(num(item.lineTotal)) })),
-  ];
-  const subtotal = round2(num(source.baseAmount));
-  const itemised = round2(lines.reduce((sum, line) => sum + line.amount, 0));
-  // Prices can change between booking and payment (e.g. a pricing rule). Never show lines that
-  // disagree with the subtotal actually charged: put any difference on its own line.
-  if (itemised !== subtotal) {
-    lines.push({ description: "Price adjustment", quantity: 1, unitPrice: round2(subtotal - itemised), amount: round2(subtotal - itemised) });
-  }
-  const fee = round2(num(source.platformFeeAmount));
-  const processingFee = source.processingFeePaidBy === "buyer" ? round2(num(source.gatewayFeeAmount)) : 0;
-  const tax = round2(num(source.taxAmount));
-  const status = source.paymentStatus === "refunded" ? "refunded" : source.paymentStatus === "partially_refunded" ? "partially_refunded" : "paid";
+  ], payment.subtotal);
   return {
-    invoiceNumber: `INV-${source.paidAt.getUTCFullYear()}-${source.paymentId.replace(/-/g, "").slice(0, 8).toUpperCase()}`,
-    issuedAt: source.paidAt.toISOString(),
-    status,
-    currency: source.currency,
+    invoiceNumber: payment.invoiceNumber,
+    issuedAt: payment.issuedAt,
+    status: payment.status,
+    currency: payment.currency,
     seller: source.seller,
     buyer: source.buyer,
     exhibition: {
@@ -104,12 +128,12 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
     },
     stall: { code: source.stall.code, type: source.stall.stallType, size: source.stall.size },
     lines,
-    subtotal,
-    platformFee: fee > 0 ? { amount: fee, paidBy: source.feePaidBy } : null,
-    tax: tax > 0 ? { percent: source.taxPercent === null || source.taxPercent === undefined ? null : num(source.taxPercent), amount: tax } : null,
-    processingFee: processingFee > 0 ? processingFee : null,
-    discount: round2(num(source.discountAmount)),
-    total: round2(num(source.amount)),
-    refunded: round2(num(source.refundedAmount)),
+    subtotal: payment.subtotal,
+    platformFee: payment.platformFee,
+    tax: payment.tax,
+    processingFee: payment.processingFee,
+    discount: payment.discount,
+    total: payment.total,
+    refunded: payment.refunded,
   };
 }
