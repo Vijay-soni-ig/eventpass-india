@@ -213,7 +213,7 @@ export default function EventDetail() {
           </Alert>
         )}
         <div className="overflow-hidden rounded-2xl border bg-card">
-          <div className="h-56 w-full bg-muted sm:h-72 lg:h-96">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} iconClassName="h-14 w-14" />}</div>
+          <div className="h-56 w-full bg-muted sm:h-72 lg:h-96">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
             <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>

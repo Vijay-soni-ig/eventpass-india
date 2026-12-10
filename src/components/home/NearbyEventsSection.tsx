@@ -32,7 +32,7 @@ function EventCardImage({ exhibition }: { exhibition: Exhibition }) {
       {showImage ? (
         <img src={exhibition.coverImageUrl!} alt={exhibition.name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailed(true)} />
       ) : (
-        <EventCoverFallback type="EXHIBITION" iconClassName="h-6 w-6" />
+        <EventCoverFallback type="EXHIBITION" category={exhibition.category} iconClassName="h-6 w-6" />
       )}
     </div>
   );

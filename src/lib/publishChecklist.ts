@@ -53,7 +53,7 @@ export function getEventChecklist(event: EventChecklistFields): ChecklistItem[] 
     { key: "venue", label: "Venue", done: filled(event.venue), required: true, hint: "Pick a saved venue or type one in", to: edit("venue") },
     { key: "city", label: "City", done: filled(event.city), required: true, hint: "Choose the city", to: edit("city") },
     { key: "description", label: "Description", done: filled(event.description), required: false, hint: "Tell visitors what to expect", to: edit("description") },
-    { key: "cover", label: "Cover image", done: filled(event.coverImageUrl), required: false, hint: "Upload or link a cover picture", to: edit("cover") },
+    { key: "cover", label: "Cover image", done: filled(event.coverImageUrl), required: false, hint: "Events with their own picture get far more clicks; without one, visitors see a generic photo", to: edit("cover") },
     { key: "category", label: "Category", done: Boolean(event.categoryId ?? event.category?.id), required: false, hint: "Helps visitors find it in search", to: edit("category") },
     { key: "refund", label: "Refund policy", done: filled(event.refundPolicy), required: false, hint: "Say what happens if plans change", to: edit("refund") },
   ];
@@ -68,7 +68,7 @@ export function getExhibitionChecklist(exhibition: Exhibition): ChecklistItem[] 
     { key: "venue", label: "Venue", done: filled(exhibition.venue), required: true, hint: "Pick a saved venue or type one in", to: details("venue") },
     { key: "city", label: "City", done: filled(exhibition.city), required: true, hint: "Choose the city", to: details("city") },
     { key: "description", label: "Description", done: filled(exhibition.description), required: false, hint: "Tell visitors and exhibitors what to expect", to: details("description") },
-    { key: "cover", label: "Cover image", done: filled(exhibition.coverImageUrl), required: false, hint: "Upload or link a cover picture", to: details("cover") },
+    { key: "cover", label: "Cover image", done: filled(exhibition.coverImageUrl), required: false, hint: "Events with their own picture get far more clicks; without one, visitors see a generic photo", to: details("cover") },
     { key: "category", label: "Category", done: filled(exhibition.category), required: false, hint: "Helps visitors find it in search", to: details("category") },
     { key: "tickets", label: "At least one ticket type", done: (exhibition.ticketTypes?.length ?? 0) > 0, required: false, hint: "Add tickets so visitors can book", to: `/organizer/exhibitions/${exhibition.id}/tickets` },
     { key: "refund", label: "Refund policy", done: filled(exhibition.refundPolicy), required: false, hint: "Say what happens if plans change", to: details("refund") },

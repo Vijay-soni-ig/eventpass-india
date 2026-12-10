@@ -51,7 +51,7 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
               className="h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none"
             />
           ) : (
-            <EventCoverFallback type={event.eventType} />
+            <EventCoverFallback type={event.eventType} category={event.category?.name} />
           )}
           {badge && (
             <div className="absolute left-3 top-3 flex min-w-12 flex-col items-center rounded-xl bg-background/95 px-2.5 py-1.5 text-center shadow-sm backdrop-blur" aria-hidden="true">
