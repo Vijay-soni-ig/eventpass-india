@@ -63,7 +63,7 @@ test("attendees can list and cancel only their own registrations", async () => {
       data: { amount: 100, baseAmount: 100, organizerAmount: 100, provider: "test", status: "paid", pricingVersionId: pricingVersion.id },
     });
     await prisma.eventTicketOrder.create({
-      data: { eventId: ticketed.id, reservationId: reservation.id, userId: alice.user.id, paymentId: payment.id, quantity: 1, unitPrice: 100, subtotal: 100, totalAmount: 100, status: "PAID" },
+      data: { eventId: ticketed.id, reservationId: reservation.id, reservations: { connect: { id: reservation.id } }, userId: alice.user.id, paymentId: payment.id, quantity: 1, unitPrice: 100, subtotal: 100, totalAmount: 100, status: "PAID" },
     });
 
     const auth = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });

@@ -2570,13 +2570,18 @@ model EventTicketReservation {
   eventRegistration   EventRegistration?           @relation(fields: [eventRegistrationId], references: [id], onDelete: SetNull)
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
-  order               EventTicketOrder?
+  /// Set on orders created before an order could cover several ticket types (pre multi-type checkout).
+  legacyOrder         EventTicketOrder?            @relation("EventTicketOrderLegacyReservation")
+  /// The order this hold is paid by. One order covers one reservation per ticket type, all sharing one hold timer.
+  orderId             String?
+  order               EventTicketOrder?            @relation("EventTicketOrderReservations", fields: [orderId], references: [id], onDelete: SetNull)
 
   @@unique([userId, idempotencyKey])
   @@index([eventTicketTypeId, status, expiresAt], map: "event_ticket_reservations_eventTicketTypeId_status_expiresAt_id")
   @@index([eventId, status, expiresAt])
   @@index([userId, status, expiresAt])
   @@index([eventRegistrationId])
+  @@index([orderId])
   @@map("event_ticket_reservations")
 }
 
@@ -2651,24 +2656,28 @@ enum EventTicketOrderStatus {
 }
 
 model EventTicketOrder {
-  id             String                 @id @default(uuid())
+  id             String                   @id @default(uuid())
   eventId        String
-  event          Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  reservationId  String                 @unique
-  reservation    EventTicketReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  event          Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// Only orders from before multi-type checkout set this; read `reservations` instead.
+  reservationId  String?                  @unique
+  reservation    EventTicketReservation?  @relation("EventTicketOrderLegacyReservation", fields: [reservationId], references: [id], onDelete: Restrict)
+  /// One reservation per ticket type in this order.
+  reservations   EventTicketReservation[] @relation("EventTicketOrderReservations")
   userId         String
-  user           User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  paymentId      String                 @unique
-  payment        Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  paymentId      String                   @unique
+  payment        Payment                  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   quantity       Int
-  unitPrice      Decimal                @db.Decimal(10, 2)
-  subtotal       Decimal                @db.Decimal(10, 2)
-  totalAmount    Decimal                @db.Decimal(10, 2)
-  currency       String                 @default("INR")
-  status         EventTicketOrderStatus @default(PAYMENT_PENDING)
+  /// Null when the order mixes ticket types; each reservation keeps its own unitPrice.
+  unitPrice      Decimal?                 @db.Decimal(10, 2)
+  subtotal       Decimal                  @db.Decimal(10, 2)
+  totalAmount    Decimal                  @db.Decimal(10, 2)
+  currency       String                   @default("INR")
+  status         EventTicketOrderStatus   @default(PAYMENT_PENDING)
   idempotencyKey String?
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
   tickets        EventTicket[]
 
   @@unique([userId, idempotencyKey])
@@ -3692,7 +3701,7 @@ model EarlyAccessSignup {
   id           String   @id @default(uuid())
   email        String   @unique
   name         String?
-  role         String   // organizer | exhibitor | visitor
+  role         String // organizer | exhibitor | visitor
   city         String?
   organization String?
   source       String   @default("coming_soon_page")

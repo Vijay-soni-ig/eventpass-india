@@ -172,9 +172,9 @@ export async function getOrganizerDashboard(
     ? await (async () => {
         const [visitorRows, checkInRows, revenueRows] = await Promise.all([
           prisma.$queryRaw<Array<{ count: bigint | number }>>`
-            SELECT COUNT(*)::int AS count
+            SELECT COUNT(DISTINCT o.id)::int AS count
             FROM event_ticket_orders o
-            JOIN event_ticket_reservations r ON r.id = o."reservationId" AND r."eventId" = o."eventId"
+            JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
             JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
             JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId"
             JOIN exhibitions ex ON ex."eventId" = o."eventId" AND ex.id = tt."exhibitionId"
@@ -200,13 +200,17 @@ export async function getOrganizerDashboard(
             ? prisma.$queryRaw<Array<{ total: Prisma.Decimal | number | string }>>`
                 SELECT COALESCE(SUM(o."totalAmount"), 0)::numeric AS total
                 FROM event_ticket_orders o
-                JOIN event_ticket_reservations r ON r.id = o."reservationId" AND r."eventId" = o."eventId"
-                JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
-                JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId"
-                JOIN exhibitions ex ON ex."eventId" = o."eventId" AND ex.id = tt."exhibitionId"
                 JOIN payments p ON p.id = o."paymentId" AND p.status = 'paid'
                 WHERE o."eventId" IN (${Prisma.join(linkedRevenueEventIds)})
                   AND o.status = 'PAID'
+                  AND EXISTS (
+                    SELECT 1
+                    FROM event_ticket_reservations r
+                    JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
+                    JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId"
+                    JOIN exhibitions ex ON ex."eventId" = o."eventId" AND ex.id = tt."exhibitionId"
+                    WHERE r."orderId" = o.id AND r."eventId" = o."eventId"
+                  )
                 ${dateRangeClause('o."createdAt"', { from: opts.from, to: opts.to })}
               `
             : Promise.resolve([{ total: 0 }]),
@@ -307,9 +311,9 @@ async function peakEntryHours(exhibitionId: string, range?: DateRange) {
 
 async function linkedEventOrderDaySeries(eventId: string, exhibitionId: string, range?: DateRange) {
   const rows = await prisma.$queryRaw<DaySeriesRow[]>`
-    SELECT date_trunc('day', o."createdAt")::date AS day, COUNT(*)::int AS count
+    SELECT date_trunc('day', o."createdAt")::date AS day, COUNT(DISTINCT o.id)::int AS count
     FROM event_ticket_orders o
-    JOIN event_ticket_reservations r ON r.id = o."reservationId" AND r."eventId" = o."eventId"
+    JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
     JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
     JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId" AND tt."exhibitionId" = ${exhibitionId}
     JOIN payments p ON p.id = o."paymentId" AND p.status = 'paid'
@@ -367,10 +371,11 @@ async function linkedEventTicketSales(
   if (includeRevenue) {
     return prisma.$queryRaw<LinkedEventTicketSalesRow[]>`
       SELECT ett."legacyTicketTypeId" AS "ticketTypeId",
-             COALESCE(SUM(o.quantity), 0)::bigint AS sold,
-             COALESCE(SUM(o."totalAmount"), 0)::numeric AS revenue
+             COALESCE(SUM(r.quantity), 0)::bigint AS sold,
+             -- A mixed order's total (fees and tax included) is shared between its types by their subtotals.
+             COALESCE(ROUND(SUM(CASE WHEN o.subtotal > 0 THEN o."totalAmount" * (r.quantity * r."unitPrice") / o.subtotal ELSE 0 END), 2), 0)::numeric AS revenue
       FROM event_ticket_orders o
-      JOIN event_ticket_reservations r ON r.id = o."reservationId" AND r."eventId" = o."eventId"
+      JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
       JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
       JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId" AND tt."exhibitionId" = ${exhibitionId}
       JOIN payments p ON p.id = o."paymentId" AND p.status = 'paid'
@@ -384,9 +389,9 @@ async function linkedEventTicketSales(
   // not queried for callers without payment:view.
   return prisma.$queryRaw<LinkedEventTicketSalesRow[]>`
     SELECT ett."legacyTicketTypeId" AS "ticketTypeId",
-           COALESCE(SUM(o.quantity), 0)::bigint AS sold
+           COALESCE(SUM(r.quantity), 0)::bigint AS sold
     FROM event_ticket_orders o
-    JOIN event_ticket_reservations r ON r.id = o."reservationId" AND r."eventId" = o."eventId"
+    JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
     JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
     JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId" AND tt."exhibitionId" = ${exhibitionId}
     JOIN payments p ON p.id = o."paymentId" AND p.status = 'paid'

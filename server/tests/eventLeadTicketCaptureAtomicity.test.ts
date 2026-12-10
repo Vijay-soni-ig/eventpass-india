@@ -144,7 +144,7 @@ test("ticket lead capture uses attendee details re-read inside the authorized wr
   const order = await prisma.eventTicketOrder.create({
     data: {
       eventId,
-      reservationId: reservation.id,
+      reservationId: reservation.id, reservations: { connect: { id: reservation.id } },
       userId: visitor.userId,
       paymentId: payment.id,
       quantity: 1,

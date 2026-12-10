@@ -181,7 +181,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       if (ticket.maxPerAttendee !== null) {
         const [attendeeActive, attendeePaid] = await Promise.all([
           tx.eventTicketReservation.aggregate({ where: { eventTicketTypeId: ticket.id, userId: req.user!.id, status: "ACTIVE", expiresAt: { gt: new Date() } }, _sum: { quantity: true } }),
-          tx.eventTicketOrder.aggregate({ where: { status: "PAID", userId: req.user!.id, reservation: { eventTicketTypeId: ticket.id } }, _sum: { quantity: true } }),
+          tx.eventTicketReservation.aggregate({ where: { eventTicketTypeId: ticket.id, userId: req.user!.id, order: { is: { status: "PAID", userId: req.user!.id } } }, _sum: { quantity: true } }),
         ]);
         if ((attendeeActive._sum.quantity ?? 0) + (attendeePaid._sum.quantity ?? 0) + parsed.data.quantity > ticket.maxPerAttendee) throw new Error("MAX_PER_ATTENDEE");
       }

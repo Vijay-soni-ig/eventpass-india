@@ -133,7 +133,7 @@ router.get("/", async (req, res) => {
         include: {
           payment: true,
           event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } },
-          reservation: { select: { attendeeName: true, attendeeEmail: true, eventTicketType: { select: { id: true, name: true } } } },
+          reservations: { select: { attendeeName: true, attendeeEmail: true, quantity: true, eventTicketType: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
           tickets: { select: { status: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -173,7 +173,7 @@ router.get("/", async (req, res) => {
         include: {
           payment: true,
           event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } },
-          reservation: { select: { attendeeName: true, attendeeEmail: true, eventTicketType: { select: { id: true, name: true } } } },
+          reservations: { select: { attendeeName: true, attendeeEmail: true, quantity: true, eventTicketType: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
           tickets: { select: { status: true } },
         },
         orderBy: { createdAt: "desc" },

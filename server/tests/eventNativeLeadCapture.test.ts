@@ -185,7 +185,7 @@ test("standalone Event lead capture resolves checked-in QR tickets and exposes C
   const order = await prisma.eventTicketOrder.create({
     data: {
       eventId: event.id,
-      reservationId: reservation.id,
+      reservationId: reservation.id, reservations: { connect: { id: reservation.id } },
       userId: visitor.userId,
       paymentId: payment.id,
       quantity: 2,
