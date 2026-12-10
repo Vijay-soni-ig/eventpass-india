@@ -1,19 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
-import type { TicketBooking } from "@/types/exhibitor";
+import { visitorQuery, type VisitorView, type VisitorsPage } from "@/lib/visitorList";
 
-// Phase 21C (P1-1 fix): the organizer "Visitors" page was a stub despite
-// visitor data already being real, correctly organizer-scoped, and
-// available — GET /api/bookings/tickets (server/src/routes/bookings.ts) is
-// already gated by organizerIdsWithPermission(user, "booking:view") and
-// already backs the organizer's Tickets/Sales pages. Reusing it here is the
-// smallest correctly-scoped solution — no new backend endpoint was needed.
-export function useOrganizerVisitors(exhibitionId?: string) {
+/**
+ * One page of the organizer's ticket holders across all their events — new
+ * event tickets and older exhibition bookings together (GET /api/bookings/visitors,
+ * scoped to the organizers where the user has booking:view). Filtering, counts
+ * and paging happen on the server; the previous page stays on screen while the
+ * next one loads.
+ */
+export function useOrganizerVisitors(filters: { event: string; view: VisitorView; search: string; page: number }) {
+  const query = visitorQuery(filters);
   return useQuery({
-    queryKey: ["organizer-visitors", exhibitionId ?? "all"],
-    queryFn: () =>
-      api
-        .get<{ bookings: TicketBooking[] }>(`/api/bookings/tickets${exhibitionId ? `?exhibitionId=${exhibitionId}` : ""}`)
-        .then((r) => r.bookings),
+    queryKey: ["organizer-visitors", query],
+    queryFn: () => api.get<VisitorsPage>(`/api/bookings/visitors${query}`),
+    placeholderData: keepPreviousData,
   });
 }
