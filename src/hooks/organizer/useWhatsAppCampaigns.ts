@@ -15,6 +15,27 @@ export interface WhatsAppCampaign {
   updatedAt: string;
   recipientCount: number;
   pendingCount: number;
+  /** WhatsApp messages the provider accepted (sent, delivered or read). */
+  sentCount: number;
+  /** Messages that failed or were suppressed. */
+  failedCount: number;
+}
+
+export interface WhatsAppAudienceSize {
+  audience: WhatsAppCampaign["audience"];
+  /** Everyone in the audience. */
+  total: number;
+  /** Those who opted in to WhatsApp updates: the only people a campaign reaches. */
+  optedIn: number;
+}
+
+/** How many people a campaign for this event and audience would reach. */
+export function useWhatsAppAudienceSize(eventId: string | undefined, audience: WhatsAppCampaign["audience"], enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, "audience", eventId, audience],
+    queryFn: () => api.get<WhatsAppAudienceSize>(`/api/organizer/whatsapp-campaigns/audience?eventId=${encodeURIComponent(eventId!)}&audience=${audience}`),
+    enabled: enabled && Boolean(eventId),
+  });
 }
 
 const KEY = ["organizer-whatsapp-campaigns"];
