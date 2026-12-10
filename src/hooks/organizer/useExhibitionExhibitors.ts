@@ -39,6 +39,10 @@ export function useReviewApplication(exhibitionId: string | undefined) {
         .then((r) => r.participant),
     // Reconcile the list after both success and conflict: another organizer
     // may have reviewed the same application while this request was in flight.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["exhibition-exhibitors", exhibitionId] }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibition-exhibitors", exhibitionId] });
+      // The organizer's all-exhibitions Exhibitors page lists the same application.
+      queryClient.invalidateQueries({ queryKey: ["organizer-exhibitors-overview"] });
+    },
   });
 }

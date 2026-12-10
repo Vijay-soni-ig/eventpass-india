@@ -1,6 +1,6 @@
 import type { Exhibition, Stall } from "@/types/exhibitor";
 
-export const STALLS_PAGE_SIZE = 25;
+export { pageOf } from "./paging";
 
 export type StallStatusFilter = "all" | "available" | "held" | "reserved" | "sold";
 
@@ -51,17 +51,4 @@ export function formatStallSize(size: string | null | undefined): string {
 export function formatStallType(type: string | null | undefined): string {
   if (!type) return "—";
   return type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-export function pageOf<T>(items: T[], page: number, pageSize = STALLS_PAGE_SIZE) {
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  const current = Math.min(Math.max(1, page), totalPages);
-  const start = (current - 1) * pageSize;
-  return {
-    page: current,
-    totalPages,
-    items: items.slice(start, start + pageSize),
-    from: items.length === 0 ? 0 : start + 1,
-    to: Math.min(start + pageSize, items.length),
-  };
 }

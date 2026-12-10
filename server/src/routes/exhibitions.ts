@@ -403,6 +403,41 @@ router.get("/:id/live-stalls", async (req, res) => {
   res.json({ stalls, asOf: new Date().toISOString() });
 });
 
+// Every exhibitor application and participation across the exhibitions the
+// user may view exhibitors for, in one request (the organizer's Exhibitors
+// page used to fan out one call per exhibition). Same scope as
+// GET /:id/exhibitors: organizers where the user holds exhibitionExhibitor:view,
+// exhibitions whose event is not archived. Registered before /:id so
+// "exhibitors" is never read as an exhibition id.
+router.get("/exhibitors", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "exhibitionExhibitor:view");
+  if (organizerIds.length === 0) return res.json({ exhibitions: [], participants: [] });
+  const visibleExhibitions = {
+    organizerId: { in: organizerIds },
+    OR: [{ eventId: null }, { event: { archivedAt: null } }],
+  };
+  const [exhibitions, participants] = await Promise.all([
+    prisma.exhibition.findMany({
+      where: visibleExhibitions,
+      select: { id: true, name: true, status: true, startDate: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.exhibitionExhibitor.findMany({
+      where: { exhibition: visibleExhibitions },
+      include: {
+        business: { select: { id: true, companyName: true } },
+        stalls: { select: { id: true, code: true }, orderBy: { code: "asc" } },
+        exhibition: { select: { name: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  res.json({
+    exhibitions,
+    participants: participants.map(({ exhibition, ...participant }) => ({ ...participant, exhibitionName: exhibition.name })),
+  });
+});
+
 router.get("/:id", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "exhibition:view");
   const exhibition = organizerIds.length
