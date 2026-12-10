@@ -20,6 +20,7 @@ import {
   parseVisitorScope,
   visitorEventOptions,
 } from "../lib/organizerVisitors";
+import { listOrganizerTicketTypes } from "../lib/organizerTicketTypes";
 
 const router = Router();
 
@@ -333,6 +334,19 @@ router.get("/visitors/export", requireOrganizerAccess, async (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="visitors-${new Date().toISOString().slice(0, 10)}.csv"`);
   return res.send(csv);
+});
+
+// -------- Ticket types: every ticket type across the organizer's events, with sales --------
+
+router.get("/ticket-types", requireOrganizerAccess, async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "booking:view");
+  if (organizerIds.length === 0) return res.json({ events: [], ticketTypes: [], showRevenue: false });
+  const moneyOrganizerIds = (await organizerIdsWithPermission(req.user!, "payment:view")).filter((id) => organizerIds.includes(id));
+  const [events, ticketTypes] = await Promise.all([
+    visitorEventOptions(organizerIds),
+    listOrganizerTicketTypes(organizerIds, moneyOrganizerIds),
+  ]);
+  return res.json({ events, ticketTypes, showRevenue: moneyOrganizerIds.length > 0 });
 });
 
 // -------- Stall bookings --------

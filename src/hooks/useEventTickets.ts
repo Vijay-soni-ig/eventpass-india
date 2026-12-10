@@ -40,7 +40,10 @@ export function useCreateEventTicketType(eventId: string) {
   return useMutation({
     mutationFn: (data: TicketPayload & { currency?: string }) =>
       api.post<{ ticket: OrganizerEventTicket }>("/api/organizer/event-tickets", { eventId, ...data }).then((r) => r.ticket),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] }),
+    ]),
   });
 }
 
@@ -49,7 +52,10 @@ export function useUpdateEventTicketType(eventId: string) {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<TicketPayload> }) =>
       api.patch<{ ticket: OrganizerEventTicket }>("/api/organizer/event-tickets/" + id, data).then((r) => r.ticket),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] }),
+    ]),
   });
 }
 
@@ -57,6 +63,9 @@ export function useArchiveEventTicketType(eventId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete<{ ticket: OrganizerEventTicket }>("/api/organizer/event-tickets/" + id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ticketsKey(eventId) }),
+      queryClient.invalidateQueries({ queryKey: ["organizer-ticket-types"] }),
+    ]),
   });
 }

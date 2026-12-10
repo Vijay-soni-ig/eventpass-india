@@ -8,15 +8,16 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { useCreateTicketType, useUpdateTicketType, useDeleteTicketType } from "@/hooks/exhibitor/useExhibitions";
-import { useTicketBookings } from "@/hooks/exhibitor/useBookings";
-import { soldTotals } from "@/lib/bookingTotals";
+import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTypes";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
 
 export default function Tickets() {
   const { exhibition, canManageTickets } = useOutletContext<EventWorkspaceContext>();
-  const { data: attendeeBookings = [], isLoading: bookingsLoading, isError: bookingsError, refetch: refetchBookings } = useTicketBookings(exhibition.id);
+  // Sold counts include older bookings and orders through the event checkout.
+  const { data: salesData, isLoading: bookingsLoading, isError: bookingsError, refetch: refetchBookings } = useOrganizerTicketTypes();
+  const soldByTicketType = new Map((salesData?.ticketTypes ?? []).map((row) => [row.key, row.sold]));
   const createTicketType = useCreateTicketType(exhibition.id);
   const updateTicketType = useUpdateTicketType(exhibition.id);
   const deleteTicketType = useDeleteTicketType(exhibition.id);
@@ -141,7 +142,7 @@ export default function Tickets() {
           </thead>
           <tbody className="divide-y divide-border">
             {ticketTypes.map((ticket) => {
-              const sold = soldTotals(attendeeBookings.filter((b) => b.ticketTypeId === ticket.id)).quantity;
+              const sold = soldByTicketType.get(`exhibition:${ticket.id}`) ?? 0;
               if (editingTicketId === ticket.id) {
                 return (
                   <tr key={ticket.id} className="bg-secondary/20">
