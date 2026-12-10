@@ -154,18 +154,18 @@ export default function UniversalEventTickets() {
   return (
     <div className="space-y-6">
       <UniversalEventWorkspaceNav eventId={event.id} />
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Button variant="ghost" size="icon" asChild>
           <Link to={`/organizer/events/${event.id}`} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Link>
         </Button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-display text-page-title">Tickets</h1>
             <Badge>{event.status}</Badge>
           </div>
           <p className="mt-1 truncate text-sm text-muted-foreground">{event.title}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {event.status === "PUBLISHED" && (
             <Button asChild variant="outline">
               <Link to={`/event/${event.id}/tickets`}>View public tickets <ExternalLink className="ml-2 h-4 w-4" /></Link>
