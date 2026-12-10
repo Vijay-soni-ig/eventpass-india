@@ -8,6 +8,7 @@ import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import type { EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
+import { linesFromTickets, ticketOrderLinesLabel } from "@/lib/ticketOrderLines";
 
 interface Props {
   orderId: string;
@@ -80,6 +81,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
 
       <div className="mx-auto mt-6 max-w-md rounded-xl border border-border p-5 text-left">
         <p className="font-semibold">{event.title}</p>
+        {tickets.length > 0 && <p className="mt-1 text-sm">{ticketOrderLinesLabel(linesFromTickets(tickets))}</p>}
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{formatEventDays(start, end)}</p>
         {location && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{location}</p>}
 
