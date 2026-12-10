@@ -11,6 +11,9 @@ export interface OrganizerPayment {
   refundedAmount: string | number;
   currency: string;
   provider: string | null;
+  /** The gateway's own payment and order ids, for matching against its records. */
+  providerPaymentId?: string | null;
+  providerOrderId?: string | null;
   status: PaymentStatus;
   createdAt: string;
 }
