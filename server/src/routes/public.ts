@@ -1341,7 +1341,7 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       seoTitle: true,
       seoDescription: true,
       seoImageUrl: true,
-      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true } },
+      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true, kycStatus: true } },
       moduleEnablements: { where: { enabled: true }, select: { moduleType: true, config: true } },
       exhibition: { select: { id: true } },
     },

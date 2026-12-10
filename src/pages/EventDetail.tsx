@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Phone, Share2, Ticket, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Phone, Share2, Ticket, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -213,15 +213,23 @@ export default function EventDetail() {
           </Alert>
         )}
         <div className="overflow-hidden rounded-2xl border bg-card">
-          <div className="h-56 w-full bg-muted sm:h-72 lg:h-96">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
+          <div className="h-56 w-full bg-muted sm:h-72 lg:h-80">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
             <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
-            <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
+              {showEventTickets && !ended && (
+                <div className="hidden shrink-0 items-center gap-4 rounded-xl border bg-muted/40 px-4 py-3 lg:flex" data-testid="event-first-screen-cta">
+                  {minTicket !== null && <div><p className="text-xs text-muted-foreground">Tickets from</p><p className="font-display text-xl font-semibold">{ticketPrice(minTicket, ticketPreview[0].currency)}</p></div>}
+                  <Button asChild className="gap-2"><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />Get tickets</Link></Button>
+                </div>
+              )}
+            </div>
             {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p></div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p>{event.organizer.kycStatus === "verified" && <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700" data-testid="organizer-verified"><BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />Verified organizer</p>}</div></div>
             </div>
           </div>
         </div>
