@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { dominantFill, oddFills, type Rgb } from "./fillColour";
+import type { RasterImage } from "./rasterDetect";
+
+function paint(width: number, height: number, colourAt: (x: number, y: number) => Rgb): RasterImage {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const [r, g, b] = colourAt(x, y);
+      const p = (y * width + x) * 4;
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+      data[p + 3] = 255;
+    }
+  }
+  return { width, height, data };
+}
+const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+
+describe("dominantFill", () => {
+  it("returns the box's fill and ignores dark lettering", () => {
+    const image = paint(100, 100, (x, y) => (x > 40 && x < 60 && y > 45 && y < 55 ? [0, 0, 0] : [200, 220, 240]));
+    const fill = dominantFill(image, square(10, 10, 80));
+    expect(fill).not.toBeNull();
+    expect(Math.round(fill![0])).toBe(200);
+    expect(Math.round(fill![2])).toBe(240);
+  });
+
+  it("returns a dark fill when everything is dark", () => {
+    const image = paint(40, 40, () => [10, 20, 60]);
+    expect(dominantFill(image, square(0, 0, 40))![2]).toBeCloseTo(60, 0);
+  });
+});
+
+describe("oddFills", () => {
+  const grey: Rgb = [220, 220, 220];
+  const green: Rgb = [180, 235, 180];
+  const fills: (Rgb | null)[] = [grey, grey, grey, grey, grey, green, grey, null];
+
+  it("flags unnumbered shapes whose fill no numbered stall has", () => {
+    expect(Array.from(oddFills(fills, new Set([0, 1, 2, 3, 4]), 5))).toEqual([5]);
+  });
+
+  it("keeps a fill that two or more numbered stalls share", () => {
+    const mixed: (Rgb | null)[] = [grey, grey, grey, green, green, green, grey];
+    expect(oddFills(mixed, new Set([0, 1, 2, 3, 4]), 5).size).toBe(0);
+  });
+
+  it("does nothing when too few stalls were numbered", () => {
+    expect(oddFills(fills, new Set([0, 1]), 5).size).toBe(0);
+  });
+});

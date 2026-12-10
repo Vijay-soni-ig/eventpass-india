@@ -112,11 +112,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               : null;
 
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
-  function applyOcrLabels(labels: TextEntity[]) {
+  function applyOcrLabels(labels: TextEntity[], notStalls: TextEntity[] = []) {
     setEntities((current) => (current ? [...current.filter((e) => !(e.kind === "text" && e.layer === OCR_LAYER)), ...labels] : current));
     // Chairs, tables, rooms and legend icons are boxes too. Once numbers are read, untick the unnumbered boxes that are
     // far from the size of the numbered stalls; an earlier automatic unticking is replaced, the organizer's own choices stay.
-    const flagged = unlikeNumberedStalls(allCandidates, new Set(assignLabels(allCandidates, labels).keys()));
+    const flagged = unlikeNumberedStalls(allCandidates, new Set(assignLabels(allCandidates, labels).keys()), new Set(assignLabels(allCandidates, notStalls).keys()));
     setExcluded((current) => {
       const next = new Set(current);
       autoUnticked.forEach((id) => next.delete(id));
@@ -397,7 +397,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               {autoUnticked.size > 0 && (
                 <p className="text-xs text-muted-foreground" role="status">
                   {autoUnticked.size} shape{autoUnticked.size === 1 ? " was" : "s were"} unticked because {autoUnticked.size === 1 ? "it is" : "they are"} much bigger or smaller than the stalls
-                  whose numbers were read (tables, chairs, rooms, legend). Tick any that are real stalls.
+                  whose numbers were read, hold a word instead of a number, or are filled with a colour none of the numbered stalls has (tables, chairs, rooms, legend, catering). Tick any that are real stalls.
                 </p>
               )}
               {parsedMeta.source === "image" && (

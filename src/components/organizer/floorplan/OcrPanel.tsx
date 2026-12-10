@@ -15,7 +15,7 @@ interface OcrPanelProps {
   shapes: ShapeEntity[];
   disabled?: boolean;
   /** Called with the numbers that were read; replaces any earlier read. */
-  onLabels: (labels: TextEntity[]) => void;
+  onLabels: (labels: TextEntity[], notStalls: TextEntity[]) => void;
 }
 
 /**
@@ -62,7 +62,7 @@ export function OcrPanel({ imageFile, shapes, disabled, onLabels }: OcrPanelProp
       });
       if (controller.signal.aborted) return;
       setResult(read);
-      onLabels(read.labels);
+      onLabels(read.labels, read.notStalls);
       setPhase("done");
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
