@@ -24,6 +24,8 @@ import { AUDIENCE_LABEL, campaignDelivery, campaignStatus } from "@/lib/campaign
 import { formatDateTime } from "@/lib/dateFormat";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 
 function AudienceSize({ eventId, audience }: { eventId: string; audience: WhatsAppCampaign["audience"] }) {
   const { data, isLoading, isError } = useWhatsAppAudienceSize(eventId, audience);
@@ -50,6 +52,8 @@ function AudienceSize({ eventId, audience }: { eventId: string; audience: WhatsA
 }
 
 export default function Marketing() {
+  const { user } = useAuth();
+  const canManage = hasOrganizerPermission(user?.roles, "whatsappCampaign:manage");
   const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useEvents({ page: 1, limit: 100 });
   const events = data?.events ?? [];
   const [searchParams, setSearchParams] = useSearchParams();
@@ -118,7 +122,7 @@ export default function Marketing() {
       <PageHeader
         title="Marketing"
         description="Send WhatsApp updates to the people registered for or holding tickets to your events."
-        actions={<Button onClick={() => setOpen((v) => !v)}><Plus className="mr-2 h-4 w-4" />New campaign</Button>}
+        actions={canManage ? <Button onClick={() => setOpen((v) => !v)}><Plus className="mr-2 h-4 w-4" />New campaign</Button> : undefined}
       />
 
       <div className="grid gap-2 sm:max-w-md">
@@ -131,7 +135,7 @@ export default function Marketing() {
         </Select>
       </div>
 
-      {open && selectedEventId && (
+      {canManage && open && selectedEventId && (
         <div className="rounded-xl border border-border bg-card p-5 space-y-4">
           <h2 className="font-semibold">New campaign</h2>
           <div className="grid gap-4 md:grid-cols-2">
@@ -188,7 +192,7 @@ export default function Marketing() {
                       {delivery ?? `Created ${formatDateTime(c.createdAt)}`}
                     </p>
                   </div>
-                  {c.status === "DRAFT" && (
+                  {canManage && c.status === "DRAFT" && (
                     <div className="flex shrink-0 gap-2">
                       <Button variant="ghost" size="sm" onClick={() => doDiscard(c)} disabled={cancel.isPending}><Trash2 className="mr-2 h-4 w-4" />Discard</Button>
                       <Button size="sm" onClick={() => doSend(c)} disabled={send.isPending}><Send className="mr-2 h-4 w-4" />Send</Button>
