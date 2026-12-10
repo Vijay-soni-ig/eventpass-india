@@ -3,11 +3,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { BarChart3, CheckCircle2, ClipboardList, Ticket, Users } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { api } from "@/lib/apiClient";
+import { api, ApiError } from "@/lib/apiClient";
+import { Link } from "react-router-dom";
 import { useEvents } from "@/hooks/useEvents";
 import { sourceLabel } from "@/lib/trafficSource";
 
@@ -28,6 +30,8 @@ export default function EventAnalytics() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  // 409: the Analytics module is off for this event. That is a setting to change, not a failure.
+  const [moduleOff, setModuleOff] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
@@ -39,9 +43,10 @@ export default function EventAnalytics() {
     let cancelled = false;
     setLoading(true);
     setError(false);
+    setModuleOff(false);
     api.get<Analytics>(`/api/organizer/event-analytics/${eventId}`)
       .then((value) => { if (!cancelled) setAnalytics(value); })
-      .catch(() => { if (!cancelled) setError(true); })
+      .catch((err) => { if (cancelled) return; if (err instanceof ApiError && err.status === 409) setModuleOff(true); else setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [eventId, retryKey]);
@@ -62,7 +67,9 @@ export default function EventAnalytics() {
           </>
         }
       />
-      {loading ? <LoadingState label="Loading event analytics..." /> : error || !analytics ? (
+      {loading ? <LoadingState label="Loading event analytics..." /> : moduleOff ? (
+        <EmptyState icon={BarChart3} title="Analytics is turned off for this event" description="Turn on the Analytics module in the event settings to see registrations, tickets and sales here." action={<Button asChild variant="outline"><Link to={`/organizer/events/${eventId}/edit`}>Open event settings</Link></Button>} />
+      ) : error || !analytics ? (
         <ErrorState title="Couldn't load event analytics" description="Please try again." onRetry={() => setRetryKey((value) => value + 1)} />
       ) : (
         <>
