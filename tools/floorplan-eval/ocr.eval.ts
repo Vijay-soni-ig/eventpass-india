@@ -26,6 +26,17 @@ import type { ShapeEntity } from "@/components/organizer/floorplan/vectorImport/
 
 const DIR = path.resolve(process.env.FLOORPLAN_DIR ?? "tools/floorplan-eval/plans");
 const ONLY = (process.env.ONLY ?? "").toLowerCase();
+function loadExpected(): Map<string, number> {
+  const file = path.join(DIR, "expected.csv");
+  const map = new Map<string, number>();
+  if (!existsSync(file)) return map;
+  for (const line of readFileSync(file, "utf8").split(/\r?\n/).slice(1)) {
+    const [name, count] = line.split(",");
+    if (name && Number.isFinite(Number(count))) map.set(name.trim(), Number(count));
+  }
+  return map;
+}
+
 const WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.";
 const LANG_PATH = path.resolve("node_modules/@tesseract.js-data/eng/4.0.0_best_int");
 
@@ -41,6 +52,8 @@ interface Row {
   distinct: number;
   /** Boxes the review screen would untick as unlike the numbered stalls. */
   unticked: number;
+  /** Stalls you counted by hand (expected.csv), if any. */
+  expected?: number;
   sample: string[];
   seconds: number;
   note: string;
@@ -102,6 +115,7 @@ describe("stall number reader (OCR) on real plans", () => {
       return { text: data.text ?? "", confidence: typeof data.confidence === "number" ? data.confidence : 0 };
     };
 
+    const expected = loadExpected();
     const rows: Row[] = [];
     try {
       for (const file of files) {
@@ -151,6 +165,7 @@ describe("stall number reader (OCR) on real plans", () => {
           row.note = error instanceof Error ? error.message : String(error);
         }
         row.seconds = Math.round((Date.now() - started) / 100) / 10;
+        row.expected = expected.get(file);
         rows.push(row);
         console.log(`${file}: stalls ${row.stalls}, unticked ${row.unticked}, read ${row.read}, unreadable ${row.unreadable}, blank ${row.blank} (${row.seconds}s) ${row.note}`);
       }
@@ -158,8 +173,23 @@ describe("stall number reader (OCR) on real plans", () => {
       await worker.terminate();
     }
 
-    const lines = ["# OCR measurement", "", "| File | Size | Stalls | Read | Unreadable | Blank | Distinct | Unticked | First reads | Seconds | Note |", "|---|---|---|---|---|---|---|---|---|---|---|"];
-    for (const r of rows) lines.push(`| ${r.file} | ${r.width}x${r.height} | ${r.stalls} | ${r.read} | ${r.unreadable} | ${r.blank} | ${r.distinct} | ${r.unticked} | ${r.sample.join(" ")} | ${r.seconds} | ${r.note} |`);
+    const lines = ["# OCR measurement", "", "| File | Size | Stalls | Read | Unreadable | Blank | Distinct | Unticked | Left ticked | Counted | Off by | First reads | Seconds | Note |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"];
+    let off = 0;
+    let counted = 0;
+    for (const r of rows) {
+      const left = r.stalls - r.unticked;
+      const diff = r.expected === undefined ? "" : String(left - r.expected);
+      if (r.expected !== undefined) {
+        off += Math.abs(left - r.expected);
+        counted += r.expected;
+      }
+      lines.push(`| ${r.file} | ${r.width}x${r.height} | ${r.stalls} | ${r.read} | ${r.unreadable} | ${r.blank} | ${r.distinct} | ${r.unticked} | ${left} | ${r.expected ?? ""} | ${diff} | ${r.sample.join(" ")} | ${r.seconds} | ${r.note} |`);
+    }
+    if (counted > 0) {
+      const summary = `Left ticked vs counted: off by ${off} stalls in total across ${counted} counted (${Math.round((off / counted) * 100)}%).`;
+      lines.push("", summary);
+      console.log(summary);
+    }
     writeFileSync(path.join(DIR, "ocr-report.md"), lines.join("\n") + "\n");
     writeFileSync(path.join(DIR, "ocr-report.json"), JSON.stringify(rows, null, 2));
   });
