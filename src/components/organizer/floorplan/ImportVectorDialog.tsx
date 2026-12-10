@@ -404,7 +404,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                 </p>
               )}
               {parsedMeta.source === "image" && parsedMeta.frame && Math.max(parsedMeta.frame.width, parsedMeta.frame.height) < SMALL_IMAGE_SIDE && (
-                <p className="text-xs text-amber-700 dark:text-amber-400" role="status">
+                <p className="text-xs text-warning-ink" role="status">
                   This picture is small ({Math.round(parsedMeta.frame.width)} x {Math.round(parsedMeta.frame.height)} px), so printed numbers may be too tiny to read and some stalls may be
                   missed. A larger export of the plan (at least {SMALL_IMAGE_SIDE} px on the long side) reads better.
                 </p>
