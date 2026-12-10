@@ -6,7 +6,8 @@ import { escapeCsvCell } from "./csv";
  * The organizer's Visitors list: every ticket holder across their events.
  *
  * Two sources feed it. Tickets bought through the event checkout live in
- * `event_tickets` (one row per ticket, with its own holder). Exhibitions that
+ * `event_tickets` (one row per ticket, with its own holder); an exhibition sells
+ * them on its linked event, so those rows carry the exhibition too. Exhibitions that
  * sold tickets before that checkout existed keep their `ticket_bookings`
  * (one row per booking, possibly for several people). Both are read through
  * one UNION so the list can be filtered, counted and paged in the database.
@@ -67,8 +68,8 @@ function visitorsSource(organizerIds: string[]) {
     SELECT t.id,
            'ticket'::text AS source,
            e.id AS "eventId",
-           NULL::text AS "exhibitionId",
-           e.title AS "eventName",
+           ex.id AS "exhibitionId",
+           COALESCE(ex.name, e.title) AS "eventName",
            tt.name AS "ticketTypeName",
            t.attendee_name AS name,
            t.attendee_email AS email,
@@ -86,6 +87,7 @@ function visitorsSource(organizerIds: string[]) {
       FROM event_tickets t
       JOIN events e ON e.id = t.event_id
       JOIN event_ticket_types tt ON tt.id = t.event_ticket_type_id
+      LEFT JOIN exhibitions ex ON ex."eventId" = e.id
      WHERE e."organizerId" IN (${organizers})
        AND e."archivedAt" IS NULL
     UNION ALL

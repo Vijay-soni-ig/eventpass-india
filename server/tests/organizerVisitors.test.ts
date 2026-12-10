@@ -181,3 +181,25 @@ test("rejects a bad event filter and needs sign-in", async () => {
   const anonymous = await fetch(`${baseUrl}/api/bookings/visitors`);
   assert.equal(anonymous.status, 401);
 });
+
+test("tickets an exhibition sold through the event checkout show under that exhibition", async () => {
+  const { organizer, exhibitionId } = await organizerWithVisitors("linked");
+  const linkedEventId = (await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId } })).eventId;
+  assert.ok(linkedEventId, "the exhibition has a linked event");
+  eventIds.push(linkedEventId);
+  const ticketType = await prisma.eventTicketType.create({ data: { eventId: linkedEventId, name: "Expo Pass", capacity: 50, maxPerOrder: 5, price: 200, status: "ACTIVE" } });
+  const buyer = await prisma.user.findFirstOrThrow({ where: { email: `visitors-buyer-linked-${ts}@example.com` } });
+  const pricingVersion = await prisma.pricingVersion.findFirstOrThrow({ where: { active: true } });
+  const payment = await prisma.payment.create({ data: { amount: 200, baseAmount: 200, organizerAmount: 200, currency: "INR", provider: "mock", status: "paid", pricingVersion: { connect: { id: pricingVersion.id } } } });
+  const order = await prisma.eventTicketOrder.create({ data: { eventId: linkedEventId, userId: buyer.id, paymentId: payment.id, quantity: 1, subtotal: 200, totalAmount: 200, currency: "INR", status: "PAID" } });
+  await prisma.eventTicket.create({
+    data: { eventId: linkedEventId, eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: buyer.id, attendeeName: "Expo Guest", attendeeEmail: `expo-guest-${ts}@example.com`, ticketCode: `VIS-expo-${ts}`, qrTokenHash: `vis-hash-expo-${ts}` },
+  });
+
+  const { body } = await getVisitors(organizer.token, `?event=exhibition:${exhibitionId}`);
+  assert.deepEqual(body.visitors.map((v) => v.name).sort(), ["Expo Guest", "Walk-in linked"]);
+  const expo = body.visitors.find((v) => v.name === "Expo Guest");
+  assert.equal(expo?.source, "ticket");
+  const exhibitionName = (await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId } })).name;
+  assert.equal(expo?.eventName, exhibitionName);
+});
