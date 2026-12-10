@@ -1,184 +1,210 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Search, Filter, Download, Target, BarChart3 } from "lucide-react";
+import { Search, Download, Target, BarChart3, ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { toast } from "sonner";
-import { useOrganizerLeads, exportOrganizerLeads, type LeadStatus } from "@/hooks/organizer/useOrganizerLeads";
+import { useOrganizerLeadsOverview } from "@/hooks/organizer/useOrganizerLeads";
+import { api, ApiError } from "@/lib/apiClient";
 import { formatShortDate } from "@/lib/dateFormat";
+import { cn } from "@/lib/utils";
+import { pageBounds, visitorEventFromParams } from "@/lib/visitorList";
+import { LEAD_VIEWS, leadDetailPath, leadQuery, leadStatusBadge, leadStatusLabel, type LeadView } from "@/lib/leadList";
 
-const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
-
-// Phase 21C (P1-2 fix): the organizer "Leads" surface was previously
-// analytics-only (aggregate charts, see Analytics.tsx, still reachable at
-// /organizer/leads/analytics) — an organizer could not see an individual
-// lead, its contact details, or export the underlying list, despite this
-// exact data being fully available to exhibitors for their own leads. This
-// page adds the missing list/search/filter/export, scoped by the new
-// organizer-side lead:view/lead:export grant (see server/src/routes/organizerLeads.ts) —
-// never by widening exhibitor-side lead isolation.
+/**
+ * Every lead exhibitors captured at the organizer's events: leads from
+ * exhibitions and from event lead capture, in one list. Read-only here;
+ * exhibitors manage their own leads.
+ */
 export default function OrganizerLeads() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const event = visitorEventFromParams(searchParams);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | LeadStatus>("all");
-  // Lets the event workspace's "Manage this exhibition" links deep-link here
-  // pre-filtered (e.g. /organizer/leads?exhibitionId=X).
-  const [exhibitionFilter, setExhibitionFilter] = useState(searchParams.get("exhibitionId") ?? "all");
+  const [view, setView] = useState<LeadView>("all");
+  const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
 
-  const { data: leads, isLoading, isError, refetch } = useOrganizerLeads(
-    statusFilter === "all" ? {} : { status: statusFilter }
-  );
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+  useEffect(() => setPage(1), [event, search, view]);
 
-  const rows = leads ?? [];
-  const exhibitionOptions = useMemo(
-    () => Array.from(new Map(rows.map((l) => [l.exhibitionExhibitor.exhibition.id, l.exhibitionExhibitor.exhibition.name])).entries()),
-    [rows]
-  );
+  const { data, isLoading, isError, isFetching, refetch } = useOrganizerLeadsOverview({ event, view, search, page });
 
-  const filtered = rows.filter((lead) => {
-    if (exhibitionFilter !== "all" && lead.exhibitionExhibitor.exhibition.id !== exhibitionFilter) return false;
-    if (search) {
-      const q = search.toLowerCase();
-      const matches =
-        (lead.visitorName ?? "").toLowerCase().includes(q) ||
-        (lead.visitorEmail ?? "").toLowerCase().includes(q) ||
-        (lead.exhibitionExhibitor.business.companyName ?? "").toLowerCase().includes(q);
-      if (!matches) return false;
-    }
-    return true;
-  });
+  const setEvent = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("exhibitionId");
+    if (value === "all") next.delete("event");
+    else next.set("event", value);
+    setSearchParams(next, { replace: true });
+  };
 
   const handleExport = async () => {
     setExporting(true);
     try {
-      await exportOrganizerLeads(statusFilter === "all" ? {} : { status: statusFilter });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to export leads");
+      const blob = await api.download(`/api/organizer/leads/overview/export${leadQuery({ event, view, search })}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${data?.total ?? 0} lead${data?.total === 1 ? "" : "s"}.`);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to export leads");
     } finally {
       setExporting(false);
     }
   };
 
-  if (isLoading) return <LoadingState label="Loading leads..." />;
-  if (isError) return <ErrorState description="Could not load leads." onRetry={() => refetch()} />;
+  const total = data?.total ?? 0;
+  const bounds = pageBounds(data?.page ?? 1, data?.pageSize ?? 25, total);
+  const showEventColumn = event === "all";
+  const nothingYet = data?.counts.all === 0 && event === "all" && !search;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Leads" description="Leads captured by exhibitors across your exhibitions"
+        title="Leads"
+        description="Leads exhibitors captured at your events and exhibitions"
         actions={
           <>
-            <div className="flex flex-wrap gap-3">
-          <Button variant="outline" asChild>
-            <Link to="/organizer/leads/analytics">
-              <BarChart3 className="w-4 h-4 mr-2" />
-              View analytics
-            </Link>
-          </Button>
-          <Button variant="outline" onClick={handleExport} disabled={exporting || rows.length === 0}>
-            <Download className="w-4 h-4 mr-2" />
-            {exporting ? "Exporting..." : "Export CSV"}
-          </Button>
-        </div>
+            <Button variant="outline" asChild>
+              <Link to="/organizer/leads/analytics">
+                <BarChart3 className="w-4 h-4 mr-2" />
+                View analytics
+              </Link>
+            </Button>
+            <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0} title={total === 0 ? "No leads to export" : "Export the leads in this list"}>
+              <Download className="w-4 h-4 mr-2" />
+              {exporting ? "Exporting..." : "Export CSV"}
+            </Button>
           </>
         }
       />
 
-      {rows.length === 0 ? (
-        <EmptyState
-          icon={Target}
-          title="No leads yet"
-          description="Once exhibitors at your exhibitions start capturing leads, they'll appear here."
-        />
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+          <Input
+            aria-label="Search leads by visitor, company or exhibitor"
+            placeholder="Search by visitor, company or exhibitor..."
+            className="pl-9"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
+        <Select value={event} onValueChange={setEvent}>
+          <SelectTrigger aria-label="Filter by event" className="sm:w-72">
+            <SelectValue placeholder="All events" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All events</SelectItem>
+            {(data?.events ?? []).map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.name}
+                {option.kind === "exhibition" ? " (exhibition)" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <LoadingState label="Loading leads..." />
+      ) : isError || !data ? (
+        <ErrorState description="Could not load leads." onRetry={() => refetch()} />
       ) : (
         <>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                aria-label="Search leads by visitor name, email, or exhibitor"
-                placeholder="Search by visitor name, email, or exhibitor..."
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-              <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
-                <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Exhibition" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All exhibitions</SelectItem>
-                {exhibitionOptions.map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-              <SelectTrigger aria-label="Filter by status" className="w-full sm:w-40">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All status</SelectItem>
-                {statusOptions.map((s) => (
-                  <SelectItem key={s} value={s} className="capitalize">
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div role="group" aria-label="Filter by lead status" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {LEAD_VIEWS.map((tile) => (
+              <button
+                key={tile.value}
+                type="button"
+                aria-pressed={view === tile.value}
+                onClick={() => setView(tile.value)}
+                className={cn(
+                  "rounded-xl border bg-card px-4 py-3 text-left transition-colors hover:border-primary/50",
+                  view === tile.value ? "border-primary ring-1 ring-primary" : "border-border"
+                )}
+              >
+                <span className={cn("block text-xl font-bold", tile.tone)}>{data.counts[tile.value]}</span>
+                <span className="block text-sm text-muted-foreground">{tile.label}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-            <StackTable className="w-full">
-              <thead className="bg-secondary/50">
-                <tr>
-                  <th className="text-left p-4 text-sm font-medium">Visitor</th>
-                  <th className="text-left p-4 text-sm font-medium">Exhibition</th>
-                  <th className="text-left p-4 text-sm font-medium">Exhibitor Business</th>
-                  <th className="text-left p-4 text-sm font-medium">Status</th>
-                  <th className="text-left p-4 text-sm font-medium">Captured</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((lead) => (
-                  <tr key={lead.id} className="hover:bg-secondary/30">
-                    <td className="p-4">
-                      <Link to={`/organizer/leads/${lead.id}`} className="font-medium hover:text-primary transition-colors">
-                        {lead.visitorName ?? lead.ticketBooking?.attendeeName ?? "Unknown"}
-                      </Link>
-                      <p className="text-sm text-muted-foreground">{lead.visitorEmail ?? lead.ticketBooking?.attendeeEmail ?? "—"}</p>
-                    </td>
-                    <td className="p-4 text-muted-foreground">{lead.exhibitionExhibitor.exhibition.name}</td>
-                    <td className="p-4 text-muted-foreground">{lead.exhibitionExhibitor.business.companyName ?? "—"}</td>
-                    <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary capitalize">
-                        {lead.status}
-                      </span>
-                    </td>
-                    <td className="p-4 text-muted-foreground">{formatShortDate(lead.capturedAt)}</td>
-                  </tr>
-                ))}
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      No leads match your filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </StackTable>
-          </div>
+          {total === 0 ? (
+            <EmptyState
+              icon={Target}
+              title={nothingYet ? "No leads yet" : "No leads match your filters"}
+              description={nothingYet ? "Once exhibitors at your events start capturing leads, they'll appear here." : undefined}
+            />
+          ) : (
+            <div className={cn("bg-card border border-border rounded-xl overflow-hidden", isFetching && "opacity-70")} aria-busy={isFetching}>
+              <div className="overflow-x-auto">
+                <StackTable className="w-full">
+                  <thead className="bg-secondary/50">
+                    <tr>
+                      <th className="text-left p-4 text-sm font-medium">Visitor</th>
+                      {showEventColumn && <th className="text-left p-4 text-sm font-medium">Event</th>}
+                      <th className="text-left p-4 text-sm font-medium">Captured by</th>
+                      <th className="text-left p-4 text-sm font-medium">Status</th>
+                      <th className="text-left p-4 text-sm font-medium">Captured</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {data.leads.map((lead) => (
+                      <tr key={`${lead.source}-${lead.id}`} className="hover:bg-secondary/30">
+                        <td className="p-4">
+                          <Link to={leadDetailPath(lead)} className="font-medium text-primary hover:underline">
+                            {lead.name || "Unnamed visitor"}
+                          </Link>
+                          <p className="text-sm text-muted-foreground break-all">
+                            {[lead.email, lead.phone].filter(Boolean).join(" · ") || "No contact details"}
+                          </p>
+                          {lead.company && <p className="text-xs text-muted-foreground">{lead.company}</p>}
+                        </td>
+                        {showEventColumn && <td className="p-4 text-muted-foreground">{lead.eventName}</td>}
+                        <td className="p-4 text-muted-foreground">{lead.exhibitorName ?? "—"}</td>
+                        <td className="p-4">
+                          <StatusBadge status={leadStatusBadge(lead.status)} label={leadStatusLabel(lead.status)} />
+                          {lead.priority === "high" && <p className="mt-1 text-xs text-warning-ink">High priority</p>}
+                        </td>
+                        <td className="p-4 text-muted-foreground whitespace-nowrap">{formatShortDate(lead.capturedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </StackTable>
+              </div>
+              <div className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm text-muted-foreground" aria-live="polite">
+                  Showing {bounds.from}–{bounds.to} of {total} leads · Page {data.page} of {bounds.totalPages}
+                </span>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={data.page <= 1 || isFetching} onClick={() => setPage(data.page - 1)}>
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={data.page >= bounds.totalPages || isFetching} onClick={() => setPage(data.page + 1)}>
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

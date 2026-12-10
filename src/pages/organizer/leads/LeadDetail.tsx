@@ -12,16 +12,16 @@ import { formatDateTime } from "@/lib/dateFormat";
 // exhibitor's lead, but managing it (status/priority/notes/assignment)
 // remains an exhibitor-only action via /api/leads, preserving the existing
 // exhibitor lead-ownership model untouched.
-export default function OrganizerLeadDetail() {
+export default function OrganizerLeadDetail({ kind = "exhibition" }: { kind?: "exhibition" | "event" }) {
   const { id } = useParams();
-  const { data: lead, isLoading, isError, refetch } = useOrganizerLead(id);
+  const { data: lead, isLoading, isError, refetch } = useOrganizerLead(id, kind);
 
   if (isLoading) return <LoadingState label="Loading lead..." />;
   if (isError || !lead) {
     return (
       <ErrorState
         title="Lead not found"
-        description="This lead doesn't exist or isn't associated with any of your exhibitions."
+        description="This lead doesn't exist or isn't from one of your events."
         onRetry={() => refetch()}
       />
     );
@@ -69,7 +69,7 @@ export default function OrganizerLeadDetail() {
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6 space-y-4">
-          <h3 className="font-semibold">Exhibition context</h3>
+          <h3 className="font-semibold">Where it was captured</h3>
           <div className="flex items-center gap-3 text-sm">
             <Calendar className="w-4 h-4 text-muted-foreground" />
             <span>{lead.exhibitionExhibitor.exhibition.name}</span>
