@@ -165,7 +165,7 @@ export default function EventTicketCheckout() {
   const checkoutTicketTypeId = (ticket: TicketType) => (linkedCheckoutEnabled ? ticket.eventTicketTypeId : ticket.id);
   // A promo code is priced by the server for the current basket and payment method; it replaces the generic quote.
   const [appliedPromo, setAppliedPromo] = useState<PromoQuote | null>(null);
-  const promoActive = Boolean(appliedPromo?.promoCode) && !registrationId;
+  const promoActive = Boolean(appliedPromo?.promoCode);
   const total = promoActive ? appliedPromo!.totalAmount : (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
   const holdMinutes = payingDirect ? 15 : 10;
   const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
@@ -236,7 +236,7 @@ export default function EventTicketCheckout() {
         if ("expiresAt" in reservation.reservation) setHoldExpiresAt(reservation.reservation.expiresAt);
         created = await api.post<CreatedOrder>(
           "/api/event-ticket-orders",
-          { reservationId: reservation.reservation.id },
+          { reservationId: reservation.reservation.id, ...(promoActive ? { promoCode: appliedPromo!.promoCode } : {}) },
           { "Idempotency-Key": orderKey.current },
         );
       } else {
@@ -461,10 +461,11 @@ export default function EventTicketCheckout() {
                     </label>
                   ))}
                 </fieldset>}
-                {user && !registrationId && !activeReservationId && pricingRequired && basketLines.length > 0 && (
+                {user && !activeReservationId && pricingRequired && basketLines.length > 0 && (
                   <PromoCodeBox
                     lines={basketLines.map((line) => ({ eventTicketTypeId: checkoutTicketTypeId(line.ticket), quantity: line.quantity }))}
-                    paymentMethod={paymentMethod}
+                    // A registration ticket is always paid through the gateway.
+                    paymentMethod={registrationId ? "gateway" : paymentMethod}
                     applied={appliedPromo}
                     onChange={setAppliedPromo}
                     disabled={submitting}

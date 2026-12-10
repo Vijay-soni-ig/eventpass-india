@@ -6,7 +6,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
-import { PROMO_CODE_PATTERN, normalizePromoCode } from "../lib/promoCodes";
+import { PROMO_CODE_PATTERN, countPromoRedemptions, countPromoRedemptionsMany, normalizePromoCode } from "../lib/promoCodes";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -22,6 +22,8 @@ const createSchema = z.object({
   maxRedemptions: z.number().int().min(1).max(1000000).nullable().optional(),
   startsAt: z.string().datetime().nullable().optional(),
   expiresAt: z.string().datetime().nullable().optional(),
+  /** Visitor tickets (the default), stall bookings, or both. */
+  appliesTo: z.enum(["TICKETS", "STALLS", "ALL"]).default("TICKETS"),
 }).superRefine((body, ctx) => {
   if (body.discountType === "PERCENT" && (body.discountValue < 1 || body.discountValue > 100)) {
     ctx.addIssue({ code: "custom", path: ["discountValue"], message: "A percentage discount must be between 1 and 100" });
@@ -39,7 +41,6 @@ const updateSchema = z.object({
   expiresAt: z.string().datetime().nullable().optional(),
 }).strict();
 
-const COUNTED = ["PAYMENT_PENDING", "PAID"] as const;
 const MODULE_DISABLED = "Ticketing module is not enabled for this event";
 
 /** Promo codes belong to ticketing: with the module off, the API refuses them too, not just the screen. */
@@ -48,14 +49,10 @@ async function ticketingEnabled(tx: Prisma.TransactionClient, eventId: string): 
   return enablement !== null;
 }
 
+/** Uses count visitor ticket orders and stall bookings together, the same way checkout does. */
 async function withRedemptions<T extends { id: string }>(promos: T[]) {
   if (promos.length === 0) return [];
-  const groups = await prisma.eventTicketOrder.groupBy({
-    by: ["promoCodeId"],
-    where: { promoCodeId: { in: promos.map((p) => p.id) }, status: { in: [...COUNTED] } },
-    _count: { _all: true },
-  });
-  const counts = new Map(groups.map((g) => [g.promoCodeId, g._count._all]));
+  const counts = await countPromoRedemptionsMany(prisma, promos.map((p) => p.id));
   return promos.map((promo) => ({ ...promo, redemptions: counts.get(promo.id) ?? 0 }));
 }
 
@@ -88,6 +85,7 @@ router.post("/", eventTicketMutationRateLimit, async (req, res) => {
         maxRedemptions: body.maxRedemptions ?? null,
         startsAt: body.startsAt ? new Date(body.startsAt) : null,
         expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
+        appliesTo: body.appliesTo,
         createdByUserId: req.user!.id,
       },
     });
@@ -98,7 +96,7 @@ router.post("/", eventTicketMutationRateLimit, async (req, res) => {
   if (access.kind === "exists") return res.status(409).json({ error: "This code already exists for this event" });
   await logAudit({
     actorUserId: req.user!.id, action: "eventPromoCode.created", entityType: "EventPromoCode", entityId: access.promo.id,
-    metadata: { eventId: body.eventId, code: access.promo.code, discountType: body.discountType, discountValue: body.discountValue, maxRedemptions: body.maxRedemptions ?? null },
+    metadata: { eventId: body.eventId, code: access.promo.code, discountType: body.discountType, discountValue: body.discountValue, maxRedemptions: body.maxRedemptions ?? null, appliesTo: body.appliesTo },
   });
   return res.status(201).json({ promoCode: { ...access.promo, redemptions: 0 } });
 });
@@ -117,7 +115,7 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
     const expiresAt = body.expiresAt !== undefined ? (body.expiresAt ? new Date(body.expiresAt) : null) : existing.expiresAt;
     if (startsAt && expiresAt && startsAt >= expiresAt) return { kind: "invalid", message: "Expiry must be after the start" } as const;
     if (body.maxRedemptions != null) {
-      const used = await tx.eventTicketOrder.count({ where: { promoCodeId: existing.id, status: { in: [...COUNTED] } } });
+      const used = await countPromoRedemptions(tx, existing.id);
       if (body.maxRedemptions < used) return { kind: "invalid", message: `This code has already been used ${used} times, so the limit cannot be lower` } as const;
     }
     const promo = await tx.eventPromoCode.update({

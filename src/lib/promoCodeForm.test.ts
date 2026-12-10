@@ -3,7 +3,7 @@ import { buildPromoPayload, describeDiscount, describeUses, promoState, type Org
 
 const promo = (over: Partial<OrganizerPromoCode> = {}): OrganizerPromoCode => ({
   id: "1", eventId: "e", code: "SAVE", discountType: "PERCENT", discountValue: "20.00", maxRedemptions: null,
-  startsAt: null, expiresAt: null, active: true, redemptions: 0, ...over,
+  startsAt: null, expiresAt: null, active: true, appliesTo: "TICKETS", redemptions: 0, ...over,
 });
 
 describe("promo code labels", () => {
@@ -24,10 +24,14 @@ describe("promo code labels", () => {
 });
 
 describe("buildPromoPayload", () => {
-  const base = { code: " spring 20 ", discountType: "PERCENT" as const, value: "20", limit: "", expires: "" };
+  const base = { code: " spring 20 ", discountType: "PERCENT" as const, value: "20", limit: "", expires: "", appliesTo: "TICKETS" as const };
   it("normalises the code and builds the payload", () => {
     const result = buildPromoPayload(base);
-    expect(result).toEqual({ ok: true, payload: { code: "SPRING20", discountType: "PERCENT", discountValue: 20, maxRedemptions: null, expiresAt: null } });
+    expect(result).toEqual({ ok: true, payload: { code: "SPRING20", discountType: "PERCENT", discountValue: 20, maxRedemptions: null, expiresAt: null, appliesTo: "TICKETS" } });
+  });
+  it("sends what the code is for", () => {
+    const result = buildPromoPayload({ ...base, appliesTo: "STALLS" });
+    expect(result.ok && result.payload.appliesTo).toBe("STALLS");
   });
   it("ends the code at the close of the chosen day in India", () => {
     const result = buildPromoPayload({ ...base, expires: "2026-12-31" });

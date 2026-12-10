@@ -166,7 +166,11 @@ async function failCheckoutInitialization(paymentId: string, error: unknown): Pr
   return failedCheckout;
 }
 
-const createSchema = z.object({ reservationId: z.string().uuid() });
+const createSchema = z.object({
+  reservationId: z.string().uuid(),
+  /** An organizer promo code; checked and priced on the server under the Event lock. */
+  promoCode: z.string().trim().max(40).optional(),
+});
 
 router.post("/", eventTicketOrderRateLimit, async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
@@ -177,7 +181,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     if (!idempotencyKey) return false;
     const existing = await prisma.eventTicketOrder.findFirst({
       where: { userId: req.user!.id, idempotencyKey },
-      include: { payment: true, reservation: true, reservations: true },
+      include: { payment: true, reservation: true, reservations: true, promoCode: { select: { code: true } } },
     });
     if (!existing) return false;
 
@@ -187,6 +191,11 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       res.status(409).json({
         error: "Idempotency key has already been used for a different reservation",
       });
+      return true;
+    }
+    const requestedPromo = parsed.data.promoCode ? normalizePromoCode(parsed.data.promoCode) : null;
+    if ((existing.promoCode?.code ?? null) !== requestedPromo) {
+      res.status(409).json({ error: "Idempotency key has already been used with a different promo code" });
       return true;
     }
 
@@ -261,11 +270,16 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         }
       }
 
-      const breakdown = await calculatePricing(Number(current.unitPrice) * current.quantity, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy });
+      const subtotal = Number(current.unitPrice) * current.quantity;
+      // Registration tickets take a promo code too; it is checked here under the Event lock.
+      const promo = parsed.data.promoCode
+        ? await resolvePromoCode(tx, { eventId: current.eventId, code: parsed.data.promoCode, userId: current.userId, subtotal, now: new Date() })
+        : null;
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: promo?.discountAmount ?? 0 });
       const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: checkoutAccount.provider.name, paymentAccountId: checkoutAccount.paymentAccountId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
-        data: { eventId: current.eventId, reservationId: current.id, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal: Number(current.unitPrice) * current.quantity, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey },
+        data: { eventId: current.eventId, reservationId: current.id, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
         include: { reservation: true, payment: true },
       });
       await tx.eventTicketReservation.update({ where: { id: current.id }, data: { orderId: order.id } });
@@ -285,6 +299,9 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: created.order.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
     return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
   } catch (error) {
+    if (error instanceof PromoCodeError) {
+      return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
+    }
     if (paymentId && await failCheckoutInitialization(paymentId, error)) {
       return res.status(502).json(CHECKOUT_INITIALIZATION_FAILED);
     }
@@ -593,7 +610,7 @@ router.post("/checkout/quote", eventTicketOrderRateLimit, async (req, res) => {
   const quantityById = new Map(lines.map((line) => [line.eventTicketTypeId, line.quantity]));
   const subtotal = types.reduce((sum, type) => sum + Number(type.price) * (quantityById.get(type.id) ?? 0), 0);
   try {
-    const promo = promoCode ? await resolvePromoCode(prisma, { eventId, code: promoCode, userId: req.user!.id, subtotal, now: new Date() }) : null;
+    const promo = promoCode ? await resolvePromoCode(prisma, { eventId, code: promoCode, userId: req.user!.id, subtotal, now: new Date(), lock: false }) : null;
     const breakdown = await calculatePricing(subtotal, {
       processingFeePaidBy: types[0].event.ticketProcessingFeePaidBy,
       noProcessingFee: paymentMethod === "direct",

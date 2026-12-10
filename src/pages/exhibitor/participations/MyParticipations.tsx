@@ -41,7 +41,7 @@ import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { getBookingBlock, type BookingBlock } from "@/lib/exhibitorKyc";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
-import { BookingWizard, type AddOnSelection, type BookingReview } from "@/components/exhibitor/BookingWizard";
+import { BookingWizard, type AddOnSelection, type BookingReview, type InitiateResult } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { formatShortDate } from "@/lib/dateFormat";
 import { BookingProgress } from "@/components/exhibitor/BookingProgress";
@@ -283,34 +283,40 @@ export default function MyParticipations() {
 
   // Resolves true when the booking was prepared (or was already paid), false when it failed,
   // so the wizard knows whether to let the user adjust add-ons and try again.
-  const startPayment = (id: string, addOns: AddOnSelection[]): Promise<boolean> =>
+  const startPayment = (id: string, addOns: AddOnSelection[], promoCode?: string): Promise<InitiateResult> =>
     new Promise((resolve) => {
-      initiatePayment.mutate({ id, addOns }, {
+      initiatePayment.mutate({ id, addOns, promoCode }, {
         onSuccess: ({ booking, payment, order, alreadyPaid }) => {
           if (alreadyPaid) {
             toast.success("This participation has already been paid for.");
             closeWizard();
-            resolve(true);
+            resolve({ ok: true });
             return;
           }
           if (!order) {
             // Another tab or request is still opening this payment; nothing was charged.
             toast.info("Your payment is still being set up. Please try again in a moment.");
             closeWizard();
-            resolve(false);
+            resolve({ ok: false });
             return;
           }
           setBookingReview({ booking, payment, order });
-          resolve(true);
+          resolve({ ok: true });
         },
         onError: (err) => {
+          // A refused promo code is shown next to the code field, not as a toast.
+          const errorCode = err instanceof ApiError ? err.details?.code : undefined;
+          if (typeof errorCode === "string" && errorCode.startsWith("PROMO_")) {
+            resolve({ ok: false, promoError: err.message });
+            return;
+          }
           toast.error(err instanceof Error ? err.message : "Failed to initiate payment");
           if (err instanceof ApiError && err.status === 409) {
             void queryClient.invalidateQueries({ queryKey: ["participations", id, "add-ons"] });
           }
           // A resumed booking that cannot load must not leave an endless spinner.
           if (wizardFor?.status === "payment_pending") closeWizard();
-          resolve(false);
+          resolve({ ok: false });
         },
       });
     });
@@ -527,7 +533,7 @@ export default function MyParticipations() {
           initiating={initiatePayment.isPending}
           resuming={wizardFor.status === "payment_pending"}
           onClose={closeWizard}
-          onInitiate={(selections) => startPayment(wizardFor.id, selections)}
+          onInitiate={(selections, promoCode) => startPayment(wizardFor.id, selections, promoCode)}
           onPay={() => {
             if (!bookingReview?.order) return;
             payingParticipationId.current = wizardFor.id;
