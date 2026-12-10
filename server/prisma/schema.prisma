@@ -2584,7 +2584,6 @@ model EventTicketReservation {
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
   /// Set on orders created before an order could cover several ticket types (pre multi-type checkout).
-  legacyOrder         EventTicketOrder?            @relation("EventTicketOrderLegacyReservation")
   /// The order this hold is paid by. One order covers one reservation per ticket type, all sharing one hold timer.
   orderId             String?
   order               EventTicketOrder?            @relation("EventTicketOrderReservations", fields: [orderId], references: [id], onDelete: SetNull)
@@ -2718,9 +2717,6 @@ model EventTicketOrder {
   discountAmount Decimal                  @default(0) @db.Decimal(10, 2)
   eventId        String
   event          Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  /// Only orders from before multi-type checkout set this; read `reservations` instead.
-  reservationId  String?                  @unique
-  reservation    EventTicketReservation?  @relation("EventTicketOrderLegacyReservation", fields: [reservationId], references: [id], onDelete: Restrict)
   /// One reservation per ticket type in this order.
   reservations   EventTicketReservation[] @relation("EventTicketOrderReservations")
   userId         String

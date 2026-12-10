@@ -182,7 +182,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     if (!idempotencyKey) return false;
     const existing = await prisma.eventTicketOrder.findFirst({
       where: { userId: req.user!.id, idempotencyKey },
-      include: { payment: true, reservation: true, reservations: true, promoCode: { select: { code: true } } },
+      include: { payment: true, reservations: true, promoCode: { select: { code: true } } },
     });
     if (!existing) return false;
 
@@ -280,9 +280,10 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: checkoutAccount.provider.name, paymentAccountId: checkoutAccount.paymentAccountId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
-        data: { eventId: current.eventId, reservationId: current.id, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
-        include: { reservation: true, payment: true },
+        data: { eventId: current.eventId, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
+        include: { payment: true },
       });
+      // The order covers this one reservation through reservation.orderId, like a multi-type order.
       await tx.eventTicketReservation.update({ where: { id: current.id }, data: { orderId: order.id } });
       return { order, payment, breakdown };
     });
@@ -290,14 +291,14 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
     if (created.breakdown.totalAmount === 0) {
       const result = await applyPaymentOutcome(created.payment.id, "paid", { providerPaymentId: `free_${created.payment.id}` });
       const payment = result.payment ?? created.payment;
-      await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: created.order.reservationId, paymentId: payment.id, totalAmount: 0 } });
+      await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: parsed.data.reservationId, paymentId: payment.id, totalAmount: 0 } });
       return res.status(201).json({ order: { ...created.order, status: "PAID" }, payment, checkout: null });
     }
 
     const provider = checkoutAccount.provider;
     const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId: created.order.eventId, reservationId: reservation.id, eventTicketOrderId: created.order.id, userId: req.user!.id } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
-    await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: created.order.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
+    await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: parsed.data.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
     return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
   } catch (error) {
     if (error instanceof PromoCodeError) {
@@ -702,7 +703,7 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
 });
 
 router.get("/mine", async (req, res) => {
-  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservation: { include: { event: true, eventTicketType: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
+  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
   res.json({ orders });
 });
 

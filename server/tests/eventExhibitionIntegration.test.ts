@@ -539,7 +539,7 @@ test("linked Exhibition availability and Event reservations enforce the combined
       await prisma.eventTicketOrder.create({
         data: {
           eventId,
-          reservationId: reservation.id, reservations: { connect: { id: reservation.id } },
+          reservations: { connect: { id: reservation.id } },
           userId: visitorId,
           paymentId: payment.id,
           quantity: params.quantity,
@@ -715,9 +715,9 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
     assert.equal(checkoutBlockedByPause, true, "checkout must wait behind the Event lock held by the Exhibition lifecycle update");
     assert.equal(pauseResponse.status, 200, await pauseResponse.clone().text());
     assert.equal(checkoutResponse.status, 409, await checkoutResponse.clone().text());
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 0,
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 0,
       "a checkout queued behind a committed pause must not create an order");
-    assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrder: { reservationId } } }), 0,
+    assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrder: { reservations: { some: { id: reservationId } } } } }), 0,
       "a checkout queued behind a committed pause must not issue tickets");
     assert.equal((await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "ACTIVE");
 
@@ -727,7 +727,7 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
       body: JSON.stringify({ reservationId }),
     });
     assert.equal(pausedCheckout.status, 409, await pausedCheckout.clone().text());
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 0,
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 0,
       "a paused linked Exhibition must not open a new payment order");
 
     const resumeResponse = await fetch(baseUrl + "/api/exhibitions/" + exhibitionId, {
@@ -747,7 +747,7 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
       body: JSON.stringify({ reservationId }),
     });
     assert.equal(missingVisitDateOrder.status, 400, await missingVisitDateOrder.clone().text());
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 0,
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 0,
       "a linked Exhibition reservation without a visit date must not create a payment order");
 
     await prisma.eventTicketReservation.update({
@@ -760,7 +760,7 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
       body: JSON.stringify({ reservationId }),
     });
     assert.equal(outOfRangeVisitDateOrder.status, 400, await outOfRangeVisitDateOrder.clone().text());
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 0,
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 0,
       "a visit date outside the current Exhibition schedule must not create a payment order");
 
     await prisma.eventTicketReservation.update({
@@ -785,9 +785,9 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
     assert.equal(orderBody.payment.status, "created");
     assert.ok(orderBody.checkout?.providerOrderId);
     assert.equal(orderBody.order.eventId, eventId);
-    assert.equal(orderBody.order.reservationId, reservationId);
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 1);
-    assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrder: { reservationId } } }), 0,
+    assert.equal((await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationId } })).orderId, orderBody.order.id, "the order covers the reservation it was created from");
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 1);
+    assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrder: { reservations: { some: { id: reservationId } } } } }), 0,
       "tickets must not be issued before a verified payment outcome");
 
     const replayResponse = await createOrder();
@@ -795,7 +795,7 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
     assert.equal(replayResponse.status, 200, JSON.stringify(replayBody));
     assert.equal(replayBody.replayed, true);
     assert.equal(replayBody.order.id, orderBody.order.id);
-    assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId } }), 1,
+    assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationId } } } }), 1,
       "an idempotent checkout retry must not create a second order");
 
     const completionResponse = await fetch(baseUrl + "/api/payments/" + orderBody.payment.id + "/mock-complete", {
@@ -807,10 +807,10 @@ test("linked Exhibition checkout uses the Universal Event order/payment/ticket l
     assert.equal(completionResponse.status, 200, JSON.stringify(completionBody));
 
     const [paidOrder, paidReservation, paidPayment, issuedTickets] = await Promise.all([
-      prisma.eventTicketOrder.findFirstOrThrow({ where: { reservationId } }),
+      prisma.eventTicketOrder.findFirstOrThrow({ where: { reservations: { some: { id: reservationId } } } }),
       prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationId } }),
       prisma.payment.findUniqueOrThrow({ where: { id: orderBody.payment.id } }),
-      prisma.eventTicket.findMany({ where: { eventTicketOrder: { reservationId } } }),
+      prisma.eventTicket.findMany({ where: { eventTicketOrder: { reservations: { some: { id: reservationId } } } } }),
     ]);
     assert.equal(paidOrder.status, "PAID");
     assert.equal(paidReservation.status, "CONVERTED");

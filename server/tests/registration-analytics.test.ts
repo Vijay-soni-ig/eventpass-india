@@ -181,7 +181,7 @@ test("registration analytics reports the registered → ticketed → checked-in 
         data: { amount: 100, baseAmount: 100, organizerAmount: 100, provider: "test", status: "paid", pricingVersionId: pricingVersion.id },
       });
       const order = await prisma.eventTicketOrder.create({
-        data: { eventId: event.id, reservationId: reservation.id, reservations: { connect: { id: reservation.id } }, userId: organizer.user.id, paymentId: payment.id, quantity: 1, unitPrice: 100, subtotal: 100, totalAmount: 100, status: orderStatus },
+        data: { eventId: event.id, reservations: { connect: { id: reservation.id } }, userId: organizer.user.id, paymentId: payment.id, quantity: 1, unitPrice: 100, subtotal: 100, totalAmount: 100, status: orderStatus },
       });
       await prisma.eventTicket.create({
         data: {

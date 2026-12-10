@@ -26,7 +26,7 @@ before(async () => {
 
 after(async () => {
   try {
-    const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { id: true, paymentId: true, reservationId: true } });
+    const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { id: true, paymentId: true } });
     const paymentIds = orders.map((order) => order.paymentId);
     const cancellations = await prisma.eventCancellation.findMany({ where: { eventId: { in: eventIds } }, select: { id: true } });
     await prisma.eventCancellationItem.deleteMany({ where: { cancellationId: { in: cancellations.map((row) => row.id) } } });
