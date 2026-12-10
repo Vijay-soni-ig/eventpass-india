@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, ArrowRight, Search, Ticket, QrCode, Tag, Building2, CalendarClock, Megaphone } from "lucide-react";
+import { Calendar, Search, Ticket, QrCode, Building2, CalendarClock, Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,8 @@ import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Rail } from "@/components/home/Rail";
+import { HomeSearch } from "@/components/home/HomeSearch";
+import { eventCoverPhotoSources, pickEventCoverPhoto } from "@/lib/eventCoverPhoto";
 import { EventPosterCard } from "@/components/home/EventPosterCard";
 import { usePublicExhibitions } from "@/hooks/usePublicExhibitions";
 import { CityCard } from "@/components/CityCard";
@@ -41,16 +43,6 @@ const HOW_IT_WORKS = [
   { icon: Search, title: "Find an event", description: "Search by city, category or date and open the event page for the schedule, venue and ticket prices." },
   { icon: Ticket, title: "Book your ticket", description: "Pay online and get an instant, verified confirmation. Your ticket is saved in your account." },
   { icon: QrCode, title: "Scan and walk in", description: "Show the QR code on your phone at the gate. Nothing to print." },
-];
-
-// Soft tints for the category tiles, all from the design tokens so they follow light and dark mode.
-const CATEGORY_TINTS = [
-  "bg-primary/10 text-primary",
-  "bg-info/15 text-info-ink",
-  "bg-success/15 text-success-ink",
-  "bg-warning/20 text-warning-ink",
-  "bg-accent text-accent-foreground",
-  "bg-secondary text-secondary-foreground",
 ];
 
 const CARD_SKELETON_COUNT = 4;
@@ -134,12 +126,7 @@ const Index = () => {
         {/* Pictures only. Organizers request a spot from their dashboard and a platform admin approves it. */}
         <h1 className="sr-only">ExhibitTix: find your next event in India</h1>
         <HeroBannerSlider slides={slides} />
-        <p className="container mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 pt-4 text-sm text-muted-foreground">
-          Looking for something specific?
-          <Link to="/events" className="inline-flex items-center gap-1 py-2 font-medium text-primary underline-offset-4 hover:underline">
-            Browse all events <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </p>
+        <HomeSearch />
 
         {/* =================== DATA-DRIVEN DISCOVERY SECTIONS =================== */}
         {/* One shared loading/error boundary: every section below reads from the same usePublicExhibitions() fetch. */}
@@ -174,25 +161,29 @@ const Index = () => {
             {/* Browse by category: big tappable tiles, the quickest way to a kind of event. */}
             {categories.length > 0 && (
               <Rail id="home-categories" title="Browse by category" subtitle="Find events based on what interests you." seeAllTo="/events">
-                {categories.slice(0, 12).map((c, i) => (
-                  <li key={c.value} className="shrink-0 snap-start">
-                    <Link
-                      to={`/events?category=${encodeURIComponent(c.value)}`}
-                      onClick={() => {
-                        void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
-                      }}
-                      className={`flex h-24 w-40 flex-col justify-between rounded-xl p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-48 ${CATEGORY_TINTS[i % CATEGORY_TINTS.length]}`}
-                    >
-                      <Tag className="h-5 w-5" aria-hidden="true" />
-                      <span>
-                        <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
-                        <span className="block text-xs opacity-80">
-                          {c.count} event{c.count === 1 ? "" : "s"}
+                {categories.slice(0, 12).map((c) => {
+                  const { src, srcSet } = eventCoverPhotoSources(pickEventCoverPhoto(c.label, null));
+                  return (
+                    <li key={c.value} className="shrink-0 snap-start">
+                      <Link
+                        to={`/events?category=${encodeURIComponent(c.value)}`}
+                        onClick={() => {
+                          void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
+                        }}
+                        className="group relative flex h-28 w-44 flex-col justify-end overflow-hidden rounded-xl bg-muted p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-32 sm:w-56"
+                      >
+                        <img src={src} srcSet={srcSet} sizes="224px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none" />
+                        <span className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/30 to-transparent" aria-hidden="true" />
+                        <span className="relative text-on-brand">
+                          <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
+                          <span className="block text-xs opacity-90">
+                            {c.count} event{c.count === 1 ? "" : "s"}
+                          </span>
                         </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                      </Link>
+                    </li>
+                  );
+                })}
               </Rail>
             )}
 
