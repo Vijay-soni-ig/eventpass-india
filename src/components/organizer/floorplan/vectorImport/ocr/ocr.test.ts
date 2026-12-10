@@ -118,6 +118,28 @@ describe("cropStall / toOcrBitmap", () => {
     expect(white).toBeGreaterThan(dark);
   });
 
+  it("keeps only the largest line of lettering, so a number is not read together with a small area line", () => {
+    const gray = (paint: (x: number, y: number) => boolean): GrayImage => {
+      const data = new Uint8Array(120 * 120).fill(255);
+      for (let y = 0; y < 120; y += 1) for (let x = 0; x < 120; x += 1) if (paint(x, y)) data[y * 120 + x] = 0;
+      return { width: 120, height: 120, data };
+    };
+    const big = (x: number, y: number) => x >= 40 && x < 80 && y >= 20 && y < 60; // 40 tall
+    const small = (x: number, y: number) => x >= 30 && x < 90 && y >= 80 && y < 92; // 12 tall, wider
+    const both = toOcrBitmap(gray((x, y) => big(x, y) || small(x, y)), 40) as NonNullable<ReturnType<typeof toOcrBitmap>>;
+    const alone = toOcrBitmap(gray(big), 40) as NonNullable<ReturnType<typeof toOcrBitmap>>;
+    expect(both.width).toBe(alone.width);
+    expect(both.height).toBe(alone.height);
+  });
+
+  it("ignores an outline that runs the length of the crop", () => {
+    const gray: GrayImage = { width: 120, height: 120, data: new Uint8Array(120 * 120).fill(255) };
+    for (let y = 0; y < 120; y += 1) gray.data[y * 120 + 2] = 0; // left outline
+    for (let y = 40; y < 80; y += 1) for (let x = 50; x < 70; x += 1) gray.data[y * 120 + x] = 0; // the number
+    const bitmap = toOcrBitmap(gray, 40) as NonNullable<ReturnType<typeof toOcrBitmap>>;
+    expect(bitmap.height).toBe(40 + 28);
+  });
+
   it("treats an empty stall as blank", () => {
     const blank = image(200, 100, () => 255);
     const crop = cropStall(blank, stall) as GrayImage;

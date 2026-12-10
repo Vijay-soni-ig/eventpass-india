@@ -146,23 +146,80 @@ const MAX_TEXT_SCALE = 5;
 /** Grey levels darker than this count as lettering when measuring its extent. */
 const INK_LEVEL = 190;
 
+/**
+ * Where the stall number is. A stall often carries more than the number (an area such as "6 m²", a name, a
+ * price); the number is the largest line of lettering, so the box is limited to that line. Outline pieces that
+ * run the whole length of the crop are ignored. Null when nothing that looks like lettering is left.
+ */
+function letteringBounds(flat: GrayImage): { minX: number; maxX: number; minY: number; maxY: number } | null {
+  const { width, height, data } = flat;
+  const inked = (x: number, y: number) => data[y * width + x] < INK_LEVEL;
+  // Outline pieces: columns or rows that are ink nearly end to end.
+  const colInk = new Array<number>(width).fill(0);
+  const rowInk = new Array<number>(height).fill(0);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (inked(x, y)) {
+        colInk[x] += 1;
+        rowInk[y] += 1;
+      }
+    }
+  }
+  // Only near the crop's edge: a tall digit such as "1" in a small stall is ink end to end as well.
+  const edgeX = Math.max(3, Math.round(width * 0.12));
+  const edgeY = Math.max(3, Math.round(height * 0.12));
+  const border = (x: number, y: number) =>
+    ((x < edgeX || x >= width - edgeX) && colInk[x] > height * 0.85) || ((y < edgeY || y >= height - edgeY) && rowInk[y] > width * 0.85);
+
+  // Ink per row, outlines left out, then runs of rows (a one-row gap does not split a line).
+  const rows = new Array<{ count: number; minX: number; maxX: number }>(height);
+  for (let y = 0; y < height; y += 1) {
+    let count = 0;
+    let minX = width;
+    let maxX = -1;
+    for (let x = 0; x < width; x += 1) {
+      if (!inked(x, y) || border(x, y)) continue;
+      count += 1;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+    }
+    rows[y] = { count, minX, maxX };
+  }
+  const runs: { top: number; bottom: number }[] = [];
+  let top = -1;
+  let last = -1;
+  for (let y = 0; y < height; y += 1) {
+    if (rows[y].count === 0) continue;
+    if (top >= 0 && y - last > 2) {
+      runs.push({ top, bottom: last });
+      top = y;
+    } else if (top < 0) top = y;
+    last = y;
+  }
+  if (top >= 0) runs.push({ top, bottom: last });
+  // Specks a pixel or two tall are noise, unless they are all there is.
+  const real = runs.filter((r) => r.bottom - r.top + 1 >= 4);
+  const candidates = real.length > 0 ? real : runs;
+  if (candidates.length === 0) return null;
+  // The tallest line is the number; on a tie the upper one.
+  const best = candidates.reduce((a, b) => (b.bottom - b.top > a.bottom - a.top ? b : a));
+  let minX = width;
+  let maxX = -1;
+  for (let y = best.top; y <= best.bottom; y += 1) {
+    if (rows[y].count === 0) continue;
+    minX = Math.min(minX, rows[y].minX);
+    maxX = Math.max(maxX, rows[y].maxX);
+  }
+  if (maxX < minX) return null;
+  return { minX, maxX, minY: best.top, maxY: best.bottom };
+}
+
 /** Crops to the lettering, rescales it to a standard height (stall size says nothing about text size) and pads it. */
 function finishBitmap(flat: GrayImage, textHeight: number): OcrBitmap | null {
   const { width, height, data } = flat;
-  let minX = width;
-  let maxX = -1;
-  let minY = height;
-  let maxY = -1;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (data[y * width + x] >= INK_LEVEL) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  }
-  if (maxX < minX || maxY < minY) return null;
+  const bounds = letteringBounds(flat);
+  if (!bounds) return null;
+  const { minX, maxX, minY, maxY } = bounds;
   const boxW = maxX - minX + 1;
   const boxH = maxY - minY + 1;
   // Smaller than a few pixels is a speck, not a character.
