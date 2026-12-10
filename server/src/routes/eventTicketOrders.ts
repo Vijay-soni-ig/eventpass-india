@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
 import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode, resolvePromoCode } from "../lib/promoCodes";
 import { cleanSourceTag } from "../lib/trafficSource";
+import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
@@ -703,6 +704,61 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
 router.get("/mine", async (req, res) => {
   const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservation: { include: { event: true, eventTicketType: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
   res.json({ orders });
+});
+
+/**
+ * The invoice for one of my paid ticket orders. Built from what was stored
+ * when the order was paid, so it agrees with what I was charged. A free order
+ * has no invoice.
+ */
+router.get("/:orderId/invoice", async (req, res) => {
+  const order = await prisma.eventTicketOrder.findFirst({
+    where: { id: req.params.orderId, userId: req.user!.id },
+    include: {
+      payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
+      reservations: { include: { eventTicketType: { select: { name: true } } }, orderBy: { id: "asc" } },
+      reservation: { include: { eventTicketType: { select: { name: true } } } },
+      event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true, organizer: { select: { name: true, address: true, gst: true, pan: true } } } },
+      user: { select: { fullName: true, email: true } },
+    },
+  });
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  const payment = order.payment;
+  if (!payment || !["paid", "partially_refunded", "refunded"].includes(payment.status)) {
+    return res.status(409).json({ error: "An invoice is available once your payment is confirmed." });
+  }
+  if (Number(payment.amount) <= 0) return res.status(409).json({ error: "A free order has no invoice." });
+
+  // Orders from before multi-type checkout keep their one reservation on `reservation`.
+  const reservations = order.reservations.length ? order.reservations : order.reservation ? [order.reservation] : [];
+  const invoice = buildTicketInvoice({
+    paymentId: payment.id,
+    paymentStatus: payment.status,
+    currency: payment.currency,
+    paidAt: payment.updatedAt,
+    baseAmount: payment.baseAmount,
+    platformFeeAmount: payment.platformFeeAmount,
+    feePaidBy: payment.feePaidBy,
+    gatewayFeeAmount: payment.gatewayFeeAmount,
+    processingFeePaidBy: payment.processingFeePaidBy,
+    taxAmount: payment.taxAmount,
+    taxPercent: payment.pricingVersion?.taxPercent ?? null,
+    discountAmount: payment.discountAmount,
+    amount: payment.amount,
+    refundedAmount: payment.refundedAmount,
+    lines: reservations.map((reservation) => ({ ticketTypeName: reservation.eventTicketType.name, quantity: reservation.quantity, unitPrice: reservation.unitPrice })),
+    event: { name: order.event.title, venue: order.event.venue, city: order.event.city, startDate: order.event.startDate, endDate: order.event.endDate },
+    seller: { name: order.event.organizer.name, address: order.event.organizer.address, gstin: order.event.organizer.gst, pan: order.event.organizer.pan },
+    buyer: { name: order.user.fullName || order.user.email, address: null, gstin: null, pan: null },
+  });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "eventTicketOrder.invoice_generated",
+    entityType: "Payment",
+    entityId: payment.id,
+    metadata: { orderId: order.id, invoiceNumber: invoice.invoiceNumber },
+  });
+  return res.json({ invoice });
 });
 
 export default router;

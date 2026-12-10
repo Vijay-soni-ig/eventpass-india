@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CalendarPlus, Download, MapPin, Navigation, QrCode, Ticket } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarPlus, Download, FileText, MapPin, Navigation, QrCode, Ticket } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -77,6 +77,13 @@ export default function EventTicketDetail() {
             {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
             {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
             {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Get directions</a></Button>}
+          </div>
+        )}
+
+        {/* The invoice is wanted after the event too, so it is not tied to the upcoming-only actions. */}
+        {Number(t.orderTotalAmount) > 0 && t.orderStatus !== "PAYMENT_PENDING" && (
+          <div className="print:hidden">
+            <Button asChild variant="outline"><Link to={`/my-tickets/orders/${t.orderId}/invoice`}><FileText className="mr-2 h-4 w-4" aria-hidden="true" />Invoice</Link></Button>
           </div>
         )}
 
