@@ -161,7 +161,7 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
       )}
       {!connected && (
         <p className="text-sm text-muted-foreground">
-          Until you connect an account, visitors and exhibitors can't pay for tickets or stalls. Free tickets still work.
+          Until you connect an account, visitors and exhibitors can't pay by card or online banking. Free tickets still work, and you can take ticket payments straight to your UPI below.
         </p>
       )}
 

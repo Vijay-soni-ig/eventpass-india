@@ -80,6 +80,8 @@ export function lifecycleConfirmCopy(
     }
     const skipped = preview.notRefunded.checkedIn;
     if (skipped > 0) consequences.push(`${plural(skipped, "order")} with a ticket already checked in ${skipped === 1 ? "is" : "are"} not refunded automatically.`);
+    const direct = preview.notRefunded.directToOrganizer ?? 0;
+    if (direct > 0) consequences.push(`${plural(direct, "order")} paid directly to your UPI or bank ${direct === 1 ? "is" : "are"} not refunded automatically: return that money yourself.`);
     const people = preview.notices.attendees;
     const exhibitors = preview.notices.exhibitors;
     const notified = [people > 0 ? plural(people, "ticket holder or registrant", "ticket holders and registrants") : null, exhibitors > 0 ? plural(exhibitors, "exhibitor") : null].filter(Boolean);

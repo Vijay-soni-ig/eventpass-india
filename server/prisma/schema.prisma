@@ -184,6 +184,7 @@ model Organizer {
   venues                Venue[]
   whatsAppCampaigns     WhatsAppCampaign[]
   paymentAccount        OrganizerPaymentAccount?
+  directPaymentSettings OrganizerDirectPaymentSettings?
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")
@@ -3651,6 +3652,27 @@ model OrganizerPaymentAccount {
   payments               Payment[]
 
   @@map("organizer_payment_accounts")
+}
+
+/// "Pay the organizer directly": the organizer's own UPI ID (and optional bank note). A buyer pays the organizer in
+/// their UPI app, types the payment reference (UTR), and the organizer confirms it after checking their bank. The
+/// money never passes through ExhibitTix; such payments use provider "organizer_direct" and are never refunded
+/// through a gateway.
+model OrganizerDirectPaymentSettings {
+  id              String    @id @default(uuid())
+  organizerId     String    @unique
+  organizer       Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  enabled         Boolean   @default(false)
+  upiId           String    @db.VarChar(100)
+  payeeName       String    @db.VarChar(100)
+  /// Shown to the buyer under the QR code, for example bank transfer details.
+  instructions    String?   @db.VarChar(500)
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("organizer_direct_payment_settings")
 }
 
 // DPDP data-principal requests. Export is served immediately (and audited);

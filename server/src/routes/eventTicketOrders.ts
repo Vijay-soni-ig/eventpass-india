@@ -10,6 +10,8 @@ import { pricingBreakdownToPaymentData, applyPaymentOutcome } from "../lib/payme
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../middleware/rateLimit";
 import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
+import { randomUUID } from "node:crypto";
+import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
@@ -73,7 +75,14 @@ async function orderReplayResponse(existing: OrderForReplay): Promise<{ status: 
     currency: string;
     provider: string;
   } | null = null;
-  if (existing.status === "PAYMENT_PENDING" && existing.payment?.providerOrderId) {
+  if (existing.status === "PAYMENT_PENDING" && existing.payment && isDirectPayment(existing.payment)) {
+    // Paid straight to the organizer: show the same UPI details again, whether or not a reference was entered yet.
+    const event = await prisma.event.findUnique({ where: { id: existing.eventId }, select: { organizerId: true } });
+    const settings = event ? await prisma.organizerDirectPaymentSettings.findUnique({ where: { organizerId: event.organizerId } }) : null;
+    if (settings) {
+      checkout = await directCheckoutView({ settings, paymentId: existing.payment.id, amount: Number(existing.totalAmount), currency: existing.currency, note: directPaymentNote(existing.id) });
+    }
+  } else if (existing.status === "PAYMENT_PENDING" && existing.payment?.providerOrderId) {
     const provider = await getProviderForPayment(existing.payment);
     checkout = {
       providerOrderId: existing.payment.providerOrderId,
@@ -306,6 +315,8 @@ const checkoutSchema = z.object({
   attendeeEmail: z.string().trim().email(),
   attendeePhone: z.string().trim().max(20).optional(),
   visitDate: visitDateSchema.optional(),
+  /** "direct": pay the organizer's own UPI and wait for the organizer to confirm. Default: the payment gateway. */
+  paymentMethod: z.enum(["gateway", "direct"]).optional(),
 })
   .refine((body) => new Set(body.lines.map((line) => line.eventTicketTypeId)).size === body.lines.length, "Each ticket type can appear only once in an order")
   .refine((body) => body.lines.reduce((sum, line) => sum + line.quantity, 0) <= MAX_TICKETS_PER_ORDER, `An order can hold at most ${MAX_TICKETS_PER_ORDER} tickets`);
@@ -370,13 +381,22 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
   const quantityByType = new Map(lines.map((line) => [line.eventTicketTypeId, line.quantity]));
   const estimatedSubtotal = snapshot.reduce((sum, type) => sum + Number(type.price) * (quantityByType.get(type.id) ?? 0), 0);
 
-  // The organizer's own connected account collects the money. Resolved before
-  // any lock is taken; a free order never reaches a gateway and needs none.
-  let checkoutAccount: Awaited<ReturnType<typeof resolveCheckoutAccount>>;
+  // A free order never reaches a gateway and needs none. Paying the organizer
+  // directly needs their UPI details switched on; otherwise the organizer's own
+  // connected account collects the money. Resolved before any lock is taken.
+  const direct = estimatedSubtotal > 0 && request.paymentMethod === "direct";
+  const directSettings = direct ? await findEnabledDirectSettings(organizerId) : null;
+  if (direct && !directSettings) {
+    return res.status(409).json({ error: "This organizer does not take direct UPI payments. Choose another way to pay.", code: "DIRECT_PAYMENT_NOT_AVAILABLE" });
+  }
+  let checkoutAccount: { providerName: string; paymentAccountId: string | null; provider: Awaited<ReturnType<typeof resolveCheckoutAccount>>["provider"] | null };
   try {
-    checkoutAccount = estimatedSubtotal > 0
-      ? await resolveCheckoutAccount(organizerId)
-      : { provider: getPaymentProvider(), paymentAccountId: null };
+    if (direct) {
+      checkoutAccount = { providerName: DIRECT_PAYMENT_PROVIDER, paymentAccountId: null, provider: null };
+    } else {
+      const resolved = estimatedSubtotal > 0 ? await resolveCheckoutAccount(organizerId) : { provider: getPaymentProvider(), paymentAccountId: null };
+      checkoutAccount = { providerName: resolved.provider.name, paymentAccountId: resolved.paymentAccountId, provider: resolved.provider };
+    }
   } catch (error) {
     if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
     throw error;
@@ -411,8 +431,18 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       if ((subtotal > 0) !== (estimatedSubtotal > 0)) throw new Error("PRICE_CHANGED");
       const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketProcessingFeePaidBy: true } });
       const currency = tickets[0].ticket.currency;
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy });
-      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency, provider: checkoutAccount.provider.name, paymentAccountId: checkoutAccount.paymentAccountId, status: "created" } });
+      // No gateway takes a fee on money paid straight to the organizer.
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct });
+      const newPaymentId = randomUUID();
+      const payment = await tx.payment.create({ data: {
+        ...pricingBreakdownToPaymentData(breakdown),
+        id: newPaymentId,
+        currency,
+        provider: checkoutAccount.providerName,
+        paymentAccountId: checkoutAccount.paymentAccountId,
+        status: "created",
+        ...(direct ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
+      } });
       paymentId = payment.id;
       const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
       const order = await tx.eventTicketOrder.create({
@@ -430,8 +460,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
           idempotencyKey,
         },
       });
-      // Every hold of the order shares one timer.
-      const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MINUTES * 60_000);
+      // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.
+      const expiresAt = new Date(now.getTime() + (direct ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
       for (const { ticket, quantity } of tickets) {
         await tx.eventTicketReservation.create({
           data: {
@@ -471,7 +501,13 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       return res.status(201).json({ order: { ...created.order, status: "PAID" }, payment, checkout: null, expiresAt: created.expiresAt });
     }
 
-    const provider = checkoutAccount.provider;
+    if (direct && directSettings) {
+      await logAudit({ actorUserId: userId, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { ...auditMetadata, totalAmount: created.order.totalAmount, paymentMethod: "direct" } });
+      const checkout = await directCheckoutView({ settings: directSettings, paymentId: created.payment.id, amount: created.breakdown.totalAmount, currency: created.order.currency, note: directPaymentNote(created.order.id) });
+      return res.status(201).json({ order: created.order, payment: created.payment, checkout, expiresAt: created.expiresAt });
+    }
+
+    const provider = checkoutAccount.provider!;
     const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId, eventTicketOrderId: created.order.id, userId } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
     await logAudit({ actorUserId: userId, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { ...auditMetadata, totalAmount: created.order.totalAmount } });
@@ -510,8 +546,78 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
   }
 });
 
+const directReferenceSchema = z.object({ utr: utrSchema }).strict();
+
+/**
+ * The buyer paid the organizer in their UPI or bank app and types the payment
+ * reference (UTR). Nothing is issued yet: the order waits for the organizer to
+ * confirm, and its ticket holds are kept until then (up to DIRECT_PAYMENT_CONFIRM_HOURS).
+ * One reference can be used for one order only, across the whole platform.
+ */
+router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, res) => {
+  const parsed = directReferenceSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const utr = parsed.data.utr;
+  const userId = req.user!.id;
+
+  const scope = await prisma.eventTicketOrder.findFirst({ where: { id: req.params.orderId, userId }, select: { id: true, paymentId: true } });
+  if (!scope) return res.status(404).json({ error: "Order not found" });
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "payments" WHERE "id" = ${scope.paymentId} FOR UPDATE`;
+      const order = await tx.eventTicketOrder.findUnique({
+        where: { id: scope.id },
+        include: { payment: true, reservations: { select: { id: true, status: true, expiresAt: true }, orderBy: { id: "asc" } } },
+      });
+      if (!order || order.userId !== userId) throw new Error("ORDER_NOT_FOUND");
+      if (!isDirectPayment(order.payment)) throw new Error("NOT_DIRECT");
+      const reference = directProviderPaymentId(utr);
+      // The same reference sent twice for this order is a harmless retry.
+      if (order.payment.status === "pending" && order.payment.providerPaymentId === reference) return { order, replayed: true };
+      if (order.status !== "PAYMENT_PENDING" || (order.payment.status !== "created" && order.payment.status !== "pending")) throw new Error("NOT_AWAITING_REFERENCE");
+      const now = new Date();
+      if (order.reservations.length === 0 || order.reservations.some((reservation) => reservation.status !== "ACTIVE" || reservation.expiresAt <= now)) throw new Error("HOLD_EXPIRED");
+
+      // A buyer may correct a mistyped reference until the organizer decides; the deadline does not move.
+      const correcting = order.payment.status === "pending";
+      const confirmBy = correcting ? order.reservations[0].expiresAt : new Date(now.getTime() + DIRECT_PAYMENT_CONFIRM_HOURS * 60 * 60_000);
+      await tx.payment.update({
+        where: { id: order.paymentId },
+        data: {
+          status: "pending",
+          providerPaymentId: reference,
+          gateway: "upi_direct",
+          gatewayRefId: utr,
+          metadata: { method: "direct", utr, submittedAt: now.toISOString(), confirmBy: confirmBy.toISOString() },
+        },
+      });
+      if (!correcting) await tx.eventTicketReservation.updateMany({ where: { orderId: order.id, status: "ACTIVE" }, data: { expiresAt: confirmBy } });
+      const updated = await tx.eventTicketOrder.findUniqueOrThrow({ where: { id: order.id }, include: { payment: true, reservations: { select: { id: true, status: true, expiresAt: true }, orderBy: { id: "asc" } } } });
+      return { order: updated, replayed: false };
+    });
+    if (!result.replayed) {
+      await logAudit({ actorUserId: userId, action: "payment.direct.reference_submitted", entityType: "Payment", entityId: scope.paymentId, metadata: { eventTicketOrderId: scope.id, eventId: result.order.eventId } });
+    }
+    return res.json({ order: result.order, payment: result.order.payment, confirmBy: result.order.reservations[0]?.expiresAt ?? null });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return res.status(409).json({ error: "This payment reference was already used for another order. Check the number in your UPI app.", code: "DIRECT_REFERENCE_USED" });
+    }
+    const code = error instanceof Error ? error.message : "UNKNOWN";
+    const errors: Record<string, [number, string]> = {
+      ORDER_NOT_FOUND: [404, "Order not found"],
+      NOT_DIRECT: [409, "This order is paid through the payment gateway, not directly to the organizer"],
+      NOT_AWAITING_REFERENCE: [409, "This order is no longer waiting for a payment reference"],
+      HOLD_EXPIRED: [409, "Your hold on these tickets has ended. If you already paid, contact the organizer with your payment reference."],
+    };
+    if (errors[code]) return res.status(errors[code][0]).json({ error: errors[code][1], code });
+    throw error;
+  }
+});
+
 router.get("/mine", async (req, res) => {
-  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, reservation: { include: { event: true, eventTicketType: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
+  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservation: { include: { event: true, eventTicketType: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
   res.json({ orders });
 });
 

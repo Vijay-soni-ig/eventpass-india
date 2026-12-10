@@ -151,7 +151,7 @@ export interface EventCancellationPreview {
   canCancel: boolean;
   alreadyCancelled: boolean;
   refunds: { orders: number; ticketOrders: number; stallBookings: number; /** Null without payment:view. */ totalAmount: number | null; currency: "INR" };
-  notRefunded: { checkedIn: number; free: number };
+  notRefunded: { checkedIn: number; free: number; directToOrganizer?: number };
   notices: { attendees: number; exhibitors: number };
 }
 

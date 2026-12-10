@@ -1,3 +1,4 @@
+import { DIRECT_PAYMENT_PROVIDER } from "./directPaymentConstants";
 import { randomUUID } from "crypto";
 import { Prisma, type EventCancellation, type EventCancellationItem, type EventCancellationItemKind, type User } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -187,7 +188,8 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
   return rows;
 }
 
-const isRefundable = (row: SettledPaymentRow) => row.provider !== "free" && !row.checkedIn && round2(row.amount - row.refundedAmount) > 0;
+// Money paid straight to the organizer (UPI/bank) never passed through a gateway: the organizer returns it.
+const isRefundable = (row: SettledPaymentRow) => row.provider !== "free" && row.provider !== DIRECT_PAYMENT_PROVIDER && !row.checkedIn && round2(row.amount - row.refundedAmount) > 0;
 
 // ---------------------------------------------------------------------------
 // Preview (what the confirmation dialog shows)
@@ -205,7 +207,8 @@ export interface EventCancellationPreview {
     totalAmount: number | null;
     currency: "INR";
   };
-  notRefunded: { checkedIn: number; free: number };
+  /** directToOrganizer: paid straight to the organizer's UPI or bank; the organizer returns that money. */
+  notRefunded: { checkedIn: number; free: number; directToOrganizer: number };
   notices: { attendees: number; exhibitors: number };
 }
 
@@ -261,6 +264,7 @@ export async function previewEventCancellation(eventId: string, user: User): Pro
     notRefunded: {
       checkedIn: payments.filter((row) => row.checkedIn).length,
       free: payments.filter((row) => row.provider === "free").length,
+      directToOrganizer: payments.filter((row) => row.provider === DIRECT_PAYMENT_PROVIDER && !row.checkedIn).length,
     },
     notices: { attendees, exhibitors },
   };
@@ -442,6 +446,10 @@ async function processItem(cancellation: EventCancellation, item: EventCancellat
   }
   if (payment.provider === "free") {
     await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: "Free order: no money to return" } });
+    return;
+  }
+  if (payment.provider === DIRECT_PAYMENT_PROVIDER) {
+    await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: "Paid directly to the organizer by UPI or bank: return this money yourself, then mark it refunded from Payments." } });
     return;
   }
   if ((payment.eventTicketOrder?.tickets.length ?? 0) > 0 || payment.ticketBooking?.checkInStatus) {

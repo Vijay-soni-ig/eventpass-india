@@ -11,6 +11,7 @@ import { applyPaymentOutcome } from "../lib/paymentService";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
 import { requestRefund, finalizeRefundSuccess, finalizeRefundFailure, getRefundTotals, RefundError } from "../lib/refundService";
 import { logAudit } from "../lib/audit";
+import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -183,6 +184,82 @@ router.get("/", async (req, res) => {
   });
   res.json(result);
 });
+
+/**
+ * Ticket orders paid straight to the organizer's UPI that wait for the
+ * organizer to check their bank and confirm. Oldest deadline first.
+ */
+router.get("/direct/awaiting", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (organizerIds.length === 0) return res.json({ orders: [] });
+  const now = new Date();
+  const result = await prisma.$transaction(async (tx) => {
+    const authorized: string[] = [];
+    for (const organizerId of [...organizerIds].sort()) {
+      if (await lockAndCheckOrganizerPaymentPermission(tx, organizerId, req.user!, "payment:view")) authorized.push(organizerId);
+    }
+    if (authorized.length === 0) return [];
+    return tx.eventTicketOrder.findMany({
+      where: {
+        status: "PAYMENT_PENDING",
+        event: { organizerId: { in: authorized } },
+        payment: { provider: DIRECT_PAYMENT_PROVIDER, status: "pending" },
+        reservations: { every: { status: "ACTIVE", expiresAt: { gt: now } } },
+      },
+      select: {
+        id: true,
+        quantity: true,
+        totalAmount: true,
+        currency: true,
+        createdAt: true,
+        event: { select: { id: true, title: true, organizerId: true } },
+        payment: { select: { id: true, gatewayRefId: true, updatedAt: true } },
+        reservations: { select: { attendeeName: true, attendeeEmail: true, attendeePhone: true, quantity: true, expiresAt: true, eventTicketType: { select: { name: true } } }, orderBy: { id: "asc" } },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 500,
+    });
+  });
+  res.json({
+    orders: result.map((order) => ({
+      orderId: order.id,
+      paymentId: order.payment.id,
+      event: { id: order.event.id, title: order.event.title },
+      buyerName: order.reservations[0]?.attendeeName ?? null,
+      buyerEmail: order.reservations[0]?.attendeeEmail ?? null,
+      buyerPhone: order.reservations[0]?.attendeePhone ?? null,
+      lines: order.reservations.map((reservation) => ({ ticketType: reservation.eventTicketType.name, quantity: reservation.quantity })),
+      quantity: order.quantity,
+      amount: Number(order.totalAmount),
+      currency: order.currency,
+      utr: order.payment.gatewayRefId,
+      submittedAt: order.payment.updatedAt,
+      confirmBy: order.reservations[0]?.expiresAt ?? null,
+    })),
+  });
+});
+
+const directDecisionSchema = z.object({ reason: z.string().trim().max(300).optional() }).strict();
+
+for (const decision of ["confirm", "reject"] as const) {
+  router.post(`/:paymentId/direct/${decision}`, financialMutationRateLimit, async (req, res) => {
+    const parsed = directDecisionSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+    const organizerIds = await organizerIdsWithPermission(req.user!, "payment:manage");
+    const organizerId = await findPaymentOrganizerId(req.params.paymentId);
+    if (!organizerId || !organizerIds.includes(organizerId)) return res.status(404).json({ error: "Payment not found" });
+    try {
+      const result = await withLockedOrganizerPaymentPermission(organizerId, req.user!, "payment:manage", (tx) =>
+        decideDirectTicketPayment(tx, { paymentId: req.params.paymentId, organizerId, decision, reason: parsed.data.reason }));
+      if (!result) return res.status(404).json({ error: "Payment not found" });
+      await auditDirectDecision({ actorUserId: req.user!.id, paymentId: result.payment.id, orderId: result.orderId, eventId: result.eventId, organizerId, decision, reason: parsed.data.reason });
+      return res.json({ payment: result.payment });
+    } catch (error) {
+      if (error instanceof DirectPaymentError) return res.status(error.status).json({ error: error.message, code: error.code });
+      throw error;
+    }
+  });
+}
 
 router.get("/:paymentId", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");

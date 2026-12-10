@@ -11,6 +11,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
+import { DirectUpiPayment } from "@/components/payments/DirectUpiPayment";
+import { isDirectCheckout, type DirectCheckout } from "@/lib/directCheckout";
 import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
@@ -51,6 +53,8 @@ type TicketResponse = {
   linkedEventCheckoutEnabled?: boolean;
   /** True once the event is over: the server sells no tickets and returns an empty list. */
   ended?: boolean;
+  /** How a buyer can pay this organizer: their gateway, and/or straight to the organizer's UPI. */
+  paymentOptions?: { gateway: boolean; direct: boolean };
 };
 type CheckoutStep = "select" | "details" | "payment" | "confirmed";
 
@@ -83,6 +87,8 @@ export default function EventTicketCheckout() {
   const [cancellingReservation, setCancellingReservation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [gateway, setGateway] = useState<{ payment: Payment; order: PaymentOrder } | null>(null);
+  const [directCheckout, setDirectCheckout] = useState<DirectCheckout | null>(null);
+  const [chosenMethod, setChosenMethod] = useState<"gateway" | "direct" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
   // Set when a guest has just confirmed their email: carry straight on to reservation once the
@@ -146,7 +152,15 @@ export default function EventTicketCheckout() {
   const pricingBreakdown = pricingQuery.data;
   const pricingRequired = !legacyExhibitionId || linkedCheckoutEnabled;
   const pricingReady = !pricingRequired || (Boolean(pricingBreakdown) && !pricingQuery.isFetching && !pricingQuery.isError);
-  const total = pricingBreakdown?.totalAmount ?? subtotal;
+  const gatewayAvailable = data?.paymentOptions?.gateway ?? true;
+  const directAvailable = data?.paymentOptions?.direct ?? false;
+  // Without a choice, use the gateway when the organizer has one, otherwise their UPI.
+  const paymentMethod: "gateway" | "direct" = chosenMethod ?? (gatewayAvailable || !directAvailable ? "gateway" : "direct");
+  const payingDirect = paymentMethod === "direct";
+  // Money paid straight to the organizer carries no gateway processing fee.
+  const directFeeSaving = payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" ? pricingBreakdown.gatewayFeeAmount : 0;
+  const total = (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
+  const holdMinutes = payingDirect ? 15 : 10;
   const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
   const getCheckoutReturnPath = () => {
@@ -229,6 +243,7 @@ export default function EventTicketCheckout() {
             attendeeEmail: attendee.email,
             attendeePhone: attendee.phone || undefined,
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
+            ...(payingDirect ? { paymentMethod: "direct" } : {}),
           },
           { "Idempotency-Key": orderKey.current },
         );
@@ -239,6 +254,9 @@ export default function EventTicketCheckout() {
       setConfirmedOrderId(created.order.id);
       if (created.payment.status === "paid") {
         { setHoldExpiresAt(null); setStep("confirmed"); }
+      } else if (isDirectCheckout(created.checkout)) {
+        setDirectCheckout(created.checkout);
+        setStep("payment");
       } else if (
         created.checkout &&
         (created.payment.status === "created" || created.payment.status === "pending")
@@ -305,6 +323,7 @@ export default function EventTicketCheckout() {
       }
     }
     setActiveReservationId(null);
+    setDirectCheckout(null);
     reservationKey.current = crypto.randomUUID();
     orderKey.current = crypto.randomUUID();
     setStep("select");
@@ -423,13 +442,24 @@ export default function EventTicketCheckout() {
                   <div><Label htmlFor="attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="attendee-phone" type="tel" autoComplete="tel" inputMode="tel" className="mt-2" value={attendee.phone} onChange={(e) => setAttendee({...attendee,phone:e.target.value})} maxLength={20} disabled={Boolean(activeReservationId)}/></div>
                 </div>
                 {activeReservationId && <p className="text-xs text-muted-foreground">Your reservation is held. Retry payment with these details, or release the hold before changing your ticket or attendee information.</p>}
-                <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? "We hold your tickets for 10 minutes once you continue to payment." : "Your free tickets are reserved when you continue."}</div>
+                {total > 0 && directAvailable && gatewayAvailable && <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">How do you want to pay?</legend>
+                  {([["gateway", "Card, UPI or netbanking", "Paid and confirmed straight away."], ["direct", "Pay the organizer by UPI", "Scan their QR in your UPI app. Tickets are issued once the organizer confirms your payment."]] as const).map(([value, label, help]) => (
+                    <label key={value} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${paymentMethod === value ? "border-primary ring-2 ring-primary/20" : ""}`}>
+                      <input type="radio" name="payment-method" value={value} checked={paymentMethod === value} onChange={() => setChosenMethod(value)} className="mt-1" disabled={submitting} />
+                      <span><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{help}</span></span>
+                    </label>
+                  ))}
+                </fieldset>}
+                {total > 0 && directAvailable && !gatewayAvailable && <p className="rounded-lg border p-3 text-sm text-muted-foreground">You'll pay the organizer directly by UPI. Your tickets are issued once they confirm your payment.</p>}
+                <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? `We hold your tickets for ${holdMinutes} minutes once you continue to payment.` : "Your free tickets are reserved when you continue."}</div>
                 {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
                 {user && mobileTotal}
                 <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim())}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
               </>}
 
-              {step === "payment" && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2>
+              {step === "payment" && directCheckout && <DirectUpiPayment orderId={confirmedOrderId} checkout={directCheckout} holdEnded={holdEnded} onStartAgain={() => { setHoldExpiresAt(null); handleBackToSelection(); }} onSubmitted={() => setHoldExpiresAt(null)} />}
+              {step === "payment" && !directCheckout && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2>
                 {holdEnded ? <div role="alert" className="mx-auto mt-3 max-w-sm rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"><p className="font-medium">Your hold ended.</p><p className="mt-1 text-muted-foreground">Tickets may still be available. Start again to get new ones.</p><Button className="mt-3" onClick={() => { setDialogOpen(false); setHoldExpiresAt(null); handleBackToSelection(); }}>Start again</Button></div>
                 : <><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p>{holdRemaining !== null && <p role="timer" aria-live="off" className={`mt-2 text-sm font-medium ${holdRemaining < 120000 ? "text-destructive" : "text-foreground"}`}>Held for {formatCountdown(holdRemaining)}{holdRemaining < 120000 ? " — finish soon" : ""}</p>}<Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></>}
               </div>}
@@ -448,7 +478,7 @@ export default function EventTicketCheckout() {
                 return <div key={line.ticket.id} className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.ticket.name} × {line.quantity}</span><span className="whitespace-nowrap">₹{lineTotal.toLocaleString("en-IN")}<ApproxPrice inr={lineTotal} /></span></div>;
               })}
             {pricingReady && attendeePaysPlatformFee && (pricingBreakdown?.platformFeeAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Platform fee</span><span>₹{pricingBreakdown!.platformFeeAmount.toLocaleString("en-IN")}</span></div>}
-            {pricingReady && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}
+            {pricingReady && !payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && (pricingBreakdown?.taxAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Tax</span><span>₹{pricingBreakdown!.taxAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && (pricingBreakdown?.discountAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Discount</span><span>−₹{pricingBreakdown!.discountAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && pricingBreakdown?.feePaidBy === "organizer" && pricingBreakdown.platformFeeAmount > 0 && <p className="text-xs text-muted-foreground">The organizer covers the platform fee.</p>}
@@ -458,7 +488,7 @@ export default function EventTicketCheckout() {
           </div>
           <div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}{pricingReady && <ApproxPrice inr={total} />}</span></div>
           {linkedCheckoutEnabled && visitDate && <div className="rounded-lg bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Visit date</span><p className="font-medium">{formatShortDate(visitDate)}</p></div>}
-          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p>}<p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? "Held for 10 minutes once you continue to payment" : "Reserved when you continue"}</p></div>
+          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && !payingDirect && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p>}<p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? `Held for ${holdMinutes} minutes once you continue to payment` : "Reserved when you continue"}</p></div>
         </CardContent></Card></aside>
       </div>
     </main>

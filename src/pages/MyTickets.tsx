@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DirectPaymentOrders } from "@/components/tickets/DirectPaymentOrders";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Ticket, Calendar, MapPin, QrCode } from "lucide-react";
@@ -148,6 +149,8 @@ export default function MyTickets() {
         </div>
 
         <MyRegistrations />
+
+        <DirectPaymentOrders />
 
         {isError ? (
           <ErrorState

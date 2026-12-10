@@ -1,3 +1,4 @@
+import { DIRECT_PAYMENT_PROVIDER } from "./directPaymentConstants";
 import { sendOpsAlert } from "./opsAlert";
 import { Prisma, type Payment, type Refund, type RefundReason } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -110,7 +111,9 @@ export async function requestRefund(params: {
       return { refund: existingUnderLock, payment: paymentModel, alreadyExisted: true as const };
     }
 
-    const provider = await getProviderForPayment(payment);
+    // Money paid straight to the organizer is returned by the organizer, outside any gateway.
+    const direct = payment.provider === DIRECT_PAYMENT_PROVIDER;
+    const provider = direct ? null : await getProviderForPayment(payment);
     if (payment.status !== "paid" && payment.status !== "partially_refunded") {
       throw new RefundError("PAYMENT_NOT_REFUNDABLE", `Only a paid payment can be refunded (current status: ${payment.status})`);
     }
@@ -186,7 +189,7 @@ export async function requestRefund(params: {
           reason: params.reason,
           reasonNote: params.reasonNote,
           idempotencyKey: params.idempotencyKey,
-          provider: provider.name,
+          provider: provider?.name ?? DIRECT_PAYMENT_PROVIDER,
           requestedByUserId: params.requestedByUserId,
         },
       });
@@ -222,6 +225,12 @@ export async function requestRefund(params: {
     entityId: params.paymentId,
     metadata: { refundId: reservation.refund.id, amount: Number(reservation.refund.amount), reason: params.reason },
   });
+
+  // A direct payment has no gateway to call: the organizer who asked for this
+  // refund returns the money themselves, so it is recorded as done at once.
+  if (!provider) {
+    return finalizeRefundSuccess(reservation.refund.id, `manual_${reservation.refund.id}`);
+  }
 
   // Phase 2: call the provider — never inside the row-lock transaction
   // (a network call must not hold a DB lock).

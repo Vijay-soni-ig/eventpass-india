@@ -1,3 +1,4 @@
+import { DIRECT_PAYMENT_PROVIDER } from "../lib/directPaymentConstants";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -47,6 +48,9 @@ const verifySchema = z.object({
 router.post("/:id/verify", paymentVerifyRateLimit, async (req, res) => {
   const payment = await loadOwnedPayment(req.params.id, req.user!.id);
   if (!payment) return res.status(404).json({ error: "Payment not found" });
+  if (payment.provider === DIRECT_PAYMENT_PROVIDER) {
+    return res.status(409).json({ error: "This payment was made directly to the organizer, who confirms it themselves", code: "DIRECT_PAYMENT" });
+  }
 
   const parsed = verifySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -120,6 +124,9 @@ router.post("/:id/mock-complete", paymentVerifyRateLimit, async (req, res) => {
 
   const payment = await loadOwnedPayment(req.params.id, req.user!.id);
   if (!payment) return res.status(404).json({ error: "Payment not found" });
+  if (payment.provider === DIRECT_PAYMENT_PROVIDER) {
+    return res.status(409).json({ error: "This payment was made directly to the organizer, who confirms it themselves", code: "DIRECT_PAYMENT" });
+  }
   // Sign with the account the payment was opened on (a simulated organizer account has its own secret).
   const provider = await getProviderForPayment(payment);
   if (!(provider instanceof MockPaymentProvider)) {

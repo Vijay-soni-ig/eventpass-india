@@ -5,6 +5,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { financialMutationRateLimit } from "../middleware/rateLimit";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
+import { directPaymentSettingsSchema } from "../lib/directPayments";
 import { checkAccountCredentials, encryptSecret, modeFromKeyId, publicAccountView } from "../lib/paymentAccounts";
 
 const router = Router();
@@ -31,9 +32,10 @@ router.get("/", async (req, res) => {
   if (viewIds.length === 0) return res.status(403).json({ error: "You do not have permission to view payment settings" });
   const manageIds = new Set(await organizerIdsWithPermission(req.user!, "paymentAccount:manage"));
 
-  const [organizers, accounts] = await Promise.all([
+  const [organizers, accounts, directSettings] = await Promise.all([
     prisma.organizer.findMany({ where: { id: { in: viewIds } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.organizerPaymentAccount.findMany({ where: { organizerId: { in: viewIds } } }),
+    prisma.organizerDirectPaymentSettings.findMany({ where: { organizerId: { in: viewIds } } }),
   ]);
   const base = webhookBaseUrl(req);
   res.json({
@@ -41,8 +43,51 @@ router.get("/", async (req, res) => {
       organizer,
       canManage: manageIds.has(organizer.id),
       account: publicAccountView(accounts.find((a) => a.organizerId === organizer.id) ?? null, base),
+      direct: directSettingsView(directSettings.find((d) => d.organizerId === organizer.id) ?? null),
     })),
   });
+});
+
+function directSettingsView(settings: { enabled: boolean; upiId: string; payeeName: string; instructions: string | null; updatedAt: Date } | null) {
+  return settings
+    ? { enabled: settings.enabled, upiId: settings.upiId, payeeName: settings.payeeName, instructions: settings.instructions, updatedAt: settings.updatedAt }
+    : null;
+}
+
+/**
+ * "Pay the organizer directly": the UPI ID buyers pay into, shown at checkout.
+ * Owner only, like connecting Razorpay. Turning it off stops new direct
+ * checkouts; orders already waiting for confirmation can still be confirmed.
+ */
+router.put("/:organizerId/direct", financialMutationRateLimit, async (req, res) => {
+  const manageIds = await organizerIdsWithPermission(req.user!, "paymentAccount:manage");
+  if (!manageIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "Only the organizer's owner can change how buyers pay" });
+  }
+  const parsed = directPaymentSettingsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const organizerId = req.params.organizerId;
+  const data = {
+    enabled: parsed.data.enabled,
+    upiId: parsed.data.upiId,
+    payeeName: parsed.data.payeeName,
+    instructions: parsed.data.instructions?.trim() || null,
+    updatedByUserId: req.user!.id,
+  };
+  const existing = await prisma.organizerDirectPaymentSettings.findUnique({ where: { organizerId }, select: { id: true, upiId: true, enabled: true } });
+  const settings = await prisma.organizerDirectPaymentSettings.upsert({
+    where: { organizerId },
+    create: { ...data, organizerId, createdByUserId: req.user!.id },
+    update: data,
+  });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "directPayment.settings_updated",
+    entityType: "OrganizerDirectPaymentSettings",
+    entityId: settings.id,
+    metadata: { organizerId, enabled: settings.enabled, upiId: settings.upiId, previousUpiId: existing?.upiId ?? null, previouslyEnabled: existing?.enabled ?? null },
+  });
+  res.status(existing ? 200 : 201).json({ direct: directSettingsView(settings) });
 });
 
 const connectSchema = z.object({
