@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -39,6 +40,13 @@ const updateSchema = z.object({
 }).strict();
 
 const COUNTED = ["PAYMENT_PENDING", "PAID"] as const;
+const MODULE_DISABLED = "Ticketing module is not enabled for this event";
+
+/** Promo codes belong to ticketing: with the module off, the API refuses them too, not just the screen. */
+async function ticketingEnabled(tx: Prisma.TransactionClient, eventId: string): Promise<boolean> {
+  const enablement = await tx.eventModuleEnablement.findFirst({ where: { eventId, moduleType: "TICKETING", enabled: true }, select: { id: true } });
+  return enablement !== null;
+}
 
 async function withRedemptions<T extends { id: string }>(promos: T[]) {
   if (promos.length === 0) return [];
@@ -55,10 +63,12 @@ router.get("/", async (req, res) => {
   const eventId = z.string().uuid().safeParse(req.query.eventId);
   if (!eventId.success) return res.status(400).json({ error: "eventId is required" });
   const access = await withLockedEventAccess(eventId.data, req.user!, "ticketType:manage", async (tx, event) => {
-    return tx.eventPromoCode.findMany({ where: { eventId: event.id }, orderBy: { createdAt: "desc" } });
+    if (!(await ticketingEnabled(tx, event.id))) return { kind: "module_disabled" } as const;
+    return { kind: "ok", promos: await tx.eventPromoCode.findMany({ where: { eventId: event.id }, orderBy: { createdAt: "desc" } }) } as const;
   });
   if (!access) return res.status(404).json({ error: "Event not found" });
-  return res.json({ promoCodes: await withRedemptions(access) });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: MODULE_DISABLED });
+  return res.json({ promoCodes: await withRedemptions(access.promos) });
 });
 
 router.post("/", eventTicketMutationRateLimit, async (req, res) => {
@@ -66,6 +76,7 @@ router.post("/", eventTicketMutationRateLimit, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const body = parsed.data;
   const access = await withLockedEventAccess(body.eventId, req.user!, "ticketType:manage", async (tx, event) => {
+    if (!(await ticketingEnabled(tx, event.id))) return { kind: "module_disabled" } as const;
     const clash = await tx.eventPromoCode.findUnique({ where: { eventId_code: { eventId: event.id, code: body.code } }, select: { id: true } });
     if (clash) return { kind: "exists" } as const;
     const promo = await tx.eventPromoCode.create({
@@ -83,6 +94,7 @@ router.post("/", eventTicketMutationRateLimit, async (req, res) => {
     return { kind: "created", promo } as const;
   });
   if (!access) return res.status(404).json({ error: "Event not found" });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: MODULE_DISABLED });
   if (access.kind === "exists") return res.status(409).json({ error: "This code already exists for this event" });
   await logAudit({
     actorUserId: req.user!.id, action: "eventPromoCode.created", entityType: "EventPromoCode", entityId: access.promo.id,
@@ -98,6 +110,7 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
   if (!scope) return res.status(404).json({ error: "Promo code not found" });
   const body = parsed.data;
   const access = await withLockedEventAccess(scope.eventId, req.user!, "ticketType:manage", async (tx, event) => {
+    if (!(await ticketingEnabled(tx, event.id))) return { kind: "module_disabled" } as const;
     const existing = await tx.eventPromoCode.findFirst({ where: { id: req.params.id, eventId: event.id } });
     if (!existing) return { kind: "not_found" } as const;
     const startsAt = body.startsAt !== undefined ? (body.startsAt ? new Date(body.startsAt) : null) : existing.startsAt;
@@ -118,6 +131,7 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
     return { kind: "updated", promo } as const;
   });
   if (!access || access.kind === "not_found") return res.status(404).json({ error: "Promo code not found" });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: MODULE_DISABLED });
   if (access.kind === "invalid") return res.status(400).json({ error: access.message });
   await logAudit({
     actorUserId: req.user!.id, action: "eventPromoCode.updated", entityType: "EventPromoCode", entityId: access.promo.id,

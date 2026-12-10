@@ -220,3 +220,15 @@ test("a code's limit can be changed (not to zero) and its discount cannot be edi
   const patchDiscount = await api(organizerToken, `/api/organizer/event-promo-codes/${promo.id}`, "PATCH", { discountValue: 90 });
   assert.equal(patchDiscount.status, 400, "the discount itself cannot be changed");
 });
+
+test("with ticketing switched off the promo code API refuses to list, create or change codes", async () => {
+  const promo = await newCode("MODULEOFF");
+  await prisma.eventModuleEnablement.updateMany({ where: { eventId, moduleType: "TICKETING" }, data: { enabled: false } });
+  try {
+    assert.equal((await api(organizerToken, `/api/organizer/event-promo-codes?eventId=${eventId}`, "GET")).status, 409);
+    assert.equal((await api(organizerToken, "/api/organizer/event-promo-codes", "POST", { eventId, code: "NEWONE", discountType: "FIXED", discountValue: 10 })).status, 409);
+    assert.equal((await api(organizerToken, `/api/organizer/event-promo-codes/${promo.id}`, "PATCH", { active: false })).status, 409);
+  } finally {
+    await prisma.eventModuleEnablement.updateMany({ where: { eventId, moduleType: "TICKETING" }, data: { enabled: true } });
+  }
+});
