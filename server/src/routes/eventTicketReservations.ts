@@ -1,9 +1,8 @@
 import { Router } from "express";
-import { eventHasEnded } from "../lib/eventLifecycle";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { getTicketInventoryUsage } from "../lib/ticketInventory";
+import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
@@ -11,8 +10,6 @@ import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, Ent
 
 const router = Router();
 router.use(requireAuth);
-
-const RESERVATION_TTL_MINUTES = 10;
 
 const visitDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -78,14 +75,6 @@ function reservationMatchesRequest(
   );
 }
 
-function isWithinSaleWindow(ticket: { status: string; saleStartsAt: Date | null; saleEndsAt: Date | null }) {
-  if (ticket.status !== "ACTIVE") return false;
-  const now = Date.now();
-  if (ticket.saleStartsAt && ticket.saleStartsAt.getTime() > now) return false;
-  if (ticket.saleEndsAt && ticket.saleEndsAt.getTime() <= now) return false;
-  return true;
-}
-
 router.get("/mine", async (req, res) => {
   const now = new Date();
   await prisma.eventTicketReservation.updateMany({ where: { userId: req.user!.id, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
@@ -134,35 +123,9 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "event_ticket_types" WHERE "id" = ${parsed.data.eventTicketTypeId} AND "eventId" = ${ticketTypeSnapshot.eventId} FOR UPDATE`;
       if (locked.length === 0) throw new Error("TICKET_NOT_FOUND");
       const now = new Date();
-      await tx.eventTicketReservation.updateMany({ where: { eventTicketTypeId: parsed.data.eventTicketTypeId, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
-      const ticket = await tx.eventTicketType.findFirst({
-        where: { id: parsed.data.eventTicketTypeId, eventId: ticketTypeSnapshot.eventId },
-        include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
-      });
-      const linkedExhibition = ticket?.event.exhibition ?? null;
-      // An Exhibition's tickets are sold through the Event checkout once the Event, the live public Exhibition and
-      // the ticket type's legacy mapping all agree.
-      const linkedExhibitionReservationsEnabled = !linkedExhibition || (
-        ticket?.event.eventType === "EXHIBITION" &&
-        linkedExhibition.eventId === ticket?.event.id &&
-        ticket?.legacyTicketTypeId != null &&
-        ticket?.legacyTicketType?.exhibitionId === linkedExhibition.id &&
-        linkedExhibition.status === "live" &&
-        linkedExhibition.visibility === "public"
-      );
-      if (!ticket || ticket.event.archivedAt || !linkedExhibitionReservationsEnabled || ticket.event.status !== "PUBLISHED" || ticket.event.visibility !== "public") throw new Error("TICKET_NOT_AVAILABLE");
-      if (ticket.event.moduleEnablements.length === 0) throw new Error("TICKETING_DISABLED");
-      if (linkedExhibition && !parsed.data.visitDate) throw new Error("VISIT_DATE_REQUIRED");
-      if (linkedExhibition && parsed.data.visitDate) {
-        const startDate = ticket.event.startDate?.toISOString().slice(0, 10);
-        const endDate = ticket.event.endDate?.toISOString().slice(0, 10);
-        if ((startDate && parsed.data.visitDate < startDate) || (endDate && parsed.data.visitDate > endDate)) {
-          throw new Error("VISIT_DATE_OUT_OF_RANGE");
-        }
-      }
-      if (eventHasEnded(ticket.event, now)) throw new Error("EVENT_ENDED");
-      if (!isWithinSaleWindow(ticket)) throw new Error("SALE_CLOSED");
-      if (parsed.data.quantity > ticket.maxPerOrder) throw new Error("MAX_PER_ORDER");
+      const ticket = await loadTicketTypeForHold(tx, parsed.data.eventTicketTypeId, ticketTypeSnapshot.eventId, now);
+      assertTicketTypeSellable(ticket, parsed.data, now);
+      const linkedExhibition = ticket.event.exhibition;
       if (planLimitOrganizer && linkedExhibition) await assertCanReserveExhibitionEventTicket(tx, planLimitOrganizer, now);
       const eventRegistrationId = await validateEventRegistration(
         tx,
@@ -172,19 +135,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
         parsed.data.attendeeEmail,
         parsed.data.quantity,
       );
-      const usage = await getTicketInventoryUsage(tx, {
-        legacyTicketTypeId: ticket.legacyTicketTypeId,
-        eventTicketTypeId: ticket.id,
-      }, now);
-      const remaining = ticket.capacity - usage.totalConsumedQuantity;
-      if (parsed.data.quantity > remaining) throw new Error("SOLD_OUT");
-      if (ticket.maxPerAttendee !== null) {
-        const [attendeeActive, attendeePaid] = await Promise.all([
-          tx.eventTicketReservation.aggregate({ where: { eventTicketTypeId: ticket.id, userId: req.user!.id, status: "ACTIVE", expiresAt: { gt: new Date() } }, _sum: { quantity: true } }),
-          tx.eventTicketReservation.aggregate({ where: { eventTicketTypeId: ticket.id, userId: req.user!.id, order: { is: { status: "PAID", userId: req.user!.id } } }, _sum: { quantity: true } }),
-        ]);
-        if ((attendeeActive._sum.quantity ?? 0) + (attendeePaid._sum.quantity ?? 0) + parsed.data.quantity > ticket.maxPerAttendee) throw new Error("MAX_PER_ATTENDEE");
-      }
+      await assertStockAndAttendeeLimit(tx, ticket, req.user!.id, parsed.data.quantity, now);
       return tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: true, eventTicketType: true } });
     });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });
@@ -196,21 +147,12 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     }
     const code = error instanceof Error ? error.message : "UNKNOWN";
     const errors: Record<string, { status: number; message: string }> = {
-      TICKET_NOT_FOUND: { status: 404, message: "Ticket type not found" },
-      TICKET_NOT_AVAILABLE: { status: 404, message: "Ticket type is not available" },
-      TICKETING_DISABLED: { status: 409, message: "Ticketing is not enabled for this event" },
-      SALE_CLOSED: { status: 409, message: "Ticket sales are not currently open" },
-      EVENT_ENDED: { status: 409, message: "This event has ended, so tickets are no longer on sale" },
-      MAX_PER_ORDER: { status: 409, message: "Requested quantity exceeds the per-order limit" },
-      VISIT_DATE_REQUIRED: { status: 400, message: "Choose a visit date for this Exhibition ticket" },
-      VISIT_DATE_OUT_OF_RANGE: { status: 400, message: "Visit date must fall within the Exhibition dates" },
+      ...TICKET_HOLD_ERRORS,
       REGISTERED_ATTENDEE_QUANTITY: { status: 400, message: "A registered attendee ticket purchase must contain exactly one ticket" },
       REGISTRATION_NOT_FOUND: { status: 404, message: "Registration not found" },
       REGISTRATION_NOT_CONFIRMED: { status: 409, message: "Registration must be confirmed before purchasing a ticket" },
       REGISTRATION_OTHER_ACCOUNT: { status: 403, message: "Registration belongs to another account" },
       REGISTRATION_EMAIL_MISMATCH: { status: 400, message: "Ticket attendee email must match the registration email" },
-      SOLD_OUT: { status: 409, message: "Not enough tickets available" },
-      MAX_PER_ATTENDEE: { status: 409, message: "Attendee ticket limit exceeded" },
     };
     const mapped = errors[code];
     if (mapped) return res.status(mapped.status).json({ error: mapped.message });

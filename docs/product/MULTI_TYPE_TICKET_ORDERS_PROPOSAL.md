@@ -56,7 +56,7 @@ I chose this over a new "order lines" table. Everything that asks "which type, h
 
 ### Server
 
-1. **New** `POST /api/event-ticket-checkouts` with body `{ lines: [{ eventTicketTypeId, quantity }], attendee, visitDate? }` and an `Idempotency-Key` header. In one transaction it:
+1. **New** `POST /api/event-ticket-orders/checkout` with body `{ lines: [{ eventTicketTypeId, quantity }], attendee, visitDate? }` and an `Idempotency-Key` header. In one transaction it:
    - locks the event, then each ticket type **in id order**, so two baskets cannot deadlock;
    - checks every line with the same rules as today: sale window, max per order, max per attendee, stock left, and the exhibition plan limit;
    - creates one reservation per line, all with the same `expiresAt`;
@@ -69,7 +69,7 @@ I chose this over a new "order lines" table. Everything that asks "which type, h
    - otherwise marks all of them converted and issues tickets for each.
 3. **Ticket issuance** (`eventTicketIssuance.ts`) loops over the order's reservations and creates `quantity` tickets of each type. It stays safe to run twice for the same order.
 4. **Releasing a hold** (a cancel, expiry, or a failed gateway order) releases every reservation of the order together.
-5. **Exhibition visitor limit** (`entitlementService.ts`): count **tickets**, not purchases, and count a pending order once. Today it counts purchases, and an order waiting for payment is counted twice, as the order and as its hold. A mixed basket would make both errors bigger.
+5. **Exhibition visitor limit** (`entitlementService.ts`): an order waiting for payment is no longer counted twice, once as the order and once as its hold. A mixed basket counts as **one purchase**. The limit still counts purchases, not tickets, because the plan usage screens count it that way (`getOrganizerEntitlement`, the platform subscriptions list). Changing the unit would make the limit disagree with what organizers see. *(Changed while building: an earlier draft said "count tickets".)*
 6. **Keep the existing two-step endpoints** (`/event-ticket-reservations` then `/event-ticket-orders`) working for one type, for the registered-attendee path. They can be moved onto the new endpoint later.
 
 ### Screens
