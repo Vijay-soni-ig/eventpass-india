@@ -16,6 +16,8 @@ export type VisitorRow = {
   status: VisitorStatus;
   checkedInAt: string | null;
   issuedAt: string;
+  /** The payment that bought it; a single ticket is refunded through it. */
+  paymentId: string | null;
 };
 
 export type VisitorEventOption = { value: string; kind: "event" | "exhibition"; name: string; startDate: string | null };

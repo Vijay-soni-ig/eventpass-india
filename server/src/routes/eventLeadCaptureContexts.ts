@@ -260,7 +260,7 @@ router.post("/resolve-qr", leadQrResolveRateLimit, async (req, res) => {
         eventTicketOrder: {
           is: {
             status: "PAID",
-            payment: { is: { status: "paid" } },
+            payment: { is: { status: { in: ["paid", "partially_refunded"] } } },
           },
         },
       },

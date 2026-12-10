@@ -45,6 +45,8 @@ export type VisitorRow = {
   status: VisitorStatus;
   checkedInAt: Date | null;
   issuedAt: Date;
+  /** The payment that bought this ticket; refunds go through it. */
+  paymentId: string | null;
 };
 
 export type VisitorCounts = Record<VisitorView, number>;
@@ -83,8 +85,10 @@ function visitorsSource(organizerIds: string[]) {
              ELSE 'refunded'
            END AS status,
            t.checked_in_at AS "checkedInAt",
-           t.issued_at AS "issuedAt"
+           t.issued_at AS "issuedAt",
+           o."paymentId" AS "paymentId"
       FROM event_tickets t
+      JOIN event_ticket_orders o ON o.id = t.event_ticket_order_id
       JOIN events e ON e.id = t.event_id
       JOIN event_ticket_types tt ON tt.id = t.event_ticket_type_id
       LEFT JOIN exhibitions ex ON ex."eventId" = e.id
@@ -108,7 +112,8 @@ function visitorsSource(organizerIds: string[]) {
              ELSE 'active'
            END AS status,
            b."checkInTime" AS "checkedInAt",
-           b."createdAt" AS "issuedAt"
+           b."createdAt" AS "issuedAt",
+           b."paymentId" AS "paymentId"
       FROM ticket_bookings b
       JOIN exhibitions x ON x.id = b."exhibitionId"
       LEFT JOIN events xe ON xe.id = x."eventId"

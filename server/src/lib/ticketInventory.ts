@@ -80,6 +80,15 @@ export async function getTicketInventoryUsage(
           ON r."orderId" = o."id"
         WHERE r."eventTicketTypeId" = ${eventTicketTypeId}
           AND o."status" = 'PAID'
+      ), 0)::bigint
+      -- A ticket refunded on its own leaves its order PAID; its place can be sold again.
+      - COALESCE((
+        SELECT COUNT(*)
+        FROM "event_tickets" AS t
+        INNER JOIN "event_ticket_orders" AS o ON o."id" = t."event_ticket_order_id"
+        WHERE t."event_ticket_type_id" = ${eventTicketTypeId}
+          AND t."status" = 'REFUNDED'
+          AND o."status" = 'PAID'
       ), 0)::bigint AS "paidOrderQuantity"
   `;
 

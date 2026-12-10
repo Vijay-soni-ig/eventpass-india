@@ -523,7 +523,7 @@ async function createTicketLeadWithCurrentAccess(
         eventTicketOrder: {
           is: {
             status: "PAID",
-            payment: { is: { status: "paid" } },
+            payment: { is: { status: { in: ["paid", "partially_refunded"] } } },
           },
         },
       },
@@ -1219,7 +1219,7 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
           eventTicketOrder: {
             is: {
               status: "PAID",
-              payment: { is: { status: "paid" } },
+              payment: { is: { status: { in: ["paid", "partially_refunded"] } } },
             },
           },
         },
