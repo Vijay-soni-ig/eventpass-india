@@ -1,4 +1,5 @@
 import { SourceCapture } from "@/components/SourceCapture";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -160,6 +161,7 @@ const App = () => (
           <BrowserRouter>
             <RouteSeoDefaults />
             <SourceCapture />
+            <InstallPrompt />
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
