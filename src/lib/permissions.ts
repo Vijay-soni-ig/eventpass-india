@@ -18,6 +18,8 @@ export type Role =
   | 'VISITOR';
 
 export type Permission =
+  | 'whatsappCampaign:view'
+  | 'whatsappCampaign:manage'
   | 'event:create'
   | 'event:update'
   | 'event:delete'
@@ -69,7 +71,7 @@ const ROLE_PERMISSIONS: Record<Exclude<Role, 'PLATFORM_ADMIN'>, Permission[]> = 
     'checkin:override', 'lead:analytics', 'lead:view', 'lead:export',
     'organizerMember:manage', 'organizerMember:view', 'organizerProfile:manage', 'organizerGallery:manage',
     'exhibitionExhibitor:manage', 'exhibitionExhibitor:view', 'eventExhibitor:manage', 'eventExhibitor:view',
-    'dashboard:view', 'dashboard:manage',
+    'dashboard:view', 'dashboard:manage', 'whatsappCampaign:view', 'whatsappCampaign:manage',
   ],
   ORGANIZER_ADMIN: [
     'event:create', 'event:update', 'event:delete', 'event:view', 'venue:manage', 'venue:view',
@@ -78,7 +80,7 @@ const ROLE_PERMISSIONS: Record<Exclude<Role, 'PLATFORM_ADMIN'>, Permission[]> = 
     'checkin:override', 'lead:analytics', 'lead:view', 'lead:export',
     'organizerMember:manage', 'organizerMember:view', 'organizerProfile:manage', 'organizerGallery:manage',
     'exhibitionExhibitor:manage', 'exhibitionExhibitor:view', 'eventExhibitor:manage', 'eventExhibitor:view',
-    'dashboard:view', 'dashboard:manage',
+    'dashboard:view', 'dashboard:manage', 'whatsappCampaign:view', 'whatsappCampaign:manage',
   ],
   ORGANIZER_OPERATIONS: [
     'event:create', 'event:update', 'event:delete', 'event:view', 'venue:manage', 'venue:view',
@@ -96,6 +98,7 @@ const ROLE_PERMISSIONS: Record<Exclude<Role, 'PLATFORM_ADMIN'>, Permission[]> = 
   ORGANIZER_MARKETING: [
     'event:view', 'venue:view',
     'exhibition:view', 'organizerMember:view', 'exhibitionExhibitor:view', 'registration:view', 'lead:analytics', 'lead:view', 'dashboard:view',
+    'whatsappCampaign:view', 'whatsappCampaign:manage',
   ],
   ORGANIZER_SCANNER: [
     'event:view', 'venue:view',

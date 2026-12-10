@@ -56,6 +56,13 @@ test("organizer financial and operational boundaries are explicit", () => {
   assert.equal(can("ORGANIZER_OPERATIONS", "organizerMember:manage"), false);
   assert.equal(can("ORGANIZER_MARKETING", "lead:analytics"), true);
   assert.equal(can("ORGANIZER_MARKETING", "payment:view"), false);
+  // Marketing and admin run the WhatsApp campaigns; finance, operations and scanner do not.
+  for (const role of ["ORGANIZER_OWNER", "ORGANIZER_ADMIN", "ORGANIZER_MARKETING"] as const) {
+    assert.equal(can(role, "whatsappCampaign:manage"), true, `${role} manages campaigns`);
+  }
+  for (const role of ["ORGANIZER_FINANCE", "ORGANIZER_OPERATIONS", "ORGANIZER_SCANNER"] as const) {
+    assert.equal(can(role, "whatsappCampaign:view"), false, `${role} has no campaigns`);
+  }
   assert.equal(can("ORGANIZER_SCANNER", "scanner:use"), true);
   assert.equal(can("ORGANIZER_SCANNER", "checkin:override"), false);
 });

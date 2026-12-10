@@ -37,7 +37,7 @@ export const organizerNavItems: NavItem[] = [
   { label: "Tickets", icon: Ticket, path: "/organizer/tickets", permission: "ticketType:manage", section: "Audience" },
   { label: "Check-in", icon: QrCode, path: "/organizer/checkin", permission: "scanner:use", section: "Audience" },
   { label: "Leads", icon: Target, path: "/organizer/leads", permission: "lead:view", section: "Audience" },
-  { label: "Marketing", icon: Megaphone, path: "/organizer/marketing", permission: "event:view", section: "Audience" },
+  { label: "Marketing", icon: Megaphone, path: "/organizer/marketing", permission: "whatsappCampaign:view", section: "Audience" },
   { label: "Feature your event", icon: Star, path: "/organizer/promotions", permission: "event:update", section: "Audience" },
   { label: "Payments", icon: CreditCard, path: "/organizer/payments", permission: "payment:view", section: "Business" },
   { label: "Event analytics", icon: BarChart3, path: "/organizer/event-analytics", permission: "event:view", section: "Business" },
