@@ -10,18 +10,28 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useOrganizerExhibitorsOverview, type OrganizerExhibitorRow } from "@/hooks/organizer/useOrganizerExhibitorsOverview";
+import { useOrganizerExhibitorsOverview } from "@/hooks/organizer/useOrganizerExhibitorsOverview";
 import { useReviewApplication } from "@/hooks/organizer/useExhibitionExhibitors";
+import { useReviewEventApplication } from "@/hooks/exhibitor/useEventExhibitorParticipations";
+import { downloadCsv, toCsv } from "@/lib/csv";
+import { visitorEventFromParams } from "@/lib/visitorList";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { pageOf } from "@/lib/paging";
 import {
-  STAGE_OF_STATUS,
+  EXHIBITOR_CSV_COLUMNS,
+  STATUS_LABEL,
+  STATUS_TONE,
+  countExhibitorStages,
+  exhibitorApplicationPath,
+  exhibitorCsvRows,
+  exhibitorEventValue,
   exhibitorNextStep,
   matchesExhibitorFilters,
   sortExhibitorRows,
   stallCodes,
+  type ExhibitorListRow,
   type ExhibitorStage,
 } from "@/lib/exhibitorList";
 import { toast } from "sonner";
@@ -39,43 +49,57 @@ const STAGE_TILES: { value: ExhibitorStage; label: string; tone: string }[] = [
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-const applicationsPath = (row: OrganizerExhibitorRow) => `/organizer/exhibitions/${row.exhibitionId}/applications`;
+interface Permissions {
+  canManage: boolean;
+  canManageEvents: boolean;
+  canManageStalls: boolean;
+}
+
+/** Approve or reject through the right endpoint: an exhibition's applications or another event's. */
+function useReview(row: ExhibitorListRow) {
+  const exhibition = useReviewApplication(row.kind === "exhibition" ? row.parentId : undefined);
+  const event = useReviewEventApplication(row.kind === "event" ? row.parentId : undefined);
+  const decide = (approve: boolean, reviewNote: string | undefined, handlers: { onSuccess: () => void; onError: (error: unknown) => void }) => {
+    if (row.kind === "exhibition") {
+      exhibition.mutate({ participantId: row.id, status: approve ? "approved" : "rejected", reviewNote }, handlers);
+    } else {
+      event.mutate({ participationId: row.id, status: approve ? "CONFIRMED" : "REJECTED", reviewNote: reviewNote?.trim() || undefined }, handlers);
+    }
+  };
+  return { decide, isPending: exhibition.isPending || event.isPending };
+}
 
 // Approve/reject a new application without leaving the page; anything more
-// detailed stays on the exhibition's own Applications tab, which each row links to.
-function NextStep({ row, canManage, canManageStalls }: { row: OrganizerExhibitorRow; canManage: boolean; canManageStalls: boolean }) {
-  const reviewApplication = useReviewApplication(row.exhibitionId);
+// detailed stays on the event's own Applications tab, which each row links to.
+function NextStep({ row, permissions }: { row: ExhibitorListRow; permissions: Permissions }) {
+  const review = useReview(row);
   const [rejecting, setRejecting] = useState(false);
   const step = exhibitorNextStep(row);
   const name = row.business?.companyName ?? "this exhibitor";
+  const canReview = row.kind === "exhibition" ? permissions.canManage : permissions.canManageEvents;
 
-  if (step === "review" && canManage) {
+  if (step === "review" && canReview) {
     return (
       <div className="flex justify-end gap-2">
         <RejectApplicationDialog
           businessName={rejecting ? name : null}
-          pending={reviewApplication.isPending}
+          pending={review.isPending}
+          consequence={row.kind === "event" ? "They will be told their application was not approved, and they will not exhibit at this event." : undefined}
           onCancel={() => setRejecting(false)}
-          onConfirm={(reviewNote) => reviewApplication.mutate(
-            { participantId: row.id, status: "rejected", reviewNote },
-            {
-              onSuccess: () => { setRejecting(false); toast.success("Exhibitor application rejected"); },
-              onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to reject application"),
-            },
-          )}
+          onConfirm={(reviewNote) => review.decide(false, reviewNote, {
+            onSuccess: () => { setRejecting(false); toast.success("Exhibitor application rejected"); },
+            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to reject application"),
+          })}
         />
         <Button
           size="sm"
           variant="outline"
           aria-label={`Approve ${name}`}
-          disabled={reviewApplication.isPending}
-          onClick={() => reviewApplication.mutate(
-            { participantId: row.id, status: "approved" },
-            {
-              onSuccess: () => toast.success("Exhibitor application approved"),
-              onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to approve application"),
-            },
-          )}
+          disabled={review.isPending}
+          onClick={() => review.decide(true, undefined, {
+            onSuccess: () => toast.success(row.kind === "event" ? "Exhibitor confirmed" : "Exhibitor application approved"),
+            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to approve application"),
+          })}
         >
           <Check className="w-4 h-4 mr-1" />
           Approve
@@ -85,7 +109,7 @@ function NextStep({ row, canManage, canManageStalls }: { row: OrganizerExhibitor
           variant="ghost"
           className="text-destructive"
           aria-label={`Reject ${name}`}
-          disabled={reviewApplication.isPending}
+          disabled={review.isPending}
           onClick={() => setRejecting(true)}
         >
           <X className="w-4 h-4 mr-1" />
@@ -94,11 +118,11 @@ function NextStep({ row, canManage, canManageStalls }: { row: OrganizerExhibitor
       </div>
     );
   }
-  if (step === "assign_stall" && canManageStalls) {
+  if (step === "assign_stall" && permissions.canManageStalls && row.kind === "exhibition") {
     return (
       <div className="flex justify-end">
         <Button size="sm" variant="outline" asChild>
-          <Link to={`/organizer/exhibitions/${row.exhibitionId}/floor-plan`} aria-label={`Assign a stall to ${name}`}>
+          <Link to={`/organizer/exhibitions/${row.parentId}/floor-plan`} aria-label={`Assign a stall to ${name}`}>
             <Grid3X3 className="w-4 h-4 mr-1" />
             Assign stall
           </Link>
@@ -115,52 +139,43 @@ function NextStep({ row, canManage, canManageStalls }: { row: OrganizerExhibitor
 export default function OrganizerExhibitors() {
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "exhibitionExhibitor:manage");
+  const canManageEvents = hasOrganizerPermission(user?.roles, "eventExhibitor:manage");
   const canManageStalls = hasOrganizerPermission(user?.roles, "stall:manage");
-  const { rows, exhibitions, isLoading, isError, refetch } = useOrganizerExhibitorsOverview();
-  const [searchParams] = useSearchParams();
+  const permissions = { canManage, canManageEvents, canManageStalls };
+  const { rows, events, isLoading, isError, refetch } = useOrganizerExhibitorsOverview();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // `?event=exhibition:<id>` or `?event=event:<id>`; older `?exhibitionId=` links still work.
+  const eventFilter = visitorEventFromParams(searchParams);
   const [search, setSearch] = useState("");
-  const [exhibitionFilter, setExhibitionFilter] = useState(searchParams.get("exhibitionId") ?? "all");
   const [stage, setStage] = useState<ExhibitorStage>("all");
   const [page, setPage] = useState(1);
 
-  useEffect(() => setPage(1), [search, exhibitionFilter, stage]);
+  useEffect(() => setPage(1), [search, eventFilter, stage]);
 
-  const exhibitionRows = useMemo(
-    () => rows.filter((row) => exhibitionFilter === "all" || row.exhibitionId === exhibitionFilter),
-    [rows, exhibitionFilter]
+  const setEventFilter = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("exhibitionId");
+    if (value === "all") next.delete("event");
+    else next.set("event", value);
+    setSearchParams(next, { replace: true });
+  };
+
+  const eventRows = useMemo(
+    () => rows.filter((row) => eventFilter === "all" || exhibitorEventValue(row) === eventFilter),
+    [rows, eventFilter]
   );
   const filteredRows = useMemo(
-    () => sortExhibitorRows(exhibitionRows.filter((row) => matchesExhibitorFilters(row, search, stage))),
-    [exhibitionRows, search, stage]
+    () => sortExhibitorRows(eventRows.filter((row) => matchesExhibitorFilters(row, search, stage))),
+    [eventRows, search, stage]
   );
-  const counts = useMemo(() => {
-    const result: Record<ExhibitorStage, number> = { all: exhibitionRows.length, review: 0, approved: 0, payment: 0, confirmed: 0, closed: 0 };
-    for (const row of exhibitionRows) result[STAGE_OF_STATUS[row.status]] += 1;
-    return result;
-  }, [exhibitionRows]);
+  const counts = useMemo(() => countExhibitorStages(eventRows), [eventRows]);
   const pageData = pageOf(filteredRows, page);
-  const showExhibitionColumn = exhibitionFilter === "all";
+  const showEventColumn = eventFilter === "all";
+  const hasStalls = eventRows.some((row) => row.kind === "exhibition");
 
   const handleExport = () => {
     if (!filteredRows.length) return;
-    const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const header = ["Business", "Exhibition", "Status", "Stalls", "Applied on"];
-    const lines = filteredRows.map((row) => [
-      row.business?.companyName ?? "",
-      row.exhibitionName,
-      row.status.replace(/_/g, " "),
-      row.stalls.map((s) => s.code ?? "").filter(Boolean).join(" "),
-      row.createdAt.slice(0, 10),
-    ]);
-    const csv = [header, ...lines].map((line) => line.map(escapeCsv).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `exhibitors-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadCsv(`exhibitors-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(exhibitorCsvRows(filteredRows), [...EXHIBITOR_CSV_COLUMNS]));
     toast.success(`Exported ${filteredRows.length} exhibitor${filteredRows.length === 1 ? "" : "s"}.`);
   };
 
@@ -168,7 +183,7 @@ export default function OrganizerExhibitors() {
     <div className="space-y-6">
       <PageHeader
         title="Exhibitors"
-        description="Applications and participation across every exhibition you organize"
+        description="Exhibitor applications and participation across your exhibitions and events"
         actions={
           <Button variant="outline" onClick={handleExport} disabled={filteredRows.length === 0} title={filteredRows.length === 0 ? "No exhibitors to export" : "Export the exhibitors in this list"}>
             <Download className="w-4 h-4 mr-2" />
@@ -182,14 +197,14 @@ export default function OrganizerExhibitors() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Search exhibitors by business or stall" placeholder="Search by business or stall..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-          <SelectTrigger aria-label="Filter by exhibition" className="sm:w-64">
-            <SelectValue placeholder="All exhibitions" />
+        <Select value={eventFilter} onValueChange={setEventFilter}>
+          <SelectTrigger aria-label="Filter by event" className="sm:w-64">
+            <SelectValue placeholder="All events" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All exhibitions</SelectItem>
-            {exhibitions.map((ex) => (
-              <SelectItem key={ex.id} value={ex.id}>{ex.name}</SelectItem>
+            <SelectItem value="all">All exhibitions and events</SelectItem>
+            {events.map((option) => (
+              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -223,7 +238,7 @@ export default function OrganizerExhibitors() {
             <EmptyState
               icon={Building2}
               title={rows.length === 0 ? "No exhibitor applications yet" : "No exhibitors match your filters"}
-              description={rows.length === 0 ? "Applications will appear here once exhibitors apply to your exhibitions." : undefined}
+              description={rows.length === 0 ? "Applications appear here once exhibitors apply to your exhibitions and events." : "Try another search, status or event."}
             />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden">
@@ -232,29 +247,40 @@ export default function OrganizerExhibitors() {
                   <thead className="bg-secondary/50">
                     <tr>
                       <th className="text-left p-4 text-sm font-medium">Business</th>
-                      {showExhibitionColumn && <th className="text-left p-4 text-sm font-medium">Exhibition</th>}
+                      {showEventColumn && <th className="text-left p-4 text-sm font-medium">Exhibition or event</th>}
                       <th className="text-left p-4 text-sm font-medium">Status</th>
-                      <th className="text-left p-4 text-sm font-medium">Stalls</th>
+                      {hasStalls && <th className="text-left p-4 text-sm font-medium">Stalls</th>}
                       <th className="text-left p-4 text-sm font-medium">Applied on</th>
                       <th className="text-right p-4 text-sm font-medium">Next step</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {pageData.items.map((row) => (
-                      <tr key={row.id} className="hover:bg-secondary/30">
+                      <tr key={row.key} className="hover:bg-secondary/30">
                         <td className="p-4 font-medium">
-                          <Link to={applicationsPath(row)} className="text-primary hover:underline">
+                          <Link to={exhibitorApplicationPath(row)} className="text-primary hover:underline">
                             {row.business?.companyName ?? "Unnamed business"}
                           </Link>
+                          {row.applicationNote && exhibitorNextStep(row) === "review" && (
+                            <p className="mt-1 line-clamp-2 max-w-xs text-xs font-normal text-muted-foreground">“{row.applicationNote}”</p>
+                          )}
                         </td>
-                        {showExhibitionColumn && <td className="p-4 text-muted-foreground">{row.exhibitionName}</td>}
+                        {showEventColumn && (
+                          <td className="p-4 text-muted-foreground">
+                            {row.parentName}
+                            {row.kind === "event" && <span className="block text-xs">Event</span>}
+                          </td>
+                        )}
                         <td className="p-4">
-                          <StatusBadge status={row.status} />
+                          <StatusBadge status={STATUS_TONE[row.status]} label={STATUS_LABEL[row.status]} />
+                          {row.reviewNote && (row.status === "rejected" || row.status === "REJECTED") && (
+                            <p className="mt-1 line-clamp-2 max-w-xs text-xs text-muted-foreground">Reason: {row.reviewNote}</p>
+                          )}
                         </td>
-                        <td className="p-4 font-mono text-sm">{stallCodes(row)}</td>
+                        {hasStalls && <td className="p-4 font-mono text-sm">{stallCodes(row)}</td>}
                         <td className="p-4 text-muted-foreground whitespace-nowrap">{formatDate(row.createdAt)}</td>
                         <td className="p-4">
-                          <NextStep row={row} canManage={canManage} canManageStalls={canManageStalls} />
+                          <NextStep row={row} permissions={permissions} />
                         </td>
                       </tr>
                     ))}
