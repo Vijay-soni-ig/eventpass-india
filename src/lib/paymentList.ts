@@ -1,12 +1,7 @@
 import type { PaymentStatus } from "@/hooks/organizer/useOrganizerPayments";
+import type { VisitorEventOption } from "@/lib/visitorList";
 
 export type PaymentView = "all" | "paid" | "refunded" | "not_completed";
-
-export type PaymentRowLike = {
-  status: string;
-  amount: string | number;
-  refundedAmount: string | number;
-};
 
 export const PAYMENT_VIEWS: { value: PaymentView; label: string; tone: string }[] = [
   { value: "all", label: "All payments", tone: "text-foreground" },
@@ -30,35 +25,53 @@ export function paymentStatusMeta(status: string) {
   return PAYMENT_STATUS[status as PaymentStatus] ?? { badge: status, label: status.replace(/_/g, " ") };
 }
 
-export function paymentView(status: string): Exclude<PaymentView, "all"> {
-  if (status === "paid") return "paid";
-  if (status === "refunded" || status === "partially_refunded") return "refunded";
-  return "not_completed";
+export type PaymentType = "order" | "ticket" | "stall";
+
+export const PAYMENT_TYPE_LABEL: Record<PaymentType, string> = { order: "Ticket order", ticket: "Exhibition ticket", stall: "Stall" };
+
+/** One payment row as GET /api/organizer/payments/overview returns it. */
+export type PaymentRow = {
+  key: string;
+  type: PaymentType;
+  paymentId: string | null;
+  who: string;
+  eventKey: string;
+  eventName: string;
+  what: string;
+  amount: string | number;
+  refundedAmount: string | number;
+  status: string;
+  createdAt: string;
+  reference: string;
+  /** Orders are refunded whole here; one ticket of an order is refunded from Visitors. */
+  allowPartialRefund: boolean;
+  /** False once a ticket in it was used at the gate. */
+  canRefund: boolean;
+};
+
+export type PaymentsPage = {
+  events: VisitorEventOption[];
+  counts: Record<PaymentView, number>;
+  totals: { received: number; refunded: number; net: number };
+  total: number;
+  page: number;
+  pageSize: number;
+  payments: PaymentRow[];
+};
+
+/** Query string for the list and export endpoints. */
+export function paymentQuery(filters: { event: string; view: PaymentView; search: string; page?: number }): string {
+  const query = new URLSearchParams();
+  if (filters.event !== "all") query.set("event", filters.event);
+  if (filters.view !== "all") query.set("view", filters.view);
+  const search = filters.search.trim();
+  if (search) query.set("search", search);
+  if (filters.page && filters.page > 1) query.set("page", String(filters.page));
+  const text = query.toString();
+  return text ? `?${text}` : "";
 }
 
-export function countPaymentViews(rows: PaymentRowLike[]): Record<PaymentView, number> {
-  const counts: Record<PaymentView, number> = { all: rows.length, paid: 0, refunded: 0, not_completed: 0 };
-  for (const row of rows) counts[paymentView(row.status)] += 1;
-  return counts;
-}
-
-const TAKEN = new Set(["paid", "partially_refunded", "refunded"]);
-
-/** Money taken, money given back, and what is left, over payments that went through. */
-export function paymentTotals(rows: PaymentRowLike[]) {
-  let received = 0;
-  let refunded = 0;
-  for (const row of rows) {
-    if (!TAKEN.has(row.status)) continue;
-    received += Number(row.amount) || 0;
-    refunded += Number(row.refundedAmount) || 0;
-  }
-  const round = (value: number) => Math.round(value * 100) / 100;
-  return { received: round(received), refunded: round(refunded), net: round(received - refunded) };
-}
-
-/** A CSV cell that a spreadsheet will not run as a formula. */
-export function csvCell(value: unknown): string {
-  const text = String(value ?? "");
-  return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+/** A refund can be asked for here: it went through, has money left on it, and no ticket in it was used. */
+export function canOfferRefund(row: PaymentRow): boolean {
+  return row.canRefund && !!row.paymentId && Number(row.amount) > Number(row.refundedAmount) && (row.status === "paid" || row.status === "partially_refunded");
 }

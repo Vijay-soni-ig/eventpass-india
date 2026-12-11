@@ -11,6 +11,8 @@ import { applyPaymentOutcome } from "../lib/paymentService";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
 import { requestRefund, finalizeRefundSuccess, finalizeRefundFailure, getRefundTotals, RefundError } from "../lib/refundService";
 import { logAudit } from "../lib/audit";
+import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
+import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
 import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
 
 const router = Router();
@@ -183,6 +185,68 @@ router.get("/", async (req, res) => {
     return { bookings, ticketBookings, eventTicketOrders };
   });
   res.json(result);
+});
+
+// ---------------------------------------------------------------------------
+// One page of payments, filtered, counted and totalled in the database (the
+// list above returns everything and is kept for existing callers).
+// ---------------------------------------------------------------------------
+const overviewQuery = z.object({
+  event: z.string().max(80).optional(),
+  view: z.enum(PAYMENT_VIEWS).default("all"),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+
+/** The caller's organizers with payment:view, each re-checked under its lock, then `work` in the same transaction. */
+async function withAuthorizedPaymentOrganizers<T>(user: User, work: (tx: Prisma.TransactionClient, organizerIds: string[]) => Promise<T>) {
+  const organizerIds = await organizerIdsWithPermission(user, "payment:view");
+  return prisma.$transaction(async (tx) => {
+    const authorized: string[] = [];
+    for (const organizerId of [...organizerIds].sort()) {
+      if (await lockAndCheckOrganizerPaymentPermission(tx, organizerId, user, "payment:view")) authorized.push(organizerId);
+    }
+    return work(tx, authorized);
+  });
+}
+
+router.get("/overview", async (req, res) => {
+  const parsed = overviewQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const scope = parseVisitorScope(parsed.data.event);
+  if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
+  const result = await withAuthorizedPaymentOrganizers(req.user!, async (tx, organizerIds) => {
+    if (organizerIds.length === 0) return null;
+    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+    const [summary, total] = await Promise.all([paymentSummary(tx, filters), countPayments(tx, filters)]);
+    const page = Math.min(parsed.data.page, Math.max(1, Math.ceil(total / PAYMENT_PAGE_SIZE)));
+    const payments = await listPayments(tx, filters, { skip: (page - 1) * PAYMENT_PAGE_SIZE, take: PAYMENT_PAGE_SIZE });
+    return { ...summary, total, page, pageSize: PAYMENT_PAGE_SIZE, payments, organizerIds };
+  });
+  if (!result) return res.status(403).json({ error: "You do not have permission to view payments" });
+  const { organizerIds, ...body } = result;
+  return res.json({ ...body, events: await visitorEventOptions(organizerIds) });
+});
+
+router.get("/overview/export", async (req, res) => {
+  const parsed = overviewQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const scope = parseVisitorScope(parsed.data.event);
+  if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
+  const result = await withAuthorizedPaymentOrganizers(req.user!, async (tx, organizerIds) => {
+    if (organizerIds.length === 0) return { kind: "forbidden" as const };
+    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+    if ((await countPayments(tx, filters)) > MAX_PAYMENT_EXPORT_ROWS) return { kind: "too_many" as const };
+    return { kind: "ok" as const, ...(await buildPaymentsCsv(tx, filters)) };
+  });
+  if (result.kind === "forbidden") return res.status(403).json({ error: "You do not have permission to view payments" });
+  if (result.kind === "too_many") {
+    return res.status(413).json({ error: `Export is limited to ${MAX_PAYMENT_EXPORT_ROWS.toLocaleString("en-US")} payments. Pick one event or a status and try again.` });
+  }
+  await logAudit({ actorUserId: req.user!.id, action: "payment.exported_by_organizer", entityType: "Payment", metadata: { count: result.count, view: parsed.data.view, event: parsed.data.event ?? null } });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="payments-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return res.send(result.csv);
 });
 
 /**
