@@ -78,7 +78,7 @@ export default function PlatformOrganizers() {
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Primary Contact</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitions</th>
+                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitors</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Visitors</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Plan</th>

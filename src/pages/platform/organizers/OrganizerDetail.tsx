@@ -353,9 +353,9 @@ export default function PlatformOrganizerDetail() {
               <StatCard title="Events" value={usage.exhibitionsCount} icon={Calendar} />
               <StatCard title="Published events" value={usage.activeExhibitionsCount} icon={Calendar} />
               <StatCard title="Team Members" value={usage.teamMemberCount} icon={Users} />
-              <StatCard title="Ticket Bookings" value={usage.ticketBookingsCount} icon={Ticket} />
+              <StatCard title="Tickets sold" value={usage.ticketBookingsCount} icon={Ticket} />
               <StatCard title="Stall Bookings" value={usage.stallBookingsCount} icon={Ticket} />
-              <StatCard title="Ticket Revenue" value={formatCurrency(usage.ticketRevenue)} icon={DollarSign} />
+              <StatCard title="Ticket revenue (net)" value={formatCurrency(usage.ticketRevenue)} icon={DollarSign} />
             </div>
           ) : (
             <LoadingState label="Loading usage..." />
