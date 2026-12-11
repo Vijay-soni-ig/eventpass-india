@@ -55,7 +55,9 @@ const apply = (m: Matrix, x: number, y: number): Point => [m[0] * x + m[2] * y +
 
 const hex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 function colourName(rgb: ArrayLike<number> | null | undefined): string {
-  return rgb ? `#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}` : "#000000";
+  // PDF's default colour is black.
+  const [r, g, b] = rgb ? [rgb[0], rgb[1], rgb[2]] : [0, 0, 0];
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
 const isMatrix = (v: unknown): v is Matrix => Array.isArray(v) && v.length === 6 && v.every((n) => typeof n === "number" && Number.isFinite(n));
