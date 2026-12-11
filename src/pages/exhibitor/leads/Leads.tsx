@@ -27,6 +27,7 @@ import {
 import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { combineLeadAnalytics } from "@/lib/leadAnalytics";
 import { useEventLeads, useEventLeadAnalytics, useEventLeadFollowUps, useUpdateEventLeadFollowUp, exportEventLeads } from "@/hooks/exhibitor/useEventLeads";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
@@ -183,13 +184,7 @@ export default function Leads() {
     if (leads.length === 0 && eventLeads.length > 0) setLeadSource("event");
   }, [leadSourceTouched, isLoading, eventLeadsLoading, isError, leads.length, eventLeads.length]);
 
-  const combinedAnalytics = analytics || eventAnalytics ? {
-    totalLeads: (analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0),
-    conversionRate: ((analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0)) > 0
-      ? ((analytics?.convertedLeads ?? 0) + (eventAnalytics?.convertedLeads ?? 0)) / ((analytics?.totalLeads ?? 0) + (eventAnalytics?.totalLeads ?? 0)) : 0,
-    followUpsDue: (analytics?.followUpsDue ?? 0) + (eventAnalytics?.followUpsDue ?? 0),
-    visitorsInteractedWith: (analytics?.visitorsInteractedWith ?? 0) + (eventAnalytics?.visitorsInteractedWith ?? 0),
-  } : undefined;
+  const combinedAnalytics = combineLeadAnalytics(analytics, eventAnalytics);
 
   const handleEventExport = async () => {
     setIsExportingEvents(true);
