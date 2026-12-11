@@ -12,7 +12,15 @@ export interface ExhibitionExhibitor {
   reviewNote?: string | null;
   invitedAt: string;
   confirmedAt: string | null;
-  business?: { id: string; companyName: string | null };
+  createdAt: string;
+  business?: {
+    id: string;
+    companyName: string | null;
+    businessType?: string | null;
+    website?: string | null;
+    logoUrl?: string | null;
+    kycStatus?: "pending" | "verified";
+  };
   stalls?: Stall[];
 }
 

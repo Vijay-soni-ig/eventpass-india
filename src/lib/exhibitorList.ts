@@ -150,3 +150,13 @@ export const EXHIBITOR_CSV_COLUMNS = [
   { key: "appliedOn", label: "Applied on" },
   { key: "reviewNote", label: "Review note" },
 ] as const;
+
+/** The status tiles on the Exhibitors page and an exhibition's Applications tab. */
+export const STAGE_TILES: { value: ExhibitorStage; label: string; tone: string }[] = [
+  { value: "all", label: "All", tone: "text-foreground" },
+  { value: "review", label: "Needs review", tone: "text-warning-ink" },
+  { value: "approved", label: "Approved", tone: "text-primary" },
+  { value: "payment", label: "Awaiting payment", tone: "text-warning-ink" },
+  { value: "confirmed", label: "Confirmed", tone: "text-success-ink" },
+  { value: "closed", label: "Rejected or cancelled", tone: "text-muted-foreground" },
+];

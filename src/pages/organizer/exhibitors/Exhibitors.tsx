@@ -22,6 +22,7 @@ import { pageOf } from "@/lib/paging";
 import {
   EXHIBITOR_CSV_COLUMNS,
   STATUS_LABEL,
+  STAGE_TILES,
   STATUS_TONE,
   countExhibitorStages,
   exhibitorApplicationPath,
@@ -37,14 +38,6 @@ import {
 import { toast } from "sonner";
 import { RejectApplicationDialog } from "@/components/organizer/exhibitions/RejectApplicationDialog";
 
-const STAGE_TILES: { value: ExhibitorStage; label: string; tone: string }[] = [
-  { value: "all", label: "All", tone: "text-foreground" },
-  { value: "review", label: "Needs review", tone: "text-warning-ink" },
-  { value: "approved", label: "Approved", tone: "text-primary" },
-  { value: "payment", label: "Awaiting payment", tone: "text-warning-ink" },
-  { value: "confirmed", label: "Confirmed", tone: "text-success-ink" },
-  { value: "closed", label: "Rejected or cancelled", tone: "text-muted-foreground" },
-];
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
