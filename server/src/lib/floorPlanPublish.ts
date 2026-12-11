@@ -16,6 +16,12 @@ function assertBounds(x: number, y: number, width: number, height: number, canva
   }
 }
 
+export function bookedStallsMissingMessage(codes: Array<string | null>): string {
+  const named = codes.map((code) => code ?? "without a code");
+  const list = named.length <= 5 ? named.join(", ") : `${named.slice(0, 5).join(", ")} and ${named.length - 5} more`;
+  return `${named.length === 1 ? "Stall" : "Stalls"} ${list} ${named.length === 1 ? "is" : "are"} reserved or sold on the live plan but not on this draft. Place ${named.length === 1 ? "it" : "them"} again before publishing.`;
+}
+
 /**
  * Publishes a draft floor plan, archiving whichever plan (if any) was
  * previously published for the same hall — a legitimate, wanted outcome
@@ -96,6 +102,25 @@ export async function publishFloorPlan(exhibitionId: string, floorPlanId: string
       SELECT x, y, width, height, rotation FROM "floor_plan_elements" WHERE "floorPlanId" = ${floorPlanId}
     `);
     for (const element of elements) assertBounds(Number(element.x), Number(element.y), Number(element.width), Number(element.height), Number(plan[0].canvasWidth), Number(plan[0].canvasHeight), Number(element.rotation));
+
+    // Exhibitors who reserved or bought a stall on the live map must still find it there.
+    if (publishedBeforeId) {
+      const dropped = await tx.$queryRaw<Array<{ code: string | null }>>(Prisma.sql`
+        SELECT s.code FROM "floor_plan_objects" o
+        JOIN "stalls" s ON s.id = o."stallId"
+        WHERE o."floorPlanId" = ${publishedBeforeId}
+          AND s.status IN ('reserved', 'sold')
+          AND o."stallId" NOT IN (${Prisma.join(stallIds)})
+        ORDER BY s.code
+      `);
+      if (dropped.length > 0) {
+        throw Object.assign(new Error(bookedStallsMissingMessage(dropped.map((row) => row.code))), {
+          status: 409,
+          code: "BOOKED_STALLS_NOT_PLACED",
+          stalls: dropped.map((row) => row.code),
+        });
+      }
+    }
 
     await tx.$executeRaw(Prisma.sql`
       UPDATE "floor_plans" SET status = 'archived', "updatedAt" = CURRENT_TIMESTAMP

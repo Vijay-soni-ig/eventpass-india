@@ -56,6 +56,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, resolveAssetUrl } from "@/lib/utils";
 import { ApiError } from "@/lib/apiClient";
+import { bookedStallsMissing, listCodes } from "@/lib/floorPlanPage";
 import type { Stall, StallStatus } from "@/types/exhibitor";
 import {
   useFloorPlans,
@@ -174,6 +175,10 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
     error: detailErrorDetail,
     refetch: refetchDetail,
   } = useFloorPlan(exhibitionId, currentPlanSummary?.id);
+  // While a draft is open, the live plan says which stalls exhibitors already hold on the map.
+  const livePlanSummary = currentPlanSummary?.status === "draft" ? hallPlans?.find((plan) => plan.status === "published") : undefined;
+  const { data: liveDetail } = useFloorPlan(exhibitionId, livePlanSummary?.id);
+  const liveStallIds = useMemo(() => new Set((liveDetail?.objects ?? []).map((o) => o.stallId)), [liveDetail]);
 
   if (plansLoading) return <LoadingState label="Loading floor plan..." />;
   if (plansError) {
@@ -229,6 +234,7 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
       canEdit={canEdit}
       canManageStalls={canManageStalls}
       hasLivePlan={!!hallPlans?.some((plan) => plan.status === "published")}
+      liveStallIds={liveStallIds}
       allStallCodes={allStallCodes}
       stallsInOtherHalls={stallsInOtherHalls}
       onReplaceBackground={onReplaceBackground}
@@ -312,6 +318,7 @@ function FloorPlanCanvasEditor({
   canEdit,
   canManageStalls,
   hasLivePlan,
+  liveStallIds,
   allStallCodes,
   stallsInOtherHalls,
   onReplaceBackground,
@@ -325,6 +332,8 @@ function FloorPlanCanvasEditor({
   canEdit: boolean;
   canManageStalls: boolean;
   hasLivePlan: boolean;
+  /** Stalls on this hall's live plan, read while a draft is open. */
+  liveStallIds: ReadonlySet<string>;
   allStallCodes?: string[];
   stallsInOtherHalls: number;
   onReplaceBackground?: (file: File) => void;
@@ -1227,6 +1236,11 @@ function FloorPlanCanvasEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editable, canManageStalls, generateOpen, importOpen]);
 
+  // Publishing would take these off the map although exhibitors reserved or bought them there; the server refuses it.
+  const bookedMissing = useMemo(
+    () => (isDraft ? bookedStallsMissing(stalls, liveStallIds, mappedStallIds) : []),
+    [isDraft, stalls, liveStallIds, mappedStallIds]
+  );
   const canPublish = editable && objects.length > 0 && !publishPlan.isPending;
 
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
@@ -1246,6 +1260,8 @@ function FloorPlanCanvasEditor({
       : null
     : objects.length === 0
       ? "Place at least one stall to publish"
+      : bookedMissing.length > 0
+        ? `Place ${bookedMissing.length === 1 ? "booked stall" : "booked stalls"} ${listCodes(bookedMissing)} again to publish`
       : unmappedStalls.length > 0
         ? `${unmappedStalls.length} ${unmappedStalls.length === 1 ? "stall isn't" : "stalls aren't"} on the map yet`
         : "Everything is placed. Ready to publish.";
@@ -1264,6 +1280,13 @@ function FloorPlanCanvasEditor({
                     ? ` ${unmappedStalls.length} ${unmappedStalls.length === 1 ? "stall isn't" : "stalls aren't"} placed and won't appear for visitors.`
                     : " Every stall is placed."}
                 </p>
+                {bookedMissing.length > 0 && (
+                  <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-2 text-destructive">
+                    {bookedMissing.length === 1 ? "Stall" : "Stalls"} {listCodes(bookedMissing)} {bookedMissing.length === 1 ? "is" : "are"} reserved
+                    or sold on the live plan but not on this draft. Place {bookedMissing.length === 1 ? "it" : "them"} again first, so
+                    {bookedMissing.length === 1 ? " its exhibitor" : " their exhibitors"} still find {bookedMissing.length === 1 ? "it" : "them"} on the map.
+                  </p>
+                )}
                 <p>
                   {hasLivePlan
                     ? "This replaces the plan exhibitors and visitors see now."
@@ -1275,7 +1298,9 @@ function FloorPlanCanvasEditor({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction onClick={handlePublish}>Publish plan</AlertDialogAction>
+            <AlertDialogAction onClick={handlePublish} disabled={bookedMissing.length > 0}>
+              Publish plan
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
