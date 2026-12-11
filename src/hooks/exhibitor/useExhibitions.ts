@@ -73,6 +73,18 @@ export function useRestoreExhibition() {
   });
 }
 
+/**
+ * One exhibition's stalls, with expired reservations released and sorted by code
+ * (GET /api/exhibitions/:id/stalls). Every stall mutation invalidates ["exhibitions"], which covers this key.
+ */
+export function useExhibitionStalls(exhibitionId: string | undefined) {
+  return useQuery({
+    queryKey: ["exhibitions", exhibitionId, "stalls"],
+    queryFn: () => api.get<{ stalls: Stall[] }>(`/api/exhibitions/${exhibitionId}/stalls`).then((r) => r.stalls),
+    enabled: !!exhibitionId,
+  });
+}
+
 export function useExhibition(id: string | undefined) {
   return useQuery({
     queryKey: ["exhibitions", id],

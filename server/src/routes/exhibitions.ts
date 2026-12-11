@@ -29,7 +29,7 @@ import {
   stallDeleteBlock,
   stallEditBlock,
 } from "../lib/stallRules";
-import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
+import { RESERVATION_EXPIRY_MS, releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { holdEndProblem, holdIsActive } from "../lib/stallHolds";
 import {
   lockOrganizerForEntitlement,
@@ -1255,6 +1255,45 @@ class DuplicateStallCodeError extends Error {
     super(`Another stall in this exhibition already uses the code "${code}".`);
   }
 }
+
+// One exhibition's stalls for the organizer's Stalls page. Expired reservations are released
+// first, so a stall whose hour ran out reads as available, not reserved. Sorted by code the way
+// people count (A-2 before A-10).
+router.get("/:id/stalls", async (req, res) => {
+  const exhibition = await loadWithPermission(req.params.id, req.user, "exhibition:view");
+  if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
+  await releaseExpiredReservations(exhibition.id);
+  const stalls = await prisma.stall.findMany({
+    where: { exhibitionId: exhibition.id },
+    include: {
+      exhibitionExhibitor: { select: { status: true, business: { select: { companyName: true } } } },
+      heldFor: { select: { business: { select: { companyName: true } } } },
+    },
+  });
+  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  stalls.sort((a, b) => collator.compare(a.code ?? "\uffff", b.code ?? "\uffff") || a.createdAt.getTime() - b.createdAt.getTime());
+  res.json({
+    stalls: stalls.map(({ exhibitionExhibitor, heldFor, ...stall }) => {
+      const reserved = stall.status === "reserved";
+      const paying = exhibitionExhibitor?.status === "payment_pending";
+      return {
+        ...stall,
+        buyerName: stall.buyerName ?? exhibitionExhibitor?.business.companyName ?? null,
+        heldForName: holdIsActive(stall) ? (heldFor?.business.companyName ?? "An exhibitor") : null,
+        holdActive: holdIsActive(stall),
+        // Who a reserved stall is waiting on, and whether the clock is still running:
+        // once they start paying, the reservation no longer lapses after the hour.
+        reservation: reserved
+          ? {
+              forName: exhibitionExhibitor?.business.companyName ?? stall.buyerName ?? null,
+              paymentStarted: paying,
+              expiresAt: !paying && stall.reservedAt ? new Date(stall.reservedAt.getTime() + RESERVATION_EXPIRY_MS) : null,
+            }
+          : null,
+      };
+    }),
+  });
+});
 
 router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
   const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");

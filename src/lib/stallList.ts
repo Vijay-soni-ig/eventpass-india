@@ -29,7 +29,8 @@ export function isStallHeld(stall: Pick<Stall, "status" | "holdActive">): boolea
 }
 
 export function matchesStallFilters(
-  stall: Pick<Stall, "id" | "code" | "buyerName" | "status" | "holdActive">,
+  stall: Pick<Stall, "id" | "code" | "buyerName" | "status" | "holdActive"> &
+    Partial<Pick<Stall, "zone" | "stallType" | "heldForName" | "reservation">>,
   search: string,
   status: StallStatusFilter
 ): boolean {
@@ -38,8 +39,54 @@ export function matchesStallFilters(
   if ((status === "reserved" || status === "sold") && stall.status !== status) return false;
   const query = search.trim().toLowerCase();
   if (!query) return true;
-  return [stall.code ?? stall.id, stall.buyerName ?? ""].some((value) => value.toLowerCase().includes(query));
+  return [
+    stall.code ?? stall.id,
+    stall.buyerName ?? "",
+    stall.zone ?? "",
+    stall.stallType ?? "",
+    stall.heldForName ?? "",
+    stall.reservation?.forName ?? "",
+  ].some((value) => value.toLowerCase().includes(query));
 }
+
+/** Who a reserved stall is waiting on: "For Nimbus Robotics · payment started" or "… · until 14:30". */
+export function reservationNote(stall: Pick<Stall, "status" | "reservation">): string | null {
+  if (stall.status !== "reserved" || !stall.reservation) return null;
+  const who = stall.reservation.forName ? `For ${stall.reservation.forName}` : "Reserved by an exhibitor";
+  if (stall.reservation.paymentStarted) return `${who} · payment started`;
+  if (stall.reservation.expiresAt) {
+    const time = new Date(stall.reservation.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    return `${who} · until ${time} unless they pay`;
+  }
+  return who;
+}
+
+const STATUS_WORD: Record<string, string> = { available: "Available", reserved: "Reserved", sold: "Sold" };
+
+/** The rows of the export, with words for the status and the names behind holds and reservations. */
+export function stallCsvRows(stalls: Stall[], exhibitionName: string) {
+  return stalls.map((stall) => ({
+    stall: stall.code ?? stall.id.slice(0, 6),
+    exhibition: exhibitionName,
+    type: formatStallType(stall.stallType),
+    zone: stall.zone ?? "",
+    size: stall.size ?? "",
+    price: Number(stall.price),
+    status: isStallHeld(stall) ? "Held" : (STATUS_WORD[stall.status] ?? stall.status),
+    exhibitor: stall.buyerName ?? stall.reservation?.forName ?? (isStallHeld(stall) ? stall.heldForName ?? "" : ""),
+  }));
+}
+
+export const STALL_CSV_COLUMNS = [
+  { key: "stall", label: "Stall" },
+  { key: "exhibition", label: "Exhibition" },
+  { key: "type", label: "Type" },
+  { key: "zone", label: "Zone" },
+  { key: "size", label: "Size" },
+  { key: "price", label: "Price" },
+  { key: "status", label: "Status" },
+  { key: "exhibitor", label: "Exhibitor" },
+] as const;
 
 /** "3x3", "3×3m" and "3 x 3 m" all read as "3×3 m"; anything else is shown as typed. */
 export function formatStallSize(size: string | null | undefined): string {

@@ -65,3 +65,27 @@ describe("pageOf", () => {
     expect(pageOf([], 1, 25)).toMatchObject({ page: 1, totalPages: 1, from: 0, to: 0 });
   });
 });
+
+describe("reserved stalls and the export", () => {
+  it("say who a reservation waits on and until when", async () => {
+    const { reservationNote } = await import("./stallList");
+    expect(reservationNote({ status: "available", reservation: null })).toBeNull();
+    expect(reservationNote({ status: "reserved", reservation: { forName: "Nimbus", paymentStarted: true, expiresAt: null } })).toBe("For Nimbus · payment started");
+    expect(reservationNote({ status: "reserved", reservation: { forName: null, paymentStarted: false, expiresAt: "2026-12-11T10:30:00Z" } })).toMatch(/^Reserved by an exhibitor · until .+ unless they pay$/);
+  });
+
+  it("search reaches zone, type and the exhibitor behind a hold or reservation", async () => {
+    const { matchesStallFilters } = await import("./stallList");
+    const base = { id: "s1", code: "A-1", buyerName: null, status: "reserved" as const, holdActive: false };
+    expect(matchesStallFilters({ ...base, zone: "Hall B" }, "hall b", "all")).toBe(true);
+    expect(matchesStallFilters({ ...base, stallType: "corner" }, "corner", "all")).toBe(true);
+    expect(matchesStallFilters({ ...base, reservation: { forName: "Nimbus", paymentStarted: false, expiresAt: null } }, "nimbus", "all")).toBe(true);
+    expect(matchesStallFilters(base, "nimbus", "all")).toBe(false);
+  });
+
+  it("export a held stall as Held, with the exhibitor it is kept for", async () => {
+    const { stallCsvRows } = await import("./stallList");
+    const [row] = stallCsvRows([{ id: "s1", exhibitionId: "x", code: "A-1", stallType: "corner", size: "3x3", zone: null, price: 4000, status: "available", holdActive: true, heldForName: "Acme", buyerName: null } as never], "Expo");
+    expect(row).toMatchObject({ stall: "A-1", type: "Corner", status: "Held", exhibitor: "Acme", price: 4000 });
+  });
+});
