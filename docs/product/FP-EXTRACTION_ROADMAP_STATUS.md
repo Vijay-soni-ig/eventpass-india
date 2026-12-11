@@ -52,7 +52,7 @@ Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor p
 | **DWG, binary DXF** | Proprietary/binary formats; the UI asks the organizer to export ASCII DXF or SVG. | Only if organizers actually only have DWG (then a server-side converter is a separate security design). |
 | **Curved/arc-only stalls, non-rectangular outlines** | Curves are approximated by their end points and non-rectangles fall back to their bounding box (flagged in the review screen). | Evidence from real plans that it matters. |
 | **Storing a real plan scale (metres per unit) on the plan** | Needs a schema migration. Size labels from one measurement cover the visible need without it. | A product need beyond size labels (e.g. area-based pricing). |
-| **Undoing an import** | Created stalls are real commercial rows, so "undo" means deleting stalls; deliberately not offered as a one-click action. Organizers can remove stalls from the stall list and the plan editor. | A product decision on bulk delete of never-booked stalls. |
+| **Undoing an import** | Done (see below): an Undo button on the success message for 15 seconds, enforced on the server. | None. |
 
 ## Known limitations of the import (also shown in the UI)
 
@@ -119,3 +119,7 @@ Still open, and what it needs:
 - More hand counts: the 14 plans are what every tuning decision was judged on; more would show overfitting.
 - Placing an import clear of existing stalls (shrink into the free area) is a product decision.
 
+
+## Undo after creating stalls, 2026-12-11
+
+The message after an import (also after Generate stalls and paste) has an Undo button for 15 seconds. It calls `POST .../floor-plan-layouts/:id/undo-draw-stalls` with the plan version the creation produced and the ids of the stalls it created. The server removes them all or none: the plan must still be a draft at exactly that version (so anything done to the plan since, even a nudge, makes Undo refuse and the message says to remove the stalls from the stall list instead), every stall must be on this plan, and none may be reserved, sold, assigned to an exhibitor, booked or on a published plan (the same rules as deleting a stall one by one). One version bump and one audit entry (`floor_plan.stalls_undone`). Tests: five server tests, two browser tests (undo removes them; undo refused after the plan changed).

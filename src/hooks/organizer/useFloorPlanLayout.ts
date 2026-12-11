@@ -443,6 +443,24 @@ export function useDrawStalls(exhibitionId: string, floorPlanId: string) {
   });
 }
 
+/** Takes back a draw-stalls call (an import, a paste): deletes those stalls, only while the plan is still at the version that call produced. */
+export function useUndoDrawStalls(exhibitionId: string, floorPlanId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () => {
+    invalidateBoth(queryClient, exhibitionId, floorPlanId);
+    queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+    queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+  };
+  return useMutation({
+    mutationFn: (data: { expectedVersion: number; stallIds: string[] }) =>
+      serialWrite(floorPlanId, data.expectedVersion, () =>
+        api.post<{ removed: number; version: number }>(`/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/undo-draw-stalls`, data)
+      ),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+}
+
 export interface BulkObjectUpdate {
   objectId: string;
   x?: number;

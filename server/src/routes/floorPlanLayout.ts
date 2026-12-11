@@ -16,7 +16,7 @@ import {
 } from "../lib/entitlementService";
 import { floorPlanMutationRateLimit } from "../middleware/rateLimit";
 import { MAX_METRES_PER_UNIT, PRICE_ROUNDING_STEPS, priceFromArea, sizeLabelFromScale, stallAreaSqm } from "../lib/planScale";
-import { stallEditBlock } from "../lib/stallRules";
+import { stallDeleteBlock, stallEditBlock } from "../lib/stallRules";
 
 /** Most stalls one apply-scale request may name. */
 const MAX_SCALE_STALLS = 500;
@@ -915,6 +915,89 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
   }
   await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_drawn", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stalls.length, codes: stalls.map((s) => s.code), expectedVersion, newVersion: expectedVersion + 1 } });
   return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds });
+});
+
+const undoDrawStallsSchema = z.object({
+  expectedVersion: versionSchema,
+  stallIds: z.array(z.string().uuid()).min(1, "Choose at least one stall").max(1000),
+});
+
+// Takes back a draw-stalls call (an import, a paste): deletes exactly the stalls the caller lists, all or none.
+// Only while the plan is still at the version that call produced, so nothing done to the plan since can be
+// lost, and only stalls that are on this draft plan and could be deleted one by one (never booked, assigned,
+// reserved, sold or on a published plan).
+router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", floorPlanMutationRateLimit, async (req, res) => {
+  const exhibitionId = parseId(req.params.exhibitionId);
+  const floorPlanId = parseId(req.params.floorPlanId);
+  if (!exhibitionId || !floorPlanId) return res.status(400).json({ error: "Invalid id" });
+  const parsed = undoDrawStallsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
+  const exhibition = await loadExhibition(exhibitionId, req.user, "exhibition:update");
+  if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
+  if (!(await loadExhibition(exhibitionId, req.user, "stall:manage"))) return res.status(403).json({ error: "You do not have permission to delete stalls" });
+
+  const { expectedVersion } = parsed.data;
+  const stallIds = Array.from(new Set(parsed.data.stallIds));
+  try {
+    await prisma.$transaction(async (tx) => {
+      const plans = await tx.$queryRaw<Array<{ status: string; version: number }>>(Prisma.sql`
+        SELECT status, version FROM "floor_plans" WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
+      `);
+      if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
+      if (plans[0].status !== "draft") throw Object.assign(new Error("Only draft floor plans can be edited"), { status: 409 });
+      if (plans[0].version !== expectedVersion) {
+        throw Object.assign(new Error("The plan has changed since the import, so it cannot be undone automatically. Remove the stalls from the stall list instead."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
+      }
+
+      const rows = await tx.stall.findMany({
+        where: { id: { in: stallIds }, exhibitionId },
+        select: {
+          id: true,
+          code: true,
+          status: true,
+          exhibitionExhibitorId: true,
+          _count: { select: { bookings: true } },
+          floorPlanObjects: { select: { floorPlanId: true, floorPlan: { select: { status: true } } } },
+        },
+      });
+      if (rows.length !== stallIds.length) throw Object.assign(new Error("Some of these stalls no longer exist, so nothing was removed."), { status: 409, code: "UNDO_STALLS_CHANGED" });
+      for (const row of rows) {
+        const block = stallDeleteBlock({
+          status: row.status,
+          bookingCount: row._count.bookings,
+          hasExhibitor: row.exhibitionExhibitorId !== null,
+          inPublishedFloorPlan: row.floorPlanObjects.some((o) => o.floorPlan.status === "published"),
+        });
+        if (block) throw Object.assign(new Error(`Stall ${row.code ?? row.id} cannot be removed: ${block} Nothing was removed.`), { status: 409, code: "UNDO_STALLS_BLOCKED" });
+        if (!row.floorPlanObjects.some((o) => o.floorPlanId === floorPlanId)) {
+          throw Object.assign(new Error(`Stall ${row.code ?? row.id} is not on this plan. Nothing was removed.`), { status: 409, code: "UNDO_STALLS_BLOCKED" });
+        }
+      }
+      // The same guards again inside the DELETE: anything booked or assigned since the checks is left alone, and then nothing goes.
+      const { count } = await tx.stall.deleteMany({
+        where: {
+          id: { in: stallIds },
+          exhibitionId,
+          status: "available",
+          exhibitionExhibitorId: null,
+          bookings: { none: {} },
+          floorPlanObjects: { none: { floorPlan: { status: "published" } } },
+        },
+      });
+      if (count !== stallIds.length) throw Object.assign(new Error("These stalls changed while they were being removed. Nothing was removed."), { status: 409, code: "UNDO_STALLS_CHANGED" });
+      const updated = await tx.$executeRaw(Prisma.sql`
+        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
+      `);
+      if (updated === 0) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
+    });
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
+    if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to remove the stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });
+    throw error;
+  }
+  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_undone", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stallIds.length, expectedVersion, newVersion: expectedVersion + 1 } });
+  return res.json({ removed: stallIds.length, version: expectedVersion + 1 });
 });
 
 // ---------------------------------------------------------------------------
