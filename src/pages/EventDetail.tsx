@@ -59,6 +59,7 @@ function timeRange(start?: string | null, end?: string | null) {
 /** "Free" or "₹1,500"; other currencies keep their code. */
 const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
 
+const PUBLIC_PARTICIPANT_MODULES = new Set(["PARTICIPANTS", "SPEAKERS", "SPONSORS", "VENDORS", "PARTNERS"]);
 const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
 
 export default function EventDetail() {
@@ -66,7 +67,8 @@ export default function EventDetail() {
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
   const { data, isLoading, isError, refetch } = usePublicEvent(id);
   // /api/public/events/:id only returns modules that are enabled (and no `enabled` flag).
-  const participantsEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "PARTICIPANTS"));
+  // Each participant module (Speakers, Sponsors...) shows its people on its own, not only with the general Participants one.
+  const participantsEnabled = Boolean(data?.event.moduleEnablements.some(m => PUBLIC_PARTICIPANT_MODULES.has(m.moduleType)));
   // A finished event keeps its page, but nothing on it can be bought. The server decides what "finished" means.
   const ended = data?.ended ?? false;
   const ticketingEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "TICKETING")) && !ended;

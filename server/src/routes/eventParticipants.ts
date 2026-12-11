@@ -166,7 +166,7 @@ router.delete("/:eventId/participants/:participantId", eventMutationRateLimit, l
 
   const participant = await tx.eventParticipant.update({
     where: { id: existing.id },
-    data: { status: "ARCHIVED", archivedAt: new Date(), isPublic: false },
+    data: { status: "ARCHIVED", archivedAt: new Date() },
   });
   return reply(204, undefined, () => logAudit({
     actorUserId: req.user!.id,

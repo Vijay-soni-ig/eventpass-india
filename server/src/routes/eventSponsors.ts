@@ -162,7 +162,7 @@ router.delete("/:eventId/sponsors/:sponsorId", eventMutationRateLimit, async (re
     if (existing.archivedAt) return { kind: "already_archived" as const };
     const sponsor = await tx.eventParticipant.update({
       where: { id: existing.id },
-      data: { status: "ARCHIVED", archivedAt: new Date(), isPublic: false },
+      data: { status: "ARCHIVED", archivedAt: new Date() },
     });
     return { kind: "archived" as const, sponsor, eventId: event.id };
   });

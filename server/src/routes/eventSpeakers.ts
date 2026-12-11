@@ -162,7 +162,7 @@ router.delete("/:eventId/speakers/:speakerId", eventMutationRateLimit, async (re
     if (existing.archivedAt) return { kind: "already_archived" as const };
     const speaker = await tx.eventParticipant.update({
       where: { id: existing.id },
-      data: { status: "ARCHIVED", archivedAt: new Date(), isPublic: false },
+      data: { status: "ARCHIVED", archivedAt: new Date() },
     });
     return { kind: "archived" as const, speaker, eventId: event.id };
   });
