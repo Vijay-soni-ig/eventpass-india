@@ -206,9 +206,12 @@ export default function OrganizerScanner() {
     void processScan(value);
   };
 
-  const checkInFound = (ticketId: string) => {
+  const checkInFound = async (ticket: { id: string; source: "ticket" | "booking"; qrCode: string | null }) => {
     if (processing || !selectedEventId) return;
-    void processUniversal({ ticketId, eventId: selectedEventId });
+    // An exhibition's older booking is checked in by its QR code, exactly as if it had been scanned.
+    if (ticket.source === "booking" && ticket.qrCode) await processScan(ticket.qrCode);
+    else await processUniversal({ ticketId: ticket.id, eventId: selectedEventId });
+    void lookup.refetch();
   };
 
   const sessionSuccess = recent.filter((r) => r.state === "success").length;
@@ -264,15 +267,18 @@ export default function OrganizerScanner() {
       {selectedEventId && summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Check-in summary">
           <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Tickets issued</p>
-            <p className="mt-1 text-2xl font-semibold">{summary.counts.total}</p>
+            <p className="text-xs text-muted-foreground">Valid tickets</p>
+            <p className="mt-1 text-2xl font-semibold">{summary.counts.active + summary.counts.used}</p>
+            {summary.counts.cancelled + summary.counts.refunded > 0 && (
+              <p className="text-xs text-muted-foreground">{summary.counts.cancelled + summary.counts.refunded} cancelled or refunded</p>
+            )}
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">Checked in</p>
             <p className="mt-1 text-2xl font-semibold">{summary.counts.used}</p>
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Remaining</p>
+            <p className="text-xs text-muted-foreground">Not yet arrived</p>
             <p className="mt-1 text-2xl font-semibold">{summary.counts.active}</p>
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
@@ -324,7 +330,7 @@ export default function OrganizerScanner() {
                     placeholder={selectedEventId ? "e.g. ETX-F1A4FCCF1D or Asha" : "Select an event first"}
                   />
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">For someone without their QR code. Event tickets only; exhibition tickets are checked in with the camera.</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">For someone without their QR code.</p>
               </div>
               {isScannableCode(lookupInput.trim()) ? (
                 <Button className="w-full" disabled={!selectedEventId || processing} onClick={manualSubmit}>Check in this code</Button>
@@ -339,14 +345,14 @@ export default function OrganizerScanner() {
                   {lookup.data.tickets.map((ticket) => {
                     const status = LOOKUP_STATUS[ticket.status] ?? { badge: "inactive", label: ticket.status };
                     return (
-                      <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                      <li key={`${ticket.source}-${ticket.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3">
                         <div className="min-w-0">
                           <p className="truncate font-medium">{ticket.attendeeName}</p>
                           <p className="truncate text-xs text-muted-foreground">{ticket.attendeeEmail}</p>
                           <p className="text-xs text-muted-foreground"><span className="font-mono">{ticket.ticketCode}</span> · {ticket.ticketTypeName}</p>
                         </div>
                         {ticket.status === "ACTIVE" ? (
-                          <Button size="sm" disabled={processing} onClick={() => checkInFound(ticket.id)} aria-label={`Check in ${ticket.attendeeName}`}>
+                          <Button size="sm" disabled={processing} onClick={() => void checkInFound(ticket)} aria-label={`Check in ${ticket.attendeeName}`}>
                             <CheckCircle2 className="mr-1.5 h-4 w-4" />Check in
                           </Button>
                         ) : (
