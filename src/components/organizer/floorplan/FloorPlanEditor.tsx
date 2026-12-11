@@ -67,6 +67,7 @@ import {
   useBulkDeleteFloorPlanObjects,
   useGenerateStalls,
   useDrawStalls,
+  useUndoDrawStalls,
   useUpdateFloorPlanObject,
   useDeleteFloorPlanObject,
   usePublishFloorPlan,
@@ -238,6 +239,9 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
 
 // A stable empty list, so a plan without elements does not look "changed" on every render.
 const EMPTY_ELEMENTS: FloorPlanElement[] = [];
+
+/** How long the Undo offered after creating stalls stays on screen. */
+const UNDO_WINDOW_MS = 15_000;
 
 interface LiveObject {
   id: string;
@@ -426,6 +430,7 @@ function FloorPlanCanvasEditor({
   const bulkDeleteObjects = useBulkDeleteFloorPlanObjects(exhibitionId, plan.id);
   const generateStalls = useGenerateStalls(exhibitionId, plan.id);
   const drawStalls = useDrawStalls(exhibitionId, plan.id);
+  const undoDrawStalls = useUndoDrawStalls(exhibitionId, plan.id);
   const updateObject = useUpdateFloorPlanObject(exhibitionId, plan.id);
   const deleteObject = useDeleteFloorPlanObject(exhibitionId, plan.id);
   const publishPlan = usePublishFloorPlan(exhibitionId, plan.id);
@@ -705,6 +710,33 @@ function FloorPlanCanvasEditor({
     );
   }
 
+  // The message after stalls are created offers Undo for a while: it deletes exactly those stalls, and only if nothing else
+  // has been done to the plan since (the server checks the plan version) and none of them has been booked.
+  function toastWithUndo(message: string, result: { version: number; stallIds?: string[] }) {
+    const stallIds = result.stallIds ?? [];
+    toast.success(message, {
+      duration: UNDO_WINDOW_MS,
+      action:
+        stallIds.length === 0
+          ? undefined
+          : {
+              label: "Undo",
+              onClick: () =>
+                undoDrawStalls.mutate(
+                  { expectedVersion: result.version, stallIds },
+                  {
+                    onSuccess: (done) => {
+                      selectWhenPlaced.current = null;
+                      selectIds([]);
+                      toast.success(`Undone: ${done.removed} ${done.removed === 1 ? "stall" : "stalls"} removed.`);
+                    },
+                    onError: (err) => toast.error(errorMessage(err, "Could not undo")),
+                  }
+                ),
+            },
+    });
+  }
+
   function handleGenerate(values: GenerateStallsValues) {
     generateStalls.mutate(
       { expectedVersion: versionRef.current, ...values },
@@ -712,7 +744,7 @@ function FloorPlanCanvasEditor({
         onSuccess: (result) => {
           setGenerateOpen(false);
           selectWhenPlaced.current = new Set(result.stallIds ?? []);
-          toast.success(`Created and placed ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected so you can drag them into position together.`);
+          toastWithUndo(`Created and placed ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected so you can drag them into position together.`, result);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to generate stalls")),
       }
@@ -752,7 +784,7 @@ function FloorPlanCanvasEditor({
         onSuccess: (result) => {
           setImportOpen(false);
           selectWhenPlaced.current = new Set(result.stallIds ?? []);
-          toast.success(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`);
+          toastWithUndo(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`, result);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to import the stalls")),
       }
@@ -1136,7 +1168,7 @@ function FloorPlanCanvasEditor({
       {
         onSuccess: (result) => {
           selectWhenPlaced.current = new Set(result.stallIds ?? []);
-          toast.success(`Pasted ${result.created} new stall${result.created === 1 ? "" : "s"}. Move them into place.`);
+          toastWithUndo(`Pasted ${result.created} new stall${result.created === 1 ? "" : "s"}. Move them into place.`, result);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to paste the stalls")),
       }

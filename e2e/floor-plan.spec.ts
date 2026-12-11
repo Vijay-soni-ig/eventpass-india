@@ -835,6 +835,51 @@ test.describe("Floor plan", () => {
     }
   });
 
+  test("Undo after an import removes exactly those stalls", async ({ page }) => {
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    let rects = "";
+    for (let i = 0; i < 4; i += 1) rects += `<rect x="${20 + i * 120}" y="20" width="100" height="70" fill="none" stroke="black"/><text x="${60 + i * 120}" y="60">E2E-U${i + 1}</text>`;
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 120">${rects}</svg>`) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(4);
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    await page.getByRole("button", { name: "Create 4 stalls" }).click();
+    await expect(page.getByRole("heading", { name: "4 stalls selected" })).toBeVisible({ timeout: 30_000 });
+
+    // The message offers Undo; using it removes the four stalls from the plan and the stall list.
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByText("Undone: 4 stalls removed.")).toBeVisible();
+    const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(detail.objects).toHaveLength(0);
+    expect((await loadStalls(page, token)).filter((s) => (s.code ?? "").startsWith("E2E-U"))).toHaveLength(0);
+  });
+
+  test("Undo after an import is refused once the plan has changed", async ({ page }) => {
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    let rects = "";
+    for (let i = 0; i < 3; i += 1) rects += `<rect x="${20 + i * 120}" y="20" width="100" height="70" fill="none" stroke="black"/><text x="${60 + i * 120}" y="60">E2E-V${i + 1}</text>`;
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">${rects}</svg>`) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(3);
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    await page.getByRole("button", { name: "Create 3 stalls" }).click();
+    await expect(page.getByRole("heading", { name: "3 stalls selected" })).toBeVisible({ timeout: 30_000 });
+
+    // Something else changes the plan before Undo is used (here: another stall is drawn through the API).
+    const current = await api<{ floorPlan: { version: number } }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    await api(page, token, "POST", `${BASE}/floor-plan-layouts/${plan.id}/draw-stalls`, {
+      expectedVersion: current.floorPlan.version,
+      stalls: [{ code: "E2E-V9", stallType: "standard", price: 5000, x: 900, y: 900, width: 60, height: 40 }],
+    });
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByText(/The plan has changed since the import/)).toBeVisible();
+    expect((await loadStalls(page, token)).filter((s) => (s.code ?? "").startsWith("E2E-V"))).toHaveLength(4);
+  });
+
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
