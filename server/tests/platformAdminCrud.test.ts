@@ -423,8 +423,8 @@ test("visitor detail/tickets/payments/checkins reflect real data, and suspension
 
   const tickets = await adminGet(`/api/platform/visitors/${sharedVisitorUserId}/tickets`);
   assert.equal(tickets.status, 200);
-  assert.equal(tickets.body.bookings.length, 1);
-  assert.equal(tickets.body.bookings[0].exhibition.id, shared.exhibitionId);
+  assert.equal(tickets.body.purchases.length, 1);
+  assert.equal(tickets.body.purchases[0].exhibitionId, shared.exhibitionId);
 
   const payments = await adminGet(`/api/platform/visitors/${sharedVisitorUserId}/payments`);
   assert.equal(payments.status, 200);

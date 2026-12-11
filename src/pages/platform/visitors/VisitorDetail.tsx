@@ -35,28 +35,32 @@ import {
   usePlatformVisitorAudit,
 } from "@/hooks/platform/usePlatformAdmin";
 
-interface TicketBookingRow {
+/** A purchase: an Event checkout order or an older exhibition booking. */
+interface PurchaseRow {
   id: string;
+  source: "booking" | "order";
+  eventName: string;
+  exhibitionId: string | null;
+  ticketTypes: string;
   quantity: number;
-  amountPaid: string | number;
-  paymentStatus: string;
-  createdAt: string;
-  exhibition: { id: string; name: string };
-  ticketType: { name: string } | null;
-  checkIns: { id: string; scannedAt: string }[];
+  amount: number;
+  status: string;
+  purchasedAt: string;
+  checkedIn: number;
 }
 interface PaymentRow {
   id: string;
-  amount: string | number;
+  eventName: string;
+  amount: number;
+  refundedAmount: number;
   status: string;
   createdAt: string;
-  ticketBooking: { exhibition: { name: string } } | null;
 }
 interface CheckInRow {
   id: string;
-  scannedAt: string;
+  eventName: string;
   method: string;
-  ticketBooking: { exhibition: { name: string } };
+  scannedAt: string;
 }
 
 export default function PlatformVisitorDetail() {
@@ -66,7 +70,7 @@ export default function PlatformVisitorDetail() {
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const { data: tickets = [] } = usePlatformVisitorTickets(id) as { data: TicketBookingRow[] | undefined };
+  const { data: tickets = [] } = usePlatformVisitorTickets(id) as { data: PurchaseRow[] | undefined };
   const { data: payments = [] } = usePlatformVisitorPayments(id) as { data: PaymentRow[] | undefined };
   const { data: checkIns = [] } = usePlatformVisitorCheckIns(id) as { data: CheckInRow[] | undefined };
   const { data: auditLogs = [] } = usePlatformVisitorAudit(id);
@@ -157,8 +161,8 @@ export default function PlatformVisitorDetail() {
               <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket Type</th>
+                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Event</th>
+                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Tickets</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Purchased</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Price</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
@@ -167,19 +171,25 @@ export default function PlatformVisitorDetail() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {tickets.map((t) => (
-                    <tr key={t.id}>
+                    <tr key={`${t.source}-${t.id}`}>
                       <td className="p-3 text-sm font-medium">
-                        <Link to={`/platform/exhibitions/${t.exhibition.id}`} className="hover:text-primary">
-                          {t.exhibition.name}
-                        </Link>
+                        {t.exhibitionId ? (
+                          <Link to={`/platform/exhibitions/${t.exhibitionId}`} className="hover:text-primary">
+                            {t.eventName}
+                          </Link>
+                        ) : (
+                          t.eventName
+                        )}
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{t.ticketType?.name ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(t.createdAt)}</td>
-                      <td className="p-3 text-sm">{formatCurrency(Number(t.amountPaid))}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{t.ticketTypes}{t.quantity > 1 ? ` × ${t.quantity}` : ""}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(t.purchasedAt)}</td>
+                      <td className="p-3 text-sm">{formatCurrency(t.amount)}</td>
                       <td className="p-3">
-                        <StatusBadge status={t.paymentStatus} />
+                        <StatusBadge status={t.status} />
                       </td>
-                      <td className="p-3 text-sm text-muted-foreground">{t.checkIns.length > 0 ? "Checked in" : "Not checked in"}</td>
+                      <td className="p-3 text-sm text-muted-foreground">
+                        {t.checkedIn > 0 ? (t.quantity > 1 ? `${t.checkedIn} of ${t.quantity} checked in` : "Checked in") : "Not checked in"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -196,7 +206,7 @@ export default function PlatformVisitorDetail() {
               <StackTable className="w-full">
                 <thead className="bg-secondary/50">
                   <tr>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
+                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Event</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Amount</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Date</th>
@@ -205,8 +215,11 @@ export default function PlatformVisitorDetail() {
                 <tbody className="divide-y divide-border">
                   {payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="p-3 text-sm font-medium">{p.ticketBooking?.exhibition.name ?? "—"}</td>
-                      <td className="p-3 text-sm font-medium">{formatCurrency(Number(p.amount))}</td>
+                      <td className="p-3 text-sm font-medium">{p.eventName}</td>
+                      <td className="p-3 text-sm font-medium">
+                        {formatCurrency(p.amount)}
+                        {p.refundedAmount > 0 && <span className="block text-xs text-muted-foreground">{formatCurrency(p.refundedAmount)} refunded</span>}
+                      </td>
                       <td className="p-3">
                         <StatusBadge status={p.status} />
                       </td>
@@ -227,7 +240,7 @@ export default function PlatformVisitorDetail() {
               {checkIns.map((c) => (
                 <div key={c.id} className="bg-card border border-border rounded-lg p-4 flex items-center justify-between">
                   <div>
-                    <p className="font-medium">{c.ticketBooking.exhibition.name}</p>
+                    <p className="font-medium">{c.eventName}</p>
                     <p className="text-xs text-muted-foreground capitalize">{c.method}</p>
                   </div>
                   <span className="text-sm text-muted-foreground">{formatDateTime(c.scannedAt)}</span>

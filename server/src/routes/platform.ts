@@ -1,4 +1,5 @@
 import { organizerSalesTotals, salesOf } from "../lib/platformSalesTotals";
+import { VISITOR_WHERE, visitorCheckIns, visitorPayments, visitorPurchases, visitorTotals } from "../lib/platformVisitors";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -1410,79 +1411,49 @@ const visitorsListQuerySchema = z.object({
   suspended: z.enum(["true", "false"]).optional(),
 });
 
-interface VisitorListRow {
-  id: string;
-  fullName: string | null;
-  email: string;
-  phone: string | null;
-  suspended: boolean;
-  createdAt: Date;
-  tickets_count: number;
-  exhibitions_count: number;
-  last_purchase: Date | null;
-  checkins_count: number;
-  total_spent: Prisma.Decimal | number | string;
-}
 
 router.get("/visitors", async (req, res) => {
   const parsed = visitorsListQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const { search, suspended } = parsed.data;
 
-  const rows = await prisma.$queryRaw<VisitorListRow[]>`
-    WITH ticket_stats AS (
-      SELECT "buyerUserId" AS user_id, COUNT(*)::int AS tickets, COUNT(DISTINCT "exhibitionId")::int AS exhibitions, MAX("createdAt") AS last_purchase
-      FROM ticket_bookings WHERE "buyerUserId" IS NOT NULL GROUP BY "buyerUserId"
-    ),
-    checkin_stats AS (
-      SELECT tb."buyerUserId" AS user_id, COUNT(ci.id)::int AS checkins
-      FROM check_ins ci JOIN ticket_bookings tb ON tb.id = ci."ticketBookingId"
-      WHERE tb."buyerUserId" IS NOT NULL GROUP BY tb."buyerUserId"
-    ),
-    spend AS (
-      SELECT tb."buyerUserId" AS user_id, COALESCE(SUM(p.amount), 0) AS total_spent
-      FROM payments p JOIN ticket_bookings tb ON tb."paymentId" = p.id
-      WHERE p.status = 'paid' AND tb."buyerUserId" IS NOT NULL GROUP BY tb."buyerUserId"
-    )
-    SELECT u.id, u."fullName", u.email, u.phone, u.suspended, u."createdAt",
-      ts.tickets AS tickets_count, ts.exhibitions AS exhibitions_count, ts.last_purchase,
-      COALESCE(cs.checkins, 0) AS checkins_count, COALESCE(sp.total_spent, 0) AS total_spent
-    FROM users u
-    JOIN ticket_stats ts ON ts.user_id = u.id
-    LEFT JOIN checkin_stats cs ON cs.user_id = u.id
-    LEFT JOIN spend sp ON sp.user_id = u.id
-    WHERE (${search ?? null}::text IS NULL OR u.email ILIKE '%' || ${search ?? null}::text || '%' OR u."fullName" ILIKE '%' || ${search ?? null}::text || '%')
-      AND (${suspended ?? null}::text IS NULL OR u.suspended = (${suspended ?? null}::text = 'true'))
-    ORDER BY u."createdAt" DESC
-    LIMIT 200
-  `;
+  // Anyone who bought through the Event checkout or an older booking.
+  const users = await prisma.user.findMany({
+    where: {
+      OR: [{ ticketBookings: { some: {} } }, { eventTicketOrders: { some: {} } }],
+      ...(search ? { AND: [{ OR: [{ email: { contains: search, mode: "insensitive" } }, { fullName: { contains: search, mode: "insensitive" } }] }] } : {}),
+      ...(suspended ? { suspended: suspended === "true" } : {}),
+    },
+    select: { id: true, fullName: true, email: true, phone: true, suspended: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  const totals = await visitorTotals(users.map((u) => u.id));
 
-  const visitors = rows.map((r) => ({
-    id: r.id,
-    fullName: r.fullName,
-    email: r.email,
-    phone: r.phone,
-    suspended: r.suspended,
-    createdAt: r.createdAt,
-    ticketsCount: r.tickets_count,
-    exhibitionsCount: r.exhibitions_count,
-    lastPurchase: r.last_purchase,
-    checkInsCount: r.checkins_count,
-    totalSpent: Number(r.total_spent),
-  }));
+  const visitors = users.map((u) => {
+    const t = totals.get(u.id);
+    return {
+      id: u.id,
+      fullName: u.fullName,
+      email: u.email,
+      phone: u.phone,
+      suspended: u.suspended,
+      createdAt: u.createdAt,
+      ticketsCount: t?.tickets ?? 0,
+      // "exhibitions" kept as the key for existing clients; it counts every event they bought for.
+      exhibitionsCount: t?.events ?? 0,
+      lastPurchase: t?.lastPurchase ?? null,
+      checkInsCount: t?.checkIns ?? 0,
+      totalSpent: t?.spent ?? 0,
+    };
+  });
   res.json({ visitors });
 });
 
 router.get("/visitors/:id", async (req, res) => {
-  const user = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const user = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!user) return res.status(404).json({ error: "Visitor not found" });
-
-  const [ticketsCount, checkInsCount, spendAgg, exhibitionsCount] = await Promise.all([
-    prisma.ticketBooking.count({ where: { buyerUserId: user.id } }),
-    prisma.checkIn.count({ where: { ticketBooking: { buyerUserId: user.id } } }),
-    prisma.payment.aggregate({ where: { ticketBooking: { buyerUserId: user.id }, status: "paid" }, _sum: { amount: true } }),
-    prisma.ticketBooking.findMany({ where: { buyerUserId: user.id }, distinct: ["exhibitionId"], select: { exhibitionId: true } }),
-  ]);
+  const totals = (await visitorTotals([user.id])).get(user.id);
 
   res.json({
     visitor: {
@@ -1494,10 +1465,10 @@ router.get("/visitors/:id", async (req, res) => {
       suspendedReason: user.suspendedReason,
       suspendedAt: user.suspendedAt,
       createdAt: user.createdAt,
-      ticketsCount,
-      checkInsCount,
-      totalSpent: Number(spendAgg._sum.amount ?? 0),
-      exhibitionsCount: exhibitionsCount.length,
+      ticketsCount: totals?.tickets ?? 0,
+      checkInsCount: totals?.checkIns ?? 0,
+      totalSpent: totals?.spent ?? 0,
+      exhibitionsCount: totals?.events ?? 0,
     },
   });
 });
@@ -1506,7 +1477,7 @@ router.patch("/visitors/:id/suspend", platformAdminMutationRateLimit, async (req
   const parsed = suspendSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const existing = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const existing = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!existing) return res.status(404).json({ error: "Visitor not found" });
 
   const user = await prisma.user.update({
@@ -1528,43 +1499,28 @@ router.patch("/visitors/:id/suspend", platformAdminMutationRateLimit, async (req
 });
 
 router.get("/visitors/:id/tickets", async (req, res) => {
-  const user = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const user = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!user) return res.status(404).json({ error: "Visitor not found" });
 
-  const bookings = await prisma.ticketBooking.findMany({
-    where: { buyerUserId: user.id },
-    include: { exhibition: { select: { id: true, name: true } }, ticketType: { select: { name: true } }, checkIns: { select: { id: true, scannedAt: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ bookings });
+  res.json({ purchases: await visitorPurchases(user.id) });
 });
 
 router.get("/visitors/:id/payments", async (req, res) => {
-  const user = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const user = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!user) return res.status(404).json({ error: "Visitor not found" });
 
-  const payments = await prisma.payment.findMany({
-    where: { ticketBooking: { buyerUserId: user.id } },
-    include: { ticketBooking: { include: { exhibition: { select: { name: true } } } } },
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ payments });
+  res.json({ payments: await visitorPayments(user.id) });
 });
 
 router.get("/visitors/:id/checkins", async (req, res) => {
-  const user = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const user = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!user) return res.status(404).json({ error: "Visitor not found" });
 
-  const checkIns = await prisma.checkIn.findMany({
-    where: { ticketBooking: { buyerUserId: user.id } },
-    include: { ticketBooking: { include: { exhibition: { select: { name: true } } } } },
-    orderBy: { scannedAt: "desc" },
-  });
-  res.json({ checkIns });
+  res.json({ checkIns: await visitorCheckIns(user.id) });
 });
 
 router.get("/visitors/:id/audit", async (req, res) => {
-  const user = await prisma.user.findFirst({ where: { id: req.params.id, ticketBookings: { some: {} } } });
+  const user = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!user) return res.status(404).json({ error: "Visitor not found" });
 
   const logs = await prisma.auditLog.findMany({
