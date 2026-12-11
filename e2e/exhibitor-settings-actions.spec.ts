@@ -31,14 +31,14 @@ test.describe("Exhibitor settings interactions", () => {
     await expect(page.getByLabel("Full name")).toHaveValue("E2E Updated Exhibitor");
     await expect(page.getByLabel("Phone")).toHaveValue("+91 98765 43210");
 
-    const emailPreference = page.getByRole("switch", { name: "Event published: Email" });
+    const emailPreference = page.getByRole("switch", { name: "Stall hold expired: Email" });
     await expect(emailPreference).toBeVisible();
     const previous = await emailPreference.getAttribute("aria-checked");
     await emailPreference.click();
     const changed = previous === "true" ? "false" : "true";
     await expect(emailPreference).toHaveAttribute("aria-checked", changed);
     await page.reload();
-    await expect(page.getByRole("switch", { name: "Event published: Email" })).toHaveAttribute("aria-checked", changed);
+    await expect(page.getByRole("switch", { name: "Stall hold expired: Email" })).toHaveAttribute("aria-checked", changed);
 
     const darkMode = page.getByRole("switch", { name: "Toggle dark mode" });
     const themeBefore = await darkMode.getAttribute("aria-checked");

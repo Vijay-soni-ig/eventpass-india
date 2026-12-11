@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NotificationChannelSettings } from "@/components/notifications/NotificationChannelSettings";
 import { Link } from "react-router-dom";
 import { Bell, Check, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,14 +18,11 @@ import {
   useMarkAllNotificationsRead,
   useNotificationPreferences,
   useUpdateNotificationPreferences,
-  useNotificationChannelPreferences,
-  useUpdateNotificationChannelPreference,
   usePushNotificationConfig,
   usePushSubscriptions,
   useCurrentBrowserPushEndpoint,
   useEnablePushNotifications,
   useDisablePushNotifications,
-  type NotificationChannel,
   type NotificationFilter,
 } from "@/hooks/useNotifications";
 import { NOTIFICATION_TYPE_ICON, NOTIFICATION_TYPE_LABEL, formatRelativeTime } from "@/components/notifications/notificationDisplay";
@@ -38,22 +36,6 @@ const PREFERENCE_ROWS: { key: keyof Omit<NotificationPreferences, "userId">; lab
   { key: "eventDateChanged", label: "Date changes", description: "When an event's date or time changes" },
   { key: "ticketsAvailable", label: "Ticket availability", description: "When tickets become available" },
   { key: "organizerProfileUpdated", label: "Organizer updates", description: "When an organizer updates their public profile" },
-];
-
-const CHANNELS: { key: NotificationChannel; label: string }[] = [
-  { key: "IN_APP", label: "In-app" },
-  { key: "EMAIL", label: "Email" },
-  { key: "PUSH", label: "Push" },
-  { key: "WHATSAPP", label: "WhatsApp" },
-];
-
-const CHANNEL_EVENT_ROWS = [
-  { eventType: "EVENT_PUBLISHED", label: "New events" },
-  { eventType: "EVENT_UPDATED", label: "Event updates" },
-  { eventType: "EVENT_DATE_CHANGED", label: "Date changes" },
-  { eventType: "EVENT_TICKETS_AVAILABLE", label: "Ticket availability" },
-  { eventType: "ORGANIZER_PROFILE_UPDATED", label: "Organizer updates" },
-  { eventType: "STALL_RESERVATION_EXPIRED", label: "Stall reservation expiry" },
 ];
 
 function PushNotificationsPanel() {
@@ -133,14 +115,9 @@ function PushNotificationsPanel() {
 
 function PreferencesPanel() {
   const { data: prefs, isLoading: prefsLoading } = useNotificationPreferences();
-  const { data: channelPrefs, isLoading: channelsLoading, isError: channelsError, refetch: refetchChannels } = useNotificationChannelPreferences();
   const updatePrefs = useUpdateNotificationPreferences();
-  const updateChannel = useUpdateNotificationChannelPreference();
 
   if (prefsLoading || !prefs) return <LoadingState label="Loading notification preferences..." />;
-
-  const channelValue = (eventType: string, channel: NotificationChannel) =>
-    channelPrefs?.find((item) => item.eventType === eventType && item.channel === channel)?.enabled ?? true;
 
   return (
     <div className="space-y-4">
@@ -169,37 +146,9 @@ function PreferencesPanel() {
       <div className="bg-card border border-border rounded-xl p-4 space-y-4">
         <div>
           <h3 className="font-semibold text-sm">Delivery channels</h3>
-          <p className="text-xs text-muted-foreground mt-1">Choose where each notification type can be delivered. Changes apply before delivery and on retries.</p>
+          <p className="text-xs text-muted-foreground mt-1">Choose where each notification can be delivered. Only the channels a notification is actually sent on are shown.</p>
         </div>
-        {channelsLoading ? (
-          <LoadingState label="Loading delivery channels..." />
-        ) : channelsError ? (
-          <ErrorState description="Couldn't load delivery channels." onRetry={() => refetchChannels()} />
-        ) : (
-          <div className="space-y-4">
-            {CHANNEL_EVENT_ROWS.map((event) => (
-              <div key={event.eventType} className="space-y-2">
-                <p className="text-sm font-medium">{event.label}</p>
-                <div className="flex flex-wrap gap-2">
-                  {CHANNELS.map((channel) => {
-                    const id = `channel-${event.eventType}-${channel.key}`;
-                    return (
-                      <div key={channel.key} className="flex min-w-[6.5rem] flex-1 items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-2">
-                        <Label htmlFor={id} className="text-xs">{channel.label}</Label>
-                        <Switch
-                          id={id}
-                          checked={channelValue(event.eventType, channel.key)}
-                          onCheckedChange={(enabled) => updateChannel.mutate({ eventType: event.eventType, channel: channel.key, enabled })}
-                          disabled={updateChannel.isPending}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <NotificationChannelSettings />
       </div>
     </div>
   );

@@ -22,6 +22,22 @@ export interface NotificationChannelPreference {
   updatedAt: string | null;
 }
 
+export type NotificationAudience = "attendee" | "organizer" | "exhibitor" | "support";
+
+/** A notification this person can be sent, and the channels it really goes out on. */
+export interface NotificationCatalogItem {
+  eventType: string;
+  audience: NotificationAudience;
+  label: string;
+  description: string;
+  channels: NotificationChannel[];
+}
+
+export interface NotificationChannelSettings {
+  preferences: NotificationChannelPreference[];
+  catalog: NotificationCatalogItem[];
+}
+
 export function useNotifications(filter: NotificationFilter, page: number, limit = 20) {
   const { user } = useAuth();
   return useQuery({
@@ -90,7 +106,7 @@ export function useNotificationChannelPreferences() {
   const { user } = useAuth();
   return useQuery({
     queryKey: CHANNEL_PREFS_KEY,
-    queryFn: () => api.get<{ preferences: NotificationChannelPreference[] }>("/api/notifications/channel-preferences").then((r) => r.preferences),
+    queryFn: () => api.get<NotificationChannelSettings>("/api/notifications/channel-preferences"),
     enabled: !!user,
   });
 }
@@ -101,12 +117,15 @@ export function useUpdateNotificationChannelPreference() {
     mutationFn: (data: { eventType: string; channel: NotificationChannel; enabled: boolean }) =>
       api.put<{ preference: NotificationChannelPreference }>("/api/notifications/channel-preferences", data),
     onSuccess: (data) => {
-      queryClient.setQueryData<NotificationChannelPreference[]>(CHANNEL_PREFS_KEY, (current = []) =>
-        current.map((item) =>
-          item.eventType === data.preference.eventType && item.channel === data.preference.channel
-            ? data.preference
-            : item,
-        ),
+      queryClient.setQueryData<NotificationChannelSettings>(CHANNEL_PREFS_KEY, (current) =>
+        current && {
+          ...current,
+          preferences: current.preferences.map((item) =>
+            item.eventType === data.preference.eventType && item.channel === data.preference.channel
+              ? { ...item, ...data.preference, isOverride: true }
+              : item,
+          ),
+        },
       );
     },
   });

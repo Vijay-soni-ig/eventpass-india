@@ -58,13 +58,13 @@ test.describe("Organizer settings interactions", () => {
     await expect(page.getByLabel("Phone")).toHaveValue("+91 98765 43210");
 
     // Notification switches must call the API and keep the chosen value after reload.
-    const emailPreference = page.getByRole("switch", { name: "Event published: Email" });
+    const emailPreference = page.getByRole("switch", { name: "Participant added: Email" });
     await expect(emailPreference).toBeVisible();
     await expect(emailPreference).toHaveAttribute("aria-checked", "true");
     await emailPreference.click();
     await expect(emailPreference).toHaveAttribute("aria-checked", "false");
     await page.reload();
-    await expect(page.getByRole("switch", { name: "Event published: Email" })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("switch", { name: "Participant added: Email" })).toHaveAttribute("aria-checked", "false");
 
     // Appearance is a local browser preference and must also survive a reload.
     const darkMode = page.getByRole("switch", { name: "Toggle dark mode" });
