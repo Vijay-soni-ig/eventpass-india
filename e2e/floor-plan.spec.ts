@@ -783,7 +783,7 @@ test.describe("Floor plan", () => {
     await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
     await page.getByRole("button", { name: "Generate stalls" }).click();
-    await page.locator("#gen-prefix").fill("GS-");
+    await page.locator("#gen-prefix").fill(`G${String(Date.now()).slice(-5)}-`);
     await page.locator("#gen-count").fill("4");
     await page.locator("#gen-columns").fill("2");
     await page.locator("#gen-price").fill("5000");
@@ -791,13 +791,13 @@ test.describe("Floor plan", () => {
     await expect(page.getByText("4 stalls selected")).toBeVisible({ timeout: 30_000 });
   });
 
-  test("an import that lands on stalls already on the plan says so", async ({ page }) => {
+  test("an import that lands on stalls already on the plan says so, and can be fitted into the free space", async ({ page }) => {
     const token = await login(page);
-    await createDraft(page, token);
+    const plan = await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
     // Fill the plan with a generated grid first, then import over it.
     await page.getByRole("button", { name: "Generate stalls" }).click();
-    await page.locator("#gen-prefix").fill("OV-");
+    await page.locator("#gen-prefix").fill(`O${String(Date.now()).slice(-5)}-`); // unique per run: codes are unique across the exhibition
     await page.locator("#gen-count").fill("6");
     await page.locator("#gen-columns").fill("3");
     await page.locator("#gen-price").fill("5000");
@@ -811,7 +811,27 @@ test.describe("Floor plan", () => {
     await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
     await expect(page.getByText(/of the selected stalls would sit on top of stalls already on this plan/)).toBeVisible();
-    await page.getByRole("button", { name: "Cancel" }).click();
+
+    // Fit them into the free area instead: the warning goes, and the stalls created do not overlap the ones already there.
+    await page.getByRole("button", { name: "Fit into free space" }).click();
+    await expect(page.getByText(/Fitted into the free area of the plan/)).toBeVisible();
+    await expect(page.getByText(/would sit on top of stalls already on this plan/)).toHaveCount(0);
+    await page.getByLabel("Price for all (₹)").fill("7000");
+    await page.getByRole("button", { name: /^Create 6 stalls/ }).click();
+    await expect(page.getByRole("heading", { name: "6 stalls selected" })).toBeVisible({ timeout: 30_000 });
+    const loaded = await api<{ objects: Array<{ x: string | number; y: string | number; width: string | number; height: string | number }> }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    // The API returns decimals as strings.
+    const detail = { objects: loaded.objects.map((o) => ({ x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height) })) };
+    expect(detail.objects).toHaveLength(12);
+    for (let i = 0; i < detail.objects.length; i += 1) {
+      for (let j = i + 1; j < detail.objects.length; j += 1) {
+        const a = detail.objects[i];
+        const b = detail.objects[j];
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX > 1 && overlapY > 1, `stalls ${i} and ${j} overlap`).toBe(false);
+      }
+    }
   });
 });
 

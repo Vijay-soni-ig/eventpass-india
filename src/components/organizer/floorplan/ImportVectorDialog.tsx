@@ -11,6 +11,7 @@ import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
 import { assignLabels, buildCandidates, cornersOf, countOverlapping, type PlacedBox, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
+import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { OcrPanel } from "./OcrPanel";
@@ -76,6 +77,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   const [codeStart, setCodeStart] = useState("1");
   // The stall the pointer or keyboard is on, highlighted both in the list and on the preview.
   const [hovered, setHovered] = useState<string | null>(null);
+  // Shrink the import into the largest free area instead of spreading it over stalls already on the plan.
+  const [fitFree, setFitFree] = useState(false);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -111,9 +114,17 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     return () => URL.revokeObjectURL(url);
   }, [parsedMeta.imageFile]);
 
+  // Where the whole group would fit among the stalls already on the plan (null: there are none, or no area is big enough).
+  const groupBounds = useMemo(() => boundsOf(fitted.stalls), [fitted.stalls]);
+  const freePlacement = useMemo(
+    () => (groupBounds && existingBoxes.length > 0 ? fitIntoFreeSpace(canvasWidth, canvasHeight, existingBoxes, groupBounds) : null),
+    [groupBounds, existingBoxes, canvasWidth, canvasHeight]
+  );
+  const placement = fitFree ? freePlacement : null;
+  const placedStalls = useMemo(() => (placement ? fitted.stalls.map((s) => placeBox(s, placement)) : fitted.stalls), [fitted.stalls, placement]);
   const rows = useMemo(
-    () => fitted.stalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
-    [fitted.stalls, generated, codeEdits, excluded]
+    () => placedStalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
+    [placedStalls, generated, codeEdits, excluded]
   );
   const included = rows.filter((r) => r.include);
   const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), existingBoxes), [rows, existingBoxes]);
@@ -179,6 +190,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setSizeFromFile("");
     setUnitScale(undefined);
     setHovered(null);
+    setFitFree(false);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -398,17 +410,16 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                     role="img"
                     aria-label={`Preview of ${included.length} stalls to import`}
                   >
-                    {previewUrl && parsedMeta.frame && (
-                      <image
-                        href={previewUrl}
-                        x={(canvasWidth - parsedMeta.frame.width * fitted.scale) / 2}
-                        y={(canvasHeight - parsedMeta.frame.height * fitted.scale) / 2}
-                        width={parsedMeta.frame.width * fitted.scale}
-                        height={parsedMeta.frame.height * fitted.scale}
-                        opacity={0.55}
-                        preserveAspectRatio="none"
-                      />
-                    )}
+                    {previewUrl && parsedMeta.frame && (() => {
+                      const picture = {
+                        x: (canvasWidth - parsedMeta.frame.width * fitted.scale) / 2,
+                        y: (canvasHeight - parsedMeta.frame.height * fitted.scale) / 2,
+                        width: parsedMeta.frame.width * fitted.scale,
+                        height: parsedMeta.frame.height * fitted.scale,
+                      };
+                      const shown = placement ? placeBox(picture, placement) : picture;
+                      return <image href={previewUrl} x={shown.x} y={shown.y} width={shown.width} height={shown.height} opacity={0.55} preserveAspectRatio="none" />;
+                    })()}
                     {existingBoxes.map((b, i) => (
                       <rect key={`existing-${i}`} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
                     ))}
@@ -460,10 +471,25 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                     {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to tick or untick it. Existing stalls on the plan may overlap them; drag to
                     adjust afterwards.
                   </p>
-                  {overlapping > 0 && (
+                  {placement && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      Fitted into the free area of the plan at {Math.round(placement.scale * 100)}% of the size the whole plan would give.{" "}
+                      <button type="button" className="underline underline-offset-2" onClick={() => setFitFree(false)}>
+                        Use the whole plan instead
+                      </button>
+                    </p>
+                  )}
+                  {!placement && overlapping > 0 && (
                     <p className="text-xs text-warning-ink" role="status">
-                      {overlapping} of the selected stalls would sit on top of stalls already on this plan (dashed grey on the preview). After creating them the new stalls are selected, so you can drag the
-                      whole group aside.
+                      {overlapping} of the selected stalls would sit on top of stalls already on this plan (dashed grey on the preview).{" "}
+                      {freePlacement ? (
+                        <button type="button" className="underline underline-offset-2" onClick={() => setFitFree(true)}>
+                          Fit into free space
+                        </button>
+                      ) : (
+                        "There is no free area big enough to fit them in."
+                      )}{" "}
+                      After creating them the new stalls are selected, so you can drag the whole group aside.
                     </p>
                   )}
                 </div>
