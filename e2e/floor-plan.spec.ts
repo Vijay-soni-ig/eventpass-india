@@ -693,6 +693,13 @@ test.describe("Floor plan", () => {
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
     await expect(preview.locator("image")).toHaveCount(1);
     await expect(preview.locator("text")).toHaveCount(8);
+    // Clicking a box on the preview unticks it; the bulk buttons tick and untick everything.
+    await preview.locator("rect").first().click();
+    await expect(page.getByText(/7 of 8 stalls selected/)).toBeVisible();
+    await page.getByRole("button", { name: "Untick all" }).click();
+    await expect(page.getByText(/0 of 8 stalls selected/)).toBeVisible();
+    await page.getByRole("button", { name: "Tick all", exact: true }).click();
+    await expect(page.getByText(/8 of 8 stalls selected/)).toBeVisible();
     // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
     await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
