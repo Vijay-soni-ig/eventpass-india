@@ -60,7 +60,7 @@ Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor p
 - Measured on 48 real-world plan images (not organizer originals): colour-block stalls are now found, but hatched stalls, very small dense stalls and touching same-colour stalls (merged into one block) are still missed or merged. Rotated colour-block stalls are not detected. Treat the result as a starting draft to review.
 - Only exact four-line loops are assembled from loose lines; a wall split into collinear pieces is not joined.
 - Blocks are resolved up to four levels deep (a hall of booth blocks works); deeper nesting is skipped. SOLID and 3DFACE faces count as stalls, and ATTRIB block attributes are read as stall numbers.
-- Stalls are placed over the whole plan canvas; existing stalls on the plan may overlap them and need dragging apart.
+- Stalls are placed over the whole plan canvas. The preview draws the stalls already on the plan and warns how many of the new ones would overlap them; the new stalls are selected after creation so the group can be dragged aside. They are not moved clear automatically.
 
 ## How to continue
 
@@ -96,3 +96,26 @@ Still open on these plans: colour-coded plans where few numbers are readable (ex
 ## PDF plans are read from their drawing, 2026-12-11
 
 Most plans exported from CAD or design tools keep their stalls as vector paths inside the PDF. The import now reads page 1's drawing instructions (pdf.js operator list): rectangles and closed straight-line paths that are stroked or filled become shapes, loose lines are assembled into boxes, and the printed text becomes the stall codes. PDFs have no layers, so shapes are grouped by their fill or outline colour (stalls are usually coloured alike). A page with fewer than three stall-sized shapes in its drawing (a scan, a placed picture) falls back to detecting stalls in the rendered page as before. Measured on four generated PDFs (stroked rectangles with text, filled paths under a transform, loose lines, coloured blocks beside curved tables): all exact. No real organizer PDFs were available to test.
+
+## Where things stand, end of 2026-12-11
+
+Measured on 14 hand-counted plan images (stalls the review screen would leave ticked, against the count made by hand): total error **5%** (about 32 of 649 stalls), from 14% at the start of the day. Best cases are exact; the worst remaining is the ICC plan (about 12 too many: demo areas and building details the size of stalls).
+
+Built since the sections above, all merged with CI green:
+
+- Detector: smaller colour-block stalls (5 px), small blocks must be squarish and not near-white, letter holes are not stalls (checked by the thickness of the ink around them), narrow stalls kept, doors and windows unticked on plans of one stall size, small stalls that touch kept.
+- Number reader: largest line only, turned lettering, bicubic enlargement, numbers beside empty boxes, lone letters dropped, words and unlike fill or outline colours unticked.
+- DXF: blocks inside blocks (four levels, composed transforms), SOLID and 3DFACE stalls, ATTRIB block attributes as stall numbers, real stall sizes from $INSUNITS.
+- SVG: `<use>`/`<symbol>` booths, real stall sizes from a physical width and viewBox.
+- PDF: vector reading with text as codes, number reading from the picture when the drawing has no text, page choice, limits (1,000,000 instructions, 20 s).
+- Review screen: click a box to tick, tick/untick all, hover highlight, prefix and first number for unnumbered stalls, size warning for small pictures, imported/pasted/generated stalls selected afterwards.
+
+Tried and dropped (each fixed one plan and broke another, so they are not worth repeating without new data): a digits-only second read, blurring before colour grouping, a looser colour match, splitting touching stalls along faint lines or by their numbers (the rows are broken into fragments by JPEG noise before any splitting could happen), tighter size bands that depend on how many numbers were read.
+
+Still open, and what it needs:
+
+- Touching same-colour stalls on JPEG plans (images-jfif style): needs a step that rebuilds fragments into whole strips; one plan shows it, so no regression net yet.
+- Real organizer DXF, SVG and PDF files: everything vector-side was tested on generated files only.
+- More hand counts: the 14 plans are what every tuning decision was judged on; more would show overfitting.
+- Placing an import clear of existing stalls (shrink into the free area) is a product decision.
+
