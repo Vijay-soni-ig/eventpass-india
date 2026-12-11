@@ -202,9 +202,9 @@ test("ticket order creation serializes with an in-flight Event pause", async () 
 
   const response = await responsePromise;
   assert.equal(response.status, 409, await response.text());
-  assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } }), 0,
+  assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } }), 0,
     "an order must not be created after the Event pause commits");
-  assert.equal(await prisma.payment.count({ where: { eventTicketOrder: { is: { reservationId: reservation.id } } } }), 0,
+  assert.equal(await prisma.payment.count({ where: { eventTicketOrder: { is: { reservations: { some: { id: reservation.id } } } } } }), 0,
     "a rejected order must not create a payment");
 });
 test("reservation cancellation and order creation serialize on the reservation row", async () => {
@@ -289,7 +289,7 @@ test("reservation cancellation and order creation serialize on the reservation r
     where: { id: reservation.id },
     include: { order: true },
   });
-  const orderCount = await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } });
+  const orderCount = await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } });
 
   if (persisted.order) {
     assert.equal(orderResponse.status, 201, "the order request must be the winning operation");
@@ -443,7 +443,7 @@ test("ticket order API rejects a reservation if TICKETING is disabled after rese
 
   assert.equal(response.status, 409, await response.text());
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } }),
     0,
     "disabling TICKETING must prevent order creation for an existing reservation",
   );
@@ -524,7 +524,7 @@ test("ticket order API rejects an existing reservation after its event is unpubl
 
   assert.equal(response.status, 409, await response.text());
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } }),
     0,
     "unpublishing the event must prevent order creation from an existing reservation",
   );
@@ -608,7 +608,7 @@ test("ticket order API rejects an existing reservation after its event is archiv
 
   assert.equal(response.status, 409, await response.text());
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } }),
     0,
     "archiving the event must prevent order creation from an existing reservation",
   );
