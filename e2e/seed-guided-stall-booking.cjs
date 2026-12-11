@@ -1,4 +1,5 @@
 const { PrismaClient } = require("../server/node_modules/@prisma/client");
+const { at } = require("./seed-dates.cjs");
 
 const prisma = new PrismaClient();
 
@@ -15,8 +16,8 @@ async function main() {
     eventType: "EXHIBITION",
     status: "PUBLISHED",
     visibility: "public",
-    startDate: new Date("2026-12-22T00:00:00.000Z"),
-    endDate: new Date("2026-12-23T00:00:00.000Z"),
+    startDate: at("2026-12-22T00:00:00.000Z"),
+    endDate: at("2026-12-23T00:00:00.000Z"),
     timezone: "Asia/Kolkata",
     venue: "Bengaluru Exhibition Centre",
     city: "Bengaluru",

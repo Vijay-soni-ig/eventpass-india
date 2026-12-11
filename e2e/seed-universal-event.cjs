@@ -1,4 +1,5 @@
 const { PrismaClient } = require("../server/node_modules/@prisma/client");
+const { at } = require("./seed-dates.cjs");
 
 const prisma = new PrismaClient();
 
@@ -28,8 +29,8 @@ async function main() {
       categoryId: E2E_CATEGORY_ID,
       status: "PUBLISHED",
       visibility: "public",
-      startDate: new Date("2026-12-10T00:00:00.000Z"),
-      endDate: new Date("2026-12-11T00:00:00.000Z"),
+      startDate: at("2026-12-10T00:00:00.000Z"),
+      endDate: at("2026-12-11T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Convention Centre",
       city: "Ahmedabad",
@@ -48,8 +49,8 @@ async function main() {
       categoryId: E2E_CATEGORY_ID,
       status: "PUBLISHED",
       visibility: "public",
-      startDate: new Date("2026-12-10T00:00:00.000Z"),
-      endDate: new Date("2026-12-11T00:00:00.000Z"),
+      startDate: at("2026-12-10T00:00:00.000Z"),
+      endDate: at("2026-12-11T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Convention Centre",
       city: "Ahmedabad",
@@ -67,7 +68,7 @@ async function main() {
       title: "E2E Sponsor and Vendor Event", slug: "e2e-sponsor-vendor-event",
       description: "Dedicated specialization regression fixture.", eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID, status: "PUBLISHED", visibility: "public",
-      startDate: new Date("2026-12-18T00:00:00.000Z"), endDate: new Date("2026-12-19T00:00:00.000Z"),
+      startDate: at("2026-12-18T00:00:00.000Z"), endDate: at("2026-12-19T00:00:00.000Z"),
       timezone: "Asia/Kolkata", venue: "E2E Convention Centre", city: "Ahmedabad",
       archivedAt: null,
     },
@@ -76,7 +77,7 @@ async function main() {
       ownerId: "seed-user-org1-owner", title: "E2E Sponsor and Vendor Event",
       slug: "e2e-sponsor-vendor-event", description: "Dedicated specialization regression fixture.",
       eventType: "CONFERENCE", categoryId: E2E_CATEGORY_ID, status: "PUBLISHED", visibility: "public",
-      startDate: new Date("2026-12-18T00:00:00.000Z"), endDate: new Date("2026-12-19T00:00:00.000Z"),
+      startDate: at("2026-12-18T00:00:00.000Z"), endDate: at("2026-12-19T00:00:00.000Z"),
       timezone: "Asia/Kolkata", venue: "E2E Convention Centre", city: "Ahmedabad",
     },
   });
@@ -127,14 +128,14 @@ async function main() {
 
   await prisma.event.upsert({
     where: { id: "e2e-linked-event-001" },
-    update: { organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: new Date("2026-12-12T00:00:00.000Z"), endDate: new Date("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
-    create: { id: "e2e-linked-event-001", organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: new Date("2026-12-12T00:00:00.000Z"), endDate: new Date("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
+    update: { organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
+    create: { id: "e2e-linked-event-001", organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
   });
 
   const linkedExhibition = await prisma.exhibition.upsert({
     where: { id: "e2e-linked-exhibition-001" },
-    update: { ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: new Date("2026-12-12T00:00:00.000Z"), endDate: new Date("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
-    create: { id: "e2e-linked-exhibition-001", ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: new Date("2026-12-12T00:00:00.000Z"), endDate: new Date("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
+    update: { ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
+    create: { id: "e2e-linked-exhibition-001", ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
   });
 
   await prisma.event.update({
@@ -323,8 +324,8 @@ async function main() {
       categoryId: E2E_CATEGORY_ID,
       status: "PUBLISHED",
       visibility: "public",
-      startDate: new Date("2027-01-15T00:00:00.000Z"),
-      endDate: new Date("2027-01-16T00:00:00.000Z"),
+      startDate: at("2027-01-15T00:00:00.000Z"),
+      endDate: at("2027-01-16T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Exhibitor Convention Centre",
       city: "Ahmedabad",
@@ -341,8 +342,8 @@ async function main() {
       categoryId: E2E_CATEGORY_ID,
       status: "PUBLISHED",
       visibility: "public",
-      startDate: new Date("2027-01-15T00:00:00.000Z"),
-      endDate: new Date("2027-01-16T00:00:00.000Z"),
+      startDate: at("2027-01-15T00:00:00.000Z"),
+      endDate: at("2027-01-16T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Exhibitor Convention Centre",
       city: "Ahmedabad",
@@ -365,8 +366,8 @@ async function main() {
       eventType: "CONFERENCE",
       status: "DRAFT",
       visibility: "private",
-      startDate: new Date("2026-12-15T00:00:00.000Z"),
-      endDate: new Date("2026-12-16T00:00:00.000Z"),
+      startDate: at("2026-12-15T00:00:00.000Z"),
+      endDate: at("2026-12-16T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Private Venue",
       city: "Ahmedabad",
@@ -382,8 +383,8 @@ async function main() {
       eventType: "CONFERENCE",
       status: "DRAFT",
       visibility: "private",
-      startDate: new Date("2026-12-15T00:00:00.000Z"),
-      endDate: new Date("2026-12-16T00:00:00.000Z"),
+      startDate: at("2026-12-15T00:00:00.000Z"),
+      endDate: at("2026-12-16T00:00:00.000Z"),
       timezone: "Asia/Kolkata",
       venue: "E2E Private Venue",
       city: "Ahmedabad",
@@ -400,8 +401,8 @@ async function seedUniversalLeadCapture() {
   const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: "seed-exhibition-1" } });
   await prisma.event.upsert({
     where: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001" },
-    update: { organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: new Date("2026-12-20T00:00:00.000Z"), endDate: new Date("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city, archivedAt: null },
-    create: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: new Date("2026-12-20T00:00:00.000Z"), endDate: new Date("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city },
+    update: { organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-20T00:00:00.000Z"), endDate: at("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city, archivedAt: null },
+    create: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-20T00:00:00.000Z"), endDate: at("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city },
   });
   await prisma.exhibition.update({ where: { id: exhibition.id }, data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001" } });
   const biz1User = await prisma.user.findUniqueOrThrow({ where: { email: "biz1.staff@eventpass.test" } });
@@ -427,14 +428,14 @@ async function seedUniversalLeadCapture() {
   });
   const visitor = await prisma.user.findUniqueOrThrow({ where: { id: "seed-visitor-01" } });
   const payment = await prisma.payment.upsert({ where: { id: "e2e-lead-payment-001" }, update: { amount: 0, currency: "INR", provider: "free", status: "paid", baseAmount: 0, organizerAmount: 0, pricingVersionId: "pv-legacy-unversioned", providerPaymentId: "e2e-lead-payment-verified" }, create: { id: "e2e-lead-payment-001", amount: 0, currency: "INR", provider: "free", status: "paid", baseAmount: 0, organizerAmount: 0, pricingVersionId: "pv-legacy-unversioned", providerPaymentId: "e2e-lead-payment-verified" } });
-  const reservation = await prisma.eventTicketReservation.upsert({ where: { id: "e2e-lead-reservation-001" }, update: { eventTicketTypeId: ticketType.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, quantity: 1, unitPrice: 0, currency: "INR", status: "CONVERTED", expiresAt: new Date("2026-12-19T00:00:00.000Z") }, create: { id: "e2e-lead-reservation-001", eventTicketTypeId: ticketType.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, quantity: 1, unitPrice: 0, currency: "INR", status: "CONVERTED", expiresAt: new Date("2026-12-19T00:00:00.000Z") } });
+  const reservation = await prisma.eventTicketReservation.upsert({ where: { id: "e2e-lead-reservation-001" }, update: { eventTicketTypeId: ticketType.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, quantity: 1, unitPrice: 0, currency: "INR", status: "CONVERTED", expiresAt: at("2026-12-19T00:00:00.000Z") }, create: { id: "e2e-lead-reservation-001", eventTicketTypeId: ticketType.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, quantity: 1, unitPrice: 0, currency: "INR", status: "CONVERTED", expiresAt: at("2026-12-19T00:00:00.000Z") } });
   const order = await prisma.eventTicketOrder.upsert({ where: { id: "e2e-lead-order-001" }, update: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, paymentId: payment.id, quantity: 1, unitPrice: 0, subtotal: 0, totalAmount: 0, currency: "INR", status: "PAID", idempotencyKey: "e2e-lead-order-001" }, create: { id: "e2e-lead-order-001", eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", userId: visitor.id, paymentId: payment.id, quantity: 1, unitPrice: 0, subtotal: 0, totalAmount: 0, currency: "INR", status: "PAID", idempotencyKey: "e2e-lead-order-001" } });
   // The order covers its reservation through reservation.orderId.
   await prisma.eventTicketReservation.update({ where: { id: reservation.id }, data: { orderId: order.id } });
   const makeQr = (id, code) => { const raw = crypto.createHmac("sha256", qrSecret).update(id + "." + code).digest("base64url"); return { code, hash: crypto.createHash("sha256").update(raw).digest("hex"), payload: `ETX1.${code}.${raw}` }; };
   const used = makeQr("e2e-lead-ticket-used-001", "ETX-E2E-USED-001");
   const active = makeQr("e2e-lead-ticket-active-001", "ETX-E2E-ACTIVE-001");
-  for (const t of [{ id: "e2e-lead-ticket-used-001", ...used, status: "USED", checkedInAt: new Date("2026-12-20T09:00:00.000Z") }, { id: "e2e-lead-ticket-active-001", ...active, status: "ACTIVE", checkedInAt: null }]) {
+  for (const t of [{ id: "e2e-lead-ticket-used-001", ...used, status: "USED", checkedInAt: at("2026-12-20T09:00:00.000Z") }, { id: "e2e-lead-ticket-active-001", ...active, status: "ACTIVE", checkedInAt: null }]) {
     await prisma.eventTicket.upsert({ where: { id: t.id }, update: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, ticketCode: t.code, qrTokenHash: t.hash, status: t.status, checkedInAt: t.checkedInAt }, create: { id: t.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, ticketCode: t.code, qrTokenHash: t.hash, status: t.status, checkedInAt: t.checkedInAt } });
   }
   await prisma.eventTicketCheckIn.upsert({
