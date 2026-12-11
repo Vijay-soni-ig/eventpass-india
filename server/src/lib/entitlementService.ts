@@ -290,6 +290,26 @@ export async function assertCanAddExhibitor(tx: Prisma.TransactionClient, organi
 }
 
 /**
+ * Visitor slots an organizer has used: older ticket bookings, plus Event ticket orders still pending or paid on
+ * Exhibition-linked Events, plus unexpired holds not yet in an order. One number, used both to enforce the plan's
+ * visitor limit (whichever checkout sells the ticket) and to show usage, so the plan screen never says "40 of 100"
+ * to an organizer who is already being stopped at 100. Standalone events were never capped and are not counted.
+ */
+export async function countVisitorUsage(db: Prisma.TransactionClient | typeof prisma, organizerId: string, now: Date = new Date()): Promise<number> {
+  const linkedEvents = { organizerId, exhibition: { isNot: null } };
+  const [legacy, orders, holds] = await Promise.all([
+    db.ticketBooking.count({
+      where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
+    }),
+    db.eventTicketOrder.count({ where: { event: linkedEvents, status: { in: ["PAYMENT_PENDING", "PAID"] } } }),
+    // A hold that already belongs to an order is counted with that order: one purchase counts once,
+    // however many ticket types it covers.
+    db.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now }, orderId: null } }),
+  ]);
+  return legacy + orders + holds;
+}
+
+/**
  * Called from routes/bookings.ts immediately before reserving a new
  * TicketBooking row (inside the same locked transaction — see that
  * route's own comment for why payment/gateway creation happens afterward,
@@ -303,9 +323,7 @@ export async function assertCanRegisterVisitor(tx: Prisma.TransactionClient, org
   assertSubscriptionEligible(subscription, plan.name);
   if (plan.visitorLimit === null) return;
 
-  const count = await tx.ticketBooking.count({
-    where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
-  });
+  const count = await countVisitorUsage(tx, organizerId);
   if (count >= plan.visitorLimit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
@@ -331,17 +349,7 @@ export async function assertCanReserveExhibitionEventTicket(tx: Prisma.Transacti
   assertSubscriptionEligible(subscription, plan.name);
   if (plan.visitorLimit === null) return;
 
-  const linkedEvents = { organizerId, exhibition: { isNot: null } };
-  const [legacy, orders, holds] = await Promise.all([
-    tx.ticketBooking.count({
-      where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
-    }),
-    tx.eventTicketOrder.count({ where: { event: linkedEvents, status: { in: ["PAYMENT_PENDING", "PAID"] } } }),
-    // A hold that already belongs to an order is counted with that order: one purchase counts once,
-    // however many ticket types it covers.
-    tx.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now }, orderId: null } }),
-  ]);
-  const count = legacy + orders + holds;
+  const count = await countVisitorUsage(tx, organizerId, now);
   if (count >= plan.visitorLimit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
@@ -486,7 +494,7 @@ export async function getOrganizerEntitlement(organizerId: string): Promise<Orga
   const [{ active: exhibitionCount, everCreated: everCreatedCount }, exhibitorCount, visitorCount, stallCount, teamMemberCount] = await Promise.all([
     countOrganizerEvents(prisma, organizerId),
     prisma.exhibitionExhibitor.count({ where: { exhibition: { organizerId }, status: { in: [...CONSUMING_EXHIBITOR_STATUSES] } } }),
-    prisma.ticketBooking.count({ where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } } }),
+    countVisitorUsage(prisma, organizerId),
     prisma.stall.count({ where: { exhibition: { organizerId } } }),
     prisma.organizerMembership.count({ where: { organizerId } }),
   ]);
