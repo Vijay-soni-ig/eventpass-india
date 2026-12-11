@@ -60,6 +60,11 @@ function colourName(rgb: ArrayLike<number> | null | undefined): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
+/** Drawing instructions on one page above which the PDF is refused. */
+export const MAX_PDF_OPERATORS = 1_000_000;
+/** Longest the PDF may take to open and read before the import gives up. */
+export const PDF_READ_TIMEOUT_MS = 20_000;
+
 const isMatrix = (v: unknown): v is Matrix => Array.isArray(v) && v.length === 6 && v.every((n) => typeof n === "number" && Number.isFinite(n));
 
 /**
@@ -76,6 +81,8 @@ export function entitiesFromPdf(
   viewTransform: Matrix,
   maxEntities: number = LIMITS.maxEntities,
 ): ParsedVector {
+  // A map-sized PDF can hold millions of drawing instructions; refuse rather than stall the page.
+  if (list.fnArray.length > MAX_PDF_OPERATORS) throw new VectorImportError("This PDF drawing is too complex to import (too many elements). Export the plan as SVG, DXF or an image instead.");
   const entities: Entity[] = [];
   const segments: Segment[] = [];
   let skipped = 0;
@@ -180,9 +187,13 @@ export function entitiesFromPdf(
 type PdfJs = typeof import("pdfjs-dist");
 
 /** Reads one page (the first by default) of PDF bytes with the given pdf.js (the browser build in the app, the Node build in tests and tools). */
-export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array, pageNumber = 1): Promise<ParsedVector | null> {
+export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array, pageNumber = 1, timeoutMs: number = PDF_READ_TIMEOUT_MS): Promise<ParsedVector | null> {
   const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
-  try {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new VectorImportError("This PDF took too long to read. Export the plan as SVG, DXF or an image instead.")), timeoutMs);
+  });
+  const read = async (): Promise<ParsedVector | null> => {
     const pdf = await loadingTask.promise;
     const page = await pdf.getPage(Math.min(Math.max(1, Math.floor(pageNumber) || 1), pdf.numPages));
     const base = page.getViewport({ scale: 1 });
@@ -191,10 +202,14 @@ export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array, pageNumb
     const text = content.items.filter((item): item is typeof item & { str: string; transform: number[] } => "str" in item).map((item) => ({ str: item.str, transform: item.transform }));
     const parsed = entitiesFromPdf(pdfjs.OPS as unknown as PdfOps, list as unknown as PdfOperatorList, text, viewport.transform as Matrix);
     return { ...parsed, pageCount: pdf.numPages, frame: { width: Math.max(1, Math.floor(viewport.width)), height: Math.max(1, Math.floor(viewport.height)) } };
+  };
+  try {
+    return await Promise.race([read(), timedOut]);
   } catch (error) {
     if (error instanceof VectorImportError) throw error;
     return null;
   } finally {
+    clearTimeout(timer);
     await loadingTask.destroy();
   }
 }
