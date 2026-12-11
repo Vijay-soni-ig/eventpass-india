@@ -443,8 +443,39 @@ router.get("/:id/live-stalls", async (req, res) => {
 // exhibitions whose event is not archived. Registered before /:id so
 // "exhibitors" is never read as an exhibition id.
 router.get("/exhibitors", async (req, res) => {
-  const organizerIds = await organizerIdsWithPermission(req.user!, "exhibitionExhibitor:view");
-  if (organizerIds.length === 0) return res.json({ exhibitions: [], participants: [] });
+  const [organizerIds, eventOrganizerIds] = await Promise.all([
+    organizerIdsWithPermission(req.user!, "exhibitionExhibitor:view"),
+    organizerIdsWithPermission(req.user!, "eventExhibitor:view"),
+  ]);
+  // Exhibitors also apply to other kinds of events that have the Exhibitors module on;
+  // the organizer's Exhibitors page lists both. Same scope as GET /api/event-exhibitor-participations/events/:id.
+  const eventsWithExhibitors = {
+    organizerId: { in: eventOrganizerIds },
+    archivedAt: null,
+    eventType: { not: "EXHIBITION" as const },
+    exhibition: { is: null },
+    moduleEnablements: { some: { moduleType: "EXHIBITORS" as const, enabled: true } },
+  };
+  const [events, eventParticipants] = eventOrganizerIds.length
+    ? await Promise.all([
+        prisma.event.findMany({
+          where: eventsWithExhibitors,
+          select: { id: true, title: true, status: true, startDate: true },
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.eventExhibitorParticipation.findMany({
+          where: { event: eventsWithExhibitors },
+          select: {
+            id: true, eventId: true, status: true, applicationNote: true, reviewNote: true, createdAt: true,
+            business: { select: { id: true, companyName: true } },
+            event: { select: { title: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        }),
+      ])
+    : [[], []];
+  const eventRows = eventParticipants.map(({ event, ...participation }) => ({ ...participation, eventName: event.title }));
+  if (organizerIds.length === 0) return res.json({ exhibitions: [], participants: [], events, eventParticipants: eventRows });
   const visibleExhibitions = {
     organizerId: { in: organizerIds },
     OR: [{ eventId: null }, { event: { archivedAt: null } }],
@@ -468,6 +499,8 @@ router.get("/exhibitors", async (req, res) => {
   res.json({
     exhibitions,
     participants: participants.map(({ exhibition, ...participant }) => ({ ...participant, exhibitionName: exhibition.name })),
+    events,
+    eventParticipants: eventRows,
   });
 });
 

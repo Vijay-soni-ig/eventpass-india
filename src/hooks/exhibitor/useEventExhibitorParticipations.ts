@@ -58,6 +58,8 @@ export function useReviewEventApplication(eventId?: string) {
     onSuccess: () => {
       client.invalidateQueries({queryKey:["event-exhibitor-participations","event",eventId]});
       client.invalidateQueries({queryKey:["event-exhibitor-participations","mine"]});
+      // The organizer's all-events Exhibitors page lists the same application.
+      client.invalidateQueries({queryKey:["organizer-exhibitors-overview"]});
     },
   });
 }

@@ -20,6 +20,8 @@ interface RejectApplicationDialogProps {
   pending: boolean;
   onCancel: () => void;
   onConfirm: (reviewNote: string) => void;
+  /** What turning them down means for them; the default fits an exhibition. */
+  consequence?: string;
 }
 
 /**
@@ -27,7 +29,13 @@ interface RejectApplicationDialogProps {
  * the organizer confirms first and can say why. The note is shown to the exhibitor on their
  * bookings and in the notification.
  */
-export function RejectApplicationDialog({ businessName, pending, onCancel, onConfirm }: RejectApplicationDialogProps) {
+export function RejectApplicationDialog({
+  businessName,
+  pending,
+  onCancel,
+  onConfirm,
+  consequence = "They will be told their application was not approved, and they cannot book a stall for this exhibition.",
+}: RejectApplicationDialogProps) {
   const [note, setNote] = useState("");
   const open = businessName !== null;
 
@@ -37,7 +45,7 @@ export function RejectApplicationDialog({ businessName, pending, onCancel, onCon
         <AlertDialogHeader>
           <AlertDialogTitle>Reject {businessName ?? "this application"}?</AlertDialogTitle>
           <AlertDialogDescription>
-            They will be told their application was not approved, and they cannot book a stall for this exhibition.
+            {consequence}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-2">

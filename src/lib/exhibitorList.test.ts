@@ -60,3 +60,35 @@ describe("stallCodes", () => {
     expect(stallCodes(row("confirmed", "x"))).toBe("—");
   });
 });
+
+describe("applications to other kinds of events", () => {
+  it("fall into the same stages and read as words", async () => {
+    const { STAGE_OF_STATUS, STATUS_LABEL, countExhibitorStages } = await import("./exhibitorList");
+    expect(STAGE_OF_STATUS.APPLIED).toBe("review");
+    expect(STAGE_OF_STATUS.WITHDRAWN).toBe("closed");
+    expect(STATUS_LABEL.stall_pending).toBe("Waiting for a stall");
+    expect(STATUS_LABEL.WITHDRAWN).toBe("Withdrawn");
+    expect(countExhibitorStages([{ status: "APPLIED" }, { status: "applied" }, { status: "CONFIRMED" }])).toEqual({
+      all: 3, review: 2, approved: 0, payment: 0, confirmed: 1, closed: 0,
+    });
+  });
+
+  it("need review first, and link to the event's own applications", async () => {
+    const { exhibitorApplicationPath, exhibitorEventValue } = await import("./exhibitorList");
+    expect(exhibitorNextStep({ status: "APPLIED", stalls: [] })).toBe("review");
+    expect(exhibitorNextStep({ status: "CONFIRMED", stalls: [] })).toBeNull();
+    expect(sortExhibitorRows([row("confirmed", "2026-03-01"), row("APPLIED", "2026-01-01")])[0].status).toBe("APPLIED");
+    expect(exhibitorApplicationPath({ kind: "event", parentId: "e1" })).toBe("/organizer/events/e1/exhibitor-applications");
+    expect(exhibitorApplicationPath({ kind: "exhibition", parentId: "x1" })).toBe("/organizer/exhibitions/x1/applications");
+    expect(exhibitorEventValue({ kind: "event", parentId: "e1" })).toBe("event:e1");
+  });
+
+  it("export with readable status, type and reason", async () => {
+    const { exhibitorCsvRows } = await import("./exhibitorList");
+    const [line] = exhibitorCsvRows([{
+      key: "event:p1", kind: "event", id: "p1", parentId: "e1", parentName: "DevConf", status: "REJECTED",
+      createdAt: "2026-05-02T10:00:00Z", business: { id: "b1", companyName: "=Acme" }, stalls: [], applicationNote: null, reviewNote: "Full",
+    }]);
+    expect(line).toEqual({ business: "=Acme", event: "DevConf", type: "Event", status: "Rejected", stalls: "", appliedOn: "2026-05-02", reviewNote: "Full" });
+  });
+});
