@@ -84,7 +84,8 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   const currentModule = MODULE_FOR_TAB[type];
   const currentModuleEnabled = enabledModules.has(currentModule);
   const noun = TAB_NOUN[type];
-  const tabName = type === "PARTICIPANT" ? "all participants" : TAB_LABEL[type].toLowerCase();
+  // How the list is named in messages: "No speakers yet", "Couldn't load participants".
+  const tabName = type === "PARTICIPANT" ? "participants" : TAB_LABEL[type].toLowerCase();
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -256,7 +257,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
           <div className="flex flex-col gap-3 md:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by name, role or organization" aria-label={`Search ${tabName}`} />
+              <Input className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by name, role or organization" aria-label={`Search ${type === "PARTICIPANT" ? "all participants" : tabName}`} />
             </div>
             <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-10 rounded-md border border-input bg-background px-3 text-sm" aria-label="Participant status">
               <option value="ACTIVE">Active</option>
@@ -345,11 +346,11 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
                         {canEdit && (
                           <div className="flex gap-2">
                             {item.status === "ARCHIVED" ? (
-                              <Button size="sm" variant="outline" onClick={() => restore.mutate(item.id, { onSuccess: () => toast.success(`Restored ${item.name}`), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't restore") })} disabled={restore.isPending}><RotateCcw className="mr-1 h-4 w-4" />Restore</Button>
+                              <Button size="sm" variant="outline" onClick={() => restore.mutate(item.id, { onSuccess: () => toast.success("Restored"), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't restore") })} disabled={restore.isPending}><RotateCcw className="mr-1 h-4 w-4" />Restore</Button>
                             ) : (
                               <>
                                 <Button size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>
-                                <Button size="sm" variant="ghost" onClick={() => archive.mutate(item.id, { onSuccess: () => toast.success(`Archived ${item.name}. Find it under Archived to restore it.`), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't archive") })} disabled={archive.isPending}><Trash2 className="mr-1 h-4 w-4" />Archive</Button>
+                                <Button size="sm" variant="ghost" onClick={() => archive.mutate(item.id, { onSuccess: () => toast.success("Archived"), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't archive") })} disabled={archive.isPending}><Trash2 className="mr-1 h-4 w-4" />Archive</Button>
                               </>
                             )}
                           </div>

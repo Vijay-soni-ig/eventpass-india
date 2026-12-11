@@ -292,8 +292,8 @@ test.describe("Universal Event participant list recovery", () => {
 
     await page.goto("/organizer/events/" + EVENT_ID + "/participants");
     await expect(page.getByRole("heading", { name: "Event Participants" })).toBeVisible();
-    await expect(page.getByText("Unable to load all participants")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/No all participants found/i)).toHaveCount(0);
+    await expect(page.getByText("Couldn't load participants")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/No participants yet/i)).toHaveCount(0);
 
     const failedRequests = requests;
     const retry = page.getByRole("button", { name: "Try again" });
@@ -325,9 +325,9 @@ test.describe("Universal Event participant list recovery", () => {
 
     await page.goto(`/organizer/events/${EVENT_ID}/participants`);
     await expect(page.getByRole("heading", { name: "Event Participants" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Unable to load all participants" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Couldn't load participants" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("alert")).toContainText("Injected participant list failure");
-    await expect(page.getByRole("heading", { name: "No all participants found" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No participants yet" })).toHaveCount(0);
 
     allowRecovery = true;
     await page.getByRole("button", { name: "Try again" }).click();
