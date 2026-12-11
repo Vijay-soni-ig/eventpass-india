@@ -1,5 +1,6 @@
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { createHash } from "node:crypto";
+import { exhibitionTicketTypeSold } from "../lib/organizerTicketTypes";
 import { Router } from "express";
 import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
@@ -1016,19 +1017,34 @@ router.put("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req, re
   const parsed = ticketInput.partial().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { before, ticket } = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     if (existing.eventId) {
       await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${existing.eventId} FOR UPDATE`;
     }
     await tx.$queryRaw`SELECT "id" FROM "ticket_types" WHERE "id" = ${req.params.ticketId} AND "exhibitionId" = ${existing.id} FOR UPDATE`;
     const before = await tx.ticketType.findUnique({ where: { id: req.params.ticketId, exhibitionId: existing.id } });
+    if (!before) return { kind: "not_found" as const };
+    // Tickets already sold can't be taken back by lowering the quantity.
+    if (parsed.data.quantity !== undefined && parsed.data.quantity < before.quantity) {
+      const sold = await exhibitionTicketTypeSold(before.id);
+      if (parsed.data.quantity < sold) return { kind: "below_sold" as const, sold };
+    }
     const ticket = await tx.ticketType.update({
       where: { id: req.params.ticketId, exhibitionId: existing.id },
       data: parsed.data,
     });
     if (existing.eventId) await syncLegacyTicketTypeToEventTicketType(tx, existing.eventId, ticket.id);
-    return { before, ticket };
+    return { kind: "ok" as const, before, ticket };
   });
+  if (result.kind === "not_found") return res.status(404).json({ error: "Ticket type not found" });
+  if (result.kind === "below_sold") {
+    return res.status(409).json({
+      error: `${result.sold} ${result.sold === 1 ? "ticket is" : "tickets are"} already sold, so the quantity can't go below ${result.sold}.`,
+      code: "QUANTITY_BELOW_SOLD",
+      sold: result.sold,
+    });
+  }
+  const { before, ticket } = result;
   const wasAvailable = before ? before.quantity > 0 && before.visible : false;
   await notifyIfTicketsNowAvailable(existing, wasAvailable, ticket);
   res.json({ ticket });

@@ -226,3 +226,13 @@ export async function listOrganizerTicketTypes(organizerIds: string[], moneyOrga
   }
   return rows;
 }
+
+/** Tickets sold for one exhibition ticket type: its older bookings plus paid orders on its event mirror, less refunds. */
+export async function exhibitionTicketTypeSold(ticketTypeId: string, now = new Date()): Promise<number> {
+  const mirror = await prisma.eventTicketType.findUnique({ where: { legacyTicketTypeId: ticketTypeId }, select: { id: true } });
+  const [legacy, modern] = await Promise.all([
+    legacyTypeSales([ticketTypeId]),
+    mirror ? eventTypeSales([mirror.id], now) : Promise.resolve(new Map<string, Sales>()),
+  ]);
+  return (legacy.get(ticketTypeId)?.sold ?? 0) + (mirror ? (modern.get(mirror.id)?.sold ?? 0) : 0);
+}
