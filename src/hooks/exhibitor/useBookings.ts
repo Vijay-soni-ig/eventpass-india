@@ -2,16 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { StallBooking, TicketBooking, CheckIn } from "@/types/exhibitor";
 
-export function useTicketBookings(exhibitionId?: string) {
-  return useQuery({
-    queryKey: ["ticket-bookings", exhibitionId ?? "all"],
-    queryFn: () =>
-      api
-        .get<{ bookings: TicketBooking[] }>(`/api/bookings/tickets${exhibitionId ? `?exhibitionId=${exhibitionId}` : ""}`)
-        .then((r) => r.bookings),
-  });
-}
-
 export function useStallBookings(exhibitionId?: string) {
   return useQuery({
     queryKey: ["stall-bookings", exhibitionId ?? "all"],
