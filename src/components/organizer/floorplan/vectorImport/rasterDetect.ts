@@ -211,11 +211,16 @@ function detectOutlinedStalls(image: RasterImage, options: DetectOptions = {}): 
 /** How far a pixel's colour may sit from its region's seed colour (sum of channel differences) and still join the region. */
 const COLOUR_TOLERANCE = 48;
 /** Smallest side of a colour-block stall, as a fraction of the image's longer side (keeps lettering out). */
-const COLOUR_MIN_SIDE_FRACTION = 0.012;
+const COLOUR_MIN_SIDE_FRACTION = 0.008;
 /** Colour regions larger or smaller than this many times the typical stall are zones, icons or specks, not stalls. */
 const SIZE_OUTLIER_FACTOR = 10;
 /** Pixel visits allowed while checking candidates, as a multiple of the image size, so a pathological image cannot stall the page. */
 const SCAN_BUDGET_FACTOR = 40;
+/** A colour block with a side under this many pixels counts as small: it must then be no longer than SMALL_BLOCK_ASPECT times its width. */
+const SMALL_BLOCK_SIDE = 8;
+const SMALL_BLOCK_ASPECT = 3;
+/** Every channel above this is white for the purpose of telling digits from stalls. */
+const NEAR_WHITE = 215;
 /** A stall must be at least this share of its own box in the stall colour; the number printed on a small stall can take much of it. */
 const MIN_COLOUR_SHARE = 0.3;
 
@@ -244,6 +249,7 @@ function detectFilledStalls(image: RasterImage, minSide: number, maxAspect: numb
   const minYs: number[] = [0];
   const maxYs: number[] = [0];
   const onBorder: boolean[] = [true];
+  const seeds: number[] = [0];
 
   for (let start = 0; start < total; start += 1) {
     if (labels[start] !== 0) continue;
@@ -298,6 +304,7 @@ function detectFilledStalls(image: RasterImage, minSide: number, maxAspect: numb
     minYs.push(minY);
     maxYs.push(maxY);
     onBorder.push(border);
+    seeds.push(start);
   }
 
   const maxArea = total * 0.25;
@@ -308,6 +315,10 @@ function detectFilledStalls(image: RasterImage, minSide: number, maxAspect: numb
     const w = maxXs[id] - minXs[id] + 1;
     const h = maxYs[id] - minYs[id] + 1;
     if (Math.min(w, h) < minSide || Math.max(w, h) > Math.min(w, h) * maxAspect) continue;
+    // Very small blocks must be squarish: long thin ones at that size are the rows of a printed exhibitor list or legend.
+    if (Math.min(w, h) < SMALL_BLOCK_SIDE && Math.max(w, h) > Math.min(w, h) * SMALL_BLOCK_ASPECT) continue;
+    // Very small near-white blocks are the digits of a number printed on a coloured stall, not stalls.
+    if (Math.min(w, h) < SMALL_BLOCK_SIDE && Math.min(rgb[seeds[id] * 3], rgb[seeds[id] * 3 + 1], rgb[seeds[id] * 3 + 2]) > NEAR_WHITE) continue;
     const box = w * h;
     // Most of the box must be this colour; the rest may only be text or a thin edge.
     if (area[id] < box * MIN_COLOUR_SHARE) continue;
@@ -421,7 +432,7 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
 
   const outlined = dropTinyOutliers(detectOutlinedStalls(image, options));
   // Letters and icons are solid colour too, so colour blocks must be clearly bigger than text to count as stalls.
-  const filledMinSide = Math.max(minSide, 8, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
+  const filledMinSide = Math.max(minSide, 5, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
   const filled = detectFilledStalls(image, filledMinSide, maxAspect);
   if (filled.length === 0) return dropNestedFixtures(outlined);
 
