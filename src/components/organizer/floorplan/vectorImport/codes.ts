@@ -24,15 +24,15 @@ export function readingOrder(candidates: RectCandidate[]): RectCandidate[] {
 
 /**
  * A code for every stall: the label read from the file where there is one, otherwise the next
- * free number with the given prefix, counting in reading order. Existing exhibition codes and
+ * free number with the given prefix (from `start`), counting in reading order. Existing exhibition codes and
  * codes already handed out are skipped for the generated ones; labels are kept as written so
  * the organizer sees (and fixes) clashes instead of having them silently renamed.
  */
-export function assignCodes(candidates: RectCandidate[], labels: Map<string, string>, existingCodes: string[], prefix = "S-"): Map<string, string> {
+export function assignCodes(candidates: RectCandidate[], labels: Map<string, string>, existingCodes: string[], prefix = "S-", start = 1): Map<string, string> {
   const taken = new Set(existingCodes.map((c) => c.trim().toLowerCase()));
   for (const label of labels.values()) taken.add(label.trim().toLowerCase());
   const codes = new Map<string, string>();
-  let n = 1;
+  let n = Math.max(1, Math.floor(start) || 1);
   for (const c of readingOrder(candidates)) {
     const label = labels.get(c.id)?.trim();
     if (label) {

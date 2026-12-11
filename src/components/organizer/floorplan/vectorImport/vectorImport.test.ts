@@ -218,6 +218,15 @@ describe("codes", () => {
     expect(new Set(values).size).toBe(10);
   });
 
+  it("names the stalls without a number from a chosen prefix and first number", () => {
+    const codes = assignCodes(candidates, labels, [], "B-", 101);
+    const generated = candidates.map((c) => codes.get(c.id)!).filter((v) => v.startsWith("B-")).sort();
+    expect(generated).toEqual(["B-101", "B-102", "B-103", "B-104", "B-105"]);
+    // A bad start falls back to 1; a clash with an existing code is skipped.
+    expect(assignCodes(candidates, new Map(), ["S-001"], "S-", 0).get(candidates[0].id)).not.toBe("S-001");
+    expect(Array.from(assignCodes(candidates, new Map(), [], "S-", Number.NaN).values()).includes("S-001")).toBe(true);
+  });
+
   it("flags duplicates, existing codes, empty and over-long codes case-insensitively", () => {
     const issues = codeIssues(
       [

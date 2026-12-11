@@ -69,6 +69,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [sizeFromFile, setSizeFromFile] = useState("");
   const [unitScale, setUnitScale] = useState<number | undefined>(undefined);
   const [price, setPrice] = useState("");
+  // How stalls without a number from the file are named: prefix and first number, counting in reading order.
+  const [codePrefix, setCodePrefix] = useState("S-");
+  const [codeStart, setCodeStart] = useState("1");
+  // The stall the pointer or keyboard is on, highlighted both in the list and on the preview.
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -81,8 +86,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     [candidates, parsedMeta.frame, canvasWidth, canvasHeight]
   );
   const generated = useMemo(
-    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes) : new Map<string, string>()),
-    [candidates, entities, existingCodes]
+    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes, codePrefix.trim().slice(0, 20), Number(codeStart)) : new Map<string, string>()),
+    [candidates, entities, existingCodes, codePrefix, codeStart]
   );
 
   // Per-stall sizes from the organizer's one real-world measurement; a typed size label overrides them.
@@ -170,6 +175,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     setTypicalSide("");
     setSizeFromFile("");
     setUnitScale(undefined);
+    setHovered(null);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -326,6 +332,14 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
+                  <Label htmlFor="import-code-prefix">Name stalls without a number</Label>
+                  <div className="flex gap-2">
+                    <Input id="import-code-prefix" aria-label="Code prefix" value={codePrefix} maxLength={20} onChange={(e) => setCodePrefix(e.target.value)} className="w-24" placeholder="S-" />
+                    <Input id="import-code-start" aria-label="First number" type="number" min={1} max={99999} value={codeStart} onChange={(e) => setCodeStart(e.target.value)} className="w-24" />
+                  </div>
+                  <p className="text-xs text-muted-foreground">A prefix and the first number, counting row by row, left to right.</p>
+                </div>
+                <div className="space-y-1.5">
                   <Label htmlFor="import-type">Type for all</Label>
                   <Select value={stallType} onValueChange={(v) => setStallType(v as StallType)}>
                     <SelectTrigger id="import-type">
@@ -401,9 +415,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                         height={r.height}
                         transform={r.rotation ? `rotate(${r.rotation} ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}
                         onClick={() => setIncluded(r.id, !r.include)}
+                        onMouseEnter={() => setHovered(r.id)}
+                        onMouseLeave={() => setHovered((current) => (current === r.id ? null : current))}
                         aria-hidden="true"
                         className={cn(
                           "stroke-1 cursor-pointer hover:stroke-2",
+                          hovered === r.id && "stroke-[3]",
                           !r.include
                             ? "fill-transparent stroke-muted-foreground/40"
                             : issues.has(r.id)
@@ -463,7 +480,14 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                     {rows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
                       return (
-                        <div key={r.id} className="flex items-center gap-2 p-2">
+                        <div
+                          key={r.id}
+                          className={cn("flex items-center gap-2 p-2", hovered === r.id && "bg-muted")}
+                          onMouseEnter={() => setHovered(r.id)}
+                          onMouseLeave={() => setHovered((current) => (current === r.id ? null : current))}
+                          onFocus={() => setHovered(r.id)}
+                          onBlur={() => setHovered((current) => (current === r.id ? null : current))}
+                        >
                           <Checkbox
                             checked={r.include}
                             aria-label={`Import stall ${r.code || "without a code"}`}
