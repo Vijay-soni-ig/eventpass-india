@@ -219,9 +219,9 @@ test.describe("Exhibitor lead management actions", () => {
       await route.continue();
     });
 
-    await page.goto("/exhibitor-dashboard/exhibitions");
-    await expect(page.getByText("Could not load your exhibitions.")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("alert")).toContainText("Could not load your exhibitions.");
+    await page.goto("/exhibitor-dashboard/participations");
+    await expect(page.getByText("Couldn't load your applications.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("alert")).toContainText("Couldn't load your applications.");
     const failedRequests = requests;
     const retry = page.getByRole("button", { name: "Try again" });
     await expect(retry).toBeVisible();
@@ -229,7 +229,7 @@ test.describe("Exhibitor lead management actions", () => {
     await retry.click();
     await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Exhibitions", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My bookings", exact: true })).toBeVisible();
   });
 
   

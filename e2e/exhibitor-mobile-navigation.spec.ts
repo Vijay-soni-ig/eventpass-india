@@ -25,11 +25,12 @@ test.describe("Dashboard mobile navigation", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     const menu = dialog.getByRole("navigation", { name: "All workspace sections" });
-    for (const label of ["Dashboard", "Discover", "My business", "My participations", "Documents", "Leads", "Exhibitions", "Stalls", "Sales", "Attendees", "Scanner", "Analytics", "Support", "Settings"]) {
+    for (const label of ["Dashboard", "Discover", "My business", "My bookings", "Documents", "Leads", "Stalls", "Sales", "Scanner", "Analytics", "Support", "Settings"]) {
       await expect(menu.getByRole("link", { name: label, exact: true }), `mobile menu should expose ${label}`).toBeVisible();
     }
 
-    await expect(menu.getByRole("link", { name: "Tickets", exact: true })).toHaveCount(0);
+    // Exhibitions and Attendees were the same lists as My bookings and Leads.
+    for (const gone of ["Tickets", "Exhibitions", "Attendees"]) await expect(menu.getByRole("link", { name: gone, exact: true })).toHaveCount(0);
     await menu.getByRole("link", { name: "Discover", exact: true }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/discover$/);
     await expect(dialog).toBeHidden();
