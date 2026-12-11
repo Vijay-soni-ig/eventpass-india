@@ -775,20 +775,27 @@ router.get("/organizers/:id/payments", async (req, res) => {
   if (!organizer) return res.status(404).json({ error: "Organizer not found" });
 
   const payments = await prisma.payment.findMany({
+    // Every payment tied to this organizer: Event checkout orders (how visitors buy now), older ticket bookings,
+    // stalls and the organizer's own plan purchases.
     where: {
       OR: [
+        { eventTicketOrder: { event: { organizerId: organizer.id } } },
         { ticketBooking: { exhibition: { organizerId: organizer.id } } },
         { stallBooking: { exhibition: { organizerId: organizer.id } } },
+        { planPurchase: { organizerId: organizer.id } },
       ],
     },
     include: {
       ticketBooking: { select: { id: true, exhibition: { select: { name: true } } } },
       stallBooking: { select: { id: true, exhibition: { select: { name: true } } } },
+      eventTicketOrder: { select: { id: true, event: { select: { title: true, exhibition: { select: { name: true } } } } } },
+      planPurchase: { select: { id: true, plan: { select: { name: true } }, organizer: { select: { name: true } } } },
+      homepageBanner: { select: { id: true, event: { select: { title: true } } } },
     },
     orderBy: { createdAt: "desc" },
     take: 300,
   });
-  res.json({ payments });
+  res.json({ payments: payments.map((payment) => ({ ...payment, ...describePayment(payment) })) });
 });
 
 router.get("/organizers/:id/audit", async (req, res) => {
@@ -1167,15 +1174,32 @@ router.get("/exhibitions/:id/payments", async (req, res) => {
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
 
   const payments = await prisma.payment.findMany({
-    where: { OR: [{ ticketBooking: { exhibitionId: exhibition.id } }, { stallBooking: { exhibitionId: exhibition.id } }] },
+    // Tickets through the exhibition's Event checkout as well as older bookings, and stalls.
+    where: {
+      OR: [
+        { ticketBooking: { exhibitionId: exhibition.id } },
+        { stallBooking: { exhibitionId: exhibition.id } },
+        ...(exhibition.eventId ? [{ eventTicketOrder: { eventId: exhibition.eventId } }] : []),
+      ],
+    },
     include: {
       ticketBooking: { select: { id: true, buyerUser: { select: { fullName: true, email: true } } } },
       stallBooking: { select: { id: true, exhibitionExhibitor: { select: { business: { select: { companyName: true } } } } } },
+      eventTicketOrder: { select: { id: true, user: { select: { fullName: true, email: true } } } },
     },
     orderBy: { createdAt: "desc" },
     take: 300,
   });
-  res.json({ payments });
+  res.json({
+    payments: payments.map((payment) => {
+      const buyer = payment.eventTicketOrder?.user ?? payment.ticketBooking?.buyerUser ?? null;
+      return {
+        ...payment,
+        kind: payment.stallBooking ? ("stall" as const) : ("ticket" as const),
+        payer: payment.stallBooking?.exhibitionExhibitor?.business.companyName ?? buyer?.fullName ?? buyer?.email ?? null,
+      };
+    }),
+  });
 });
 
 router.get("/exhibitions/:id/analytics", async (req, res) => {

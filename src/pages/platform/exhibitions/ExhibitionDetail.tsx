@@ -63,8 +63,9 @@ interface PaymentRow {
   amount: string | number;
   status: string;
   createdAt: string;
-  ticketBooking: { id: string; buyerUser: { fullName: string | null; email: string } | null } | null;
-  stallBooking: { id: string; exhibitionExhibitor: { business: { companyName: string | null } } | null } | null;
+  /** Tickets (either checkout) or a stall, and who paid. Set by the server. */
+  kind: "ticket" | "stall";
+  payer: string | null;
 }
 interface AnalyticsData {
   visitorsOverTime: { date: string; count: number }[];
@@ -481,9 +482,9 @@ export default function PlatformExhibitionDetail() {
                 <tbody className="divide-y divide-border">
                   {payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="p-3 text-sm text-muted-foreground">{p.ticketBooking ? "Ticket" : "Stall"}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{p.kind === "stall" ? "Stall" : "Tickets"}</td>
                       <td className="p-3 text-sm font-medium">
-                        {p.ticketBooking?.buyerUser?.fullName ?? p.ticketBooking?.buyerUser?.email ?? p.stallBooking?.exhibitionExhibitor?.business.companyName ?? "—"}
+                        {p.payer ?? "—"}
                       </td>
                       <td className="p-3 text-sm font-medium">{formatCurrency(Number(p.amount))}</td>
                       <td className="p-3">
