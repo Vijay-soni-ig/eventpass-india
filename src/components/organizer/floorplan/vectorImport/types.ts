@@ -26,6 +26,8 @@ export interface ParsedVector {
   frame?: { width: number; height: number };
   /** The image (page 1 for a PDF) the shapes were detected in; needed to read the stall numbers afterwards. */
   imageFile?: File;
+  /** Pages in the PDF the shapes came from (set for PDFs only); the shapes are from the page asked for. */
+  pageCount?: number;
   /** Entities skipped because they were unsupported (curves-only paths, images...). */
   skipped: number;
 }
@@ -33,7 +35,10 @@ export interface ParsedVector {
 /** Safety caps for untrusted files. */
 export const LIMITS = { maxBytes: 10 * 1024 * 1024, maxEntities: 50_000 } as const;
 
-export class VectorImportError extends Error {}
+export class VectorImportError extends Error {
+  /** Pages in the PDF, when the error is about one page of it (so another page can still be chosen). */
+  pageCount?: number;
+}
 
 /** A stall-shaped rectangle: width/height are the UNROTATED box, rotated about its centre (cx, cy). */
 export interface RectCandidate {
