@@ -45,6 +45,12 @@ import { generateFollowerNotifications } from "../lib/notificationService";
 import { linkNewEventToExhibition, syncLinkedEventFields, syncLegacyTicketTypeToEventTicketType } from "../lib/eventMapping";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
 import { eventImageAddress } from "../lib/imageAddress";
+import {
+  EXHIBITION_LIST_SORTS,
+  EXHIBITION_LIST_VIEWS,
+  exhibitionDeleteBlockers,
+  listOrganizerExhibitions,
+} from "../lib/organizerExhibitionList";
 
 const router = Router();
 
@@ -213,6 +219,33 @@ router.get("/", async (req, res) => {
       })),
       eventId: event?.id ?? null,
     })),
+  });
+});
+
+const overviewQuery = z.object({
+  view: z.enum(EXHIBITION_LIST_VIEWS).default("all"),
+  search: z.string().trim().max(200).optional(),
+  sort: z.enum(EXHIBITION_LIST_SORTS).default("createdAt_desc"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+// One page of the organizer's exhibitions with what each has sold, for the
+// Exhibitions list. Money only for members who may see payments.
+router.get("/overview", async (req, res) => {
+  const parsed = overviewQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid list options" });
+  const { view, search, sort, page, limit } = parsed.data;
+  const [organizerIds, moneyOrganizerIds] = await Promise.all([
+    organizerIdsWithPermission(req.user!, "exhibition:view"),
+    organizerIdsWithPermission(req.user!, "payment:view"),
+  ]);
+  const result = await listOrganizerExhibitions(organizerIds, moneyOrganizerIds, { view, search, sort, page, pageSize: limit });
+  res.json({
+    ...result,
+    page,
+    pageSize: limit,
+    showRevenue: organizerIds.some((id) => moneyOrganizerIds.includes(id)),
   });
 });
 
@@ -731,13 +764,67 @@ router.delete("/:id", exhibitionMutationRateLimit, async (req, res) => {
     : null;
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });
 
-  await prisma.exhibition.delete({ where: { id: existing.id } });
+  // Deleting cascades the exhibition's bookings and applications away, and the
+  // payments would lose what they paid for. Anything sold or applied for is
+  // kept: the exhibition is archived instead.
+  const blockers = await exhibitionDeleteBlockers(existing.id, existing.eventId);
+  if (blockers.length > 0) {
+    return res.status(409).json({
+      error: `This exhibition has ${blockers.join(", ")}, so it can't be deleted. Archive it instead: everything is kept and you can restore it later.`,
+      blockers,
+      canArchive: Boolean(existing.eventId),
+    });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.exhibition.delete({ where: { id: existing.id } });
+    // The linked event would otherwise stay behind on its own, still public if it was published.
+    if (existing.eventId) await tx.event.update({ where: { id: existing.eventId }, data: { archivedAt: new Date() } });
+  });
   await logAudit({
     actorUserId: req.user!.id,
     action: "exhibition.deleted",
     entityType: "Exhibition",
     entityId: existing.id,
     metadata: { name: existing.name, statusAtDeletion: existing.status },
+  });
+  res.status(204).end();
+});
+
+// Archiving hides the exhibition from the organizer's list and from visitors, and
+// keeps every booking, order and payment. It is the linked event that is archived.
+router.post("/:id/archive", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibition:delete");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  if (!existing.eventId) return res.status(409).json({ error: "This exhibition can't be archived yet. Try again in a few minutes." });
+
+  await prisma.event.update({ where: { id: existing.eventId }, data: { archivedAt: new Date() } });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "exhibition.archived",
+    entityType: "Exhibition",
+    entityId: existing.id,
+    metadata: { name: existing.name, eventId: existing.eventId },
+  });
+  res.status(204).end();
+});
+
+router.post("/:id/restore", exhibitionMutationRateLimit, async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "exhibition:delete");
+  const existing = organizerIds.length
+    ? await prisma.exhibition.findFirst({
+        where: { id: req.params.id, organizerId: { in: organizerIds }, event: { archivedAt: { not: null } } },
+      })
+    : null;
+  if (!existing || !existing.eventId) return res.status(404).json({ error: "Archived exhibition not found" });
+
+  await prisma.event.update({ where: { id: existing.eventId }, data: { archivedAt: null } });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "exhibition.restored",
+    entityType: "Exhibition",
+    entityId: existing.id,
+    metadata: { name: existing.name, eventId: existing.eventId },
   });
   res.status(204).end();
 });

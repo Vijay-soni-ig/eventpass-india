@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { Exhibition, Stall, TicketType } from "@/types/exhibitor";
+import type { ExhibitionListParams, ExhibitionListResponse } from "@/lib/exhibitionList";
 
 export interface CreateExhibitionInput {
   name: string;
@@ -33,6 +34,42 @@ export function useExhibitions(options: { enabled?: boolean } = {}) {
     queryKey: ["exhibitions"],
     queryFn: () => api.get<{ exhibitions: Exhibition[] }>("/api/exhibitions").then((r) => r.exhibitions),
     enabled: options.enabled ?? true,
+  });
+}
+
+/** One page of the organizer's Exhibitions list, with what each exhibition has sold. */
+export function useExhibitionList(params: ExhibitionListParams) {
+  return useQuery({
+    queryKey: ["exhibitions", "overview", params],
+    queryFn: () => {
+      const query = new URLSearchParams({ view: params.view, sort: params.sort, page: String(params.page), limit: String(params.limit) });
+      if (params.search) query.set("search", params.search);
+      return api.get<ExhibitionListResponse>(`/api/exhibitions/overview?${query}`);
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Hides the exhibition from the list and from visitors; bookings, orders and payments are kept. */
+export function useArchiveExhibition() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/api/exhibitions/${id}/archive`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+    },
+  });
+}
+
+export function useRestoreExhibition() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/api/exhibitions/${id}/restore`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      queryClient.invalidateQueries({ queryKey: ["events"] });
+    },
   });
 }
 
