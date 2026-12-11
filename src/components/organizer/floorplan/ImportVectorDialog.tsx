@@ -269,7 +269,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[90vh] max-sm:max-h-[90dvh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Import stalls from a plan file</DialogTitle>
@@ -498,23 +498,23 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label>Stalls</Label>
                     <div className="flex flex-wrap gap-1">
-                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => {
+                      <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" onClick={() => {
                           setExcluded(new Set());
                           setAutoUnticked(new Set());
                         }}>
                         Tick all
                       </Button>
-                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setExcluded(new Set(rows.map((r) => r.id)))}>
+                      <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" onClick={() => setExcluded(new Set(rows.map((r) => r.id)))}>
                         Untick all
                       </Button>
                       {labelled.size > 0 && labelled.size < rows.length && (
-                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setExcluded(new Set(rows.filter((r) => !labelled.has(r.id)).map((r) => r.id)))}>
+                        <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" onClick={() => setExcluded(new Set(rows.filter((r) => !labelled.has(r.id)).map((r) => r.id)))}>
                           Untick those without a number
                         </Button>
                       )}
                     </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                  <div className="sm:max-h-72 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
                     {rows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
                       return (
@@ -600,11 +600,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             </>
           )}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+          {/* On a phone the Create button stays on screen while the long form scrolls; it sits over the sheet's own bottom padding. */}
+          <DialogFooter className="max-sm:sticky max-sm:bottom-[calc(-1*max(1.5rem,env(safe-area-inset-bottom)))] max-sm:z-10 max-sm:-mx-6 max-sm:flex-row max-sm:gap-2 max-sm:border-t max-sm:border-border max-sm:bg-background max-sm:px-6 max-sm:pt-3 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <Button type="button" variant="outline" className="max-sm:flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!entities || !!problem || pending}>
+            <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending}>
               <FileUp className="w-4 h-4 mr-1" />
               {pending ? "Creating..." : `Create ${included.length || ""} stalls`.replace("  ", " ")}
             </Button>
