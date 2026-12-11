@@ -145,6 +145,16 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   // Share of the chosen stalls that got their code from text in the PDF; when most did not, the numbers can be read from the picture.
   const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities).size / candidates.length : 1), [candidates, entities]);
   const pdfStallShapes = useMemo<ShapeEntity[]>(() => candidates.map((c) => ({ kind: "shape", points: cornersOf(c), layer: c.layer })), [candidates]);
+  function setIncluded(id: string, include: boolean) {
+    setExcluded((current) => {
+      const next = new Set(current);
+      if (include) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  // Stalls whose code came from the file (or was read from the picture), as opposed to an automatic S-001.
+  const labelled = useMemo(() => (entities ? new Set(assignLabels(candidates, entities).keys()) : new Set<string>()), [candidates, entities]);
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
   function reset() {
@@ -390,8 +400,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                         width={r.width}
                         height={r.height}
                         transform={r.rotation ? `rotate(${r.rotation} ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}
+                        onClick={() => setIncluded(r.id, !r.include)}
+                        aria-hidden="true"
                         className={cn(
-                          "stroke-1",
+                          "stroke-1 cursor-pointer hover:stroke-2",
                           !r.include
                             ? "fill-transparent stroke-muted-foreground/40"
                             : issues.has(r.id)
@@ -422,13 +434,31 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                         ))}
                   </svg>
                   <p className="text-xs text-muted-foreground">
-                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Existing stalls on the plan may overlap them; drag to
+                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to tick or untick it. Existing stalls on the plan may overlap them; drag to
                     adjust afterwards.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>Stalls</Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label>Stalls</Label>
+                    <div className="flex flex-wrap gap-1">
+                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => {
+                          setExcluded(new Set());
+                          setAutoUnticked(new Set());
+                        }}>
+                        Tick all
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setExcluded(new Set(rows.map((r) => r.id)))}>
+                        Untick all
+                      </Button>
+                      {labelled.size > 0 && labelled.size < rows.length && (
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setExcluded(new Set(rows.filter((r) => !labelled.has(r.id)).map((r) => r.id)))}>
+                          Untick those without a number
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                   <div className="max-h-72 overflow-y-auto rounded-lg border border-border divide-y divide-border">
                     {rows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
@@ -455,7 +485,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                             onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
                           />
                           {issue && <span className="text-xs text-destructive w-36 shrink-0">{ISSUE_TEXT[issue]}</span>}
-                          {!issue && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
+                          {!issue && !r.include && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
                         </div>
                       );
                     })}
