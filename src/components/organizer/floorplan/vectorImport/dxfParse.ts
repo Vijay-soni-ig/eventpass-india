@@ -12,6 +12,7 @@ export interface DxfEntityLike {
   type: string;
   layer?: string;
   vertices?: DxfPoint[];
+  points?: DxfPoint[];
   shape?: boolean;
   text?: string;
   startPoint?: DxfPoint;
@@ -45,22 +46,35 @@ export function cleanDxfText(raw: string): string {
     .trim();
 }
 
+/** An affine transform: x' = a*x + c*y + tx, y' = b*x + d*y + ty. */
 interface Transform {
-  scaleX: number;
-  scaleY: number;
-  cos: number;
-  sin: number;
+  a: number;
+  b: number;
+  c: number;
+  d: number;
   tx: number;
   ty: number;
-  baseX: number;
-  baseY: number;
 }
 
 function applyTransform(t: Transform, p: DxfPoint): DxfPoint {
-  const x = (p.x - t.baseX) * t.scaleX;
-  const y = (p.y - t.baseY) * t.scaleY;
-  return { x: x * t.cos - y * t.sin + t.tx, y: x * t.sin + y * t.cos + t.ty };
+  return { x: t.a * p.x + t.c * p.y + t.tx, y: t.b * p.x + t.d * p.y + t.ty };
 }
+
+/** `outer` applied after `inner`. */
+function compose(outer: Transform | null, inner: Transform): Transform {
+  if (!outer) return inner;
+  return {
+    a: outer.a * inner.a + outer.c * inner.b,
+    b: outer.b * inner.a + outer.d * inner.b,
+    c: outer.a * inner.c + outer.c * inner.d,
+    d: outer.b * inner.c + outer.d * inner.d,
+    tx: outer.a * inner.tx + outer.c * inner.ty + outer.tx,
+    ty: outer.b * inner.tx + outer.d * inner.ty + outer.ty,
+  };
+}
+
+/** Blocks may be placed inside blocks (a hall made of booth blocks); deeper than this is skipped rather than risking cycles. */
+const MAX_BLOCK_DEPTH = 4;
 
 /** Reads DXF entities into shapes and text. DXF is Y-up, so Y is flipped to match the plan canvas (Y down). */
 export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.maxEntities): ParsedVector {
@@ -93,6 +107,21 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
         entities.push({ kind: "shape", points: v.map((p) => flip(place(p))), layer });
         break;
       }
+      case "SOLID":
+      case "3DFACE": {
+        // SOLID lists its corners in a bow-tie order (1, 2, 4, 3); 3DFACE is in order. A flat face with 3 or 4 corners is a shape.
+        const raw = e.type === "SOLID" ? e.points : e.vertices;
+        // The parser leaves an empty trailing point on a 3DFACE.
+        const c = (raw ?? []).filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+        const ordered = e.type === "SOLID" && c.length === 4 ? [c[0], c[1], c[3], c[2]] : c;
+        const distinct = ordered.filter((p, i) => i === 0 || p.x !== ordered[i - 1].x || p.y !== ordered[i - 1].y);
+        if (distinct.length < 3 || distinct.length > 4) {
+          skipped += 1;
+          break;
+        }
+        entities.push({ kind: "shape", points: distinct.map((p) => flip(place(p))), layer });
+        break;
+      }
       case "LINE": {
         // Loose lines are assembled into four-sided loops once everything has been read.
         const [a, b] = e.vertices ?? [];
@@ -111,9 +140,9 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
         break;
       }
       case "INSERT": {
-        // Blocks are resolved one level deep; deeper nesting is skipped rather than risking cycles.
+        // Blocks inside blocks are resolved up to MAX_BLOCK_DEPTH levels; deeper nesting is skipped rather than risking cycles.
         const block = e.name ? dxf.blocks?.[e.name] : undefined;
-        if (!block?.entities || !e.position || depth >= 1) {
+        if (!block?.entities || !e.position || depth >= MAX_BLOCK_DEPTH) {
           skipped += 1;
           break;
         }
@@ -128,16 +157,14 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
             const dy = row * (e.rowSpacing ?? 0);
             const cos = Math.cos(rotation);
             const sin = Math.sin(rotation);
-            const child: Transform = {
-              scaleX: e.xScale || 1,
-              scaleY: e.yScale || 1,
-              cos,
-              sin,
-              tx: e.position.x + dx * cos - dy * sin,
-              ty: e.position.y + dx * sin + dy * cos,
-              baseX: block.position?.x ?? 0,
-              baseY: block.position?.y ?? 0,
-            };
+            const sx = e.xScale || 1;
+            const sy = e.yScale || 1;
+            const baseX = block.position?.x ?? 0;
+            const baseY = block.position?.y ?? 0;
+            const tx = e.position.x + dx * cos - dy * sin;
+            const ty = e.position.y + dx * sin + dy * cos;
+            // p -> R * S * (p - base) + t, then whatever placed this block itself.
+            const child = compose(t, { a: cos * sx, b: sin * sx, c: -sin * sy, d: cos * sy, tx: tx - (cos * sx * baseX - sin * sy * baseY), ty: ty - (sin * sx * baseX + cos * sy * baseY) });
             for (const inner of block.entities) visit(inner, child, layer, depth + 1);
           }
         }
@@ -164,7 +191,9 @@ export function parseDxf(text: string, maxEntities: number = LIMITS.maxEntities)
   }
   let dxf: DxfLike | null;
   try {
-    dxf = new DxfParser().parseSync(text) as unknown as DxfLike | null;
+    // Stall numbers are often block attributes: ATTRIB entities follow their INSERT. The parser does not know ATTRIB,
+    // but it has the same fields as TEXT, so it is read as TEXT (ATTDEF, the template inside a block, is left alone).
+    dxf = new DxfParser().parseSync(text.replace(/(^|\n)([ \t]*0\r?\n[ \t]*)ATTRIB([ \t]*\r?\n)/g, "$1$2TEXT$3")) as unknown as DxfLike | null;
   } catch {
     throw new VectorImportError("This file could not be read as a DXF.");
   }
