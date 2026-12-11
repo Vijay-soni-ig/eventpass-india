@@ -27,7 +27,14 @@ router.get("/", async (req, res) => {
 /** Everyone in an audience, and those of them who opted in to WhatsApp (the only ones a campaign reaches). */
 function audienceQuery(eventId: string, audience: z.infer<typeof audienceSchema>) {
   return audience === "TICKET_HOLDERS"
-    ? Prisma.sql`SELECT DISTINCT t.user_id, c.phone_e164, c.status AS consent FROM event_tickets t LEFT JOIN whatsapp_consents c ON c.user_id = t.user_id WHERE t.event_id = ${eventId} AND t.status = 'ACTIVE'`
+    // Everyone still holding a valid ticket: checked in already (USED) counts, so updates keep reaching people
+    // during a multi-day event; an exhibition's older ticket bookings count too.
+    ? Prisma.sql`SELECT DISTINCT h.user_id, c.phone_e164, c.status AS consent FROM (
+        SELECT t.user_id FROM event_tickets t WHERE t.event_id = ${eventId} AND t.status IN ('ACTIVE', 'USED')
+        UNION
+        SELECT b."buyerUserId" FROM ticket_bookings b JOIN exhibitions x ON x.id = b."exhibitionId"
+         WHERE x."eventId" = ${eventId} AND b."buyerUserId" IS NOT NULL AND b."paymentStatus" IN ('paid', 'partially_refunded')
+      ) h LEFT JOIN whatsapp_consents c ON c.user_id = h.user_id`
     : Prisma.sql`SELECT DISTINCT r."userId" AS user_id, c.phone_e164, c.status AS consent FROM event_registrations r LEFT JOIN whatsapp_consents c ON c.user_id = r."userId" WHERE r."eventId" = ${eventId} AND r.status = 'CONFIRMED' AND r."userId" IS NOT NULL`;
 }
 
@@ -61,7 +68,10 @@ router.post("/:id/send", profileMutationRateLimit, async (req, res) => {
   if (campaign.status !== "DRAFT") return res.status(409).json({ error: "Campaign cannot be sent in its current state" });
   const recipients = await prisma.$queryRaw<Array<{ user_id: string; phone_e164: string }>>(Prisma.sql`SELECT a.user_id, a.phone_e164 FROM (${audienceQuery(campaign.event_id, campaign.audience as z.infer<typeof audienceSchema>)}) a WHERE a.consent = 'OPTED_IN'`);
   if (recipients.length === 0) return res.status(409).json({ error: "No opted-in recipients match this audience" });
-  await prisma.$executeRaw(Prisma.sql`UPDATE whatsapp_campaigns SET status = 'QUEUED', updated_at = NOW(), scheduled_at = NULL WHERE id = ${campaign.id}::uuid AND status IN ('DRAFT', 'SCHEDULED')`);
+  // Claim the draft: only the request that moves it out of DRAFT sends it, so a double click or a second tab
+  // gets a clear "already sent" instead of racing.
+  const claimed = await prisma.$executeRaw(Prisma.sql`UPDATE whatsapp_campaigns SET status = 'QUEUED', updated_at = NOW(), scheduled_at = NULL WHERE id = ${campaign.id}::uuid AND status IN ('DRAFT', 'SCHEDULED')`);
+  if (claimed === 0) return res.status(409).json({ error: "This campaign is already being sent" });
   let created = 0;
   for (const recipient of recipients) {
     const inserted = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`INSERT INTO whatsapp_campaign_recipients (campaign_id, user_id, phone_e164, status) VALUES (${campaign.id}::uuid, ${recipient.user_id}, ${recipient.phone_e164}, 'PENDING') ON CONFLICT (campaign_id, user_id) DO NOTHING RETURNING id`);

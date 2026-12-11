@@ -46,6 +46,14 @@ export function useWhatsAppCampaigns(eventId?: string) {
     queryFn: () => api.get<{ campaigns: WhatsAppCampaign[]; total: number }>(
       eventId ? `/api/organizer/whatsapp-campaigns?eventId=${encodeURIComponent(eventId)}` : "/api/organizer/whatsapp-campaigns",
     ),
+    // While a campaign is still sending, keep its delivery counts moving instead of waiting for a reload.
+    refetchInterval: (query) => {
+      const campaigns = query.state.data?.campaigns ?? [];
+      const sending = campaigns.some(
+        (c) => c.status !== "DRAFT" && c.status !== "CANCELLED" && c.status !== "COMPLETED" && c.recipientCount - c.sentCount - c.failedCount > 0,
+      );
+      return sending ? 4000 : false;
+    },
   });
 }
 
