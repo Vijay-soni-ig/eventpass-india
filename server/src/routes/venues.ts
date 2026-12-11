@@ -81,6 +81,42 @@ function pagination(req: import("express").Request) {
   return { page, pageSize, skip: (page - 1) * pageSize };
 }
 
+export interface VenueUsage {
+  /** Events held at the venue, cancelled and archived ones left out. */
+  events: number;
+  /** Of those, the ones that have not ended yet. */
+  upcoming: number;
+  next: { id: string; title: string; startDate: Date | null } | null;
+}
+
+/** Which events use each venue, so the list can say so before a venue is archived. */
+export async function venueUsage(venueIds: string[], now = new Date()): Promise<Map<string, VenueUsage>> {
+  const usage = new Map<string, VenueUsage>();
+  if (venueIds.length === 0) return usage;
+  const today = new Date(now.toISOString().slice(0, 10));
+  const held = { venueId: { in: venueIds }, archivedAt: null, status: { not: "CANCELLED" as const } };
+  const notOver = { OR: [{ endDate: { gte: today } }, { endDate: null, startDate: { gte: today } }] };
+  const [all, upcoming, next] = await Promise.all([
+    prisma.event.groupBy({ by: ["venueId"], where: held, _count: { _all: true } }),
+    prisma.event.groupBy({ by: ["venueId"], where: { ...held, ...notOver }, _count: { _all: true } }),
+    prisma.event.findMany({
+      where: { ...held, ...notOver },
+      orderBy: [{ venueId: "asc" }, { startDate: { sort: "asc", nulls: "last" } }, { title: "asc" }],
+      distinct: ["venueId"],
+      select: { id: true, title: true, startDate: true, venueId: true },
+    }),
+  ]);
+  for (const id of venueIds) {
+    const nextEvent = next.find((event) => event.venueId === id);
+    usage.set(id, {
+      events: all.find((row) => row.venueId === id)?._count._all ?? 0,
+      upcoming: upcoming.find((row) => row.venueId === id)?._count._all ?? 0,
+      next: nextEvent ? { id: nextEvent.id, title: nextEvent.title, startDate: nextEvent.startDate } : null,
+    });
+  }
+  return usage;
+}
+
 router.get("/", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "venue:view");
   if (organizerIds.length === 0) return res.json({ venues: [], total: 0, page: 1, pageSize: 25 });
@@ -99,11 +135,13 @@ router.get("/", async (req, res) => {
         { name: { contains: q, mode: "insensitive" as const } },
         { code: { contains: q, mode: "insensitive" as const } },
         { city: { contains: q, mode: "insensitive" as const } },
+        { state: { contains: q, mode: "insensitive" as const } },
+        { address: { contains: q, mode: "insensitive" as const } },
       ],
     } : {}),
   };
 
-  const [venues, total] = await Promise.all([
+  const [venues, total, active, archived] = await Promise.all([
     prisma.venue.findMany({
       where,
       skip,
@@ -112,9 +150,18 @@ router.get("/", async (req, res) => {
       include: { _count: { select: { buildings: true } } },
     }),
     prisma.venue.count({ where }),
+    prisma.venue.count({ where: { organizerId: { in: organizerIds }, status: { not: "archived" } } }),
+    prisma.venue.count({ where: { organizerId: { in: organizerIds }, status: "archived" } }),
   ]);
 
-  res.json({ venues, total, page, pageSize });
+  const usage = await venueUsage(venues.map((venue) => venue.id));
+  res.json({
+    venues: venues.map((venue) => ({ ...venue, usage: usage.get(venue.id) ?? { events: 0, upcoming: 0, next: null } })),
+    total,
+    page,
+    pageSize,
+    counts: { active, archived },
+  });
 });
 
 router.post("/", exhibitionMutationRateLimit, async (req, res) => {

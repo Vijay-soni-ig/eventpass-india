@@ -811,7 +811,7 @@ test.describe("Organizer Universal Event flows", () => {
     await login(page);
     let requests = 0;
     let allowRecovery = false;
-    await page.route((url) => url.pathname === "/api/venues" && url.searchParams.get("pageSize") === "100", async (route) => {
+    await page.route((url) => url.pathname === "/api/venues" && url.searchParams.get("pageSize") === "25", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       requests += 1;
       if (!allowRecovery) {
