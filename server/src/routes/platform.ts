@@ -1,3 +1,4 @@
+import { organizerSalesTotals, salesOf } from "../lib/platformSalesTotals";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -71,15 +72,10 @@ interface OrganizerListRow {
   suspendedReason: string | null;
   suspendedAt: Date | null;
   createdAt: Date;
-  exhibitions_count: number;
   team_count: number;
   contact_name: string | null;
   contact_email: string | null;
   contact_phone: string | null;
-  exhibitors_count: number;
-  visitors_count: number;
-  ticket_revenue: Prisma.Decimal | number | string;
-  stall_revenue: Prisma.Decimal | number | string;
   subscription_status: string | null;
   plan_name: string | null;
   last_active: Date | null;
@@ -113,11 +109,6 @@ router.get("/organizers", async (req, res) => {
       ORDER BY o."createdAt" DESC
       LIMIT ${limit} OFFSET ${(page - 1) * limit}
     ),
-    exhibitions_counts AS (
-      SELECT e."organizerId" AS organizer_id, COUNT(*)::int AS exhibitions
-      FROM exhibitions e JOIN target_organizers t ON t.id = e."organizerId"
-      GROUP BY e."organizerId"
-    ),
     team_counts AS (
       SELECT om."organizerId" AS organizer_id, COUNT(*) FILTER (WHERE om.status = 'active')::int AS team
       FROM organizer_memberships om JOIN target_organizers t ON t.id = om."organizerId"
@@ -132,42 +123,6 @@ router.get("/organizers", async (req, res) => {
       WHERE om.status = 'active'
       ORDER BY om."organizerId", (CASE om.role WHEN 'owner' THEN 0 ELSE 1 END), om."createdAt" ASC
     ),
-    exhibitor_counts AS (
-      SELECT e."organizerId" AS organizer_id, COUNT(DISTINCT ee."exhibitorBusinessId")::int AS exhibitors
-      FROM exhibition_exhibitors ee
-      JOIN exhibitions e ON e.id = ee."exhibitionId"
-      JOIN target_organizers t ON t.id = e."organizerId"
-      GROUP BY e."organizerId"
-    ),
-    visitor_counts AS (
-      SELECT e."organizerId" AS organizer_id, COUNT(DISTINCT tb."buyerUserId")::int AS visitors
-      FROM ticket_bookings tb
-      JOIN exhibitions e ON e.id = tb."exhibitionId"
-      JOIN target_organizers t ON t.id = e."organizerId"
-      WHERE tb."paymentStatus" = 'paid' AND tb."buyerUserId" IS NOT NULL
-      GROUP BY e."organizerId"
-    ),
-    revenue AS (
-      SELECT organizer_id,
-        COALESCE(SUM(amount) FILTER (WHERE kind = 'ticket'), 0) AS ticket_revenue,
-        COALESCE(SUM(amount) FILTER (WHERE kind = 'stall'), 0) AS stall_revenue
-      FROM (
-        SELECT e."organizerId" AS organizer_id, p.amount, 'ticket' AS kind
-        FROM payments p
-        JOIN ticket_bookings tb ON tb."paymentId" = p.id
-        JOIN exhibitions e ON e.id = tb."exhibitionId"
-        JOIN target_organizers t ON t.id = e."organizerId"
-        WHERE p.status = 'paid'
-        UNION ALL
-        SELECT e."organizerId" AS organizer_id, p.amount, 'stall' AS kind
-        FROM payments p
-        JOIN stall_bookings sb ON sb."paymentId" = p.id
-        JOIN exhibitions e ON e.id = sb."exhibitionId"
-        JOIN target_organizers t ON t.id = e."organizerId"
-        WHERE p.status = 'paid'
-      ) paid_with_org
-      GROUP BY organizer_id
-    ),
     last_active AS (
       SELECT al."entityId" AS organizer_id, MAX(al."createdAt") AS last_active
       FROM audit_logs al
@@ -176,23 +131,14 @@ router.get("/organizers", async (req, res) => {
       GROUP BY al."entityId"
     )
     SELECT o.id, o.name, o."kycStatus", o."bankVerified", o.suspended, o."suspendedReason", o."suspendedAt", o."createdAt",
-      COALESCE(ecs.exhibitions, 0) AS exhibitions_count,
       COALESCE(tc.team, 0) AS team_count,
       oc.contact_name, oc.contact_email, oc.contact_phone,
-      COALESCE(ec.exhibitors, 0) AS exhibitors_count,
-      COALESCE(vc.visitors, 0) AS visitors_count,
-      COALESCE(r.ticket_revenue, 0) AS ticket_revenue,
-      COALESCE(r.stall_revenue, 0) AS stall_revenue,
       o.subscription_status,
       o.plan_name,
       la.last_active
     FROM target_organizers o
-    LEFT JOIN exhibitions_counts ecs ON ecs.organizer_id = o.id
     LEFT JOIN team_counts tc ON tc.organizer_id = o.id
     LEFT JOIN owner_contact oc ON oc.organizer_id = o.id
-    LEFT JOIN exhibitor_counts ec ON ec.organizer_id = o.id
-    LEFT JOIN visitor_counts vc ON vc.organizer_id = o.id
-    LEFT JOIN revenue r ON r.organizer_id = o.id
     LEFT JOIN last_active la ON la.organizer_id = o.id
     ORDER BY o."createdAt" DESC
   `;
@@ -213,6 +159,8 @@ router.get("/organizers", async (req, res) => {
       AND (${subscriptionStatus ?? null}::text IS NULL OR latest_sub.status::text = ${subscriptionStatus ?? null}::text)
   `;
 
+  // Sales and counts across every event type and both checkouts, net of refunds (see platformSalesTotals).
+  const totals = await organizerSalesTotals(rows.map((r) => r.id));
   const organizers = rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -222,12 +170,13 @@ router.get("/organizers", async (req, res) => {
     suspendedReason: r.suspendedReason,
     suspendedAt: r.suspendedAt,
     createdAt: r.createdAt,
-    _count: { exhibitions: r.exhibitions_count, memberships: r.team_count },
+    // "exhibitions" kept as the key for existing clients; it counts every event the organizer runs.
+    _count: { exhibitions: salesOf(totals, r.id).events, memberships: r.team_count },
     contact: { name: r.contact_name, email: r.contact_email, phone: r.contact_phone },
-    exhibitorsCount: r.exhibitors_count,
-    visitorsCount: r.visitors_count,
-    ticketRevenue: Number(r.ticket_revenue),
-    stallRevenue: Number(r.stall_revenue),
+    exhibitorsCount: salesOf(totals, r.id).exhibitors,
+    visitorsCount: salesOf(totals, r.id).visitors,
+    ticketRevenue: salesOf(totals, r.id).ticketRevenue,
+    stallRevenue: salesOf(totals, r.id).stallRevenue,
     subscription: r.subscription_status ? { status: r.subscription_status, planName: r.plan_name } : null,
     lastActive: r.last_active,
   }));
@@ -409,7 +358,7 @@ router.get("/organizers/:id/usage", async (req, res) => {
   if (!organizer) return res.status(404).json({ error: "Organizer not found" });
 
   const exhibitionScope = { organizerId: organizer.id };
-  const [exhibitionsCount, activeExhibitionsCount, teamMemberCount, ticketBookingsCount, stallBookingsCount, revenueAgg] =
+  const [exhibitionsCount, activeExhibitionsCount, teamMemberCount, stallBookingsCount, totals] =
     await Promise.all([
       // Counted by Event (every event type), not Exhibition, so conferences,
       // workshops and seminars are included. The response keys keep their
@@ -417,18 +366,19 @@ router.get("/organizers/:id/usage", async (req, res) => {
       prisma.event.count({ where: { organizerId: organizer.id } }),
       prisma.event.count({ where: { organizerId: organizer.id, status: "PUBLISHED" } }),
       prisma.organizerMembership.count({ where: { organizerId: organizer.id, status: "active" } }),
-      prisma.ticketBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: "paid" } }),
-      prisma.stallBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: "paid" } }),
-      prisma.ticketBooking.aggregate({ where: { exhibition: exhibitionScope, paymentStatus: "paid" }, _sum: { amountPaid: true } }),
+      prisma.stallBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: { in: ["paid", "partially_refunded"] } } }),
+      organizerSalesTotals([organizer.id]),
     ]);
+  const sales = salesOf(totals, organizer.id);
 
   res.json({
     exhibitionsCount,
     activeExhibitionsCount,
     teamMemberCount,
-    ticketBookingsCount,
+    // Tickets sold through both checkouts, and what buyers paid less refunds.
+    ticketBookingsCount: sales.ticketsSold,
     stallBookingsCount,
-    ticketRevenue: Number(revenueAgg._sum.amountPaid ?? 0),
+    ticketRevenue: sales.ticketRevenue,
   });
 });
 
