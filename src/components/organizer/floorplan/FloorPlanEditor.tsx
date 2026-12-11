@@ -711,7 +711,8 @@ function FloorPlanCanvasEditor({
       {
         onSuccess: (result) => {
           setGenerateOpen(false);
-          toast.success(`Created and placed ${result.created} ${result.created === 1 ? "stall" : "stalls"}. Drag them into position.`);
+          selectWhenPlaced.current = new Set(result.stallIds ?? []);
+          toast.success(`Created and placed ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected so you can drag them into position together.`);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to generate stalls")),
       }

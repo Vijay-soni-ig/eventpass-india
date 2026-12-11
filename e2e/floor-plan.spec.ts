@@ -777,5 +777,18 @@ test.describe("Floor plan", () => {
     await expect(page.getByText(/for example 2\.5 x 3 m/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
   });
+
+  test("stalls generated in a grid are selected so they can be moved together", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Generate stalls" }).click();
+    await page.locator("#gen-prefix").fill("GS-");
+    await page.locator("#gen-count").fill("4");
+    await page.locator("#gen-columns").fill("2");
+    await page.locator("#gen-price").fill("5000");
+    await page.getByRole("button", { name: "Create 4 stalls" }).click();
+    await expect(page.getByText("4 stalls selected")).toBeVisible({ timeout: 30_000 });
+  });
 });
 
