@@ -53,6 +53,7 @@ function leadsSource(organizerIds: string[]) {
            x.id AS "exhibitionId",
            x.name AS "eventName",
            b."companyName" AS "exhibitorName",
+           b.id AS "exhibitorBusinessId",
            COALESCE(l."visitorName", tb."attendeeName") AS name,
            COALESCE(l."visitorEmail", tb."attendeeEmail") AS email,
            COALESCE(l."visitorPhone", tb."attendeePhone") AS phone,
@@ -75,6 +76,7 @@ function leadsSource(organizerIds: string[]) {
            ex.id AS "exhibitionId",
            COALESCE(ex.name, e.title) AS "eventName",
            b."companyName" AS "exhibitorName",
+           b.id AS "exhibitorBusinessId",
            l."visitorName" AS name,
            l."visitorEmail" AS email,
            l."visitorPhone" AS phone,
@@ -170,4 +172,50 @@ export async function buildLeadsCsv(filters: LeadFilters) {
     new Date(row.capturedAt).toISOString(),
   ].map(escapeCsvCell).join(","));
   return { csv: UTF8_BOM + [HEADER.map(escapeCsvCell).join(","), ...lines].join("\n"), count: rows.length };
+}
+
+export type LeadAnalyticsResult = {
+  totalLeads: number;
+  byStatus: Record<string, number>;
+  byExhibitor: Array<{ exhibitorBusinessId: string; name: string; count: number; converted: number }>;
+  byDay: Array<{ date: string; count: number }>;
+  /** Converted out of leads that reached an outcome (converted or lost). */
+  conversionRate: number;
+};
+
+/**
+ * Lead analytics over the same leads the list shows: exhibition leads and event lead capture, without archived
+ * events or leads. Days are counted in India time, where the events run.
+ */
+export async function leadAnalytics(filters: Omit<LeadFilters, "view" | "search">): Promise<LeadAnalyticsResult> {
+  const source = filteredLeads({ ...filters, view: "all" }, false);
+  const [statusRows, exhibitorRows, dayRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ status: string; count: bigint }>>`SELECT f.status, count(*) AS count FROM (${source}) f GROUP BY f.status`,
+    prisma.$queryRaw<Array<{ id: string | null; name: string | null; count: bigint; converted: bigint }>>`
+      SELECT f."exhibitorBusinessId" AS id, max(f."exhibitorName") AS name, count(*) AS count,
+             count(*) FILTER (WHERE f.status = 'converted') AS converted
+        FROM (${source}) f GROUP BY f."exhibitorBusinessId" ORDER BY count(*) DESC
+    `,
+    prisma.$queryRaw<Array<{ day: string; count: bigint }>>`
+      SELECT to_char((f."capturedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day, count(*) AS count
+        FROM (${source}) f GROUP BY 1 ORDER BY 1
+    `,
+  ]);
+  const byStatus: Record<string, number> = {};
+  for (const row of statusRows) byStatus[row.status] = Number(row.count);
+  const totalLeads = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+  const converted = byStatus.converted ?? 0;
+  const closed = converted + (byStatus.lost ?? 0);
+  return {
+    totalLeads,
+    byStatus,
+    byExhibitor: exhibitorRows.map((row) => ({
+      exhibitorBusinessId: row.id ?? "none",
+      name: row.name ?? (row.id ? "Unnamed business" : "No exhibitor"),
+      count: Number(row.count),
+      converted: Number(row.converted),
+    })),
+    byDay: dayRows.map((row) => ({ date: row.day, count: Number(row.count) })),
+    conversionRate: closed > 0 ? converted / closed : 0,
+  };
 }

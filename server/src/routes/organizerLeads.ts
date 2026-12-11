@@ -7,7 +7,7 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { escapeCsvCell } from "../lib/csv";
 import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
-import { LEAD_PAGE_SIZE, LEAD_VIEWS, MAX_LEAD_EXPORT_ROWS, buildLeadsCsv, countLeads, listLeads, type LeadFilters } from "../lib/organizerLeadList";
+import { LEAD_PAGE_SIZE, LEAD_VIEWS, MAX_LEAD_EXPORT_ROWS, buildLeadsCsv, countLeads, leadAnalytics, listLeads, type LeadFilters } from "../lib/organizerLeadList";
 
 const router = Router();
 
@@ -122,72 +122,13 @@ router.get("/analytics", async (req, res) => {
   if (organizerIds.length === 0) {
     return res.status(403).json({ error: "You do not have permission to view lead analytics" });
   }
-
-  const exhibitionId = req.query.exhibitionId as string | undefined;
-  const exhibitionScope = {
-    organizerId: { in: organizerIds },
-    ...(exhibitionId ? { id: exhibitionId } : {}),
-  };
-
-  const leads = await prisma.lead.findMany({
-    where: { exhibitionExhibitor: { exhibition: exhibitionScope } },
-    select: {
-      status: true,
-      capturedAt: true,
-      exhibitionExhibitor: {
-        select: {
-          exhibitionId: true,
-          exhibition: { select: { name: true } },
-          exhibitorBusinessId: true,
-          business: { select: { companyName: true } },
-        },
-      },
-    },
-  });
-
-  const totalLeads = leads.length;
-
-  const byStatus: Record<string, number> = {};
-  for (const lead of leads) {
-    byStatus[lead.status] = (byStatus[lead.status] ?? 0) + 1;
-  }
-
-  const byExhibitorMap = new Map<string, { exhibitorBusinessId: string; name: string; count: number; converted: number }>();
-  for (const lead of leads) {
-    const key = lead.exhibitionExhibitor.exhibitorBusinessId;
-    const entry = byExhibitorMap.get(key) ?? {
-      exhibitorBusinessId: key,
-      name: lead.exhibitionExhibitor.business.companyName ?? "Unnamed business",
-      count: 0,
-      converted: 0,
-    };
-    entry.count += 1;
-    if (lead.status === "converted") entry.converted += 1;
-    byExhibitorMap.set(key, entry);
-  }
-  const byExhibitor = Array.from(byExhibitorMap.values()).sort((a, b) => b.count - a.count);
-
-  const byDayMap = new Map<string, number>();
-  for (const lead of leads) {
-    const day = lead.capturedAt.toISOString().slice(0, 10);
-    byDayMap.set(day, (byDayMap.get(day) ?? 0) + 1);
-  }
-  const byDay = Array.from(byDayMap.entries())
-    .map(([date, count]) => ({ date, count }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const converted = byStatus["converted"] ?? 0;
-  const lost = byStatus["lost"] ?? 0;
-  const closed = converted + lost;
-  const conversionRate = closed > 0 ? converted / closed : 0;
-
-  res.json({
-    totalLeads,
-    byStatus,
-    byExhibitor,
-    byDay,
-    conversionRate,
-  });
+  // `?event=event:<id>|exhibition:<id>` like the Leads list; the older `?exhibitionId=` still works.
+  const rawEvent = typeof req.query.event === "string" ? req.query.event
+    : typeof req.query.exhibitionId === "string" ? `exhibition:${req.query.exhibitionId}` : undefined;
+  const scope = parseVisitorScope(rawEvent);
+  if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
+  const [analytics, events] = await Promise.all([leadAnalytics({ organizerIds, scope }), visitorEventOptions(organizerIds)]);
+  return res.json({ ...analytics, events });
 });
 
 // Registered LAST — a param route must never precede /export or /analytics,
