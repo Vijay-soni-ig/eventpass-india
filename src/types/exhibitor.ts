@@ -128,6 +128,8 @@ export interface Stall {
   /** Organizer holds (organizer view): an active hold keeps the stall for one exhibitor. */
   holdActive?: boolean;
   heldForName?: string | null;
+  /** Only from GET /api/exhibitions/:id/stalls: who a reserved stall is waiting on, and until when. */
+  reservation?: { forName: string | null; paymentStarted: boolean; expiresAt: string | null } | null;
   heldUntil?: string | null;
   holdNote?: string | null;
   price: string | number;

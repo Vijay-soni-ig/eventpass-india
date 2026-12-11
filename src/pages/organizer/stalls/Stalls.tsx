@@ -21,7 +21,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { useExhibitions, useDeleteStall } from "@/hooks/exhibitor/useExhibitions";
+import { useExhibitions, useDeleteStall, useExhibitionStalls } from "@/hooks/exhibitor/useExhibitions";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,9 @@ import {
   isStallHeld,
   matchesStallFilters,
   pageOf,
+  reservationNote,
+  STALL_CSV_COLUMNS,
+  stallCsvRows,
   type StallStatusFilter,
 } from "@/lib/stallList";
 import type { Stall } from "@/types/exhibitor";
@@ -83,9 +87,11 @@ export default function Stalls() {
     setSelected(new Set());
   }, [exhibitionId, statusFilter, search]);
 
+  // Read from the stalls endpoint, which releases expired reservations first and sorts by code.
+  const stallsQuery = useExhibitionStalls(exhibition?.id);
   const stalls: StallRow[] = useMemo(
-    () => (exhibition?.stalls ?? []).map((stall) => ({ ...stall, exhibitionId: exhibition!.id, exhibitionName: exhibition!.name })),
-    [exhibition]
+    () => (stallsQuery.data ?? []).map((stall) => ({ ...stall, exhibitionId: exhibition!.id, exhibitionName: exhibition!.name })),
+    [stallsQuery.data, exhibition]
   );
   const filteredStalls = stalls.filter((stall) => matchesStallFilters(stall, search, statusFilter));
   const pageData = pageOf(filteredStalls, page);
@@ -142,35 +148,18 @@ export default function Stalls() {
 
   const handleExport = () => {
     if (!filteredStalls.length || !exhibition) return;
-    const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const header = ["Stall ID", "Exhibition", "Type", "Zone", "Size", "Price", "Buyer", "Status", "Held for"];
-    const rows = filteredStalls.map((stall) => [
-      stallLabel(stall),
-      stall.exhibitionName,
-      stall.stallType,
-      stall.zone ?? "",
-      stall.size,
-      Number(stall.price),
-      stall.buyerName ?? "",
-      stall.status,
-      isStallHeld(stall) ? stall.heldForName ?? "" : "",
-    ]);
-    const csv = [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
     const slug = exhibition.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "exhibition";
-    link.href = url;
-    link.download = `stalls-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `stalls-${slug}-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCsv(stallCsvRows(filteredStalls, exhibition.name), [...STALL_CSV_COLUMNS])
+    );
     toast.success(`Exported ${filteredStalls.length} stall${filteredStalls.length === 1 ? "" : "s"}.`);
   };
 
-  if (isLoading) return <LoadingState label="Loading stalls..." />;
-  if (isError) return <ErrorState description="Couldn't load stalls." onRetry={() => refetch()} />;
+  if (isLoading || stallsQuery.isLoading) return <LoadingState label="Loading stalls..." />;
+  if (isError || stallsQuery.isError) {
+    return <ErrorState description="Couldn't load stalls." onRetry={() => { void refetch(); void stallsQuery.refetch(); }} />;
+  }
 
   const columnCount = 7 + (canManage ? 2 : 0) + (showZoneColumn ? 1 : 0);
 
@@ -237,7 +226,7 @@ export default function Stalls() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input
                 aria-label="Search stalls"
-                placeholder="Search by stall or buyer..."
+                placeholder="Search by stall, zone, type or exhibitor..."
                 className="pl-9"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -331,7 +320,7 @@ export default function Stalls() {
                     {showZoneColumn && <th className="text-left p-4 text-sm font-medium">Zone</th>}
                     <th className="text-left p-4 text-sm font-medium">Size</th>
                     <th className="text-left p-4 text-sm font-medium">Price</th>
-                    <th className="text-left p-4 text-sm font-medium">Buyer</th>
+                    <th className="text-left p-4 text-sm font-medium">Exhibitor</th>
                     <th className="text-left p-4 text-sm font-medium">Status</th>
                     {canManage && <th className="text-right p-4 text-sm font-medium">Actions</th>}
                   </tr>
@@ -357,6 +346,7 @@ export default function Stalls() {
                       <td className="p-4">
                         <div className="flex flex-col items-start gap-1">
                           <StatusBadge status={stall.status} />
+                          {reservationNote(stall) && <span className="text-xs text-muted-foreground">{reservationNote(stall)}</span>}
                           {isStallHeld(stall) && (
                             <span className="inline-flex items-center gap-1 text-xs text-warning-ink" title={stall.holdNote ?? undefined}>
                               <Lock className="h-3 w-3" aria-hidden="true" />
