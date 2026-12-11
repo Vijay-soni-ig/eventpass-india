@@ -837,7 +837,7 @@ export function useSuspendVisitor() {
 export function usePlatformVisitorTickets(id: string | undefined) {
   return useQuery({
     queryKey: ["platform-visitor-tickets", id],
-    queryFn: () => api.get<{ bookings: unknown[] }>(`/api/platform/visitors/${id}/tickets`).then((r) => r.bookings),
+    queryFn: () => api.get<{ purchases: unknown[] }>(`/api/platform/visitors/${id}/tickets`).then((r) => r.purchases),
     enabled: !!id,
   });
 }
