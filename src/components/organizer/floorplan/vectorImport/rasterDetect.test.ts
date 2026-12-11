@@ -80,6 +80,19 @@ describe("small stalls with a number on them", () => {
   });
 });
 
+describe("small colour blocks that are not stalls", () => {
+  it("does not take the thin rows of a printed list for stalls", () => {
+    const img = blank(500, 300);
+    for (let c = 0; c < 6; c += 1) {
+      const x = 40 + c * 60;
+      fillRect(img, x, 60, 50, 30, [240, 130, 70]);
+    }
+    // A printed list: thin coloured rows.
+    for (let r = 0; r < 6; r += 1) fillRect(img, 300, 150 + r * 10, 120, 5, [150, 200, 150]);
+    expect(detectStallShapes(img).length).toBe(6);
+  });
+});
+
 describe("narrow stalls", () => {
   it("keeps a column of narrow stalls beside much bigger ones", () => {
     const img = blank(900, 500);
