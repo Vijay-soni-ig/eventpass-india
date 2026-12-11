@@ -1,5 +1,6 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { paymentQuery, type PaymentsPage, type PaymentView } from "@/lib/paymentList";
 
 export type PaymentStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "refunded" | "partially_refunded";
 export type RefundStatus = "REQUESTED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
@@ -18,60 +19,17 @@ export interface OrganizerPayment {
   createdAt: string;
 }
 
-export interface StallPaymentRow {
-  id: string;
-  amountPaid: string | number;
-  paymentStatus: PaymentStatus;
-  createdAt: string;
-  exhibition: { id: string; name: string };
-  stall: { id: string; code: string | null } | null;
-  exhibitionExhibitor: { business: { companyName: string | null } } | null;
-  payment: OrganizerPayment | null;
-}
-
-export interface TicketPaymentRow {
-  id: string;
-  attendeeName: string | null;
-  attendeeEmail: string | null;
-  amountPaid: string | number;
-  paymentStatus: PaymentStatus;
-  checkInStatus?: boolean;
-  createdAt: string;
-  exhibition: { id: string; name: string };
-  ticketType: { id: string; name: string } | null;
-  payment: OrganizerPayment | null;
-}
-
-export interface EventTicketOrderPaymentRow {
-  id: string;
-  paymentId: string;
-  quantity: number;
-  totalAmount: string | number;
-  status: "PAYMENT_PENDING" | "PAID" | "FAILED" | "CANCELLED" | "REFUNDED";
-  createdAt: string;
-  event: { id: string; title: string; exhibition: { id: string; name: string } | null };
-  /** One per ticket type in the order. */
-  reservations: {
-    attendeeName: string;
-    attendeeEmail: string;
-    quantity: number;
-    eventTicketType: { id: string; name: string };
-  }[];
-  tickets: { status: "ACTIVE" | "CANCELLED" | "REFUNDED" | "USED" }[];
-  payment: OrganizerPayment | null;
-}
-
-export function useOrganizerPayments(exhibitionId?: string) {
+/**
+ * One page of the organizer's payments — ticket orders, exhibition tickets and
+ * stalls together — filtered, counted and totalled on the server. The previous
+ * page stays on screen while the next one loads.
+ */
+export function useOrganizerPaymentsOverview(filters: { event: string; view: PaymentView; search: string; page: number }) {
+  const query = paymentQuery(filters);
   return useQuery({
-    queryKey: ["organizer-payments", exhibitionId],
-    queryFn: () =>
-      api.get<{
-        bookings: StallPaymentRow[];
-        ticketBookings: TicketPaymentRow[];
-        eventTicketOrders?: EventTicketOrderPaymentRow[];
-      }>(
-        `/api/organizer/payments${exhibitionId ? `?exhibitionId=${exhibitionId}` : ""}`
-      ),
+    queryKey: ["organizer-payments", "overview", query],
+    queryFn: () => api.get<PaymentsPage>(`/api/organizer/payments/overview${query}`),
+    placeholderData: keepPreviousData,
   });
 }
 
