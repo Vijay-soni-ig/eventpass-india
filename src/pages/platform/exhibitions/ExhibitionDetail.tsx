@@ -50,13 +50,18 @@ interface ParticipationRow {
   status: string;
   business: { id: string; companyName: string | null; kycStatus: string };
 }
-interface VisitorBookingRow {
+/** One ticket holder, from the Event checkout or an older booking (the organizer Visitors list's row). */
+interface VisitorRow {
   id: string;
+  source: "ticket" | "booking";
+  name: string | null;
+  email: string | null;
+  ticketTypeName: string | null;
+  reference: string;
   quantity: number;
-  createdAt: string;
-  buyerUser: { fullName: string | null; email: string } | null;
-  ticketType: { name: string } | null;
-  checkIns: { scannedAt: string }[];
+  status: "active" | "checked_in" | "cancelled" | "refunded";
+  checkedInAt: string | null;
+  issuedAt: string;
 }
 interface PaymentRow {
   id: string;
@@ -217,7 +222,7 @@ export default function PlatformExhibitionDetail() {
   const { data: stalls = [] } = usePlatformExhibitionStalls(id);
   const { data: participations = [] } = usePlatformExhibitionExhibitors(id) as { data: ParticipationRow[] | undefined };
   const { data: tickets = [] } = usePlatformExhibitionTickets(id);
-  const { data: bookings = [] } = usePlatformExhibitionVisitors(id) as { data: VisitorBookingRow[] | undefined };
+  const { data: visitors = [] } = usePlatformExhibitionVisitors(id) as { data: VisitorRow[] | undefined };
   const { data: payments = [] } = usePlatformExhibitionPayments(id) as { data: PaymentRow[] | undefined };
   const { data: analytics } = usePlatformExhibitionAnalytics(id) as { data: AnalyticsData | undefined };
   const adminStallAction = useAdminStallAction();
@@ -269,8 +274,8 @@ export default function PlatformExhibitionDetail() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Stalls Booked" value={`${exhibition.bookedStalls}/${exhibition.totalStalls}`} icon={Store} />
         <StatCard title="Exhibitors" value={exhibition.exhibitorsCount} icon={Users} />
-        <StatCard title="Tickets Sold" value={exhibition.ticketsSold} icon={Ticket} />
-        <StatCard title="Total Revenue" value={formatCurrency(exhibition.totalRevenue)} icon={DollarSign} />
+        <StatCard title="Tickets sold" value={exhibition.ticketsSold} icon={Ticket} />
+        <StatCard title="Revenue (net)" value={formatCurrency(exhibition.totalRevenue)} icon={DollarSign} />
       </div>
 
       <Tabs defaultValue="overview" className="space-y-4">
@@ -433,7 +438,7 @@ export default function PlatformExhibitionDetail() {
         </TabsContent>
 
         <TabsContent value="visitors">
-          {bookings.length === 0 ? (
+          {visitors.length === 0 ? (
             <EmptyState icon={Users} title="No visitors yet" />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
@@ -442,18 +447,24 @@ export default function PlatformExhibitionDetail() {
                   <tr>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Visitor</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket</th>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Purchased</th>
+                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Issued</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Check-in</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td className="p-3 text-sm font-medium">{b.buyerUser?.fullName ?? b.buyerUser?.email ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{b.ticketType?.name ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(b.createdAt)}</td>
+                  {visitors.map((v) => (
+                    <tr key={`${v.source}-${v.id}`}>
+                      <td className="p-3 text-sm">
+                        <p className="font-medium">{v.name || "Name not given"}</p>
+                        {v.email && <p className="text-xs text-muted-foreground break-all">{v.email}</p>}
+                      </td>
                       <td className="p-3 text-sm text-muted-foreground">
-                        {b.checkIns[0] ? formatDateTime(b.checkIns[0].scannedAt) : "Not checked in"}
+                        {v.ticketTypeName ?? "Ticket"}{v.quantity > 1 ? ` × ${v.quantity}` : ""}
+                        <p className="font-mono text-xs">{v.reference}</p>
+                      </td>
+                      <td className="p-3 text-sm text-muted-foreground">{formatShortDate(v.issuedAt)}</td>
+                      <td className="p-3 text-sm text-muted-foreground">
+                        {v.status === "refunded" ? "Refunded" : v.status === "cancelled" ? "Cancelled" : v.checkedInAt ? formatDateTime(v.checkedInAt) : "Not checked in"}
                       </td>
                     </tr>
                   ))}

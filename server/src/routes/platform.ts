@@ -1,5 +1,9 @@
 import { organizerSalesTotals, salesOf } from "../lib/platformSalesTotals";
 import { VISITOR_WHERE, visitorCheckIns, visitorPayments, visitorPurchases, visitorTotals } from "../lib/platformVisitors";
+import { exhibitionSalesOf, exhibitionSalesTotals } from "../lib/platformExhibitionSales";
+import { eventTypeSales, exhibitionTicketTypeSold, legacyTypeSales } from "../lib/organizerTicketTypes";
+import { listVisitors } from "../lib/organizerVisitors";
+import { syncLegacyTicketTypeToEventTicketType } from "../lib/eventMapping";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -839,10 +843,6 @@ interface ExhibitionListRow {
   total_stalls: number;
   booked_stalls: number;
   exhibitors_count: number;
-  visitors_count: number;
-  tickets_sold: number;
-  ticket_revenue: Prisma.Decimal | number | string;
-  stall_revenue: Prisma.Decimal | number | string;
 }
 
 router.get("/exhibitions", async (req, res) => {
@@ -859,24 +859,6 @@ router.get("/exhibitions", async (req, res) => {
     exhibitor_counts AS (
       SELECT "exhibitionId" AS exhibition_id, COUNT(DISTINCT "exhibitorBusinessId")::int AS exhibitors
       FROM exhibition_exhibitors GROUP BY "exhibitionId"
-    ),
-    visitor_stats AS (
-      SELECT "exhibitionId" AS exhibition_id,
-        COUNT(*) FILTER (WHERE "paymentStatus" = 'paid')::int AS tickets_sold,
-        COUNT(DISTINCT "buyerUserId") FILTER (WHERE "paymentStatus" = 'paid')::int AS visitors
-      FROM ticket_bookings GROUP BY "exhibitionId"
-    ),
-    revenue AS (
-      SELECT exhibition_id,
-        COALESCE(SUM(amount) FILTER (WHERE kind = 'ticket'), 0) AS ticket_revenue,
-        COALESCE(SUM(amount) FILTER (WHERE kind = 'stall'), 0) AS stall_revenue
-      FROM (
-        SELECT tb."exhibitionId" AS exhibition_id, p.amount, 'ticket' AS kind
-        FROM payments p JOIN ticket_bookings tb ON tb."paymentId" = p.id WHERE p.status = 'paid'
-        UNION ALL
-        SELECT sb."exhibitionId" AS exhibition_id, p.amount, 'stall' AS kind
-        FROM payments p JOIN stall_bookings sb ON sb."paymentId" = p.id WHERE p.status = 'paid'
-      ) paid_rows GROUP BY exhibition_id
     )
     SELECT e.id, ev.id AS event_id,
       COALESCE(ev.title, e.name) AS name,
@@ -894,16 +876,12 @@ router.get("/exhibitions", async (req, res) => {
       COALESCE(ev."createdAt", e."createdAt") AS "createdAt",
       o.id AS organizer_id, o.name AS organizer_name,
       COALESCE(ss.total_stalls, 0) AS total_stalls, COALESCE(ss.booked_stalls, 0) AS booked_stalls,
-      COALESCE(ec.exhibitors, 0) AS exhibitors_count,
-      COALESCE(vs.visitors, 0) AS visitors_count, COALESCE(vs.tickets_sold, 0) AS tickets_sold,
-      COALESCE(r.ticket_revenue, 0) AS ticket_revenue, COALESCE(r.stall_revenue, 0) AS stall_revenue
+      COALESCE(ec.exhibitors, 0) AS exhibitors_count
     FROM exhibitions e
     LEFT JOIN events ev ON ev.id = e."eventId"
     JOIN organizers o ON o.id = COALESCE(ev."organizerId", e."organizerId")
     LEFT JOIN stall_stats ss ON ss.exhibition_id = e.id
     LEFT JOIN exhibitor_counts ec ON ec.exhibition_id = e.id
-    LEFT JOIN visitor_stats vs ON vs.exhibition_id = e.id
-    LEFT JOIN revenue r ON r.exhibition_id = e.id
     WHERE (${search ?? null}::text IS NULL OR COALESCE(ev.title, e.name) ILIKE '%' || ${search ?? null}::text || '%')
       AND (${organizerId ?? null}::text IS NULL OR o.id = ${organizerId ?? null}::text)
       AND (${city ?? null}::text IS NULL OR COALESCE(ev.city, e.city) ILIKE '%' || ${city ?? null}::text || '%')
@@ -918,6 +896,8 @@ router.get("/exhibitions", async (req, res) => {
     ORDER BY COALESCE(ev."createdAt", e."createdAt") DESC
   `;
 
+  // Both checkouts, net of refunds (see platformExhibitionSales).
+  const sales = await exhibitionSalesTotals(rows.map((r) => r.id));
   const exhibitions = rows.map((r) => ({
     id: r.id,
     eventId: r.event_id,
@@ -933,10 +913,10 @@ router.get("/exhibitions", async (req, res) => {
     bookedStalls: r.booked_stalls,
     availableStalls: r.total_stalls - r.booked_stalls,
     exhibitorsCount: r.exhibitors_count,
-    visitorsCount: r.visitors_count,
-    ticketsSold: r.tickets_sold,
-    ticketRevenue: Number(r.ticket_revenue),
-    stallRevenue: Number(r.stall_revenue),
+    visitorsCount: exhibitionSalesOf(sales, r.id).visitors,
+    ticketsSold: exhibitionSalesOf(sales, r.id).ticketsSold,
+    ticketRevenue: exhibitionSalesOf(sales, r.id).ticketRevenue,
+    stallRevenue: exhibitionSalesOf(sales, r.id).stallRevenue,
   }));
 
   res.json({ exhibitions });
@@ -950,15 +930,12 @@ router.get("/exhibitions/:id", async (req, res) => {
   const exhibition = await loadPlatformExhibition(req.params.id);
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
 
-  const [stallStats, exhibitorsCount, ticketAgg, revenueAgg] = await Promise.all([
+  const [stallStats, exhibitorsCount, salesTotals] = await Promise.all([
     prisma.stall.groupBy({ by: ["status"], where: { exhibitionId: exhibition.id }, _count: { _all: true } }),
     prisma.exhibitionExhibitor.count({ where: { exhibitionId: exhibition.id } }),
-    prisma.ticketBooking.aggregate({ where: { exhibitionId: exhibition.id, paymentStatus: "paid" }, _count: { _all: true } }),
-    prisma.payment.aggregate({
-      where: { OR: [{ ticketBooking: { exhibitionId: exhibition.id } }, { stallBooking: { exhibitionId: exhibition.id } }], status: "paid" },
-      _sum: { amount: true },
-    }),
+    exhibitionSalesTotals([exhibition.id]),
   ]);
+  const sales = exhibitionSalesOf(salesTotals, exhibition.id);
   const totalStalls = stallStats.reduce((s, r) => s + r._count._all, 0);
   const bookedStalls = stallStats.filter((r) => r.status === "reserved" || r.status === "sold").reduce((s, r) => s + r._count._all, 0);
 
@@ -969,8 +946,9 @@ router.get("/exhibitions/:id", async (req, res) => {
       bookedStalls,
       availableStalls: totalStalls - bookedStalls,
       exhibitorsCount,
-      ticketsSold: ticketAgg._count._all,
-      totalRevenue: Number(revenueAgg._sum.amount ?? 0),
+      ticketsSold: sales.ticketsSold,
+      // Tickets and stalls, what buyers paid less refunds.
+      totalRevenue: Math.round((sales.ticketRevenue + sales.stallRevenue) * 100) / 100,
     },
   });
 });
@@ -1069,16 +1047,28 @@ router.get("/exhibitions/:id/tickets", async (req, res) => {
   const ticketTypes = await prisma.ticketType.findMany({
     where: { exhibitionId: exhibition.id },
     include: {
-      bookings: { select: { quantity: true, amountPaid: true, paymentStatus: true, checkIns: { select: { id: true } } } },
+      bookings: { where: { paymentStatus: { in: ["paid", "partially_refunded"] } }, select: { checkIns: { select: { id: true } } } },
+      eventTicketType: { select: { id: true } },
     },
     orderBy: { createdAt: "asc" },
   });
+  // Sold and revenue count older bookings and Event checkout orders, net of refunds, as the organizer's Tickets list does.
+  const mirrorIds = ticketTypes.flatMap((t) => (t.eventTicketType ? [t.eventTicketType.id] : []));
+  const [legacySales, eventSales, checkedInByMirror] = await Promise.all([
+    legacyTypeSales(ticketTypes.map((t) => t.id)),
+    eventTypeSales(mirrorIds, new Date()),
+    mirrorIds.length
+      ? prisma.eventTicket.groupBy({ by: ["eventTicketTypeId"], where: { eventTicketTypeId: { in: mirrorIds }, status: "USED" }, _count: { _all: true } })
+      : Promise.resolve([]),
+  ]);
 
   const tickets = ticketTypes.map((t) => {
-    const paidBookings = t.bookings.filter((b) => b.paymentStatus === "paid");
-    const sold = paidBookings.reduce((s, b) => s + b.quantity, 0);
-    const revenue = paidBookings.reduce((s, b) => s + Number(b.amountPaid), 0);
-    const checkedIn = paidBookings.reduce((s, b) => s + b.checkIns.length, 0);
+    const legacy = legacySales.get(t.id);
+    const mirror = t.eventTicketType ? eventSales.get(t.eventTicketType.id) : undefined;
+    const sold = (legacy?.sold ?? 0) + (mirror?.sold ?? 0);
+    const checkedIn =
+      t.bookings.reduce((sum, b) => sum + b.checkIns.length, 0) +
+      (checkedInByMirror.find((row) => row.eventTicketTypeId === t.eventTicketType?.id)?._count._all ?? 0);
     return {
       id: t.id,
       name: t.name,
@@ -1088,7 +1078,7 @@ router.get("/exhibitions/:id/tickets", async (req, res) => {
       sold,
       remaining: Math.max(0, t.quantity - sold),
       checkedIn,
-      revenue,
+      revenue: Math.round(((legacy?.revenue ?? 0) + (mirror?.revenue ?? 0)) * 100) / 100,
     };
   });
   res.json({ tickets });
@@ -1112,13 +1102,19 @@ router.patch("/exhibitions/:id/tickets/:ticketTypeId", platformAdminMutationRate
   if (!existing) return res.status(404).json({ error: "Ticket type not found" });
 
   if (parsed.data.quantity !== undefined) {
-    const soldCount = await prisma.ticketBooking.count({ where: { ticketTypeId: existing.id, paymentStatus: "paid" } });
+    const soldCount = await exhibitionTicketTypeSold(existing.id);
     if (parsed.data.quantity < soldCount) {
       return res.status(400).json({ error: `Cannot set capacity below ${soldCount} — that many tickets are already sold.` });
     }
   }
 
-  const ticket = await prisma.ticketType.update({ where: { id: existing.id }, data: parsed.data });
+  // The Event checkout sells the mirrored type, so the change must reach it too (as the organizer's own edit does).
+  const ticket = await prisma.$transaction(async (tx) => {
+    if (exhibition.eventId) await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${exhibition.eventId} FOR UPDATE`;
+    const updated = await tx.ticketType.update({ where: { id: existing.id }, data: parsed.data });
+    if (exhibition.eventId) await syncLegacyTicketTypeToEventTicketType(tx, exhibition.eventId, updated.id);
+    return updated;
+  });
   await logAudit({
     actorUserId: req.user!.id,
     action: "platform.ticket_type_updated",
@@ -1149,17 +1145,12 @@ router.get("/exhibitions/:id/visitors", async (req, res) => {
   const exhibition = await loadPlatformExhibition(req.params.id);
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
 
-  const bookings = await prisma.ticketBooking.findMany({
-    where: { exhibitionId: exhibition.id },
-    include: {
-      buyerUser: { select: { id: true, fullName: true, email: true } },
-      ticketType: { select: { name: true } },
-      checkIns: { orderBy: { scannedAt: "desc" }, take: 1, select: { scannedAt: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 300,
-  });
-  res.json({ bookings });
+  // Every ticket holder, from the Event checkout and older bookings: the same list the organizer's Visitors page shows.
+  const visitors = await listVisitors(
+    { organizerIds: [exhibition.organizerId], scope: { kind: "exhibition", id: exhibition.id }, view: "all" },
+    { skip: 0, take: 300 },
+  );
+  res.json({ visitors });
 });
 
 router.get("/exhibitions/:id/payments", async (req, res) => {
