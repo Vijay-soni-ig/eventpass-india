@@ -1,0 +1,99 @@
+import type { NotificationChannel } from "./notificationOutboxService";
+import { getNotificationTemplate } from "./notificationTemplates";
+
+/**
+ * Which notifications a person can be sent, grouped by the part of the product
+ * they come from, and the channels each one really goes out on.
+ *
+ * A notification goes out on a channel only when its recipient rule
+ * (notificationEventRegistry) and its template (notificationTemplates) both
+ * allow it, so `recipientChannels` mirrors the recipient rule and the template
+ * narrows it further. Settings screens show a switch only where one can change
+ * what is sent.
+ */
+export type NotificationAudience = "attendee" | "organizer" | "exhibitor" | "support";
+
+type CatalogEntry = {
+  eventType: string;
+  audience: NotificationAudience;
+  label: string;
+  description: string;
+  recipientChannels: NotificationChannel[];
+};
+
+const ALL: NotificationChannel[] = ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"];
+const IN_APP: NotificationChannel[] = ["IN_APP"];
+const IN_APP_EMAIL: NotificationChannel[] = ["IN_APP", "EMAIL"];
+const IN_APP_EMAIL_PUSH: NotificationChannel[] = ["IN_APP", "EMAIL", "PUSH"];
+
+const CATALOG: CatalogEntry[] = [
+  // Anyone: organizers they follow, events they registered for, their support requests.
+  { eventType: "EVENT_PUBLISHED", audience: "attendee", label: "New events", description: "An organizer you follow publishes an event", recipientChannels: ALL },
+  { eventType: "EVENT_UPDATED", audience: "attendee", label: "Event updates", description: "An event from an organizer you follow changes", recipientChannels: ALL },
+  { eventType: "EVENT_DATE_CHANGED", audience: "attendee", label: "Date changes", description: "An event from an organizer you follow moves to new dates", recipientChannels: ALL },
+  { eventType: "EVENT_TICKETS_AVAILABLE", audience: "attendee", label: "Tickets on sale", description: "Tickets open for an event from an organizer you follow", recipientChannels: ALL },
+  { eventType: "ORGANIZER_PROFILE_UPDATED", audience: "attendee", label: "Organizer updates", description: "An organizer you follow updates their profile", recipientChannels: ALL },
+  { eventType: "REGISTRATION_SUBMITTED", audience: "attendee", label: "Registration received", description: "Your registration for an event was received", recipientChannels: ALL },
+  { eventType: "REGISTRATION_CONFIRMED", audience: "attendee", label: "Registration confirmed", description: "Your registration for an event was confirmed", recipientChannels: ALL },
+  { eventType: "REGISTRATION_CANCELLED", audience: "attendee", label: "Registration cancelled", description: "Your registration for an event was cancelled", recipientChannels: ALL },
+  { eventType: "WHATSAPP_CAMPAIGN", audience: "attendee", label: "Organizer messages", description: "Messages an organizer sends to people registered for their event", recipientChannels: ALL },
+  { eventType: "EVENT_CANCELLED_ATTENDEE", audience: "attendee", label: "Event cancelled", description: "An event you have tickets or a registration for is cancelled", recipientChannels: IN_APP_EMAIL },
+  { eventType: "SUPPORT_STAFF_REPLIED", audience: "attendee", label: "Support replies", description: "Our support team replies to your request", recipientChannels: IN_APP_EMAIL },
+  { eventType: "SUPPORT_STATUS_CHANGED", audience: "attendee", label: "Support request status", description: "Your support request is resolved or reopened", recipientChannels: IN_APP_EMAIL },
+
+  // Organizer team members.
+  { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", audience: "organizer", label: "New exhibitor applications", description: "An exhibitor applies to one of your exhibitions (team members who review applications)", recipientChannels: IN_APP },
+  { eventType: "PARTICIPANT_CREATED", audience: "organizer", label: "Participant added", description: "A speaker, sponsor, vendor or other participant is added to your event (account that set up the organizer)", recipientChannels: ALL },
+  { eventType: "PARTICIPANT_UPDATED", audience: "organizer", label: "Participant updated", description: "A participant's details change (account that set up the organizer)", recipientChannels: ALL },
+
+  // Exhibitor team members.
+  { eventType: "EXHIBITOR_APPLICATION_APPROVED", audience: "exhibitor", label: "Application approved", description: "An organizer approves your application", recipientChannels: IN_APP },
+  { eventType: "EXHIBITOR_APPLICATION_REJECTED", audience: "exhibitor", label: "Application not approved", description: "An organizer turns down your application", recipientChannels: IN_APP },
+  { eventType: "STALL_BOOKING_CONFIRMED", audience: "exhibitor", label: "Stall booked", description: "Your stall payment goes through", recipientChannels: IN_APP },
+  { eventType: "STALL_PAYMENT_FAILED", audience: "exhibitor", label: "Stall payment failed", description: "Your stall payment does not go through", recipientChannels: IN_APP },
+  { eventType: "STALL_RESERVATION_EXPIRED", audience: "exhibitor", label: "Stall hold expired", description: "A stall you held was released before payment (business owner)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "STALL_WAITLIST_OFFER", audience: "exhibitor", label: "Waitlist offers", description: "A stall you waited for is offered to you", recipientChannels: IN_APP },
+  { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },
+  { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
+  { eventType: "EVENT_CANCELLED_EXHIBITOR", audience: "exhibitor", label: "Event cancelled", description: "An event you exhibit at is cancelled", recipientChannels: IN_APP_EMAIL },
+
+  // Platform support staff.
+  { eventType: "SUPPORT_TICKET_CREATED", audience: "support", label: "New support requests", description: "Someone opens a support request", recipientChannels: IN_APP },
+  { eventType: "SUPPORT_CUSTOMER_REPLIED", audience: "support", label: "Customer replies", description: "A customer replies to a support request", recipientChannels: IN_APP },
+  { eventType: "SUPPORT_ASSIGNED", audience: "support", label: "Assigned to you", description: "A support request is assigned to you", recipientChannels: IN_APP },
+  { eventType: "SUPPORT_INTERNAL_NOTE_ADDED", audience: "support", label: "Internal notes", description: "A teammate adds an internal note to a support request", recipientChannels: IN_APP },
+];
+
+export type NotificationCatalogItem = Omit<CatalogEntry, "recipientChannels"> & { channels: NotificationChannel[] };
+
+/** Channels the notification can really go out on: what the recipient rule allows, narrowed by the template. */
+function sendableChannels(entry: CatalogEntry): NotificationChannel[] {
+  const template = getNotificationTemplate(entry.eventType);
+  if (!template) return [];
+  return entry.recipientChannels.filter((channel) => template.channels.includes(channel));
+}
+
+export function notificationCatalog(audiences: NotificationAudience[]): NotificationCatalogItem[] {
+  return CATALOG.filter((entry) => audiences.includes(entry.audience))
+    .map((entry) => ({ eventType: entry.eventType, audience: entry.audience, label: entry.label, description: entry.description, channels: sendableChannels(entry) }))
+    .filter((entry) => entry.channels.length > 0);
+}
+
+/** Every event type the catalogue knows, for tests. */
+export const CATALOG_EVENT_TYPES = CATALOG.map((entry) => entry.eventType);
+
+/**
+ * Which groups apply to a person: everyone is an attendee; an organizer or exhibitor account, or a team
+ * membership, adds that group (a new exhibitor sees it before creating their business); platform admins
+ * handle support.
+ */
+export function audiencesFor(
+  userType: string | null | undefined,
+  roles: { platformAdmin: boolean; organizer: unknown[]; exhibitor: unknown[] },
+): NotificationAudience[] {
+  const audiences: NotificationAudience[] = ["attendee"];
+  if (roles.organizer.length > 0 || userType === "organizer") audiences.push("organizer");
+  if (roles.exhibitor.length > 0 || userType === "exhibitor") audiences.push("exhibitor");
+  if (roles.platformAdmin) audiences.push("support");
+  return audiences;
+}

@@ -6,6 +6,8 @@ import { requireAuth } from "../middleware/auth";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { getNotificationEvent, NOTIFICATION_EVENTS } from "../lib/notificationEventRegistry";
+import { audiencesFor, notificationCatalog } from "../lib/notificationChannelCatalog";
+import { getRoleContext } from "../lib/access";
 
 const router = Router();
 router.use(requireAuth);
@@ -113,7 +115,9 @@ router.get("/channel-preferences", async (req, res) => {
       };
     }),
   );
-  res.json({ preferences });
+  // What this person can actually be sent, and on which channels, for the settings screens.
+  const catalog = notificationCatalog(audiencesFor(req.user!.userType, await getRoleContext(req.user!)));
+  res.json({ preferences, catalog });
 });
 
 const channelPreferenceSchema = z.object({
