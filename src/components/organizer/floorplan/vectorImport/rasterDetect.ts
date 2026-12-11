@@ -216,6 +216,8 @@ const COLOUR_MIN_SIDE_FRACTION = 0.012;
 const SIZE_OUTLIER_FACTOR = 10;
 /** Pixel visits allowed while checking candidates, as a multiple of the image size, so a pathological image cannot stall the page. */
 const SCAN_BUDGET_FACTOR = 40;
+/** A stall must be at least this share of its own box in the stall colour; the number printed on a small stall can take much of it. */
+const MIN_COLOUR_SHARE = 0.3;
 
 /**
  * Finds stalls drawn as solid blocks of colour (grey, blue, teal fills with a number on them) rather than as outlines.
@@ -308,7 +310,7 @@ function detectFilledStalls(image: RasterImage, minSide: number, maxAspect: numb
     if (Math.min(w, h) < minSide || Math.max(w, h) > Math.min(w, h) * maxAspect) continue;
     const box = w * h;
     // Most of the box must be this colour; the rest may only be text or a thin edge.
-    if (area[id] < box * 0.5) continue;
+    if (area[id] < box * MIN_COLOUR_SHARE) continue;
     budget -= box;
     if (budget < 0) break;
     const speck = Math.max(30, box * 0.08);

@@ -40,6 +40,15 @@ describe("cleanOcrText", () => {
   });
 });
 
+describe("chooseCodes: stray marks", () => {
+  it("drops a lone letter but keeps digits", () => {
+    const codes = chooseCodes(new Map([["a", { text: "X", confidence: 90 }], ["b", { text: "7", confidence: 90 }], ["c", { text: "A3", confidence: 90 }]]));
+    expect(codes.has("a")).toBe(false);
+    expect(codes.get("b")).toBe("7");
+    expect(codes.get("c")).toBe("A3");
+  });
+});
+
 describe("shapeOf", () => {
   it("describes the numbering style", () => {
     expect(shapeOf("A-12")).toBe("A-99");
