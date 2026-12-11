@@ -718,7 +718,6 @@ router.get("/:orderId/invoice", async (req, res) => {
     include: {
       payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
       reservations: { include: { eventTicketType: { select: { name: true } } }, orderBy: { id: "asc" } },
-      reservation: { include: { eventTicketType: { select: { name: true } } } },
       event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true, organizer: { select: { name: true, address: true, gst: true, pan: true } } } },
       user: { select: { fullName: true, email: true } },
     },
@@ -730,8 +729,7 @@ router.get("/:orderId/invoice", async (req, res) => {
   }
   if (Number(payment.amount) <= 0) return res.status(409).json({ error: "A free order has no invoice." });
 
-  // Orders from before multi-type checkout keep their one reservation on `reservation`.
-  const reservations = order.reservations.length ? order.reservations : order.reservation ? [order.reservation] : [];
+  const reservations = order.reservations;
   const invoice = buildTicketInvoice({
     paymentId: payment.id,
     paymentStatus: payment.status,
