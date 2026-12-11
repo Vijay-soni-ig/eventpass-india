@@ -188,10 +188,13 @@ router.get("/organizers", async (req, res) => {
 router.get("/organizers/:id", async (req, res) => {
   const organizer = await prisma.organizer.findUnique({
     where: { id: req.params.id },
-    include: { _count: { select: { exhibitions: true, memberships: true } } },
+    include: { _count: { select: { memberships: true } } },
   });
   if (!organizer) return res.status(404).json({ error: "Organizer not found" });
-  res.json({ organizer });
+  // "exhibitions" kept as the key for existing clients; like the Organizers list, it counts every event
+  // (conferences, workshops... and the Event behind each exhibition) that isn't archived.
+  const events = await prisma.event.count({ where: { organizerId: organizer.id, archivedAt: null } });
+  res.json({ organizer: { ...organizer, _count: { ...organizer._count, exhibitions: events } } });
 });
 
 const organizerProfileSchema = z.object({

@@ -254,7 +254,7 @@ export default function PlatformOrganizerDetail() {
 
         <TabsContent value="overview">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard title="Exhibitions" value={organizer._count.exhibitions} icon={Calendar} />
+            <StatCard title="Events" value={organizer._count.exhibitions} icon={Calendar} />
             <StatCard title="Team Members" value={organizer._count.memberships} icon={Users} />
             <StatCard title="KYC" value={organizer.kycStatus} icon={ShieldCheck} />
             <StatCard title="Bank Verified" value={organizer.bankVerified ? "Yes" : "No"} icon={DollarSign} />
