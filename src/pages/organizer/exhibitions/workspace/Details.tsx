@@ -1,5 +1,5 @@
 import EventCategorySelector from "@/components/events/EventCategorySelector";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useOutletContext } from "react-router-dom";
 import { useFieldFromHash } from "@/hooks/useFieldFromHash";
@@ -45,32 +45,29 @@ export default function Details() {
   const [venueId, setVenueId] = useState<string | null>(null);
   useEffect(() => { setVenueId(savedVenueId); }, [savedVenueId]);
 
-  const [settings, setSettings] = useState({
-    name: "",
-    category: "",
-    description: "",
-    venue: "",
-    city: "",
-    startDate: "",
-    endDate: "",
-    status: "draft" as ExhibitionStatus,
-    refundPolicy: "",
-    terms: "",
+  const fromExhibition = () => ({
+    name: exhibition.name,
+    category: exhibition.category ?? "",
+    description: exhibition.description ?? "",
+    venue: exhibition.venue ?? "",
+    city: exhibition.city ?? "",
+    startDate: exhibition.startDate?.slice(0, 10) ?? "",
+    endDate: exhibition.endDate?.slice(0, 10) ?? "",
+    status: exhibition.status,
+    refundPolicy: exhibition.refundPolicy ?? "",
+    terms: exhibition.terms ?? "",
   });
+  const [settings, setSettings] = useState(fromExhibition);
+  // What the form was last filled from. A reload of the exhibition (saving the cover, another tab, refocusing the
+  // window) refills the form only when nothing has been typed since, so unsaved edits are never lost.
+  const savedRef = useRef(settings);
+  const isDirty = JSON.stringify(settings) !== JSON.stringify(savedRef.current) || venueId !== savedVenueId;
 
   useEffect(() => {
-    setSettings({
-      name: exhibition.name,
-      category: exhibition.category ?? "",
-      description: exhibition.description ?? "",
-      venue: exhibition.venue ?? "",
-      city: exhibition.city ?? "",
-      startDate: exhibition.startDate?.slice(0, 10) ?? "",
-      endDate: exhibition.endDate?.slice(0, 10) ?? "",
-      status: exhibition.status,
-      refundPolicy: exhibition.refundPolicy ?? "",
-      terms: exhibition.terms ?? "",
-    });
+    const next = fromExhibition();
+    setSettings((current) => (JSON.stringify(current) === JSON.stringify(savedRef.current) ? next : current));
+    savedRef.current = next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fromExhibition only reads `exhibition`
   }, [exhibition]);
 
   const handleSaveSettings = () => {
@@ -226,9 +223,15 @@ export default function Details() {
       </div>
 
       {canEdit && (
-        <div className="flex justify-end">
-          <Button onClick={handleSaveSettings} disabled={updateExhibition.isPending}>
-            {updateExhibition.isPending ? "Saving..." : "Save Changes"}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {isDirty && !updateExhibition.isPending && <span className="text-sm text-muted-foreground" aria-live="polite">You have unsaved changes</span>}
+          {isDirty && (
+            <Button type="button" variant="ghost" onClick={() => { setSettings(savedRef.current); setVenueId(savedVenueId); }} disabled={updateExhibition.isPending}>
+              Discard
+            </Button>
+          )}
+          <Button onClick={handleSaveSettings} disabled={updateExhibition.isPending || !isDirty}>
+            {updateExhibition.isPending ? "Saving..." : "Save changes"}
           </Button>
         </div>
       )}
