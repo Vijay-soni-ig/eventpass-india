@@ -783,7 +783,7 @@ test.describe("Floor plan", () => {
     await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
     await page.getByRole("button", { name: "Generate stalls" }).click();
-    await page.locator("#gen-prefix").fill(`G${String(Date.now()).slice(-5)}-`);
+    await page.locator("#gen-prefix").fill("E2E-G-"); // E2E- codes are removed at the start of the next run
     await page.locator("#gen-count").fill("4");
     await page.locator("#gen-columns").fill("2");
     await page.locator("#gen-price").fill("5000");
@@ -797,7 +797,7 @@ test.describe("Floor plan", () => {
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
     // Fill the plan with a generated grid first, then import over it.
     await page.getByRole("button", { name: "Generate stalls" }).click();
-    await page.locator("#gen-prefix").fill(`O${String(Date.now()).slice(-5)}-`); // unique per run: codes are unique across the exhibition
+    await page.locator("#gen-prefix").fill("E2E-O-");
     await page.locator("#gen-count").fill("6");
     await page.locator("#gen-columns").fill("3");
     await page.locator("#gen-price").fill("5000");
@@ -813,6 +813,7 @@ test.describe("Floor plan", () => {
     await expect(page.getByText(/of the selected stalls would sit on top of stalls already on this plan/)).toBeVisible();
 
     // Fit them into the free area instead: the warning goes, and the stalls created do not overlap the ones already there.
+    await page.getByLabel("Code prefix").fill("E2E-F-");
     await page.getByRole("button", { name: "Fit into free space" }).click();
     await expect(page.getByText(/Fitted into the free area of the plan/)).toBeVisible();
     await expect(page.getByText(/would sit on top of stalls already on this plan/)).toHaveCount(0);
@@ -833,5 +834,68 @@ test.describe("Floor plan", () => {
       }
     }
   });
-});
 
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("the import dialog fits the screen, keeps Create in reach, and works by touch", async ({ page }) => {
+      const token = await login(page);
+      const plan = await createDraft(page, token);
+      await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+      await page.getByRole("button", { name: "Import plan file" }).click();
+
+      // Twelve stalls labelled E2E-M1..12 (E2E- codes are removed at the start of the next run).
+      let rects = "";
+      for (let i = 0; i < 12; i += 1) {
+        const x = 20 + (i % 4) * 120;
+        const y = 20 + Math.floor(i / 4) * 90;
+        rects += `<rect x="${x}" y="${y}" width="100" height="70" fill="none" stroke="black"/><text x="${x + 40}" y="${y + 40}">E2E-M${i + 1}</text>`;
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 300">${rects}</svg>`;
+      await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+      await expect(page.getByLabel("Stall code")).toHaveCount(12);
+
+      // Nothing scrolls sideways, in the dialog or the page.
+      const widths = await page.getByRole("dialog").evaluate((dialog) => ({
+        dialog: dialog.scrollWidth - dialog.clientWidth,
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }));
+      expect(widths.dialog).toBeLessThanOrEqual(0);
+      expect(widths.page).toBeLessThanOrEqual(0);
+
+      // The long stall list does not scroll inside the scrolling sheet (a scroll trap on touch screens).
+      const listOverflow = await page.getByLabel("Stall code").first().evaluate((input) => {
+        const list = input.closest("div.divide-y") as HTMLElement;
+        return getComputedStyle(list).overflowY;
+      });
+      expect(listOverflow).toBe("visible");
+
+      // Create and Cancel stay on screen without scrolling, side by side.
+      const create = page.getByRole("button", { name: "Create 12 stalls" });
+      const cancel = page.getByRole("button", { name: "Cancel" });
+      const box = await create.boundingBox();
+      const cancelBox = await cancel.boundingBox();
+      expect(box && box.y + box.height).toBeLessThanOrEqual(844);
+      expect(box && cancelBox && Math.abs(box.y - cancelBox.y)).toBeLessThan(4);
+      expect(box && box.height).toBeGreaterThanOrEqual(40);
+
+      // Touch: tap a box on the preview and a checkbox in the list.
+      const preview = page.getByRole("img", { name: /Preview of 12 stalls to import/ });
+      await preview.scrollIntoViewIfNeeded();
+      await preview.locator("rect").first().tap();
+      await expect(page.getByText(/11 of 12 stalls selected/)).toBeVisible();
+      await page.getByRole("checkbox", { name: /Import stall E2E-M2$/ }).tap();
+      await expect(page.getByText(/10 of 12 stalls selected/)).toBeVisible();
+      await page.getByRole("button", { name: "Tick all", exact: true }).tap();
+      await expect(page.getByText(/12 of 12 stalls selected/)).toBeVisible();
+
+      // Fill the price and create them from the sticky button.
+      await page.getByLabel("Price for all (\u20b9)").fill("9000");
+      await expect(create).toBeEnabled();
+      await create.tap();
+      await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 });
+      const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+      expect(detail.objects).toHaveLength(12);
+    });
+  });
+});
