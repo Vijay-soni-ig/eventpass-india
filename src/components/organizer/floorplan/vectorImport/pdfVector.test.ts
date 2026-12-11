@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { entitiesFromPdf, readPdfVectorWith, type PdfOperatorList, type PdfOps } from "./pdfVector";
+import { MAX_PDF_OPERATORS, entitiesFromPdf, readPdfVectorWith, type PdfOperatorList, type PdfOps } from "./pdfVector";
 import { assignLabels, buildCandidates, summarizeLayers } from "./candidates";
 
 // pdf.js operator codes, as in pdfjs.OPS (only the identities matter to the reader).
@@ -74,6 +74,11 @@ describe("entitiesFromPdf", () => {
     expect(Array.from(assignLabels(candidates, result.entities).values()).sort()).toEqual(["A1", "A2"]);
   });
 
+  it("refuses a page with more drawing instructions than the limit", () => {
+    const huge: PdfOperatorList = { fnArray: new Array(MAX_PDF_OPERATORS + 1).fill(OPS.save), argsArray: [] };
+    expect(() => entitiesFromPdf(OPS, huge, [], VIEW)).toThrow(/too complex/);
+  });
+
   it("stops at the entity limit", () => {
     const many: Op[] = [];
     for (let i = 0; i < 20; i += 1) many.push(rect(i * 10, 0, 5, 5), [OPS.stroke, null]);
@@ -116,6 +121,14 @@ describe("readPdfVectorWith (real pdf.js)", () => {
     // The hall outline is stall-sized only by accident of this tiny page, so judge by the labelled boxes.
     const labels = assignLabels(candidates, parsed!.entities);
     expect(Array.from(labels.values()).sort()).toEqual(["B1", "B2", "B3", "B4", "B5", "B6"]);
+  });
+
+  it("gives up on a PDF that takes longer than the time allowed", async () => {
+    let destroyed = false;
+    // A pdf.js whose document never finishes opening.
+    const stuck = { getDocument: () => ({ promise: new Promise(() => undefined), destroy: async () => void (destroyed = true) }) } as unknown as Parameters<typeof readPdfVectorWith>[0];
+    await expect(readPdfVectorWith(stuck, new Uint8Array(1), 1, 20)).rejects.toThrow(/too long/);
+    expect(destroyed).toBe(true);
   });
 
   it("returns null for a file that is not a PDF", { timeout: 60_000 }, async () => {
