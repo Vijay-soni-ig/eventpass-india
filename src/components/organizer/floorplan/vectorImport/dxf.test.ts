@@ -126,3 +126,49 @@ describe("blocks", () => {
     expect(() => parseDxf(text)).toThrow(VectorImportError);
   });
 });
+
+describe("parseDxf: other ways CAD programs draw stalls", () => {
+  const blockOf = (name: string, inner: Array<[number, string | number]>): Array<[number, string | number]> => [[0, "BLOCK"], [2, name], [8, "0"], [10, 0], [20, 0], ...inner, [0, "ENDBLK"]];
+  const insert = (name: string, x: number, y: number, extra: Array<[number, string | number]> = []): Array<[number, string | number]> => [[0, "INSERT"], [8, "S"], [2, name], [10, x], [20, y], ...extra];
+
+  it("resolves blocks placed inside blocks, with the transforms composed", () => {
+    const booth = blockOf("BOOTH", rect("S", 0, 0, 30, 20));
+    const hall = blockOf("HALL", [...insert("BOOTH", 0, 0), ...insert("BOOTH", 40, 0), ...insert("BOOTH", 80, 0)]);
+    const text = doc([...insert("HALL", 1000, 500), ...insert("HALL", 2000, 500, [[41, -1], [42, 1]])], [...booth, ...hall]);
+    const shapes = parseDxf(text).entities.filter((e) => e.kind === "shape");
+    expect(shapes).toHaveLength(6);
+    // First hall: booths start at x = 1000, 1040, 1080 (Y is flipped for the canvas).
+    const xs = shapes.slice(0, 3).map((s) => Math.min(...(s as { points: number[][] }).points.map((p) => p[0]))).sort((a, b) => a - b);
+    expect(xs).toEqual([1000, 1040, 1080]);
+    // Mirrored hall: booths run to the left of x = 2000.
+    const mirrored = shapes.slice(3).map((s) => Math.max(...(s as { points: number[][] }).points.map((p) => p[0])));
+    expect(Math.max(...mirrored)).toBeCloseTo(2000);
+    expect(Math.min(...mirrored)).toBeCloseTo(2000 - 80 - 0);
+  });
+
+  it("reads SOLID and 3DFACE stalls", () => {
+    const text = doc([
+      [0, "SOLID"], [8, "S"], [10, 0], [20, 0], [11, 30], [21, 0], [12, 0], [22, 20], [13, 30], [23, 20], // bow-tie corner order
+      [0, "3DFACE"], [8, "S"], [10, 50], [20, 0], [30, 0], [11, 80], [21, 0], [31, 0], [12, 80], [22, 20], [32, 0], [13, 50], [23, 20], [33, 0],
+    ]);
+    const shapes = parseDxf(text).entities.filter((e) => e.kind === "shape") as Array<{ points: number[][] }>;
+    expect(shapes).toHaveLength(2);
+    const candidates = buildCandidates(shapes as never);
+    expect(candidates).toHaveLength(2);
+    expect(candidates[0].width * candidates[0].height).toBeCloseTo(600);
+  });
+
+  it("reads stall numbers kept as block attributes", () => {
+    const booth = blockOf("B", [...rect("S", 0, 0, 30, 20), [0, "ATTDEF"], [8, "0"], [10, 5], [20, 5], [40, 4], [1, "0"], [3, "Number"], [2, "NUMBER"], [70, 0]]);
+    const attrib = (x: number, y: number, v: string): Array<[number, string | number]> => [[0, "ATTRIB"], [8, "S"], [10, x + 5], [20, y + 5], [40, 4], [1, v], [2, "NUMBER"], [70, 0]];
+    const text = doc(
+      [...insert("B", 0, 0, [[66, 1]]), ...attrib(0, 0, "A1"), [0, "SEQEND"], [8, "S"], ...insert("B", 50, 0, [[66, 1]]), ...attrib(50, 0, "A2"), [0, "SEQEND"], [8, "S"]],
+      booth
+    );
+    const parsed = parseDxf(text);
+    const candidates = buildCandidates(parsed.entities);
+    expect(candidates).toHaveLength(2);
+    expect(Array.from(assignLabels(candidates, parsed.entities).values()).sort()).toEqual(["A1", "A2"]);
+  });
+});
+

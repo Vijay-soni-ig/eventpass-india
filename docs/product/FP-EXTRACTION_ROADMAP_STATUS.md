@@ -59,7 +59,7 @@ Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor p
 - Detection works best on clean line drawings with closed stall outlines. Photographs, shaded/decorative plans, plans with large gaps in outlines, and scanned plans will find little or nothing; the message points to Draw stall or SVG/DXF.
 - Measured on 48 real-world plan images (not organizer originals): colour-block stalls are now found, but hatched stalls, very small dense stalls and touching same-colour stalls (merged into one block) are still missed or merged. Rotated colour-block stalls are not detected. Treat the result as a starting draft to review.
 - Only exact four-line loops are assembled from loose lines; a wall split into collinear pieces is not joined.
-- Blocks are resolved one level deep; deeper nesting is skipped.
+- Blocks are resolved up to four levels deep (a hall of booth blocks works); deeper nesting is skipped. SOLID and 3DFACE faces count as stalls, and ATTRIB block attributes are read as stall numbers.
 - Stalls are placed over the whole plan canvas; existing stalls on the plan may overlap them and need dragging apart.
 
 ## How to continue
