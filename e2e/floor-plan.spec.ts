@@ -790,5 +790,28 @@ test.describe("Floor plan", () => {
     await page.getByRole("button", { name: "Create 4 stalls" }).click();
     await expect(page.getByText("4 stalls selected")).toBeVisible({ timeout: 30_000 });
   });
+
+  test("an import that lands on stalls already on the plan says so", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    // Fill the plan with a generated grid first, then import over it.
+    await page.getByRole("button", { name: "Generate stalls" }).click();
+    await page.locator("#gen-prefix").fill("OV-");
+    await page.locator("#gen-count").fill("6");
+    await page.locator("#gen-columns").fill("3");
+    await page.locator("#gen-price").fill("5000");
+    await page.getByRole("button", { name: "Create 6 stalls" }).click();
+    await expect(page.getByText("6 stalls selected")).toBeVisible({ timeout: 30_000 });
+
+    let rects = "";
+    for (let i = 0; i < 6; i += 1) rects += `<rect x="${20 + (i % 3) * 120}" y="${20 + Math.floor(i / 3) * 90}" width="100" height="70" fill="none" stroke="black"/>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">${rects}</svg>`;
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(6);
+    await expect(page.getByText(/of the selected stalls would sit on top of stalls already on this plan/)).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+  });
 });
 

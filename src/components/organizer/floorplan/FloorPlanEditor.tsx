@@ -1868,6 +1868,7 @@ function FloorPlanCanvasEditor({
             if (!open && !drawStalls.isPending) setImportOpen(false);
           }}
           existingCodes={existingCodes}
+          existingBoxes={localObjects}
           canvasWidth={canvasWidth}
           canvasHeight={canvasHeight}
           pending={drawStalls.isPending}

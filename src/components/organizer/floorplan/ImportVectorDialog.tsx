@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, countOverlapping, type PlacedBox, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
@@ -33,6 +33,8 @@ interface ImportVectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   existingCodes: string[];
+  /** Stalls already on the plan (canvas units), shown faintly on the preview so an overlap can be seen. */
+  existingBoxes?: PlacedBox[];
   canvasWidth: number;
   canvasHeight: number;
   pending: boolean;
@@ -44,7 +46,7 @@ const SMALL_IMAGE_SIDE = 1000;
 /** A PDF whose text gave codes to at least this share of the chosen stalls needs no number reading. */
 const PDF_LABELLED_ENOUGH = 0.5;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = [], canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -114,6 +116,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     [fitted.stalls, generated, codeEdits, excluded]
   );
   const included = rows.filter((r) => r.include);
+  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), existingBoxes), [rows, existingBoxes]);
   const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
   const inexact = candidates.filter((c) => !c.exact).length;
   const priceValue = price.trim() === "" ? NaN : Number(price);
@@ -406,6 +409,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                         preserveAspectRatio="none"
                       />
                     )}
+                    {existingBoxes.map((b, i) => (
+                      <rect key={`existing-${i}`} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
+                    ))}
                     {rows.map((r) => (
                       <rect
                         key={r.id}
@@ -454,6 +460,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                     {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to tick or untick it. Existing stalls on the plan may overlap them; drag to
                     adjust afterwards.
                   </p>
+                  {overlapping > 0 && (
+                    <p className="text-xs text-warning-ink" role="status">
+                      {overlapping} of the selected stalls would sit on top of stalls already on this plan (dashed grey on the preview). After creating them the new stalls are selected, so you can drag the
+                      whole group aside.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

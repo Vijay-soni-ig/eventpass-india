@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSvg, parseTransform, pathToPolygon, svgMetresPerUnit } from "./svgParse";
-import { assignLabels, buildCandidates, containsPoint, fitToCanvas, rectFromPoints, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./candidates";
+import { assignLabels, buildCandidates, containsPoint, fitToCanvas, countOverlapping, rectFromPoints, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./candidates";
 import { assignCodes, codeIssues } from "./codes";
 import { VectorImportError, type Point } from "./types";
 
@@ -201,6 +201,20 @@ describe("fitToCanvas", () => {
 
   it("returns nothing for no stalls", () => {
     expect(fitToCanvas([], 100, 100)).toEqual({ scale: 1, stalls: [] });
+  });
+});
+
+describe("countOverlapping", () => {
+  const box = (x: number, y: number, w = 10, h = 10) => ({ x, y, width: w, height: h });
+
+  it("counts the boxes that sit on existing ones, not the ones next to them", () => {
+    const existing = [box(0, 0), box(30, 0)];
+    expect(countOverlapping([box(5, 5), box(10, 0), box(32, 2), box(100, 100)], existing)).toBe(2);
+  });
+
+  it("ignores a sliver of overlap and an empty plan", () => {
+    expect(countOverlapping([box(9.5, 0)], [box(0, 0)])).toBe(0);
+    expect(countOverlapping([box(0, 0)], [])).toBe(0);
   });
 });
 
