@@ -700,6 +700,11 @@ test.describe("Floor plan", () => {
     await expect(page.getByText(/0 of 8 stalls selected/)).toBeVisible();
     await page.getByRole("button", { name: "Tick all", exact: true }).click();
     await expect(page.getByText(/8 of 8 stalls selected/)).toBeVisible();
+    // Stalls without a number take the chosen prefix and first number, row by row.
+    await page.getByLabel("Code prefix").fill("Z-");
+    await page.getByLabel("First number").fill("50");
+    const names = await page.getByLabel("Stall code").evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+    expect(names).toEqual(["Z-050", "Z-051", "Z-052", "Z-053", "Z-054", "Z-055", "Z-056", "Z-057"]);
     // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
     await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
