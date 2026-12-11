@@ -70,6 +70,8 @@ test.describe("Exhibitor event discovery", () => {
       };
       return body.participations.find((item) => item.eventId === eventId && item.exhibitorBusinessId === businessId) ?? null;
     };
+    // The exhibitor sees the status in plain words too ("Applied", "Confirmed", "Withdrawn").
+    const plain = (code: string) => code.charAt(0) + code.slice(1).toLowerCase();
     const eventApplicationCard = (targetPage: Page) => targetPage
       .getByRole("heading", { name: eventTitle, exact: true })
       .locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]");
@@ -92,7 +94,7 @@ test.describe("Exhibitor event discovery", () => {
       await page.getByRole("button", { name: "Apply to Exhibit" }).click();
       await expect(page).toHaveURL(/event-applications$/);
       await expect(page.getByRole("heading", { name: "Event applications", exact: true })).toBeVisible();
-      await expect(eventApplicationCard(page).getByText("APPLIED", { exact: true })).toBeVisible();
+      await expect(eventApplicationCard(page).getByText("Applied", { exact: true })).toBeVisible();
       application = await readApplication();
       expect(application, "the application must be persisted for the selected Event/business pair").not.toBeNull();
       status = application!.status;
@@ -101,7 +103,7 @@ test.describe("Exhibitor event discovery", () => {
       await expect(page.getByRole("link", { name: "View application status" })).toBeVisible();
       await page.getByRole("link", { name: "View application status" }).click();
       await expect(page).toHaveURL(/event-applications$/);
-      await expect(eventApplicationCard(page).getByText(status, { exact: true })).toBeVisible();
+      await expect(eventApplicationCard(page).getByText(plain(status), { exact: true })).toBeVisible();
     }
 
     const organizerContext = await browser.newContext({ baseURL: test.info().project.use.baseURL ?? "http://127.0.0.1:8080" });
@@ -133,7 +135,7 @@ test.describe("Exhibitor event discovery", () => {
         }, { token: staffToken, selectedBusinessId: businessId });
         await staffPage.goto("/exhibitor-dashboard/event-applications");
         const staffCard = eventApplicationCard(staffPage);
-        await expect(staffCard.getByText(status, { exact: true })).toBeVisible();
+        await expect(staffCard.getByText(plain(status), { exact: true })).toBeVisible();
         await expect(staffCard.getByRole("button", { name: "Withdraw" })).toHaveCount(0);
       } finally {
         await staffContext.close();
@@ -141,12 +143,12 @@ test.describe("Exhibitor event discovery", () => {
 
       await page.reload();
       const ownerCard = eventApplicationCard(page);
-      await expect(ownerCard.getByText(status, { exact: true })).toBeVisible();
+      await expect(ownerCard.getByText(plain(status), { exact: true })).toBeVisible();
       if (status === "APPLIED" || status === "CONFIRMED") {
         await ownerCard.getByRole("button", { name: "Withdraw" }).click();
         await expect(page.getByRole("alertdialog")).toBeVisible();
         await page.getByRole("button", { name: "Confirm withdrawal" }).click();
-        await expect(ownerCard.getByText("WITHDRAWN", { exact: true })).toBeVisible();
+        await expect(ownerCard.getByText("Withdrawn", { exact: true })).toBeVisible();
         status = "WITHDRAWN";
       } else {
         await expect(ownerCard.getByRole("button", { name: "Withdraw" })).toHaveCount(0);
