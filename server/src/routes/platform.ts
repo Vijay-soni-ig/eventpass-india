@@ -617,12 +617,30 @@ router.get("/subscriptions", async (req, res) => {
             WHERE ee.status IN ('approved', 'stall_pending', 'stall_reserved', 'payment_pending', 'confirmed')
             GROUP BY e."organizerId"
           ),
+          -- The same count the visitor limit is enforced with (countVisitorUsage): older bookings, plus pending or
+          -- paid Event ticket orders and unexpired holds on Exhibition-linked Events.
           visitor_usage AS (
-            SELECT e."organizerId" AS organizer_id, COUNT(*)::int AS visitor_count
-            FROM ticket_bookings tb JOIN exhibitions e ON e.id = tb."exhibitionId"
-            JOIN requested r ON r.organizer_id = e."organizerId"
-            WHERE tb."paymentStatus" NOT IN ('failed', 'cancelled', 'refunded')
-            GROUP BY e."organizerId"
+            SELECT organizer_id, SUM(n)::int AS visitor_count FROM (
+              SELECT e."organizerId" AS organizer_id, COUNT(*) AS n
+              FROM ticket_bookings tb JOIN exhibitions e ON e.id = tb."exhibitionId"
+              JOIN requested r ON r.organizer_id = e."organizerId"
+              WHERE tb."paymentStatus" NOT IN ('failed', 'cancelled', 'refunded')
+              GROUP BY e."organizerId"
+              UNION ALL
+              SELECT ev."organizerId", COUNT(*)
+              FROM event_ticket_orders o JOIN events ev ON ev.id = o."eventId"
+              JOIN exhibitions x ON x."eventId" = ev.id
+              JOIN requested r ON r.organizer_id = ev."organizerId"
+              WHERE o.status IN ('PAYMENT_PENDING', 'PAID')
+              GROUP BY ev."organizerId"
+              UNION ALL
+              SELECT ev."organizerId", COUNT(*)
+              FROM event_ticket_reservations h JOIN events ev ON ev.id = h."eventId"
+              JOIN exhibitions x ON x."eventId" = ev.id
+              JOIN requested r ON r.organizer_id = ev."organizerId"
+              WHERE h.status = 'ACTIVE' AND h."expiresAt" > NOW() AND h."orderId" IS NULL
+              GROUP BY ev."organizerId"
+            ) parts GROUP BY organizer_id
           ),
           stall_usage AS (
             SELECT e."organizerId" AS organizer_id, COUNT(*)::int AS stall_count
