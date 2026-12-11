@@ -47,7 +47,7 @@ export function otsuThreshold(gray: Uint8Array): number {
 }
 
 /** Stalls drawn as outlines: enclosed paper-coloured regions bounded by ink (or light lines on a dark ground). */
-function detectOutlinedStalls(image: RasterImage, options: DetectOptions = {}): ShapeEntity[] {
+function detectOutlinedStalls(image: RasterImage, options: DetectOptions = {}, counters?: Array<{ minX: number; minY: number; maxX: number; maxY: number }>): ShapeEntity[] {
   const { width, height, data } = image;
   const total = width * height;
   if (width < 8 || height < 8 || data.length < total * 4) return [];
@@ -203,9 +203,40 @@ function detectOutlinedStalls(image: RasterImage, options: DetectOptions = {}): 
       ];
     }
     // A diagonal sliver has a big upright box but is only a few pixels thick; walls and hatch gaps are long thin strips.
-    if (fill >= minFill && shortSide >= minSide && longSide <= shortSide * maxAspect) shapes.push({ kind: "shape", points: corners, layer: "(image)" });
+    if (fill >= minFill && shortSide >= minSide && longSide <= shortSide * maxAspect) {
+      if (isLetterCounter(ink, width, height, r, shortSide)) counters?.push({ minX: r.minX, minY: r.minY, maxX: r.maxX, maxY: r.maxY });
+      else shapes.push({ kind: "shape", points: corners, layer: "(image)" });
+    }
   }
   return shapes;
+}
+
+/** An enclosing line this many times thicker than the region's short side is the stroke of a letter, not a drawn outline. */
+const LETTER_STROKE_RATIO = 0.28;
+
+/**
+ * The paper inside a letter (the hole of an o, e, a, p, 4...) is enclosed by ink like a stall is, but the ink around it
+ * is the thick stroke of the letter: about a third of the hole's size. A drawn stall outline is a few pixels on a box
+ * tens of pixels across. Measures the ink run just outside the middle of each side and compares the typical run with
+ * the region's short side.
+ */
+function isLetterCounter(ink: Uint8Array, width: number, height: number, r: { minX: number; maxX: number; minY: number; maxY: number }, shortSide: number): boolean {
+  const run = (x0: number, y0: number, dx: number, dy: number) => {
+    let n = 0;
+    let x = x0 + dx;
+    let y = y0 + dy;
+    while (x >= 0 && y >= 0 && x < width && y < height && ink[y * width + x] === 1 && n < 400) {
+      n += 1;
+      x += dx;
+      y += dy;
+    }
+    return n + 1;
+  };
+  const midX = Math.round((r.minX + r.maxX) / 2);
+  const midY = Math.round((r.minY + r.maxY) / 2);
+  // The region is the paper inside, which stops one pixel short of the ink (ink is thickened by one pixel before regions are grown).
+  const runs = [run(r.minX - 2, midY, -1, 0), run(r.maxX + 2, midY, 1, 0), run(midX, r.minY - 2, 0, -1), run(midX, r.maxY + 2, 0, 1)].sort((a, b) => a - b);
+  return (runs[1] + runs[2]) / 2 >= shortSide * LETTER_STROKE_RATIO;
 }
 
 /** How far a pixel's colour may sit from its region's seed colour (sum of channel differences) and still join the region. */
@@ -430,10 +461,19 @@ export function detectStallShapes(image: RasterImage, options: DetectOptions = {
   const minSide = Math.max(4, Math.max(width, height) * (options.minSideFraction ?? 0.006));
   const maxAspect = options.maxAspect ?? DEFAULT_MAX_ASPECT;
 
-  const outlined = dropTinyOutliers(detectOutlinedStalls(image, options));
+  const counters: Array<{ minX: number; minY: number; maxX: number; maxY: number }> = [];
+  const outlined = dropTinyOutliers(detectOutlinedStalls(image, options, counters));
   // Letters and icons are solid colour too, so colour blocks must be clearly bigger than text to count as stalls.
   const filledMinSide = Math.max(minSide, 5, Math.max(width, height) * COLOUR_MIN_SIDE_FRACTION);
-  const filled = detectFilledStalls(image, filledMinSide, maxAspect);
+  // The paper inside a letter is also a flat-colour block; it is no more a stall for being found a second way.
+  const filled = detectFilledStalls(image, filledMinSide, maxAspect).filter((s) => {
+    const b = boxOf(s);
+    return !counters.some((c) => {
+      const ix = Math.min(c.maxX + 1, b.maxX) - Math.max(c.minX, b.minX);
+      const iy = Math.min(c.maxY + 1, b.maxY) - Math.max(c.minY, b.minY);
+      return ix > 0 && iy > 0 && ix * iy > 0.5 * Math.min((c.maxX - c.minX + 1) * (c.maxY - c.minY + 1), b.area);
+    });
+  });
   if (filled.length === 0) return dropNestedFixtures(outlined);
 
   // A filled block that sits on a stall already found from its outline is the same stall.
