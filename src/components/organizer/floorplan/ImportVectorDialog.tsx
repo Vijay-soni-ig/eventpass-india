@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, fitToCanvas, fitToFrame, sizeLabels, summarizeLayers } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, fitToCanvas, fitToFrame, sizeLabels, summarizeLayers } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
@@ -41,6 +41,8 @@ interface ImportVectorDialogProps {
 
 /** Plan pictures smaller than this (long side, in pixels) usually have lettering too small to read. */
 const SMALL_IMAGE_SIDE = 1000;
+/** A PDF whose text gave codes to at least this share of the chosen stalls needs no number reading. */
+const PDF_LABELLED_ENOUGH = 0.5;
 
 export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
@@ -129,6 +131,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     });
     setAutoUnticked(flagged);
   }
+  // Share of the chosen stalls that got their code from text in the PDF; when most did not, the numbers can be read from the picture.
+  const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities).size / candidates.length : 1), [candidates, entities]);
+  const pdfStallShapes = useMemo<ShapeEntity[]>(() => candidates.map((c) => ({ kind: "shape", points: cornersOf(c), layer: c.layer })), [candidates]);
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
   function reset() {
@@ -397,6 +402,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
 
               {parsedMeta.source === "image" && parsedMeta.imageFile && (
                 <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={detectedShapes} disabled={pending} onLabels={applyOcrLabels} />
+              )}
+              {parsedMeta.source === "pdf" && parsedMeta.imageFile && candidates.length > 0 && labelledShare < PDF_LABELLED_ENOUGH && (
+                // The drawing has no readable text for most stalls (numbers drawn as outlines): read them from the rendered page.
+                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={pdfStallShapes} disabled={pending} onLabels={applyOcrLabels} />
               )}
               {autoUnticked.size > 0 && (
                 <p className="text-xs text-muted-foreground" role="status">

@@ -81,6 +81,34 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   await resetE2eFloorPlans(EXHIBITION_ID);
 });
 
+/** A one-page vector PDF built by hand: a hall outline and six stalls, optionally with their numbers printed as text. */
+function stallPdf(withText: boolean): Buffer {
+  let content = "1 w\n10 10 580 380 re S\n";
+  for (let i = 0; i < 6; i += 1) {
+    const x = 40 + (i % 3) * 180;
+    const y = 250 - Math.floor(i / 3) * 110;
+    content += `${x} ${y} 150 80 re S\n`;
+    if (withText) content += `BT /F1 14 Tf ${x + 55} ${y + 35} Td (P${i + 1}) Tj ET\n`;
+  }
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
 test.describe("Floor plan", () => {
   test("organizer places stalls, adds plan elements, uses undo/redo and publishes", async ({ page }) => {
     test.setTimeout(120_000);
@@ -645,32 +673,8 @@ test.describe("Floor plan", () => {
     await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
 
-    // A one-page vector PDF built by hand: a hall outline and six stalls, each with its number printed beside it.
-    let content = "1 w\n10 10 580 380 re S\n";
-    for (let i = 0; i < 6; i += 1) {
-      const x = 40 + (i % 3) * 180;
-      const y = 250 - Math.floor(i / 3) * 110;
-      content += `${x} ${y} 150 80 re S\nBT /F1 14 Tf ${x + 55} ${y + 35} Td (P${i + 1}) Tj ET\n`;
-    }
-    const objects = [
-      "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ];
-    let pdf = "%PDF-1.4\n";
-    const offsets: number[] = [];
-    objects.forEach((o, i) => {
-      offsets.push(pdf.length);
-      pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
-    });
-    const xref = pdf.length;
-    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
-    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-
     await page.getByRole("button", { name: "Import plan file" }).click();
-    await page.locator("#import-file").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf, "latin1") });
+    await page.locator("#import-file").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: stallPdf(true) });
 
     await expect(page.getByText(/Stalls were read from the PDF's own drawing/)).toBeVisible({ timeout: 30_000 });
     const codes = page.getByLabel("Stall code");
@@ -678,6 +682,20 @@ test.describe("Floor plan", () => {
     await expect(codes.nth(0)).toHaveValue(/^P[1-6]$/);
     const values = await codes.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value).sort());
     expect(values).toEqual(["P1", "P2", "P3", "P4", "P5", "P6"]);
+    // The numbers came from the PDF's text, so there is no need to offer reading them from the picture.
+    await expect(page.getByText("Stall numbers", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel" }).click();
+  });
+
+  test("a PDF without text for its numbers offers to read them from the picture", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: stallPdf(false) });
+    await expect(page.getByText(/Stalls were read from the PDF's own drawing/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel("Stall code")).toHaveCount(6);
+    await expect(page.getByText("Stall numbers", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 });
