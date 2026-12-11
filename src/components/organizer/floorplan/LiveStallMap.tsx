@@ -14,6 +14,7 @@ import { cn, resolveAssetUrl } from "@/lib/utils";
 import { COLDEST_HEAT, heatLevel, recentActivity, summarizeLive, timeAgo, type LiveStall } from "@/lib/liveMap";
 import { openPrintWindow, type PrintModel } from "@/lib/printFloorPlan";
 import { formatShortDate } from "@/lib/dateFormat";
+import { stallsOnMap } from "@/lib/floorPlanPage";
 
 type Mode = "status" | "heat";
 
@@ -32,8 +33,14 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   const [mode, setMode] = useState<Mode>("status");
 
   const stallById = useMemo(() => new Map((live.data?.stalls ?? []).map((s) => [s.id, s])), [live.data]);
-  const summary = useMemo(() => summarizeLive(live.data?.stalls ?? []), [live.data]);
-  const activity = useMemo(() => recentActivity(live.data?.stalls ?? [], 8), [live.data]);
+  // The counts and the activity list are about this hall's map, not every stall of the exhibition.
+  const mapStalls = useMemo(
+    () => stallsOnMap(live.data?.stalls ?? [], new Set((detail?.objects ?? []).map((o) => o.stallId))),
+    [live.data, detail]
+  );
+  const summary = useMemo(() => summarizeLive(mapStalls), [mapStalls]);
+  const activity = useMemo(() => recentActivity(mapStalls, 8), [mapStalls]);
+  const offMap = (live.data?.stalls.length ?? 0) - mapStalls.length;
 
   if (plansLoading || (published && detailLoading) || (live.isLoading && !live.data)) return <LoadingState label="Loading the live map..." />;
   if (plansError || detailError || live.isError) {
@@ -79,7 +86,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Booked" value={`${summary.bookedPercent}%`} note={`${summary.total - summary.available} of ${summary.total} stalls`} />
+        <Stat label="Booked" value={`${summary.bookedPercent}%`} note={`${summary.total - summary.available} of ${summary.total} stalls on this map`} />
         <Stat label="Sold" value={String(summary.sold)} note={money(summary.soldValue)} tone="success" />
         <Stat label="Reserved" value={String(summary.reserved)} note={`${money(summary.reservedValue)} pending`} tone="warning" />
         <Stat label="Held" value={String(summary.held)} note="by the organizer" />
@@ -188,6 +195,11 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
             </ul>
           )}
           {published.publishedAt && <p className="pt-1 text-xs text-muted-foreground">Plan published {formatShortDate(published.publishedAt)}.</p>}
+          {offMap > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {offMap} {offMap === 1 ? "stall of this exhibition isn't" : "stalls of this exhibition aren't"} on this map and not counted here.
+            </p>
+          )}
         </aside>
       </div>
     </div>

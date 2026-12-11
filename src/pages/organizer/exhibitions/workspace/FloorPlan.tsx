@@ -1,6 +1,7 @@
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { LiveStallMap } from "@/components/organizer/floorplan/LiveStallMap";
 import { useMemo, useState } from "react";
+import { floorPlanView, type FloorPlanView } from "@/lib/floorPlanPage";
 import { ImagePlus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -71,15 +72,16 @@ export default function FloorPlan() {
   // The selected hall lives in the URL (?hall=) so a hall can be linked to and survives a reload.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedHall = halls?.find((hall) => hall.id === searchParams.get("hall")) ?? halls?.[0];
-  const selectHall = (hallId: string) =>
+  const setParam = (key: string, value: string) =>
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
-        next.set("hall", hallId);
+        next.set(key, value);
         return next;
       },
       { replace: true }
     );
+  const selectHall = (hallId: string) => setParam("hall", hallId);
 
   // Every hall has its own draft and live plan.
   const hallPlans = useMemo(() => (floorPlans ?? []).filter((plan) => plan.hallId === selectedHall?.id), [floorPlans, selectedHall?.id]);
@@ -102,7 +104,10 @@ export default function FloorPlan() {
   const isFirstHall = !halls?.length || halls[0].id === selectedHall?.id;
   const noPlansAnywhere = (floorPlans?.length ?? 0) === 0;
 
-  const [tab, setTab] = useState<"editor" | "preview" | "live">("editor");
+  // The view (?view=) lives in the URL too; Live falls back to the editor in a hall with nothing published.
+  const hasPublished = hallPlans.some((plan) => plan.status === "published");
+  const tab = floorPlanView(searchParams.get("view"), hasPublished);
+  const setTab = (view: FloorPlanView) => setParam("view", view);
   const [preparingEditor, setPreparingEditor] = useState(false);
 
   const handleFloorPlanUpload = async (picked: File) => {
@@ -212,13 +217,12 @@ export default function FloorPlan() {
   }
 
   const hasDraft = !!draftFloorPlanId;
-  const hasPublished = hallPlans.some((plan) => plan.status === "published");
 
   return (
     <div className="space-y-4">
       {hallBar}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "editor" | "preview" | "live")}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as FloorPlanView)}>
         <TabsList>
           <TabsTrigger value="editor">Editor</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
@@ -242,15 +246,24 @@ export default function FloorPlan() {
         <LiveStallMap exhibitionId={exhibition.id} hallId={selectedHall?.id} exhibitionName={exhibition.name} />
       ) : (
         <>
-          {hasDraft && hasPublished && (
+          {hasDraft && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
-              <span>You have unpublished draft changes. Exhibitors and visitors still see the published version.</span>
+              <span>
+                {hasPublished
+                  ? "This is your draft as visitors will see it once you publish. Until then they see the published plan."
+                  : "This is your draft as visitors will see it once you publish. Nothing is published yet."}
+              </span>
               <Button size="sm" variant="outline" onClick={() => setTab("editor")}>
                 Continue editing
               </Button>
             </div>
           )}
-          <FloorPlanPreview exhibitionId={exhibition.id} hallId={selectedHall?.id} exhibitionName={exhibition.name} stalls={stalls} />
+          <FloorPlanPreview
+            exhibitionId={exhibition.id}
+            planId={draftFloorPlanId || hallPlans.find((plan) => plan.status === "published")?.id}
+            exhibitionName={exhibition.name}
+            stalls={stalls}
+          />
         </>
       )}
     </div>
@@ -339,51 +352,37 @@ function StartFloorPlan({
 }
 
 /**
- * Read-only "what exhibitors and visitors actually see" view for the
- * organizer, reusing PublishedFloorPlan.tsx (same component the public
- * exhibition page and the exhibitor's own map picker render) rather than
- * building a third rendering of the same canvas. No `onApply` is passed,
- * so PublishedFloorPlan's existing `onApply ? ... : ...` branch already
- * renders its non-interactive message instead of an apply CTA — exactly
- * the "read-only" framing this organizer context needs.
+ * Read-only "what exhibitors and visitors see" view for the organizer, reusing PublishedFloorPlan (the same component
+ * the public exhibition page and the exhibitor's map picker render). It shows the hall's draft when there is one, so
+ * the organizer can check it before publishing, otherwise the published plan. No `onApply` is passed, so it renders
+ * without an apply action.
  */
 function FloorPlanPreview({
   exhibitionId,
-  hallId,
+  planId,
   exhibitionName,
   stalls,
 }: {
   exhibitionId: string;
-  hallId?: string;
+  planId?: string;
   exhibitionName: string;
   stalls: Stall[];
 }) {
-  const { data: floorPlans, isLoading: plansLoading, isError: plansError, error: plansErrorDetail, refetch: refetchPlans } =
-    useFloorPlans(exhibitionId);
+  const { data: detail, isLoading, isError, error, refetch } = useFloorPlan(exhibitionId, planId);
 
-  const published = floorPlans?.find((p) => p.status === "published" && (!hallId || p.hallId === hallId));
-  const { data: detail, isLoading: detailLoading, isError: detailError, error: detailErrorDetail } = useFloorPlan(exhibitionId, published?.id);
-
-  if (plansLoading || (published && detailLoading)) return <LoadingState label="Loading floor plan..." />;
-  if (plansError || detailError) {
-    const error = plansErrorDetail ?? detailErrorDetail;
-    const message = error instanceof Error ? error.message : "The published floor plan could not be loaded.";
+  if (planId && isLoading) return <LoadingState label="Loading floor plan..." />;
+  if (isError) {
     return (
       <ErrorState
         title="Failed to load floor plan"
-        description={message}
-        onRetry={() => refetchPlans()}
+        description={error instanceof Error ? error.message : "The floor plan could not be loaded."}
+        onRetry={() => refetch()}
       />
     );
   }
 
-  if (!published || !detail) {
-    return (
-      <EmptyState
-        title="Nothing published yet"
-        description="Publish a floor plan from the Editor tab so exhibitors and visitors can see it here."
-      />
-    );
+  if (!planId || !detail) {
+    return <EmptyState title="Nothing to preview yet" description="Place stalls in the Editor tab to see the plan as visitors will." />;
   }
 
   const stallsById = new Map(stalls.map((s) => [s.id, s]));

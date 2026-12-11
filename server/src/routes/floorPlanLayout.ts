@@ -7,6 +7,7 @@ import { isEventModuleEnabled } from "../lib/eventModuleService";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { publishFloorPlan } from "../lib/floorPlanPublish";
+import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import {
   lockOrganizerForEntitlement,
   assertCanCreateStall,
@@ -1322,6 +1323,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/publish",floorPlanMu
   if (!parsed.success) return res.status(400).json({ error: "A valid floor plan version is required to publish" });
 
   try {
+    // A reservation that lapsed no longer ties its stall to the map.
+    await releaseExpiredReservations(exhibitionId);
     await publishFloorPlan(exhibitionId, floorPlanId, parsed.data.expectedVersion);
   } catch (error) {
     // The unique index (floor_plans_one_published_per_exhibition_idx) is a
@@ -1340,6 +1343,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/publish",floorPlanMu
         error: isPublishConflict
           ? "Another floor plan was published concurrently. Please refresh and try again."
           : error instanceof Error ? error.message : "Unable to publish floor plan",
+        code: typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : undefined,
+        stalls: typeof error === "object" && error !== null && "stalls" in error ? error.stalls : undefined,
       });
     }
     throw error;
@@ -1441,6 +1446,8 @@ router.delete("/:exhibitionId/halls/:hallId", floorPlanMutationRateLimit, async 
   if (!exhibitionId || !hallId) return res.status(400).json({ error: "Invalid id" });
   if (!(await loadExhibition(exhibitionId, req.user, "exhibition:update"))) return res.status(404).json({ error: "Exhibition not found" });
 
+  // A reservation that lapsed no longer blocks deleting its hall.
+  await releaseExpiredReservations(exhibitionId);
   try {
     await prisma.$transaction(async (tx) => {
       const halls = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
