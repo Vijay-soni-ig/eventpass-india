@@ -82,6 +82,8 @@ export function chooseCodes(reads: Map<string, OcrRead | null>): Map<string, str
     if (!read) continue;
     const text = cleanOcrText(read.text);
     if (!text || text.length > MAX_OCR_CODE_LENGTH || !/[A-Z0-9]/.test(text)) continue;
+    // A lone letter is a stray mark or a legend swatch, not a stall number.
+    if (/^[A-Z]$/.test(text)) continue;
     if (read.confidence < MIN_CONFIDENCE) continue;
     cleaned.set(id, { text, confidence: read.confidence });
   }

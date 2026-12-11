@@ -65,6 +65,21 @@ describe("otsuThreshold", () => {
   });
 });
 
+describe("small stalls with a number on them", () => {
+  it("finds small colour blocks whose number takes much of the box", () => {
+    const img = blank(600, 300);
+    for (let c = 0; c < 8; c += 1) {
+      const x = 60 + c * 60;
+      fillRect(img, x, 100, 24, 18, [240, 130, 70]);
+      // Lettering that fills about a third of the block.
+      fillRect(img, x + 6, 105, 3, 8, [250, 250, 250]);
+      fillRect(img, x + 11, 105, 3, 8, [250, 250, 250]);
+      fillRect(img, x + 16, 105, 3, 8, [250, 250, 250]);
+    }
+    expect(detectStallShapes(img).length).toBe(8);
+  });
+});
+
 describe("narrow stalls", () => {
   it("keeps a column of narrow stalls beside much bigger ones", () => {
     const img = blank(900, 500);

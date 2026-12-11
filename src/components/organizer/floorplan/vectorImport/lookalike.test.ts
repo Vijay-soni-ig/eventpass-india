@@ -68,6 +68,24 @@ describe("unlikeNumberedStalls: doors and windows on plans of one stall size", (
   });
 });
 
+describe("unlikeNumberedStalls: small stalls that touch", () => {
+  const at = (id: string, cx: number, cy: number, w: number, h: number): RectCandidate => ({ id, layer: "L", cx, cy, width: w, height: h, rotation: 0, exact: true });
+  const bigStalls = Array.from({ length: 12 }, (_, i) => at(`s${i}`, 100 + i * 60, 300, 50, 50));
+  const ids = new Set(bigStalls.map((c) => c.id));
+
+  it("keeps a column of small stalls that touch each other but unticks a lone small box", () => {
+    const column = [0, 1, 2, 3].map((i) => at(`b${i}`, 20, 40 + i * 16, 9, 14)); // 2 px gaps
+    const door = at("door", 400, 120, 9, 14);
+    const flagged = unlikeNumberedStalls([...bigStalls, ...column, door], ids);
+    expect(Array.from(flagged)).toEqual(["door"]);
+  });
+
+  it("unticks small boxes that are spaced apart (table icons, letter counters)", () => {
+    const spaced = [0, 1, 2].map((i) => at(`t${i}`, 20 + i * 40, 40, 9, 14));
+    expect(Array.from(unlikeNumberedStalls([...bigStalls, ...spaced], ids)).sort()).toEqual(["t0", "t1", "t2"]);
+  });
+});
+
 describe("dropNestedFixtures", () => {
   it("drops a small shape inside a stall-sized box", () => {
     const table = box(0, 0, 60, 60);
