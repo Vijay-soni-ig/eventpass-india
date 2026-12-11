@@ -153,6 +153,13 @@ describe("stall number reader (OCR) on real plans", () => {
             const numbered = new Set(assignLabels(candidates, result.labels.map((l) => ({ ...l, layer: OCR_LAYER }))).keys());
             const flagged = unlikeNumberedStalls(candidates, numbered, new Set(assignLabels(candidates, result.notStalls).keys()));
             row.unticked = flagged.size;
+            if (process.env.DEBUG_RATIOS) {
+              const nums = candidates.filter((c) => numbered.has(c.id)).map((c) => c.width * c.height).sort((x, y) => x - y);
+              const med = nums[Math.floor(nums.length / 2)];
+              const p10 = nums[Math.floor(nums.length * 0.1)];
+              console.log(`RATIO ${file} n ${nums.length} median ${Math.round(med)} p10 ${Math.round(p10)} p20 ${Math.round(nums[Math.floor(nums.length * 0.2)])} p80 ${Math.round(nums[Math.floor(nums.length * 0.8)])} ratio ${(nums[Math.floor(nums.length * 0.8)] / nums[Math.floor(nums.length * 0.2)]).toFixed(2)}`);
+              for (const c of candidates) if (!numbered.has(c.id) && !flagged.has(c.id)) console.log(`RATIO  ${Math.round(c.cx)},${Math.round(c.cy)} ${Math.round(c.width)}x${Math.round(c.height)} area/med ${((c.width * c.height) / med).toFixed(2)}`);
+            }
             const index = new Map(candidates.map((c) => [c.id, c]));
             // Overlay: flagged boxes are drawn blue so they can be told apart from unread stalls.
             shapes.forEach((shape, i) => {
