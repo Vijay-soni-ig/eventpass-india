@@ -61,7 +61,42 @@ router.get("/lookup", async (req, res) => {
        ORDER BY (upper(t.ticket_code) = upper(${q})) DESC, t.attendee_name ASC
        LIMIT 10
     `;
-    return { kind: "ok" as const, tickets };
+    // An exhibition's Event: its older ticket bookings go through the same gate. Their QR code is returned so the
+    // scanner can check one in exactly as if it had been scanned (that path also checks payment and duplicates).
+    const linked = await tx.exhibition.findUnique({ where: { eventId: event.id }, select: { id: true } });
+    const bookings = linked
+      ? await tx.$queryRaw<Array<{
+          id: string; qrCode: string; attendeeName: string | null; attendeeEmail: string | null; paymentStatus: string;
+          checkInStatus: boolean; checkInTime: Date | null; ticketTypeName: string | null;
+        }>>`
+          SELECT b.id, b."qrCode", b."attendeeName", b."attendeeEmail", b."paymentStatus"::text AS "paymentStatus",
+                 b."checkInStatus", b."checkInTime", ty.name AS "ticketTypeName"
+            FROM ticket_bookings b
+            LEFT JOIN ticket_types ty ON ty.id = b."ticketTypeId"
+           WHERE b."exhibitionId" = ${linked.id}
+             AND b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')
+             AND (upper(left(b."qrCode", 8)) = upper(${q}) OR b."attendeeName" ILIKE ${pattern} OR b."attendeeEmail" ILIKE ${pattern})
+           ORDER BY (upper(left(b."qrCode", 8)) = upper(${q})) DESC, b."attendeeName" ASC
+           LIMIT 10
+        `
+      : [];
+    return {
+      kind: "ok" as const,
+      tickets: [
+        ...tickets.map((ticket) => ({ ...ticket, source: "ticket" as const, qrCode: null })),
+        ...bookings.map((b) => ({
+          id: b.id,
+          source: "booking" as const,
+          qrCode: b.qrCode,
+          ticketCode: b.qrCode.slice(0, 8).toUpperCase(),
+          attendeeName: b.attendeeName ?? "Visitor",
+          attendeeEmail: b.attendeeEmail ?? "",
+          status: b.paymentStatus === "refunded" ? "REFUNDED" : b.checkInStatus ? "USED" : "ACTIVE",
+          checkedInAt: b.checkInTime,
+          ticketTypeName: b.ticketTypeName ?? "Ticket",
+        })),
+      ].slice(0, 15),
+    };
   }, true);
 
   if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
@@ -81,6 +116,7 @@ router.get("/summary", async (req, res) => {
         title: true,
         status: true,
         archivedAt: true,
+        exhibition: { select: { id: true } },
         moduleEnablements: {
           where: { moduleType: "CHECK_IN", enabled: true },
           select: { id: true },
@@ -90,7 +126,9 @@ router.get("/summary", async (req, res) => {
     if (!currentEvent) return { kind: "not_found" as const };
     if (currentEvent.moduleEnablements.length === 0) return { kind: "module_disabled" as const };
 
-    const [ticketCounts, recentScans] = await Promise.all([
+    // An exhibition's Event also has the exhibition's older ticket bookings, checked in through the same scanner.
+    const exhibitionId = currentEvent.exhibition?.id ?? null;
+    const [ticketCounts, recentScans, legacyCounts, legacyScans] = await Promise.all([
       tx.eventTicket.groupBy({
         by: ["status"],
         where: { eventId: event.id },
@@ -113,6 +151,26 @@ router.get("/summary", async (req, res) => {
           },
         },
       }),
+      exhibitionId
+        ? tx.ticketBooking.groupBy({
+            by: ["paymentStatus", "checkInStatus"],
+            where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded", "refunded"] } },
+            _sum: { quantity: true },
+          })
+        : Promise.resolve([]),
+      exhibitionId
+        ? tx.checkIn.findMany({
+            where: { ticketBooking: { exhibitionId } },
+            orderBy: { scannedAt: "desc" },
+            take: 20,
+            select: {
+              id: true,
+              scannedAt: true,
+              method: true,
+              ticketBooking: { select: { qrCode: true, attendeeName: true, ticketType: { select: { name: true } } } },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const counts = { total: 0, active: 0, used: 0, cancelled: 0, refunded: 0 };
@@ -124,15 +182,39 @@ router.get("/summary", async (req, res) => {
       if (row.status === "CANCELLED") counts.cancelled += count;
       if (row.status === "REFUNDED") counts.refunded += count;
     }
+    for (const row of legacyCounts) {
+      const count = row._sum.quantity ?? 0;
+      counts.total += count;
+      if (row.paymentStatus === "refunded") counts.refunded += count;
+      else if (row.checkInStatus) counts.used += count;
+      else counts.active += count;
+    }
+    const scans = [
+      ...recentScans,
+      ...legacyScans.map((scan) => ({
+        id: scan.id,
+        scannedAt: scan.scannedAt,
+        method: String(scan.method).toUpperCase(),
+        eventTicket: {
+          ticketCode: (scan.ticketBooking.qrCode ?? "").slice(0, 8).toUpperCase(),
+          attendeeName: scan.ticketBooking.attendeeName ?? "Visitor",
+          eventTicketType: { name: scan.ticketBooking.ticketType?.name ?? "Ticket" },
+        },
+      })),
+    ]
+      .sort((a, b) => b.scannedAt.getTime() - a.scannedAt.getTime())
+      .slice(0, 20);
 
     return {
       kind: "ok" as const,
       event: { id: currentEvent.id, title: currentEvent.title, status: currentEvent.status, archived: Boolean(currentEvent.archivedAt) },
       counts: {
         ...counts,
-        checkInRate: counts.total > 0 ? Math.round((counts.used / counts.total) * 10000) / 100 : 0,
+        // Over tickets that can still be used, as event analytics and the dashboard count it: a refunded or
+        // cancelled ticket was never going to arrive.
+        checkInRate: counts.active + counts.used > 0 ? Math.round((counts.used / (counts.active + counts.used)) * 10000) / 100 : 0,
       },
-      recentScans,
+      recentScans: scans,
     };
   }, true);
 
