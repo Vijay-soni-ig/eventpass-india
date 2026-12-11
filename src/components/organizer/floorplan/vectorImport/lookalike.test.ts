@@ -47,6 +47,27 @@ describe("unlikeNumberedStalls: boxes holding a word", () => {
   });
 });
 
+describe("unlikeNumberedStalls: doors and windows on plans of one stall size", () => {
+  const uniform = Array.from({ length: 12 }, (_, i) => stall(`s${i}`, 20, 45));
+  const ids = new Set(uniform.map((c) => c.id));
+
+  it("flags boxes under 45% of the typical stall when all numbered stalls are one size", () => {
+    const flagged = unlikeNumberedStalls([...uniform, stall("door", 12, 15), stall("window", 16, 9), stall("small stall", 18, 30)], ids);
+    expect(Array.from(flagged).sort()).toEqual(["door", "window"]);
+  });
+
+  it("keeps the wide band when the numbered stalls come in many sizes", () => {
+    const sized = [...uniform.slice(0, 5), ...Array.from({ length: 5 }, (_, i) => stall(`big${i}`, 60, 90)), stall("a", 40, 45), stall("b", 40, 45)];
+    const sizedIds = new Set(sized.map((c) => c.id));
+    expect(unlikeNumberedStalls([...sized, stall("small", 20, 30)], sizedIds).size).toBe(0);
+  });
+
+  it("does not apply with fewer than ten numbered stalls", () => {
+    const few = uniform.slice(0, 6);
+    expect(unlikeNumberedStalls([...few, stall("door", 12, 15)], new Set(few.map((c) => c.id))).size).toBe(0);
+  });
+});
+
 describe("dropNestedFixtures", () => {
   it("drops a small shape inside a stall-sized box", () => {
     const table = box(0, 0, 60, 60);
