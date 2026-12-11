@@ -173,7 +173,7 @@ test("POST /event-ticket-orders — reservation owner can create an order", asyn
   const body = await res.json();
   assert.equal(res.status, 201, JSON.stringify(body));
   assert.equal(body.order.userId, (await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationAId } })).userId);
-  assert.equal(body.order.reservationId, reservationAId);
+  assert.equal((await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservationAId } })).orderId, body.order.id);
 });
 
 test("GET /event-tickets — issued ticket list, detail and QR are purchaser-scoped", async () => {
@@ -272,7 +272,7 @@ test("POST /event-ticket-orders — same idempotency key replays the same pendin
   assert.equal(replay.payment.id, first.payment.id);
   assert.deepEqual(replay.checkout, first.checkout);
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: paidReservationId } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: paidReservationId } } } }),
     1,
     "a retry must not create a second order",
   );
@@ -289,7 +289,7 @@ test("POST /event-ticket-orders — same idempotency key replays the same pendin
   assert.equal(mismatchedResponse.status, 409);
   assert.match((await mismatchedResponse.json()).error, /different reservation/i);
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservationASecondId } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationASecondId } } } }),
     0,
     "reusing a key for another reservation must not create an order",
   );
@@ -322,13 +322,13 @@ test("POST /event-ticket-orders — provider initialization failure atomically r
     assert.equal(response.status, 502, JSON.stringify(body));
     assert.equal(body.error.code, "EVENT_TICKET_CHECKOUT_INITIALIZATION_FAILED");
 
-    const order = await prisma.eventTicketOrder.findUniqueOrThrow({
-      where: { reservationId: reservation.id },
-      include: { payment: true, reservation: true },
+    const order = await prisma.eventTicketOrder.findFirstOrThrow({
+      where: { reservations: { some: { id: reservation.id } } },
+      include: { payment: true, reservations: true },
     });
     assert.equal(order.status, "FAILED");
     assert.equal(order.payment.status, "failed");
-    assert.equal(order.reservation.status, "CANCELLED",
+    assert.equal(order.reservations[0].status, "CANCELLED",
       "a failed provider initialization must release the inventory hold");
 
     const replayResponse = await fetch(`${baseUrl}/api/event-ticket-orders`, {
@@ -344,7 +344,7 @@ test("POST /event-ticket-orders — provider initialization failure atomically r
     assert.equal(replayResponse.status, 409, JSON.stringify(replay));
     assert.equal(replay.error.code, "EVENT_TICKET_ORDER_NOT_RETRYABLE");
     assert.equal(
-      await prisma.eventTicketOrder.count({ where: { reservationId: reservation.id } }),
+      await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservation.id } } } }),
       1,
       "a failed attempt must not create a second order on replay",
     );
@@ -449,7 +449,7 @@ test("POST /event-ticket-orders — replay of a pending order whose reservation 
   assert.equal(elapsedBody.checkout, undefined);
 
   // Neither replay may create another order or payment for these reservations.
-  assert.equal(await prisma.eventTicketOrder.count({ where: { reservationId: { in: [swept.id, elapsed.id] } } }), 2);
+  assert.equal(await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: { in: [swept.id, elapsed.id] } } } } }), 2);
 });
 
 test("POST /event-ticket-orders — visitor A cannot create an order from visitor B's reservation", async () => {
@@ -465,7 +465,7 @@ test("POST /event-ticket-orders — visitor A cannot create an order from visito
   assert.equal((await res.json()).error, "Reservation not found");
 
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservationBId } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationBId } } } }),
     0,
     "cross-user reservation must not create an order",
   );
@@ -484,7 +484,7 @@ test("POST /event-ticket-orders — visitor B cannot create an order from visito
   assert.equal((await res.json()).error, "Reservation not found");
 
   assert.equal(
-    await prisma.eventTicketOrder.count({ where: { reservationId: reservationAId } }),
+    await prisma.eventTicketOrder.count({ where: { reservations: { some: { id: reservationAId } } } }),
     1,
     "cross-user request must not create a second order",
   );
@@ -610,8 +610,8 @@ test("GET /event-ticket-orders/mine — each visitor sees only their own orders 
   assert.ok(visitorBMine.orders.every((order) => order.id !== orderA.order.id));
   assert.ok(visitorAMine.orders.every((order) => order.payment.id !== orderB.payment.id));
   assert.ok(visitorBMine.orders.every((order) => order.payment.id !== orderA.payment.id));
-  assert.ok(visitorAMine.orders.every((order) => order.reservation.id !== reservationB.id));
-  assert.ok(visitorBMine.orders.every((order) => order.reservation.id !== reservationA.id));
+  assert.ok(visitorAMine.orders.every((order) => order.reservations.every((r) => r.id !== reservationB.id)));
+  assert.ok(visitorBMine.orders.every((order) => order.reservations.every((r) => r.id !== reservationA.id)));
 
   const unauthenticated = await fetch(`${baseUrl}/api/event-ticket-orders/mine`);
   assert.equal(unauthenticated.status, 401);

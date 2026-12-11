@@ -363,7 +363,7 @@ test("concurrent captured-payment webhooks issue exactly the purchased ticket qu
       _sum: { quantity: true },
     });
     const paidOrders = await prisma.eventTicketOrder.aggregate({
-      where: { status: "PAID", reservation: { eventTicketTypeId: ticketType.id } },
+      where: { status: "PAID", reservations: { some: { eventTicketTypeId: ticketType.id } } },
       _sum: { quantity: true },
     });
 
