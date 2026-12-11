@@ -15,15 +15,19 @@ import { RevenueOverview } from "@/components/platform/dashboard/RevenueOverview
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toCsv, downloadCsv } from "@/lib/csv";
+import { api, ApiError } from "@/lib/apiClient";
+import { toast } from "sonner";
+
+type ReportExport = "payments" | "organizers" | "exhibitors" | "visitors" | "subscriptions" | "activity";
 import {
   usePlatformDashboard,
-  usePlatformPayments,
+  usePlatformPaymentsPage,
+  usePlatformReportSummary,
   usePlatformExhibitions,
   usePlatformOrganizers,
   usePlatformExhibitors,
   usePlatformVisitors,
   usePlatformSubscriptions,
-  usePlatformAuditLogs,
 } from "@/hooks/platform/usePlatformAdmin";
 
 interface PaymentRow {
@@ -152,82 +156,109 @@ function RevenueReport({
   );
 }
 
-function PaymentsReport({ range }: { range: DashboardRange }) {
-  const { data, isLoading, isError, refetch } = usePlatformPayments();
-  const payments = ((data ?? []) as PaymentRow[]).filter((p) => inRange(p.createdAt, range));
+const RECENT_ROWS = 25;
 
-  if (isLoading) return <LoadingState label="Loading payments report..." />;
-  if (isError) return <ErrorState description="Couldn't load the payments report." onRetry={() => refetch()} />;
+/** Downloads a report's CSV built on the server from every row, not just the rows on screen. */
+function ServerExportButton({ report, range, disabled }: { report: ReportExport; range: DashboardRange; disabled?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const handle = async () => {
+    setBusy(true);
+    try {
+      const qs = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString() }).toString();
+      const blob = await api.download(`/api/platform/reports/${report}/export?${qs}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${report}-report-${range.from.toISOString().slice(0, 10)}-to-${range.to.toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to export the report");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button variant="outline" size="sm" disabled={busy || disabled} onClick={handle}>
+      <Download className="w-3.5 h-3.5" />
+      {busy ? "Exporting..." : "Export CSV"}
+    </Button>
+  );
+}
 
-  const byStatus = payments.reduce<Record<string, number>>((acc, p) => {
-    acc[p.status] = (acc[p.status] ?? 0) + 1;
-    return acc;
-  }, {});
+/** "Latest 25 of 1,204 · View all" under a report's table. */
+function RecentNote({ shown, total, to, label }: { shown: number; total: number; to: string; label: string }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      {total > shown ? `Showing the latest ${shown} of ${total.toLocaleString("en-IN")}. ` : ""}
+      <Link to={to} className="text-primary hover:underline">
+        View all {label}
+      </Link>
+    </p>
+  );
+}
+
+type SummaryQuery = ReturnType<typeof usePlatformReportSummary>;
+
+function PaymentsReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
+  const recent = usePlatformPaymentsPage<PaymentRow>({ from: range.from.toISOString(), to: range.to.toISOString(), page: 1, pageSize: RECENT_ROWS });
+  const counts = summary.data?.payments;
+
+  if (summary.isLoading || recent.isLoading) return <LoadingState label="Loading payments report..." />;
+  if (summary.isError || recent.isError || !counts || !recent.data) {
+    return <ErrorState description="Couldn't load the payments report." onRetry={() => { summary.refetch(); recent.refetch(); }} />;
+  }
+  const payments = recent.data.payments;
 
   return (
     <div className="space-y-4">
       <ReportCard
         title="Payment Report"
         description="Every payment attempt in the selected period, by status"
-        action={
-          <ExportButton
-            rows={payments.map((p) => ({
-              id: p.id,
-              exhibition: p.forName ?? "",
-              amount: Number(p.amount),
-              status: p.status,
-              provider: p.provider ?? "",
-              createdAt: p.createdAt,
-            }))}
-            columns={[
-              { key: "id", label: "Payment ID" },
-              { key: "exhibition", label: "For" },
-              { key: "amount", label: "Amount" },
-              { key: "status", label: "Status" },
-              { key: "provider", label: "Provider" },
-              { key: "createdAt", label: "Date" },
-            ]}
-            filename="payments-report.csv"
-          />
-        }
+        action={<ServerExportButton report="payments" range={range} disabled={counts.total === 0} />}
       />
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <StatCard title="Paid" value={byStatus.paid ?? 0} />
-        <StatCard title="Pending" value={(byStatus.pending ?? 0) + (byStatus.created ?? 0)} />
-        <StatCard title="Failed" value={byStatus.failed ?? 0} />
-        <StatCard title="Refunded" value={(byStatus.refunded ?? 0) + (byStatus.partially_refunded ?? 0)} />
-        <StatCard title="Cancelled" value={byStatus.cancelled ?? 0} />
+        <StatCard title="Paid" value={counts.paid} />
+        <StatCard title="Pending" value={counts.pending} />
+        <StatCard title="Failed" value={counts.failed} />
+        <StatCard title="Refunded" value={counts.refunded} />
+        <StatCard title="Cancelled" value={counts.cancelled} />
       </div>
       <TrendUnavailableNote />
       {payments.length === 0 ? (
         <EmptyState title="No payments in this period" />
       ) : (
-        <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <StackTable className="w-full">
-            <thead className="bg-secondary/50">
-              <tr>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">For</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Amount</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Provider</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {payments.slice(0, 100).map((p) => (
-                <tr key={p.id} className="hover:bg-secondary/30">
-                  <td className="p-3 text-sm font-medium">{p.forName ?? "—"}</td>
-                  <td className="p-3 text-sm">{formatCurrency(Number(p.amount))}</td>
-                  <td className="p-3 text-sm text-muted-foreground capitalize">{p.provider ?? "—"}</td>
-                  <td className="p-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString("en-IN")}</td>
+        <>
+          <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
+            <StackTable className="w-full">
+              <thead className="bg-secondary/50">
+                <tr>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">For</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Amount</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Provider</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Date</th>
                 </tr>
-              ))}
-            </tbody>
-          </StackTable>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {payments.map((p) => (
+                  <tr key={p.id} className="hover:bg-secondary/30">
+                    <td className="p-3 text-sm font-medium">{p.forName ?? "—"}</td>
+                    <td className="p-3 text-sm">{formatCurrency(Number(p.amount))}</td>
+                    <td className="p-3 text-sm text-muted-foreground capitalize">{p.provider ?? "—"}</td>
+                    <td className="p-3">
+                      <StatusBadge status={p.status} />
+                    </td>
+                    <td className="p-3 text-sm text-muted-foreground">{new Date(p.createdAt).toLocaleDateString("en-IN")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </StackTable>
+          </div>
+          <RecentNote shown={payments.length} total={recent.data.total} to="/platform/payments" label="payments" />
+        </>
       )}
     </div>
   );
@@ -312,13 +343,13 @@ function ExhibitionsReport({ range }: { range: DashboardRange }) {
   );
 }
 
-function OrganizersReport({ range }: { range: DashboardRange }) {
-  const { data, isLoading, isError, refetch } = usePlatformOrganizers();
+function OrganizersReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
+  const { data, isLoading, isError, refetch } = usePlatformOrganizers({ limit: RECENT_ROWS });
   const organizers = data ?? [];
-  const inPeriod = organizers.filter((o) => inRange(o.createdAt, range));
+  const counts = summary.data?.organizers;
 
-  if (isLoading) return <LoadingState label="Loading organizers report..." />;
-  if (isError) return <ErrorState description="Couldn't load the organizers report." onRetry={() => refetch()} />;
+  if (isLoading || summary.isLoading) return <LoadingState label="Loading organizers report..." />;
+  if (isError || summary.isError || !counts) return <ErrorState description="Couldn't load the organizers report." onRetry={() => { refetch(); summary.refetch(); }} />;
 
   return (
     <div className="space-y-4">
@@ -326,32 +357,14 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
         title="Organizer Report"
         description="Every organizer tenant on the platform"
         action={
-          <ExportButton
-            rows={organizers.map((o) => ({
-              name: o.name,
-              exhibitions: o._count.exhibitions,
-              team: o._count.memberships,
-              kyc: o.kycStatus,
-              status: o.suspended ? "suspended" : "active",
-              createdAt: o.createdAt,
-            }))}
-            columns={[
-              { key: "name", label: "Organizer" },
-              { key: "exhibitions", label: "Events" },
-              { key: "team", label: "Team" },
-              { key: "kyc", label: "KYC" },
-              { key: "status", label: "Status" },
-              { key: "createdAt", label: "Joined" },
-            ]}
-            filename="organizers-report.csv"
-          />
+          <ServerExportButton report="organizers" range={range} disabled={counts.total === 0} />
         }
       />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Total Organizers" value={organizers.length} />
-        <StatCard title="Active" value={organizers.filter((o) => !o.suspended).length} />
-        <StatCard title="Suspended" value={organizers.filter((o) => o.suspended).length} />
-        <StatCard title="New in Period" value={inPeriod.length} />
+        <StatCard title="Total Organizers" value={counts.total} />
+        <StatCard title="Active" value={counts.active} />
+        <StatCard title="Suspended" value={counts.suspended} />
+        <StatCard title="New in Period" value={counts.newInPeriod} />
       </div>
       <p className="text-xs text-muted-foreground">"Total Organizers" is the current platform-wide total, not scoped to the date range — only "New in Period" reflects it.</p>
       <TrendUnavailableNote />
@@ -391,17 +404,18 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
           </StackTable>
         </div>
       )}
+      {organizers.length > 0 && <RecentNote shown={organizers.length} total={counts.total} to="/platform/organizers" label="organizers" />}
     </div>
   );
 }
 
-function ExhibitorsReport({ range }: { range: DashboardRange }) {
+function ExhibitorsReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
   const { data, isLoading, isError, refetch } = usePlatformExhibitors();
-  const exhibitors = (data ?? []) as ExhibitorRow[];
-  const inPeriod = exhibitors.filter((e) => inRange(e.createdAt, range));
+  const exhibitors = ((data ?? []) as ExhibitorRow[]).slice(0, RECENT_ROWS);
+  const counts = summary.data?.exhibitors;
 
-  if (isLoading) return <LoadingState label="Loading exhibitors report..." />;
-  if (isError) return <ErrorState description="Couldn't load the exhibitors report." onRetry={() => refetch()} />;
+  if (isLoading || summary.isLoading) return <LoadingState label="Loading exhibitors report..." />;
+  if (isError || summary.isError || !counts) return <ErrorState description="Couldn't load the exhibitors report." onRetry={() => { refetch(); summary.refetch(); }} />;
 
   return (
     <div className="space-y-4">
@@ -409,30 +423,14 @@ function ExhibitorsReport({ range }: { range: DashboardRange }) {
         title="Exhibitor Report"
         description="Every exhibitor business registered on the platform"
         action={
-          <ExportButton
-            rows={exhibitors.map((e) => ({
-              company: e.companyName ?? "Unnamed business",
-              owner: e.owner.fullName ?? e.owner.email,
-              participations: e.participationsCount,
-              kyc: e.kycStatus,
-              createdAt: e.createdAt,
-            }))}
-            columns={[
-              { key: "company", label: "Exhibitor" },
-              { key: "owner", label: "Owner" },
-              { key: "participations", label: "Participations" },
-              { key: "kyc", label: "KYC" },
-              { key: "createdAt", label: "Registered" },
-            ]}
-            filename="exhibitors-report.csv"
-          />
+          <ServerExportButton report="exhibitors" range={range} disabled={counts.total === 0} />
         }
       />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard title="Total Exhibitors" value={exhibitors.length} />
-        <StatCard title="KYC Verified" value={exhibitors.filter((e) => e.kycStatus === "verified").length} />
-        <StatCard title="KYC Pending" value={exhibitors.filter((e) => e.kycStatus === "pending").length} />
-        <StatCard title="New in Period" value={inPeriod.length} />
+        <StatCard title="Total Exhibitors" value={counts.total} />
+        <StatCard title="KYC Verified" value={counts.verified} />
+        <StatCard title="KYC Pending" value={counts.pending} />
+        <StatCard title="New in Period" value={counts.newInPeriod} />
       </div>
       <TrendUnavailableNote />
       {exhibitors.length === 0 ? (
@@ -465,17 +463,18 @@ function ExhibitorsReport({ range }: { range: DashboardRange }) {
           </StackTable>
         </div>
       )}
+      {exhibitors.length > 0 && <RecentNote shown={exhibitors.length} total={counts.total} to="/platform/exhibitors" label="exhibitors" />}
     </div>
   );
 }
 
-function VisitorsReport({ range }: { range: DashboardRange }) {
+function VisitorsReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
   const { data, isLoading, isError, refetch } = usePlatformVisitors();
-  const visitors = (data ?? []) as VisitorRow[];
-  const inPeriod = visitors.filter((v) => inRange(v.createdAt, range));
+  const visitors = ((data ?? []) as VisitorRow[]).slice(0, RECENT_ROWS);
+  const counts = summary.data?.visitors;
 
-  if (isLoading) return <LoadingState label="Loading visitors report..." />;
-  if (isError) return <ErrorState description="Couldn't load the visitors report." onRetry={() => refetch()} />;
+  if (isLoading || summary.isLoading) return <LoadingState label="Loading visitors report..." />;
+  if (isError || summary.isError || !counts) return <ErrorState description="Couldn't load the visitors report." onRetry={() => { refetch(); summary.refetch(); }} />;
 
   return (
     <div className="space-y-4">
@@ -483,22 +482,13 @@ function VisitorsReport({ range }: { range: DashboardRange }) {
         title="Visitor Report"
         description="Accounts that have purchased at least one ticket"
         action={
-          <ExportButton
-            rows={visitors.map((v) => ({ name: v.fullName ?? "", email: v.email, tickets: v.ticketsCount, createdAt: v.createdAt }))}
-            columns={[
-              { key: "name", label: "Name" },
-              { key: "email", label: "Email" },
-              { key: "tickets", label: "Tickets" },
-              { key: "createdAt", label: "Joined" },
-            ]}
-            filename="visitors-report.csv"
-          />
+          <ServerExportButton report="visitors" range={range} disabled={counts.total === 0} />
         }
       />
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <StatCard title="Total Visitors" value={visitors.length} />
-        <StatCard title="New in Period" value={inPeriod.length} />
-        <StatCard title="Total Tickets" value={visitors.reduce((s, v) => s + v.ticketsCount, 0)} />
+        <StatCard title="Total Visitors" value={counts.total} />
+        <StatCard title="New in Period" value={counts.newInPeriod} />
+        <StatCard title="Total Tickets" value={counts.tickets} />
       </div>
       <TrendUnavailableNote />
       {visitors.length === 0 ? (
@@ -515,7 +505,7 @@ function VisitorsReport({ range }: { range: DashboardRange }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {visitors.slice(0, 100).map((v) => (
+              {visitors.map((v) => (
                 <tr key={v.id} className="hover:bg-secondary/30">
                   <td className="p-3 text-sm font-medium">{v.fullName ?? "—"}</td>
                   <td className="p-3 text-sm text-muted-foreground">{v.email}</td>
@@ -527,14 +517,14 @@ function VisitorsReport({ range }: { range: DashboardRange }) {
           </StackTable>
         </div>
       )}
+      {visitors.length > 0 && <RecentNote shown={visitors.length} total={counts.total} to="/platform/visitors" label="visitors" />}
     </div>
   );
 }
 
-function SubscriptionsReport() {
+function SubscriptionsReport({ range }: { range: DashboardRange }) {
   const { data, isLoading, isError, refetch } = usePlatformSubscriptions();
   const summary = data?.summary;
-  const rows = data?.subscriptions ?? [];
 
   if (isLoading) return <LoadingState label="Loading subscriptions report..." />;
   if (isError || !data) return <ErrorState description="Couldn't load the subscriptions report." onRetry={() => refetch()} />;
@@ -545,21 +535,7 @@ function SubscriptionsReport() {
         title="Subscription Report"
         description="Latest subscription per organizer, plan distribution and MRR"
         action={
-          <ExportButton
-            rows={rows.map((r) => ({
-              organizer: r.organizerName,
-              plan: r.subscription?.plan.name ?? "",
-              status: r.subscription?.status ?? "no plan",
-              amount: r.subscription ? Number(r.subscription.plan.price) : 0,
-            }))}
-            columns={[
-              { key: "organizer", label: "Organizer" },
-              { key: "plan", label: "Plan" },
-              { key: "status", label: "Status" },
-              { key: "amount", label: "Amount" },
-            ]}
-            filename="subscriptions-report.csv"
-          />
+          <ServerExportButton report="subscriptions" range={range} />
         }
       />
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -577,44 +553,24 @@ function SubscriptionsReport() {
   );
 }
 
-function PlatformActivityReport({ range }: { range: DashboardRange }) {
-  const { data, isLoading, isError, refetch } = usePlatformAuditLogs({});
-  const logs = (data ?? []).filter((l) => inRange(l.createdAt, range));
+function PlatformActivityReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
+  const activity = summary.data?.activity;
 
-  if (isLoading) return <LoadingState label="Loading activity report..." />;
-  if (isError) return <ErrorState description="Couldn't load the activity report." onRetry={() => refetch()} />;
-
-  const byPrefix = logs.reduce<Record<string, number>>((acc, l) => {
-    const prefix = l.action.split(".")[0];
-    acc[prefix] = (acc[prefix] ?? 0) + 1;
-    return acc;
-  }, {});
+  if (summary.isLoading) return <LoadingState label="Loading activity report..." />;
+  if (summary.isError || !activity) return <ErrorState description="Couldn't load the activity report." onRetry={() => summary.refetch()} />;
 
   return (
     <div className="space-y-4">
       <ReportCard
         title="Platform Activity Report"
         description="Audit log events recorded in the selected period"
-        action={
-          <ExportButton
-            rows={logs.map((l) => ({ action: l.action, entityType: l.entityType, actor: l.actorUser?.email ?? "", createdAt: l.createdAt }))}
-            columns={[
-              { key: "action", label: "Action" },
-              { key: "entityType", label: "Entity" },
-              { key: "actor", label: "Actor" },
-              { key: "createdAt", label: "Date" },
-            ]}
-            filename="platform-activity-report.csv"
-          />
-        }
+        action={<ServerExportButton report="activity" range={range} disabled={activity.total === 0} />}
       />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {Object.entries(byPrefix)
-          .slice(0, 4)
-          .map(([prefix, count]) => (
-            <StatCard key={prefix} title={prefix} value={count} />
-          ))}
-        {Object.keys(byPrefix).length === 0 && <StatCard title="Total events" value={0} />}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <StatCard title="Total events" value={activity.total} />
+        {activity.byArea.map((row) => (
+          <StatCard key={row.area} title={row.area} value={row.count} />
+        ))}
       </div>
       <Button asChild variant="outline" size="sm">
         <Link to="/platform/audit-logs">View full audit logs page</Link>
@@ -639,6 +595,7 @@ export default function PlatformReports() {
   const [tab, setTab] = useState<(typeof CATEGORIES)[number]["key"]>("revenue");
 
   const dashboard = usePlatformDashboard({ from: range.from.toISOString(), to: range.to.toISOString(), granularity: range.granularity });
+  const summary = usePlatformReportSummary({ from: range.from.toISOString(), to: range.to.toISOString() });
 
   return (
     <div className="space-y-6">
@@ -648,7 +605,7 @@ export default function PlatformReports() {
         title="Reports" description="Analyze platform activity, revenue, subscriptions and operations."
         actions={
           <>
-            <DateRangeControl range={range} onChange={setRange} onRefresh={() => dashboard.refetch()} isRefreshing={dashboard.isFetching} />
+            <DateRangeControl range={range} onChange={setRange} onRefresh={() => { dashboard.refetch(); summary.refetch(); }} isRefreshing={dashboard.isFetching} />
           </>
         }
       />
@@ -673,25 +630,25 @@ export default function PlatformReports() {
           <RevenueReport range={range} data={dashboard.data} isLoading={dashboard.isLoading} isError={dashboard.isError} refetch={dashboard.refetch} />
         </TabsContent>
         <TabsContent value="payments" className="mt-4">
-          <PaymentsReport range={range} />
+          <PaymentsReport range={range} summary={summary} />
         </TabsContent>
         <TabsContent value="exhibitions" className="mt-4">
           <ExhibitionsReport range={range} />
         </TabsContent>
         <TabsContent value="organizers" className="mt-4">
-          <OrganizersReport range={range} />
+          <OrganizersReport range={range} summary={summary} />
         </TabsContent>
         <TabsContent value="exhibitors" className="mt-4">
-          <ExhibitorsReport range={range} />
+          <ExhibitorsReport range={range} summary={summary} />
         </TabsContent>
         <TabsContent value="visitors" className="mt-4">
-          <VisitorsReport range={range} />
+          <VisitorsReport range={range} summary={summary} />
         </TabsContent>
         <TabsContent value="subscriptions" className="mt-4">
-          <SubscriptionsReport />
+          <SubscriptionsReport range={range} />
         </TabsContent>
         <TabsContent value="activity" className="mt-4">
-          <PlatformActivityReport range={range} />
+          <PlatformActivityReport range={range} summary={summary} />
         </TabsContent>
       </Tabs>
     </div>

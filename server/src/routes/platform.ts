@@ -21,6 +21,7 @@ import { reconcilePayments, recoverProviderOrders, reconcileProviderRefunds } fr
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import exhibitorKycReviewRouter from "./platformExhibitorKyc";
 import platformPlanPurchasesRouter from "./platformPlanPurchases";
+import platformReportsRouter from "./platformReports";
 
 const router = Router();
 
@@ -37,6 +38,7 @@ router.use(requireAuth, requirePlatformAdmin);
 router.use("/exhibitors", exhibitorKycReviewRouter);
 router.use("/events", platformEventCancellationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
+router.use("/reports", platformReportsRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),

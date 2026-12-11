@@ -866,6 +866,23 @@ export function usePlatformVisitorAudit(id: string | undefined) {
   });
 }
 
+export interface PlatformReportSummary {
+  payments: { total: number; paid: number; pending: number; failed: number; refunded: number; cancelled: number };
+  organizers: { total: number; active: number; suspended: number; newInPeriod: number };
+  exhibitors: { total: number; verified: number; pending: number; newInPeriod: number };
+  visitors: { total: number; newInPeriod: number; tickets: number };
+  activity: { total: number; byArea: { area: string; count: number }[] };
+}
+
+/** Report counts for a period, counted on the server over every row (GET /api/platform/reports/summary). */
+export function usePlatformReportSummary(range: { from: string; to: string }) {
+  const qs = new URLSearchParams(range).toString();
+  return useQuery({
+    queryKey: ["platform-report-summary", range],
+    queryFn: () => api.get<PlatformReportSummary>(`/api/platform/reports/summary?${qs}`),
+  });
+}
+
 export function usePlatformPayments(status?: string) {
   return useQuery({
     queryKey: ["platform-payments", status],
