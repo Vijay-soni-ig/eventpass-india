@@ -88,7 +88,7 @@ export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<
   }]));
 }
 
-async function legacyTypeSales(typeIds: string[]): Promise<Map<string, Sales>> {
+export async function legacyTypeSales(typeIds: string[]): Promise<Map<string, Sales>> {
   if (typeIds.length === 0) return new Map();
   const rows = await prisma.$queryRaw<LegacySalesRow[]>`
     SELECT b."ticketTypeId" AS id,

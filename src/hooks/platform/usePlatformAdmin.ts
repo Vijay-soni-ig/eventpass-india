@@ -547,7 +547,7 @@ export function usePlatformExhibitionExhibitors(exhibitionId: string | undefined
 export function usePlatformExhibitionVisitors(exhibitionId: string | undefined) {
   return useQuery({
     queryKey: ["platform-exhibition-visitors", exhibitionId],
-    queryFn: () => api.get<{ bookings: unknown[] }>(`/api/platform/exhibitions/${exhibitionId}/visitors`).then((r) => r.bookings),
+    queryFn: () => api.get<{ visitors: unknown[] }>(`/api/platform/exhibitions/${exhibitionId}/visitors`).then((r) => r.visitors),
     enabled: !!exhibitionId,
   });
 }
