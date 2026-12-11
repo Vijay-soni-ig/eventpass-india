@@ -81,12 +81,12 @@ test.describe("Universal Event participant API and workspace", () => {
     }
 
     await expect(page.getByText("Participant modules")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Participants: Enabled/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Speakers: Enabled/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Sponsors: Enabled/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Vendors: Enabled/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Participants: On/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Speakers: On/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Sponsors: On/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Vendors: On/ })).toBeVisible();
 
-    for (const tab of ["All Participants", "Speakers", "Sponsors", "Vendors", "Partners", "Staff"]) {
+    for (const tab of ["All", "Speakers", "Sponsors", "Vendors", "Partners", "Staff"]) {
       await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
     }
 
@@ -98,22 +98,22 @@ test.describe("Universal Event participant API and workspace", () => {
 
     await page.getByRole("button", { name: "Vendors", exact: true }).click();
     const vendorName = "Browser UI Vendor " + Date.now();
-    await page.getByRole("button", { name: /Add Vendor/ }).click();
+    await page.getByRole("button", { name: /Add vendor/ }).click();
     await page.getByLabel("Name").fill(vendorName);
     await page.getByLabel("Organization").fill("E2E Vendor Organization");
     await page.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(page.getByText("Vendors added", { exact: true })).toBeVisible();
-    await page.getByRole("textbox", { name: "Search Vendors" }).fill(vendorName);
+    await expect(page.getByText("Vendor added", { exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Search vendors" }).fill(vendorName);
     await expect(page.getByRole("heading", { name: vendorName, exact: true })).toBeVisible();
 
     await page.getByLabel("Participant status").selectOption("INACTIVE");
-    await expect(page.getByText("No Vendors found")).toBeVisible();
+    await expect(page.getByText(/No vendors match/)).toBeVisible();
 
     await page.getByLabel("Participant status").selectOption("ACTIVE");
     await page.getByRole("button", { name: "Edit" }).last().click();
     await page.getByLabel("Participant record status").selectOption("INACTIVE");
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Vendors updated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Vendor updated", { exact: true })).toBeVisible();
     await page.getByLabel("Participant status").selectOption("INACTIVE");
     await expect(page.getByRole("heading", { name: vendorName, exact: true })).toBeVisible();
     await clickAndWaitForServer(page, page.getByRole("button", { name: "Archive" }).last(), "DELETE", ARCHIVE_PATH);
@@ -122,20 +122,20 @@ test.describe("Universal Event participant API and workspace", () => {
     await expect(page.getByRole("heading", { name: vendorName, exact: true })).toBeVisible();
 
     await page.getByLabel("Participant status").selectOption("ACTIVE");
-    await page.getByRole("button", { name: "All Participants", exact: true }).click();
+    await page.getByRole("button", { name: "All", exact: true }).click();
     const participantName = "Browser UI Participant " + Date.now();
-    await page.getByRole("button", { name: /Add Participant/ }).click();
+    await page.getByRole("button", { name: /Add participant/ }).click();
     await page.getByLabel("Name").fill(participantName);
     await page.getByLabel("Organization").fill("E2E Organization");
     await page.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(page.getByText("Participants added", { exact: true })).toBeVisible();
-    await page.getByRole("textbox", { name: "Search All Participants" }).fill(participantName);
+    await expect(page.getByText("Participant added", { exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "Search all participants" }).fill(participantName);
     await expect(page.getByRole("heading", { name: participantName, exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Edit" }).last().click();
     await page.getByLabel("Participant record status").selectOption("INACTIVE");
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Participants updated", { exact: true })).toBeVisible();
+    await expect(page.getByText("Participant updated", { exact: true })).toBeVisible();
     await page.getByLabel("Participant status").selectOption("INACTIVE");
     await expect(page.getByRole("heading", { name: participantName, exact: true })).toBeVisible();
 

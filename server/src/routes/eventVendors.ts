@@ -129,7 +129,7 @@ router.delete("/:eventId/vendors/:vendorId", eventMutationRateLimit, async (req,
     const existing = await tx.eventParticipant.findFirst({ where: { id: req.params.vendorId, eventId: event.id, participantType: "VENDOR" } });
     if (!existing) return { kind: "not_found" as const };
     if (existing.archivedAt) return { kind: "already_archived" as const };
-    const vendor = await tx.eventParticipant.update({ where: { id: existing.id }, data: { status: "ARCHIVED", archivedAt: new Date(), isPublic: false } });
+    const vendor = await tx.eventParticipant.update({ where: { id: existing.id }, data: { status: "ARCHIVED", archivedAt: new Date() } });
     return { kind: "archived" as const, vendor, eventId: event.id };
   });
 

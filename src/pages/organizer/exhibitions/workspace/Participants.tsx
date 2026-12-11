@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { readableCode } from "@/lib/eventLabels";
-import { ChevronLeft, ChevronRight, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, EyeOff, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -23,32 +24,17 @@ import {
   useUpdateEventParticipant,
 } from "@/hooks/organizer/useEventParticipants";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
-
-const labels: Record<ParticipantType, string> = {
-  PARTICIPANT: "All Participants",
-  SPEAKER: "Speakers",
-  SPONSOR: "Sponsors",
-  VENDOR: "Vendors",
-  PARTNER: "Partners",
-  STAFF: "Staff",
-};
-
-const moduleForType: Record<ParticipantType, keyof typeof moduleLabels> = {
-  PARTICIPANT: "PARTICIPANTS",
-  SPEAKER: "SPEAKERS",
-  SPONSOR: "SPONSORS",
-  VENDOR: "VENDORS",
-  PARTNER: "PARTNERS",
-  STAFF: "PARTICIPANTS",
-};
-
-const moduleLabels = {
-  PARTICIPANTS: "Participants",
-  SPEAKERS: "Speakers",
-  SPONSORS: "Sponsors",
-  VENDORS: "Vendors",
-  PARTNERS: "Partners",
-} as const;
+import { pageBounds } from "@/lib/visitorList";
+import {
+  MODULE_FOR_TAB,
+  MODULE_LABEL,
+  TAB_LABEL,
+  TAB_NOUN,
+  firstEnabledTab,
+  hiddenFromEventPage,
+  participantTypeLabel,
+  type ParticipantModule,
+} from "@/lib/participantList";
 
 const emptyForm = {
   name: "",
@@ -64,6 +50,8 @@ const emptyForm = {
   status: "ACTIVE" as "ACTIVE" | "INACTIVE",
 };
 
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
 export interface ParticipantsProps {
   eventId?: string;
   canEdit?: boolean;
@@ -73,7 +61,9 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   const workspaceContext = useOutletContext<EventWorkspaceContext | undefined>();
   const eventId = eventIdProp ?? workspaceContext?.exhibition.eventId;
   const canEdit = canEditProp ?? workspaceContext?.canEdit ?? false;
-  const [type, setType] = useState<ParticipantType>("PARTICIPANT");
+  const confirm = useConfirm();
+  const [chosenType, setChosenType] = useState<ParticipantType | null>(null);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"ACTIVE" | "INACTIVE" | "ARCHIVED">("ACTIVE");
   const [sortBy, setSortBy] = useState<ParticipantSort>("sortOrder");
@@ -89,8 +79,17 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
     () => new Set((modules.data ?? []).filter((item) => item.enabled).map((item) => item.moduleType)),
     [modules.data],
   );
-  const currentModule = moduleForType[type];
+  // Until the organizer picks a tab, open the first one that is switched on.
+  const type = chosenType ?? firstEnabledTab(PARTICIPANT_TYPES, enabledModules);
+  const currentModule = MODULE_FOR_TAB[type];
   const currentModuleEnabled = enabledModules.has(currentModule);
+  const noun = TAB_NOUN[type];
+  const tabName = type === "PARTICIPANT" ? "all participants" : TAB_LABEL[type].toLowerCase();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     setPage(1);
@@ -103,11 +102,13 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   const restore = useRestoreEventParticipant(eventId, type);
 
   const busy = create.isPending || update.isPending || setModule.isPending;
-  const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 25)));
+  const bounds = pageBounds(query.data?.page ?? page, query.data?.pageSize ?? 25, query.data?.total ?? 0);
+  // Staff are never shown on the event page (the server refuses it), so the form doesn't offer it.
+  const editingStaff = editing ? editing.participantType === "STAFF" : type === "STAFF";
 
   const openCreate = () => {
     setEditing(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm, isPublic: type !== "STAFF" });
     setShowForm(true);
   };
 
@@ -132,12 +133,13 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!form.name.trim()) {
-      toast.error("Name is required");
+      toast.error("Enter a name");
       return;
     }
     try {
       const payload = {
         ...form,
+        isPublic: editingStaff ? false : form.isPublic,
         name: form.name.trim(),
         title: form.title.trim() || undefined,
         organization: form.organization.trim() || undefined,
@@ -149,55 +151,65 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
       };
       if (editing) {
         await update.mutateAsync({ id: editing.id, data: payload });
-        toast.success(`${labels[type].replace("All ", "")} updated`);
+        toast.success(`${capitalize(noun)} updated`);
       } else {
         const { status: _status, ...createPayload } = payload;
         await create.mutateAsync(createPayload);
-        toast.success(`${labels[type].replace("All ", "")} added`);
+        toast.success(`${capitalize(noun)} added`);
       }
       setShowForm(false);
       setEditing(null);
       setPage(1);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to save participant");
+      toast.error(error instanceof Error ? error.message : `Couldn't save the ${noun}`);
     }
   };
 
-  const toggleModule = (moduleType: keyof typeof moduleLabels) => {
+  const toggleModule = async (moduleType: ParticipantModule) => {
+    const turningOff = enabledModules.has(moduleType);
+    if (turningOff) {
+      const ok = await confirm({
+        title: `Turn off ${MODULE_LABEL[moduleType]}?`,
+        description:
+          moduleType === "PARTICIPANTS"
+            ? "Participants and staff disappear from the event page, and you can't add or edit them until you turn this back on. Nothing is deleted."
+            : `${MODULE_LABEL[moduleType]} disappear from the event page, and you can't add or edit them until you turn this back on. Nothing is deleted.`,
+        confirmLabel: "Turn off",
+      });
+      if (!ok) return;
+    }
     setModule.mutate(
-      { moduleType, enabled: !enabledModules.has(moduleType) },
+      { moduleType, enabled: !turningOff },
       {
-        onSuccess: () => toast.success(`${moduleLabels[moduleType]} module ${enabledModules.has(moduleType) ? "disabled" : "enabled"}`),
-        onError: (error) => toast.error(error instanceof Error ? error.message : "Unable to update module"),
+        onSuccess: () => toast.success(`${MODULE_LABEL[moduleType]} turned ${turningOff ? "off" : "on"}`),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't change the module"),
       },
     );
   };
 
-  const title = useMemo(() => labels[type], [type]);
-
   if (!eventId) {
-    return <EmptyState title="Participant module is not available" description="This exhibition is not linked to an event yet. Complete the Event foundation/backfill before managing participants." />;
+    return <EmptyState title="Participants aren't available yet" description="This exhibition isn't set up for participants yet. Contact support if this doesn't change." />;
   }
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-semibold">Event participants</h2>
-        <p className="text-sm text-muted-foreground">Manage speakers, sponsors, vendors, partners, staff, and custom participants from one event-scoped workspace.</p>
+        <p className="text-sm text-muted-foreground">Speakers, sponsors, vendors, partners and staff for this event. Active, public people appear on the event page.</p>
       </div>
 
       {canEdit && (
         <div className="rounded-xl border bg-card p-4">
           <div className="mb-3">
             <h3 className="font-semibold">Participant modules</h3>
-            <p className="text-sm text-muted-foreground">Enable only the participant capabilities this event actually uses. Staff uses the shared Participants module; Partners uses the dedicated Partners module.</p>
+            <p className="text-sm text-muted-foreground">Turn on only what this event uses. Each module adds its tab here and its section on the event page. Staff belong to Participants and are never shown publicly.</p>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {(Object.keys(moduleLabels) as Array<keyof typeof moduleLabels>).map((moduleType) => {
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {(Object.keys(MODULE_LABEL) as ParticipantModule[]).map((moduleType) => {
               const enabled = enabledModules.has(moduleType);
               return (
-                <Button key={moduleType} type="button" variant={enabled ? "default" : "outline"} onClick={() => toggleModule(moduleType)} disabled={setModule.isPending} aria-pressed={enabled}>
-                  {moduleLabels[moduleType]}: {enabled ? "Enabled" : "Disabled"}
+                <Button key={moduleType} type="button" variant={enabled ? "default" : "outline"} onClick={() => void toggleModule(moduleType)} disabled={setModule.isPending || modules.isLoading} aria-pressed={enabled}>
+                  {MODULE_LABEL[moduleType]}: {enabled ? "On" : "Off"}
                 </Button>
               );
             })}
@@ -208,39 +220,43 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex gap-2 overflow-x-auto border-b">
           {PARTICIPANT_TYPES.map((item) => {
-            const enabled = enabledModules.has(moduleForType[item]);
+            const enabled = enabledModules.has(MODULE_FOR_TAB[item]);
             return (
               <button
                 key={item}
                 type="button"
                 disabled={!enabled}
-                onClick={() => { setType(item); setEditing(null); setShowForm(false); }}
+                onClick={() => { setChosenType(item); setEditing(null); setShowForm(false); }}
                 className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${type === item ? "border-primary text-primary font-medium" : "border-transparent text-muted-foreground"} ${!enabled ? "cursor-not-allowed opacity-40" : ""}`}
                 aria-current={type === item ? "page" : undefined}
-                title={!enabled ? `${moduleLabels[moduleForType[item]]} module is disabled` : undefined}
+                title={!enabled ? `${MODULE_LABEL[MODULE_FOR_TAB[item]]} is off` : undefined}
               >
-                {labels[item]}
+                {TAB_LABEL[item]}
               </button>
             );
           })}
         </div>
         {canEdit && currentModuleEnabled && (
-          <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add {type === "PARTICIPANT" ? "Participant" : type[0] + type.slice(1).toLowerCase()}</Button>
+          <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add {noun}</Button>
         )}
       </div>
 
-      {!currentModuleEnabled ? (
+      {modules.isLoading ? (
+        <LoadingState label="Loading participants..." />
+      ) : !currentModuleEnabled ? (
         <div className="rounded-xl border border-dashed p-8 text-center">
-          <h3 className="font-semibold">{moduleLabels[currentModule]} module is disabled</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Enable this module above before managing {title.toLowerCase()}.</p>
-          {canEdit && <Button className="mt-4" onClick={() => toggleModule(currentModule)}>Enable {moduleLabels[currentModule]}</Button>}
+          <h3 className="font-semibold">{MODULE_LABEL[currentModule]} is off for this event</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {canEdit ? `Turn it on to manage ${tabName}.` : `Ask an organizer with edit access to turn it on.`}
+          </p>
+          {canEdit && <Button className="mt-4" onClick={() => void toggleModule(currentModule)}>Turn on {MODULE_LABEL[currentModule]}</Button>}
         </div>
       ) : (
         <>
           <div className="flex flex-col gap-3 md:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${title.toLowerCase()}...`} aria-label={`Search ${title}`} />
+              <Input className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by name, role or organization" aria-label={`Search ${tabName}`} />
             </div>
             <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-10 rounded-md border border-input bg-background px-3 text-sm" aria-label="Participant status">
               <option value="ACTIVE">Active</option>
@@ -251,9 +267,9 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
               <option value="sortOrder">Display order</option>
               <option value="name">Name</option>
               <option value="organization">Organization</option>
-              <option value="createdAt">Created date</option>
+              <option value="createdAt">Date added</option>
             </select>
-            <Button type="button" variant="outline" onClick={() => setSortDir((value) => value === "asc" ? "desc" : "asc")} aria-label={`Sort direction: ${sortDir}`}>
+            <Button type="button" variant="outline" onClick={() => setSortDir((value) => value === "asc" ? "desc" : "asc")} aria-label={`Sort direction: ${sortDir === "asc" ? "ascending" : "descending"}`}>
               {sortDir === "asc" ? "Ascending" : "Descending"}
             </Button>
           </div>
@@ -261,22 +277,22 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
           {showForm && canEdit && (
             <form onSubmit={save} className="rounded-xl border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold">{editing ? `Edit ${title.replace("All ", "")}` : `Add ${title.replace("All ", "").replace(/s$/, "")}`}</h3>
+                <h3 className="font-semibold">{editing ? `Edit ${editing.name}` : `Add ${noun}`}</h3>
                 <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 {([
-                  ["name", "Name"],
-                  ["title", "Title / Role"],
-                  ["organization", "Organization"],
-                  ["email", "Email"],
-                  ["phone", "Phone"],
-                  ["website", "Website"],
-                  ["photoUrl", "Photo URL"],
-                ] as const).map(([key, label]) => (
+                  ["name", "Name", "text", undefined],
+                  ["title", "Title / Role", "text", undefined],
+                  ["organization", "Organization", "text", undefined],
+                  ["email", "Email", "email", undefined],
+                  ["phone", "Phone", "tel", undefined],
+                  ["website", "Website", "url", "https://"],
+                  ["photoUrl", "Photo URL", "url", "https://"],
+                ] as const).map(([key, label, inputType, placeholder]) => (
                   <div key={key} className="space-y-1">
                     <label className="text-sm font-medium" htmlFor={`participant-${key}`}>{label}</label>
-                    <Input id={`participant-${key}`} value={form[key]} onChange={(e) => setForm((current) => ({ ...current, [key]: e.target.value }))} type={key === "email" ? "email" : "text"} />
+                    <Input id={`participant-${key}`} value={form[key]} placeholder={placeholder} required={key === "name"} onChange={(e) => setForm((current) => ({ ...current, [key]: e.target.value }))} type={inputType} />
                   </div>
                 ))}
               </div>
@@ -285,8 +301,12 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
                 <Textarea id="participant-bio" value={form.bio} onChange={(e) => setForm((current) => ({ ...current, bio: e.target.value }))} rows={4} />
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isPublic} onChange={(e) => setForm((current) => ({ ...current, isPublic: e.target.checked }))} /> Public on event page</label>
-                <label className="flex items-center gap-2 text-sm"><span>Sort order</span><Input className="w-24" type="number" min={0} max={100000} value={form.sortOrder} onChange={(e) => setForm((current) => ({ ...current, sortOrder: Number(e.target.value) }))} /></label>
+                {editingStaff ? (
+                  <p className="text-sm text-muted-foreground">Staff are never shown on the event page.</p>
+                ) : (
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isPublic} onChange={(e) => setForm((current) => ({ ...current, isPublic: e.target.checked }))} /> Show on the event page</label>
+                )}
+                <label className="flex items-center gap-2 text-sm"><span>Display order</span><Input className="w-24" type="number" min={0} max={100000} value={form.sortOrder} onChange={(e) => setForm((current) => ({ ...current, sortOrder: Number(e.target.value) || 0 }))} /></label>
                 {editing && (
                   <label className="flex items-center gap-2 text-sm" htmlFor="participant-record-status"><span>Status</span>
                     <select id="participant-record-status" aria-label="Participant record status" value={form.status} onChange={(e) => setForm((current) => ({ ...current, status: e.target.value as typeof form.status }))} className="h-9 rounded-md border border-input bg-background px-2">
@@ -300,52 +320,63 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
             </form>
           )}
 
-          {query.isLoading ? <LoadingState label={`Loading ${title.toLowerCase()}...`} /> : query.isError ? (
-            <ErrorState title={`Unable to load ${title.toLowerCase()}`} description={query.error instanceof Error ? query.error.message : "Request failed"} onRetry={() => query.refetch()} />
+          {query.isLoading ? <LoadingState label={`Loading ${tabName}...`} /> : query.isError ? (
+            <ErrorState title={`Couldn't load ${tabName}`} description={query.error instanceof Error ? query.error.message : "Check your connection and try again."} onRetry={() => query.refetch()} />
           ) : query.data?.items.length ? (
             <>
               <div className="grid gap-3">
-                {query.data.items.map((item) => (
-                  <div key={item.id} className="rounded-xl border bg-card p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-medium">{item.name}</h3>
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{readableCode(item.status)}</span>
-                        </div>
-                        <p className="text-sm text-muted-foreground">{[item.title, item.organization].filter(Boolean).join(" · ") || "No role or organization"}</p>
-                        {item.email && <p className="text-sm mt-1">{item.email}</p>}
-                      </div>
-                      {canEdit && (
-                        <div className="flex gap-2">
-                          {item.status === "ARCHIVED" ? (
-                            <Button size="sm" variant="outline" onClick={() => restore.mutate(item.id, { onSuccess: () => toast.success("Restored"), onError: (e) => toast.error(e instanceof Error ? e.message : "Restore failed") })} disabled={restore.isPending}><RotateCcw className="mr-1 h-4 w-4" />Restore</Button>
-                          ) : (
-                            <>
-                              <Button size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>
-                              <Button size="sm" variant="ghost" onClick={() => archive.mutate(item.id, { onSuccess: () => toast.success("Archived"), onError: (e) => toast.error(e instanceof Error ? e.message : "Archive failed") })} disabled={archive.isPending}><Trash2 className="mr-1 h-4 w-4" />Archive</Button>
-                            </>
+                {query.data.items.map((item) => {
+                  const hidden = type === "STAFF" ? null : hiddenFromEventPage(item, enabledModules);
+                  return (
+                    <div key={item.id} className="rounded-xl border bg-card p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-medium">{item.name}</h3>
+                            {type === "PARTICIPANT" && <span className="rounded-full border px-2 py-0.5 text-xs">{participantTypeLabel(item)}</span>}
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{readableCode(item.status)}</span>
+                          </div>
+                          <p className="text-sm text-muted-foreground">{[item.title, item.organization].filter(Boolean).join(" · ") || "No role or organization"}</p>
+                          {item.email && <p className="text-sm mt-1">{item.email}</p>}
+                          {hidden && (
+                            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><EyeOff className="h-3 w-3" aria-hidden />{hidden}</p>
                           )}
                         </div>
-                      )}
+                        {canEdit && (
+                          <div className="flex gap-2">
+                            {item.status === "ARCHIVED" ? (
+                              <Button size="sm" variant="outline" onClick={() => restore.mutate(item.id, { onSuccess: () => toast.success(`Restored ${item.name}`), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't restore") })} disabled={restore.isPending}><RotateCcw className="mr-1 h-4 w-4" />Restore</Button>
+                            ) : (
+                              <>
+                                <Button size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>
+                                <Button size="sm" variant="ghost" onClick={() => archive.mutate(item.id, { onSuccess: () => toast.success(`Archived ${item.name}. Find it under Archived to restore it.`), onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't archive") })} disabled={archive.isPending}><Trash2 className="mr-1 h-4 w-4" />Archive</Button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex items-center justify-between border-t pt-4">
-                <p className="text-sm text-muted-foreground">Showing page {query.data.page} of {totalPages} · {query.data.total} total</p>
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  Showing {bounds.from}–{bounds.to} of {query.data.total} · Page {query.data.page} of {bounds.totalPages}
+                </p>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button>
-                  <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
+                  <Button variant="outline" size="sm" disabled={page >= bounds.totalPages} onClick={() => setPage((value) => Math.min(bounds.totalPages, value + 1))}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
                 </div>
               </div>
             </>
           ) : (
-            <EmptyState title={`No ${title.toLowerCase()} found`} description={search ? "Try a different search term." : `Add your first ${title.replace("All ", "").replace(/s$/, "").toLowerCase()} to this event.`} />
+            <EmptyState
+              title={search ? `No ${tabName} match “${search}”` : status === "ACTIVE" ? `No ${tabName} yet` : `No ${status === "ARCHIVED" ? "archived" : "inactive"} ${tabName}`}
+              description={search ? "Try a different search." : status === "ACTIVE" && canEdit ? `Add your first ${noun} to this event.` : "Switch the status filter to see the others."}
+            />
           )}
         </>
       )}
     </div>
   );
 }
-
