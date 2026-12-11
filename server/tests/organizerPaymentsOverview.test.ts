@@ -166,7 +166,7 @@ test("exports the filtered list as CSV and keeps formulas inert", async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
   const csv = await res.text();
-  const lines = csv.replace(/^﻿/, "").trim().split("\n");
+  const lines = csv.replace(/^\uFEFF/, "").trim().split("\n");
   assert.equal(lines.length, 2, csv);
   assert.ok(lines[1].includes(`"'=HYPERLINK(""x"")"`), lines[1]);
   assert.ok(lines[1].includes("Part refunded"));
