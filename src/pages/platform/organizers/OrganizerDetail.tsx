@@ -68,8 +68,9 @@ interface PaymentRow {
   amount: string | number;
   status: string;
   createdAt: string;
-  ticketBooking: { exhibition: { name: string } } | null;
-  stallBooking: { exhibition: { name: string } } | null;
+  /** What it paid for (tickets from either checkout, a stall, a plan or a banner). Set by the server. */
+  kind: "ticket" | "stall" | "plan" | "banner" | null;
+  forName: string | null;
 }
 
 function EditProfileDialog({
@@ -332,8 +333,8 @@ export default function PlatformOrganizerDetail() {
                 <tbody className="divide-y divide-border">
                   {payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="p-3 text-sm font-medium">{p.ticketBooking?.exhibition.name ?? p.stallBooking?.exhibition.name ?? "—"}</td>
-                      <td className="p-3 text-sm text-muted-foreground">{p.ticketBooking ? "Ticket" : p.stallBooking ? "Stall" : "—"}</td>
+                      <td className="p-3 text-sm font-medium">{p.forName ?? "—"}</td>
+                      <td className="p-3 text-sm text-muted-foreground">{p.kind ? { ticket: "Tickets", stall: "Stall", plan: "Plan", banner: "Banner" }[p.kind] : "—"}</td>
                       <td className="p-3 text-sm font-medium">{formatCurrency(Number(p.amount))}</td>
                       <td className="p-3">
                         <StatusBadge status={p.status} />
@@ -354,7 +355,7 @@ export default function PlatformOrganizerDetail() {
               <StatCard title="Published events" value={usage.activeExhibitionsCount} icon={Calendar} />
               <StatCard title="Team Members" value={usage.teamMemberCount} icon={Users} />
               <StatCard title="Tickets sold" value={usage.ticketBookingsCount} icon={Ticket} />
-              <StatCard title="Stall Bookings" value={usage.stallBookingsCount} icon={Ticket} />
+              <StatCard title="Stall bookings" value={usage.stallBookingsCount} icon={Ticket} />
               <StatCard title="Ticket revenue (net)" value={formatCurrency(usage.ticketRevenue)} icon={DollarSign} />
             </div>
           ) : (
