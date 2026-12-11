@@ -261,7 +261,8 @@ test.describe("Dashboard sidebar navigation audit", () => {
     const viewAll = page.getByRole("link", { name: /View All/ });
     await expect(viewAll).toBeVisible();
     await viewAll.click();
-    await expect(page).toHaveURL(/\/exhibitor-dashboard\/exhibitions$/);
+    // "View all" under confirmed exhibitions opens My bookings (the old Exhibitions page listed the same).
+    await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations$/);
     await expect(page.getByRole("heading", { name: "404", exact: true })).toHaveCount(0);
     await expect(page.getByText("Access Denied", { exact: true })).toHaveCount(0);
 
