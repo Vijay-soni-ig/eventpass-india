@@ -139,6 +139,11 @@ test.describe("Organizer Universal Event flows", () => {
 
     await page.goto("/organizer/exhibitions");
     await expect(page.getByRole("heading", { name: "Exhibitions" })).toBeVisible();
+    // The list shows the linked exhibition with its sales, and filters by status.
+    await expect(page.getByRole("article").first()).toBeVisible();
+    await expect(page.getByRole("article").first().getByText("Tickets sold")).toBeVisible();
+    await page.getByRole("group", { name: "Filter by status" }).getByRole("button", { name: /Archived/ }).click();
+    await expect(page).toHaveURL(/view=archived/);
   });
 
   test("an exhibition event has one hub: exhibition sections are tabs of the event, and lead back to it", async ({ page }) => {
@@ -617,7 +622,7 @@ test.describe("Organizer Universal Event flows", () => {
     await login(page);
     let requests = 0;
     let allowRecovery = false;
-    await page.route(/\/api\/exhibitions$/, async (route) => {
+    await page.route(/\/api\/exhibitions\/overview(?:\?.*)?$/, async (route) => {
       requests += 1;
       if (!allowRecovery) {
         await route.fulfill({
