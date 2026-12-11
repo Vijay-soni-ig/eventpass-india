@@ -93,6 +93,30 @@ describe("small colour blocks that are not stalls", () => {
   });
 });
 
+describe("letters are not stalls", () => {
+  it("ignores the hole inside thickly stroked lettering but keeps thinly outlined stalls", () => {
+    const img = blank(900, 500);
+    // Stalls: outlines 3 px thick around 100x60 boxes.
+    for (let c = 0; c < 4; c += 1) outline(img, 40 + c * 140, 300, 100, 60);
+    // Big lettering: the hole of each "O" is 34x30 inside a stroke 12 px thick.
+    for (let c = 0; c < 4; c += 1) {
+      const x = 60 + c * 120;
+      for (let t = 0; t < 12; t += 1) outline(img, x + t, 60 + t, 34 + 2 * 12 - 2 * t, 30 + 2 * 12 - 2 * t, 0, 1);
+    }
+    const found = detectStallShapes(img);
+    expect(found.length).toBe(4);
+    for (const shape of found) expect(Math.min(...shape.points.map((p) => p[1]))).toBeGreaterThan(250);
+  });
+
+  it("does not report a letter's hole a second time as a flat-colour block", () => {
+    const img = blank(900, 500);
+    for (let c = 0; c < 4; c += 1) outline(img, 40 + c * 140, 300, 100, 60);
+    const x = 100;
+    for (let t = 0; t < 12; t += 1) outline(img, x + t, 60 + t, 62 - 2 * t, 54 - 2 * t, 0, 1);
+    expect(detectStallShapes(img).every((s) => Math.min(...s.points.map((p) => p[1])) > 250)).toBe(true);
+  });
+});
+
 describe("narrow stalls", () => {
   it("keeps a column of narrow stalls beside much bigger ones", () => {
     const img = blank(900, 500);
