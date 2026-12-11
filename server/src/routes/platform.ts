@@ -1215,9 +1215,14 @@ router.get("/exhibitors", async (req, res) => {
   const { search, kycStatus, suspended, category, exhibitionId } = parsed.data;
 
   const rows = await prisma.$queryRaw<ExhibitorListRow[]>`
-    WITH participation_counts AS (
-      SELECT "exhibitorBusinessId" AS business_id, COUNT(*)::int AS participations
-      FROM exhibition_exhibitors GROUP BY "exhibitorBusinessId"
+    WITH
+    -- Exhibitions and standalone events (conferences, workshops...) they applied to or take part in.
+    participation_counts AS (
+      SELECT business_id, COUNT(*)::int AS participations FROM (
+        SELECT "exhibitorBusinessId" AS business_id FROM exhibition_exhibitors
+        UNION ALL
+        SELECT "exhibitorBusinessId" FROM event_exhibitor_participations
+      ) p GROUP BY business_id
     ),
     stall_counts AS (
       SELECT ee."exhibitorBusinessId" AS business_id, COUNT(s.id)::int AS stalls_booked
@@ -1229,10 +1234,11 @@ router.get("/exhibitors", async (req, res) => {
       FROM stalls s JOIN exhibition_exhibitors ee ON ee.id = s."exhibitionExhibitorId"
       WHERE s.status = 'reserved' GROUP BY ee."exhibitorBusinessId"
     ),
+    -- What they paid for stalls, less refunds (a partly refunded payment still counts what was kept).
     paid AS (
-      SELECT ee."exhibitorBusinessId" AS business_id, COALESCE(SUM(p.amount), 0) AS total_paid
+      SELECT ee."exhibitorBusinessId" AS business_id, COALESCE(SUM(p.amount - p."refundedAmount"), 0) AS total_paid
       FROM payments p JOIN stall_bookings sb ON sb."paymentId" = p.id JOIN exhibition_exhibitors ee ON ee.id = sb."exhibitionExhibitorId"
-      WHERE p.status = 'paid' GROUP BY ee."exhibitorBusinessId"
+      WHERE p.status IN ('paid', 'partially_refunded', 'refunded') GROUP BY ee."exhibitorBusinessId"
     )
     SELECT b.id, b."companyName", b."businessType", b."kycStatus", b.suspended, b."createdAt",
       u.id AS owner_id, u."fullName" AS owner_name, u.email AS owner_email, u.phone AS owner_phone,
@@ -1276,10 +1282,12 @@ router.get("/exhibitors", async (req, res) => {
 router.get("/exhibitors/:id", async (req, res) => {
   const exhibitor = await prisma.exhibitorBusiness.findUnique({
     where: { id: req.params.id },
-    include: { owner: { select: { id: true, fullName: true, email: true, phone: true } }, _count: { select: { participations: true } } },
+    include: { owner: { select: { id: true, fullName: true, email: true, phone: true } }, _count: { select: { participations: true, eventParticipations: true } } },
   });
   if (!exhibitor) return res.status(404).json({ error: "Exhibitor not found" });
-  res.json({ exhibitor });
+  // "participations" counts exhibitions and standalone events, as the Exhibitors list does.
+  const { eventParticipations, ...counts } = exhibitor._count;
+  res.json({ exhibitor: { ...exhibitor, _count: { ...counts, participations: counts.participations + eventParticipations } } });
 });
 
 const exhibitorProfileSchema = z.object({
