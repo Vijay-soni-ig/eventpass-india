@@ -9,8 +9,10 @@
  */
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseSvg } from "@/components/organizer/floorplan/vectorImport/svgParse";
+import { readPdfVectorWith } from "@/components/organizer/floorplan/vectorImport/pdfVector";
 import { parseDxf } from "@/components/organizer/floorplan/vectorImport/dxfParse";
 import { decodeImage } from "./decode";
 import { detectStallShapes } from "@/components/organizer/floorplan/vectorImport/rasterDetect";
@@ -64,17 +66,13 @@ function readExpected(): Map<string, number> {
   return out;
 }
 
-function measure(file: string, expected: number | null): Row {
+async function measure(file: string, expected: number | null): Promise<Row> {
   const started = Date.now();
   const format = formatOf(file);
   const row: Row = { file: path.basename(file), format, expected, detected: null, closestLayer: null, layers: 0, labelled: null, ms: 0, note: "" };
   try {
     const stat = statSync(file);
     if (stat.size > LIMITS.maxBytes) throw new Error("larger than the 10MB the app accepts");
-    if (format === "pdf") {
-      row.note = "PDFs are read in the browser only: export page 1 as a PNG (about 2400px wide) and measure that";
-      return row;
-    }
     if (format === "other") {
       row.note = "unsupported file type, skipped";
       return row;
@@ -82,7 +80,17 @@ function measure(file: string, expected: number | null): Row {
     let parsed: ParsedVector;
     if (format === "svg") parsed = parseSvg(readFileSync(file, "utf8"));
     else if (format === "dxf") parsed = parseDxf(readFileSync(file, "utf8"));
-    else parsed = { entities: detectStallShapes(decodeImage(readFileSync(file), file)), skipped: 0, source: "image" };
+    else if (format === "pdf") {
+      // Page 1's drawing instructions, as the app reads them (it falls back to detecting stalls in the rendered page for scans).
+      const pdfjs = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as Parameters<typeof readPdfVectorWith>[0];
+      pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(path.resolve("node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs")).href;
+      const vector = await readPdfVectorWith(pdfjs, new Uint8Array(readFileSync(file)));
+      if (!vector) {
+        row.note = "no readable drawing on page 1 (a scan or picture): the app detects stalls in the rendered page instead; export a PNG to measure that";
+        return row;
+      }
+      parsed = vector;
+    } else parsed = { entities: detectStallShapes(decodeImage(readFileSync(file), file)), skipped: 0, source: "image" };
 
     const candidates = buildCandidates(parsed.entities);
     const layers = summarizeLayers(candidates);
@@ -155,7 +163,7 @@ function markdown(rows: Row[], summary: ReturnType<typeof summarise>): string {
 }
 
 describe("floor plan import measurement", () => {
-  it("measures every plan in the folder", { timeout: 30 * 60 * 1000 }, () => {
+  it("measures every plan in the folder", { timeout: 30 * 60 * 1000 }, async () => {
     if (!existsSync(DIR)) {
       console.log(`\nNo plans folder at ${DIR}.\nCreate it, add plan files (and an expected.csv), then run again. See tools/floorplan-eval/README.md.\n`);
       return;
@@ -168,7 +176,8 @@ describe("floor plan import measurement", () => {
       console.log(`\nNo plan files in ${DIR}. Add .svg, .dxf, .png or .jpg files.\n`);
       return;
     }
-    const rows = files.map((f) => measure(path.join(DIR, f), expected.get(f.toLowerCase()) ?? null));
+    const rows: Row[] = [];
+    for (const f of files) rows.push(await measure(path.join(DIR, f), expected.get(f.toLowerCase()) ?? null));
     const summary = summarise(rows);
     const report = markdown(rows, summary);
     writeFileSync(path.join(REPORT_BASE, "report.md"), report);

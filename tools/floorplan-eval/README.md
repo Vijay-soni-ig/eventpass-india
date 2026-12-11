@@ -5,7 +5,7 @@ Runs the Import dialog's own readers and detector over a folder of real organize
 ## Use
 
 1. Put plan files in `tools/floorplan-eval/plans/` (ignored by git: these are customer files, never commit them). Supported: `.svg`, `.dxf`, `.png`, `.jpg`.
-   - **PDFs:** the app reads PDFs in the browser only. Export page 1 as a PNG about 2400px wide and measure that.
+   - **PDFs:** page 1's drawing instructions are read the way the app reads them (exact stalls and text labels). A scanned PDF or one with a picture placed on the page has no drawing and is reported as such: the app detects stalls in the rendered page for those, so export page 1 as a PNG about 2400px wide and measure that.
 2. Add `tools/floorplan-eval/plans/expected.csv` with the stall count you expect for each file (count them by eye on the plan):
 
    ```csv
@@ -35,7 +35,7 @@ Options (environment variables): `FLOORPLAN_DIR` plans folder, `TOLERANCE` allow
 
 - **Position and shape.** It compares counts, so a plan with the right count but wrong shapes still scores `ok`. Spot-check a few plans in the real dialog too.
 - **OCR of printed numbers.** Image stall numbers are read in the browser by the app; this tool does not run that step.
-- **PDF rendering.** See above.
+- **PDF rendering.** Scanned PDFs are not rendered here; see above.
 
 ## How to decide from the numbers
 

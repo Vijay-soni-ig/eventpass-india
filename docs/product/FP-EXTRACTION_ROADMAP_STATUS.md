@@ -92,3 +92,7 @@ What changed the number, in order of effect:
 Tried and dropped: a digits-only second read for small numbers (no plan improved), a 3x size band from 10 numbered stalls, and trusting outline colour on a 40% majority (each fixed one plan and broke another).
 
 Still open on these plans: colour-coded plans where few numbers are readable (expo19: 24 ticked of 38 real, because stall sizes and colours vary and only 13 numbers were read), small boxes such as doors and windows that look like narrow stalls (images (1): 21 ticked of 16), and pictures under about 1000px, which now show a warning in the dialog.
+
+## PDF plans are read from their drawing, 2026-12-11
+
+Most plans exported from CAD or design tools keep their stalls as vector paths inside the PDF. The import now reads page 1's drawing instructions (pdf.js operator list): rectangles and closed straight-line paths that are stroked or filled become shapes, loose lines are assembled into boxes, and the printed text becomes the stall codes. PDFs have no layers, so shapes are grouped by their fill or outline colour (stalls are usually coloured alike). A page with fewer than three stall-sized shapes in its drawing (a scan, a placed picture) falls back to detecting stalls in the rendered page as before. Measured on four generated PDFs (stroked rectangles with text, filled paths under a transform, loose lines, coloured blocks beside curved tables): all exact. No real organizer PDFs were available to test.

@@ -20,8 +20,8 @@ export type Entity = ShapeEntity | TextEntity;
 
 export interface ParsedVector {
   entities: Entity[];
-  /** Set when the shapes were detected from a raster image rather than read from a vector file. */
-  source?: "image";
+  /** "image": shapes detected from a raster image. "pdf": read from the drawing instructions of a PDF page. Unset for SVG and DXF. */
+  source?: "image" | "pdf";
   /** Pixel size of the source image; stalls are then placed as they sit in the image. */
   frame?: { width: number; height: number };
   /** The image (page 1 for a PDF) the shapes were detected in; needed to read the stall numbers afterwards. */

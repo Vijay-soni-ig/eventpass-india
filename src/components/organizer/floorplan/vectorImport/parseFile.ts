@@ -2,6 +2,8 @@ import { parseSvg } from "./svgParse";
 import { detectStallShapes } from "./rasterDetect";
 import { loadRasterImage } from "./imageLoad";
 import { isPdfFile, pdfFirstPageToImage, PdfConversionError } from "@/lib/pdfToImage";
+import { readPdfVector } from "./pdfVector";
+import { buildCandidates } from "./candidates";
 import type { DxfWorkerReply } from "./dxfWorker";
 import { LIMITS, VectorImportError, type ParsedVector } from "./types";
 
@@ -56,6 +58,30 @@ async function detectFromImage(file: File): Promise<ParsedVector> {
   return { entities: shapes, skipped: 0, source: "image", frame: { width: image.width, height: image.height }, imageFile: source };
 }
 
+/** A PDF page needs at least this many stall-sized shapes in its drawing before the drawing is trusted over the picture. */
+const MIN_PDF_STALLS = 3;
+
+/**
+ * Most plans exported to PDF keep their drawing as vector paths: those give exact stalls and the printed numbers as text.
+ * A scanned PDF or a picture placed on the page has none, and is detected from the rendered page instead.
+ */
+async function parsePdf(file: File): Promise<ParsedVector> {
+  const vector = await readPdfVector(file).catch((error) => {
+    if (error instanceof VectorImportError) throw error;
+    return null;
+  });
+  if (vector && vector.frame && buildCandidates(vector.entities).length >= MIN_PDF_STALLS) {
+    let image: File;
+    try {
+      image = (await pdfFirstPageToImage(file)).file;
+    } catch (error) {
+      throw new VectorImportError(error instanceof PdfConversionError ? error.message : "This PDF could not be read.");
+    }
+    return { ...vector, source: "pdf", imageFile: image };
+  }
+  return detectFromImage(file);
+}
+
 /** Reads an SVG or DXF file, or detects stalls in an image/PDF. Throws VectorImportError with a user-safe message. */
 export async function parseVectorFile(file: File): Promise<ParsedVector> {
   if (file.size > LIMITS.maxBytes) throw new VectorImportError("This file is too large to import (max 10MB).");
@@ -66,6 +92,7 @@ export async function parseVectorFile(file: File): Promise<ParsedVector> {
   }
   const isRaster = RASTER_TYPES.includes(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name) || isPdfFile(file);
   if (!isSvg && !isDxf && !isRaster) throw new VectorImportError("Choose an SVG, DXF, image or PDF file.");
+  if (isPdfFile(file) && !isSvg && !isDxf) return parsePdf(file);
   if (isRaster && !isSvg && !isDxf) return detectFromImage(file);
   const text = await file.text();
   return isSvg ? parseSvg(text) : parseDxfInWorker(text);

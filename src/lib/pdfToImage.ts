@@ -10,6 +10,11 @@ const MAX_IMAGE_BYTES = 4.8 * 1024 * 1024;
 
 export class PdfConversionError extends Error {}
 
+/** Render scale for a page of this size (PDF points): longest side up to MAX_RENDER_SIDE pixels, at most 4x. */
+export function pdfRenderScale(pageWidth: number, pageHeight: number): number {
+  return Math.min(4, MAX_RENDER_SIDE / Math.max(pageWidth, pageHeight));
+}
+
 export interface PdfConversionResult {
   file: File;
   pageCount: number;
@@ -39,7 +44,7 @@ export async function pdfFirstPageToImage(file: File): Promise<PdfConversionResu
     const pdf = await loadingTask.promise;
     const page = await pdf.getPage(1);
     const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(4, MAX_RENDER_SIDE / Math.max(base.width, base.height));
+    const scale = pdfRenderScale(base.width, base.height);
     const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement("canvas");
