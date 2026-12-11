@@ -172,3 +172,19 @@ describe("parseDxf: other ways CAD programs draw stalls", () => {
   });
 });
 
+describe("parseDxf: drawing units", () => {
+  const withUnits = (units: number) =>
+    dxf([0, "SECTION"], [2, "HEADER"], [9, "$INSUNITS"], [70, units], [0, "ENDSEC"], [0, "SECTION"], [2, "ENTITIES"], ...rect("S", 0, 0, 3000, 3000), [0, "ENDSEC"], [0, "EOF"]);
+
+  it("reads metres per unit from $INSUNITS", () => {
+    expect(parseDxf(withUnits(4)).metresPerUnit).toBeCloseTo(0.001);
+    expect(parseDxf(withUnits(6)).metresPerUnit).toBe(1);
+    expect(parseDxf(withUnits(1)).metresPerUnit).toBeCloseTo(0.0254);
+  });
+
+  it("says nothing when the file is unitless or has no header", () => {
+    expect(parseDxf(withUnits(0)).metresPerUnit).toBeUndefined();
+    expect(parseDxf(doc(rect("S", 0, 0, 10, 10))).metresPerUnit).toBeUndefined();
+  });
+});
+

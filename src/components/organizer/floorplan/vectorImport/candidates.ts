@@ -287,16 +287,31 @@ const formatMetres = (value: number) => {
 };
 
 /**
+ * The shorter side of a typical stall in metres, from a file that states its own units (metres per drawing unit).
+ * Null when the file does not say, or the answer is not a believable stall (under 0.5 m or over 30 m: a wrong unit).
+ */
+export function typicalSideMetres(candidates: RectCandidate[], metresPerUnit: number | undefined): number | null {
+  if (!metresPerUnit || !(metresPerUnit > 0) || candidates.length === 0) return null;
+  const metres = median(candidates.map((c) => Math.min(c.width, c.height))) * metresPerUnit;
+  return metres >= 0.5 && metres <= 30 ? Math.round(metres * 100) / 100 : null;
+}
+
+/**
  * Real-world size labels ("3 x 2.5 m") for stalls whose drawing units are unknown. The organizer says
  * how long the shorter side of a typical stall really is; every stall is then scaled from the drawing's
  * median shorter side. Returns an empty map when the input is unusable.
  */
 export function sizeLabels(candidates: RectCandidate[], typicalShorterSideMetres: number): Map<string, string> {
-  const labels = new Map<string, string>();
-  if (!(typicalShorterSideMetres > 0) || !Number.isFinite(typicalShorterSideMetres) || candidates.length === 0) return labels;
+  if (!(typicalShorterSideMetres > 0) || !Number.isFinite(typicalShorterSideMetres) || candidates.length === 0) return new Map();
   const typical = median(candidates.map((c) => Math.min(c.width, c.height)));
-  if (!(typical > 0)) return labels;
-  const metresPerUnit = typicalShorterSideMetres / typical;
+  if (!(typical > 0)) return new Map();
+  return sizeLabelsFromScale(candidates, typicalShorterSideMetres / typical);
+}
+
+/** Size labels from a known scale (metres per drawing unit), for files that state their own units. */
+export function sizeLabelsFromScale(candidates: RectCandidate[], metresPerUnit: number): Map<string, string> {
+  const labels = new Map<string, string>();
+  if (!(metresPerUnit > 0) || !Number.isFinite(metresPerUnit)) return labels;
   for (const c of candidates) {
     const a = c.width * metresPerUnit;
     const b = c.height * metresPerUnit;

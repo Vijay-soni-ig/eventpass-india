@@ -26,6 +26,8 @@ export interface ParsedVector {
   frame?: { width: number; height: number };
   /** The image (page 1 for a PDF) the shapes were detected in; needed to read the stall numbers afterwards. */
   imageFile?: File;
+  /** Real-world metres per drawing unit, when the file says so itself (DXF drawing units, an SVG sized in mm/cm/in). Unset when unknown. */
+  metresPerUnit?: number;
   /** Pages in the PDF the shapes came from (set for PDFs only); the shapes are from the page asked for. */
   pageCount?: number;
   /** Entities skipped because they were unsupported (curves-only paths, images...). */

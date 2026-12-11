@@ -27,6 +27,7 @@ export interface DxfEntityLike {
   rowSpacing?: number;
 }
 export interface DxfLike {
+  header?: Record<string, unknown>;
   entities?: DxfEntityLike[];
   blocks?: Record<string, { position?: DxfPoint; entities?: DxfEntityLike[] }>;
 }
@@ -75,6 +76,9 @@ function compose(outer: Transform | null, inner: Transform): Transform {
 
 /** Blocks may be placed inside blocks (a hall made of booth blocks); deeper than this is skipped rather than risking cycles. */
 const MAX_BLOCK_DEPTH = 4;
+
+/** Metres per drawing unit for the DXF $INSUNITS codes that name a length unit (0 = unitless, and the rest are not plan scales). */
+const INSUNITS_METRES: Record<number, number> = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1, 10: 0.9144 };
 
 /** Reads DXF entities into shapes and text. DXF is Y-up, so Y is flipped to match the plan canvas (Y down). */
 export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.maxEntities): ParsedVector {
@@ -180,7 +184,8 @@ export function extractDxfEntities(dxf: DxfLike, maxEntities: number = LIMITS.ma
   for (const e of dxf.entities ?? []) visit(e, null, "", 0);
   const loops = shapesFromSegments(segments);
   entities.push(...loops.shapes);
-  return { entities, skipped: skipped + loops.unused };
+  const units = Number(dxf.header?.$INSUNITS);
+  return { entities, skipped: skipped + loops.unused, metresPerUnit: INSUNITS_METRES[units] };
 }
 
 /** Parses text DXF. Binary DXF is not supported. Runs in a Web Worker (pure JS parser). */

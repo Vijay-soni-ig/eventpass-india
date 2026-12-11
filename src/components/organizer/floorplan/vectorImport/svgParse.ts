@@ -142,6 +142,20 @@ const MAX_USE_DEPTH = 4;
 
 const SKIP_TAGS = new Set(["defs", "clippath", "mask", "symbol", "style", "script", "metadata", "title", "desc"]);
 
+const LENGTH_UNIT_METRES: Record<string, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, pt: 0.0254 / 72, pc: 0.0254 / 6 };
+
+/**
+ * Metres per drawing unit, when the SVG is sized in a physical unit (width="400mm") and has a viewBox: the viewBox
+ * width then spans that many metres. A size in pixels (or none) says nothing about the real plan, so it gives null.
+ */
+export function svgMetresPerUnit(root: Element): number | null {
+  const width = /^\s*([0-9.]+)\s*(mm|cm|m|in|pt|pc)\s*$/i.exec(root.getAttribute("width") ?? "");
+  const box = nums(root.getAttribute("viewBox") ?? "");
+  if (!width || box.length !== 4 || !(box[2] > 0)) return null;
+  const metres = Number(width[1]) * LENGTH_UNIT_METRES[width[2].toLowerCase()];
+  return metres > 0 && Number.isFinite(metres) ? metres / box[2] : null;
+}
+
 /** Reads a parsed SVG document into shapes and text. Never inserts the SVG into the page. */
 export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.maxEntities): ParsedVector {
   const root = doc.documentElement;
@@ -250,7 +264,7 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
   walk(root, IDENTITY);
   const loops = shapesFromSegments(segments);
   entities.push(...loops.shapes);
-  return { entities, skipped: skipped + loops.unused };
+  return { entities, skipped: skipped + loops.unused, metresPerUnit: svgMetresPerUnit(root) ?? undefined };
 }
 
 /** Parses SVG text. DOMParser builds an inert document: scripts never run and nothing is rendered. */
