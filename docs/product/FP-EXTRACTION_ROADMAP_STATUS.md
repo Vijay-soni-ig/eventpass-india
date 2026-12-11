@@ -77,3 +77,18 @@ Measured with `tools/floorplan-eval` (see its README). All files were PNG/JPG; n
 - Two changes reduce that (this PR): shapes nested inside a larger stall-sized box are dropped (the chair inside a table box), and once numbers are read, unnumbered shapes more than 5x bigger or smaller than the numbered stalls are unticked in the review screen (never removed, never when fewer than 5 numbers were read). On that plan the 42 tables were all unticked. The review preview now shows the plan picture under the boxes, with each box's code.
 - Several files in the folder were not exhibition plans (a church, an auditorium, offices), so their counts say nothing.
 - Still missing: expected stall counts per plan for a real pass-rate, and real DXF/SVG/PDF plans.
+
+## Real-plan check with hand counts, 2026-12-11
+
+Stalls were counted by hand on 10 of the plan images (stored locally in `plans/expected.csv`, not committed). `npm run eval:floorplans:ocr` now reports, per plan and in total, how many stalls the review screen would leave ticked against that count. Error total (sum of the absolute differences over the counted stalls): **14% at the start of this round, 9% after it** (63 to about 42 of 455).
+
+What changed the number, in order of effect:
+
+- **Reading the number only:** the reader keeps the largest line in a box (not "6 m2" under the number), ignores outline pieces, tries lettering turned either way, and enlarges small crops bicubically. Codes read on the estiv plan went from 19 to 34 (31 real stalls; a few reads are noise); on the small exhibition_floor_plan from 6 to 12 (13 real).
+- **Numbers printed beside empty boxes** are read from a strip next to the box (architectural-style plans): 40 to 50 of 51 on the plan that had ten narrow stalls with numbers outside.
+- **Narrow stalls** were being dropped as "letter counters"; a small region whose short side is a stall's width is now kept.
+- **Not-a-stall boxes** are unticked once numbers dominate: boxes holding a word (Catering), boxes filled with, or outlined in, a colour no numbered stall has, and (with 15+ numbered) boxes outside a 3x size band.
+
+Tried and dropped: a digits-only second read for small numbers (no plan improved), a 3x size band from 10 numbered stalls, and trusting outline colour on a 40% majority (each fixed one plan and broke another).
+
+Still open on these plans: colour-coded plans where few numbers are readable (expo19: 24 ticked of 38 real, because stall sizes and colours vary and only 13 numbers were read), small boxes such as doors and windows that look like narrow stalls (images (1): 21 ticked of 16), and pictures under about 1000px, which now show a warning in the dialog.
