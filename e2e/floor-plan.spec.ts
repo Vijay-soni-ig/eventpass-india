@@ -109,6 +109,36 @@ function stallPdf(withText: boolean): Buffer {
   return Buffer.from(pdf, "latin1");
 }
 
+/** A two-page vector PDF: a cover page with only a line, then a page with six labelled stalls. */
+function coverAndStallsPdf(): Buffer {
+  const cover = "0.5 w 60 200 m 540 200 l S\n"; // a rule under a title: nothing stall-like
+  let stalls = "";
+  for (let i = 0; i < 6; i += 1) {
+    const x = 40 + (i % 3) * 180;
+    const y = 250 - Math.floor(i / 3) * 110;
+    stalls += `${x} ${y} 150 80 re S\nBT /F1 14 Tf ${x + 55} ${y + 35} Td (H${i + 1}) Tj ET\n`;
+  }
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    `<< /Length ${cover.length} >>\nstream\n${cover}\nendstream`,
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    `<< /Length ${stalls.length} >>\nstream\n${stalls}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
 test.describe("Floor plan", () => {
   test("organizer places stalls, adds plan elements, uses undo/redo and publishes", async ({ page }) => {
     test.setTimeout(120_000);
@@ -696,6 +726,24 @@ test.describe("Floor plan", () => {
     await expect(page.getByText(/Stalls were read from the PDF's own drawing/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
     await expect(page.getByText("Stall numbers", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+  });
+
+  test("a PDF whose first page has no stalls lets the organizer choose another page", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.pdf", mimeType: "application/pdf", buffer: coverAndStallsPdf() });
+
+    await expect(page.getByText(/No stalls were detected on page 1/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/This PDF has 2 pages/)).toBeVisible();
+    await page.locator("#import-pdf-page").click();
+    await page.getByRole("option", { name: "Page 2" }).click();
+
+    await expect(page.getByLabel("Stall code")).toHaveCount(6, { timeout: 30_000 });
+    const values = await page.getByLabel("Stall code").evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value).sort());
+    expect(values).toEqual(["H1", "H2", "H3", "H4", "H5", "H6"]);
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 });

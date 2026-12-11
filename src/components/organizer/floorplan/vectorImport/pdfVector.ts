@@ -179,18 +179,18 @@ export function entitiesFromPdf(
 
 type PdfJs = typeof import("pdfjs-dist");
 
-/** Reads page 1 of PDF bytes with the given pdf.js (the browser build in the app, the Node build in tests and tools). */
-export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array): Promise<ParsedVector | null> {
+/** Reads one page (the first by default) of PDF bytes with the given pdf.js (the browser build in the app, the Node build in tests and tools). */
+export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array, pageNumber = 1): Promise<ParsedVector | null> {
   const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
   try {
     const pdf = await loadingTask.promise;
-    const page = await pdf.getPage(1);
+    const page = await pdf.getPage(Math.min(Math.max(1, Math.floor(pageNumber) || 1), pdf.numPages));
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: pdfRenderScale(base.width, base.height) });
     const [list, content] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
     const text = content.items.filter((item): item is typeof item & { str: string; transform: number[] } => "str" in item).map((item) => ({ str: item.str, transform: item.transform }));
     const parsed = entitiesFromPdf(pdfjs.OPS as unknown as PdfOps, list as unknown as PdfOperatorList, text, viewport.transform as Matrix);
-    return { ...parsed, frame: { width: Math.max(1, Math.floor(viewport.width)), height: Math.max(1, Math.floor(viewport.height)) } };
+    return { ...parsed, pageCount: pdf.numPages, frame: { width: Math.max(1, Math.floor(viewport.width)), height: Math.max(1, Math.floor(viewport.height)) } };
   } catch (error) {
     if (error instanceof VectorImportError) throw error;
     return null;
@@ -200,12 +200,12 @@ export async function readPdfVectorWith(pdfjs: PdfJs, data: Uint8Array): Promise
 }
 
 /**
- * Reads page 1 of a PDF as vector drawing: exact stall outlines and the text printed next to them, no
+ * Reads a page of a PDF as vector drawing: exact stall outlines and the text printed next to them, no
  * picture detection or number reading needed. Returns null when the page has no usable drawing (a scan or
  * a picture placed on the page), so the caller can fall back to detecting stalls in the rendered image.
  */
-export async function readPdfVector(file: File): Promise<ParsedVector | null> {
+export async function readPdfVector(file: File, pageNumber = 1): Promise<ParsedVector | null> {
   const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  return readPdfVectorWith(pdfjs, new Uint8Array(await file.arrayBuffer()));
+  return readPdfVectorWith(pdfjs, new Uint8Array(await file.arrayBuffer()), pageNumber);
 }

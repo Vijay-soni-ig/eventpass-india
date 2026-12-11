@@ -49,6 +49,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
   const [skipped, setSkipped] = useState(0);
+  // A PDF may have several pages (one per hall); the file is kept so another page can be read without choosing it again.
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPages, setPdfPages] = useState(1);
   const [error, setError] = useState("");
   const [parsing, setParsing] = useState(false);
   // Each file choice gets a number; a slow earlier file must not overwrite a later one.
@@ -148,22 +152,44 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     setAutoUnticked(new Set());
   }
 
-  async function handleFile(file: File) {
+  async function handleFile(file: File, page = 1) {
     const id = ++requestId.current;
     reset();
     setFileName(file.name);
     setParsing(true);
+    // Choosing a different file starts again at page 1; choosing another page of the same file keeps it.
+    if (file !== pdfFile) {
+      setPdfFile(null);
+      setPdfPages(1);
+    }
+    setPdfPage(page);
     try {
-      const parsed = await parseVectorFile(file);
+      const parsed = await parseVectorFile(file, page);
+      if (id === requestId.current && parsed.pageCount !== undefined) {
+        setPdfFile(file);
+        setPdfPages(parsed.pageCount);
+      }
       const found = summarizeLayers(buildCandidates(parsed.entities));
       if (id !== requestId.current) return;
-      if (found.length === 0) throw new VectorImportError("No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes.");
+      if (found.length === 0) {
+        const none = new VectorImportError(
+          parsed.pageCount && parsed.pageCount > 1
+            ? `No stall-sized shapes were found on page ${page}. Choose another page.`
+            : "No stall-sized shapes were found in this file. Check that stalls are drawn as rectangles or closed shapes."
+        );
+        none.pageCount = parsed.pageCount;
+        throw none;
+      }
       setEntities(parsed.entities);
       setParsedMeta({ source: parsed.source, frame: parsed.frame, imageFile: parsed.imageFile });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
     } catch (err) {
       if (id !== requestId.current) return;
+      if (err instanceof VectorImportError && err.pageCount !== undefined) {
+        setPdfFile(file);
+        setPdfPages(err.pageCount);
+      }
       setError(err instanceof VectorImportError ? err.message : "This file could not be read.");
     } finally {
       if (id === requestId.current) setParsing(false);
@@ -224,6 +250,25 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
               </p>
             )}
             {fileName && !error && !parsing && entities && <p className="text-xs text-muted-foreground">{fileName}</p>}
+            {pdfFile && pdfPages > 1 && (
+              <div className="flex items-center gap-2 pt-1">
+                <Label htmlFor="import-pdf-page" className="text-xs font-normal text-muted-foreground">
+                  This PDF has {pdfPages} pages. Page to import
+                </Label>
+                <Select value={String(pdfPage)} onValueChange={(value) => void handleFile(pdfFile, Number(value))} disabled={pending || parsing}>
+                  <SelectTrigger id="import-pdf-page" className="h-8 w-24">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: Math.min(pdfPages, 50) }, (_, i) => (
+                      <SelectItem key={i + 1} value={String(i + 1)}>
+                        Page {i + 1}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {error && (

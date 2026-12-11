@@ -28,7 +28,8 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Prom
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-export async function pdfFirstPageToImage(file: File): Promise<PdfConversionResult> {
+/** Renders one page (the first by default) of a PDF to an image file. */
+export async function pdfFirstPageToImage(file: File, pageNumber = 1): Promise<PdfConversionResult> {
   if (file.size > MAX_PDF_BYTES) throw new PdfConversionError("This PDF is too large (max 20MB).");
 
   // Loaded on demand: pdf.js is large and only needed when someone picks a PDF.
@@ -42,7 +43,7 @@ export async function pdfFirstPageToImage(file: File): Promise<PdfConversionResu
   const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
   try {
     const pdf = await loadingTask.promise;
-    const page = await pdf.getPage(1);
+    const page = await pdf.getPage(Math.min(Math.max(1, Math.floor(pageNumber) || 1), pdf.numPages));
     const base = page.getViewport({ scale: 1 });
     const scale = pdfRenderScale(base.width, base.height);
     const viewport = page.getViewport({ scale });
