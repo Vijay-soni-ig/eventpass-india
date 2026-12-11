@@ -261,7 +261,8 @@ test.describe("Dashboard sidebar navigation audit", () => {
     const viewAll = page.getByRole("link", { name: /View All/ });
     await expect(viewAll).toBeVisible();
     await viewAll.click();
-    await expect(page).toHaveURL(/\/exhibitor-dashboard\/exhibitions$/);
+    // "View all" under confirmed exhibitions opens My bookings (the old Exhibitions page listed the same).
+    await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations$/);
     await expect(page.getByRole("heading", { name: "404", exact: true })).toHaveCount(0);
     await expect(page.getByText("Access Denied", { exact: true })).toHaveCount(0);
 
@@ -308,14 +309,15 @@ test.describe("Dashboard sidebar navigation audit", () => {
       await route.continue();
     });
 
+    // The old Exhibitions page now lands on My bookings, which lists the same participations.
     await page.goto("/exhibitor-dashboard/exhibitions");
-    await expect(page.getByText("Could not load your exhibitions.")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("alert")).toContainText("Could not load your exhibitions.");
-    await expect(page.getByText("No exhibitions found", { exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations$/);
+    await expect(page.getByText("Couldn't load your applications.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("alert")).toContainText("Couldn't load your applications.");
 
     allowRecovery = true;
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("heading", { name: "Exhibitions", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My bookings", exact: true })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect.poll(() => participationRequests, {
       message: "retry should re-request the exhibitor participation list",

@@ -174,7 +174,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-medium">Confirmed exhibitions</h2>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
-            <Link to="/exhibitor-dashboard/exhibitions">
+            <Link to="/exhibitor-dashboard/participations">
               View All <ArrowRight className="w-3 h-3 ml-1" />
             </Link>
           </Button>

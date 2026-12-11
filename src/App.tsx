@@ -59,12 +59,10 @@ const Documents = lazy(() => import("./pages/exhibitor/documents/Documents"));
 const Leads = lazy(() => import("./pages/exhibitor/leads/Leads"));
 const LeadDetail = lazy(() => import("./pages/exhibitor/leads/LeadDetail"));
 const UniversalLeadCapture = lazy(() => import("./pages/exhibitor/leads/UniversalLeadCapture"));
-const ExhibitionsList = lazy(() => import("./pages/exhibitor/exhibitions/ExhibitionsList"));
 const CreateExhibition = lazy(() => import("./pages/exhibitor/exhibitions/CreateExhibition"));
 const Sales = lazy(() => import("./pages/exhibitor/sales/Sales"));
 const Tickets = lazy(() => import("./pages/exhibitor/tickets/Tickets"));
 const Stalls = lazy(() => import("./pages/exhibitor/stalls/Stalls"));
-const Attendees = lazy(() => import("./pages/exhibitor/attendees/Attendees"));
 const Scanner = lazy(() => import("./pages/exhibitor/scanner/Scanner"));
 const Analytics = lazy(() => import("./pages/exhibitor/analytics/Analytics"));
 const ExhibitorSettings = lazy(() => import("./pages/exhibitor/settings/Settings"));
@@ -222,12 +220,13 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/leads" element={<Leads />} />
                   <Route path="/exhibitor-dashboard/leads/:id" element={<LeadDetail />} />
                   <Route path="/exhibitor-dashboard/leads/capture" element={<UniversalLeadCapture />} />
-                  <Route path="/exhibitor-dashboard/exhibitions" element={<ExhibitionsList />} />
+                  {/* Both listed the same things as My bookings and Leads; old links land there. */}
+                  <Route path="/exhibitor-dashboard/exhibitions" element={<Navigate to="/exhibitor-dashboard/participations" replace />} />
                   <Route path="/exhibitor-dashboard/exhibitions/new" element={<CreateExhibition />} />
                   <Route path="/exhibitor-dashboard/sales" element={<Sales />} />
                   <Route path="/exhibitor-dashboard/tickets" element={<Tickets />} />
                   <Route path="/exhibitor-dashboard/stalls" element={<Stalls />} />
-                  <Route path="/exhibitor-dashboard/attendees" element={<Attendees />} />
+                  <Route path="/exhibitor-dashboard/attendees" element={<Navigate to="/exhibitor-dashboard/leads" replace />} />
                   <Route path="/exhibitor-dashboard/scanner" element={<Scanner />} />
                   <Route path="/exhibitor-dashboard/analytics" element={<Analytics />} />
                   <Route path="/exhibitor-dashboard/settings" element={<ExhibitorSettings />} />

@@ -11,10 +11,10 @@ export function readOnlyReason(participation: Participation, canManage: boolean,
     case "applied":
       return "You can reserve a stall once the organizer approves your application.";
     case "stall_pending":
-      return "Select a stall from My participations to continue.";
+      return "Select a stall from My bookings to continue.";
     case "stall_reserved":
     case "payment_pending":
-      return "You already hold a stall. Finish booking it from My participations, or let the hold lapse to pick another.";
+      return "You already hold a stall. Finish booking it from My bookings, or let the hold lapse to pick another.";
     case "confirmed":
       return "Your booking is confirmed. Your stall is outlined on the map.";
     default:

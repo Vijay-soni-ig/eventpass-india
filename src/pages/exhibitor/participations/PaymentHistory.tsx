@@ -47,7 +47,7 @@ export default function PaymentHistory() {
   return (
     <div className="space-y-6">
       <DashboardBreadcrumb
-        items={[{ label: "My participations", to: "/exhibitor-dashboard/participations" }]}
+        items={[{ label: "My bookings", to: "/exhibitor-dashboard/participations" }]}
         page="Payment History"
       />
       <div className="flex items-center gap-4">
