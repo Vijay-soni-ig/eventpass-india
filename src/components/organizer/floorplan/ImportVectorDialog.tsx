@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, fitToCanvas, fitToFrame, sizeLabels, summarizeLayers } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
@@ -65,6 +65,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
   const [typicalSide, setTypicalSide] = useState("");
+  // The size filled in from the file's own drawing units (shown so the organizer knows where it came from), or "" when typed.
+  const [sizeFromFile, setSizeFromFile] = useState("");
+  const [unitScale, setUnitScale] = useState<number | undefined>(undefined);
   const [price, setPrice] = useState("");
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
@@ -83,7 +86,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
   );
 
   // Per-stall sizes from the organizer's one real-world measurement; a typed size label overrides them.
-  const sizes = useMemo(() => sizeLabels(candidates, Number(typicalSide)), [candidates, typicalSide]);
+  // A size taken from the file's own units is exact for every stall, whichever layers are chosen; a typed one is scaled from the median.
+  const sizes = useMemo(
+    () => (unitScale && typicalSide !== "" && typicalSide === sizeFromFile ? sizeLabelsFromScale(candidates, unitScale) : sizeLabels(candidates, Number(typicalSide))),
+    [candidates, typicalSide, sizeFromFile, unitScale]
+  );
 
   // The plan picture itself, so each box can be checked against what it sits on.
   const [previewUrl, setPreviewUrl] = useState("");
@@ -150,6 +157,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
     setCodeEdits({});
     setExcluded(new Set());
     setAutoUnticked(new Set());
+    setTypicalSide("");
+    setSizeFromFile("");
+    setUnitScale(undefined);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -184,6 +194,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
       setParsedMeta({ source: parsed.source, frame: parsed.frame, imageFile: parsed.imageFile });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
+      // A file that states its units gives real stall sizes without asking.
+      const side = typicalSideMetres(buildCandidates(parsed.entities).filter((c) => c.layer === found[0].layer), parsed.metresPerUnit);
+      if (side !== null) {
+        setTypicalSide(String(side));
+        setSizeFromFile(String(side));
+        setUnitScale(parsed.metresPerUnit);
+      }
     } catch (err) {
       if (id !== requestId.current) return;
       if (err instanceof VectorImportError && err.pageCount !== undefined) {
@@ -340,6 +357,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                       : sizes.size > 0
                         ? `Each stall gets its own size from the drawing, for example ${Array.from(sizes.values())[0]}.`
                         : "Leave blank to skip. Otherwise each stall is labelled with its real size, worked out from the drawing."}
+                    {sizeFromFile !== "" && typicalSide === sizeFromFile && " This size comes from the units stated in the file; change it if the plan is not drawn to scale."}
                   </p>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseSvg, parseTransform, pathToPolygon } from "./svgParse";
-import { assignLabels, buildCandidates, containsPoint, fitToCanvas, rectFromPoints, summarizeLayers } from "./candidates";
+import { parseSvg, parseTransform, pathToPolygon, svgMetresPerUnit } from "./svgParse";
+import { assignLabels, buildCandidates, containsPoint, fitToCanvas, rectFromPoints, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./candidates";
 import { assignCodes, codeIssues } from "./codes";
 import { VectorImportError, type Point } from "./types";
 
@@ -84,6 +84,33 @@ describe("parseSvg: <use>", () => {
     const { entities, skipped } = parseSvg(`<svg ${NS}><defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><use href="#nothing"/></svg>`);
     expect(entities).toHaveLength(0);
     expect(skipped).toBeGreaterThan(0);
+  });
+});
+
+describe("units stated by the file", () => {
+  const svg = (attrs: string) => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}><rect x="0" y="0" width="3000" height="3000"/></svg>`;
+
+  it("works out metres per unit from a physical width and a viewBox", () => {
+    expect(parseSvg(svg('width="12000mm" viewBox="0 0 12000 6000"')).metresPerUnit).toBeCloseTo(0.001);
+    expect(parseSvg(svg('width="40cm" viewBox="0 0 400 200"')).metresPerUnit).toBeCloseTo(0.001);
+    expect(parseSvg(svg('width="10in" viewBox="0 0 100 50"')).metresPerUnit).toBeCloseTo(0.00254);
+  });
+
+  it("says nothing for pixel or missing sizes, or when there is no viewBox", () => {
+    expect(parseSvg(svg('width="800" height="600" viewBox="0 0 800 600"')).metresPerUnit).toBeUndefined();
+    expect(parseSvg(svg('width="800px" viewBox="0 0 800 600"')).metresPerUnit).toBeUndefined();
+    expect(parseSvg(svg('width="400mm"')).metresPerUnit).toBeUndefined();
+    expect(svgMetresPerUnit(new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="1e999mm" viewBox="0 0 1 1"/>', "image/svg+xml").documentElement)).toBeNull();
+  });
+
+  it("gives a believable typical stall side in metres, or null for a wrong unit", () => {
+    const { entities } = parseSvg(svg('width="12000mm" viewBox="0 0 12000 6000"'));
+    const candidates = buildCandidates(entities);
+    expect(typicalSideMetres(candidates, 0.001)).toBe(3);
+    expect(typicalSideMetres(candidates, 1)).toBeNull(); // 3000 m
+    expect(typicalSideMetres(candidates, 0.000001)).toBeNull(); // 3 mm
+    expect(typicalSideMetres(candidates, undefined)).toBeNull();
+    expect(Array.from(sizeLabelsFromScale(candidates, 0.001).values())).toEqual(["3 x 3 m"]);
   });
 });
 

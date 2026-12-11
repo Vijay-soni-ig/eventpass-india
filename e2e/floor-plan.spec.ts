@@ -746,4 +746,22 @@ test.describe("Floor plan", () => {
     expect(values).toEqual(["H1", "H2", "H3", "H4", "H5", "H6"]);
     await page.getByRole("button", { name: "Cancel" }).click();
   });
+
+  test("a plan sized in millimetres fills in the real stall size on its own", async ({ page }) => {
+    const token = await login(page);
+    await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    // 3 m x 3 m stalls in a 12 m x 6 m hall: the SVG says it is 12000 mm wide over a 12000 unit viewBox.
+    let rects = "";
+    for (let i = 0; i < 6; i += 1) rects += `<rect x="${500 + (i % 3) * 3500}" y="${500 + Math.floor(i / 3) * 3000}" width="3000" height="2500" fill="none" stroke="black"/>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="12000mm" height="6000mm" viewBox="0 0 12000 6000">${rects}</svg>`;
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(6);
+    await expect(page.locator("#import-typical")).toHaveValue("2.5");
+    await expect(page.getByText(/This size comes from the units stated in the file/)).toBeVisible();
+    await expect(page.getByText(/for example 2\.5 x 3 m/)).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+  });
 });
+
