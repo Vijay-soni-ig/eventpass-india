@@ -55,6 +55,7 @@ const BANNER_SELECT = {
   payBy: true,
   paidAt: true,
   refundedAt: true,
+  clickCount: true,
   event: { select: { id: true, title: true } },
 } as const;
 

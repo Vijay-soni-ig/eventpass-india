@@ -84,7 +84,7 @@ const Index = () => {
   // The slider shows approved banners. Until an organizer has one live, it falls back to the covers of the first
   // featured events, and only if there are none to the plain brand picture, so the top of the page is never empty.
   const slides = useMemo<HeroSlide[]>(() => {
-    if (banners.length > 0) return banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.alt, eventId: b.eventId, sponsored: b.sponsored }));
+    if (banners.length > 0) return banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.alt, eventId: b.eventId, sponsored: b.sponsored, bannerId: b.id }));
     const fromEvents = exhibitions
       .filter((ex) => !!ex.coverImageUrl)
       .slice(0, 3)

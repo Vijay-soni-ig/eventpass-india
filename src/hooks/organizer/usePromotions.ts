@@ -31,6 +31,8 @@ export interface PromotionBanner {
   refundedAt: string | null;
   /** Whether this person may pay for it (the organizer's owner). */
   canPay: boolean;
+  /** Clicks from the homepage (each visitor counted once per half hour). */
+  clickCount?: number;
   event: { id: string; title: string };
 }
 

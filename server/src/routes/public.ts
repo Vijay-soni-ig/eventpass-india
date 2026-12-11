@@ -7,7 +7,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
-import { publicReadRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
+import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
@@ -285,6 +285,25 @@ router.get("/home/banners", publicReadRateLimit, async (req, res) => {
   res.json({
     banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title, sponsored: b.paidAt !== null })),
   });
+});
+
+// A visitor clicked a homepage banner. Counted only for a banner that is live, and once per visitor per half hour, so
+// reloads and repeated taps do not inflate what the organizer paid for. Always answers 204: nothing to read back.
+const BANNER_CLICK_WINDOW_MS = 30 * 60 * 1000;
+const recentBannerClicks = new Map<string, number>();
+router.post("/home/banners/:id/click", bannerClickRateLimit, async (req, res) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) return res.status(204).end();
+  const now = Date.now();
+  const key = `${req.ip ?? ""}:${id.data}`;
+  const last = recentBannerClicks.get(key);
+  if (last && now - last < BANNER_CLICK_WINDOW_MS) return res.status(204).end();
+  recentBannerClicks.set(key, now);
+  if (recentBannerClicks.size > 50_000) {
+    for (const [entry, at] of recentBannerClicks) if (now - at >= BANNER_CLICK_WINDOW_MS) recentBannerClicks.delete(entry);
+  }
+  await prisma.homepageBanner.updateMany({ where: { id: id.data, ...liveBannerWhere() }, data: { clickCount: { increment: 1 } } });
+  return res.status(204).end();
 });
 
 // Popular organizers and featured performers for the homepage. Only organizers with a live public event, and only

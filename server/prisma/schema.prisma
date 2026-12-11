@@ -2349,6 +2349,8 @@ model HomepageBanner {
   startsAt      DateTime
   endsAt        DateTime
   sortOrder     Int                  @default(0)
+  /// Clicks on the banner from the homepage (one per visitor per half hour).
+  clickCount    Int                  @default(0)
   requestNote   String?              @db.VarChar(500)
   reviewNote    String?              @db.VarChar(500)
   requestedById String?
