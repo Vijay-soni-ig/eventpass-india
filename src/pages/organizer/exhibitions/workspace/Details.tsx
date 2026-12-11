@@ -65,8 +65,10 @@ export default function Details() {
 
   useEffect(() => {
     const next = fromExhibition();
-    setSettings((current) => (JSON.stringify(current) === JSON.stringify(savedRef.current) ? next : current));
+    // Compare with the values the form was filled from before this reload. The updater runs later, so read them now.
+    const previous = JSON.stringify(savedRef.current);
     savedRef.current = next;
+    setSettings((current) => (JSON.stringify(current) === previous ? next : current));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fromExhibition only reads `exhibition`
   }, [exhibition]);
 
