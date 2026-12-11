@@ -410,6 +410,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                   missed. A larger export of the plan (at least {SMALL_IMAGE_SIDE} px on the long side) reads better.
                 </p>
               )}
+              {parsedMeta.source === "pdf" && (
+                <p className="text-xs text-muted-foreground">
+                  Stalls were read from the PDF's own drawing, so their positions and sizes are exact, and the text printed next to them is used for their codes. PDFs have no layers, so the
+                  groups above are the fill and outline colours used in the drawing: choose the colour your stalls share.
+                </p>
+              )}
               {parsedMeta.source === "image" && (
                 <p className="text-xs text-muted-foreground">
                   Stalls were detected from the picture, so check each one. Codes are numbered automatically unless you read the numbers from the
