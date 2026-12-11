@@ -1,128 +1,143 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { useCreateTicketType, useUpdateTicketType, useDeleteTicketType } from "@/hooks/exhibitor/useExhibitions";
 import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTypes";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
+import type { TicketType } from "@/types/exhibitor";
+import { SALE_STATUS, type OrganizerTicketTypeRow } from "@/lib/ticketTypeList";
+import { EMPTY_TICKET_FORM, readTicketForm, type TicketFormValues } from "@/lib/exhibitionTicketForm";
+import { formatCurrency } from "@/lib/utils";
 
-const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
+const money = (amount: number) => formatCurrency(Math.round(amount * 100) / 100);
 
 export default function Tickets() {
   const { exhibition, canManageTickets } = useOutletContext<EventWorkspaceContext>();
+  const confirm = useConfirm();
   // Sold counts include older bookings and orders through the event checkout.
-  const { data: salesData, isLoading: bookingsLoading, isError: bookingsError, refetch: refetchBookings } = useOrganizerTicketTypes();
-  const soldByTicketType = new Map((salesData?.ticketTypes ?? []).map((row) => [row.key, row.sold]));
+  const { data: salesData, isLoading: salesLoading, isError: salesError, refetch: refetchSales } = useOrganizerTicketTypes();
+  const salesByType = new Map((salesData?.ticketTypes ?? []).map((row) => [row.key, row]));
+  const showRevenue = !!salesData?.showRevenue;
   const createTicketType = useCreateTicketType(exhibition.id);
   const updateTicketType = useUpdateTicketType(exhibition.id);
   const deleteTicketType = useDeleteTicketType(exhibition.id);
 
-  const [newTicket, setNewTicket] = useState({ name: "", price: "", quantity: "", tax: "0" });
+  const [newTicket, setNewTicket] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
-  const [editTicket, setEditTicket] = useState({ name: "", price: "", quantity: "", tax: "" });
+  const [editTicket, setEditTicket] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
 
   const ticketTypes = exhibition.ticketTypes ?? [];
+  const salesOf = (ticket: TicketType): OrganizerTicketTypeRow | undefined => salesByType.get(`exhibition:${ticket.id}`);
 
-  const handleAddTicketType = () => {
-    if (!newTicket.name.trim() || !newTicket.price) {
-      toast.error("Ticket name and price are required");
+  const handleAddTicketType = (event: React.FormEvent) => {
+    event.preventDefault();
+    const read = readTicketForm(newTicket);
+    if ("error" in read) {
+      toast.error(read.error);
       return;
     }
     createTicketType.mutate(
-      {
-        name: newTicket.name,
-        price: Number(newTicket.price) || 0,
-        quantity: Number(newTicket.quantity) || 0,
-        taxPercent: Number(newTicket.tax) || 0,
-        visible: true,
-      },
+      { ...read.payload, visible: true },
       {
         onSuccess: () => {
-          toast.success("Ticket type added");
-          setNewTicket({ name: "", price: "", quantity: "", tax: "0" });
+          toast.success(`${read.payload.name} added`);
+          setNewTicket(EMPTY_TICKET_FORM);
         },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to add ticket type"),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't add the ticket type"),
       }
     );
   };
 
-  const handleDeleteTicketType = (ticketId: string) => {
-    deleteTicketType.mutate(ticketId, {
-      onSuccess: () => toast.success("Ticket type removed"),
-      onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to remove ticket type. It may already have bookings against it — try editing it instead."),
+  const handleDeleteTicketType = async (ticket: TicketType) => {
+    const ok = await confirm({
+      title: `Delete ${ticket.name}?`,
+      description: "Visitors can no longer pick it. This can't be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    deleteTicketType.mutate(ticket.id, {
+      onSuccess: () => toast.success(`${ticket.name} deleted`),
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't delete the ticket type"),
     });
   };
 
-  const startEditTicketType = (ticket: { id: string; name: string; price: number | string; quantity: number; taxPercent: number | string }) => {
-    setEditingTicketId(ticket.id);
-    setEditTicket({ name: ticket.name, price: String(ticket.price), quantity: String(ticket.quantity), tax: String(ticket.taxPercent) });
-  };
-
-  const cancelEditTicketType = () => setEditingTicketId(null);
-
-  const handleSaveTicketType = (ticketId: string) => {
-    if (!editTicket.name.trim() || !editTicket.price) {
-      toast.error("Ticket name and price are required");
-      return;
-    }
+  const toggleVisible = (ticket: TicketType) => {
     updateTicketType.mutate(
-      { id: ticketId, name: editTicket.name, price: Number(editTicket.price) || 0, quantity: Number(editTicket.quantity) || 0, taxPercent: Number(editTicket.tax) || 0 },
+      { id: ticket.id, visible: !ticket.visible },
       {
-        onSuccess: () => {
-          toast.success("Ticket type updated");
-          setEditingTicketId(null);
-        },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update ticket type"),
+        onSuccess: () => toast.success(ticket.visible ? `${ticket.name} is hidden and no longer on sale` : `${ticket.name} is back on sale`),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't change the ticket type"),
       }
     );
   };
+
+  const startEditTicketType = (ticket: TicketType) => {
+    setEditingTicketId(ticket.id);
+    setEditTicket({ name: ticket.name, price: String(Number(ticket.price)), quantity: String(ticket.quantity), tax: String(Number(ticket.taxPercent)) });
+  };
+
+  const handleSaveTicketType = (ticket: TicketType) => {
+    const read = readTicketForm(editTicket, salesOf(ticket)?.sold ?? 0);
+    if ("error" in read) {
+      toast.error(read.error);
+      return;
+    }
+    updateTicketType.mutate(
+      { id: ticket.id, ...read.payload },
+      {
+        onSuccess: () => {
+          toast.success(`${read.payload.name} updated`);
+          setEditingTicketId(null);
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't update the ticket type"),
+      }
+    );
+  };
+
+  const columns = canManageTickets ? 6 + (showRevenue ? 1 : 0) : 5 + (showRevenue ? 1 : 0);
 
   return (
     <div className="space-y-4">
       {canManageTickets && (
-        <div className="bg-card border border-border rounded-xl p-4">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
-            <div className="space-y-1.5 md:col-span-2">
-              <Label className="text-xs">Ticket name</Label>
-              <Input
-                placeholder="e.g., VIP Pass"
-                value={newTicket.name}
-                onChange={(e) => setNewTicket({ ...newTicket, name: e.target.value })}
-              />
+        <form onSubmit={handleAddTicketType} className="bg-card border border-border rounded-xl p-4" aria-label="Add a ticket type">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+            <div className="space-y-1.5 col-span-2">
+              <Label htmlFor="new-ticket-name" className="text-xs">Ticket name</Label>
+              <Input id="new-ticket-name" placeholder="e.g. VIP Pass" value={newTicket.name} onChange={(e) => setNewTicket({ ...newTicket, name: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Price (₹)</Label>
-              <Input
-                type="number"
-                value={newTicket.price}
-                onChange={(e) => setNewTicket({ ...newTicket, price: e.target.value })}
-              />
+              <Label htmlFor="new-ticket-price" className="text-xs">Price (₹)</Label>
+              <Input id="new-ticket-price" type="number" min={0} step="0.01" placeholder="0 = free" value={newTicket.price} onChange={(e) => setNewTicket({ ...newTicket, price: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Quantity</Label>
-              <Input
-                type="number"
-                value={newTicket.quantity}
-                onChange={(e) => setNewTicket({ ...newTicket, quantity: e.target.value })}
-              />
+              <Label htmlFor="new-ticket-quantity" className="text-xs">Quantity</Label>
+              <Input id="new-ticket-quantity" type="number" min={1} step={1} value={newTicket.quantity} onChange={(e) => setNewTicket({ ...newTicket, quantity: e.target.value })} />
             </div>
-            <Button onClick={handleAddTicketType} disabled={createTicketType.isPending}>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-ticket-tax" className="text-xs">Tax (%)</Label>
+              <Input id="new-ticket-tax" type="number" min={0} max={100} step="0.01" value={newTicket.tax} onChange={(e) => setNewTicket({ ...newTicket, tax: e.target.value })} />
+            </div>
+            <Button type="submit" disabled={createTicketType.isPending}>
               <Plus className="w-4 h-4 mr-2" />
-              Add
+              {createTicketType.isPending ? "Adding..." : "Add"}
             </Button>
           </div>
-        </div>
+        </form>
       )}
 
-      {bookingsError && (
+      {salesError && (
         <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-          <p>Ticket sales data couldn't be loaded. Sold counts and sales progress are unavailable; ticket management is still available.</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void refetchBookings()}>
+          <p>Sales couldn't be loaded, so sold counts are missing. You can still add and edit ticket types.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetchSales()}>
             Retry sales data
           </Button>
         </div>
@@ -132,71 +147,98 @@ export default function Tickets() {
         <StackTable className="w-full">
           <thead className="bg-secondary/50">
             <tr>
-              <th className="text-left p-4 text-sm font-medium">Ticket Type</th>
+              <th className="text-left p-4 text-sm font-medium">Ticket type</th>
               <th className="text-left p-4 text-sm font-medium">Price</th>
               <th className="text-left p-4 text-sm font-medium">Sold</th>
-              <th className="text-left p-4 text-sm font-medium">Progress</th>
+              <th className="text-left p-4 text-sm font-medium">Status</th>
               <th className="text-left p-4 text-sm font-medium">Tax</th>
-              {canManageTickets && <th className="p-4" />}
+              {showRevenue && <th className="text-left p-4 text-sm font-medium">Revenue</th>}
+              {canManageTickets && <th className="p-4"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {ticketTypes.map((ticket) => {
-              const sold = soldByTicketType.get(`exhibition:${ticket.id}`) ?? 0;
+              const sales = salesOf(ticket);
               if (editingTicketId === ticket.id) {
                 return (
                   <tr key={ticket.id} className="bg-secondary/20">
                     <td className="p-2">
-                      <Input value={editTicket.name} onChange={(e) => setEditTicket({ ...editTicket, name: e.target.value })} />
+                      <Input aria-label="Ticket name" value={editTicket.name} onChange={(e) => setEditTicket({ ...editTicket, name: e.target.value })} />
                     </td>
                     <td className="p-2">
-                      <Input type="number" value={editTicket.price} onChange={(e) => setEditTicket({ ...editTicket, price: e.target.value })} />
+                      <Input aria-label="Price (₹)" type="number" min={0} step="0.01" value={editTicket.price} onChange={(e) => setEditTicket({ ...editTicket, price: e.target.value })} />
                     </td>
                     <td className="p-2" colSpan={2}>
-                      <Input type="number" placeholder="Quantity" value={editTicket.quantity} onChange={(e) => setEditTicket({ ...editTicket, quantity: e.target.value })} />
+                      <Input aria-label="Quantity" type="number" min={Math.max(1, sales?.sold ?? 0)} step={1} placeholder="Quantity" value={editTicket.quantity} onChange={(e) => setEditTicket({ ...editTicket, quantity: e.target.value })} />
+                      {!!sales?.sold && <p className="mt-1 text-xs text-muted-foreground">{sales.sold} already sold</p>}
                     </td>
                     <td className="p-2">
-                      <Input type="number" placeholder="Tax %" value={editTicket.tax} onChange={(e) => setEditTicket({ ...editTicket, tax: e.target.value })} />
+                      <Input aria-label="Tax (%)" type="number" min={0} max={100} step="0.01" value={editTicket.tax} onChange={(e) => setEditTicket({ ...editTicket, tax: e.target.value })} />
                     </td>
+                    {showRevenue && <td className="p-2" />}
                     <td className="p-2 text-right whitespace-nowrap">
-                      <Button size="sm" onClick={() => handleSaveTicketType(ticket.id)} disabled={updateTicketType.isPending}>
+                      <Button size="sm" onClick={() => handleSaveTicketType(ticket)} disabled={updateTicketType.isPending}>
                         {updateTicketType.isPending ? "Saving..." : "Save"}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={cancelEditTicketType}>
+                      <Button size="sm" variant="ghost" onClick={() => setEditingTicketId(null)}>
                         Cancel
                       </Button>
                     </td>
                   </tr>
                 );
               }
+              const status = sales ? SALE_STATUS[sales.status] : null;
+              const percent = sales && ticket.quantity > 0 ? Math.min(100, (sales.sold / ticket.quantity) * 100) : 0;
+              const hasSales = (sales?.sold ?? 0) > 0 || (sales?.held ?? 0) > 0;
               return (
                 <tr key={ticket.id} className="hover:bg-secondary/30">
                   <td className="p-4 font-medium">{ticket.name}</td>
-                  <td className="p-4">{formatCurrency(Number(ticket.price))}</td>
+                  <td className="p-4">{Number(ticket.price) === 0 ? "Free" : money(Number(ticket.price))}</td>
                   <td className="p-4">
-                    {bookingsError ? "Unavailable" : bookingsLoading ? "Loading…" : `${sold} / ${ticket.quantity}`}
-                  </td>
-                  <td className="p-4">
-                    {bookingsError ? (
+                    {salesError ? (
                       <span className="text-sm text-muted-foreground">Unavailable</span>
-                    ) : bookingsLoading ? (
+                    ) : salesLoading ? (
                       <span className="text-sm text-muted-foreground">Loading…</span>
+                    ) : !sales ? (
+                      <span className="text-sm text-muted-foreground">—</span>
                     ) : (
-                      <div className="flex items-center gap-3">
-                        <Progress aria-label="Tickets sold" value={ticket.quantity > 0 ? (sold / ticket.quantity) * 100 : 0} className="w-24 h-2" />
-                        <span className="text-sm text-muted-foreground">
-                          {ticket.quantity > 0 ? Math.round((sold / ticket.quantity) * 100) : 0}%
-                        </span>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-3">
+                          <span className="tabular-nums">{sales.sold} / {ticket.quantity}</span>
+                          <Progress aria-label={`${ticket.name}: ${Math.round(percent)}% sold`} value={percent} className="w-20 h-2" />
+                        </div>
+                        {sales.held > 0 && <p className="text-xs text-muted-foreground">{sales.held} in checkout now</p>}
                       </div>
                     )}
                   </td>
+                  <td className="p-4">
+                    {status ? <StatusBadge status={status.badge} label={ticket.visible ? status.label : "Hidden"} /> : !ticket.visible ? <StatusBadge status="inactive" label="Hidden" /> : null}
+                  </td>
                   <td className="p-4">{Number(ticket.taxPercent)}%</td>
+                  {showRevenue && <td className="p-4 tabular-nums">{sales?.revenue == null ? "—" : money(sales.revenue)}</td>}
                   {canManageTickets && (
                     <td className="p-4 text-right whitespace-nowrap">
                       <Button variant="ghost" size="icon" aria-label={`Edit ${ticket.name}`} onClick={() => startEditTicketType(ticket)}>
                         <Pencil className="w-4 h-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" aria-label={`Delete ${ticket.name}`} onClick={() => handleDeleteTicketType(ticket.id)}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={ticket.visible ? `Hide ${ticket.name}` : `Show ${ticket.name}`}
+                        title={ticket.visible ? "Hide: stop selling without deleting" : "Show: put back on sale"}
+                        onClick={() => toggleVisible(ticket)}
+                        disabled={updateTicketType.isPending}
+                      >
+                        {ticket.visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${ticket.name}`}
+                        title={hasSales ? "It has sales, so it can't be deleted. Hide it instead." : undefined}
+                        disabled={hasSales || deleteTicketType.isPending}
+                        onClick={() => void handleDeleteTicketType(ticket)}
+                      >
                         <Trash2 className="w-4 h-4 text-destructive" />
                       </Button>
                     </td>
@@ -206,14 +248,17 @@ export default function Tickets() {
             })}
             {ticketTypes.length === 0 && (
               <tr>
-                <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                  No ticket types yet.
+                <td colSpan={columns} className="p-6 text-center text-muted-foreground">
+                  {canManageTickets ? "No ticket types yet. Add one above so visitors can book." : "No ticket types yet."}
                 </td>
               </tr>
             )}
           </tbody>
         </StackTable>
       </div>
+      {canManageTickets && ticketTypes.length > 0 && (
+        <p className="text-xs text-muted-foreground">Hide a ticket type to stop selling it without losing its sales. A ticket type with sales can't be deleted.</p>
+      )}
     </div>
   );
 }
