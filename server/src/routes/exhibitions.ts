@@ -10,6 +10,7 @@ import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { uploadCover, uploadFloorPlan, fileUrl, handleUpload } from "../middleware/upload";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
+import { copyExhibitionExtras } from "../lib/exhibitionDuplicate";
 import { exhibitionMutationRateLimit } from "../middleware/rateLimit";
 import { resolveOrganizerId } from "../lib/organizer";
 import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
@@ -900,6 +901,8 @@ router.post("/:id/duplicate", exhibitionMutationRateLimit, async (req, res) => {
           visibility: existing.visibility,
           refundPolicy: existing.refundPolicy,
           terms: existing.terms,
+          coverImageUrl: existing.coverImageUrl,
+          floorPlanUrl: existing.floorPlanUrl,
           ticketTypes: {
             create: existing.ticketTypes.map((t) => ({
               name: t.name,
@@ -909,20 +912,30 @@ router.post("/:id/duplicate", exhibitionMutationRateLimit, async (req, res) => {
               visible: t.visible,
             })),
           },
-          stalls: {
-            create: existing.stalls.map((s) => ({
-              code: s.code,
-              stallType: s.stallType,
-              size: s.size,
-              price: s.price,
-              posX: s.posX,
-              posY: s.posY,
-              width: s.width,
-              height: s.height,
-            })),
-          },
         },
       });
+      // Stalls one by one, so each copied floor plan can be placed on the matching new stall.
+      const stallIdMap = new Map<string, string>();
+      for (const s of existing.stalls) {
+        const created = await tx.stall.create({
+          data: {
+            exhibitionId: copy.id,
+            code: s.code,
+            stallType: s.stallType,
+            size: s.size,
+            zone: s.zone,
+            price: s.price,
+            posX: s.posX,
+            posY: s.posY,
+            width: s.width,
+            height: s.height,
+          },
+          select: { id: true },
+        });
+        stallIdMap.set(s.id, created.id);
+      }
+      // Page content, booking add-ons and each hall's floor plan (as a draft).
+      await copyExhibitionExtras(tx, existing.id, copy.id, stallIdMap);
       // Keep the Universal Event foundation invariant for duplicated
       // exhibitions: every newly-created Exhibition must have its paired
       // Event linked in the same transaction.
