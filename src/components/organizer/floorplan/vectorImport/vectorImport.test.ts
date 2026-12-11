@@ -63,6 +63,30 @@ describe("parseSvg", () => {
   });
 });
 
+describe("parseSvg: <use>", () => {
+  const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
+
+  it("places a booth defined once in <defs> wherever it is used, in the layer of the use", () => {
+    const { entities } = parseSvg(`<svg ${NS}><defs><g id="booth"><rect width="60" height="50"/></g></defs><g id="Booths"><use xlink:href="#booth" x="10" y="20"/><use href="#booth" x="100" y="20" transform="translate(0 100)"/></g></svg>`);
+    const shapes = entities.filter((e) => e.kind === "shape") as Array<{ points: number[][]; layer: string }>;
+    expect(shapes).toHaveLength(2);
+    expect(shapes.map((s) => s.layer)).toEqual(["Booths", "Booths"]);
+    expect(shapes[0].points[0]).toEqual([10, 20]);
+    expect(shapes[1].points[0]).toEqual([100, 120]);
+  });
+
+  it("follows a <symbol> and a group that uses another booth", () => {
+    const { entities } = parseSvg(`<svg ${NS}><defs><symbol id="s"><rect width="10" height="10"/></symbol><g id="pair"><use href="#s"/><use href="#s" x="20"/></g></defs><use href="#pair" x="5" y="5"/></svg>`);
+    expect(entities.filter((e) => e.kind === "shape")).toHaveLength(2);
+  });
+
+  it("stops a use that leads back to itself and skips a missing target", () => {
+    const { entities, skipped } = parseSvg(`<svg ${NS}><defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><use href="#nothing"/></svg>`);
+    expect(entities).toHaveLength(0);
+    expect(skipped).toBeGreaterThan(0);
+  });
+});
+
 describe("rectFromPoints", () => {
   it("detects an axis-aligned rectangle", () => {
     const r = rectFromPoints([[0, 0], [100, 0], [100, 60], [0, 60]], "a", "L");

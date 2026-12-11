@@ -137,6 +137,9 @@ function layerOf(el: Element): string {
   return "(none)";
 }
 
+/** How many <use> elements may lead to one another (a group of booths that itself uses a booth). */
+const MAX_USE_DEPTH = 4;
+
 const SKIP_TAGS = new Set(["defs", "clippath", "mask", "symbol", "style", "script", "metadata", "title", "desc"]);
 
 /** Reads a parsed SVG document into shapes and text. Never inserts the SVG into the page. */
@@ -148,7 +151,15 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
   let skipped = 0;
   let visited = 0;
 
-  const walk = (el: Element, parent: Matrix) => {
+  // Elements that <use> can point at, by id (getElementById is not reliable on a document parsed as XML).
+  const byId = new Map<string, Element>();
+  for (const el of Array.from(doc.getElementsByTagName("*"))) {
+    const id = el.getAttribute("id");
+    if (id && !byId.has(id)) byId.set(id, el);
+  }
+
+  /** `placedIn` is the layer of the <use> that put this element on the page, if any (an element in <defs> has no layer of its own). */
+  const walk = (el: Element, parent: Matrix, placedIn: string | null = null, useDepth = 0) => {
     visited += 1;
     if (visited > maxEntities) throw new VectorImportError("This drawing is too complex to import (too many elements).");
     const tag = el.tagName.toLowerCase();
@@ -159,7 +170,8 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
       const v = Number(el.getAttribute(name) ?? 0);
       return Number.isFinite(v) ? v : 0;
     };
-    const addShape = (pts: Point[]) => entities.push({ kind: "shape", points: pts.map((p) => apply(m, p)), layer: layerOf(el) });
+    const layer = () => placedIn ?? layerOf(el);
+    const addShape = (pts: Point[]) => entities.push({ kind: "shape", points: pts.map((p) => apply(m, p)), layer: layer() });
     switch (tag) {
       case "rect": {
         const x = attr("x");
@@ -194,13 +206,13 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
         const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
         if (text) {
           const [x, y] = apply(m, [attr("x"), attr("y")]);
-          entities.push({ kind: "text", text, x, y, layer: layerOf(el) });
+          entities.push({ kind: "text", text, x, y, layer: layer() });
         }
         return; // children (tspan) are part of the text
       }
       case "line": {
         // Loose lines are assembled into four-sided loops once everything has been read.
-        segments.push({ a: apply(m, [attr("x1"), attr("y1")]), b: apply(m, [attr("x2"), attr("y2")]), layer: layerOf(el) });
+        segments.push({ a: apply(m, [attr("x1"), attr("y1")]), b: apply(m, [attr("x2"), attr("y2")]), layer: layer() });
         break;
       }
       case "polyline": {
@@ -208,8 +220,22 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
         const pts: Point[] = [];
         for (let k = 0; k + 1 < n.length; k += 2) pts.push(apply(m, [n[k], n[k + 1]]));
         if (pts.length < 2) skipped += 1;
-        for (let k = 0; k + 1 < pts.length; k += 1) segments.push({ a: pts[k], b: pts[k + 1], layer: layerOf(el) });
+        for (let k = 0; k + 1 < pts.length; k += 1) segments.push({ a: pts[k], b: pts[k + 1], layer: layer() });
         break;
+      }
+      case "use": {
+        // A booth drawn once and placed many times. Followed up to MAX_USE_DEPTH levels so a use that points at itself ends.
+        const ref = (el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "").replace(/^#/, "");
+        const target = ref ? byId.get(ref) : undefined;
+        if (!target || useDepth >= MAX_USE_DEPTH) {
+          skipped += 1;
+          return;
+        }
+        const placed = multiply(m, [1, 0, 0, 1, attr("x"), attr("y")]);
+        const inLayer = placedIn ?? layerOf(el);
+        if (target.tagName.toLowerCase() === "symbol") for (const child of Array.from(target.children)) walk(child, placed, inLayer, useDepth + 1);
+        else walk(target, placed, inLayer, useDepth + 1);
+        return;
       }
       case "circle":
       case "ellipse":
@@ -219,7 +245,7 @@ export function extractSvgEntities(doc: Document, maxEntities: number = LIMITS.m
       default:
         break;
     }
-    for (const child of Array.from(el.children)) walk(child, m);
+    for (const child of Array.from(el.children)) walk(child, m, placedIn, useDepth);
   };
   walk(root, IDENTITY);
   const loops = shapesFromSegments(segments);
