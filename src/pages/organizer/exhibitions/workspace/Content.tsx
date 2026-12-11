@@ -25,30 +25,41 @@ const HIGHLIGHT_ICON_OPTIONS = ["users", "store", "mic", "handshake", "award", "
 // separate archive concept) — the Switch below IS the delete/restore
 // control, nothing is ever hard-removed.
 function ContentRow({
-  active, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onEdit, children,
+  active, isFirst, isLast, canEdit, onMoveUp, onMoveDown, onToggleActive, onEdit, children,
 }: {
-  active: boolean; isFirst: boolean; isLast: boolean;
+  active: boolean; isFirst: boolean; isLast: boolean; canEdit: boolean;
   onMoveUp: () => void; onMoveDown: () => void; onToggleActive: (v: boolean) => void; onEdit: () => void;
   children: React.ReactNode;
 }) {
   return (
     <div className={`flex items-start gap-3 p-3 rounded-lg border ${active ? "border-border" : "border-border/50 bg-muted/30 opacity-70"}`}>
-      <div className="flex flex-col gap-0.5 shrink-0 pt-0.5">
-        <button type="button" onClick={onMoveUp} disabled={isFirst} aria-label="Move up" className="disabled:opacity-30 hover:text-primary">
-          <ChevronUp className="w-4 h-4" />
+      {canEdit && (
+        <div className="flex flex-col gap-0.5 shrink-0 pt-0.5">
+          <button type="button" onClick={onMoveUp} disabled={isFirst} aria-label="Move up" className="disabled:opacity-30 hover:text-primary">
+            <ChevronUp className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={onMoveDown} disabled={isLast} aria-label="Move down" className="disabled:opacity-30 hover:text-primary">
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {canEdit ? (
+        <button type="button" className="flex-1 min-w-0 text-left rounded hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={onEdit} title="Edit">
+          {children}
         </button>
-        <button type="button" onClick={onMoveDown} disabled={isLast} aria-label="Move down" className="disabled:opacity-30 hover:text-primary">
-          <ChevronDown className="w-4 h-4" />
-        </button>
-      </div>
-      <div className="flex-1 min-w-0 cursor-pointer" onClick={onEdit}>{children}</div>
-      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-        <Label className="text-xs text-muted-foreground">{active ? "Active" : "Hidden"}</Label>
-        <Switch checked={active} onCheckedChange={onToggleActive} aria-label={active ? "Hide from public page" : "Show on public page"} />
+      ) : (
+        <div className="flex-1 min-w-0">{children}</div>
+      )}
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="text-xs text-muted-foreground">{active ? "Shown" : "Hidden"}</span>
+        {canEdit && <Switch checked={active} onCheckedChange={onToggleActive} aria-label={active ? "Hide from public page" : "Show on public page"} />}
       </div>
     </div>
   );
 }
+
+/** A failed show/hide or save leaves the switch where it was; say so instead of failing silently. */
+const failed = (fallback: string) => (error: unknown) => toast.error(error instanceof Error ? error.message : fallback);
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-muted-foreground italic">{children}</p>;
@@ -99,7 +110,7 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
 
   const move = (idx: number, dir: -1 | 1) => {
     const payload = reorderPayload(items, idx, idx + dir);
-    reorder.mutate(payload, { onError: () => toast.error("Reorder failed") });
+    reorder.mutate(payload, { onError: failed("Couldn't change the order") });
   };
 
   return (
@@ -125,8 +136,8 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
           {items.map((item, idx) =>
             editingId === item.id ? (
               <div key={item.id} className="p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-                <Input value={form.question} maxLength={200} onChange={(e) => setForm({ ...form, question: e.target.value })} placeholder="Question" />
-                <Textarea value={form.answer} maxLength={2000} rows={2} onChange={(e) => setForm({ ...form, answer: e.target.value })} placeholder="Answer" />
+                <Input aria-label="Question" value={form.question} maxLength={200} onChange={(e) => setForm({ ...form, question: e.target.value })} placeholder="Question" />
+                <Textarea aria-label="Answer" value={form.answer} maxLength={2000} rows={2} onChange={(e) => setForm({ ...form, answer: e.target.value })} placeholder="Answer" />
                 <div className="flex gap-2">
                   <Button size="sm" onClick={submit} disabled={update.isPending}>{update.isPending ? "Saving..." : "Save"}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
@@ -140,8 +151,9 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
                 isLast={idx === items.length - 1}
                 onMoveUp={() => move(idx, -1)}
                 onMoveDown={() => move(idx, 1)}
-                onToggleActive={(v) => update.mutate({ id: item.id, active: v })}
-                onEdit={() => canEdit && startEdit(item)}
+                canEdit={canEdit}
+                onToggleActive={(v) => update.mutate({ id: item.id, active: v }, { onError: failed("Couldn't change whether it is shown") })}
+                onEdit={() => startEdit(item)}
               >
                 <p className="font-medium text-sm">{item.question}</p>
                 <p className="text-sm text-muted-foreground line-clamp-2">{item.answer}</p>
@@ -153,8 +165,8 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
 
       {adding && (
         <div className="mt-3 p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-          <Input value={form.question} maxLength={200} onChange={(e) => setForm({ ...form, question: e.target.value })} placeholder="e.g. Is parking available?" autoFocus />
-          <Textarea value={form.answer} maxLength={2000} rows={2} onChange={(e) => setForm({ ...form, answer: e.target.value })} placeholder="Answer" />
+          <Input aria-label="Question" value={form.question} maxLength={200} onChange={(e) => setForm({ ...form, question: e.target.value })} placeholder="e.g. Is parking available?" autoFocus />
+          <Textarea aria-label="Answer" value={form.answer} maxLength={2000} rows={2} onChange={(e) => setForm({ ...form, answer: e.target.value })} placeholder="Answer" />
           <div className="flex gap-2">
             <Button size="sm" onClick={submit} disabled={create.isPending}>{create.isPending ? "Adding..." : "Add FAQ"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
@@ -199,7 +211,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
     }
   };
 
-  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: () => toast.error("Reorder failed") });
+  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
     <section>
@@ -224,8 +236,8 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
           {items.map((item, idx) =>
             editingId === item.id ? (
               <div key={item.id} className="p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-                <Input value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title" />
-                <Textarea value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
+                <Input aria-label="Title" value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title" />
+                <Textarea aria-label="Description" value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
                 <Select value={form.iconKey || "none"} onValueChange={(v) => setForm({ ...form, iconKey: v === "none" ? "" : v })}>
                   <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
                   <SelectContent>
@@ -246,8 +258,9 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
                 isLast={idx === items.length - 1}
                 onMoveUp={() => move(idx, -1)}
                 onMoveDown={() => move(idx, 1)}
-                onToggleActive={(v) => update.mutate({ id: item.id, active: v })}
-                onEdit={() => canEdit && startEdit(item)}
+                canEdit={canEdit}
+                onToggleActive={(v) => update.mutate({ id: item.id, active: v }, { onError: failed("Couldn't change whether it is shown") })}
+                onEdit={() => startEdit(item)}
               >
                 <p className="font-medium text-sm">{item.title}</p>
                 {item.description && <p className="text-sm text-muted-foreground line-clamp-2">{item.description}</p>}
@@ -259,8 +272,8 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
 
       {adding && (
         <div className="mt-3 p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-          <Input value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Live Product Demonstrations" autoFocus />
-          <Textarea value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
+          <Input aria-label="Title" value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Live Product Demonstrations" autoFocus />
+          <Textarea aria-label="Description" value={form.description} maxLength={300} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
           <Select value={form.iconKey || "none"} onValueChange={(v) => setForm({ ...form, iconKey: v === "none" ? "" : v })}>
             <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
             <SelectContent>
@@ -312,7 +325,7 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
     }
   };
 
-  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: () => toast.error("Reorder failed") });
+  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
     <section>
@@ -337,8 +350,8 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
           {items.map((item, idx) =>
             editingId === item.id ? (
               <div key={item.id} className="p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-                <Input value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Healthcare Professionals" />
-                <Input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
+                <Input aria-label="Audience name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Healthcare Professionals" />
+                <Input aria-label="Description" value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
                 <div className="flex gap-2">
                   <Button size="sm" onClick={submit} disabled={update.isPending}>{update.isPending ? "Saving..." : "Save"}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
@@ -352,8 +365,9 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
                 isLast={idx === items.length - 1}
                 onMoveUp={() => move(idx, -1)}
                 onMoveDown={() => move(idx, 1)}
-                onToggleActive={(v) => update.mutate({ id: item.id, active: v })}
-                onEdit={() => canEdit && startEdit(item)}
+                canEdit={canEdit}
+                onToggleActive={(v) => update.mutate({ id: item.id, active: v }, { onError: failed("Couldn't change whether it is shown") })}
+                onEdit={() => startEdit(item)}
               >
                 <p className="font-medium text-sm">{item.name}</p>
                 {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
@@ -365,8 +379,8 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
 
       {adding && (
         <div className="mt-3 p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
-          <Input value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Healthcare Professionals" autoFocus />
-          <Input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
+          <Input aria-label="Audience name" value={form.name} maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Healthcare Professionals" autoFocus />
+          <Input aria-label="Description" value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Short description (optional)" />
           <div className="flex gap-2">
             <Button size="sm" onClick={submit} disabled={create.isPending}>{create.isPending ? "Adding..." : "Add"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
@@ -414,7 +428,7 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
     }
   };
 
-  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: () => toast.error("Reorder failed") });
+  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
     <section>
@@ -440,12 +454,12 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
             editingId === item.id ? (
               <div key={item.id} className="p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
                 <div className="grid grid-cols-3 gap-2">
-                  <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
-                  <Input value={form.startTime} maxLength={30} placeholder="Start (e.g. 10:00 AM)" onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
-                  <Input value={form.endTime} maxLength={30} placeholder="End (e.g. 6:00 PM)" onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+                  <Input aria-label="Date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                  <Input aria-label="Start time" value={form.startTime} maxLength={30} placeholder="Start (e.g. 10:00 AM)" onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+                  <Input aria-label="End time" value={form.endTime} maxLength={30} placeholder="End (e.g. 6:00 PM)" onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
                 </div>
-                <Input value={form.title} maxLength={150} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title, e.g. Main Exhibition Day" />
-                <Textarea value={form.description} maxLength={1000} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
+                <Input aria-label="Title" value={form.title} maxLength={150} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title, e.g. Main Exhibition Day" />
+                <Textarea aria-label="Description" value={form.description} maxLength={1000} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
                 <div className="flex gap-2">
                   <Button size="sm" onClick={submit} disabled={update.isPending}>{update.isPending ? "Saving..." : "Save"}</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
@@ -459,8 +473,9 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
                 isLast={idx === items.length - 1}
                 onMoveUp={() => move(idx, -1)}
                 onMoveDown={() => move(idx, 1)}
-                onToggleActive={(v) => update.mutate({ id: item.id, active: v })}
-                onEdit={() => canEdit && startEdit(item)}
+                canEdit={canEdit}
+                onToggleActive={(v) => update.mutate({ id: item.id, active: v }, { onError: failed("Couldn't change whether it is shown") })}
+                onEdit={() => startEdit(item)}
               >
                 <p className="text-xs text-muted-foreground">
                   {new Date(item.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
@@ -476,12 +491,12 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
       {adding && (
         <div className="mt-3 p-3 rounded-lg border border-primary/40 bg-primary/5 space-y-2">
           <div className="grid grid-cols-3 gap-2">
-            <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} autoFocus />
-            <Input value={form.startTime} maxLength={30} placeholder="Start (e.g. 10:00 AM)" onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
-            <Input value={form.endTime} maxLength={30} placeholder="End (e.g. 6:00 PM)" onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+            <Input aria-label="Date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} autoFocus />
+            <Input aria-label="Start time" value={form.startTime} maxLength={30} placeholder="Start (e.g. 10:00 AM)" onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+            <Input aria-label="End time" value={form.endTime} maxLength={30} placeholder="End (e.g. 6:00 PM)" onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
           </div>
-          <Input value={form.title} maxLength={150} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title, e.g. Main Exhibition Day" />
-          <Textarea value={form.description} maxLength={1000} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
+          <Input aria-label="Title" value={form.title} maxLength={150} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title, e.g. Main Exhibition Day" />
+          <Textarea aria-label="Description" value={form.description} maxLength={1000} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description (optional)" />
           <div className="flex gap-2">
             <Button size="sm" onClick={submit} disabled={create.isPending}>{create.isPending ? "Adding..." : "Add Day"}</Button>
             <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
@@ -518,7 +533,7 @@ function MediaSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit
     });
   };
 
-  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: () => toast.error("Reorder failed") });
+  const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
     <section>
@@ -549,32 +564,36 @@ function MediaSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit
               <div className="aspect-square bg-muted">
                 <img src={item.imageUrl} alt={item.altText ?? ""} className="w-full h-full object-cover" />
               </div>
-              <div className="absolute top-1.5 right-1.5 flex gap-1">
+              {canEdit && <div className="absolute top-1.5 right-1.5 flex gap-1">
                 <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0} className="w-6 h-6 rounded bg-card/90 flex items-center justify-center disabled:opacity-30" aria-label="Move earlier">
                   <ChevronUp className="w-3.5 h-3.5" />
                 </button>
                 <button type="button" onClick={() => move(idx, 1)} disabled={idx === items.length - 1} className="w-6 h-6 rounded bg-card/90 flex items-center justify-center disabled:opacity-30" aria-label="Move later">
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
-              </div>
+              </div>}
               <div className="p-2 space-y-1 bg-card">
                 {editingId === item.id ? (
                   <>
-                    <Input value={form.altText} maxLength={150} placeholder="Alt text" onChange={(e) => setForm({ ...form, altText: e.target.value })} className="h-8 text-xs" />
-                    <Input value={form.caption} maxLength={300} placeholder="Caption" onChange={(e) => setForm({ ...form, caption: e.target.value })} className="h-8 text-xs" />
+                    <Input aria-label="Alt text" value={form.altText} maxLength={150} placeholder="Alt text" onChange={(e) => setForm({ ...form, altText: e.target.value })} className="h-8 text-xs" />
+                    <Input aria-label="Caption" value={form.caption} maxLength={300} placeholder="Caption" onChange={(e) => setForm({ ...form, caption: e.target.value })} className="h-8 text-xs" />
                     <div className="flex gap-1.5">
-                      <Button size="sm" className="h-11 md:h-7 text-xs" onClick={() => update.mutate({ id: item.id, altText: form.altText, caption: form.caption }, { onSuccess: () => setEditingId(null) })}>Save</Button>
+                      <Button size="sm" className="h-11 md:h-7 text-xs" onClick={() => update.mutate({ id: item.id, altText: form.altText, caption: form.caption }, { onSuccess: () => setEditingId(null), onError: failed("Couldn't save the image details") })}>Save</Button>
                       <Button size="sm" variant="ghost" className="h-11 md:h-7 text-xs" onClick={() => setEditingId(null)}>Cancel</Button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <button type="button" className="text-xs text-left w-full truncate hover:text-primary" onClick={() => canEdit && startEdit(item)}>
-                      {item.altText || <span className="italic text-muted-foreground">No alt text — click to add</span>}
-                    </button>
+                    {canEdit ? (
+                      <button type="button" className="text-xs text-left w-full truncate hover:text-primary" onClick={() => startEdit(item)}>
+                        {item.altText || <span className="italic text-muted-foreground">No alt text — click to add</span>}
+                      </button>
+                    ) : (
+                      <p className="text-xs truncate">{item.altText || <span className="italic text-muted-foreground">No alt text</span>}</p>
+                    )}
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs text-muted-foreground">{item.active ? "Active" : "Hidden"}</Label>
-                      <Switch checked={item.active} onCheckedChange={(v) => update.mutate({ id: item.id, active: v })} />
+                      <span className="text-xs text-muted-foreground">{item.active ? "Shown" : "Hidden"}</span>
+                      {canEdit && <Switch checked={item.active} onCheckedChange={(v) => update.mutate({ id: item.id, active: v }, { onError: failed("Couldn't change whether it is shown") })} aria-label={item.active ? "Hide from public page" : "Show on public page"} />}
                     </div>
                   </>
                 )}
