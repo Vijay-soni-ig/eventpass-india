@@ -14,6 +14,8 @@ export interface ExhibitorMembership {
   invitationExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The joined user, on the team list. */
+  user?: { fullName: string | null; email: string } | null;
 }
 
 export interface MyExhibitorBusinessMembership {

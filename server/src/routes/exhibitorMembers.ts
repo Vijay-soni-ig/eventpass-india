@@ -101,8 +101,10 @@ router.get("/:exhibitorBusinessId", async (req, res) => {
     }
 
     const members = await tx.exhibitorMembership.findMany({
-      where: { exhibitorBusinessId: req.params.exhibitorBusinessId },
-      select: membershipResponseSelect,
+      // Removed members stay in the table for the audit trail but are no longer part of the team.
+      where: { exhibitorBusinessId: req.params.exhibitorBusinessId, status: { not: "revoked" } },
+      // Who each joined member is, so members who were never invited by email (the owner) are named.
+      select: { ...membershipResponseSelect, user: { select: { fullName: true, email: true } } },
       orderBy: { createdAt: "asc" },
     });
     return { kind: "ok" as const, members };
@@ -412,7 +414,7 @@ router.patch("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) =
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const currentTarget = await tx.exhibitorMembership.findUnique({ where: { id: target.id } });
-      if (!currentTarget) throw new Error("Member not found");
+      if (!currentTarget || currentTarget.status === "revoked") throw new Error("Member not found");
       await assertOwnerRoleInvariant(
         tx,
         currentTarget.exhibitorBusinessId,
