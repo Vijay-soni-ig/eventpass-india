@@ -1727,7 +1727,11 @@ router.get("/:id/exhibitors", async (req, res) => {
 
   const participants = await prisma.exhibitionExhibitor.findMany({
     where: { exhibitionId: existing.id },
-    include: { business: { select: { id: true, companyName: true } }, stalls: true },
+    // What the organizer needs to judge an application; no bank, tax or owner contact details.
+    include: {
+      business: { select: { id: true, companyName: true, businessType: true, website: true, logoUrl: true, kycStatus: true } },
+      stalls: true,
+    },
     orderBy: { createdAt: "asc" },
   });
   res.json({ participants });
