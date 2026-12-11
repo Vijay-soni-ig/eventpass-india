@@ -7,7 +7,8 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { uploadOrganizerLogo, uploadOrganizerCover, fileUrl, handleUpload } from "../middleware/upload";
 import { profileMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
-import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
+import { hasAnyOrganizerMembership } from "../lib/access";
+import { can, organizerRoleToRole } from "../lib/permissions";
 import { resolveOrganizerId } from "../lib/organizer";
 import { logAudit } from "../lib/audit";
 import { isOrganizerActivationComplete } from "../lib/onboarding";
@@ -19,10 +20,26 @@ import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
 // routes/business.ts's resolveManageableBusinessId pattern exactly: a
 // member with the wrong role (e.g. scanner) is denied outright, never
 // silently handed a freshly bootstrapped organizer as a side-channel.
+//
+// Reading and every change go through profileOrganizer(), so the page always
+// saves to the organizer it showed. (Reading used to take the first membership
+// in no fixed order while saving took the first one the user could manage: a
+// person in two organizers could see one and overwrite the other with it.)
+async function profileOrganizer(user: User): Promise<{ organizerId: string; canManage: boolean } | null> {
+  const memberships = await prisma.organizerMembership.findMany({
+    where: { userId: user.id, status: "active", organizer: { suspended: false } },
+    select: { organizerId: true, role: true },
+    orderBy: [{ createdAt: "asc" }, { organizerId: "asc" }],
+  });
+  const manageable = memberships.find((membership) => can(organizerRoleToRole(membership.role), "organizerProfile:manage"));
+  if (manageable) return { organizerId: manageable.organizerId, canManage: true };
+  return memberships[0] ? { organizerId: memberships[0].organizerId, canManage: false } : null;
+}
+
 async function resolveManageableOrganizerId(user: User): Promise<{ organizerId: string } | { error: string }> {
-  const manageableIds = await organizerIdsWithPermission(user, "organizerProfile:manage");
-  if (manageableIds.length > 0) return { organizerId: manageableIds[0] };
-  if (await hasAnyOrganizerMembership(user.id)) {
+  const resolved = await profileOrganizer(user);
+  if (resolved?.canManage) return { organizerId: resolved.organizerId };
+  if (resolved || (await hasAnyOrganizerMembership(user.id))) {
     return { error: "You do not have permission to manage this organizer's profile" };
   }
   return { organizerId: await resolveOrganizerId(user.id) };
@@ -72,14 +89,10 @@ router.use(requireAuth, requireOrganizerAccess);
 const BANK_AND_TAX_FIELDS = ["bankAccountName", "bankAccountNumber", "bankIfsc", "gst", "pan"] as const;
 
 router.get("/", async (req, res) => {
-  const memberships = await prisma.organizerMembership.findMany({
-    where: { userId: req.user!.id, status: "active", organizer: { suspended: false } },
-    select: { organizerId: true },
-  });
-  const organizerId = memberships[0]?.organizerId;
-  const organizer = organizerId
+  const resolved = await profileOrganizer(req.user!);
+  const organizer = resolved
     ? await prisma.organizer.findUnique({
-        where: { id: organizerId },
+        where: { id: resolved.organizerId },
         include: {
           socialLinks: { orderBy: { sortOrder: "asc" } },
           onboardingProfile: true,
@@ -88,16 +101,13 @@ router.get("/", async (req, res) => {
       })
     : null;
 
-  if (organizer) {
-    const manageIds = await organizerIdsWithPermission(req.user!, "organizerProfile:manage");
-    if (!manageIds.includes(organizer.id)) {
-      for (const field of BANK_AND_TAX_FIELDS) {
-        (organizer as Record<string, unknown>)[field] = null;
-      }
+  if (organizer && !resolved?.canManage) {
+    for (const field of BANK_AND_TAX_FIELDS) {
+      (organizer as Record<string, unknown>)[field] = null;
     }
   }
 
-  res.json({ organizer });
+  res.json({ organizer, canManage: resolved?.canManage ?? false });
 });
 
 const locationText = /^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 .,'’()&/-]*$/u;
@@ -205,6 +215,11 @@ router.put("/", profileMutationRateLimit, async (req, res) => {
 
   try {
     const before = await prisma.organizer.findUniqueOrThrow({ where: { id: resolved.organizerId } });
+    // The public page lives at /organizers/<slug>; turning it on without one would publish a page nobody can open.
+    const publicAfter = data.publicProfileEnabled ?? before.publicProfileEnabled;
+    if (publicAfter && !(slug || before.slug)) {
+      return res.status(400).json({ error: "Choose a public URL before making the profile public" });
+    }
     const updatedOrganizer = await prisma.$transaction(async (tx) => {
       const updated = await tx.organizer.update({ where: { id: resolved.organizerId }, data });
 

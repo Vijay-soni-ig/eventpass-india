@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LocationPicker } from "@/components/ui/location-picker";
 import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
 
 const BUSINESS_TYPES = ["Private Limited", "LLP", "Proprietorship", "Partnership", "Trust / Society / Association", "Other"];
 import { useAuth } from "@/hooks/useAuth";
@@ -22,6 +23,7 @@ import {
   useAddSocialLink,
   useDeleteSocialLink,
 } from "@/hooks/organizer/useOrganizerProfile";
+import type { Organizer } from "@/types/exhibitor";
 
 const SOCIAL_PLATFORMS = ["instagram", "facebook", "linkedin", "twitter", "youtube", "other"] as const;
 
@@ -29,7 +31,7 @@ export default function PublicProfile() {
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "organizerProfile:manage");
 
-  const { data: organizer, isLoading } = useOrganizerProfile();
+  const { data: organizer, isLoading, isError, refetch } = useOrganizerProfile();
   const updateProfile = useUpdateOrganizerProfile();
   const uploadLogo = useUploadOrganizerLogo();
   const uploadCover = useUploadOrganizerCover();
@@ -39,32 +41,41 @@ export default function PublicProfile() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState({
-    slug: "", description: "", website: "", city: "", state: "", country: "", businessType: "", address: "",
-    publicEmail: "", publicPhone: "", publicProfileEnabled: false,
+  const fromOrganizer = (source: Organizer | null | undefined = organizer) => ({
+    name: source?.name ?? "",
+    slug: source?.slug ?? "",
+    description: source?.description ?? "",
+    website: source?.website ?? "",
+    city: source?.city ?? "",
+    state: source?.state ?? "",
+    country: source?.country ?? "",
+    businessType: source?.businessType ?? "",
+    address: source?.address ?? "",
+    publicEmail: source?.publicEmail ?? "",
+    publicPhone: source?.publicPhone ?? "",
+    publicProfileEnabled: source?.publicProfileEnabled ?? false,
   });
+  const [form, setForm] = useState(() => fromOrganizer());
+  // What the form was last filled from. A reload of the profile (uploading the logo or cover, refocusing the
+  // window) refills the form only when nothing has been typed since, so unsaved edits are never lost.
+  const savedRef = useRef(form);
+  const isDirty = JSON.stringify(form) !== JSON.stringify(savedRef.current);
   const [locationErrors, setLocationErrors] = useState<Record<string, string>>({});
   const [newSocialPlatform, setNewSocialPlatform] = useState<string>("");
   const [newSocialUrl, setNewSocialUrl] = useState("");
 
   useEffect(() => {
     if (!organizer) return;
-    setForm({
-      slug: organizer.slug ?? "",
-      description: organizer.description ?? "",
-      website: organizer.website ?? "",
-      city: organizer.city ?? "",
-      state: organizer.state ?? "",
-      country: organizer.country ?? "",
-      businessType: organizer.businessType ?? "",
-      address: organizer.address ?? "",
-      publicEmail: organizer.publicEmail ?? "",
-      publicPhone: organizer.publicPhone ?? "",
-      publicProfileEnabled: organizer.publicProfileEnabled,
-    });
+    const next = fromOrganizer();
+    // Compare with the values the form was filled from before this reload. The updater runs later, so read them now.
+    const previous = JSON.stringify(savedRef.current);
+    savedRef.current = next;
+    setForm((current) => (JSON.stringify(current) === previous ? next : current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fromOrganizer only reads `organizer`
   }, [organizer]);
 
   if (isLoading) return <LoadingState label="Loading profile..." />;
+  if (isError) return <ErrorState description="Could not load your organizer profile." onRetry={() => refetch()} />;
 
   if (!organizer) {
     return <p className="text-muted-foreground">No organizer profile found for this account.</p>;
@@ -81,22 +92,33 @@ export default function PublicProfile() {
     if (country && (country.length < 2 || !locationText.test(country))) errors.country = "Select a valid country";
     const address = form.address.trim();
     if (address && address.length < 5) errors.address = "Enter the full business address";
+    const name = form.name.trim();
+    if (name.length < 2) errors.name = "Enter your organization's name";
+    if (form.publicProfileEnabled && !form.slug.trim()) errors.slug = "Choose a public URL before making the profile public";
     setLocationErrors(errors);
     if (Object.keys(errors).length > 0) return;
     updateProfile.mutate({
       ...form,
+      name,
       address,
       city: city || "",
       state: state || "",
       country: country || "",
     }, {
-      onSuccess: () => toast.success("Profile updated"),
+      onSuccess: (data) => {
+        // Show exactly what was saved (trimmed values, the slug the server kept), with nothing left unsaved.
+        const saved = fromOrganizer(data.organizer);
+        savedRef.current = saved;
+        setForm(saved);
+        toast.success("Profile updated");
+      },
       onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update profile"),
     });
   };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     uploadLogo.mutate(file, {
       onSuccess: () => toast.success("Logo updated"),
@@ -106,6 +128,7 @@ export default function PublicProfile() {
 
   const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     uploadCover.mutate(file, {
       onSuccess: () => toast.success("Cover image updated"),
@@ -182,7 +205,9 @@ export default function PublicProfile() {
         <div>
           <Label htmlFor="public-profile-toggle">Public profile</Label>
           <p className="text-sm text-muted-foreground">
-            {form.publicProfileEnabled ? "Your profile is visible to visitors." : "Your profile is hidden from visitors."}
+            {form.publicProfileEnabled === organizer.publicProfileEnabled
+              ? form.publicProfileEnabled ? "Your profile is visible to visitors." : "Your profile is hidden from visitors."
+              : form.publicProfileEnabled ? "Visitors will see your profile once you save." : "Your profile will be hidden once you save."}
           </p>
         </div>
         <Switch
@@ -246,6 +271,19 @@ export default function PublicProfile() {
         </h3>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="profile-name">Organization name</Label>
+            <Input
+              id="profile-name"
+              value={form.name}
+              maxLength={200}
+              autoComplete="organization"
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              aria-invalid={!!locationErrors.name}
+              aria-describedby={locationErrors.name ? "profile-name-error" : undefined}
+            />
+            {locationErrors.name && <p id="profile-name-error" role="alert" className="text-xs text-destructive">{locationErrors.name}</p>}
+          </div>
+          <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="profile-slug">Public URL slug</Label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground shrink-0">/organizers/</span>
@@ -254,8 +292,11 @@ export default function PublicProfile() {
                 value={form.slug}
                 onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }))}
                 placeholder="your-organization"
+                aria-invalid={!!locationErrors.slug}
+                aria-describedby={locationErrors.slug ? "profile-slug-error" : undefined}
               />
             </div>
+            {locationErrors.slug && <p id="profile-slug-error" role="alert" className="text-xs text-destructive">{locationErrors.slug}</p>}
           </div>
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="profile-description">Description</Label>
@@ -391,9 +432,15 @@ export default function PublicProfile() {
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={updateProfile.isPending}>
-          {updateProfile.isPending ? "Saving..." : "Save Changes"}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {isDirty && !updateProfile.isPending && <span className="text-sm text-muted-foreground" aria-live="polite">You have unsaved changes</span>}
+        {isDirty && (
+          <Button type="button" variant="ghost" onClick={() => { setForm(savedRef.current); setLocationErrors({}); }} disabled={updateProfile.isPending}>
+            Discard
+          </Button>
+        )}
+        <Button onClick={handleSave} disabled={updateProfile.isPending || !isDirty}>
+          {updateProfile.isPending ? "Saving..." : "Save changes"}
         </Button>
       </div>
     </div>
