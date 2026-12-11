@@ -388,6 +388,18 @@ function FloorPlanCanvasEditor({
     if (ids.length > 0) elementsEditor.deselect();
   }
 
+  // Stalls just created (imported, pasted) are selected as soon as the refreshed plan has them, so they can be moved together.
+  const selectWhenPlaced = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const wanted = selectWhenPlaced.current;
+    if (!wanted || wanted.size === 0) return;
+    const placed = localObjects.filter((o) => wanted.has(o.stallId));
+    if (placed.length === 0) return;
+    selectWhenPlaced.current = null;
+    selectIds(placed.map((o) => o.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectIds only sets state and refs
+  }, [localObjects]);
+
   useEffect(() => {
     const next = normalizeObjects(objects);
     localObjectsRef.current = next;
@@ -738,7 +750,8 @@ function FloorPlanCanvasEditor({
       {
         onSuccess: (result) => {
           setImportOpen(false);
-          toast.success(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}. Review them on the plan, then publish when ready.`);
+          selectWhenPlaced.current = new Set(result.stallIds ?? []);
+          toast.success(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to import the stalls")),
       }
@@ -1120,7 +1133,10 @@ function FloorPlanCanvasEditor({
     drawStalls.mutate(
       { expectedVersion: versionRef.current, stalls: planned },
       {
-        onSuccess: (result) => toast.success(`Pasted ${result.created} new stall${result.created === 1 ? "" : "s"}. Move them into place.`),
+        onSuccess: (result) => {
+          selectWhenPlaced.current = new Set(result.stallIds ?? []);
+          toast.success(`Pasted ${result.created} new stall${result.created === 1 ? "" : "s"}. Move them into place.`);
+        },
         onError: (err) => toast.error(errorMessage(err, "Failed to paste the stalls")),
       }
     );

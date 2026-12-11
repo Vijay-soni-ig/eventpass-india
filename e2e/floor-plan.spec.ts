@@ -648,6 +648,8 @@ test.describe("Floor plan", () => {
     await create.click();
     await expect(page.getByRole("button", { name: "Stall E2E-I1" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Stall E2E-I4" })).toBeVisible();
+    // The imported stalls are selected as a group, ready to be moved together.
+    await expect(page.getByText("5 stalls selected")).toBeVisible();
 
     // All five are real stalls on this plan.
     const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
