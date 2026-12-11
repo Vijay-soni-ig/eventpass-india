@@ -2,16 +2,14 @@ import { useState } from "react";
 import { useOutletContext, Link } from "react-router-dom";
 import { Store, Ticket, Users, CreditCard, Target, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
-import { useTicketBookings } from "@/hooks/exhibitor/useBookings";
-import { soldTotals } from "@/lib/bookingTotals";
+import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTypes";
+import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 import { getExhibitionChecklist } from "@/lib/publishChecklist";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
-
-const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
 
 export default function Overview() {
   const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit, justPublished, clearJustPublished } = useOutletContext<EventWorkspaceContext>();
@@ -21,15 +19,16 @@ export default function Overview() {
   const canViewPayments = hasOrganizerPermission(user?.roles, "payment:view");
   const canUseScanner = hasOrganizerPermission(user?.roles, "scanner:use");
 
-  // Same query key/shape ExhibitionEdit used to fetch — react-query dedupes
-  // this against the same call made by the Tickets/Attendees sections, so
-  // navigating between them doesn't re-fetch.
-  const { data: bookings = [] } = useTicketBookings(exhibition.id);
+  // Sold and revenue count tickets bought through the event checkout as well as older bookings, less refunds: the
+  // same figures as the Tickets tab and the organizer's Tickets list. Revenue needs payment access.
+  const { data: sales, isLoading: salesLoading, isError: salesError } = useOrganizerTicketTypes();
+  const rows = (sales?.ticketTypes ?? []).filter((row) => row.exhibitionId === exhibition.id);
+  const ticketsSold = rows.reduce((sum, row) => sum + row.sold, 0);
+  const revenue = sales?.showRevenue ? rows.reduce((sum, row) => sum + (row.revenue ?? 0), 0) : null;
 
   const stalls = exhibition.stalls ?? [];
   const ticketTypes = exhibition.ticketTypes ?? [];
   const stallsOccupied = stalls.filter((s) => s.status === "sold").length;
-  const { quantity: ticketsSold, revenue } = soldTotals(bookings);
 
   const links = [
     { label: "Stalls", to: `/organizer/stalls?exhibitionId=${exhibition.id}`, icon: Store, show: canManageStalls },
@@ -47,17 +46,21 @@ export default function Overview() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {canViewBookings ? (
           <>
-            <StatCard title="Ticket revenue" value={formatCurrency(revenue)} />
-            <StatCard title="Tickets Sold" value={`${ticketsSold}`} />
+            <StatCard
+              title="Ticket revenue"
+              value={salesLoading ? "…" : salesError ? "—" : revenue === null ? "—" : formatCurrency(Math.round(revenue))}
+              change={salesError ? "Couldn't load" : revenue === null && !salesLoading ? "Needs payment access" : undefined}
+            />
+            <StatCard title="Tickets sold" value={salesLoading ? "…" : salesError ? "—" : `${ticketsSold}`} change={salesError ? "Couldn't load" : undefined} />
           </>
         ) : (
           <>
             <StatCard title="Ticket revenue" value="—" change="No permission" />
-            <StatCard title="Tickets Sold" value="—" change="No permission" />
+            <StatCard title="Tickets sold" value="—" change="No permission" />
           </>
         )}
-        <StatCard title="Stalls Booked" value={`${stallsOccupied} / ${stalls.length}`} />
-        <StatCard title="Ticket Types" value={ticketTypes.length} />
+        <StatCard title="Stalls booked" value={`${stallsOccupied} / ${stalls.length}`} />
+        <StatCard title="Ticket types" value={ticketTypes.length} />
       </div>
 
       {exhibition.eventId && exhibition.status === "live" && (
