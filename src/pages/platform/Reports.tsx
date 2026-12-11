@@ -336,7 +336,7 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
             }))}
             columns={[
               { key: "name", label: "Organizer" },
-              { key: "exhibitions", label: "Exhibitions" },
+              { key: "exhibitions", label: "Events" },
               { key: "team", label: "Team" },
               { key: "kyc", label: "KYC" },
               { key: "status", label: "Status" },
@@ -362,7 +362,7 @@ function OrganizersReport({ range }: { range: DashboardRange }) {
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitions</th>
+                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Team</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">KYC</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
