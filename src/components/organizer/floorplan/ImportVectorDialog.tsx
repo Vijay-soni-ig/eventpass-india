@@ -39,6 +39,9 @@ interface ImportVectorDialogProps {
   onSubmit: (stalls: DrawnStallInput[]) => void;
 }
 
+/** Plan pictures smaller than this (long side, in pixels) usually have lettering too small to read. */
+const SMALL_IMAGE_SIDE = 1000;
+
 export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
@@ -398,6 +401,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, canvasWi
                 <p className="text-xs text-muted-foreground" role="status">
                   {autoUnticked.size} shape{autoUnticked.size === 1 ? " was" : "s were"} unticked because {autoUnticked.size === 1 ? "it is" : "they are"} much bigger or smaller than the stalls
                   whose numbers were read, hold a word instead of a number, or are filled with a colour none of the numbered stalls has (tables, chairs, rooms, legend, catering). Tick any that are real stalls.
+                </p>
+              )}
+              {parsedMeta.source === "image" && parsedMeta.frame && Math.max(parsedMeta.frame.width, parsedMeta.frame.height) < SMALL_IMAGE_SIDE && (
+                <p className="text-xs text-warning-ink" role="status">
+                  This picture is small ({Math.round(parsedMeta.frame.width)} x {Math.round(parsedMeta.frame.height)} px), so printed numbers may be too tiny to read and some stalls may be
+                  missed. A larger export of the plan (at least {SMALL_IMAGE_SIDE} px on the long side) reads better.
                 </p>
               )}
               {parsedMeta.source === "image" && (
