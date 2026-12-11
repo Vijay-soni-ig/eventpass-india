@@ -33,8 +33,9 @@ interface PaymentRow {
   provider: string | null;
   status: string;
   createdAt: string;
-  ticketBooking: { id: string; exhibition: { name: string } } | null;
-  stallBooking: { id: string; exhibition: { name: string } } | null;
+  /** What it paid for: tickets (either checkout), a stall, a plan or a banner. Set by the server. */
+  kind: "ticket" | "stall" | "plan" | "banner" | null;
+  forName: string | null;
 }
 interface ExhibitionRow {
   id: string;
@@ -172,7 +173,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
           <ExportButton
             rows={payments.map((p) => ({
               id: p.id,
-              exhibition: p.ticketBooking?.exhibition.name ?? p.stallBooking?.exhibition.name ?? "",
+              exhibition: p.forName ?? "",
               amount: Number(p.amount),
               status: p.status,
               provider: p.provider ?? "",
@@ -180,7 +181,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
             }))}
             columns={[
               { key: "id", label: "Payment ID" },
-              { key: "exhibition", label: "Exhibition" },
+              { key: "exhibition", label: "For" },
               { key: "amount", label: "Amount" },
               { key: "status", label: "Status" },
               { key: "provider", label: "Provider" },
@@ -205,7 +206,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
           <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibition</th>
+                <th className="text-left p-3 text-xs font-medium text-muted-foreground">For</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Amount</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Provider</th>
                 <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
@@ -215,7 +216,7 @@ function PaymentsReport({ range }: { range: DashboardRange }) {
             <tbody className="divide-y divide-border">
               {payments.slice(0, 100).map((p) => (
                 <tr key={p.id} className="hover:bg-secondary/30">
-                  <td className="p-3 text-sm font-medium">{p.ticketBooking?.exhibition.name ?? p.stallBooking?.exhibition.name ?? "—"}</td>
+                  <td className="p-3 text-sm font-medium">{p.forName ?? "—"}</td>
                   <td className="p-3 text-sm">{formatCurrency(Number(p.amount))}</td>
                   <td className="p-3 text-sm text-muted-foreground capitalize">{p.provider ?? "—"}</td>
                   <td className="p-3">

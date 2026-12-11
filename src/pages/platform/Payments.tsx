@@ -15,6 +15,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { usePlatformPaymentsPage, fetchAllPlatformPayments } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
 
+const KIND_LABEL: Record<string, string> = { ticket: "Tickets", stall: "Stall", plan: "Plan", banner: "Banner" };
+
 interface Row {
   id: string;
   amount: string | number;
@@ -22,8 +24,9 @@ interface Row {
   provider: string | null;
   status: string;
   createdAt: string;
-  ticketBooking: { id: string; exhibition: { name: string } } | null;
-  stallBooking: { id: string; exhibition: { name: string } } | null;
+  /** What it paid for: tickets (either checkout), a stall, a plan or a banner. Set by the server. */
+  kind: "ticket" | "stall" | "plan" | "banner" | null;
+  forName: string | null;
 }
 
 const PAGE_SIZE = 25;
@@ -63,8 +66,8 @@ export default function PlatformPayments() {
       const csv = toCsv(
         rows.map((p) => ({
           id: p.id,
-          exhibition: p.ticketBooking?.exhibition.name ?? p.stallBooking?.exhibition.name ?? "",
-          type: p.ticketBooking ? "Ticket" : p.stallBooking ? "Stall" : "",
+          exhibition: p.forName ?? "",
+          type: p.kind ? KIND_LABEL[p.kind] : "",
           amount: Number(p.amount),
           currency: p.currency,
           provider: p.provider ?? "",
@@ -73,7 +76,7 @@ export default function PlatformPayments() {
         })),
         [
           { key: "id", label: "Payment ID" },
-          { key: "exhibition", label: "Exhibition" },
+          { key: "exhibition", label: "For" },
           { key: "type", label: "Type" },
           { key: "amount", label: "Amount" },
           { key: "currency", label: "Currency" },
@@ -102,7 +105,7 @@ export default function PlatformPayments() {
         <Input
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search by exhibition, payment ID or gateway reference"
+          placeholder="Search by event, organizer, payment ID or gateway reference"
           aria-label="Search payments"
           className="pl-9"
         />
@@ -138,7 +141,7 @@ export default function PlatformPayments() {
           <StackTable className="w-full">
             <thead className="bg-secondary/50">
               <tr>
-                <th className="text-left p-4 text-sm font-medium">Exhibition</th>
+                <th className="text-left p-4 text-sm font-medium">For</th>
                 <th className="text-left p-4 text-sm font-medium">Type</th>
                 <th className="text-left p-4 text-sm font-medium">Amount</th>
                 <th className="text-left p-4 text-sm font-medium">Provider</th>
@@ -150,9 +153,9 @@ export default function PlatformPayments() {
               {payments.map((p) => (
                 <tr key={p.id} className="hover:bg-secondary/30">
                   <td className="p-4 font-medium">
-                    {p.ticketBooking?.exhibition.name ?? p.stallBooking?.exhibition.name ?? "—"}
+                    {p.forName ?? "—"}
                   </td>
-                  <td className="p-4 text-muted-foreground">{p.ticketBooking ? "Ticket" : p.stallBooking ? "Stall" : "—"}</td>
+                  <td className="p-4 text-muted-foreground">{p.kind ? KIND_LABEL[p.kind] : "—"}</td>
                   <td className="p-4">
                     {p.currency} {Number(p.amount).toLocaleString("en-IN")}
                   </td>
