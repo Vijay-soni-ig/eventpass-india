@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit } from "lucide-react";
+import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,12 +14,14 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { hasOrganizerPermission } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
+import { inviteIsExpired, teamOrganizerChoice } from "@/lib/teamList";
 import {
   useOrganizerMembers,
   useInviteOrganizerMember,
   useUpdateOrganizerMember,
   useRemoveOrganizerMember,
+  useResendOrganizerInvitation,
   type OrganizerMembership,
   type OrganizerRole,
 } from "@/hooks/organizer/useOrganizerMembers";
@@ -57,17 +59,27 @@ const roleDescriptions: Record<OrganizerRole, string> = {
   scanner: "Checks tickets in at the entrance, nothing else.",
 };
 
-const statusLabel = (status: string) => (status === "invited" ? "Invitation sent" : status === "active" ? "Active" : status.replace(/_/g, " "));
+const statusOf = (member: OrganizerMembership) =>
+  member.status === "active"
+    ? { badge: "active", label: "Active" }
+    : inviteIsExpired(member)
+      ? { badge: "expired", label: "Invitation expired" }
+      : { badge: "invited", label: "Invitation sent" };
 
 export default function Team() {
   const { user } = useAuth();
-  const organizerId = user?.roles?.organizer[0]?.organizerId;
-  const canManage = hasOrganizerPermission(user?.roles, "organizerMember:manage");
+  const organizers = user?.roles?.organizer ?? [];
+  const [chosenOrganizerId, setChosenOrganizerId] = useState<string | null>(null);
+  // The organizer whose team is shown: the one picked, else the first the user can manage the team of.
+  const current = teamOrganizerChoice(organizers, chosenOrganizerId);
+  const organizerId = current?.organizerId;
+  const canManage = !!current && can(current.role, "organizerMember:manage");
 
   const { data: members = [], isLoading, isError, refetch } = useOrganizerMembers(organizerId);
   const inviteMember = useInviteOrganizerMember(organizerId);
   const updateMember = useUpdateOrganizerMember(organizerId);
   const removeMember = useRemoveOrganizerMember(organizerId);
+  const resendInvitation = useResendOrganizerInvitation(organizerId);
 
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -102,6 +114,16 @@ export default function Team() {
       }
     );
   };
+
+  const handleResend = (id: string) => {
+    resendInvitation.mutate(id, {
+      onSuccess: () => toast.success("Invitation sent again. It expires in 7 days."),
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to resend the invitation"),
+    });
+  };
+
+  const activeCount = members.filter((member) => member.status === "active").length;
+  const invitedCount = members.length - activeCount;
 
   const handleRemove = (id: string) => {
     removeMember.mutate(id, {
@@ -172,6 +194,25 @@ export default function Team() {
         }
       />
 
+      {organizers.length > 1 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Label htmlFor="team-organizer">Organizer</Label>
+          <Select value={organizerId} onValueChange={setChosenOrganizerId}>
+            <SelectTrigger id="team-organizer" className="w-72">
+              <SelectValue placeholder="Choose an organizer" />
+            </SelectTrigger>
+            <SelectContent>
+              {organizers.map((organizer) => (
+                <SelectItem key={organizer.organizerId} value={organizer.organizerId}>
+                  {organizer.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {!canManage && <span className="text-sm text-muted-foreground">You can view this team but not change it.</span>}
+        </div>
+      )}
+
       {/* What each role can do */}
       <details className="group rounded-xl border border-border bg-card p-4">
         <summary className="flex cursor-pointer items-center gap-2 font-semibold">
@@ -191,7 +232,10 @@ export default function Team() {
       {/* Team Members List */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         <div className="p-4 border-b border-border">
-          <h3 className="font-semibold">Team members ({members.length})</h3>
+          <h3 className="font-semibold">
+            Team members ({activeCount})
+            {invitedCount > 0 && <span className="ml-2 text-sm font-normal text-muted-foreground">· {invitedCount} invited</span>}
+          </h3>
         </div>
 
         {isLoading ? (
@@ -226,7 +270,7 @@ export default function Team() {
                   <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
                     {roleLabels[member.role]}
                   </span>
-                  <StatusBadge status={member.status} label={statusLabel(member.status)} />
+                  <StatusBadge status={statusOf(member).badge} label={statusOf(member).label} />
                   {canManage && member.role !== "owner" && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -235,6 +279,12 @@ export default function Team() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        {member.status === "invited" && (
+                          <DropdownMenuItem onClick={() => handleResend(member.id)} disabled={resendInvitation.isPending}>
+                            <Send className="w-4 h-4 mr-2" />
+                            Resend invitation
+                          </DropdownMenuItem>
+                        )}
                         {invitableRoles
                           .filter((r) => r !== member.role)
                           .map((role) => (

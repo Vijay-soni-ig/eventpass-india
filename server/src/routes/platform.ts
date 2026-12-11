@@ -611,6 +611,8 @@ router.get("/subscriptions", async (req, res) => {
           team_usage AS (
             SELECT om."organizerId" AS organizer_id, COUNT(*)::int AS team_member_count
             FROM organizer_memberships om JOIN requested r ON r.organizer_id = om."organizerId"
+            -- Same seats as teamSeatWhere: members and invitations that can still be accepted.
+            WHERE om.status = 'active' OR om."invitationExpiresAt" IS NULL OR om."invitationExpiresAt" >= NOW()
             GROUP BY om."organizerId"
           )
           SELECT r.organizer_id,

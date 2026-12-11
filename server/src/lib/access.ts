@@ -106,10 +106,13 @@ export async function getRoleContext(user: User) {
     prisma.organizerMembership.findMany({
       where: { userId: user.id, status: "active", organizer: { suspended: false } },
       select: { organizerId: true, role: true, organizer: { select: { name: true } } },
+      // Oldest first, so screens that act on "your first organizer" always mean the same one.
+      orderBy: [{ createdAt: "asc" }, { organizerId: "asc" }],
     }),
     prisma.exhibitorMembership.findMany({
       where: { userId: user.id, status: "active", business: { suspended: false } },
       select: { exhibitorBusinessId: true, role: true, business: { select: { companyName: true } } },
+      orderBy: [{ createdAt: "asc" }, { exhibitorBusinessId: "asc" }],
     }),
   ]);
 

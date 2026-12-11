@@ -21,6 +21,7 @@ const organizerMembershipResponseSelect = {
   invitedEmail: true,
   role: true,
   status: true,
+  invitationExpiresAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OrganizerMembershipSelect;
@@ -149,12 +150,38 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
       if (parsed.data.role === "owner" && currentCaller.role !== "owner") {
         throw new Error("Only an organizer owner can invite another owner");
       }
-      const existing = await tx.organizerMembership.findFirst({
+      const now = new Date();
+      const existing = await tx.organizerMembership.findMany({
         where: { organizerId: req.params.organizerId, invitedEmail, status: { in: ["active", "invited"] } },
-        select: { id: true },
+        select: { id: true, userId: true, status: true, invitationExpiresAt: true },
+        orderBy: { createdAt: "desc" },
       });
-      if (existing) throw new Error("A team membership already exists for this email");
+      const blocking = existing.find((membership) =>
+        membership.status === "active" ||
+        membership.userId !== null ||
+        membership.invitationExpiresAt === null ||
+        membership.invitationExpiresAt >= now,
+      );
+      if (blocking) throw new Error("A team membership already exists for this email");
       await assertCanInviteTeamMember(tx, req.params.organizerId);
+      // An expired invitation must not block the email for good. Reuse its row with a new link and expiry, so the
+      // old link can no longer be accepted.
+      const expired = existing.find((membership) => membership.status === "invited" && membership.userId === null);
+      if (expired) {
+        return tx.organizerMembership.update({
+          where: { id: expired.id },
+          data: {
+            role: parsed.data.role,
+            invitationTokenHash: hashInvitationToken(token),
+            invitationExpiresAt: invitationExpiresAt(),
+            invitationAcceptedAt: null,
+          },
+          select: {
+            ...organizerMembershipResponseSelect,
+            organizer: { select: { name: true } },
+          },
+        });
+      }
       return tx.organizerMembership.create({
         data: {
           organizerId: req.params.organizerId,
@@ -209,6 +236,74 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
     }
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(req.params.organizerId, req.user!.id, err);
+      return sendEntitlementError(res, err);
+    }
+    throw err;
+  }
+});
+
+// Send a pending invitation again with a new link and a fresh 7-day expiry; the old link stops working.
+router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit, async (req, res) => {
+  const { organizerId, id } = req.params;
+  const role = await getCallerRole(organizerId, req.user!.id);
+  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+
+  const token = createInvitationToken();
+  try {
+    const invitation = await prisma.$transaction(async (tx) => {
+      await lockOrganizerForEntitlement(tx, organizerId);
+      const currentCaller = await tx.organizerMembership.findFirst({
+        where: { organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
+        select: { role: true },
+      });
+      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+        throw new Error("Membership permissions changed; refresh and try again");
+      }
+      const target = await tx.organizerMembership.findFirst({
+        where: { id, organizerId },
+        select: { id: true, status: true, userId: true, invitedEmail: true, role: true, invitationExpiresAt: true },
+      });
+      if (!target || target.status !== "invited" || target.userId !== null || !target.invitedEmail) {
+        throw new Error("Pending invitation not found");
+      }
+      if (target.role === "owner" && currentCaller.role !== "owner") {
+        throw new Error("Only an organizer owner can resend an owner invitation");
+      }
+      // An expired invitation held no seat; sending it again takes one, so the plan limit applies.
+      if (target.invitationExpiresAt !== null && target.invitationExpiresAt < new Date()) {
+        await assertCanInviteTeamMember(tx, organizerId);
+      }
+      return tx.organizerMembership.update({
+        where: { id: target.id },
+        data: { invitationTokenHash: hashInvitationToken(token), invitationExpiresAt: invitationExpiresAt() },
+        select: { ...organizerMembershipResponseSelect, organizer: { select: { name: true } } },
+      });
+    });
+
+    const delivery = await sendTeamInvitationEmail({
+      recipientEmail: invitation.invitedEmail!,
+      organizationName: invitation.organizer.name,
+      role: invitation.role,
+      invitationUrl: invitationUrl(token),
+    });
+    if (!delivery.success) {
+      return res.status(503).json({ error: "Invitation could not be delivered. You can safely try again." });
+    }
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "organizer_member.invitation_resent",
+      entityType: "OrganizerMembership",
+      entityId: invitation.id,
+      metadata: { organizerId, invitedEmail: invitation.invitedEmail, role: invitation.role, invitationExpiresAt: invitation.invitationExpiresAt?.toISOString() ?? null },
+    });
+    const { organizer: _organizer, ...member } = invitation;
+    return res.json({ member });
+  } catch (err) {
+    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") return res.status(403).json({ error: err.message });
+    if (err instanceof Error && err.message === "Only an organizer owner can resend an owner invitation") return res.status(403).json({ error: err.message });
+    if (err instanceof Error && err.message === "Pending invitation not found") return res.status(404).json({ error: err.message });
+    if (err instanceof EntitlementError) {
+      await logEntitlementBlocked(organizerId, req.user!.id, err);
       return sendEntitlementError(res, err);
     }
     throw err;

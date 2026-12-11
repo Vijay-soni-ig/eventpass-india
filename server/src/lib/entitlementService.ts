@@ -401,12 +401,26 @@ export async function assertCanCreateStall(tx: Prisma.TransactionClient, organiz
  * removed member has no row at all (organizerMembers.ts's DELETE actually
  * deletes the row), so no separate "removed" exclusion is needed.
  */
+/**
+ * Memberships that take a team seat: members, and invitations that can still be accepted. An invitation past its
+ * expiry no longer holds a seat (it can be resent, which checks the limit again).
+ */
+export function teamSeatWhere(organizerId: string, now = new Date()): Prisma.OrganizerMembershipWhereInput {
+  return {
+    organizerId,
+    OR: [
+      { status: "active" },
+      { status: "invited", OR: [{ invitationExpiresAt: null }, { invitationExpiresAt: { gte: now } }] },
+    ],
+  };
+}
+
 export async function assertCanInviteTeamMember(tx: Prisma.TransactionClient, organizerId: string): Promise<void> {
   const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
   assertSubscriptionEligible(subscription, plan.name);
   if (plan.teamMemberLimit === null) return;
 
-  const count = await tx.organizerMembership.count({ where: { organizerId } });
+  const count = await tx.organizerMembership.count({ where: teamSeatWhere(organizerId) });
   if (count >= plan.teamMemberLimit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
@@ -496,7 +510,7 @@ export async function getOrganizerEntitlement(organizerId: string): Promise<Orga
     prisma.exhibitionExhibitor.count({ where: { exhibition: { organizerId }, status: { in: [...CONSUMING_EXHIBITOR_STATUSES] } } }),
     countVisitorUsage(prisma, organizerId),
     prisma.stall.count({ where: { exhibition: { organizerId } } }),
-    prisma.organizerMembership.count({ where: { organizerId } }),
+    prisma.organizerMembership.count({ where: teamSeatWhere(organizerId) }),
   ]);
 
   const trialConsumed = plan.code === "starter" && subscription.status === "trialing" && everCreatedCount >= 1;
