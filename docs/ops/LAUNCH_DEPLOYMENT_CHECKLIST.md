@@ -3,7 +3,7 @@
 One page to follow on deployment day, top to bottom. Tick each box only when you have seen the result yourself.
 Deeper background lives in the linked docs; this page is the order of work.
 
-Last checked against the code: 2026-12-04 (`main` after PR #1140).
+Last checked against the code: 2026-12-13 (`main` at f223c59, after PR #1380). Added since 2026-12-04: Sign in with Google, event reminders, share previews, landing pages (see the notes marked "2026-12-13" below).
 
 ---
 
@@ -37,12 +37,15 @@ Generate each secret separately: `openssl rand -base64 32`.
 - [ ] `PAYMENT_CREDENTIALS_KEY`: 32 random bytes, base64. **Store a copy in your password manager. Never change it** after the first organizer connects Razorpay, or their saved keys can no longer be decrypted.
 - [ ] `RATE_LIMIT_TOPOLOGY=single-instance` (run exactly one API container until a shared rate-limit store exists)
 - [ ] `TRUST_PROXY=true` when a load balancer / Caddy sits in front
-- [ ] `EVENT_TICKET_RESERVATION_EXPIRY_ENABLED=true` on the one API container. This loop releases unpaid ticket holds and moves paid plans whose 12 months are over back to Free (limits already drop on time without it, but the stored plan and admin screens only update when it runs).
+- [ ] `EVENT_TICKET_RESERVATION_EXPIRY_ENABLED=true` on the one API container. This loop releases unpaid ticket holds and moves paid plans whose 12 months are over back to Free (limits already drop on time without it, but the stored plan and admin screens only update when it runs).
+
 - [ ] `DATA_RETENTION_ENABLED=true` on the one API container. Once a day it deletes login codes 7 days after they expire, read notifications older than a year, and expired sessions (DPDP storage limitation). Payments, orders and audit logs are never touched.
 - [ ] Storage: `STORAGE_PROVIDER=s3` + bucket, region, keys, endpoint
 - [ ] `REGISTRATION_REPORTS_ENABLED=true` on the one API container (same one as above). Every 15 minutes it emails due registration CSV reports (organizers opt in per event from the Registrations page; daily or Monday-weekly at 08:00 IST, to the organizer's own account only). Needs `RESEND_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL`.
 - [ ] Exchange rates for the display-only "approximate price" feature: the API fetches ECB reference rates from `api.frankfurter.dev` (no key) at most every 12 hours, so outbound HTTPS to that host must be allowed. Optional `EXCHANGE_RATES_URL` points at another Frankfurter-compatible source. If the feed is unreachable the site serves the last good rates for up to 7 days, then built-in fallback rates; payments are never affected.
 - [ ] Malware scanning: `UPLOAD_MALWARE_SCAN_ENABLED=true`, `CLAMD_HOST` pointing at a reachable ClamAV daemon
+- [ ] (2026-12-13) Sign in with Google, optional: create an OAuth client (type Web application) in Google Cloud Console, add `https://exhibittix.com` (and the `www` host if used) under **Authorized JavaScript origins**, and set `GOOGLE_CLIENT_ID` on the API container. Leave it empty and the Google button simply does not show. The CSP in `nginx-security-headers.conf` already allows Google's sign-in script and frame.
+- [ ] (2026-12-13) WhatsApp reminders and campaigns are optional and need `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (see `ops/NOTIFICATION_DELIVERY_ROLLOUT.md`). Without them reminders still go by in-app and email.
 - [ ] Never set `ALLOW_PLATFORM_COLLECTION`, `ALLOW_TEST_MODE_PAYMENTS` or `PAYMENT_PROVIDER=mock` in production
 
 ## 2. Razorpay (platform account, plan purchases)
@@ -93,6 +96,8 @@ docker compose -f docker-compose.production.yml --env-file .env --profile notifi
 - [ ] `curl https://api.exhibittix.com/api/health` → `{"ok":true}`
 - [ ] `curl https://api.exhibittix.com/api/health/ready` → 200 (database reachable)
 - [ ] API log shows no `[startup]` warnings about RESEND, PAYMENT_CREDENTIALS_KEY or APP_BASE_URL
+- [ ] (2026-12-13) Event reminders (evening before, morning of) are sent by the **notification worker** (step 5, `--profile notifications`). If the worker is not running, no reminder goes out. After the first live event is published, check the worker log for `event reminder` lines the evening before.
+- [ ] (2026-12-13) Share previews: the frontend image must be rebuilt (the nginx rule is in `nginx.conf`). Test: paste an event link (`https://exhibittix.com/event/<id>`) into WhatsApp or the Facebook Sharing Debugger and confirm the event's own title, picture and date show, not the generic site card. Needs the `api` host name to resolve from the frontend container, as it does for `/sitemap.xml`.
 - [ ] `https://exhibittix.com` loads, sign in works, `https://exhibittix.com/robots.txt` and `/sitemap.xml` load
 
 ## 6. Backups and restore drill
