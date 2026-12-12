@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -23,8 +24,12 @@ import {
   useResendExhibitorInvitation,
   useUpdateExhibitorMember,
   useRemoveExhibitorMember,
+  type ExhibitorMembership,
   type ExhibitorRole,
 } from "@/hooks/exhibitor/useExhibitorMembers";
+
+/** The member's email: the one invited, or the joined user's own (the owner was never invited). */
+const memberEmail = (member: ExhibitorMembership) => member.invitedEmail ?? member.user?.email ?? null;
 
 // Phase 21D fix: this page previously used the legacy V1
 // `/api/team-members` system (hooks/exhibitor/useTeamMembers.ts) — a
@@ -73,6 +78,7 @@ export default function TeamRoles() {
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<ExhibitorRole | "">("");
+  const [memberToRemove, setMemberToRemove] = useState<{ id: string; email: string | null } | null>(null);
 
   const handleInvite = () => {
     if (!inviteEmail || !inviteRole) {
@@ -142,8 +148,9 @@ export default function TeamRoles() {
               </DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2">
-                  <Label>Email address</Label>
+                  <Label htmlFor="exhibitor-team-invite-email">Email address</Label>
                   <Input
+                    id="exhibitor-team-invite-email"
                     type="email"
                     placeholder="colleague@company.com"
                     value={inviteEmail}
@@ -151,9 +158,9 @@ export default function TeamRoles() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Role</Label>
+                  <Label htmlFor="exhibitor-team-invite-role">Role</Label>
                   <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as ExhibitorRole)}>
-                    <SelectTrigger aria-label="Role">
+                    <SelectTrigger id="exhibitor-team-invite-role" aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -200,7 +207,14 @@ export default function TeamRoles() {
       {/* Team Members List */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         <div className="p-4 border-b border-border">
-          <h3 className="font-semibold">Team Members ({members.length})</h3>
+          <h3 className="font-semibold">
+            Team Members ({members.filter((member) => member.status === "active").length})
+            {members.some((member) => member.status === "invited") && (
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
+                · {members.filter((member) => member.status === "invited").length} invited
+              </span>
+            )}
+          </h3>
         </div>
 
         {isLoading ? (
@@ -216,13 +230,19 @@ export default function TeamRoles() {
                 <div className="flex items-center gap-4">
                   <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
                     <span className="text-primary font-medium">
-                      {(member.invitedEmail ?? "?").slice(0, 2).toUpperCase()}
+                      {(member.user?.fullName || memberEmail(member) || "?").slice(0, 2).toUpperCase()}
                     </span>
                   </div>
-                  <div>
-                    <p className="font-medium flex items-center gap-1">
-                      <Mail className="w-3 h-3 text-muted-foreground" />
-                      {member.invitedEmail ?? "Unknown"}
+                  <div className="min-w-0">
+                    {member.user?.fullName && (
+                      <p className="truncate text-sm font-semibold">
+                        {member.user.fullName}
+                        {member.userId === user?.id && <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span>}
+                      </p>
+                    )}
+                    <p className="font-medium flex min-w-0 items-center gap-1">
+                      <Mail className="w-3 h-3 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{memberEmail(member) ?? "Unknown"}</span>
                     </p>
                     {member.status === "invited" && member.invitationExpiresAt && (
                       <p className="text-xs text-muted-foreground mt-1">
@@ -253,7 +273,7 @@ export default function TeamRoles() {
                   {canManage && member.role !== "owner" && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
+                        <Button variant="ghost" size="icon" aria-label={`Actions for ${memberEmail(member) ?? "team member"}`}>
                           <MoreHorizontal className="w-4 h-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -266,7 +286,7 @@ export default function TeamRoles() {
                               Set as {roleLabels[role]}
                             </DropdownMenuItem>
                           ))}
-                        <DropdownMenuItem className="text-destructive" onClick={() => handleRemove(member.id)}>
+                        <DropdownMenuItem className="text-destructive" onClick={() => setMemberToRemove({ id: member.id, email: memberEmail(member) })}>
                           <Trash2 className="w-4 h-4 mr-2" />
                           Remove
                         </DropdownMenuItem>
@@ -281,6 +301,32 @@ export default function TeamRoles() {
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove team member?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {memberToRemove?.email
+                ? `Remove ${memberToRemove.email} from this business? They lose access straight away.`
+                : "Remove this member from the business? They lose access straight away."}
+              {" "}You can invite them again later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (memberToRemove) handleRemove(memberToRemove.id);
+                setMemberToRemove(null);
+              }}
+            >
+              Remove member
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

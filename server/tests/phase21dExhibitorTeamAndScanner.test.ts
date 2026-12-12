@@ -132,6 +132,22 @@ test("exhibitor staff cannot invite, change roles, or remove members (owner/admi
   assert.ok(revokedMember.revokedAt);
   assert.equal(revokedMember.revokedByUserId, owner.userId);
 
+  // The team list leaves removed members out and names joined members who were never invited by email.
+  const list = await fetch(`${baseUrl}/api/exhibitor-members/${businessId}`, { headers: { Authorization: `Bearer ${owner.token}` } });
+  const listBody = (await list.json()) as { members: { id: string; userId: string | null; user?: { email: string } | null }[] };
+  assert.equal(list.status, 200);
+  assert.ok(!listBody.members.some((m) => m.id === member.id), "a removed member is no longer listed");
+  const ownerRow = listBody.members.find((m) => m.userId === owner.userId);
+  assert.ok(ownerRow?.user?.email, "the owner is listed with their own email");
+
+  // A removed member's role cannot be changed.
+  const revokedRoleChange = await fetch(`${baseUrl}/api/exhibitor-members/member/${member.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
+    body: JSON.stringify({ role: "staff" }),
+  });
+  assert.equal(revokedRoleChange.status, 404);
+
   const revocationAudit = await prisma.auditLog.findFirst({
     where: { entityType: "ExhibitorMembership", entityId: member.id, action: "exhibitor_member.revoked" },
     orderBy: { createdAt: "desc" },
