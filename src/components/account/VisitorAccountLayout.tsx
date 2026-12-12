@@ -35,7 +35,7 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
               <CardContent className="p-6">
                 <div className="mb-6 text-center">
                   <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-bold text-primary-foreground">{initials}</div>
-                  <h2 className="font-display text-xl">{user?.fullName || "Visitor"}</h2>
+                  <p className="font-display text-xl">{user?.fullName || "Visitor"}</p>
                   <p className="text-sm text-muted-foreground">{user?.email}</p>
                 </div>
                 <Separator className="my-6" />
