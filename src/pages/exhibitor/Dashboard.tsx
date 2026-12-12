@@ -13,7 +13,8 @@ import { useExhibitorLeadAnalytics } from "@/hooks/exhibitor/useLeads";
 import { LoadingState } from "@/components/ui/loading-state";
 import { getExhibitorProfileCompletion, formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { useAuth } from "@/hooks/useAuth";
-import { hasExhibitorPermission } from "@/lib/permissions";
+import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { dashboardConfirmed } from "@/lib/exhibitorDashboard";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
@@ -30,12 +31,15 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   // Independent of the business/finance queries below: browsing opportunities never waits on them.
   const upcomingQuery = usePublicEvents({ exhibitorEligible: true, sort: "soonest", limit: 6 });
-  const canViewFinancials = hasExhibitorPermission(user?.roles, "exhibitorPayment:view");
   const businessQuery = useBusiness();
+  // Every number below is for the business picked in the selector, like the name, profile and leads.
+  const businessId = businessQuery.data?.id;
+  const businessReady = !!businessId && !businessQuery.isSelectionRequired;
+  const canViewFinancials = hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitorPayment:view");
   // Non-blocking: a failed checklist load simply hides the checklist.
   const onboardingQuery = useOnboarding();
-  const participationsQuery = useParticipations();
-  const paymentsQuery = useMyStallPayments({ enabled: canViewFinancials });
+  const participationsQuery = useParticipations({ enabled: businessReady, businessId });
+  const paymentsQuery = useMyStallPayments({ enabled: businessReady && canViewFinancials, businessId });
   const analyticsQuery = useExhibitorLeadAnalytics({
     enabled: !!businessQuery.data?.id && !businessQuery.isSelectionRequired,
     businessId: businessQuery.data?.id,
@@ -47,13 +51,16 @@ export default function Dashboard() {
   const leadAnalytics = analyticsQuery.data;
   const isInitialLoading =
     businessQuery.isLoading ||
-    participationsQuery.isLoading ||
-    (canViewFinancials && paymentsQuery.isLoading) ||
-    analyticsQuery.isLoading;
+    (businessReady && participationsQuery.isLoading) ||
+    (businessReady && canViewFinancials && paymentsQuery.isLoading) ||
+    (businessReady && analyticsQuery.isLoading);
 
   if (isInitialLoading) return <LoadingState label="Loading exhibitor dashboard..." />;
 
   const confirmedParticipations = participations.filter((p) => p.status === "confirmed");
+  // Upcoming first (soonest at the top), then ones that have ended; the full list is on My bookings.
+  const confirmedShown = dashboardConfirmed(participations);
+  const confirmedStallCount = confirmedParticipations.reduce((sum, p) => sum + Math.max(p.stalls?.length ?? 0, p.boothNumber ? 1 : 0), 0);
   // "Active": a stall is reserved, being paid for, or already confirmed.
   const activeBookings = participations.filter((p) => ["stall_reserved", "payment_pending", "confirmed"].includes(p.status));
   const greetingName = business?.companyName || user?.fullName || "Exhibitor";
@@ -77,7 +84,7 @@ export default function Dashboard() {
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-primary-foreground/10 p-3">
             <p className="flex items-center gap-1.5 text-xs text-on-brand"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active bookings</p>
-            <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError ? "—" : activeBookings.length}</p>
+            <p className="mt-1 text-2xl font-semibold">{participationsQuery.isError || !businessReady ? "—" : activeBookings.length}</p>
           </div>
           <div className="rounded-xl bg-primary-foreground/10 p-3">
             <p className="flex items-center gap-1.5 text-xs text-on-brand"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Open exhibitions</p>
@@ -141,9 +148,9 @@ export default function Dashboard() {
       <OnboardingChecklist onboarding={onboardingQuery.data} />
 
       <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Net Stall Spend" value={!canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />
+        <StatCard title="Net Stall Spend" value={businessQuery.isSelectionRequired ? "Select business" : !canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />
         <StatCard title="Leads" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : (leadAnalytics?.totalLeads ?? 0)} icon={Target} />
-        <StatCard title="Confirmed Stalls" value={participationsQuery.isError ? "Unavailable" : confirmedParticipations.length} icon={Store} />
+        <StatCard title="Confirmed Stalls" value={businessQuery.isSelectionRequired ? "Select business" : participationsQuery.isError ? "Unavailable" : confirmedStallCount} icon={Store} />
         <StatCard title="Conversion Rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />
       </Reveal>
 
@@ -186,8 +193,8 @@ export default function Dashboard() {
               <p className="text-sm">Exhibitions couldn't be loaded.</p>
               <Button onClick={() => void participationsQuery.refetch()} size="sm" className="mt-3 h-8" variant="outline">Retry</Button>
             </div>
-          ) : confirmedParticipations.length > 0 ? (
-            confirmedParticipations.map((p) => (
+          ) : confirmedShown.length > 0 ? (
+            confirmedShown.map(({ participation: p, ended }) => (
               <Link key={p.id} to="/exhibitor-dashboard/participations" className="flex items-center justify-between p-3 rounded-xl bg-muted/50 transition-colors duration-fast ease-standard hover:bg-muted">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center"><Calendar className="w-4 h-4 text-primary" /></div>
@@ -199,7 +206,12 @@ export default function Dashboard() {
                     </p>
                   </div>
                 </div>
-                <div className="text-right"><p className="text-xs text-muted-foreground">Stall {p.boothNumber ?? "—"}</p></div>
+                <div className="text-right">
+                  <p className="text-xs text-muted-foreground">
+                    {(p.stalls?.length ?? 0) > 1 ? `Stalls ${p.stalls!.map((stall) => stall.code).filter(Boolean).join(", ")}` : `Stall ${p.boothNumber ?? p.stalls?.[0]?.code ?? "—"}`}
+                  </p>
+                  {ended && <p className="text-xs text-muted-foreground">Ended</p>}
+                </div>
               </Link>
             ))
           ) : (

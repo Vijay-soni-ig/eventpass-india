@@ -68,10 +68,12 @@ export function useParticipationAddOns(participationId: string | undefined, opti
   });
 }
 
-export function useParticipations(options: { enabled?: boolean } = {}) {
+/** The caller's participations; with `businessId`, only that business's (the dashboard shows one business). */
+export function useParticipations(options: { enabled?: boolean; businessId?: string } = {}) {
+  const query = options.businessId ? `?businessId=${encodeURIComponent(options.businessId)}` : "";
   return useQuery({
-    queryKey: ["participations"],
-    queryFn: () => api.get<{ participations: Participation[] }>("/api/exhibitor/participations").then((r) => r.participations),
+    queryKey: options.businessId ? ["participations", "business", options.businessId] : ["participations"],
+    queryFn: () => api.get<{ participations: Participation[] }>(`/api/exhibitor/participations${query}`).then((r) => r.participations),
     enabled: options.enabled ?? true,
   });
 }
@@ -225,10 +227,11 @@ export interface ExhibitorStallPayments {
 }
 
 /** All stall payments and authoritative payment-state totals for the caller's exhibitor businesses. */
-export function useMyStallPayments(options: { enabled?: boolean } = {}) {
+export function useMyStallPayments(options: { enabled?: boolean; businessId?: string } = {}) {
+  const query = options.businessId ? `?businessId=${encodeURIComponent(options.businessId)}` : "";
   return useQuery({
-    queryKey: ["participations", "payments", "mine"],
-    queryFn: () => api.get<ExhibitorStallPayments>("/api/exhibitor/participations/payments"),
+    queryKey: ["participations", "payments", "mine", options.businessId ?? "all"],
+    queryFn: () => api.get<ExhibitorStallPayments>(`/api/exhibitor/participations/payments${query}`),
     enabled: options.enabled ?? true,
   });
 }
