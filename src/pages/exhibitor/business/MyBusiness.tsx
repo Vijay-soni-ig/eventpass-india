@@ -6,6 +6,7 @@ import {
   Users,
   ChevronRight,
   Check,
+  ShieldCheck,
   AlertCircle,
   Clock,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useExhibitorMembers } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getExhibitorProfileCompletion } from "@/lib/exhibitorProfile";
 import { getKycMeta } from "@/lib/exhibitorKyc";
+import { businessSetupProgress } from "@/lib/exhibitorBusinessSetup";
 
 export default function MyBusiness() {
   const { user } = useAuth();
@@ -41,7 +43,10 @@ export default function MyBusiness() {
 
   const bankDetailsProvided = !!business?.bankAccountNumber && !!business?.bankIfsc;
   const bankVerified = business?.bankVerified === true;
-  const bankCompletion = bankVerified ? 100 : bankDetailsProvided ? 50 : 0;
+  // A business an admin marked as verified counts as done even if no details are stored on it.
+  const bankDone = bankVerified || bankDetailsProvided;
+  const kycStatus = business?.kycWorkflowStatus ?? "pending";
+  const setup = businessSetupProgress({ profileCompletion, kycStatus, bankDetailsProvided: bankDone, includeBank: canManageBusiness });
 
   const activeMembers = members.filter((m) => m.status === "active").length;
   const invitedMembers = members.filter((m) => m.status === "invited").length;
@@ -49,20 +54,27 @@ export default function MyBusiness() {
   const businessSections = [
     {
       title: "Company Profile",
-      description: "Business information, branding, and KYC documents",
+      description: "Company name, business type, address and logo",
       icon: Building2,
       path: "/exhibitor-dashboard/business/profile",
       status: profileCompletion === 100 ? "complete" : "incomplete",
-      completion: profileCompletion,
       items: profileItems,
     },
     {
+      title: "KYC verification",
+      description: "PAN, business registration and GST, checked by our team before you can book stalls",
+      icon: ShieldCheck,
+      path: "/exhibitor-dashboard/kyc",
+      status: kycStatus === "verified" ? "complete" : "kyc",
+    },
+    {
       title: "Bank Setup",
-      description: "Manage bank account details. Verification and payouts are not available yet.",
+      description: bankDone
+        ? "Bank details saved. Verification and payouts are not available yet."
+        : "Add bank account details. Verification and payouts are not available yet.",
       icon: CreditCard,
       path: "/exhibitor-dashboard/business/bank",
-      status: bankVerified ? "complete" : "incomplete",
-      completion: bankCompletion,
+      status: bankDone ? "complete" : "incomplete",
     },
     {
       title: "Team & Roles",
@@ -70,7 +82,6 @@ export default function MyBusiness() {
       icon: Users,
       path: "/exhibitor-dashboard/business/team",
       status: "active" as const,
-      completion: 100,
       stats: { total: members.length, active: activeMembers, invited: invitedMembers },
     },
   ].filter((section) =>
@@ -78,9 +89,7 @@ export default function MyBusiness() {
     (section.title !== "Bank Setup" || canManageBusiness)
   );
 
-  const overallCompletion = Math.round(
-    businessSections.reduce((acc, s) => acc + s.completion, 0) / businessSections.length
-  );
+  const overallCompletion = setup.percent;
 
   if (businessQuery.isLoading || membersQuery.isLoading) return <LoadingState label="Loading business workspace..." />;
   if (businessQuery.isError || membersQuery.isError) {
@@ -107,18 +116,20 @@ export default function MyBusiness() {
             <h2 className="text-xl font-semibold mb-2">Business setup progress</h2>
             <p className="text-muted-foreground mb-4">
               {overallCompletion === 100
-                ? "Great! Your business profile information is complete. Bank verification and payout processing are separate and are not available yet."
-                : "Complete your business profile to help organizers review your business information."}
+                ? "Your business is set up: profile complete and KYC verified."
+                : `Still to do: ${setup.remaining.join(", ")}.`}
             </p>
             <div className="flex flex-wrap gap-4 justify-center md:justify-start">
               <div className="flex items-center gap-2 text-sm">
                 <div className={cn("w-2 h-2 rounded-full", profileCompletion === 100 ? "bg-success" : "bg-warning")} />
                 <span>Profile: {profileCompletion === 100 ? "complete" : "incomplete"}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm">
-                <div className={cn("w-2 h-2 rounded-full", bankVerified ? "bg-success" : "bg-warning")} />
-                <span>Bank: {bankVerified ? "Verified" : bankDetailsProvided ? "Details saved — not verified" : "Not provided"}</span>
-              </div>
+              {canManageBusiness && (
+                <div className="flex items-center gap-2 text-sm">
+                  <div className={cn("w-2 h-2 rounded-full", bankDone ? "bg-success" : "bg-warning")} />
+                  <span>Bank: {bankVerified ? "Verified" : bankDetailsProvided ? "Details saved" : "Not provided"}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2 text-sm">
                 <div
                   className={cn(
@@ -138,11 +149,11 @@ export default function MyBusiness() {
       </div>
 
       {/* Bank Setup Warning */}
-      {!bankVerified && (
+      {canManageBusiness && !bankDone && (
         <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-warning-ink flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-medium text-foreground">{bankDetailsProvided ? "Bank details saved — verification pending" : "Bank details not provided"}</p>
+            <p className="font-medium text-foreground">Bank details not provided</p>
             <p className="text-sm text-muted-foreground">
               Payout processing and bank verification are not available yet. Saving bank details does not verify the account or initiate a payout.
             </p>
@@ -172,6 +183,7 @@ export default function MyBusiness() {
                   <div className="flex items-center gap-2">
                     {section.status === "complete" && <StatusBadge status="verified" />}
                     {section.status === "incomplete" && <StatusBadge status="pending" />}
+                    {section.status === "kyc" && <StatusBadge status={getKycMeta(kycStatus).badge} label={getKycMeta(kycStatus).label} />}
                     {section.status === "active" && section.stats && (
                       <span className="text-sm text-muted-foreground">{section.stats.total} members</span>
                     )}
