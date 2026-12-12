@@ -84,15 +84,35 @@ dataRightsRouter.post("/data-requests", requireAuth, dataRequestRateLimit, async
   res.status(201).json({ request });
 });
 
+const adminListQuery = z.object({
+  status: z.enum(["PENDING", "COMPLETED", "REJECTED"]).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+// Erasure requests are legal requests: none may drop out of sight. The list used to return the newest 200 of every
+// status, so a long-waiting pending request could be pushed off it by resolved ones. It now pages through all of
+// them, shows the oldest pending request first (the one waiting longest), and says how many there are per status.
 dataRequestsAdminRouter.get("/data-requests", requireAuth, requirePlatformAdmin, async (req, res) => {
-  const status = z.enum(["PENDING", "COMPLETED", "REJECTED"]).safeParse(req.query.status);
+  const parsed = adminListQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { status, page, pageSize } = parsed.data;
+  const where = status ? { status } : {};
+  const [total, grouped] = await Promise.all([
+    prisma.dataRequest.count({ where }),
+    prisma.dataRequest.groupBy({ by: ["status"], _count: { _all: true } }),
+  ]);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const requests = await prisma.dataRequest.findMany({
-    where: status.success ? { status: status.data } : {},
+    where,
     include: { user: { select: { id: true, email: true, fullName: true, userType: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 200,
+    orderBy: [{ createdAt: status === "PENDING" ? "asc" : "desc" }, { id: "asc" }],
+    skip: (currentPage - 1) * pageSize,
+    take: pageSize,
   });
-  res.json({ requests });
+  const counts = { PENDING: 0, COMPLETED: 0, REJECTED: 0 };
+  for (const row of grouped) counts[row.status] = row._count._all;
+  res.json({ requests, total, page: currentPage, pageSize, counts });
 });
 
 dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, requirePlatformAdmin, platformAdminMutationRateLimit, async (req, res) => {
