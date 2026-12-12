@@ -387,17 +387,34 @@ router.post("/:exhibitionId/floor-plan-layouts", floorPlanMutationRateLimit, asy
   `);
   if (existing.length) return res.status(409).json({ error: "A floor plan with this name already exists in this hall" });
 
+  // A hall has one draft (floor_plans_one_draft_per_hall_idx): the editor only opens one, so a second draft would
+  // hide the first and everything placed on it. A new draft replaces the hall's current one, which is archived (still
+  // listed, and can be copied back into a draft) rather than left out of sight. The hall row is locked so two
+  // simultaneous creates are applied one after the other.
+  let archivedDraftIds: string[] = [];
   try {
-    await prisma.$executeRaw(Prisma.sql`
-      INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "scaleMetresPerUnit", "canvasWidth", "canvasHeight", "updatedAt")
-      VALUES (${id}, ${exhibitionId}, ${hallId}, ${parsed.data.name}, 'draft', 1, ${parsed.data.backgroundUrl ?? null}, ${parsed.data.backgroundOpacity ?? 100}, ${parsed.data.backgroundBrightness ?? 100}, ${parsed.data.backgroundFit ?? "contain"}, ${parsed.data.scaleMetresPerUnit ?? null}, ${parsed.data.canvasWidth}, ${parsed.data.canvasHeight}, CURRENT_TIMESTAMP)
-    `);
+    archivedDraftIds = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM "exhibition_halls" WHERE id = ${hallId} FOR UPDATE`);
+      const archived = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        UPDATE "floor_plans" SET status = 'archived'::"public"."FloorPlanStatus", "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "hallId" = ${hallId} AND status = 'draft'::"public"."FloorPlanStatus"
+        RETURNING id
+      `);
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "floor_plans" (id, "exhibitionId", "hallId", name, status, version, "backgroundUrl", "backgroundOpacity", "backgroundBrightness", "backgroundFit", "scaleMetresPerUnit", "canvasWidth", "canvasHeight", "updatedAt")
+        VALUES (${id}, ${exhibitionId}, ${hallId}, ${parsed.data.name}, 'draft', 1, ${parsed.data.backgroundUrl ?? null}, ${parsed.data.backgroundOpacity ?? 100}, ${parsed.data.backgroundBrightness ?? 100}, ${parsed.data.backgroundFit ?? "contain"}, ${parsed.data.scaleMetresPerUnit ?? null}, ${parsed.data.canvasWidth}, ${parsed.data.canvasHeight}, CURRENT_TIMESTAMP)
+      `);
+      return archived.map((row) => row.id);
+    });
   } catch (error) {
     if (isUniqueViolation(error)) return res.status(409).json({ error: "A floor plan with this name already exists in this hall" });
     throw error;
   }
+  for (const archivedId of archivedDraftIds) {
+    await logAudit({ actorUserId: req.user!.id, action: "floor_plan.archived", entityType: "FloorPlan", entityId: archivedId, metadata: { exhibitionId, hallId, reason: "replaced_by_new_draft", replacedBy: id } });
+  }
   await logAudit({ actorUserId: req.user!.id, action: "floor_plan.created", entityType: "FloorPlan", entityId: id, metadata: { exhibitionId, hallId, name: parsed.data.name } });
-  return res.status(201).json({ floorPlan: { id, exhibitionId, ...parsed.data, hallId, status: "draft", version: 1 } });
+  return res.status(201).json({ floorPlan: { id, exhibitionId, ...parsed.data, hallId, status: "draft", version: 1 }, archivedDraftIds });
 });
 
 router.patch("/:exhibitionId/floor-plan-layouts/:floorPlanId", floorPlanMutationRateLimit, async (req, res) => {
