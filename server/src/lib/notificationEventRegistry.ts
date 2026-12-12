@@ -322,6 +322,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   SUPPORT_ASSIGNED: { eventType: "SUPPORT_ASSIGNED", resolveRecipients: resolveAssignedSupportStaff },
   SUPPORT_INTERNAL_NOTE_ADDED: { eventType: "SUPPORT_INTERNAL_NOTE_ADDED", resolveRecipients: resolveAllSupportStaffRecipients },
   EVENT_CANCELLED_ATTENDEE: { eventType: "EVENT_CANCELLED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_REMINDER_DAY_BEFORE: { eventType: "EVENT_REMINDER_DAY_BEFORE", resolveRecipients: resolveRegistrationRecipient },
+  EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
 };
 

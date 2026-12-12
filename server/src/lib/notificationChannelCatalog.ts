@@ -37,6 +37,8 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "REGISTRATION_CONFIRMED", audience: "attendee", label: "Registration confirmed", description: "Your registration for an event was confirmed", recipientChannels: ALL },
   { eventType: "REGISTRATION_CANCELLED", audience: "attendee", label: "Registration cancelled", description: "Your registration for an event was cancelled", recipientChannels: ALL },
   { eventType: "WHATSAPP_CAMPAIGN", audience: "attendee", label: "Organizer messages", description: "Messages an organizer sends to people registered for their event", recipientChannels: ALL },
+  { eventType: "EVENT_REMINDER_DAY_BEFORE", audience: "attendee", label: "Reminder the day before", description: "An event you have a ticket or a confirmed seat for is tomorrow", recipientChannels: ALL },
+  { eventType: "EVENT_REMINDER_MORNING", audience: "attendee", label: "Reminder on the day", description: "An event you have a ticket or a confirmed seat for is today", recipientChannels: ALL },
   { eventType: "EVENT_CANCELLED_ATTENDEE", audience: "attendee", label: "Event cancelled", description: "An event you have tickets or a registration for is cancelled", recipientChannels: IN_APP_EMAIL },
   { eventType: "SUPPORT_STAFF_REPLIED", audience: "attendee", label: "Support replies", description: "Our support team replies to your request", recipientChannels: IN_APP_EMAIL },
   { eventType: "SUPPORT_STATUS_CHANGED", audience: "attendee", label: "Support request status", description: "Your support request is resolved or reopened", recipientChannels: IN_APP_EMAIL },

@@ -3,6 +3,7 @@ import { prisma } from "./lib/prisma";
 import { runDispatcherTick } from "./lib/notificationDispatcher";
 import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
+import { runEventReminderTick } from "./lib/eventReminders";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -43,6 +44,17 @@ async function main(): Promise<void> {
         }
         if (cancellationsResumed > 0) {
           console.log(JSON.stringify({ event: "event_cancellation_resumed", workerId, count: cancellationsResumed }));
+        }
+        // Day-before and morning-of reminders; queued here, delivered by the dispatcher just below.
+        try {
+          const reminders = await runEventReminderTick();
+          if (reminders > 0) console.log(JSON.stringify({ event: "event_reminders_queued", workerId, count: reminders }));
+        } catch (error) {
+          console.error(JSON.stringify({
+            event: "event_reminder_tick_failed",
+            workerId,
+            message: error instanceof Error ? error.message : "Unknown event reminder error",
+          }));
         }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();
