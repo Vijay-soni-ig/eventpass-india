@@ -26,7 +26,7 @@ import {
   usePlatformExhibitions,
   usePlatformOrganizers,
   usePlatformExhibitors,
-  usePlatformVisitors,
+  usePlatformVisitorsPage,
   usePlatformSubscriptions,
 } from "@/hooks/platform/usePlatformAdmin";
 
@@ -469,8 +469,8 @@ function ExhibitorsReport({ range, summary }: { range: DashboardRange; summary: 
 }
 
 function VisitorsReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
-  const { data, isLoading, isError, refetch } = usePlatformVisitors();
-  const visitors = ((data ?? []) as VisitorRow[]).slice(0, RECENT_ROWS);
+  const { data, isLoading, isError, refetch } = usePlatformVisitorsPage({ pageSize: RECENT_ROWS });
+  const visitors = (data?.visitors ?? []) as VisitorRow[];
   const counts = summary.data?.visitors;
 
   if (isLoading || summary.isLoading) return <LoadingState label="Loading visitors report..." />;
