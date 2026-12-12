@@ -40,6 +40,7 @@ export default function EventDiscovery() {
   const eventType = params.get("eventType") ?? "";
   const city = params.get("city") ?? "";
   const categoryId = params.get("categoryId") ?? params.get("category") ?? "";
+  const genreId = params.get("genreId") ?? "";
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
   const free = params.get("price") === "free";
@@ -60,12 +61,14 @@ export default function EventDiscovery() {
     return list;
   }, [citiesQuery.data, city]);
   const categoryOptions = useMemo(() => categories.map((c) => ({ value: c.id, label: c.name })), [categories]);
+  // Genres of the chosen category; the Genre filter shows only when it has some.
+  const genres = categories.find((c) => c.id === categoryId)?.genres ?? [];
 
-  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
+  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && when === "upcoming");
+  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && when === "upcoming");
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -111,10 +114,12 @@ export default function EventDiscovery() {
   };
 
   const categoryName = categories.find((c) => c.id === categoryId)?.name;
+  const genreName = genres.find((g) => g.id === genreId)?.name;
   const chips = [
     q && { key: "q", label: `"${q}"`, clear: () => { setSearch(""); update("q", ""); } },
     eventType && { key: "eventType", label: eventTypeLabel(eventType), clear: () => update("eventType", "") },
-    categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => update("categoryId", "") },
+    categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => setMany({ categoryId: "", genreId: "" }) },
+    genreId && { key: "genreId", label: genreName ?? "Genre", clear: () => update("genreId", "") },
     city && { key: "city", label: city, clear: () => update("city", "") },
     free && { key: "price", label: "Free", clear: () => update("price", "") },
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
@@ -193,7 +198,7 @@ export default function EventDiscovery() {
           aria-label="Filter by category"
           className="min-h-10 sm:w-48"
           value={categoryId}
-          onValueChange={(value) => update("categoryId", value)}
+          onValueChange={(value) => setMany({ categoryId: value, genreId: value === categoryId ? genreId : "" })}
           options={categoryOptions}
           allLabel="All categories"
           placeholder="All categories"
@@ -201,6 +206,12 @@ export default function EventDiscovery() {
           emptyText="No category matches."
           loading={categoriesQuery.isLoading}
         />
+        {genres.length > 0 && (
+          <Select value={genreId || "ALL"} onValueChange={(value) => update("genreId", value === "ALL" ? "" : value)}>
+            <SelectTrigger aria-label="Genre" className="min-h-10 sm:w-44"><SelectValue placeholder="All genres" /></SelectTrigger>
+            <SelectContent><SelectItem value="ALL">All genres</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
         <SearchableSelect
           aria-label="Filter by city"
           className="min-h-10 sm:w-48"

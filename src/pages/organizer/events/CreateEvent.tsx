@@ -14,6 +14,7 @@ import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
+import { useOrganizerEventGenres } from "@/hooks/platform/usePlatformAdmin";
 
 const EVENT_TYPES: Array<{ value: Exclude<EventType, "EXHIBITION">; label: string; description: string; icon: typeof Calendar }> = [
   { value: "CONFERENCE", label: "Conference", description: "Multi-session professional or industry event.", icon: Users },
@@ -31,9 +32,11 @@ export default function CreateEvent() {
   const [categoryCount, setCategoryCount] = useState<number | null>(null);
   const [step, setStep] = useState<"type" | "details">("type");
   const [eventType, setEventType] = useState<Exclude<EventType, "EXHIBITION"> | null>(null);
-  const [form, setForm] = useState({ title: "", description: "", categoryId: "", city: "", venue: "", venueId: null as string | null, startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private", coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "" });
+  const [form, setForm] = useState({ title: "", description: "", categoryId: "", genreId: "", city: "", venue: "", venueId: null as string | null, startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private", coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "" });
 
   const categoryRequired = categoryCount !== null && categoryCount > 0;
+  // Genres of the chosen category; the Genre field shows only when it has some.
+  const genres = useOrganizerEventGenres(form.categoryId || undefined).data?.categories ?? [];
   const chooseType = (type: Exclude<EventType, "EXHIBITION">) => { setEventType(type); setStep("details"); };
   const submit = () => {
     if (!eventType) return;
@@ -42,7 +45,7 @@ export default function CreateEvent() {
     if (!form.title.trim()) { toast.error("Give your event a title to save a draft"); return; }
     if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) { toast.error("End time must be after the start time"); return; }
     if (form.startDate && form.endDate && form.endDate < form.startDate) { toast.error("End date cannot be before start date"); return; }
-    createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined,
+    createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined, genreId: form.genreId || undefined,
       city: form.city.trim() || undefined, venue: form.venue.trim() || undefined, venueId: form.venueId ?? undefined, startDate: form.startDate || undefined, endDate: form.endDate || undefined, startTime: form.startTime || undefined, endTime: form.endTime || undefined, visibility: form.visibility, status: "DRAFT",
       coverImageUrl: form.coverImageUrl || undefined, seoTitle: form.seoTitle.trim() || undefined, seoDescription: form.seoDescription.trim() || undefined, seoImageUrl: form.seoImageUrl || undefined }, {
       onSuccess: (event) => { toast.success("Draft saved. You can finish it any time from My Events."); navigate(`/organizer/events/${event.id}`); },
@@ -73,7 +76,8 @@ export default function CreateEvent() {
         <div className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Ahmedabad Tech Summit 2026" /></div>
         <div className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} placeholder="Describe what visitors can expect..." /></div>
         <div className="grid gap-6 md:col-span-2 md:grid-cols-2">
-          <div className="space-y-2"><Label htmlFor="event-category">Category</Label><EventCategorySelector value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value })} onTotalChange={setCategoryCount} allowNone={!categoryRequired} placeholder="Search and select category" /></div>
+          <div className="space-y-2"><Label htmlFor="event-category">Category</Label><EventCategorySelector value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value, genreId: value === form.categoryId ? form.genreId : "" })} onTotalChange={setCategoryCount} allowNone={!categoryRequired} placeholder="Search and select category" /></div>
+          {genres.length > 0 && <div className="space-y-2"><Label htmlFor="event-genre">Genre</Label><Select value={form.genreId || "none"} onValueChange={(value) => setForm({ ...form, genreId: value === "none" ? "" : value })}><SelectTrigger id="event-genre"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No genre</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent></Select></div>}
           <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(value: "public" | "private") => setForm({ ...form, visibility: value })}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
         </div>
         <CityPicker className="md:col-span-2" idPrefix="event" value={form.city} onChange={(city) => setForm({ ...form, city })} />

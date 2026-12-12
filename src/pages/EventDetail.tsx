@@ -217,7 +217,7 @@ export default function EventDetail() {
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="h-56 w-full bg-muted sm:h-72 lg:h-80">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
-            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span></div>
+            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}</div>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
               {showEventTickets && !ended && (
@@ -325,6 +325,7 @@ export default function EventDetail() {
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
               {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
               {event.category?.id && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}`}>{event.category.name} events</Link>}
+              {event.category?.id && event.genre && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}&genreId=${encodeURIComponent(event.genre.id)}`}>{event.genre.name} events</Link>}
               <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to="/events">Browse all events</Link>
             </div></CardContent></Card>
           </div>

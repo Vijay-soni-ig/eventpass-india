@@ -15,6 +15,7 @@ import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib
 import { httpUrl } from "../lib/httpUrl";
 import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
+import { genreAfterCategoryChange, InvalidGenreError, resolveGenreId } from "../lib/eventGenre";
 import {
   EventCancellationError,
   cancelEvent,
@@ -290,6 +291,8 @@ const createEventSchema = z.object({
   description: z.string().optional(),
   category: z.string().optional(),
   categoryId: z.string().optional(),
+  // Optional genre: an active sub-category of the chosen category.
+  genreId: z.string().nullable().optional(),
   status: z.enum(EVENT_STATUS_VALUES).default("DRAFT"),
   visibility: z.enum(["public", "private"]).default("public"),
   startDate: dateString.optional(),
@@ -364,8 +367,9 @@ async function resolveCanonicalCategoryId(
 ): Promise<string | null> {
   if (categoryId !== undefined) {
     if (categoryId === "") return null;
+    // Genres are sub-categories: an event's category is always a top-level one.
     const category = await tx.eventCategory.findFirst({
-      where: { id: categoryId, active: true },
+      where: { id: categoryId, active: true, parentCategoryId: null },
       select: { id: true },
     });
     if (!category) throw new Error("categoryId must reference an active Event Category");
@@ -378,6 +382,7 @@ async function resolveCanonicalCategoryId(
     const category = await tx.eventCategory.findFirst({
       where: {
         active: true,
+        parentCategoryId: null,
         OR: [
           { slug: normalized.toLowerCase() },
           { name: { equals: normalized, mode: "insensitive" } },
@@ -399,7 +404,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   if (!(await isExhibitionCreationAllowed())) {
     return res.status(403).json({ error: "New event creation is temporarily disabled." });
   }
-  const { eventType, category, categoryId, modules, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { eventType, category, categoryId, genreId, modules, startDate, endDate, venueId, ...rest } = parsed.data;
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   // ETX-EVENT-001C's critical architecture rule: POST /api/exhibitions
@@ -497,6 +502,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
       await lockOrganizerForEntitlement(tx, organizerId);
       await assertCanCreateStandaloneEvent(tx, organizerId);
       resolvedCategoryId = await resolveCanonicalCategoryId(tx, categoryId, category);
+      const resolvedGenreId = await resolveGenreId(tx, genreId, resolvedCategoryId);
       const created = await tx.event.create({
       data: {
         ...rest,
@@ -504,6 +510,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         organizerId,
         ownerId: req.user!.id,
         categoryId: resolvedCategoryId,
+        genreId: resolvedGenreId ?? null,
         venueId: resolvedVenueId ?? null,
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
@@ -531,6 +538,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
       return sendEntitlementError(res, err);
     }
+    if (err instanceof InvalidGenreError) return res.status(400).json({ error: err.message });
     if (err instanceof Error && (err.message.includes("active Event Category") || err.message.includes("venueId must reference"))) {
       return res.status(400).json({ error: err.message });
     }
@@ -554,6 +562,8 @@ const updateEventSchema = z
     description: z.string().optional(),
     category: z.string(),
     categoryId: z.string().nullable(),
+    // Not mirrored from a linked Exhibition, so it is editable on linked Events too.
+    genreId: z.string().nullable(),
     status: z.enum(EVENT_STATUS_VALUES),
     visibility: z.enum(["public", "private"]),
     // null clears the date — only allowed while the Event is still a draft (checked in the handler).
@@ -632,7 +642,7 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     }
   }
 
-  const { category, categoryId, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { category, categoryId, genreId, startDate, endDate, venueId, ...rest } = parsed.data;
   if ((startDate === null || endDate === null) && existing.status !== "DRAFT") {
     return res.status(400).json({ error: "Event dates can only be cleared while the event is a draft." });
   }
@@ -662,6 +672,19 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     }
   }
 
+  // A genre must sit under the category the event ends up with. Changing the category without
+  // naming a genre drops a genre that belonged to the old category.
+  const finalCategoryId = resolvedCategoryId === undefined ? existing.categoryId : resolvedCategoryId;
+  let genreUpdate: { genreId?: string | null } = {};
+  try {
+    const resolvedGenreId = await resolveGenreId(prisma, genreId, finalCategoryId);
+    if (resolvedGenreId !== undefined) genreUpdate = { genreId: resolvedGenreId };
+    else if (resolvedCategoryId !== undefined) genreUpdate = await genreAfterCategoryChange(prisma, existing.id, finalCategoryId);
+  } catch (err) {
+    if (err instanceof InvalidGenreError) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
   let event;
   try {
     event = await prisma.$transaction(async (tx) => {
@@ -671,6 +694,7 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
       data: {
         ...rest,
         ...(resolvedCategoryId !== undefined ? { categoryId: resolvedCategoryId } : {}),
+        ...genreUpdate,
         ...(resolvedVenueId !== undefined ? { venueId: resolvedVenueId } : {}),
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,

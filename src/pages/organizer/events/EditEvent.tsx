@@ -19,6 +19,7 @@ import { useEvent, useEventModules, useUpdateEvent, type EventStatus, type Proce
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
+import { useOrganizerEventGenres } from "@/hooks/platform/usePlatformAdmin";
 import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
 import EventModuleConfiguration from "@/components/events/EventModuleConfiguration";
@@ -59,7 +60,7 @@ export default function EditEvent() {
   );
 
   const [form, setForm] = useState({
-    title: "", description: "", categoryId: "", city: "", venue: "", venueId: null as string | null,
+    title: "", description: "", categoryId: "", genreId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
@@ -73,6 +74,7 @@ export default function EditEvent() {
       title: event.title ?? "",
       description: event.description ?? "",
       categoryId: event.category?.id ?? "",
+      genreId: event.genreId ?? "",
       city: event.city ?? "",
       venue: event.venue ?? "",
       venueId: event.venueId ?? null,
@@ -92,6 +94,9 @@ export default function EditEvent() {
       stallProcessingFeePaidBy: event.stallProcessingFeePaidBy ?? "organizer",
     });
   }, [event]);
+
+  // Genres of the chosen category; the Genre field shows only when it has some (standalone events only).
+  const genres = useOrganizerEventGenres(form.categoryId || undefined).data?.categories ?? [];
 
   if (isLoading) return <LoadingState label="Loading event..." />;
   if (isError || !event) return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
@@ -168,6 +173,8 @@ export default function EditEvent() {
         title: form.title.trim(),
         description: form.description.trim(),
         categoryId: form.categoryId || null,
+        // Only when changed, so a genre an admin has since switched off never blocks saving other fields.
+        ...(form.genreId !== (event.genreId ?? "") ? { genreId: form.genreId || null } : {}),
         ...(form.status !== event.status ? { status: form.status } : {}),
         visibility: form.visibility,
         city: form.city.trim(),
@@ -236,8 +243,14 @@ export default function EditEvent() {
             <div id="field-category" className="space-y-2"><Label htmlFor="event-category">Category</Label>
               {linkedExhibition
                 ? <Input id="event-category" value={event.category?.name ?? ""} disabled aria-label="Exhibition category" />
-                : <EventCategorySelector value={form.categoryId} onChange={(v) => set("categoryId", v)} allowNone placeholder="Search and select category" />}
+                : <EventCategorySelector value={form.categoryId} onChange={(v) => setForm((current) => ({ ...current, categoryId: v, genreId: v === current.categoryId ? current.genreId : "" }))} allowNone placeholder="Search and select category" />}
             </div>
+            {!linkedExhibition && genres.length > 0 && <div id="field-genre" className="space-y-2"><Label htmlFor="event-genre">Genre</Label>
+              <Select value={form.genreId || "none"} onValueChange={(v) => setForm((current) => ({ ...current, genreId: v === "none" ? "" : v }))}>
+                <SelectTrigger id="event-genre"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="none">No genre</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>}
             <div className="space-y-2"><Label htmlFor="event-status">Status</Label>
               <Select value={form.status} onValueChange={(v) => set("status", v as EventStatus)}>
                 <SelectTrigger id="event-status"><SelectValue /></SelectTrigger>

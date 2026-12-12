@@ -1,4 +1,5 @@
 import type { Prisma, Exhibition, ExhibitionStatus, EventModule } from "@prisma/client";
+import { genreAfterCategoryChange } from "./eventGenre";
 
 /**
  * ETX-EVENT-001B/001C — the single, shared Exhibition -> Event field mapping.
@@ -68,9 +69,10 @@ export async function resolveCategoryIdFromName(tx: Prisma.TransactionClient, ra
   // category is selected/created by platform policy.
   const existing = await tx.eventCategory.findUnique({
     where: { slug },
-    select: { id: true, active: true },
+    select: { id: true, active: true, parentCategoryId: true },
   });
-  if (existing) return existing.active ? existing.id : null;
+  // A genre (sub-category) is never an event's category.
+  if (existing) return existing.active && !existing.parentCategoryId ? existing.id : null;
 
   const category = await tx.eventCategory.upsert({
     where: { slug },
@@ -222,6 +224,7 @@ export async function syncLinkedEventFields(tx: Prisma.TransactionClient, exhibi
   const categoryId = await resolveCategoryIdFromName(tx, exhibition.category);
   await tx.event.update({
     where: { id: exhibition.eventId },
-    data: mirroredEventFieldsFromExhibition(exhibition, categoryId),
+    // A genre chosen under the old category is dropped when the exhibition's category changes.
+    data: { ...mirroredEventFieldsFromExhibition(exhibition, categoryId), ...(await genreAfterCategoryChange(tx, exhibition.eventId, categoryId)) },
   });
 }

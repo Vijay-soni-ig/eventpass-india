@@ -1200,6 +1200,8 @@ export interface PlatformEventCategory {
   name: string;
   slug: string;
   description: string | null;
+  /** Set on a sub-category (a genre): its parent category. */
+  parent?: { id: string; name: string } | null;
   parentCategoryId: string | null;
   active: boolean;
   sortOrder: number;
@@ -1310,6 +1312,16 @@ export function useOrganizerEventCategories(search = "", page = 1, limit = 25) {
   return useQuery({
     queryKey: ["event-categories", { search, page, limit }],
     queryFn: () => api.get<OrganizerEventCategoryList>(`/api/event-categories?${params.toString()}`),
+  });
+}
+
+/** The active genres (sub-categories) of one category, for the event form's Genre field. */
+export function useOrganizerEventGenres(categoryId: string | undefined) {
+  return useQuery({
+    queryKey: ["event-categories", "genres", categoryId],
+    queryFn: () => api.get<OrganizerEventCategoryList>(`/api/event-categories?${new URLSearchParams({ active: "true", limit: "100", parentId: categoryId! }).toString()}`),
+    enabled: Boolean(categoryId),
+    staleTime: 5 * 60 * 1000,
   });
 }
 
