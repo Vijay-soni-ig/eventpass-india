@@ -53,7 +53,10 @@ export default function ExhibitorExhibitionDetail() {
   const supported = standalone || (event.eventType === "EXHIBITION" && Boolean(linkedExhibitionId));
   if (!supported) return <EmptyState icon={Store} title="Applications unavailable" description="This event is not currently accepting exhibitor applications." action={<Button asChild variant="outline"><Link to="/exhibitor-dashboard/discover">Back to discover</Link></Button>} />;
 
-  const existingLegacy = linkedExhibitionId ? (legacyQuery.data ?? []).find((item) => item.exhibitionId === linkedExhibitionId) : undefined;
+  // The selected business's own application: another business the person belongs to may have applied separately.
+  const existingLegacy = linkedExhibitionId
+    ? (legacyQuery.data ?? []).find((item) => item.exhibitionId === linkedExhibitionId && (!businessId || item.exhibitorBusinessId === businessId))
+    : undefined;
   const existingEvent = standalone && businessId
     ? (eventApplications.data ?? []).find((item) => item.eventId === event.id && item.exhibitorBusinessId === businessId)
     : undefined;
