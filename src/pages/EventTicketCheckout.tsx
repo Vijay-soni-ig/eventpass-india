@@ -16,7 +16,6 @@ import { isDirectCheckout, type DirectCheckout } from "@/lib/directCheckout";
 import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
-import { GuestEmailVerification } from "@/components/checkout/GuestEmailVerification";
 import { PromoCodeBox } from "@/components/checkout/PromoCodeBox";
 import type { PromoQuote } from "@/lib/promoQuote";
 import { api, ApiError } from "@/lib/apiClient";
@@ -25,7 +24,7 @@ import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
 import { ApproxPrice } from "@/components/ui/approx-price";
-import { basketFromParam, basketToParam, clampBasket, initialBasket, maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
+import { basketFromParam, clampBasket, initialBasket, maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
 
 type TicketType = {
   id: string;
@@ -94,9 +93,6 @@ export default function EventTicketCheckout() {
   const [chosenMethod, setChosenMethod] = useState<"gateway" | "direct" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
-  // Set when a guest has just confirmed their email: carry straight on to reservation once the
-  // signed-in user is in context, so they don't have to press Continue a second time.
-  const [continueAfterSignIn, setContinueAfterSignIn] = useState(false);
   const reservationKey = useRef(crypto.randomUUID());
   const orderKey = useRef(crypto.randomUUID());
 
@@ -170,21 +166,6 @@ export default function EventTicketCheckout() {
   const holdMinutes = payingDirect ? 15 : 10;
   const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
-  const getCheckoutReturnPath = () => {
-    const params = new URLSearchParams(window.location.search);
-    params.delete("ticket");
-    params.delete("quantity");
-    params.delete("tickets");
-    if (basketLines.length === 1) {
-      params.set("ticket", basketLines[0].ticket.id);
-      params.set("quantity", String(basketLines[0].quantity));
-    } else if (basketLines.length > 1) {
-      params.set("tickets", basketToParam(quantities));
-    }
-    if (linkedCheckoutEnabled && visitDate) params.set("visitDate", visitDate);
-    return `${window.location.pathname}?${params.toString()}`;
-  };
-
   const refreshTickets = async () => {
     if (!id) return;
     const response = await api.get<TicketResponse>(`/api/public/events/${id}/tickets`);
@@ -199,7 +180,6 @@ export default function EventTicketCheckout() {
       return;
     }
 
-    // Guests continue to the details step and confirm their email there (UX review P1 #2).
     setStep("details");
   };
 
@@ -209,7 +189,7 @@ export default function EventTicketCheckout() {
       toast.error("Pricing is unavailable", { description: "Refresh the current fee and tax quote before continuing." });
       return;
     }
-    // Reservations are authenticated; a guest must confirm their email first.
+    // The route only renders for a signed-in user (LoginRequired); this guards the type.
     if (!user) return;
     if (basketLines.some((line) => !checkoutTicketTypeId(line.ticket))) {
       toast.error("Ticket mapping unavailable", { description: "This Exhibition ticket is not linked to the Event checkout catalog." });
@@ -306,14 +286,6 @@ export default function EventTicketCheckout() {
       setSubmitting(false);
     }
   };
-
-  useEffect(() => {
-    if (!continueAfterSignIn || !user || step !== "details") return;
-    setContinueAfterSignIn(false);
-    void createReservationAndOrder();
-    // createReservationAndOrder reads the latest state on this render; run once per sign-in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [continueAfterSignIn, user, step]);
 
   const handleBackToSelection = async () => {
     if (submitting || cancellingReservation) return;
@@ -473,7 +445,6 @@ export default function EventTicketCheckout() {
                 )}
                 {total > 0 && directAvailable && !gatewayAvailable && <p className="rounded-lg border p-3 text-sm text-muted-foreground">You'll pay the organizer directly by UPI. Your tickets are issued once they confirm your payment.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? `We hold your tickets for ${holdMinutes} minutes once you continue to payment.` : "Your free tickets are reserved when you continue."}</div>
-                {!user && <GuestEmailVerification email={attendee.email} fullName={attendee.name} signInPath={`/auth?redirect=${encodeURIComponent(getCheckoutReturnPath())}`} onVerified={() => setContinueAfterSignIn(true)}/>}
                 {user && mobileTotal}
                 <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim())}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
               </>}

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { signInAsVisitor } from "./helpers/visitorSession";
 
 const LINKED_EVENT_ID = "e2e-linked-event-001";
 test.describe("Visitor registration and ticket checkout keyboard journeys", () => {
@@ -38,6 +39,8 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
       });
     });
 
+    // Registering needs an account, and a signed-in visitor's details are filled in already.
+    await signInAsVisitor(page, "keyboard");
     await page.goto(`/event/${LINKED_EVENT_ID}/register`);
     await expect(page.getByRole("heading", { name: "E2E Linked Exhibition Event 2026" })).toBeVisible();
 
@@ -49,9 +52,11 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     const submit = page.getByRole("button", { name: "Complete registration" });
 
     await fullName.focus();
+    await page.keyboard.press("Control+A");
     await page.keyboard.type("E2E Keyboard Visitor");
     await page.keyboard.press("Tab");
     await expect(email).toBeFocused();
+    await page.keyboard.press("Control+A");
     await page.keyboard.type("e2e-keyboard-visitor@example.com");
     await page.keyboard.press("Tab");
     await expect(phone).toBeFocused();
@@ -83,6 +88,7 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ticketPayload) });
     });
 
+    await signInAsVisitor(page, "keyboard-tickets");
     await page.goto(`/event/${LINKED_EVENT_ID}/tickets`);
     await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
     const ticketChoice = page.getByRole("button", { name: /E2E Alternate Visitor Pass/i });
@@ -102,6 +108,6 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     // The one checkout carries on to the details step on the same screen; there is no second booking page.
     await expect(page).toHaveURL(new RegExp(`/event/${LINKED_EVENT_ID}/tickets`));
     await expect(page.getByRole("heading", { name: "Your details", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
+    await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
   });
 });

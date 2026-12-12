@@ -39,14 +39,6 @@ export interface AppUser {
   roles: RoleContext;
 }
 
-export interface EmailCodeSignIn {
-  email: string;
-  code: string;
-  fullName?: string;
-  phone?: string;
-  acceptedTerms?: boolean;
-}
-
 export interface GoogleSignInInput {
   /** The signed ID token Google handed the browser. */
   credential: string;
@@ -62,8 +54,6 @@ interface AuthContextType {
   loading: boolean;
   signUp: (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras?: SignUpExtras) => Promise<{ error: Error | null; user: AppUser | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null }>;
-  /** Guest checkout: proves the email with a one-time code and signs in (creating a visitor account on first use). */
-  signInWithEmailCode: (input: EmailCodeSignIn) => Promise<AppUser>;
   /** Signs in with a Google ID token; creates the account on first use when sign-up details are given. Throws ApiError (code GOOGLE_NO_ACCOUNT when an account is needed). */
   signInWithGoogle: (input: GoogleSignInInput) => Promise<{ user: AppUser; created: boolean }>;
   signOut: () => Promise<void>;
@@ -126,20 +116,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signInWithEmailCode = async (input: EmailCodeSignIn) => {
-    const { token, user } = await api.post<{ token: string; user: AppUser }>('/api/auth/email-code/verify', {
-      email: input.email,
-      code: input.code,
-      ...(input.fullName ? { fullName: input.fullName } : {}),
-      ...(input.phone ? { phone: input.phone } : {}),
-      ...(input.acceptedTerms ? { acceptedTerms: true } : {}),
-    });
-    setActiveExhibitorBusinessId(null);
-    setToken(token);
-    setUser(user);
-    return user;
-  };
-
   const signInWithGoogle = async (input: GoogleSignInInput) => {
     const { token, user, created } = await api.post<{ token: string; user: AppUser; created: boolean }>('/api/auth/google', {
       credential: input.credential,
@@ -179,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithEmailCode, signInWithGoogle, signOut, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithGoogle, signOut, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );

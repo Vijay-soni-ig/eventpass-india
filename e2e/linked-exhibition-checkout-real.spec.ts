@@ -97,27 +97,20 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   await expect(page).toHaveURL(new RegExp(`/event/${eventId}$`));
   await page.getByRole("link", { name: "View tickets", exact: true }).first().click();
   await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets`));
+  // Buying needs an account: a guest gets a login popup on the checkout and signs in there. The page
+  // appears in place, so the link (and everything chosen after it) is untouched.
+  await expect(page.getByRole("dialog", { name: "Log in to buy tickets" })).toBeVisible();
+  await page.locator("#login-email").fill(visitorEmail);
+  await page.locator("#login-password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets`));
+
   const ticketOption = page.getByRole("button", { name: /E2E Linked Visitor Pass/ });
   await expect(ticketOption).toBeVisible();
   await ticketOption.click();
 
   const visitDate = new Date(exhibition.startDate).toISOString().slice(0, 10);
   await page.locator("#visit-date").fill(visitDate);
-  const continueToAuth = page.getByRole("button", { name: "Continue", exact: true });
-  await expect(continueToAuth).toBeEnabled();
-  await continueToAuth.click();
-  // Guests can confirm their email instead of signing up; this visitor has an account, so they
-  // choose to sign in, and checkout context must survive the round-trip.
-  await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
-  await page.getByRole("link", { name: "Have an account? Sign in" }).click();
-  await expect(page).toHaveURL(/\/auth\?redirect=/);
-
-  // Sign in through the actual browser form; the selected ticket and visit date
-  // must survive the authentication round-trip.
-  await page.locator("#login-email").fill(visitorEmail);
-  await page.locator("#login-password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets`));
   await expect(page.locator("#visit-date")).toHaveValue(visitDate);
   const continueToDetails = page.getByRole("button", { name: "Continue", exact: true });
   await expect(continueToDetails).toBeEnabled();

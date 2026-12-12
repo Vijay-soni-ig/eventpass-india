@@ -140,9 +140,16 @@ test("tickets cannot be reserved for an ended event, even if the event was never
 
 test("registration closes when the event has ended", async () => {
   const over = await makeEvent("register-over", { status: "PUBLISHED", start: -3, end: -2, modules: ["REGISTRATION"] });
+  const visitorRes = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `ended-reg-${ts}` },
+    body: JSON.stringify({ email: `late-${ts}@example.com`, password: "ValidPassword!123", fullName: "Late Visitor", userType: "visitor", acceptedTerms: true }),
+  });
+  assert.equal(visitorRes.status, 201);
+  const { token } = (await visitorRes.json()) as { token: string };
   const res = await fetch(`${baseUrl}/api/registrations`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ eventId: over.id, fullName: "Late Visitor", email: `late-${ts}@example.com`, consentAccepted: true }),
   });
   const body = await res.json();
