@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { exhibitionSalesOf, exhibitionSalesTotals } from "./platformExhibitionSales";
+import { organizerSalesTotals, salesOf } from "./platformSalesTotals";
 
 // ----------------------------------------------------------------------------
 // Reusable analytics queries. Every number here comes from a real aggregate
@@ -709,6 +711,23 @@ interface RevenueSeriesRow {
 
 const EXHIBITION_STATUSES = ["draft", "live", "paused", "completed", "cancelled"] as const;
 
+/**
+ * People who bought tickets in a period, through either checkout (older bookings paid or part-refunded, Event
+ * orders paid). The same rule as the organizer and exhibition sales totals.
+ */
+async function countBuyersInPeriod(from: Date, to: Date): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+    SELECT COUNT(*) AS count FROM (
+      SELECT "buyerUserId" AS user_id FROM ticket_bookings
+       WHERE "buyerUserId" IS NOT NULL AND "paymentStatus" IN ('paid', 'partially_refunded') AND "createdAt" BETWEEN ${from} AND ${to}
+      UNION
+      SELECT "userId" FROM event_ticket_orders
+       WHERE status = 'PAID' AND "createdAt" BETWEEN ${from} AND ${to}
+    ) buyers
+  `);
+  return Number(rows[0]?.count ?? 0);
+}
+
 export async function getPlatformDashboard(opts: PlatformDashboardOptions): Promise<PlatformDashboardMetrics> {
   const { from, to, granularity } = opts;
   const prev = previousRange(from, to);
@@ -770,16 +789,8 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, homepageBanner: { is: null } }, _sum: { amount: true } }),
     prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null }, homepageBanner: { is: null } } }),
     prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, homepageBanner: { is: null } } }),
-    prisma.ticketBooking.findMany({
-      where: { buyerUserId: { not: null }, createdAt: { gte: from, lte: to } },
-      distinct: ["buyerUserId"],
-      select: { buyerUserId: true },
-    }),
-    prisma.ticketBooking.findMany({
-      where: { buyerUserId: { not: null }, createdAt: { gte: prev.from, lte: prev.to } },
-      distinct: ["buyerUserId"],
-      select: { buyerUserId: true },
-    }),
+    countBuyersInPeriod(from, to),
+    countBuyersInPeriod(prev.from, prev.to),
     // Zero-filled via generate_series rather than a plain GROUP BY — a
     // sparse result (only the days/weeks/months that actually had a paid
     // payment) renders as a handful of disconnected points on a line/area
@@ -944,8 +955,12 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     Number(agg._sum.platformRevenueAmount ?? 0) - Number(agg._sum.refundedAmount ?? 0);
   const earningsCurrent = Number(collectedCurrentAgg._sum.platformRevenueAmount ?? 0) + planEarnings(planRevenueCurrentAgg);
   const earningsPrevious = Number(collectedPreviousAgg._sum.platformRevenueAmount ?? 0) + planEarnings(planRevenuePreviousAgg);
-  const visitorsCurrent = visitorsCurrentRows.length;
-  const visitorsPrevious = visitorsPreviousRows.length;
+  const [topExhibitionSales, topOrganizerSales] = await Promise.all([
+    exhibitionSalesTotals(topExhibitionsRows.map((r) => r.id)),
+    organizerSalesTotals(topOrganizersRows.map((r) => r.id)),
+  ]);
+  const visitorsCurrent = visitorsCurrentRows;
+  const visitorsPrevious = visitorsPreviousRows;
 
   const activeExhibitionsCurrent = activeEventExhibitions + activeLegacyExhibitions;
   const startingSoonCount = startingSoonEventCount + startingSoonLegacyCount;
@@ -1079,16 +1094,17 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       organizerName: r.organizer_name,
       startDate: r.startDate,
       exhibitors: Number(r.exhibitors),
-      visitors: Number(r.visitors),
+      visitors: exhibitionSalesOf(topExhibitionSales, r.id).visitors,
       revenue: Number(r.revenue),
     })),
     topOrganizers: topOrganizersRows.map((r) => ({
       id: r.id,
       name: r.name,
       suspended: r.suspended,
-      exhibitions: Number(r.exhibitions),
+      // Every event the organizer runs (exhibitions and other event types), and buyers from both checkouts.
+      exhibitions: salesOf(topOrganizerSales, r.id).events,
       exhibitors: Number(r.exhibitors),
-      visitors: Number(r.visitors),
+      visitors: salesOf(topOrganizerSales, r.id).visitors,
       revenue: Number(r.revenue),
     })),
     subscriptions: {
