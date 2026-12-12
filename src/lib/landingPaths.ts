@@ -4,3 +4,8 @@ export function landingPath(city: string | null, category: string | null): strin
   if (city) return `/events/in/${encodeURIComponent(city)}`;
   return `/events/category/${encodeURIComponent(category ?? "")}`;
 }
+
+/** The same slug the server gives a city name ("Navi Mumbai" -> "navi-mumbai"), so a city name can link to its landing page. */
+export function citySlugFromName(name: string): string {
+  return name.trim().toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
