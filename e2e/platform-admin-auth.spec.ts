@@ -274,14 +274,12 @@ test.describe("Platform admin authentication routing", () => {
 
     const platformName = page.getByLabel("Platform Name");
     const supportEmail = page.getByLabel("Support Email");
-    const currency = page.getByLabel("Default Currency");
-    const timezone = page.getByLabel("Default Timezone");
-    const dateFormat = page.getByLabel("Date Format");
     await expect(platformName).toBeVisible();
     await expect(supportEmail).toBeVisible();
-    await expect(currency).toBeVisible();
-    await expect(timezone).toBeVisible();
-    await expect(dateFormat).toBeVisible();
+    // Currency, timezone and date format are stored but used nowhere, so the page no longer offers them.
+    await expect(page.getByLabel("Default Currency")).toHaveCount(0);
+    await expect(page.getByLabel("Default Timezone")).toHaveCount(0);
+    await expect(page.getByLabel("Date Format")).toHaveCount(0);
 
     const originalName = await platformName.inputValue();
     const changedName = `ExhibitTix E2E ${Date.now()}`;
