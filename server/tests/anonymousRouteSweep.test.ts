@@ -79,6 +79,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
       "GET /api/public/discover",
       "GET /api/public/event-categories",
       "GET /api/public/event-languages",
+      "GET /api/public/event-formats",
       "GET /api/public/cities",
       "GET /api/public/site-contact",
       "GET /api/public/exchange-rates",

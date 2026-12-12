@@ -20,6 +20,8 @@ import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
 import { EventLanguagesField } from "@/components/events/EventLanguagesField";
+import { EventAttendanceFields } from "@/components/events/EventAttendanceFields";
+import type { AttendanceMode } from "@/lib/attendanceMode";
 import { useOrganizerEventGenres } from "@/hooks/platform/usePlatformAdmin";
 import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
@@ -61,7 +63,7 @@ export default function EditEvent() {
   );
 
   const [form, setForm] = useState({
-    title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], city: "", venue: "", venueId: null as string | null,
+    title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, formatId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
@@ -77,6 +79,8 @@ export default function EditEvent() {
       categoryId: event.category?.id ?? "",
       genreId: event.genreId ?? "",
       languageIds: (event.languages ?? []).map((language) => language.id),
+      attendanceMode: event.attendanceMode ?? "IN_PERSON",
+      formatId: event.formatId ?? "",
       city: event.city ?? "",
       venue: event.venue ?? "",
       venueId: event.venueId ?? null,
@@ -120,8 +124,9 @@ export default function EditEvent() {
   const sellsStalls = Boolean(linkedExhibition) || event.eventType === "EXHIBITION";
 
   const submit = async () => {
-    if (draftMode ? !form.title.trim() : (!form.title.trim() || !form.city.trim() || !form.venue.trim() || !form.startDate || !form.endDate)) {
-      toast.error(draftMode ? "Give your event a title to save a draft" : "Title, city, venue, start date and end date are required");
+    const online = !linkedExhibition && form.attendanceMode === "ONLINE";
+    if (draftMode ? !form.title.trim() : (!form.title.trim() || (!online && (!form.city.trim() || !form.venue.trim())) || !form.startDate || !form.endDate)) {
+      toast.error(draftMode ? "Give your event a title to save a draft" : online ? "Title, start date and end date are required" : "Title, city, venue, start date and end date are required");
       return;
     }
     if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) {
@@ -182,6 +187,9 @@ export default function EditEvent() {
         ...(form.genreId !== (event.genreId ?? "") ? { genreId: form.genreId || null } : {}),
         // Only when changed, so a language an admin has since archived never blocks saving other fields.
         ...(languagesChanged ? { languageIds: form.languageIds } : {}),
+        // Only when changed, so a format an admin has since archived never blocks saving other fields.
+        ...(form.attendanceMode !== (event.attendanceMode ?? "IN_PERSON") ? { attendanceMode: form.attendanceMode } : {}),
+        ...(form.formatId !== (event.formatId ?? "") ? { formatId: form.formatId || null } : {}),
         ...(form.status !== event.status ? { status: form.status } : {}),
         visibility: form.visibility,
         city: form.city.trim(),
@@ -274,9 +282,11 @@ export default function EditEvent() {
             </div>
             <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           </div>
+          {!linkedExhibition && <EventAttendanceFields attendanceMode={form.attendanceMode} formatId={form.formatId} existingFormat={event.format} onFormatIdChange={(formatId) => setForm((current) => ({ ...current, formatId }))}
+            onAttendanceModeChange={(attendanceMode) => setForm((current) => ({ ...current, attendanceMode, ...(attendanceMode === "ONLINE" ? { city: "", venue: "", venueId: null } : {}) }))} />}
           {!linkedExhibition && <EventLanguagesField value={form.languageIds} onChange={(languageIds) => setForm((current) => ({ ...current, languageIds }))} existing={event.languages} />}
-          <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>
-          <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>
+          {(linkedExhibition || form.attendanceMode !== "ONLINE") && <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>}
+          {(linkedExhibition || form.attendanceMode !== "ONLINE") && <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>}
           <div id="field-dates" className="grid gap-6 sm:grid-cols-2 md:col-span-2">
             <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>

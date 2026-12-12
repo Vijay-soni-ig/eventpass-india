@@ -5,6 +5,9 @@ export interface UniversalEventListItem {
   genreId?: string | null; genre?: { id: string; name: string; slug: string } | null;
   /** Languages the event is held in. */
   languages?: { id: string; name: string; slug: string }[];
+  /** Where it happens, and its session style (Talk, Workshop...). */
+  attendanceMode?: "IN_PERSON" | "ONLINE" | "HYBRID";
+  format?: { id: string; name: string; slug: string } | null;
   status: string; visibility: string; startDate: string | null; endDate: string | null; startTime?: string | null; endTime?: string | null; timezone: string;
   venue: string | null; city: string | null;
   coverImageUrl: string | null;
