@@ -89,12 +89,12 @@ For each test: **Preconditions**, **Action**, **Expected result**, **Failure con
 ## 4. Organizer
 
 **4.1 — Organizer roster visible to any active member**
-- Action: `GET /api/organizer-members/seed-organizer-1` as `org1.scanner@eventpass.test`.
+- Action: `GET /api/organizer-members/5eed0000-0000-4000-8000-000000000001` as `org1.scanner@eventpass.test`.
 - Expected: `200`, full member list (7 memberships including the pending invite).
 - Failure: `403`/`404` for a legitimate low-privilege member, or the pending invite missing.
 
 **4.2 — Only owner/admin can invite**
-- Action: `POST /api/organizer-members/seed-organizer-1` as `org1.scanner@eventpass.test` (should fail), then as `org1.owner@eventpass.test` (should succeed) with a new `invitedEmail`.
+- Action: `POST /api/organizer-members/5eed0000-0000-4000-8000-000000000001` as `org1.scanner@eventpass.test` (should fail), then as `org1.owner@eventpass.test` (should succeed) with a new `invitedEmail`.
 - Expected: Scanner → `403`; owner → `201`, new membership with `status: "invited"` (no matching user yet).
 - Failure: Scanner succeeds, or the invite silently activates without a matching user account.
 
@@ -368,8 +368,8 @@ Tickets are bought only through the Event checkout: `POST /api/event-ticket-rese
 ## 20. Audit logging
 
 **20.1 — Organizer suspend/activate is audited**
-- Action: `PATCH /api/platform/organizers/seed-organizer-1/suspend` with `{suspended: true, reason: "Integration test"}` as the platform admin, then `{suspended: false}`.
-- Expected: Two `AuditLog` rows (`platform.organizer_suspended`, then `platform.organizer_activated`), each with `entityId: "seed-organizer-1"`.
+- Action: `PATCH /api/platform/organizers/5eed0000-0000-4000-8000-000000000001/suspend` with `{suspended: true, reason: "Integration test"}` as the platform admin, then `{suspended: false}`.
+- Expected: Two `AuditLog` rows (`platform.organizer_suspended`, then `platform.organizer_activated`), each with `entityId: "5eed0000-0000-4000-8000-000000000001"`.
 - Failure: Suspend/activate succeeds but no audit trail.
 - **Cleanup**: re-run with `{suspended: false}` at the end so you don't leave Organizer 1 suspended for later tests.
 
@@ -406,7 +406,7 @@ Tickets are bought only through the Event checkout: `POST /api/event-ticket-rese
 - Failure: `200` for a non-platform-admin user.
 
 **22.2 — Suspending an organizer cuts off its members**
-- Action: Suspend `seed-organizer-1` (as in 20.1), then `GET /api/organizer-members/` as `org1.owner@eventpass.test`.
+- Action: Suspend `5eed0000-0000-4000-8000-000000000001` (as in 20.1), then `GET /api/organizer-members/` as `org1.owner@eventpass.test`.
 - Expected: Owner's organizer-scoped calls now behave as if they have no access (`organizerIdsWithPermission` filters out suspended organizers) — e.g. `GET /api/exhibitions/seed-exhibition-1` returns `404` for them.
 - Failure: Suspended organizer's members retain full access.
 - **Cleanup**: unsuspend afterward.
@@ -504,7 +504,7 @@ Tickets are bought only through the Event checkout: `POST /api/event-ticket-rese
   ```
 - Expected: exactly one organizer is created; both requests resolve successfully and reference the same `organizerId`; no duplicate organizer; no crash; no hang; no uncontrolled `500`.
 - **Actual behavior, reproduced live during Phase 14A (before the fix):** both requests returned `201`, but each created its **own** `Organizer` row and its own `owner` `OrganizerMembership` for the same user — two distinct `organizerId` values, confirmed via direct query.
-- **Actual behavior, reproduced live during Phase 14B (after the fix):** both requests again returned `201`, but this time with the **identical** `organizerId` in both responses. DB query confirmed exactly 1 `Organizer` row and exactly 1 `owner` `OrganizerMembership` for the test user. Server log showed no error, no unhandled rejection. A follow-up sequential (non-racing) request from the same user also reused the same organizer, and the same user was then successfully invited into a second, unrelated organizer (`seed-organizer-1`) — confirming multi-organization membership still works normally. Test artifacts cleaned up afterward; verified zero leftover rows.
+- **Actual behavior, reproduced live during Phase 14B (after the fix):** both requests again returned `201`, but this time with the **identical** `organizerId` in both responses. DB query confirmed exactly 1 `Organizer` row and exactly 1 `owner` `OrganizerMembership` for the test user. Server log showed no error, no unhandled rejection. A follow-up sequential (non-racing) request from the same user also reused the same organizer, and the same user was then successfully invited into a second, unrelated organizer (`5eed0000-0000-4000-8000-000000000001`) — confirming multi-organization membership still works normally. Test artifacts cleaned up afterward; verified zero leftover rows.
 - Root cause (historical): `Organizer` had no field analogous to `ExhibitorBusiness.ownerId @unique`. The only related constraint, `OrganizerMembership @@unique([organizerId, userId])`, is a composite unique on the *pair* — it did nothing to stop two racing calls from generating two different `organizerId`s and inserting two rows that each satisfied that constraint independently.
 - Fix implemented (Phase 14B): `Organizer.bootstrappedByUserId String? @unique` (migration `20260904070000_organizer_bootstrap_uniqueness`), populated only by `resolveOrganizerId`'s create call, never by the invite flow. `resolveOrganizerId` (`server/src/lib/organizer.ts`) now catches `P2002` on that constraint and resolves to the winning request's organizer instead of letting the error propagate.
 - Failure modes that would indicate a regression: duplicate organizer, timeout/hang, process crash, a raw Prisma error surfacing to the client, or the loser's request resolving to the *wrong* organizer.

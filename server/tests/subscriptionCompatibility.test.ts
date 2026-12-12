@@ -2,6 +2,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 
+const SEED_ORGANIZER_1_ID = "5eed0000-0000-4000-8000-000000000001";
+
 after(async () => {
   await prisma.$disconnect();
 });
@@ -9,10 +11,10 @@ after(async () => {
 // Compatibility #1 — the pre-existing seed organizer was backfilled with a
 // Starter trial, never blocked, never silently dropped.
 test("the pre-existing seed organizer has a Starter trialing subscription (backfill), not left without one", async () => {
-  const organizer = await prisma.organizer.findUnique({ where: { id: "seed-organizer-1" } });
+  const organizer = await prisma.organizer.findUnique({ where: { id: SEED_ORGANIZER_1_ID } });
   assert.ok(organizer, "the seed organizer must still exist, untouched by this phase");
 
-  const subscription = await prisma.subscription.findFirst({ where: { organizerId: "seed-organizer-1" }, include: { plan: true } });
+  const subscription = await prisma.subscription.findFirst({ where: { organizerId: SEED_ORGANIZER_1_ID }, include: { plan: true } });
   assert.ok(subscription, "the pre-existing organizer must have been backfilled with a subscription");
   assert.equal(subscription!.status, "trialing");
   assert.equal(subscription!.plan.code, "starter");

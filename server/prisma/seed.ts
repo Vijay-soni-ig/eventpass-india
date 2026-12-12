@@ -30,6 +30,9 @@ import bcrypt from "bcrypt";
 
 const prisma = new PrismaClient();
 
+// Fixed UUID (v4) so re-seeding is idempotent and dashboards accept the id.
+const SEED_ORGANIZER_1_ID = "5eed0000-0000-4000-8000-000000000001";
+
 const DEV_PASSWORD = "DevPassword123!";
 const EMAIL_DOMAIN = "eventpass.test"; // .test is reserved for non-production use (RFC 2606)
 
@@ -78,6 +81,29 @@ async function upsertUser(params: {
   });
 }
 
+// Some foreign keys to organizers(id) do not cascade, so the id is rewritten in the parent and in
+// every referencing column inside one transaction with FK triggers switched off (needs a dev superuser).
+async function migrateLegacySeedOrganizerId() {
+  const legacy = "seed-organizer-1";
+  const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${legacy}`;
+  if (Number(rows[0].n) === 0) return;
+  const taken = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${SEED_ORGANIZER_1_ID}`;
+  if (Number(taken[0].n) > 0) return;
+  const refs = await prisma.$queryRaw<{ tbl: string; col: string }[]>`
+    SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
+    FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+    WHERE c.contype = 'f' AND c.confrelid = 'organizers'::regclass AND array_length(c.conkey, 1) = 1`;
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+    await tx.$executeRawUnsafe(`UPDATE "organizers" SET "id" = '${SEED_ORGANIZER_1_ID}' WHERE "id" = '${legacy}'`);
+    for (const r of refs) {
+      await tx.$executeRawUnsafe(`UPDATE ${r.tbl} SET "${r.col}" = '${SEED_ORGANIZER_1_ID}' WHERE "${r.col}" = '${legacy}'`);
+    }
+  });
+  console.log(`Rewrote legacy organizer id ${legacy} -> ${SEED_ORGANIZER_1_ID} (${refs.length} referencing columns)`);
+}
+
 async function main() {
   console.log("Seeding EVENTPASS V2 development data...");
   const passwordHash = await hash(DEV_PASSWORD);
@@ -103,8 +129,13 @@ async function main() {
   const org1Marketing = await upsertUser({ id: "seed-user-org1-marketing", email: `org1.marketing@${EMAIL_DOMAIN}`, fullName: "Farhan Ahmed", passwordHash });
   const org1Scanner = await upsertUser({ id: "seed-user-org1-scanner", email: `org1.scanner@${EMAIL_DOMAIN}`, fullName: "Divya Prakash", passwordHash });
 
+  // The organizer id must be a real UUID: the dashboards API (and its client) reject any other shape,
+  // so the old "seed-organizer-1" id left the seeded organizer without a working dashboard.
+  // Databases seeded before this change get the id rewritten in place (foreign keys cascade).
+  await migrateLegacySeedOrganizerId();
+
   const organizer1 = await prisma.organizer.upsert({
-    where: { id: "seed-organizer-1" },
+    where: { id: SEED_ORGANIZER_1_ID },
     update: {
       name: "Bengaluru Expo Collective",
       businessType: "Event Management",
@@ -128,7 +159,7 @@ async function main() {
       publicProfileEnabled: true,
     },
     create: {
-      id: "seed-organizer-1",
+      id: SEED_ORGANIZER_1_ID,
       name: "Bengaluru Expo Collective",
       businessType: "Event Management",
       address: "MG Road, Bengaluru, Karnataka",
