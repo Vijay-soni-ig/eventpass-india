@@ -13,7 +13,7 @@ import platformEventCancellationRouter from "./platformEventCancellation";
 import { getPlatformDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
-import { dateString } from "../lib/validation";
+import { dateRangeEnd, dateString } from "../lib/validation";
 import { activateSubscription, cancelSubscription, expireSubscription, changePlan, SubscriptionError } from "../lib/subscriptionService";
 import { getOrganizerEntitlement } from "../lib/entitlementService";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
@@ -1650,30 +1650,39 @@ function describePayment(payment: {
 // -------- Audit logs --------
 
 const auditQuerySchema = z.object({
-  action: z.string().optional(),
-  entityType: z.string().optional(),
+  // Part of a name is enough ("platform." finds every platform action, "organizer" every Organizer record).
+  action: z.string().trim().max(120).optional(),
+  entityType: z.string().trim().max(120).optional(),
   actorUserId: z.string().optional(),
   from: dateString.optional(),
   to: dateString.optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
 router.get("/audit-logs", async (req, res) => {
   const parsed = auditQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const { action, entityType, actorUserId, from, to } = parsed.data;
+  const { action, entityType, actorUserId, from, to, page, pageSize } = parsed.data;
+  if (from && to && new Date(from) > new Date(to)) return res.status(400).json({ error: "The start date must be before the end date" });
 
+  // One page at a time with the total, so older events can be reached (the list used to stop at the newest 300).
+  const where: Prisma.AuditLogWhereInput = {
+    ...(action ? { action: { contains: action, mode: "insensitive" } } : {}),
+    ...(entityType ? { entityType: { contains: entityType, mode: "insensitive" } } : {}),
+    ...(actorUserId ? { actorUserId } : {}),
+    ...(from || to ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: dateRangeEnd(to) } : {}) } } : {}),
+  };
+  const total = await prisma.auditLog.count({ where });
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const logs = await prisma.auditLog.findMany({
-    where: {
-      ...(action ? { action } : {}),
-      ...(entityType ? { entityType } : {}),
-      ...(actorUserId ? { actorUserId } : {}),
-      ...(from || to ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
-    },
+    where,
     include: { actorUser: { select: { id: true, email: true, fullName: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 300,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (currentPage - 1) * pageSize,
+    take: pageSize,
   });
-  res.json({ logs });
+  res.json({ logs, total, page: currentPage, pageSize });
 });
 
 // -------- Support tickets --------
