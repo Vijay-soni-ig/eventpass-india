@@ -1,3 +1,4 @@
+import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { Router } from "express";
 import { z } from "zod";
@@ -394,6 +395,10 @@ async function resolveCanonicalCategoryId(
 router.post("/", eventMutationRateLimit, async (req, res) => {
   const parsed = createEventSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  // The platform's "new events" switch covers every kind of event, not only exhibitions.
+  if (!(await isExhibitionCreationAllowed())) {
+    return res.status(403).json({ error: "New event creation is temporarily disabled." });
+  }
   const { eventType, category, categoryId, modules, startDate, endDate, venueId, ...rest } = parsed.data;
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 

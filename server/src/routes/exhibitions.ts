@@ -865,6 +865,10 @@ router.post("/:id/restore", exhibitionMutationRateLimit, async (req, res) => {
 });
 
 router.post("/:id/duplicate", exhibitionMutationRateLimit, async (req, res) => {
+  // A copy is a new exhibition, so the platform switch for new exhibitions applies.
+  if (!(await isExhibitionCreationAllowed())) {
+    return res.status(403).json({ error: "New exhibition creation is temporarily disabled." });
+  }
   const organizerIds = await organizerIdsWithPermission(req.user!, "exhibition:create");
   const existing = organizerIds.length
     ? await prisma.exhibition.findFirst({
