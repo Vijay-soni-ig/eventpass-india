@@ -13,6 +13,8 @@ const listQuerySchema = z.object({
   active: z.enum(["true", "false", "all"]).default("true"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
+  // Without it: top-level categories only. With a category id: that category's genres (sub-categories).
+  parentId: z.string().trim().min(1).optional(),
 });
 
 // Read-only taxonomy for organizer workflows. Mutations remain platform-admin-only
@@ -26,8 +28,9 @@ router.get("/", async (req, res) => {
     return res.json({ categories: [], total: 0, page: parsed.data.page, pageSize: parsed.data.limit });
   }
 
-  const { search, active, page, limit } = parsed.data;
+  const { search, active, page, limit, parentId } = parsed.data;
   const where = {
+    parentCategoryId: parentId ?? null,
     ...(active === "true" ? { active: true } : active === "false" ? { active: false } : {}),
     ...(search
       ? {

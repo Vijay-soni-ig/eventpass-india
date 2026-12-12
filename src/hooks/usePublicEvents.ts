@@ -2,12 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { UniversalEventDetail, UniversalEventListResponse, UniversalEventParticipant } from "@/types/event";
 
-export interface PublicEventCategory { id: string; name: string; slug: string; description: string | null; parentCategoryId: string | null; }
+export interface PublicEventGenre { id: string; name: string; slug: string; }
+/** A top-level category with its active genres (sub-categories). */
+export interface PublicEventCategory { id: string; name: string; slug: string; description: string | null; parentCategoryId: string | null; genres: PublicEventGenre[]; }
 
 export type PublicEventSort = "soonest" | "newest" | "title" | "price-low" | "price-high" | "popular";
 
 export interface PublicEventParams {
-  q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; city?: string; dateFrom?: string; dateTo?: string;
+  q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; genreId?: string; city?: string; dateFrom?: string; dateTo?: string;
   /** Exhibitor discovery: venue state, and the price band of stalls that can still be booked. */
   state?: string; minPrice?: number; maxPrice?: number;
   /** "free": events with at least one free ticket type. (Not the stall price band above.) */

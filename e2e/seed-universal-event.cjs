@@ -4,6 +4,7 @@ const { at } = require("./seed-dates.cjs");
 const prisma = new PrismaClient();
 
 const E2E_CATEGORY_ID = "e2e-category-conferences";
+const E2E_GENRE_ID = "e2e-genre-keynotes";
 
 async function main() {
   // Many e2e flows create several standalone events as the seeded organizers. The Starter free trial allows one
@@ -16,6 +17,12 @@ async function main() {
     update: { name: "E2E Conferences", slug: "e2e-conferences", active: true },
     create: { id: E2E_CATEGORY_ID, name: "E2E Conferences", slug: "e2e-conferences", active: true },
   });
+  // A genre under it, set on the public event, for the Genre filter and the detail page.
+  await prisma.eventCategory.upsert({
+    where: { id: E2E_GENRE_ID },
+    update: { name: "E2E Keynotes", slug: "e2e-conferences-keynotes", parentCategoryId: E2E_CATEGORY_ID, active: true },
+    create: { id: E2E_GENRE_ID, name: "E2E Keynotes", slug: "e2e-conferences-keynotes", parentCategoryId: E2E_CATEGORY_ID, active: true },
+  });
 
   await prisma.event.upsert({
     where: { id: "e2e-public-event-001" },
@@ -27,6 +34,7 @@ async function main() {
       description: "Browser E2E verification event.",
       eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID,
+      genreId: E2E_GENRE_ID,
       status: "PUBLISHED",
       visibility: "public",
       startDate: at("2026-12-10T00:00:00.000Z"),
@@ -47,6 +55,7 @@ async function main() {
       description: "Browser E2E verification event.",
       eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID,
+      genreId: E2E_GENRE_ID,
       status: "PUBLISHED",
       visibility: "public",
       startDate: at("2026-12-10T00:00:00.000Z"),

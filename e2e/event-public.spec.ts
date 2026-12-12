@@ -18,6 +18,9 @@ test.describe("Universal public Event", () => {
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
     // Venue and city may appear in both the hero and event-details section.
     await expect(page.getByText("E2E Convention Centre, Ahmedabad").first()).toBeVisible();
+    // The genre shows beside the category, and links to more events of that genre.
+    await expect(page.getByText("E2E Keynotes", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "E2E Keynotes events" })).toHaveAttribute("href", /genreId=e2e-genre-keynotes/);
 
     // The public API only returns enabled modules (no `enabled` flag); the page
     // must still treat TICKETING as on and offer the ticket entry point.
@@ -195,6 +198,14 @@ test.describe("Universal public Event", () => {
     await page.getByRole("combobox", { name: "Filter by category" }).click();
     await page.getByRole("option", { name: event.category.name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("categoryId=" + event.category.id));
+
+    // The category has genres, so a Genre filter appears; the event's genre narrows the list and shows as a chip.
+    expect(event.genre?.id).toBeTruthy();
+    await page.getByRole("combobox", { name: "Genre" }).click();
+    await page.getByRole("option", { name: event.genre.name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp("genreId=" + event.genre.id));
+    await expect(page.getByRole("button", { name: "Remove filter " + event.genre.name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     // The city filter is a searchable list of the cities that have events: type to narrow it, then pick one.
     await page.getByRole("combobox", { name: "Filter by city" }).click();

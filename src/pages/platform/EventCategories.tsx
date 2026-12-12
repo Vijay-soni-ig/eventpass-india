@@ -180,7 +180,7 @@ export default function EventCategories() {
                 <p className="font-medium">{category.name}</p>
                 <Badge variant={category.active ? "default" : "secondary"}>{category.active ? "Active" : "Archived"}</Badge>
               </div>
-              <p className="text-xs text-muted-foreground">{category.slug}{category.description ? ` · ${category.description}` : ""}</p>
+              <p className="text-xs text-muted-foreground">{category.parent ? `Genre of ${category.parent.name} · ` : ""}{category.slug}{category.description ? ` · ${category.description}` : ""}</p>
             </div>
             <div className="flex shrink-0 gap-2">
               <Button variant="outline" size="sm" onClick={() => openEdit(category)}><Pencil className="mr-2 h-4 w-4" />Edit</Button>

@@ -2261,7 +2261,9 @@ model EventCategory {
   sortOrder        Int             @default(0)
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
-  events           Event[]
+  events           Event[]         @relation("EventCategoryEvents")
+  // Events whose genre this is (a genre is a sub-category of the event's category).
+  genreEvents      Event[]         @relation("EventGenreEvents")
 
   @@index([parentCategoryId])
   @@index([active])
@@ -2404,7 +2406,10 @@ model Event {
   description                 String?
   eventType                   EventType
   categoryId                  String?
-  category                    EventCategory?                    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category                    EventCategory?                    @relation("EventCategoryEvents", fields: [categoryId], references: [id], onDelete: SetNull)
+  // Optional genre: an active sub-category of categoryId (Music -> Bollywood). Cleared when the category changes.
+  genreId                     String?
+  genre                       EventCategory?                    @relation("EventGenreEvents", fields: [genreId], references: [id], onDelete: SetNull)
   status                      EventStatus                       @default(DRAFT)
   visibility                  Visibility                        @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —
@@ -2467,6 +2472,7 @@ model Event {
   @@index([status, visibility])
   @@index([eventType])
   @@index([categoryId])
+  @@index([genreId])
   @@index([startDate])
   @@map("events")
 }

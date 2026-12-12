@@ -58,6 +58,8 @@ router.get("/", async (req, res) => {
       orderBy,
       skip: (page - 1) * limit,
       take: limit,
+      // A sub-category is a genre: the list names its parent so "Bollywood" under Music and under Concerts can be told apart.
+      include: { parent: { select: { id: true, name: true } } },
     }),
     prisma.eventCategory.count({ where }),
   ]);

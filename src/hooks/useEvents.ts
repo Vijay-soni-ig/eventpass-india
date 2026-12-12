@@ -14,6 +14,7 @@ export type ProcessingFeePayer = "organizer" | "buyer";
 export interface EventRecord {
   id: string; title: string; description?: string | null; eventType: EventType; status: EventStatus;
   visibility: "public" | "private"; startDate?: string | null; endDate?: string | null; startTime?: string | null; endTime?: string | null; timezone?: string | null;
+  genreId?: string | null;
   venue?: string | null; venueId?: string | null; city?: string | null; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string | null; seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null; refundPolicy?: string | null; terms?: string | null; archivedAt?: string | null;
   ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
@@ -23,13 +24,13 @@ export interface EventRecord {
 }
 export interface EventListResponse { events: EventRecord[]; total: number; page: number; pageSize: number; }
 export interface CreateEventInput {
-  eventType: Exclude<EventType, "EXHIBITION">; title: string; description?: string; categoryId?: string;
+  eventType: Exclude<EventType, "EXHIBITION">; title: string; description?: string; categoryId?: string; genreId?: string | null;
   status?: EventStatus; visibility?: "public" | "private"; startDate?: string; endDate?: string; startTime?: string | null; endTime?: string | null;
   timezone?: string; venue?: string; venueId?: string | null; city?: string; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; modules?: EventModule[];
 }
 export interface UpdateEventInput {
-  title?: string; description?: string; category?: string; categoryId?: string | null; status?: EventStatus;
+  title?: string; description?: string; category?: string; categoryId?: string | null; genreId?: string | null; status?: EventStatus;
   visibility?: "public" | "private"; startDate?: string | null; endDate?: string | null; startTime?: string | null; endTime?: string | null; timezone?: string;
   venue?: string; venueId?: string | null; city?: string; latitude?: number | null; longitude?: number | null;
   coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; refundPolicy?: string; terms?: string; slug?: string | null;
