@@ -81,27 +81,38 @@ async function upsertUser(params: {
   });
 }
 
-// Some foreign keys to organizers(id) do not cascade, so the id is rewritten in the parent and in
-// every referencing column inside one transaction with FK triggers switched off (needs a dev superuser).
+// Some foreign keys to organizers(id) do not cascade, and some tables keep an organizer id with no foreign key at all
+// (event_series, ...), so the id is rewritten in the organizer row and in every organizerId / organizer_id column inside
+// one transaction with FK triggers switched off (needs a dev superuser). It also runs when the organizer row was already
+// renamed, to repair columns that an earlier run missed.
 async function migrateLegacySeedOrganizerId() {
   const legacy = "seed-organizer-1";
-  const rows = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${legacy}`;
-  if (Number(rows[0].n) === 0) return;
-  const taken = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${SEED_ORGANIZER_1_ID}`;
-  if (Number(taken[0].n) > 0) return;
-  const refs = await prisma.$queryRaw<{ tbl: string; col: string }[]>`
-    SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
+  const cols = await prisma.$queryRaw<{ tbl: string; col: string }[]>`
+    SELECT quote_ident(table_name) AS tbl, quote_ident(column_name) AS col
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND column_name IN ('organizerId', 'organizer_id') AND data_type IN ('text', 'character varying')
+      AND table_name <> 'organizers' AND table_name IN (SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE')`;
+  const fkCols = await prisma.$queryRaw<{ tbl: string; col: string }[]>`
+    SELECT c.conrelid::regclass::text AS tbl, quote_ident(a.attname) AS col
     FROM pg_constraint c
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
     WHERE c.contype = 'f' AND c.confrelid = 'organizers'::regclass AND array_length(c.conkey, 1) = 1`;
+  const targets = new Map<string, { tbl: string; col: string }>();
+  for (const t of [...cols.map((c) => ({ tbl: `"${c.tbl.replace(/^"|"$/g, "")}"`, col: c.col })), ...fkCols]) targets.set(`${t.tbl}.${t.col}`, t);
+  const [{ n: legacyRows }] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${legacy}`;
+  const [{ n: newRows }] = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "organizers" WHERE "id" = ${SEED_ORGANIZER_1_ID}`;
+  let moved = 0;
   await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
-    await tx.$executeRawUnsafe(`UPDATE "organizers" SET "id" = '${SEED_ORGANIZER_1_ID}' WHERE "id" = '${legacy}'`);
-    for (const r of refs) {
-      await tx.$executeRawUnsafe(`UPDATE ${r.tbl} SET "${r.col}" = '${SEED_ORGANIZER_1_ID}' WHERE "${r.col}" = '${legacy}'`);
+    if (Number(legacyRows) > 0 && Number(newRows) === 0) {
+      await tx.$executeRawUnsafe(`UPDATE "organizers" SET "id" = '${SEED_ORGANIZER_1_ID}' WHERE "id" = '${legacy}'`);
+      moved += 1;
+    }
+    for (const t of targets.values()) {
+      moved += Number(await tx.$executeRawUnsafe(`UPDATE ${t.tbl} SET ${t.col} = '${SEED_ORGANIZER_1_ID}' WHERE ${t.col} = '${legacy}'`));
     }
   });
-  console.log(`Rewrote legacy organizer id ${legacy} -> ${SEED_ORGANIZER_1_ID} (${refs.length} referencing columns)`);
+  if (moved > 0) console.log(`Rewrote legacy organizer id ${legacy} -> ${SEED_ORGANIZER_1_ID} (${moved} rows)`);
 }
 
 async function main() {

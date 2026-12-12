@@ -90,3 +90,42 @@ test("repeat needs a real list of dates and the organizer's own exhibition", asy
   assert.equal((await post(b.token, { exhibitionId: a.firstExhibitionId, occurrences: [{ startDate: "2027-04-05" }] })).status, 404, "another organizer's exhibition");
   assert.equal((await fetch(`${baseUrl}/api/organizer/event-series/repeat`, { method: "POST" })).status, 401);
 });
+
+test("manage: list the dates, rename, remove a date, dissolve at one; another organizer sees nothing", async () => {
+  const org = await bootstrapOrganizer(baseUrl, "series-m", ts + 10);
+  const other = await bootstrapOrganizer(baseUrl, "series-n", ts + 11);
+  organizerIds.push(org.organizerId, other.organizerId);
+  await setSubscription(org.organizerId, "growth", "active");
+  const auth = { "Content-Type": "application/json", Authorization: `Bearer ${org.token}` };
+  const otherAuth = { "Content-Type": "application/json", Authorization: `Bearer ${other.token}` };
+  const source = await prisma.exhibition.findUniqueOrThrow({ where: { id: org.firstExhibitionId }, select: { eventId: true } });
+  const sourceEventId = source.eventId as string;
+  const made = await fetch(`${baseUrl}/api/organizer/event-series/repeat`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ exhibitionId: org.firstExhibitionId, name: "Tour", occurrences: [{ startDate: "2027-08-01" }, { startDate: "2027-09-01" }] }),
+  });
+  assert.equal(made.status, 201, await made.clone().text());
+  const { series, exhibitions } = (await made.json()) as { series: { id: string }; exhibitions: Array<{ eventId: string }> };
+
+  const listed = (await (await fetch(`${baseUrl}/api/organizer/event-series/for-event/${exhibitions[0].eventId}`, { headers: auth })).json()) as { series: { id: string; name: string; events: Array<{ id: string }> } | null };
+  assert.equal(listed.series?.id, series.id);
+  assert.equal(listed.series?.events.length, 3);
+  const hidden = (await (await fetch(`${baseUrl}/api/organizer/event-series/for-event/${exhibitions[0].eventId}`, { headers: otherAuth })).json()) as { series: unknown };
+  assert.equal(hidden.series, null, "another organizer cannot see it");
+
+  assert.equal((await fetch(`${baseUrl}/api/organizer/event-series/${series.id}`, { method: "PATCH", headers: otherAuth, body: JSON.stringify({ name: "Hijack" }) })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/organizer/event-series/${series.id}`, { method: "PATCH", headers: auth, body: JSON.stringify({ name: "x" }) })).status, 400);
+  const renamed = await fetch(`${baseUrl}/api/organizer/event-series/${series.id}`, { method: "PATCH", headers: auth, body: JSON.stringify({ name: "Autumn tour" }) });
+  assert.equal(renamed.status, 200);
+  assert.equal((await prisma.eventSeries.findUniqueOrThrow({ where: { id: series.id } })).name, "Autumn tour");
+
+  assert.equal((await fetch(`${baseUrl}/api/organizer/event-series/${series.id}/events/${exhibitions[0].eventId}`, { method: "DELETE", headers: otherAuth })).status, 404);
+  const first = await fetch(`${baseUrl}/api/organizer/event-series/${series.id}/events/${exhibitions[0].eventId}`, { method: "DELETE", headers: auth });
+  assert.deepEqual(await first.json(), { ok: true, dissolved: false });
+  assert.ok(await prisma.event.findUnique({ where: { id: exhibitions[0].eventId } }), "the event itself is kept");
+  const second = await fetch(`${baseUrl}/api/organizer/event-series/${series.id}/events/${exhibitions[1].eventId}`, { method: "DELETE", headers: auth });
+  assert.deepEqual(await second.json(), { ok: true, dissolved: true });
+  assert.equal(await prisma.eventSeries.count({ where: { id: series.id } }), 0, "a series of one is dissolved");
+  assert.equal(await prisma.eventSeriesEvent.count({ where: { eventId: sourceEventId } }), 0);
+});
