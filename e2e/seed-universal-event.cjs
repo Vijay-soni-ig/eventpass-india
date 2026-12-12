@@ -75,7 +75,7 @@ async function main() {
       categoryId: E2E_CATEGORY_ID,
       genreId: E2E_GENRE_ID,
       languages: { connect: [{ id: E2E_LANGUAGE_ID }] },
-      format: { connect: { id: E2E_FORMAT_ID } },
+      formatId: E2E_FORMAT_ID,
       status: "PUBLISHED",
       visibility: "public",
       startDate: at("2026-12-10T00:00:00.000Z"),
