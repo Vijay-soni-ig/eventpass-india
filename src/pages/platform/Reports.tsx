@@ -613,8 +613,8 @@ export default function PlatformReports() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Net revenue" value={dashboard.data ? formatCurrency(dashboard.data.kpis.netRevenue.current) : "—"} icon={DollarSign} />
         <StatCard title="Total Organizers" value={dashboard.data?.kpis.organizers.total ?? "—"} icon={Landmark} />
-        <StatCard title="Total Exhibitions" value={dashboard.data?.kpis.activeExhibitions.current ?? "—"} icon={Calendar} />
-        <StatCard title="Total Visitors" value={dashboard.data?.kpis.visitors.current ?? "—"} icon={Users} />
+        <StatCard title="Active exhibitions" value={dashboard.data?.kpis.activeExhibitions.current ?? "—"} icon={Calendar} />
+        <StatCard title="Total Visitors" value={summary.data?.visitors.total ?? "—"} icon={Users} />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
