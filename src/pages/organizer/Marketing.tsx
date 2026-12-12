@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useEvents } from "@/hooks/useEvents";
+import { useAllEvents } from "@/hooks/useEvents";
 import {
   useCancelWhatsAppCampaign,
   useCreateWhatsAppCampaign,
@@ -54,7 +54,7 @@ function AudienceSize({ eventId, audience }: { eventId: string; audience: WhatsA
 export default function Marketing() {
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "whatsappCampaign:manage");
-  const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useEvents({ page: 1, limit: 100 });
+  const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useAllEvents();
   const events = data?.events ?? [];
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get("eventId");

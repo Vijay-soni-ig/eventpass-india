@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
 import { OfflineIndicator } from "@/components/exhibitor/scanner/OfflineIndicator";
-import { useEvents } from "@/hooks/useEvents";
+import { useAllEvents } from "@/hooks/useEvents";
 import {
   useEventTicketCheckInLookup,
   useUniversalEventTicketCheckIn,
@@ -96,7 +96,7 @@ function fromLegacy(result: CheckInResult): ScanResult {
 export default function OrganizerScanner() {
   const { user } = useAuth();
   const canOverride = hasOrganizerPermission(user?.roles, "checkin:override");
-  const { data, isLoading, isError, refetch } = useEvents({ status: "PUBLISHED", archived: false, page: 1, limit: 100 });
+  const { data, isLoading, isError, refetch } = useAllEvents({ status: "PUBLISHED", archived: false });
   const publishedEvents = useMemo(() => data?.events ?? [], [data]);
   // Only events whose Check-in module is on can accept scans.
   const events = useMemo(

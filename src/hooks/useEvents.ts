@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/fetchAllPages";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 
@@ -43,6 +44,25 @@ export function useEvents(params: Record<string, string | number | boolean | und
   return useQuery({
     queryKey: ["events", params],
     queryFn: () => api.get<EventListResponse>("/api/events" + (query.toString() ? "?" + query.toString() : "")),
+  });
+}
+
+/**
+ * Every event matching `params`, for pickers: pages of 100 are loaded until all of them are in (up to 2,000), so an
+ * organizer with more than 100 events can still choose an older one. Same result shape as useEvents.
+ */
+export function useAllEvents(params: Record<string, string | number | boolean | undefined> = {}) {
+  return useQuery({
+    queryKey: ["events", "all", params],
+    queryFn: async (): Promise<EventListResponse> => {
+      const { items, total } = await fetchAllPages<EventRecord>(async (page) => {
+        const query = new URLSearchParams();
+        Object.entries({ ...params, page, limit: 100 } as Record<string, string | number | boolean | undefined>).forEach(([key, value]) => { if (value !== undefined && value !== "") query.set(key, String(value)); });
+        const result = await api.get<EventListResponse>("/api/events?" + query.toString());
+        return { items: result.events, total: result.total };
+      });
+      return { events: items, total, page: 1, pageSize: items.length };
+    },
   });
 }
 

@@ -9,7 +9,7 @@ import { api } from "@/lib/apiClient";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useEvents } from "@/hooks/useEvents";
+import { useAllEvents } from "@/hooks/useEvents";
 import { hasOrganizerPermission, type Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -131,7 +131,7 @@ export function ConfigurableDashboard() {
   const organizerId = user?.roles.organizer[0]?.organizerId;
   const canManage = hasOrganizerPermission(user?.roles, "dashboard:manage");
   const canView = hasOrganizerPermission(user?.roles, "dashboard:view");
-  const { data: eventsData } = useEvents({ page: 1, limit: 100, archived: false });
+  const { data: eventsData } = useAllEvents({ archived: false });
   const events = eventsData?.events ?? [];
   const { data: dashboards, isLoading, isError, refetch } = useDashboards("ORGANIZER", organizerId);
   const createDashboard = useCreateDashboard();
