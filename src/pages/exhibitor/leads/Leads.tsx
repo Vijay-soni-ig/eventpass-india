@@ -26,7 +26,9 @@ import {
 } from "@/hooks/exhibitor/useLeads";
 import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useAuth } from "@/hooks/useAuth";
-import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { getActiveExhibitorBusinessId } from "@/lib/apiClient";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { combineLeadAnalytics } from "@/lib/leadAnalytics";
 import { useEventLeads, useEventLeadAnalytics, useEventLeadFollowUps, useUpdateEventLeadFollowUp, exportEventLeads } from "@/hooks/exhibitor/useEventLeads";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
@@ -34,8 +36,9 @@ import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
 const priorityOptions: LeadPriority[] = ["low", "medium", "high"];
 
-function AddLeadDialog({ onClose }: { onClose: () => void }) {
-  const { data: participations = [] } = useParticipations();
+function AddLeadDialog({ onClose, businessId }: { onClose: () => void; businessId: string | undefined }) {
+  // Only the selected business's exhibitions: a lead belongs to the business that met the visitor.
+  const { data: participations = [] } = useParticipations({ businessId });
   const confirmed = participations.filter((p) => p.status === "confirmed");
   const captureLead = useCaptureLead();
 
@@ -134,8 +137,11 @@ function AddLeadDialog({ onClose }: { onClose: () => void }) {
 
 export default function Leads() {
   const { user } = useAuth();
-  const canCapture = hasExhibitorPermission(user?.roles, "lead:capture");
-  const canExport = hasExhibitorPermission(user?.roles, "lead:export");
+  // Everything here is for the business picked in the selector, like the lead totals above the list.
+  const businessQuery = useBusiness();
+  const businessId = businessQuery.data?.id ?? getActiveExhibitorBusinessId() ?? undefined;
+  const canCapture = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:capture");
+  const canExport = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:export");
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
@@ -168,7 +174,7 @@ export default function Leads() {
   const eventLeads = eventLeadData?.leads ?? [];
   const eventPagination = eventLeadData?.pagination;
   const { data: eventAnalytics } = useEventLeadAnalytics();
-  const canViewLeads = hasExhibitorPermission(user?.roles, "lead:view");
+  const canViewLeads = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:view");
   const { data: followUpData, isLoading: followUpsLoading, isError: followUpsError, refetch: refetchFollowUps } = useEventLeadFollowUps(
     { due: followUpDue, assignedToMe: followUpsAssignedToMe, search: followUpSearch || undefined },
     followUpPage,
@@ -538,7 +544,7 @@ export default function Leads() {
       )}
       </>)}
 
-      {showAdd && <AddLeadDialog onClose={() => setShowAdd(false)} />}
+      {showAdd && <AddLeadDialog onClose={() => setShowAdd(false)} businessId={businessId} />}
     </div>
   );
 }

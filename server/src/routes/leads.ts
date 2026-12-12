@@ -128,12 +128,24 @@ const paginatedLeadListSchema = listQuerySchema.extend({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+/**
+ * The X-Exhibitor-Business-Id header narrows a list or export to the business picked in the selector (as the
+ * analytics route does); without it the caller's businesses are all included, as before.
+ */
+function narrowToRequestedBusiness(businessIds: string[], requested: string | undefined): string[] | "not-found" {
+  if (!requested) return businessIds;
+  return businessIds.includes(requested) ? [requested] : "not-found";
+}
+
 router.get("/", async (req, res) => {
   const parsed = paginatedLeadListSchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
   const { page, pageSize, ...filters } = parsed.data;
-  const result = await withExhibitorLeadReadPermission(req.user!, "lead:view", async (tx, businessIds) => {
+  const requested = req.get("X-Exhibitor-Business-Id")?.trim() || undefined;
+  const result = await withExhibitorLeadReadPermission(req.user!, "lead:view", async (tx, authorizedIds) => {
+    const businessIds = narrowToRequestedBusiness(authorizedIds, requested);
+    if (businessIds === "not-found") return "not-found" as const;
     const where = buildScopedWhere(businessIds, filters);
     const [total, leads] = await Promise.all([
       tx.lead.count({ where }),
@@ -148,6 +160,7 @@ router.get("/", async (req, res) => {
     return { leads, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   });
 
+  if (result === "not-found") return res.status(404).json({ error: "Exhibitor business not found" });
   res.json(result ?? { leads: [], pagination: { page, pageSize, total: 0, totalPages: 0 } });
 });
 
@@ -155,14 +168,18 @@ router.get("/export", async (req, res) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const leads = await withExhibitorLeadReadPermission(req.user!, "lead:export", (tx, businessIds) =>
-    tx.lead.findMany({
+  const requested = req.get("X-Exhibitor-Business-Id")?.trim() || undefined;
+  const leads = await withExhibitorLeadReadPermission(req.user!, "lead:export", async (tx, authorizedIds) => {
+    const businessIds = narrowToRequestedBusiness(authorizedIds, requested);
+    if (businessIds === "not-found") return "not-found" as const;
+    return tx.lead.findMany({
       where: buildScopedWhere(businessIds, parsed.data),
       include: leadInclude,
       orderBy: { createdAt: "desc" },
-    }),
-  );
+    });
+  });
   if (leads === null) return res.status(403).json({ error: "You do not have permission to export leads" });
+  if (leads === "not-found") return res.status(404).json({ error: "Exhibitor business not found" });
 
   const header = ["Name", "Email", "Phone", "Exhibition", "Status", "Priority", "Assigned To", "Follow-up Date", "Notes", "Captured At"];
   const escape = escapeCsvCell;
