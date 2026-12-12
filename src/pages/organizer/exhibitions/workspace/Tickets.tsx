@@ -16,6 +16,7 @@ import type { TicketType } from "@/types/exhibitor";
 import { SALE_STATUS, type OrganizerTicketTypeRow } from "@/lib/ticketTypeList";
 import { EMPTY_TICKET_FORM, readTicketForm, type TicketFormValues } from "@/lib/exhibitionTicketForm";
 import { formatCurrency } from "@/lib/utils";
+import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 
 const money = (amount: number) => formatCurrency(Math.round(amount * 100) / 100);
 
@@ -259,6 +260,7 @@ export default function Tickets() {
       {canManageTickets && ticketTypes.length > 0 && (
         <p className="text-xs text-muted-foreground">Hide a ticket type to stop selling it without losing its sales. A ticket type with sales can't be deleted.</p>
       )}
+      {exhibition.eventId && ticketTypes.length > 0 && <EventCheckoutQuestions eventId={exhibition.eventId} canEdit={canManageTickets} />}
     </div>
   );
 }

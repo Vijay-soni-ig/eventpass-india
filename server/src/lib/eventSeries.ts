@@ -4,7 +4,7 @@ import { z } from "zod";
 export const MAX_SERIES_OCCURRENCES = 12;
 
 export const repeatSchema = z.object({
-  exhibitionId: z.string().uuid(),
+  exhibitionId: z.string().min(1).max(64),
   /** What the run is called on the public page. Defaults to the source's name. */
   name: z.string().trim().min(2).max(120).optional(),
   occurrences: z
