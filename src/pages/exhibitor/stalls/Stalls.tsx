@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Store, Search, Filter, Download, Map as MapIcon, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useParticipations, type Participation } from "@/hooks/exhibitor/useParticipations";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
-import { hasExhibitorPermission } from "@/lib/permissions";
+import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { getBookingBlock } from "@/lib/exhibitorKyc";
 import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -32,15 +33,18 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 // accidental-organizer-capability reason CreateExhibition/CreateTicket were
 // removed in Phase 21B.
 export default function Stalls() {
-  const { data: participations, isLoading, isError, refetch } = useParticipations();
+  const businessQuery = useBusiness();
+  // The page is for the business picked in the selector: its bookings, its KYC state and the member's role in it.
+  const businessId = businessQuery.data?.id;
+  const businessReady = !!businessId && !businessQuery.isSelectionRequired;
+  const { data: participations, isLoading, isError, refetch } = useParticipations({ enabled: businessReady, businessId });
   const [search, setSearch] = useState("");
   const [exhibitionFilter, setExhibitionFilter] = useState("all");
   const [tab, setTab] = useState<"map" | "list" | null>(null);
   const [mapParticipationId, setMapParticipationId] = useState<string | null>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
-  const canManage = hasExhibitorPermission(user?.roles, "exhibitionExhibitor:manage");
-  const businessQuery = useBusiness();
+  const canManage = hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitionExhibitor:manage");
   const bookingBlock = getBookingBlock(businessQuery.data);
 
   const rows = useMemo(
@@ -62,7 +66,18 @@ export default function Stalls() {
     [participations]
   );
 
-  if (isLoading) return <LoadingState label="Loading your stalls..." />;
+  if (businessQuery.isLoading || (businessReady && isLoading)) return <LoadingState label="Loading your stalls..." />;
+  if (businessQuery.isError) return <ErrorState description="Couldn't load the active business." onRetry={() => businessQuery.refetch()} />;
+  if (businessQuery.isSelectionRequired) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Stalls" description="Browse the stall map and see the stalls allocated to your business" />
+        <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">
+          Choose an active business from the selector above to see its stalls. <Link to="/exhibitor-dashboard/business" className="text-primary hover:underline">My business</Link>
+        </div>
+      </div>
+    );
+  }
   if (isError) return <ErrorState description="Could not load your stalls." onRetry={() => refetch()} />;
 
   const exhibitionOptions = Array.from(new Map(rows.map((r) => [r.exhibitionId, r.exhibitionName])).entries());
@@ -80,7 +95,7 @@ export default function Stalls() {
     mapParticipations.find((p) => p.status === "approved") ??
     mapParticipations[0];
 
-  const formatCurrency = (amount: number) => `₹${amount.toLocaleString()}`;
+  const formatCurrency = formatExhibitorCurrency;
 
   const handleExport = () => {
     const exportRows = filteredStalls.map((stall) => ({
