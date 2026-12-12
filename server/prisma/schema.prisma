@@ -2513,6 +2513,7 @@ model Event {
   whatsAppCampaigns           WhatsAppCampaign[]
   cancellation                EventCancellation?
   reminderRuns                EventReminderRun[]
+  checkoutQuestions           EventCheckoutQuestion[]
 
   @@index([organizerId])
   @@index([ownerId])
@@ -2793,6 +2794,7 @@ model EventTicketOrder {
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
   tickets        EventTicket[]
+  answers        EventCheckoutAnswer[]
 
   @@unique([userId, idempotencyKey])
   @@index([eventId, status, createdAt])
@@ -3862,4 +3864,48 @@ model EventReminderRun {
 
   @@unique([eventId, kind])
   @@map("event_reminder_runs")
+}
+
+enum EventCheckoutQuestionType {
+  TEXT
+  LONG_TEXT
+  CHOICE
+}
+
+/// An extra question the organizer asks every buyer at checkout (company name, t-shirt size...).
+/// Questions that already have answers are archived instead of deleted so the answers keep their meaning.
+model EventCheckoutQuestion {
+  id         String                    @id @default(uuid())
+  eventId    String
+  event      Event                     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  label      String                    @db.VarChar(200)
+  helpText   String?                   @db.VarChar(300)
+  type       EventCheckoutQuestionType @default(TEXT)
+  /// The allowed answers of a CHOICE question, as a JSON array of strings.
+  options    Json?
+  required   Boolean                   @default(false)
+  position   Int                       @default(0)
+  archivedAt DateTime?
+  createdAt  DateTime                  @default(now())
+  updatedAt  DateTime                  @updatedAt
+  answers    EventCheckoutAnswer[]
+
+  @@index([eventId, archivedAt, position])
+  @@map("event_checkout_questions")
+}
+
+/// What a buyer answered, per order. The question text is copied so the answer still reads right if the question changes.
+model EventCheckoutAnswer {
+  id            String                 @id @default(uuid())
+  orderId       String
+  order         EventTicketOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  questionId    String?
+  question      EventCheckoutQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  questionLabel String                 @db.VarChar(200)
+  answer        String                 @db.VarChar(1000)
+  createdAt     DateTime               @default(now())
+
+  @@unique([orderId, questionId])
+  @@index([orderId])
+  @@map("event_checkout_answers")
 }

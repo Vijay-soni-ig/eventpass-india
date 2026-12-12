@@ -1,3 +1,4 @@
+import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
@@ -1780,6 +1781,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       ticketTypes,
       legacyExhibitionId: event.exhibition.id,
       linkedEventCheckoutEnabled,
+      checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
       paymentOptions: await checkoutPaymentOptions(event.organizerId),
     });
   }
@@ -1821,6 +1823,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     ticketTypes: tickets,
     legacyExhibitionId: null,
     linkedEventCheckoutEnabled: false,
+    checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
     paymentOptions: await checkoutPaymentOptions(event.organizerId),
   });
 });

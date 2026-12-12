@@ -19,6 +19,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/webhooks/whatsapp | Meta WhatsApp webhook signature boundary |
 | /api/organizer/event-tickets | Organizer event/ticket inventory |
 | /api/organizer/event-promo-codes | Organizer event promo codes |
+| /api/organizer/event-checkout-questions | Organizer checkout questions and buyers' answers |
 | /api/event-ticket-reservations | Visitor reservation ownership |
 | /api/event-ticket-orders | Visitor order ownership |
 | /api/event-tickets | Organizer issued-ticket inventory |
