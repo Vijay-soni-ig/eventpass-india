@@ -1608,9 +1608,11 @@ model FloorPlanElement {
   @@map("floor_plan_elements")
 }
 
-// =============================================================================
+// ======================================================================}
+
 // PHASE 19A — COMMERCIAL FOUNDATION
-// =============================================================================
+// ======================================================================}
+
 
 enum PlanBillingInterval {
   monthly
@@ -2194,9 +2196,11 @@ model PlatformSettings {
   @@map("platform_settings")
 }
 
-// =============================================================================
+// ======================================================================}
+
 // ETX-EVENT-001A — UNIVERSAL EVENT FOUNDATION (additive, schema-only)
-// =============================================================================
+// ======================================================================}
+
 // Introduces the future universal Event domain root as a standalone set of
 // tables. Nothing here is read or written by any existing route yet, and
 // nothing existing (Exhibition, TicketType, Stall, FloorPlan, FloorPlanObject,
@@ -2516,6 +2520,7 @@ model Event {
   reminderRuns                EventReminderRun[]
   checkoutQuestions           EventCheckoutQuestion[]
 
+  seriesMembership EventSeriesEvent?
   @@index([organizerId])
   @@index([ownerId])
   @@index([venueId], map: "events_venue_id_idx")
@@ -2712,6 +2717,33 @@ model EventTicketTransfer {
   @@index([eventTicketId, createdAt])
   @@index([toUserId])
   @@map("event_ticket_transfers")
+}
+
+/// A run of related events: a weekly workshop, a multi-city tour. Each member is an ordinary event; the
+/// series only groups them so the public event page can link to the other dates.
+model EventSeries {
+  id              String             @id @default(uuid())
+  organizerId     String             @map("organizer_id")
+  name            String
+  createdByUserId String             @map("created_by_user_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  events          EventSeriesEvent[]
+
+  @@index([organizerId])
+  @@map("event_series")
+}
+
+model EventSeriesEvent {
+  id        String      @id @default(uuid())
+  seriesId  String      @map("series_id")
+  series    EventSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade, map: "event_series_events_series_fkey")
+  eventId   String      @unique @map("event_id")
+  event     Event       @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_series_events_event_fkey")
+  position  Int         @default(0)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@index([seriesId, position])
+  @@map("event_series_events")
 }
 
 model EventTicketCheckIn {

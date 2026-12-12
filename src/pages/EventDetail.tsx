@@ -32,6 +32,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
 import { SimilarEvents } from "@/components/events/SimilarEvents";
+import { EventSeriesDates } from "@/components/events/EventSeriesDates";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
@@ -379,6 +380,7 @@ export default function EventDetail() {
             </Card>
           </aside>
         </div>
+        {!ended && <div className="mt-14 border-t border-border/60 pt-10 empty:hidden"><EventSeriesDates eventId={event.id} /></div>}
         {exhibition && (
           <div className="mt-14 border-t border-border/60 pt-10">
             <RelatedExhibitions currentExhibitionId={exhibition.id} category={exhibition.category} city={exhibition.city} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Archive, Calendar, Copy, Edit3, MapPin, MoreHorizontal, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Archive, Calendar, Copy, Edit3, Repeat, MapPin, MoreHorizontal, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
@@ -14,6 +14,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { RepeatExhibitionDialog } from "@/components/organizer/RepeatExhibitionDialog";
 import {
   useArchiveExhibition,
   useDeleteExhibition,
@@ -84,6 +85,7 @@ export default function ExhibitionsList() {
   });
   const deleteExhibition = useDeleteExhibition();
   const duplicateExhibition = useDuplicateExhibition();
+  const [repeatRow, setRepeatRow] = useState<ExhibitionListRow | null>(null);
   const archiveExhibition = useArchiveExhibition();
   const restoreExhibition = useRestoreExhibition();
 
@@ -267,6 +269,7 @@ export default function ExhibitionsList() {
                     onRestore={() => handleRestore(row)}
                     onDelete={() => handleDelete(row)}
                     onDuplicate={() => handleDuplicate(row)}
+                    onRepeat={() => setRepeatRow(row)}
                   />
                 ))}
               </div>
@@ -287,6 +290,7 @@ export default function ExhibitionsList() {
           )}
         </>
       )}
+      {repeatRow && (<RepeatExhibitionDialog key={repeatRow.id} exhibitionId={repeatRow.id} name={repeatRow.name} startDate={repeatRow.startDate ? repeatRow.startDate.slice(0, 10) : null} open onOpenChange={(open) => { if (!open) setRepeatRow(null); }} />)}
     </div>
   );
 }
@@ -302,9 +306,10 @@ interface ExhibitionCardProps {
   onRestore: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  onRepeat: () => void;
 }
 
-function ExhibitionCard({ row, showRevenue, canCreate, canUpdate, canDelete, busy, onArchive, onRestore, onDelete, onDuplicate }: ExhibitionCardProps) {
+function ExhibitionCard({ row, showRevenue, canCreate, canUpdate, canDelete, busy, onArchive, onRestore, onDelete, onDuplicate, onRepeat }: ExhibitionCardProps) {
   const base = `/organizer/exhibitions/${row.id}`;
   const dates = exhibitionDates(row);
   const place = exhibitionPlace(row);
@@ -422,6 +427,12 @@ function ExhibitionCard({ row, showRevenue, canCreate, canUpdate, canDelete, bus
                   <DropdownMenuItem onClick={onDuplicate}>
                     <Copy className="mr-2 h-4 w-4" />
                     Duplicate
+                  </DropdownMenuItem>
+                )}
+                {canCreate && row.eventId && (
+                  <DropdownMenuItem onClick={onRepeat}>
+                    <Repeat className="mr-2 h-4 w-4" />
+                    Repeat on more dates
                   </DropdownMenuItem>
                 )}
                 {canDelete && (

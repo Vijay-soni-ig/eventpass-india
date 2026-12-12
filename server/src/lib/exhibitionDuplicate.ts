@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { linkNewEventToExhibition } from "./eventMapping";
 
 /**
  * Everything a duplicated exhibition carries over besides its details, ticket types and stalls: the public page's
@@ -89,4 +90,66 @@ export async function copyExhibitionExtras(
     }
   }
   return { halls: halls.length, floorPlans };
+}
+
+export type ExhibitionToCopy = Prisma.ExhibitionGetPayload<{
+  include: { ticketTypes: true; stalls: true; event: { select: { id: true; venueId: true } } };
+}>;
+
+/**
+ * A new draft exhibition (with its linked event) that copies `existing`: details, ticket types, stalls, page content,
+ * add-ons and floor plans. The caller has already taken the organizer's entitlement lock and checked its limits.
+ * Used by "Duplicate" and by "Repeat" (a series), which only differ in the name, dates and city they give the copy.
+ */
+export async function copyExhibitionInTx(
+  tx: Prisma.TransactionClient,
+  existing: ExhibitionToCopy,
+  options: { ownerId: string; name: string; startDate: Date | null; endDate: Date | null; city: string | null },
+) {
+  const copy = await tx.exhibition.create({
+    data: {
+      ownerId: options.ownerId,
+      organizerId: existing.organizerId,
+      name: options.name,
+      category: existing.category,
+      description: existing.description,
+      venue: existing.venue,
+      city: options.city,
+      startDate: options.startDate,
+      endDate: options.endDate,
+      status: "draft",
+      visibility: existing.visibility,
+      refundPolicy: existing.refundPolicy,
+      terms: existing.terms,
+      coverImageUrl: existing.coverImageUrl,
+      floorPlanUrl: existing.floorPlanUrl,
+      ticketTypes: {
+        create: existing.ticketTypes.map((t) => ({ name: t.name, price: t.price, quantity: t.quantity, taxPercent: t.taxPercent, visible: t.visible })),
+      },
+    },
+  });
+  // Stalls one by one, so each copied floor plan can be placed on the matching new stall.
+  const stallIdMap = new Map<string, string>();
+  for (const s of existing.stalls) {
+    const created = await tx.stall.create({
+      data: {
+        exhibitionId: copy.id,
+        code: s.code,
+        stallType: s.stallType,
+        size: s.size,
+        zone: s.zone,
+        price: s.price,
+        posX: s.posX,
+        posY: s.posY,
+        width: s.width,
+        height: s.height,
+      },
+      select: { id: true },
+    });
+    stallIdMap.set(s.id, created.id);
+  }
+  await copyExhibitionExtras(tx, existing.id, copy.id, stallIdMap);
+  // Keep the Universal Event foundation invariant: every new Exhibition has its paired Event linked in the same transaction.
+  await linkNewEventToExhibition(tx, copy, existing.event?.venueId ?? null);
+  return tx.exhibition.findUniqueOrThrow({ where: { id: copy.id }, include: { event: { select: { id: true, venueId: true } } } });
 }
