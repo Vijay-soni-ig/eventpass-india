@@ -17,6 +17,8 @@ import { OrderConfirmation } from "@/components/tickets/OrderConfirmation";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useAuth } from "@/hooks/useAuth";
 import { PromoCodeBox } from "@/components/checkout/PromoCodeBox";
+import { CheckoutQuestionFields } from "@/components/checkout/CheckoutQuestionFields";
+import { answersPayload, firstUnanswered, type CheckoutQuestion } from "@/lib/checkoutQuestions";
 import type { PromoQuote } from "@/lib/promoQuote";
 import { api, ApiError } from "@/lib/apiClient";
 import { recallSource } from "@/lib/trafficSource";
@@ -51,6 +53,8 @@ type TicketResponse = {
     coverImageUrl: string | null;
   };
   ticketTypes: TicketType[];
+  /** Extra questions the organizer asks every buyer. */
+  checkoutQuestions?: CheckoutQuestion[];
   legacyExhibitionId?: string | null;
   linkedEventCheckoutEnabled?: boolean;
   /** True once the event is over: the server sells no tickets and returns an empty list. */
@@ -82,6 +86,7 @@ export default function EventTicketCheckout() {
   const [quantities, setQuantities] = useState<Basket>({});
   const [visitDate, setVisitDate] = useState(requestedVisitDate);
   const [attendee, setAttendee] = useState({ name: user?.fullName ?? "", email: user?.email ?? "", phone: user?.phone ?? "" });
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [activeReservationId, setActiveReservationId] = useState<string | null>(null);
   const [holdExpiresAt, setHoldExpiresAt] = useState<string | null>(null);
   const holdRemaining = useCountdown(holdExpiresAt);
@@ -164,6 +169,9 @@ export default function EventTicketCheckout() {
   const promoActive = Boolean(appliedPromo?.promoCode);
   const total = promoActive ? appliedPromo!.totalAmount : (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
   const holdMinutes = payingDirect ? 15 : 10;
+  // A registered attendee already gave their details when registering; the questions are for ticket buyers.
+  const questions = registrationId ? [] : (data?.checkoutQuestions ?? []);
+  const unanswered = firstUnanswered(questions, answers);
   const emailInvalid = attendee.email.trim().length > 0 && !EMAIL_PATTERN.test(attendee.email.trim());
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
   const refreshTickets = async () => {
@@ -228,6 +236,7 @@ export default function EventTicketCheckout() {
             attendeeName: attendee.name,
             attendeeEmail: attendee.email,
             attendeePhone: attendee.phone || undefined,
+            ...(questions.length > 0 ? { answers: answersPayload(questions, answers) } : {}),
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
             ...(payingDirect ? { paymentMethod: "direct" } : {}),
             ...(promoActive ? { promoCode: appliedPromo!.promoCode } : {}),
@@ -423,6 +432,7 @@ export default function EventTicketCheckout() {
                   <div><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" autoComplete="email" inputMode="email" className="mt-2" value={attendee.email} onChange={(e) => setAttendee({...attendee,email:e.target.value})} maxLength={254} disabled={Boolean(activeReservationId)} aria-invalid={emailInvalid} aria-describedby={emailInvalid ? "attendee-email-error" : undefined}/>{emailInvalid && <p id="attendee-email-error" className="mt-1 text-xs text-destructive">Enter a valid email address, like name@example.com.</p>}</div>
                   <div><Label htmlFor="attendee-phone">Phone <span className="text-muted-foreground">(optional)</span></Label><Input id="attendee-phone" type="tel" autoComplete="tel" inputMode="tel" className="mt-2" value={attendee.phone} onChange={(e) => setAttendee({...attendee,phone:e.target.value})} maxLength={20} disabled={Boolean(activeReservationId)}/></div>
                 </div>
+                <CheckoutQuestionFields questions={questions} answers={answers} onChange={(questionId, answer) => setAnswers((current) => ({ ...current, [questionId]: answer }))} disabled={submitting} />
                 {activeReservationId && <p className="text-xs text-muted-foreground">Your reservation is held. Retry payment with these details, or release the hold before changing your ticket or attendee information.</p>}
                 {total > 0 && directAvailable && gatewayAvailable && <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">How do you want to pay?</legend>
@@ -446,7 +456,7 @@ export default function EventTicketCheckout() {
                 {total > 0 && directAvailable && !gatewayAvailable && <p className="rounded-lg border p-3 text-sm text-muted-foreground">You'll pay the organizer directly by UPI. Your tickets are issued once they confirm your payment.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? `We hold your tickets for ${holdMinutes} minutes once you continue to payment.` : "Your free tickets are reserved when you continue."}</div>
                 {user && mobileTotal}
-                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim())}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
+                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim()) || unanswered !== null}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
               </>}
 
               {step === "payment" && directCheckout && <DirectUpiPayment orderId={confirmedOrderId} checkout={directCheckout} holdEnded={holdEnded} onStartAgain={() => { setHoldExpiresAt(null); handleBackToSelection(); }} onSubmitted={() => setHoldExpiresAt(null)} />}

@@ -1,3 +1,4 @@
+import { CheckoutAnswerError, cleanAnswers, listCheckoutQuestions, submittedAnswersSchema } from "../lib/eventCheckoutQuestions";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -340,6 +341,8 @@ const checkoutSchema = z.object({
   paymentMethod: z.enum(["gateway", "direct"]).optional(),
   /** An organizer promo code for this event. Checked and priced on the server. */
   promoCode: z.string().trim().max(40).optional(),
+  /** Answers to the organizer's checkout questions; checked against the live questions on the server. */
+  answers: submittedAnswersSchema.optional(),
   /** Where the buyer came from; cleaned on the server and never trusted for anything but reporting. */
   source: z.string().max(100).optional(),
   campaign: z.string().max(100).optional(),
@@ -447,6 +450,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         tickets.push({ ticket, quantity: line.quantity });
       }
       if (new Set(tickets.map(({ ticket }) => ticket.currency)).size > 1) throw new Error("MIXED_CURRENCY");
+      // The organizer's extra questions, checked before anything is held or charged.
+      const checkoutAnswers = cleanAnswers(await listCheckoutQuestions(tx, eventId), request.answers);
       // One purchase counts once against the plan's visitor limit, however many types it covers.
       if (planLimitOrganizer && tickets.some(({ ticket }) => ticket.event.exhibition)) await assertCanReserveExhibitionEventTicket(tx, planLimitOrganizer, now);
       for (const { ticket, quantity } of tickets) {
@@ -495,6 +500,9 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
           campaign: cleanSourceTag(request.campaign),
         },
       });
+      if (checkoutAnswers.length > 0) {
+        await tx.eventCheckoutAnswer.createMany({ data: checkoutAnswers.map((answer) => ({ orderId: order.id, ...answer })) });
+      }
       // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.
       const expiresAt = new Date(now.getTime() + (direct && !becomesFree ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
       for (const { ticket, quantity } of tickets) {
@@ -559,6 +567,9 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     }
     if (error instanceof PromoCodeError) {
       return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
+    }
+    if (error instanceof CheckoutAnswerError) {
+      return res.status(400).json({ error: error.message, code: error.code });
     }
     if (error instanceof HoldStockError) {
       // Say which type is short, so the visitor can change just that line.

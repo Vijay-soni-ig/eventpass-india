@@ -14,6 +14,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import EventTicketTypeDialog from "@/components/events/EventTicketTypeDialog";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
+import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
 import { useArchiveEventTicketType, useEventTicketTypes, useUpdateEventTicketType, type OrganizerEventTicket } from "@/hooks/useEventTickets";
@@ -271,6 +272,7 @@ export default function UniversalEventTickets() {
       )}
 
       {ticketingEnabled && tickets.length > 0 && <EventPromoCodes eventId={event.id} canEdit={canEdit} />}
+      {ticketingEnabled && tickets.length > 0 && <EventCheckoutQuestions eventId={event.id} canEdit={canEdit} />}
 
       <EventTicketTypeDialog open={dialogOpen} onOpenChange={handleDialogOpenChange} eventId={event.id} ticket={editing} />
 
