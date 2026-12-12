@@ -56,14 +56,14 @@ test("FP-07: concurrent floor-plan publishes cannot leave two plans published", 
   organizerIds.push(organizerId);
 
   const stallA = await createStall(baseUrl, token, firstExhibitionId, 16001);
-  const stallB = await createStall(baseUrl, token, firstExhibitionId, 16002);
   assert.equal(stallA.status, 201);
-  assert.equal(stallB.status, 201);
 
+  // A hall has one draft (floor_plans_one_draft_per_hall_idx), so two different drafts can no longer race each other
+  // in a hall. The race that remains is the same draft published twice at once: exactly one may win.
   const planA = await createDraftPlan(token, firstExhibitionId, "Publish Race A");
-  const planB = await createDraftPlan(token, firstExhibitionId, "Publish Race B");
   const versionA = await mapStall(token, firstExhibitionId, planA.id, stallA.body.stall.id, planA.version);
-  const versionB = await mapStall(token, firstExhibitionId, planB.id, stallB.body.stall.id, planB.version);
+  const planB = planA;
+  const versionB = versionA;
 
   // Racing this over HTTP (two fetch() calls via Promise.all) doesn't
   // reliably produce genuine server-side overlap: connection setup and

@@ -95,7 +95,11 @@ test("undo-draw-stalls removes none of them when one has been reserved or booked
 
 test("undo-draw-stalls only removes stalls that are on this plan", async () => {
   const ctx = await setup("undo-scope", 4);
-  const otherPlan = await jsonRequest(ctx.base, ctx.token, { method: "POST", body: JSON.stringify({ name: "Other", canvasWidth: 1000, canvasHeight: 700 }) });
+  // A hall has one draft, so the other plan lives in a second hall.
+  const hallRes = await jsonRequest(ctx.base.replace(/floor-plan-layouts$/, "halls"), ctx.token, { method: "POST", body: JSON.stringify({ name: "Other hall" }) });
+  assert.equal(hallRes.status, 201, await hallRes.clone().text());
+  const hallId = ((await hallRes.json()) as { hall: { id: string } }).hall.id;
+  const otherPlan = await jsonRequest(ctx.base, ctx.token, { method: "POST", body: JSON.stringify({ hallId, name: "Other", canvasWidth: 1000, canvasHeight: 700 }) });
   assert.equal(otherPlan.status, 201);
   const other = (await otherPlan.json()).floorPlan as { id: string; version: number };
   const here = await draw(ctx, ctx.planId, ctx.version, ["H1"]);
