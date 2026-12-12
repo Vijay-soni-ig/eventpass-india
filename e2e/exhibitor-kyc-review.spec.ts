@@ -47,8 +47,11 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
     });
     await expect(page.getByText(name)).toBeVisible();
   }
+  // The submit button is only enabled once the two required documents are uploaded.
+  await expect(page.getByRole("button", { name: "Submit KYC for review" })).toBeEnabled();
   await page.getByRole("button", { name: "Submit KYC for review" }).click();
-  await expect(page.getByText(/Exhibitor KYC: submitted/i)).toBeVisible();
+  // The KYC panel shows its status as a badge next to "Exhibitor KYC".
+  await expect(page.getByText("Exhibitor KYC").locator("xpath=..").getByText("Submitted", { exact: true })).toBeVisible();
 
   const adminContext = await browser.newContext({ baseURL: test.info().project.use.baseURL ?? "http://127.0.0.1:8080" });
   const adminPage = await adminContext.newPage();
@@ -76,6 +79,6 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
   await expect(adminPage.getByText("verified", { exact: false }).first()).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(/Exhibitor KYC: verified/i)).toBeVisible();
+  await expect(page.getByText("Exhibitor KYC").locator("xpath=..").getByText("Verified", { exact: true })).toBeVisible();
   await adminContext.close();
 });
