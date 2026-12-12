@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { exhibitionMutationRateLimit } from "../middleware/rateLimit";
@@ -94,6 +95,71 @@ router.post("/repeat", exhibitionMutationRateLimit, async (req, res) => {
     }
     throw err;
   }
+});
+
+/** The series an event belongs to, with every date in it (any status), for the organizer's own management screen. */
+router.get("/for-event/:eventId", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "event:view");
+  const link = organizerIds.length
+    ? await prisma.eventSeriesEvent.findFirst({
+        where: { eventId: req.params.eventId, series: { organizerId: { in: organizerIds } } },
+        select: {
+          series: {
+            select: {
+              id: true,
+              name: true,
+              events: {
+                orderBy: { position: "asc" },
+                select: { event: { select: { id: true, title: true, status: true, startDate: true, endDate: true, city: true, archivedAt: true } } },
+              },
+            },
+          },
+        },
+      })
+    : null;
+  if (!link) return res.json({ series: null });
+  const events = link.series.events
+    .map((row) => row.event)
+    .filter((event) => !event.archivedAt)
+    .sort((a, b) => (a.startDate?.getTime() ?? Infinity) - (b.startDate?.getTime() ?? Infinity));
+  return res.json({ series: { id: link.series.id, name: link.series.name, events } });
+});
+
+async function ownedSeries(user: Express.Request["user"], seriesId: string, permission: "event:update") {
+  const organizerIds = await organizerIdsWithPermission(user!, permission);
+  if (!organizerIds.length) return null;
+  return prisma.eventSeries.findFirst({ where: { id: seriesId, organizerId: { in: organizerIds } }, select: { id: true, name: true } });
+}
+
+const renameSchema = z.object({ name: z.string().trim().min(2, "Give the series a name").max(120) });
+
+router.patch("/:seriesId", exhibitionMutationRateLimit, async (req, res) => {
+  const parsed = renameSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
+  const series = await ownedSeries(req.user, req.params.seriesId, "event:update");
+  if (!series) return res.status(404).json({ error: "Series not found" });
+  const updated = await prisma.eventSeries.update({ where: { id: series.id }, data: { name: parsed.data.name }, select: { id: true, name: true } });
+  await logAudit({ actorUserId: req.user!.id, action: "eventSeries.renamed", entityType: "EventSeries", entityId: series.id, metadata: { from: series.name, to: updated.name } });
+  return res.json({ series: updated });
+});
+
+/**
+ * Take one date out of the series. The event itself is untouched: it just stops being listed with the
+ * others. A series left with a single date is dissolved, since a run of one is not a run.
+ */
+router.delete("/:seriesId/events/:eventId", exhibitionMutationRateLimit, async (req, res) => {
+  const series = await ownedSeries(req.user, req.params.seriesId, "event:update");
+  if (!series) return res.status(404).json({ error: "Series not found" });
+  const removed = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.eventSeriesEvent.deleteMany({ where: { seriesId: series.id, eventId: req.params.eventId } });
+    if (count === 0) return null;
+    const left = await tx.eventSeriesEvent.count({ where: { seriesId: series.id } });
+    if (left <= 1) await tx.eventSeries.delete({ where: { id: series.id } });
+    return { dissolved: left <= 1 };
+  });
+  if (!removed) return res.status(404).json({ error: "That event is not in this series" });
+  await logAudit({ actorUserId: req.user!.id, action: "eventSeries.dateRemoved", entityType: "EventSeries", entityId: series.id, metadata: { eventId: req.params.eventId, dissolved: removed.dissolved } });
+  return res.json({ ok: true, dissolved: removed.dissolved });
 });
 
 export default router;

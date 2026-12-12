@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
+import { EventSeriesManager } from "@/components/organizer/EventSeriesManager";
 import SocialShareKit from "@/components/organizer/SocialShareKit";
 import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
 import { formatEventRange } from "@/lib/eventKpis";
@@ -195,6 +196,8 @@ export default function UniversalEventOverview() {
       {event.status === "CANCELLED" && <EventCancellationStatus eventId={event.id} canRetry={canCancel} />}
 
       {!event.archivedAt && <EventKpiTiles eventId={event.id} />}
+
+      {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, "exhibition:create")} />}
 
       <Card>
         <CardHeader><CardTitle>Enabled modules</CardTitle></CardHeader>
