@@ -60,6 +60,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },
+  { reason: "Crawler page for the search landing pages (a city, a category): only cities and categories with upcoming public events", routes: ["GET /share/landing"] },
   {
     reason: "Provider webhooks: authenticated by signature, not by login",
     routes: ["POST /api/webhooks/payments/:provider", "POST /api/webhooks/payments/:provider/accounts/:accountId", "GET /api/webhooks/whatsapp/"],
@@ -86,6 +87,8 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
       "GET /api/public/event-formats",
       "GET /api/public/cities",
       "GET /api/public/events/:id/qr.png",
+      "GET /api/public/landing",
+      "GET /api/public/landing-links",
       "GET /api/public/site-contact",
       "GET /api/public/exchange-rates",
       "GET /api/public/event-filters",

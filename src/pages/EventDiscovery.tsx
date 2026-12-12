@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Calendar, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,6 +13,8 @@ import Footer from "@/components/layout/Footer";
 import { DateFilter } from "@/components/events/DateFilter";
 import { QuickFilters } from "@/components/events/QuickFilters";
 import { EventListCard } from "@/components/events/EventListCard";
+import { usePublicLandingLinks } from "@/hooks/usePublicLanding";
+import { landingPath } from "@/lib/landingPaths";
 import { usePublicEventCategories, usePublicEventCities, usePublicEventFormats, usePublicEventLanguages, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
@@ -56,6 +58,7 @@ export default function EventDiscovery() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [search, setSearch] = useState(q);
 
+  const landingLinks = usePublicLandingLinks().data;
   const categoriesQuery = usePublicEventCategories();
   const languages = usePublicEventLanguages().data ?? [];
   const formats = usePublicEventFormats().data ?? [];
@@ -332,6 +335,18 @@ export default function EventDiscovery() {
           <Button variant="outline" disabled={page <= 1} onClick={() => goToPage(page - 1)}>Previous</Button>
           <span className="text-sm text-muted-foreground">Page {page} of {totalPages}</span>
           <Button variant="outline" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}>Next</Button>
+        </nav>
+      )}
+      {chips.length === 0 && when === "upcoming" && landingLinks && (landingLinks.cities.length > 0 || landingLinks.categories.length > 0) && (
+        <nav aria-label="Browse events by city and category" className="mt-14 grid gap-8 border-t pt-8 sm:grid-cols-2">
+          {([["Events by city", landingLinks.cities, (slug: string) => landingPath(slug, null)], ["Events by category", landingLinks.categories, (slug: string) => landingPath(null, slug)]] as const).map(([title, items, hrefFor]) => items.length > 0 && (
+            <section key={title}>
+              <h2 className="font-display text-lg font-semibold">{title}</h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {items.map((item) => <li key={item.slug}><Link to={hrefFor(item.slug)} className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm hover:bg-muted">{item.name}</Link></li>)}
+              </ul>
+            </section>
+          ))}
         </nav>
       )}
     </main>

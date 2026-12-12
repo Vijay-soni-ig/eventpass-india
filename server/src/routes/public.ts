@@ -1113,7 +1113,7 @@ type PublicTicketSummary = { minPrice: number; maxPrice: number; soldOut: boolea
  * Prices cover tickets that still have stock; when everything is gone, the card says sold out.
  * Events without ticketing (or with no ticket on sale) get null, so the card shows no price.
  */
-async function getPublicTicketSummaries(events: Array<{ id: string; exhibitionId: string | null }>): Promise<Map<string, PublicTicketSummary>> {
+export async function getPublicTicketSummaries(events: Array<{ id: string; exhibitionId: string | null }>): Promise<Map<string, PublicTicketSummary>> {
   const result = new Map<string, PublicTicketSummary>();
   if (events.length === 0) return result;
   const now = new Date();
