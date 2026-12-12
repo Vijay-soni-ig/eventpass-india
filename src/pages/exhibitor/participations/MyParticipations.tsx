@@ -32,7 +32,7 @@ import {
 } from "@/hooks/exhibitor/useParticipations";
 import { usePublicExhibition } from "@/hooks/usePublicExhibitions";
 import { useAuth } from "@/hooks/useAuth";
-import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
@@ -233,10 +233,13 @@ function HoldCountdown({ expiresAt }: { expiresAt: string | null | undefined }) 
 export default function MyParticipations() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canManage = hasExhibitorPermission(user?.roles, "exhibitionExhibitor:manage");
-  const canViewFinancials = (businessId: string) => hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitorPayment:view");
-  const { data: participations = [], isLoading, isError, refetch } = useParticipations();
+  // The bookings, the KYC booking block and the right to book are all for the business picked in the selector.
   const businessQuery = useBusiness();
+  const selectedBusinessId = businessQuery.data?.id;
+  const businessReady = !!selectedBusinessId && !businessQuery.isSelectionRequired;
+  const canManage = hasExhibitorPermissionForBusiness(user?.roles, selectedBusinessId, "exhibitionExhibitor:manage");
+  const canViewFinancials = (businessId: string) => hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitorPayment:view");
+  const { data: participations = [], isLoading, isError, refetch } = useParticipations({ enabled: businessReady, businessId: selectedBusinessId });
   // Only block in the UI when the active business is known; the server decides per participation.
   const bookingBlock = getBookingBlock(businessQuery.data);
   const initiatePayment = useInitiatePayment();
@@ -372,7 +375,16 @@ export default function MyParticipations() {
 
   const grouped = groupBookings(participations);
 
-  if (isLoading) return <LoadingState label="Loading your applications..." />;
+  if (businessQuery.isLoading || (businessReady && isLoading)) return <LoadingState label="Loading your applications..." />;
+  if (businessQuery.isError) return <ErrorState description="Couldn't load the active business." onRetry={() => businessQuery.refetch()} />;
+  if (businessQuery.isSelectionRequired) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="My bookings" description="Track exhibition bookings and standalone event applications." />
+        <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Choose an active business from the selector above to see its bookings.</div>
+      </div>
+    );
+  }
   if (isError) return <ErrorState description="Couldn't load your applications." onRetry={() => refetch()} />;
 
   return (
