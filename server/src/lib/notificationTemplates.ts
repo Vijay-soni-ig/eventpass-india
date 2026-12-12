@@ -260,6 +260,19 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     },
   },
 
+  EVENT_REMINDER_DAY_BEFORE: {
+    key: "event-reminder-day-before",
+    version: 1,
+    channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Your event is tomorrow", "An event you have a ticket or a seat for is tomorrow.", "/my-tickets"),
+  },
+  EVENT_REMINDER_MORNING: {
+    key: "event-reminder-morning",
+    version: 1,
+    channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Your event is today", "An event you have a ticket or a seat for is today.", "/my-tickets"),
+  },
+
   EVENT_CANCELLED_EXHIBITOR: {
     key: "event-cancelled-exhibitor",
     version: 1,

@@ -54,6 +54,8 @@ test("notification template registry contains every foundation event", () => {
     "SUPPORT_ASSIGNED",
     "SUPPORT_INTERNAL_NOTE_ADDED",
     "EVENT_CANCELLED_ATTENDEE",
+    "EVENT_REMINDER_DAY_BEFORE",
+    "EVENT_REMINDER_MORNING",
     "EVENT_CANCELLED_EXHIBITOR",
   ].sort());
 

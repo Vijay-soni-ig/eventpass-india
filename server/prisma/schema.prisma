@@ -909,6 +909,8 @@ enum NotificationType {
   SUPPORT_INTERNAL_NOTE_ADDED
   EVENT_CANCELLED_ATTENDEE
   EVENT_CANCELLED_EXHIBITOR
+  EVENT_REMINDER_DAY_BEFORE
+  EVENT_REMINDER_MORNING
 }
 
 model Notification {
@@ -2510,6 +2512,7 @@ model Event {
   venueAllocations            EventVenueAllocation[]
   whatsAppCampaigns           WhatsAppCampaign[]
   cancellation                EventCancellation?
+  reminderRuns                EventReminderRun[]
 
   @@index([organizerId])
   @@index([ownerId])
@@ -3845,4 +3848,18 @@ model EarlyAccessSignup {
 
   @@index([role, createdAt])
   @@map("early_access_signups")
+}
+
+/// One row per reminder already sent for an event ("DAY_BEFORE" or "MORNING"), so the worker
+/// never sends the same reminder twice however many times it ticks.
+model EventReminderRun {
+  id         String   @id @default(uuid())
+  eventId    String
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kind       String
+  recipients Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@unique([eventId, kind])
+  @@map("event_reminder_runs")
 }
