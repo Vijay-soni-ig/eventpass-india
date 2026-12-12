@@ -26,6 +26,8 @@ model User {
   id                                 String                            @id @default(uuid())
   email                              String                            @unique
   passwordHash                       String
+  // Google account id ("sub" claim) once the user signs in with Google; null otherwise.
+  googleSubject                      String?                           @unique
   fullName                           String?
   phone                              String?
   userType                           UserType                          @default(visitor)

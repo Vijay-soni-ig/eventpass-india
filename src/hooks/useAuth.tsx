@@ -47,6 +47,16 @@ export interface EmailCodeSignIn {
   acceptedTerms?: boolean;
 }
 
+export interface GoogleSignInInput {
+  /** The signed ID token Google handed the browser. */
+  credential: string;
+  /** Only needed when this Google account has no ExhibitTix account yet. */
+  userType?: 'visitor' | 'exhibitor' | 'organizer';
+  phone?: string;
+  companyName?: string;
+  acceptedTerms?: boolean;
+}
+
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
@@ -54,6 +64,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null }>;
   /** Guest checkout: proves the email with a one-time code and signs in (creating a visitor account on first use). */
   signInWithEmailCode: (input: EmailCodeSignIn) => Promise<AppUser>;
+  /** Signs in with a Google ID token; creates the account on first use when sign-up details are given. Throws ApiError (code GOOGLE_NO_ACCOUNT when an account is needed). */
+  signInWithGoogle: (input: GoogleSignInInput) => Promise<{ user: AppUser; created: boolean }>;
   signOut: () => Promise<void>;
   updateProfile: (input: { fullName: string; phone: string }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -128,6 +140,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return user;
   };
 
+  const signInWithGoogle = async (input: GoogleSignInInput) => {
+    const { token, user, created } = await api.post<{ token: string; user: AppUser; created: boolean }>('/api/auth/google', {
+      credential: input.credential,
+      ...(input.userType ? { userType: input.userType } : {}),
+      ...(input.phone ? { phone: input.phone } : {}),
+      ...(input.companyName ? { companyName: input.companyName } : {}),
+      ...(input.acceptedTerms ? { acceptedTerms: true } : {}),
+    });
+    setActiveExhibitorBusinessId(null);
+    setToken(token);
+    setUser(user);
+    return { user, created };
+  };
+
   const signOut = async () => {
     try {
       if (getToken()) await api.post<void>('/api/auth/logout');
@@ -153,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithEmailCode, signOut, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithEmailCode, signInWithGoogle, signOut, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );

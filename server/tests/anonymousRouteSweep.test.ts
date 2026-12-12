@@ -53,6 +53,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     reason: "Guest checkout email code: proving email ownership is how a guest signs in (generic 202 for any address; HMAC-hashed, single-use, attempt-limited and throttled codes; auth rate limited)",
     routes: ["POST /api/auth/email-code", "POST /api/auth/email-code/verify"],
   },
+  {
+    reason: "Sign in with Google: the signed ID token Google issued is the credential (signature, issuer, audience and expiry verified; verified email only; platform admins refused; auth rate limited). The config route only returns the public client id.",
+    routes: ["POST /api/auth/google", "GET /api/auth/google/config"],
+  },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },

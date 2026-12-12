@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 export const TERMS_VERSION = "2026-12-07";
 
 /** Records that a person accepted the terms and privacy policy (DPDP proof of consent). Never throws into signup. */
-export async function recordTermsConsent(userId: string, source: "signup" | "email_code_signup"): Promise<void> {
+export async function recordTermsConsent(userId: string, source: "signup" | "email_code_signup" | "google_signup"): Promise<void> {
   try {
     await prisma.consentRecord.create({ data: { userId, purpose: "TERMS_AND_PRIVACY", version: TERMS_VERSION, source } });
   } catch (err) {

@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '@/hooks/useAuth';
+import { ApiError } from '@/lib/apiClient';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { useGoogleClientId } from '@/hooks/useGoogleClientId';
 import { resolveHomeRoute } from '@/lib/permissions';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
@@ -14,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { Eye, EyeOff, Mail, Lock, User, Loader2, Building2, Phone } from 'lucide-react';
 import { getStrongPasswordErrors } from '@/lib/passwordRules';
@@ -53,11 +57,20 @@ const signupSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>;
 type SignupFormData = z.infer<typeof signupSchema>;
 
+const OrDivider = () => (
+  <div className="flex items-center gap-3" role="separator" aria-label="or">
+    <Separator className="flex-1" />
+    <span className="text-xs uppercase text-muted-foreground">or</span>
+    <Separator className="flex-1" />
+  </div>
+);
+
 const Auth = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { user, signIn, signUp } = useAuth();
+  const { user, signIn, signUp, signInWithGoogle } = useAuth();
+  const { data: googleClientId } = useGoogleClientId();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -115,6 +128,16 @@ const Auth = () => {
   });
   const signupUserType = signupForm.watch('userType');
   const acceptedTerms = signupForm.watch('acceptedTerms');
+  const signupCompany = signupForm.watch('companyName');
+  const signupPhone = signupForm.watch('phone');
+  const [tab, setTab] = useState(initialTab);
+
+  // Google fills in the name and email, so sign-up with Google only needs what Google can't give:
+  // the terms, and for an exhibitor the business name and a phone number.
+  const googleSignupReady =
+    acceptedTerms === true &&
+    (signupUserType !== 'exhibitor' ||
+      ((signupCompany ?? '').trim().length >= 2 && (signupPhone ?? '').replace(/\D/g, '').length >= 10));
 
   const handleLogin = async (data: LoginFormData) => {
     setIsLoading(true);
@@ -130,6 +153,47 @@ const Auth = () => {
     } else {
       toast.success('You have successfully logged in.');
       if (loggedInUser) navigate(postAuthRoute(loggedInUser));
+    }
+  };
+
+  const handleGoogleLogin = async (credential: string) => {
+    setIsLoading(true);
+    try {
+      const { user: googleUser } = await signInWithGoogle({ credential });
+      toast.success('You have successfully logged in.');
+      navigate(postAuthRoute(googleUser));
+    } catch (err) {
+      if (err instanceof ApiError && err.body?.code === 'GOOGLE_NO_ACCOUNT') {
+        // No account for this Google account yet: send them to the form that collects what's needed.
+        toast.error(err.message);
+        setTab('signup');
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignup = async (credential: string) => {
+    const valid = await signupForm.trigger(['acceptedTerms', 'companyName', 'phone']);
+    if (!valid) return;
+    const data = signupForm.getValues();
+    setIsLoading(true);
+    try {
+      const { user: googleUser, created } = await signInWithGoogle({
+        credential,
+        userType: data.userType,
+        phone: data.phone?.trim() || undefined,
+        companyName: data.userType === 'exhibitor' ? data.companyName?.trim() : undefined,
+        acceptedTerms: data.acceptedTerms,
+      });
+      toast.success(created ? 'Welcome to ExhibitTix. You are now logged in.' : 'You have successfully logged in.');
+      navigate(postAuthRoute(googleUser));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -166,7 +230,7 @@ const Auth = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue={initialTab} className="w-full">
+            <Tabs value={tab} onValueChange={setTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
                 <TabsTrigger value="login">Login</TabsTrigger>
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
@@ -231,6 +295,12 @@ const Auth = () => {
                     Sign In
                   </Button>
                 </form>
+                {googleClientId && (
+                  <div className="mt-6 space-y-4">
+                    <OrDivider />
+                    <GoogleSignInButton text="signin_with" onCredential={handleGoogleLogin} />
+                  </div>
+                )}
               </TabsContent>
 
               <TabsContent value="signup">
@@ -421,6 +491,25 @@ const Auth = () => {
                     Create Account
                   </Button>
                 </form>
+                {googleClientId && (
+                  <div className="mt-6 space-y-4">
+                    <OrDivider />
+                    {/* inert while the terms (and an exhibitor's business details) are missing: Google's button is an iframe, so it can't be disabled from here. */}
+                    <div
+                      className={googleSignupReady ? undefined : 'pointer-events-none opacity-50'}
+                      {...(googleSignupReady ? {} : ({ inert: '' } as Record<string, string>))}
+                    >
+                      <GoogleSignInButton text="signup_with" onCredential={handleGoogleSignup} />
+                    </div>
+                    {!googleSignupReady && (
+                      <p className="text-center text-xs text-muted-foreground">
+                        {signupUserType === 'exhibitor'
+                          ? 'To sign up with Google, enter your business name and phone, and accept the terms above.'
+                          : 'To sign up with Google, accept the terms above.'}
+                      </p>
+                    )}
+                  </div>
+                )}
               </TabsContent>
             </Tabs>
           </CardContent>
