@@ -24,7 +24,7 @@ export function EventLanguagesField({ value, onChange, existing = [] }: EventLan
       <div className="flex flex-wrap gap-x-5 gap-y-3">
         {options.map((language) => (
           <div key={language.id} className="flex items-center gap-2">
-            <Checkbox id={`event-language-${language.id}`} checked={value.includes(language.id)} onCheckedChange={(checked) => toggle(language.id, checked === true)} />
+            <Checkbox id={`event-language-${language.id}`} aria-label={language.name} checked={value.includes(language.id)} onCheckedChange={(checked) => toggle(language.id, checked === true)} />
             <Label htmlFor={`event-language-${language.id}`} className="font-normal">{language.name}</Label>
           </div>
         ))}

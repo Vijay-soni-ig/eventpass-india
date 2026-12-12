@@ -51,6 +51,7 @@ const EXEMPT: Record<string, string> = {
   "events.ts": "Manages the module enablement rows themselves (enable/disable), so it cannot be gated by them.",
   "eventCategories.ts": "Platform-level category configuration (Super Admin), not scoped to one event.",
   "eventCategoryRead.ts": "Read-only platform category list, not scoped to one event.",
+  "eventLanguages.ts": "Platform-level language list (Super Admin) and its read-only copy for organizers, not scoped to one event.",
   "eventTicketsIssued.ts": "A visitor's own already-issued tickets (owner-scoped by user id). Must stay viewable if the organizer later disables ticketing.",
   "eventVenueAllocations.ts": "Venue is core event configuration, not an optional module. Gated by event:view / event:update permissions.",
 };
