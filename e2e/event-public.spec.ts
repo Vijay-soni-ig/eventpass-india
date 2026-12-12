@@ -37,6 +37,19 @@ test.describe("Universal public Event", () => {
     await expect(page).not.toHaveURL(/\/exhibition\//);
   });
 
+  test("the event page has a breadcrumb that leads back to the list and ends on the event", async ({ page }) => {
+    await page.goto("/event/" + EVENT_ID);
+    const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
+    await expect(crumbs.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
+    await expect(crumbs.getByRole("link", { name: "Events", exact: true })).toHaveAttribute("href", "/events");
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText(EVENT_TITLE);
+    await expect(page.locator('script[data-structured-data="event-breadcrumb"]')).toBeAttached();
+    const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
+    const list = ld.map((t) => JSON.parse(t)).find((d) => d["@type"] === "BreadcrumbList");
+    expect(list.itemListElement.at(-1).name).toBe(EVENT_TITLE);
+    expect(list.itemListElement.map((i: { position: number }) => i.position)).toEqual(list.itemListElement.map((_: unknown, i: number) => i + 1));
+  });
+
   test("discovery cards show ticket prices and the list can be narrowed to exhibitions", async ({ page }) => {
     await page.goto("/events");
     // The seeded universal conference sells only free tickets.

@@ -356,7 +356,7 @@ test.describe("Public screen smoke audit", () => {
     await page.goto("/event/e2e-public-event-001");
     await expect(page.getByText("E2E Cached Speaker", { exact: true })).toBeVisible();
 
-    await page.locator("main").getByRole("link", { name: "All events", exact: true }).click();
+    await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link", { name: "Events", exact: true }).click();
     await page.waitForURL("**/events");
     // Use client-side navigation back to the event so React Query can refetch the stale cached query.
     await page.locator('a[href="/event/e2e-public-event-001"]').first().click();

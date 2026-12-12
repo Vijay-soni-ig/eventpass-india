@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Fragment, lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Monitor, Phone, Share2, Ticket, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Monitor, Phone, Share2, Ticket, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +28,7 @@ import { HallPlans } from "@/components/floorplan/HallPlans";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import StallFloorPlan from "@/components/StallFloorPlan";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
 import { SimilarEvents } from "@/components/events/SimilarEvents";
@@ -176,13 +177,19 @@ export default function EventDetail() {
       url: event.organizer.slug ? `https://exhibittix.com/organizers/${encodeURIComponent(event.organizer.slug)}` : undefined,
     },
   };
+  // Home > Events > City > Category > this event. City and category are left out when the event has none.
+  const crumbs: Array<{ name: string; to: string }> = [
+    { name: "Home", to: "/" },
+    { name: "Events", to: "/events" },
+    ...(event.city ? [{ name: event.city, to: `/events?city=${encodeURIComponent(event.city)}` }] : []),
+    ...(event.category?.id ? [{ name: event.category.name, to: `/events?categoryId=${encodeURIComponent(event.category.id)}` }] : []),
+  ];
   const breadcrumbStructuredData = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: "https://exhibittix.com/" },
-      { "@type": "ListItem", position: 2, name: "Events", item: "https://exhibittix.com/events" },
-      { "@type": "ListItem", position: 3, name: event.title, item: canonicalUrl },
+      ...crumbs.map((crumb, index) => ({ "@type": "ListItem", position: index + 1, name: crumb.name, item: `https://exhibittix.com${crumb.to}` })),
+      { "@type": "ListItem", position: crumbs.length + 1, name: event.title, item: canonicalUrl },
     ],
   };
 
@@ -196,10 +203,21 @@ export default function EventDetail() {
       ogImage={event.seoImageUrl?.trim() || event.coverImageUrl || undefined}
       ogType="event"
     />
+    <StructuredData id="event-breadcrumb" data={breadcrumbStructuredData} />
     <Header />
     <main>
       <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4 flex items-center justify-between gap-3">
-        <Link to="/events" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="w-4 h-4" />All events</Link>
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="min-h-11 flex-nowrap">
+            {crumbs.map((crumb, index) => (
+              <Fragment key={crumb.to}>
+                <BreadcrumbItem className="shrink-0"><BreadcrumbLink asChild><Link to={crumb.to} className="inline-flex min-h-11 items-center">{crumb.name}</Link></BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbSeparator className={index === crumbs.length - 1 ? "hidden sm:block" : undefined} />
+              </Fragment>
+            ))}
+            <BreadcrumbItem className="hidden min-w-0 sm:inline-flex"><BreadcrumbPage className="truncate">{event.title}</BreadcrumbPage></BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
         <div className="flex items-center gap-1">
           {data.linkedExhibitionId && <SaveButton exhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} quiet />}
           <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
