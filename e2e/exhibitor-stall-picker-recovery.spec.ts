@@ -14,7 +14,7 @@ test.describe("Exhibitor stall picker recovery", () => {
   test("floor-plan failure is recoverable and does not hide the stall-list fallback", async ({ page }) => {
     await loginAs(page, EXHIBITOR_EMAIL);
 
-    await page.route("**/api/exhibitor/participations", async (route) => {
+    await page.route(/\/api\/exhibitor\/participations(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       await route.fulfill({
         status: 200,
@@ -91,7 +91,7 @@ test.describe("Exhibitor stall picker recovery", () => {
     await loginAs(page, EXHIBITOR_EMAIL);
 
     let participationReads = 0;
-    await page.route("**/api/exhibitor/participations", async (route) => {
+    await page.route(/\/api\/exhibitor\/participations(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       participationReads += 1;
       const status = participationReads === 1 ? "payment_pending" : "confirmed";
