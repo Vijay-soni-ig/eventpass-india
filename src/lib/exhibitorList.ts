@@ -1,3 +1,4 @@
+import { sortByStallCode } from "@/lib/stallCodes";
 import type { ParticipationStatus } from "@/hooks/exhibitor/useParticipations";
 
 export type ExhibitorStage = "all" | "review" | "approved" | "payment" | "confirmed" | "closed";
@@ -125,7 +126,7 @@ export function exhibitorNextStep(row: Pick<RowLike, "status" | "stalls">): Exhi
 
 /** Stall codes, or a dash. Events without a floor plan have no stalls. */
 export function stallCodes(row: Pick<RowLike, "stalls">): string {
-  return row.stalls.map((s) => s.code ?? "—").join(", ") || "—";
+  return sortByStallCode(row.stalls).map((s) => s.code ?? "—").join(", ") || "—";
 }
 
 /** The rows of the export, in the order the page shows them. */

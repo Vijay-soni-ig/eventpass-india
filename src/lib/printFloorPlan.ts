@@ -1,3 +1,5 @@
+import { compareStallCodes } from "@/lib/stallCodes";
+
 /**
  * A print-ready version of a floor plan (for signage and exhibitor kits). It is built as a standalone HTML page
  * and opened in a new window, so the app's navigation and styles never end up on the paper; the browser's Print
@@ -128,7 +130,7 @@ export function buildPrintHtml(model: PrintModel): string {
   for (const o of objects) counts[o.stall.status] += 1;
 
   const rows = [...objects]
-    .sort((a, b) => (a.stall.code ?? "").localeCompare(b.stall.code ?? "", undefined, { numeric: true }))
+    .sort((a, b) => compareStallCodes(a.stall.code, b.stall.code))
     .map(
       (o) =>
         `<tr><td class="code">${escapeHtml(o.stall.code ?? "-")}</td><td>${escapeHtml(o.stall.stallType ?? "")}</td><td>${escapeHtml(o.stall.size ?? "")}</td><td>${escapeHtml(o.stall.zone ?? "")}</td><td class="num">${escapeHtml(formatRupees(o.stall.price))}</td><td>${escapeHtml(STATUS_LABEL[o.stall.status])}</td>${model.showExhibitors ? `<td>${escapeHtml(o.stall.exhibitorName ?? "")}</td>` : ""}</tr>`

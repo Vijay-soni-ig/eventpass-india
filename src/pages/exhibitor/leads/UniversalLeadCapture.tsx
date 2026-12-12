@@ -1,3 +1,4 @@
+import { sortByStallCode } from "@/lib/stallCodes";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
@@ -37,7 +38,7 @@ export default function UniversalLeadCapture() {
   } | null>(null);
 
   const context = contexts.find((item) => item.contextId === contextId);
-  const availableStalls = context?.stalls ?? [];
+  const availableStalls = sortByStallCode(context?.stalls ?? []);
 
   const capture = async (qrPayload: string) => {
     if (!context) {

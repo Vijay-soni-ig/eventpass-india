@@ -1,3 +1,4 @@
+import { sortByStallCode } from "@/lib/stallCodes";
 import { useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { cn } from '@/lib/utils';
@@ -24,7 +25,8 @@ interface StallFloorPlanProps {
   applyPending?: boolean;
 }
 
-const StallFloorPlan = ({ exhibitionTitle, stalls, onApply, canApply, applyPending }: StallFloorPlanProps) => {
+const StallFloorPlan = ({ exhibitionTitle, stalls: unsortedStalls, onApply, canApply, applyPending }: StallFloorPlanProps) => {
+  const stalls = sortByStallCode(unsortedStalls);
   const [selectedStall, setSelectedStall] = useState<Stall | null>(null);
 
   const availableCount = stalls.filter((s) => s.status === 'available').length;

@@ -1,3 +1,4 @@
+import { compareStallCodes } from "../lib/stallCodes";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { createHash } from "node:crypto";
 import { exhibitionTicketTypeSold } from "../lib/organizerTicketTypes";
@@ -1303,8 +1304,7 @@ router.get("/:id/stalls", async (req, res) => {
       heldFor: { select: { business: { select: { companyName: true } } } },
     },
   });
-  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-  stalls.sort((a, b) => collator.compare(a.code ?? "\uffff", b.code ?? "\uffff") || a.createdAt.getTime() - b.createdAt.getTime());
+  stalls.sort((a, b) => compareStallCodes(a.code, b.code) || a.createdAt.getTime() - b.createdAt.getTime());
   res.json({
     stalls: stalls.map(({ exhibitionExhibitor, heldFor, ...stall }) => {
       const reserved = stall.status === "reserved";
