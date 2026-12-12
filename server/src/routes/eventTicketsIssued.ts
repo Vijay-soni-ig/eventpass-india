@@ -5,7 +5,8 @@ import { requireAuth } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
-import { buildQrPayload, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
 const router = Router();
 router.use(requireAuth);
@@ -107,6 +108,88 @@ router.patch("/:id/holder", profileMutationRateLimit, async (req, res) => {
     metadata: { fromName: result.before.name, toName: result.ticket.attendeeName, emailChanged: result.before.email !== result.ticket.attendeeEmail },
   });
   return res.json({ ticket: result.ticket });
+});
+
+/** A ticket can be passed on this many times, so it can't be traded around indefinitely. */
+export const MAX_TICKET_TRANSFERS = 3;
+
+const transferSchema = z.object({ email: z.string().trim().toLowerCase().email("Enter the email address they signed up with").max(254) });
+
+/**
+ * The holder gives an unused ticket to another EventPass account, found by email. The ticket
+ * moves to them in one step and gets a new QR code, so the giver's copy (or a screenshot of it)
+ * stops working. The recipient needs an account because the ticket lives in My tickets.
+ */
+router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
+  const parsed = transferSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Enter the email address they signed up with" });
+  const giver = req.user!;
+  const giverName = (giver.fullName?.trim() || giver.email.split("@")[0]);
+  if (parsed.data.email === giver.email.toLowerCase()) return res.status(400).json({ error: "That's your own email address" });
+
+  const recipient = await prisma.user.findFirst({
+    where: { email: { equals: parsed.data.email, mode: "insensitive" }, suspended: false },
+    select: { id: true, fullName: true, email: true },
+  });
+  const toName = recipient?.fullName?.trim() || recipient?.email.split("@")[0] || "";
+  if (!recipient) return res.status(404).json({ error: "There is no EventPass account with that email. Ask them to sign up with it first, then try again." });
+
+  const result = await prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ id: string; status: string; attendee_name: string; event_id: string; event_title: string; event_status: string; archived_at: Date | null; end_date: Date | null }>>`
+      SELECT t.id, t.status::text AS status, t.attendee_name, t.event_id, e.title AS event_title,
+             e.status::text AS event_status, e."archivedAt" AS archived_at, e."endDate" AS end_date
+        FROM event_tickets t
+        JOIN events e ON e.id = t.event_id
+       WHERE t.id = ${req.params.id} AND t.user_id = ${giver.id}
+       FOR UPDATE OF t
+    `;
+    const ticket = rows[0];
+    if (!ticket) return { kind: "not_found" as const };
+    if (ticket.status !== "ACTIVE") return { kind: "not_active" as const };
+    const ended = ticket.end_date && new Date(ticket.end_date).getTime() + 86_400_000 < Date.now();
+    if (ticket.archived_at || ticket.event_status === "CANCELLED" || ticket.event_status === "COMPLETED" || ended) return { kind: "event_over" as const };
+    if ((await tx.eventTicketTransfer.count({ where: { eventTicketId: ticket.id } })) >= MAX_TICKET_TRANSFERS) return { kind: "limit" as const };
+
+    const qr = freshTicketQr(ticket.id);
+    await tx.eventTicket.update({
+      where: { id: ticket.id },
+      data: { userId: recipient.id, attendeeName: toName, attendeeEmail: recipient.email, attendeePhone: null, ...qr },
+    });
+    await tx.eventTicketTransfer.create({
+      data: { eventTicketId: ticket.id, fromUserId: giver.id, toUserId: recipient.id, fromName: ticket.attendee_name, toName, toEmail: recipient.email },
+    });
+    return { kind: "ok" as const, ticketId: ticket.id, eventId: ticket.event_id, eventTitle: ticket.event_title };
+  });
+
+  if (result.kind === "not_found") return res.status(404).json({ error: "Ticket not found" });
+  if (result.kind === "not_active") return res.status(409).json({ error: "Only a ticket that hasn't been used, cancelled or refunded can be given to someone else" });
+  if (result.kind === "event_over") return res.status(409).json({ error: "This event is over or cancelled, so its tickets can't be changed" });
+  if (result.kind === "limit") return res.status(409).json({ error: `This ticket has already been passed on ${MAX_TICKET_TRANSFERS} times and can't be transferred again` });
+
+  await logAudit({
+    actorUserId: giver.id,
+    action: "eventTicket.transferred",
+    entityType: "EventTicket",
+    entityId: result.ticketId,
+    metadata: { toUserId: recipient.id },
+  });
+  await enqueueNotificationIntent({
+    eventKey: `event-ticket-received:${result.ticketId}`,
+    idempotencyKey: `event-ticket-received:${result.ticketId}:${recipient.id}:${Date.now()}`,
+    eventType: "EVENT_TICKET_RECEIVED",
+    entityType: "EventTicket",
+    entityId: result.ticketId,
+    payload: {
+      userId: recipient.id,
+      eventId: result.eventId,
+      eventTitle: result.eventTitle,
+      title: "A ticket was sent to you",
+      message: `${giverName} sent you a ticket for ${result.eventTitle}. You'll find it in My tickets.`,
+      actionUrl: `/my-tickets/event/${result.ticketId}`,
+      whatsappParameters: [giverName, result.eventTitle],
+    },
+  }).catch(() => undefined);
+  return res.json({ transferred: true, toName });
 });
 
 router.get("/:id/qr", async (req, res) => {
