@@ -16,7 +16,7 @@ test("production nginx security policy includes required browser protections", (
   assert.match(headers, /X-Frame-Options\s+"DENY"/);
   assert.match(headers, /Referrer-Policy\s+"no-referrer"/);
   assert.match(headers, /Permissions-Policy/);
-  assert.match(headers, /Cross-Origin-Opener-Policy\s+"same-origin"/);
+  assert.match(headers, /Cross-Origin-Opener-Policy\s+"same-origin-allow-popups"/);
   assert.match(headers, /Cross-Origin-Resource-Policy\s+"same-origin"/);
   assert.match(headers, /X-Permitted-Cross-Domain-Policies\s+"none"/);
   assert.match(headers, /Strict-Transport-Security\s+"max-age=31536000; includeSubDomains"/);
@@ -26,7 +26,10 @@ test("production nginx security policy includes required browser protections", (
   assert.match(headers, /frame-ancestors 'none'/);
   assert.match(headers, /script-src 'self'/);
   // The in-browser text reader (WebAssembly) needs this, and nothing broader than it.
-  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval';/);
+  // Sign in with Google adds exactly its one script file, its button frame and its button stylesheet.
+  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client;/);
+  assert.match(headers, /frame-src https:\/\/accounts\.google\.com\/gsi\/;/);
+  assert.match(headers, /style-src 'self' 'unsafe-inline' https:\/\/accounts\.google\.com\/gsi\/style;/);
   assert.doesNotMatch(headers, /'unsafe-eval'/);
 });
 

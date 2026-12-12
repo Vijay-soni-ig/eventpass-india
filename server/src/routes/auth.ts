@@ -20,6 +20,7 @@ import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
 import { requestEmailLoginCode, verifyEmailLoginCode } from "../lib/emailLoginCode";
 import { logAudit } from "../lib/audit";
 import { randomBytes } from "crypto";
+import { getGoogleClientId, GoogleTokenError, verifyGoogleIdToken } from "../lib/googleIdToken";
 
 function requestIp(req: Request): string {
   return req.ip ?? "";
@@ -75,6 +76,48 @@ const signupPhoneSchema = z
 
 const TERMS_REQUIRED_MESSAGE = "You must accept the Terms of Service and Privacy Policy to create an account";
 
+/**
+ * Creates what a new exhibitor or organizer account needs right after the user row exists.
+ * Returns false when organizer provisioning failed and the user row was removed again.
+ */
+async function provisionWorkspace(userId: string, userType: "visitor" | "exhibitor" | "organizer", companyName?: string): Promise<boolean> {
+  if (userType === "exhibitor" && companyName) {
+    try {
+      await prisma.exhibitorBusiness.create({
+        data: {
+          ownerId: userId,
+          companyName,
+          memberships: { create: { userId, role: "owner", status: "active" } },
+        },
+      });
+    } catch (error) {
+      // The business is created lazily on first use anyway; a failure here
+      // must not strand a freshly created account.
+      console.error("Exhibitor business provisioning at signup failed:", error);
+    }
+  }
+
+  if (userType === "organizer") {
+    try {
+      await resolveOrganizerId(userId);
+    } catch (error) {
+      // Organizer provisioning is part of signup. If a required deployment
+      // dependency (for example the Starter plan seed) is missing, do not
+      // leave a half-created user that can never retry with the same email.
+      // resolveOrganizerId() rolls back its own organizer transaction; this
+      // cleanup removes the user created by the caller.
+      try {
+        await prisma.user.delete({ where: { id: userId } });
+      } catch {
+        // Preserve the original provisioning failure for logging/response.
+      }
+      console.error("Organizer signup provisioning failed:", error);
+      return false;
+    }
+  }
+  return true;
+}
+
 const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: passwordSchema,
@@ -119,41 +162,10 @@ router.post("/signup", authRateLimit, async (req, res) => {
   });
   await recordTermsConsent(user.id, "signup");
 
-  if (userType === "exhibitor" && companyName) {
-    try {
-      await prisma.exhibitorBusiness.create({
-        data: {
-          ownerId: user.id,
-          companyName,
-          memberships: { create: { userId: user.id, role: "owner", status: "active" } },
-        },
-      });
-    } catch (error) {
-      // The business is created lazily on first use anyway; a failure here
-      // must not strand a freshly created account.
-      console.error("Exhibitor business provisioning at signup failed:", error);
-    }
-  }
-
-  if (userType === "organizer") {
-    try {
-      await resolveOrganizerId(user.id);
-    } catch (error) {
-      // Organizer provisioning is part of signup. If a required deployment
-      // dependency (for example the Starter plan seed) is missing, do not
-      // leave a half-created user that can never retry with the same email.
-      // resolveOrganizerId() rolls back its own organizer transaction; this
-      // cleanup removes the user created above.
-      try {
-        await prisma.user.delete({ where: { id: user.id } });
-      } catch {
-        // Preserve the original provisioning failure for logging/response.
-      }
-      console.error("Organizer signup provisioning failed:", error);
-      return res.status(503).json({
-        error: "Organizer signup is temporarily unavailable. Please try again later.",
-      });
-    }
+  if (!(await provisionWorkspace(user.id, userType, companyName))) {
+    return res.status(503).json({
+      error: "Organizer signup is temporarily unavailable. Please try again later.",
+    });
   }
 
   const token = await issueSession(user.id);
@@ -189,6 +201,119 @@ router.post("/login", authRateLimit, async (req, res) => {
   const token = await issueSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: "password", ip: requestIp(req) } });
   res.json({ token, user: await withRoles(user) });
+});
+
+// -------- Sign in with Google --------
+// The browser gets a signed ID token from Google and posts it here. We verify it (signature,
+// issuer, our own client id, expiry) and never trust the email unless Google says it is verified.
+
+router.get("/google/config", (_req, res) => {
+  res.json({ clientId: getGoogleClientId() });
+});
+
+const googleSchema = z.object({
+  credential: z.string().min(20).max(8192),
+  // Only used when this Google account has no ExhibitTix account yet.
+  userType: z.enum(["visitor", "exhibitor", "organizer"]).optional(),
+  phone: signupPhoneSchema.optional(),
+  companyName: z.string().trim().min(2, "Business name must be at least 2 characters").max(160).optional(),
+  acceptedTerms: z.boolean().optional(),
+});
+
+router.post("/google", authRateLimit, async (req, res) => {
+  const parsed = googleSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const input = parsed.data;
+
+  const clientId = getGoogleClientId();
+  if (!clientId) return res.status(503).json({ error: "Google sign-in isn't available right now." });
+
+  let profile;
+  try {
+    profile = await verifyGoogleIdToken(input.credential, clientId);
+  } catch (error) {
+    if (!(error instanceof GoogleTokenError)) console.error("Google token check failed:", error);
+    return res.status(401).json({ error: "We couldn't verify your Google sign-in. Please try again." });
+  }
+  if (!profile.emailVerified) {
+    return res.status(401).json({ error: "Your Google account's email isn't verified, so we can't use it to sign in." });
+  }
+
+  let user = await prisma.user.findUnique({ where: { googleSubject: profile.subject } });
+  let created = false;
+  let linked = false;
+
+  if (!user) {
+    const sameEmail = await prisma.user.findUnique({ where: { email: profile.email } });
+    if (sameEmail) {
+      // Platform admins keep password sign-in: a Google account must never open the control plane.
+      if (sameEmail.platformRole) {
+        return res.status(409).json({
+          error: "This account can only sign in with its password.",
+          code: "GOOGLE_PASSWORD_REQUIRED",
+        });
+      }
+      if (sameEmail.googleSubject && sameEmail.googleSubject !== profile.subject) {
+        return res.status(409).json({ error: "A different Google account is already linked to this email." });
+      }
+      user = sameEmail;
+      linked = true;
+    }
+  }
+
+  if (user?.suspended) {
+    await logAudit({ actorUserId: user.id, action: "auth.login_blocked_suspended", entityType: "User", entityId: user.id, metadata: { method: "google", ip: requestIp(req) } });
+    return res.status(403).json({ error: "This account has been suspended" });
+  }
+
+  if (!user) {
+    // First time with Google. Creating an account needs the same consent and role choice as sign-up.
+    if (!input.userType || input.acceptedTerms !== true) {
+      return res.status(404).json({
+        error: "There's no ExhibitTix account for this Google account yet. Create one on the Sign Up tab.",
+        code: "GOOGLE_NO_ACCOUNT",
+      });
+    }
+    if (input.userType === "organizer" && !(await isOrganizerRegistrationAllowed())) {
+      return res.status(403).json({ error: "New organizer registrations are temporarily disabled." });
+    }
+    try {
+      user = await prisma.user.create({
+        data: {
+          email: profile.email,
+          googleSubject: profile.subject,
+          // No password: an unguessable hash nobody knows. "Forgot password" sets a real one.
+          passwordHash: await bcrypt.hash(randomBytes(32).toString("hex"), 12),
+          fullName: profile.name ?? profile.email.split("@")[0],
+          userType: input.userType,
+          phone: input.phone || null,
+          termsAcceptedAt: new Date(),
+        },
+      });
+      created = true;
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return res.status(409).json({ error: "Please try again." });
+      }
+      throw error;
+    }
+    await recordTermsConsent(user.id, "google_signup");
+    if (!(await provisionWorkspace(user.id, input.userType, input.companyName))) {
+      return res.status(503).json({ error: "Organizer signup is temporarily unavailable. Please try again later." });
+    }
+  } else if (linked) {
+    user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject } });
+  }
+
+  const token = await issueSession(user.id);
+  await logAudit({
+    actorUserId: user.id,
+    action: created ? "auth.google_signup" : linked ? "auth.google_link" : "auth.login",
+    entityType: "User",
+    entityId: user.id,
+    metadata: { method: "google", ip: requestIp(req) },
+  });
+  res.status(created ? 201 : 200).json({ token, user: await withRoles(user), created });
 });
 
 router.post("/logout", requireAuth, authSessionMutationRateLimit, async (req, res) => {
