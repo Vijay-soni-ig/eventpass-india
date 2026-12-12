@@ -9,14 +9,24 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useMyStallPayments } from "@/hooks/exhibitor/useParticipations";
 import { ApiError } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
-import { hasExhibitorPermission } from "@/lib/permissions";
+import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { formatShortDate } from "@/lib/dateFormat";
 
 export default function Sales() {
   const { user } = useAuth();
-  const canViewFinancials = hasExhibitorPermission(user?.roles, "exhibitorPayment:view");
-  const stallPayments = useMyStallPayments({ enabled: canViewFinancials });
+  // The ledger is for the business picked in the selector, like the rest of the exhibitor workspace.
+  const businessQuery = useBusiness();
+  const businessId = businessQuery.data?.id;
+  const businessReady = !!businessId && !businessQuery.isSelectionRequired;
+  const canViewFinancials = hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitorPayment:view");
+  const stallPayments = useMyStallPayments({ enabled: businessReady && canViewFinancials, businessId });
 
+  if (businessQuery.isLoading) return <LoadingState label="Loading your stall payments..." />;
+  if (businessQuery.isError) return <ErrorState description="Couldn't load the active business." onRetry={() => businessQuery.refetch()} />;
+  if (businessQuery.isSelectionRequired) {
+    return <EmptyState icon={CreditCard} title="Choose a business" description="Pick an active business from the selector above to see its stall payments." />;
+  }
   if (!canViewFinancials) {
     return <EmptyState icon={CreditCard} title="Financial access restricted" description="Only exhibitor owners and admins can view stall payment history." />;
   }
@@ -39,7 +49,7 @@ export default function Sales() {
   if (bookings.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Sales" description="Your own stall payments across every exhibition" />
+        <PageHeader title="Sales" description="Stall payments for this business across every exhibition" />
         <EmptyState
           icon={CreditCard}
           title="No stall payments yet"
@@ -51,7 +61,7 @@ export default function Sales() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Sales" description="Your stall-payment ledger across all exhibitions. Only successfully collected payments count toward spend." />
+      <PageHeader title="Sales" description="This business's stall-payment ledger across all exhibitions. Only successfully collected payments count toward spend." />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Gross Paid" value={formatCurrency(summary?.grossPaid ?? 0)} icon={CreditCard} />

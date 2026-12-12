@@ -152,7 +152,7 @@ test.describe("Exhibitor stall picker recovery", () => {
   test("sales ledger excludes unpaid attempts and subtracts partial refunds", async ({ page }) => {
     await loginAs(page, "biz1.owner@eventpass.test");
 
-    await page.route("**/api/exhibitor/participations/payments", async (route) => {
+    await page.route(/\/api\/exhibitor\/participations\/payments(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       await route.fulfill({
         status: 200,
