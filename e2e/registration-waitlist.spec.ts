@@ -46,7 +46,8 @@ test.describe("Registration waitlist (public)", () => {
     await expect(page.getByText(/full right now/i)).toBeVisible();
     await expect(page.getByText("e2e-waitlist-visitor@example.com")).toBeVisible();
     await expect(page.getByRole("link", { name: "Continue to tickets" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Back to event" })).toBeVisible();
+    // A signed-in visitor is pointed to their registrations.
+    await expect(page.getByRole("link", { name: "View my registrations" })).toBeVisible();
   });
 
   test("a full event without a waitlist still shows the capacity error", async ({ page }) => {

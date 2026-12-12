@@ -149,6 +149,7 @@ test("old /book/ links redirect to the one Event ticket checkout", async ({ page
   await mockLinkedTicketCatalog(page, true);
   await mockLinkedExhibition(page, true);
   const registrationId = "00000000-0000-4000-8000-000000000123";
+  await signInAsVisitor(page, "legacy-link");
   await page.goto(
     `/book/legacy-exhibition?ticket=legacy-ticket&quantity=3&remaining=8&visitDate=2027-06-02&registration=${registrationId}`,
   );
