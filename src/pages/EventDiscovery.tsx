@@ -13,7 +13,7 @@ import Footer from "@/components/layout/Footer";
 import { DateFilter } from "@/components/events/DateFilter";
 import { QuickFilters } from "@/components/events/QuickFilters";
 import { EventListCard } from "@/components/events/EventListCard";
-import { usePublicEventCategories, usePublicEventCities, usePublicEvents } from "@/hooks/usePublicEvents";
+import { usePublicEventCategories, usePublicEventCities, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { EVENT_TYPE_LABELS, eventCountLabel, eventTypeLabel } from "@/lib/eventLabels";
@@ -21,6 +21,15 @@ import { EVENT_TYPE_LABELS, eventCountLabel, eventTypeLabel } from "@/lib/eventL
 // EXHIBITION is the platform's core event type and must stay filterable here (/exhibitions renders this page too).
 const EVENT_TYPES = ["ALL", ...Object.keys(EVENT_TYPE_LABELS)];
 const PAGE_SIZE = 20;
+
+const SORT_OPTIONS: Array<{ value: PublicEventSort; label: string }> = [
+  { value: "soonest", label: "Soonest" },
+  { value: "newest", label: "Newest" },
+  { value: "title", label: "Event name" },
+  { value: "price-low", label: "Price: Low to High" },
+  { value: "price-high", label: "Price: High to Low" },
+  { value: "popular", label: "Most popular" },
+];
 
 export default function EventDiscovery() {
   const [params, setParams] = useSearchParams();
@@ -34,7 +43,8 @@ export default function EventDiscovery() {
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
   const free = params.get("price") === "free";
-  const sort = (params.get("sort") as "soonest" | "newest" | "title" | null) ?? "soonest";
+  // An unknown sort in the address bar (an old link, a typo) falls back to Soonest instead of failing the list.
+  const sort = SORT_OPTIONS.find((option) => option.value === params.get("sort"))?.value ?? "soonest";
   // Finished events stay reachable: "Past events" lists them, most recent first.
   const when: "upcoming" | "past" = params.get("when") === "past" ? "past" : "upcoming";
   const page = Math.max(1, Number(params.get("page")) || 1);
@@ -205,8 +215,8 @@ export default function EventDiscovery() {
         />
         <DateFilter dateFrom={dateFrom} dateTo={dateTo} onChange={(range) => setMany(range)} />
         <Select value={sort} onValueChange={(value) => update("sort", value === "soonest" ? "" : value)}>
-          <SelectTrigger aria-label="Sort by" className="min-h-10 sm:ml-auto sm:w-40"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="soonest">Soonest</SelectItem><SelectItem value="newest">Newest</SelectItem><SelectItem value="title">Event name</SelectItem></SelectContent>
+          <SelectTrigger aria-label="Sort by" className="min-h-10 sm:ml-auto sm:w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>{SORT_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
       </div>
 

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
+import { sortByPopularity, sortByPrice } from "../lib/publicEventSort";
 import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
@@ -1055,7 +1056,8 @@ const publicEventsQuerySchema = z.object({
   price: z.enum(["free"]).optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
-  sort: z.enum(["soonest", "newest", "title"]).default("soonest"),
+  // price-low / price-high follow the "From" price on the card; popular counts saves, tickets and registrations.
+  sort: z.enum(["soonest", "newest", "title", "price-low", "price-high", "popular"]).default("soonest"),
   // upcoming (default): events that have not finished. past: events that have, most recent first.
   when: z.enum(["upcoming", "past"]).default("upcoming"),
   page: z.coerce.number().int().min(1).default(1),
@@ -1135,7 +1137,36 @@ async function getPublicTicketSummaries(events: Array<{ id: string; exhibitionId
   return result;
 }
 
-const SEARCHABLE_EVENT_TYPES = ["EXHIBITION", "CONFERENCE", "WORKSHOP", "SEMINAR", "CONCERT", "FESTIVAL", "SPORTS", "COMMUNITY"] as const;
+/**
+ * How many people an event has drawn, for the "Most popular" order: people who saved it (saves
+ * live on the linked exhibition), tickets issued and not cancelled or refunded, and confirmed
+ * registrations that came without a ticket, so a ticket holder is not counted twice.
+ */
+async function getPublicEventPopularity(events: Array<{ id: string; exhibitionId: string | null }>): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (events.length === 0) return result;
+  const eventIds = events.map((event) => event.id);
+  const exhibitionIds = events.map((event) => event.exhibitionId).filter((id): id is string => Boolean(id));
+  const [saves, tickets, registrations] = await Promise.all([
+    exhibitionIds.length
+      ? prisma.savedExhibition.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: exhibitionIds } }, _count: { _all: true } })
+      : [],
+    prisma.eventTicket.groupBy({ by: ["eventId"], where: { eventId: { in: eventIds }, status: { notIn: ["CANCELLED", "REFUNDED"] } }, _count: { _all: true } }),
+    prisma.eventRegistration.groupBy({
+      by: ["eventId"],
+      where: { eventId: { in: eventIds }, status: "CONFIRMED", ticketBookings: { none: {} }, eventTicketReservations: { none: {} } },
+      _count: { _all: true },
+    }),
+  ]);
+  const savesByExhibition = new Map(saves.map((row) => [row.exhibitionId, row._count._all]));
+  const add = (eventId: string, count: number) => result.set(eventId, (result.get(eventId) ?? 0) + count);
+  for (const event of events) if (event.exhibitionId) add(event.id, savesByExhibition.get(event.exhibitionId) ?? 0);
+  for (const row of tickets) add(row.eventId, row._count._all);
+  for (const row of registrations) add(row.eventId, row._count._all);
+  return result;
+}
+
+const SEARCHABLE_EVENT_TYPES =["EXHIBITION", "CONFERENCE", "WORKSHOP", "SEMINAR", "CONCERT", "FESTIVAL", "SPORTS", "COMMUNITY"] as const;
 
 /** Event types a search word names: the word, or its singular, is the start of the type's name. */
 function searchableEventTypes(word: string) {
@@ -1256,32 +1287,61 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     total = await prisma.event.count({ where });
   }
 
-  const [events] = await Promise.all([
-    prisma.event.findMany({
+  const listSelect = {
+    id: true,
+    title: true,
+    slug: true,
+    description: true,
+    eventType: true,
+    categoryId: true,
+    category: { select: { id: true, name: true, slug: true } },
+    status: true,
+    visibility: true,
+    startDate: true,
+    endDate: true,
+    startTime: true,
+    endTime: true,
+    timezone: true,
+    venue: true,
+    city: true,
+    physicalVenue: { select: { id: true, name: true, code: true, city: true, state: true, country: true, postalCode: true, status: true, archivedAt: true } },
+    coverImageUrl: true,
+    organizer: { select: { id: true, name: true, slug: true, logoUrl: true } },
+    exhibition: { select: { id: true } },
+    moduleEnablements: { where: { moduleType: "TICKETING" as const, enabled: true }, select: { id: true } },
+  } satisfies Prisma.EventSelect;
+
+  let events: Array<Prisma.EventGetPayload<{ select: typeof listSelect }>>;
+  let ticketSummaries: Map<string, PublicTicketSummary> | null = null;
+  if (sort === "price-low" || sort === "price-high" || sort === "popular") {
+    // The card price and popularity are worked out, not stored, so every match is ranked before paging.
+    const candidates = await prisma.event.findMany({
       where,
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        description: true,
-        eventType: true,
-        categoryId: true,
-        category: { select: { id: true, name: true, slug: true } },
-        status: true,
-        visibility: true,
-        startDate: true,
-        endDate: true,
-        startTime: true,
-        endTime: true,
-        timezone: true,
-        venue: true,
-        city: true,
-        physicalVenue: { select: { id: true, name: true, code: true, city: true, state: true, country: true, postalCode: true, status: true, archivedAt: true } },
-        coverImageUrl: true,
-        organizer: { select: { id: true, name: true, slug: true, logoUrl: true } },
-        exhibition: { select: { id: true } },
-        moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } },
-      },
+      select: { id: true, startDate: true, exhibition: { select: { id: true } }, moduleEnablements: listSelect.moduleEnablements },
+    });
+    let rankedIds: string[];
+    if (sort === "popular") {
+      const popularity = await getPublicEventPopularity(candidates.map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })));
+      rankedIds = sortByPopularity(candidates.map((event) => ({ id: event.id, startDate: event.startDate, popularity: popularity.get(event.id) ?? 0 })), when).map((event) => event.id);
+    } else {
+      const summaries = await getPublicTicketSummaries(
+        candidates.filter((event) => event.moduleEnablements.length > 0).map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })),
+      );
+      ticketSummaries = summaries;
+      rankedIds = sortByPrice(
+        candidates.map((event) => ({ id: event.id, startDate: event.startDate, ticketSummary: summaries.get(event.id) ?? null })),
+        sort === "price-low" ? "low" : "high",
+        when,
+      ).map((event) => event.id);
+    }
+    const pageIds = rankedIds.slice((page - 1) * limit, page * limit);
+    const rows = await prisma.event.findMany({ where: { id: { in: pageIds } }, select: listSelect });
+    const rowById = new Map(rows.map((row) => [row.id, row]));
+    events = pageIds.map((id) => rowById.get(id)).filter((row): row is (typeof rows)[number] => Boolean(row));
+  } else {
+    events = await prisma.event.findMany({
+      where,
+      select: listSelect,
       orderBy: sort === "newest"
         ? { createdAt: "desc" }
         : sort === "title"
@@ -1291,14 +1351,14 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
             : { startDate: "asc" },
       skip: (page - 1) * limit,
       take: limit,
-    }),
-  ]);
+    });
+  }
 
   // Exhibitor discovery also shows what a stall costs and how many are left.
   const stallSummaries = exhibitorEligible
     ? await getStallSummaries(events.map((event) => event.exhibition?.id).filter((id): id is string => Boolean(id)))
     : null;
-  const ticketSummaries = await getPublicTicketSummaries(
+  ticketSummaries ??= await getPublicTicketSummaries(
     events.filter((event) => event.moduleEnablements.length > 0).map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })),
   );
   // Light social proof: how many people saved the event (linked exhibition saves).
