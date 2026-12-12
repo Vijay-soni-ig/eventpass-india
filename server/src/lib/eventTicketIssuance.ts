@@ -18,6 +18,13 @@ function qrTokenForTicket(id: string, ticketCode: string) {
   return createHmac("sha256", qrSigningSecret()).update(id + "." + ticketCode).digest("base64url");
 }
 
+/** A new ticket code and QR hash for a ticket that changes hands, so the giver's QR stops working. */
+export function freshTicketQr(ticketId: string) {
+  const ticketCode = `ETX-${randomBytes(5).toString("hex").toUpperCase()}`;
+  const rawToken = buildQrPayload(ticketId, ticketCode).split(".")[2];
+  return { ticketCode, qrTokenHash: hashQrToken(rawToken) };
+}
+
 export function buildQrPayload(ticketId: string, ticketCode: string) {
   return `ETX1.${ticketCode}.${qrTokenForTicket(ticketId, ticketCode)}`;
 }

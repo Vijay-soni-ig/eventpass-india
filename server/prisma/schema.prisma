@@ -911,6 +911,7 @@ enum NotificationType {
   EVENT_CANCELLED_EXHIBITOR
   EVENT_REMINDER_DAY_BEFORE
   EVENT_REMINDER_MORNING
+  EVENT_TICKET_RECEIVED
 }
 
 model Notification {
@@ -2686,12 +2687,31 @@ model EventTicket {
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
   refunds            Refund[]
+  transfers          EventTicketTransfer[]
 
   @@index([userId, status, createdAt])
   @@index([eventId, status])
   @@index([eventTicketOrderId], map: "event_tickets_order_id_idx")
   @@index([qrTokenHash])
   @@map("event_tickets")
+}
+
+/// One hand-over of a ticket from one account to another. The ticket row moves to the new holder
+/// (with a fresh QR code); this keeps who gave it to whom, and when, for support and audit.
+model EventTicketTransfer {
+  id            String      @id @default(uuid())
+  eventTicketId String      @map("event_ticket_id")
+  eventTicket   EventTicket @relation(fields: [eventTicketId], references: [id], onDelete: Cascade, map: "event_ticket_transfers_ticket_fkey")
+  fromUserId    String      @map("from_user_id")
+  toUserId      String      @map("to_user_id")
+  fromName      String      @map("from_name")
+  toName        String      @map("to_name")
+  toEmail       String      @map("to_email")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([eventTicketId, createdAt])
+  @@index([toUserId])
+  @@map("event_ticket_transfers")
 }
 
 model EventTicketCheckIn {

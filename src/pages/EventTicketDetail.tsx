@@ -14,6 +14,7 @@ import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
 import { TicketHolderEditor } from "@/components/tickets/TicketHolderEditor";
+import { TicketTransferDialog } from "@/components/tickets/TicketTransferDialog";
 
 type TicketDetail = EventTicketRow & {
   eventDescription: string | null;
@@ -73,6 +74,7 @@ export default function EventTicketDetail() {
 
         {isUpcoming && (
           <div className="flex flex-wrap gap-2 print:hidden">
+            {t.status === "ACTIVE" && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
             {t.status === "ACTIVE" && <Button type="button" variant="outline" onClick={() => window.print()}><Download className="mr-2 h-4 w-4" aria-hidden="true" />Save or print ticket</Button>}
             {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
             {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
