@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { savedCountLabel } from "./socialProof";
+import { followerCountLabel, interestedCountLabel, savedCountLabel } from "./socialProof";
 
 describe("savedCountLabel", () => {
   it("hides small or missing counts", () => {
@@ -14,5 +14,31 @@ describe("savedCountLabel", () => {
   it("abbreviates thousands", () => {
     expect(savedCountLabel(1000)).toBe("1k saved");
     expect(savedCountLabel(1250)).toBe("1.2k saved");
+  });
+});
+
+describe("interestedCountLabel", () => {
+  it("hides small or missing counts", () => {
+    expect(interestedCountLabel(undefined)).toBeNull();
+    expect(interestedCountLabel(2)).toBeNull();
+  });
+  it("can show every count on the event page itself", () => {
+    expect(interestedCountLabel(1, 1)).toBe("1 interested");
+    expect(interestedCountLabel(0, 1)).toBeNull();
+  });
+  it("is exact below ten, then rounds down so it never overstates", () => {
+    expect(interestedCountLabel(7)).toBe("7 interested");
+    expect(interestedCountLabel(10)).toBe("10+ interested");
+    expect(interestedCountLabel(297)).toBe("290+ interested");
+    expect(interestedCountLabel(1250)).toBe("1.2k+ interested");
+    expect(interestedCountLabel(2000)).toBe("2k+ interested");
+  });
+});
+
+describe("followerCountLabel", () => {
+  it("says nothing for none and reads naturally for one", () => {
+    expect(followerCountLabel(0)).toBeNull();
+    expect(followerCountLabel(1)).toBe("1 follower");
+    expect(followerCountLabel(48)).toBe("40+ followers");
   });
 });

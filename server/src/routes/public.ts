@@ -1401,8 +1401,13 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     ? await prisma.savedExhibition.groupBy({ by: ["exhibitionId"], where: { exhibitionId: { in: savedIds } }, _count: { _all: true } })
     : [];
   const savedByExhibition = new Map(savedGroups.map((group) => [group.exhibitionId, group._count._all]));
+  const interestGroups = events.length
+    ? await prisma.eventInterest.groupBy({ by: ["eventId"], where: { eventId: { in: events.map((event) => event.id) } }, _count: { _all: true } })
+    : [];
+  const interestByEvent = new Map(interestGroups.map((group) => [group.eventId, group._count._all]));
   const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
+    interestedCount: interestByEvent.get(event.id) ?? 0,
     savedCount: event.exhibition ? savedByExhibition.get(event.exhibition.id) ?? 0 : 0,
     ticketSummary: ticketSummaries.get(event.id) ?? null,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
@@ -1466,10 +1471,15 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
 
   if (!event) return res.status(404).json({ error: "Event not found" });
   const { kycStatus: organizerKyc, ...organizerPublic } = event.organizer;
+  const [interestedCount, followerCount] = await Promise.all([
+    prisma.eventInterest.count({ where: { eventId: event.id } }),
+    prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
+  ]);
   const publicEvent = {
     ...event,
+    interestedCount,
     // Only a yes/no badge is public; the KYC status itself stays private.
-    organizer: { ...organizerPublic, verified: organizerKyc === "verified" },
+    organizer: { ...organizerPublic, verified: organizerKyc === "verified", followerCount },
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,

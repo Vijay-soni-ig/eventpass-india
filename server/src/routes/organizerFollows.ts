@@ -21,6 +21,19 @@ async function getFollowState(organizerId: string, userId: string) {
   return { following: !!existing, followerCount };
 }
 
+/** The organizers the signed-in visitor follows, for the Following tab of their account. */
+router.get("/following", async (req, res) => {
+  const rows = await prisma.organizerFollow.findMany({
+    where: { userId: req.user!.id, organizer: { publicProfileEnabled: true, suspended: false } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: { organizer: { select: { id: true, name: true, slug: true, logoUrl: true, city: true, state: true, _count: { select: { follows: true } } } } },
+  });
+  return res.json({
+    organizers: rows.map(({ organizer }) => ({ id: organizer.id, name: organizer.name, slug: organizer.slug, logoUrl: organizer.logoUrl, city: organizer.city, state: organizer.state, followerCount: organizer._count.follows })),
+  });
+});
+
 router.get("/:organizerId/follow-state", async (req, res) => {
   const organizer = await prisma.organizer.findFirst({
     where: { id: req.params.organizerId, publicProfileEnabled: true, suspended: false },

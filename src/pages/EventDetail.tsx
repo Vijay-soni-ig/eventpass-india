@@ -13,7 +13,10 @@ import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { directionsUrl } from "@/components/venue/directionsUrl";
-import { SaveButton } from "@/components/SaveButton";
+import { EventSocialProof } from "@/components/events/EventSocialProof";
+import { InterestedButton } from "@/components/events/InterestedButton";
+import { FollowButton } from "@/components/organizer/FollowButton";
+import { followerCountLabel } from "@/lib/socialProof";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { downloadEventIcs } from "@/lib/calendar";
@@ -221,7 +224,6 @@ export default function EventDetail() {
           </BreadcrumbList>
         </Breadcrumb>
         <div className="flex items-center gap-1">
-          {data.linkedExhibitionId && <SaveButton exhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} quiet />}
           <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
         </div>
       </div></section>
@@ -249,6 +251,7 @@ export default function EventDetail() {
                 </div>
               )}
             </div>
+            <EventSocialProof eventId={event.id} interestedCount={event.interestedCount ?? 0} followerCount={event.organizer.followerCount} linkedExhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} />
             {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
@@ -342,7 +345,7 @@ export default function EventDetail() {
             <div className="rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
             {exhibition && <div className="rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
 
-            <Card><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div></CardContent></Card>
+            <Card><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.followerCount ? <p className="text-sm text-muted-foreground" data-testid="organizer-follower-count">{followerCountLabel(event.organizer.followerCount)}</p> : null}{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div>{event.organizer.slug && <div className="mt-4"><FollowButton organizerId={event.organizer.id} slug={event.organizer.slug} returnTo={canonicalPath} /></div>}</CardContent></Card>
             <Card><CardHeader><CardTitle as="h2">Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
               {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
@@ -399,6 +402,7 @@ export default function EventDetail() {
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
           <div className="flex items-center gap-3">
+            <InterestedButton eventId={event.id} returnTo={canonicalPath} compact />
             {minTicket !== null && (
               <div className="shrink-0 leading-tight">
                 <p className="text-xs text-muted-foreground">From</p>

@@ -8,9 +8,11 @@ import { useOrganizerFollowState, useFollowOrganizer } from "@/hooks/usePublicOr
 interface FollowButtonProps {
   organizerId: string;
   slug: string;
+  /** Where to come back to after signing in. Defaults to the organizer's own page. */
+  returnTo?: string;
 }
 
-export function FollowButton({ organizerId, slug }: FollowButtonProps) {
+export function FollowButton({ organizerId, slug, returnTo }: FollowButtonProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state, isError } = useOrganizerFollowState(organizerId, !!user);
@@ -28,7 +30,7 @@ export function FollowButton({ organizerId, slug }: FollowButtonProps) {
   const handleClick = () => {
     if (!user) {
       toast.error("Please sign in to follow this organizer");
-      navigate(`/auth?redirect=/organizers/${slug}`);
+      navigate(`/auth?redirect=${encodeURIComponent(returnTo ?? `/organizers/${slug}`)}`);
       return;
     }
     if (state?.following) {
