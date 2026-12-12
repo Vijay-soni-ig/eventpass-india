@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Phone, Share2, Ticket, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Monitor, Phone, Share2, Ticket, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +38,7 @@ import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
+import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -130,7 +131,7 @@ export default function EventDetail() {
   const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
-  const mapUrl = pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+  const mapUrl = event.attendanceMode === "ONLINE" ? null : pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
 
   const shareEvent = async () => {
     const shareData = { title: event.title, text: `Check out ${event.title}`, url: window.location.href };
@@ -150,6 +151,14 @@ export default function EventDetail() {
   const seoDescription = event.seoDescription?.trim() || event.description?.trim() || `${event.title} on ExhibitTix. Discover event details, dates, venue, organizer information and ticket availability.`;
   const canonicalPath = getPublicEventPath(event.id);
   const canonicalUrl = `https://exhibittix.com${canonicalPath}`;
+  // In person: the venue. Online: a virtual location (the event page). Hybrid: both.
+  const structuredPlace = event.attendanceMode !== "ONLINE" && (event.venue || event.city) ? {
+    "@type": "Place",
+    name: event.venue || event.city || "Event venue",
+    address: event.city ? { "@type": "PostalAddress", addressLocality: event.city, addressCountry: "IN" } : undefined,
+  } : undefined;
+  const structuredVirtual = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? { "@type": "VirtualLocation", url: canonicalUrl } : undefined;
+  const structuredLocation = structuredPlace && structuredVirtual ? [structuredPlace, structuredVirtual] : structuredPlace ?? structuredVirtual;
   const eventStructuredData = {
     "@context": "https://schema.org",
     "@type": "Event",
@@ -159,15 +168,8 @@ export default function EventDetail() {
     startDate: event.startDate ?? undefined,
     endDate: event.endDate ?? undefined,
     image: event.coverImageUrl ? [event.coverImageUrl] : undefined,
-    location: event.venue || event.city ? {
-      "@type": "Place",
-      name: event.venue || event.city || "Event venue",
-      address: event.city ? {
-        "@type": "PostalAddress",
-        addressLocality: event.city,
-        addressCountry: "IN",
-      } : undefined,
-    } : undefined,
+    eventAttendanceMode: `https://schema.org/${{ IN_PERSON: "Offline", ONLINE: "Online", HYBRID: "Mixed" }[event.attendanceMode ?? "IN_PERSON"]}EventAttendanceMode`,
+    location: structuredLocation,
     organizer: {
       "@type": "Organization",
       name: event.organizer.name,
@@ -217,7 +219,7 @@ export default function EventDetail() {
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="h-56 w-full bg-muted sm:h-72 lg:h-80">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
-            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}{event.languages && event.languages.length > 0 && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.languages.map((language) => language.name).join(", ")}</span>}</div>
+            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}{event.format && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.format.name}</span>}{event.attendanceMode && event.attendanceMode !== "IN_PERSON" && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label}</span>}{event.languages && event.languages.length > 0 && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.languages.map((language) => language.name).join(", ")}</span>}</div>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
               {showEventTickets && !ended && (
@@ -230,7 +232,7 @@ export default function EventDetail() {
             {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
             <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><MapPin className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Where</p><p className="text-muted-foreground">{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
+              <div className="flex gap-3 rounded-xl bg-muted/50 p-4">{event.attendanceMode === "ONLINE" ? <Monitor className="w-5 h-5 text-primary shrink-0" /> : <MapPin className="w-5 h-5 text-primary shrink-0" />}<div><p className="font-medium">Where</p><p className="text-muted-foreground">{eventPlaceLabel(event, "Venue TBA")}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
               <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p>{event.organizer.verified && <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-success-ink" data-testid="organizer-verified"><BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />Verified organizer</p>}</div></div>
             </div>
           </div>
@@ -340,7 +342,7 @@ export default function EventDetail() {
             )}
             <ul className="space-y-1.5 text-sm text-muted-foreground">
               <li className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}</li>
-              <li className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{event.venue ?? "Venue TBA"}{event.city ? `, ${event.city}` : ""}</li>
+              <li className="flex gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</li>
             </ul>
             {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}

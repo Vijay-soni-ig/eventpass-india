@@ -2246,6 +2246,27 @@ enum EventModule {
   ANALYTICS
 }
 
+enum EventAttendanceMode {
+  IN_PERSON
+  ONLINE
+  HYBRID
+}
+
+/// A session style an event can have (Talk, Workshop, Screening...). A global list managed by platform admins.
+model EventFormat {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events    Event[]  @relation("EventFormatEvents")
+
+  @@index([active, sortOrder])
+  @@map("event_formats")
+}
+
 /// A language an event can be held in. A global list managed by platform admins (like categories).
 model EventLanguage {
   id        String   @id @default(uuid())
@@ -2427,6 +2448,11 @@ model Event {
   genre                       EventCategory?                    @relation("EventGenreEvents", fields: [genreId], references: [id], onDelete: SetNull)
   // Languages the event is held in; platform admins manage the list.
   languages                   EventLanguage[]                   @relation("EventLanguages")
+  // Where it happens: in person at a venue, online only, or both. Online events need no venue or city.
+  attendanceMode              EventAttendanceMode               @default(IN_PERSON)
+  // Session style (Talk, Workshop, Screening...): one entry of the platform-managed format list.
+  formatId                    String?
+  format                      EventFormat?                      @relation("EventFormatEvents", fields: [formatId], references: [id], onDelete: SetNull)
   status                      EventStatus                       @default(DRAFT)
   visibility                  Visibility                        @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —
@@ -2490,6 +2516,8 @@ model Event {
   @@index([eventType])
   @@index([categoryId])
   @@index([genreId])
+  @@index([formatId])
+  @@index([attendanceMode])
   @@index([startDate])
   @@map("events")
 }

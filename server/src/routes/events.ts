@@ -17,6 +17,7 @@ import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { genreAfterCategoryChange, InvalidGenreError, resolveGenreId } from "../lib/eventGenre";
 import { InvalidEventLanguageError, MAX_EVENT_LANGUAGES, resolveEventLanguageIds } from "../lib/eventLanguageSelection";
+import { InvalidEventFormatError, resolveEventFormatId } from "../lib/eventFormatSelection";
 import {
   EventCancellationError,
   cancelEvent,
@@ -81,13 +82,17 @@ function assertEventPublishReady(fields: {
   endDate: Date | null;
   venue: string | null;
   city: string | null;
+  /** Online events need no venue or city; in-person and hybrid ones do. */
+  attendanceMode?: "IN_PERSON" | "ONLINE" | "HYBRID";
 }): void {
   const missing: string[] = [];
   if (!fields.title.trim()) missing.push("event title");
   if (!fields.startDate) missing.push("start date");
   if (!fields.endDate) missing.push("end date");
-  if (!fields.venue?.trim()) missing.push("venue");
-  if (!fields.city?.trim()) missing.push("city");
+  if (fields.attendanceMode !== "ONLINE") {
+    if (!fields.venue?.trim()) missing.push("venue");
+    if (!fields.city?.trim()) missing.push("city");
+  }
   if (missing.length > 0) throw new EventPublishReadinessError(missing);
 }
 
@@ -209,7 +214,7 @@ async function loadAuthorizedEvent(eventId: string, req: import("express").Reque
   // Exhibition route's loadWithPermission (routes/exhibitions.ts).
   return prisma.event.findFirst({
     where: { id: eventId, organizerId: { in: permittedOrganizerIds } },
-    include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } }, exhibition: { select: { id: true } } },
+    include: { category: true, languages: { select: { id: true, name: true } }, format: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } }, exhibition: { select: { id: true } } },
   });
 }
 
@@ -296,6 +301,9 @@ const createEventSchema = z.object({
   genreId: z.string().nullable().optional(),
   // Languages the event is held in (platform-managed list).
   languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES).optional(),
+  // Where it happens (default in person) and its session style (platform-managed list).
+  attendanceMode: z.enum(["IN_PERSON", "ONLINE", "HYBRID"]).optional(),
+  formatId: z.string().nullable().optional(),
   status: z.enum(EVENT_STATUS_VALUES).default("DRAFT"),
   visibility: z.enum(["public", "private"]).default("public"),
   startDate: dateString.optional(),
@@ -407,7 +415,9 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   if (!(await isExhibitionCreationAllowed())) {
     return res.status(403).json({ error: "New event creation is temporarily disabled." });
   }
-  const { eventType, category, categoryId, genreId, languageIds, modules, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { eventType, category, categoryId, genreId, languageIds, attendanceMode, formatId, modules, startDate, endDate, venueId: requestedVenueId, ...rest } = parsed.data;
+  // An online event has no venue.
+  const venueId = attendanceMode === "ONLINE" ? null : requestedVenueId;
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   // ETX-EVENT-001C's critical architecture rule: POST /api/exhibitions
@@ -469,6 +479,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         endDate: resolvedEndDate,
         venue: rest.venue ?? null,
         city: rest.city ?? null,
+        attendanceMode,
       });
       const resolvedVenueId = await validateVenueForOrganizer(prisma, organizerId, venueId);
       const conflicts = await findVenueScheduleConflicts(prisma, resolvedVenueId ?? null, resolvedStartDate, resolvedEndDate);
@@ -507,6 +518,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
       resolvedCategoryId = await resolveCanonicalCategoryId(tx, categoryId, category);
       const resolvedGenreId = await resolveGenreId(tx, genreId, resolvedCategoryId);
       const resolvedLanguageIds = await resolveEventLanguageIds(tx, languageIds);
+      const resolvedFormatId = await resolveEventFormatId(tx, formatId);
       const created = await tx.event.create({
       data: {
         ...rest,
@@ -515,6 +527,8 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         ownerId: req.user!.id,
         categoryId: resolvedCategoryId,
         genreId: resolvedGenreId ?? null,
+        attendanceMode: attendanceMode ?? "IN_PERSON",
+        formatId: resolvedFormatId ?? null,
         ...(resolvedLanguageIds?.length ? { languages: { connect: resolvedLanguageIds.map((id) => ({ id })) } } : {}),
         venueId: resolvedVenueId ?? null,
         startDate: resolvedStartDate,
@@ -536,14 +550,14 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         data: moduleTypes.map((moduleType) => ({ eventId: created.id, moduleType })),
       });
     }
-      return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } } });
+      return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, languages: { select: { id: true, name: true } }, format: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } } });
     });
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
       return sendEntitlementError(res, err);
     }
-    if (err instanceof InvalidGenreError || err instanceof InvalidEventLanguageError) return res.status(400).json({ error: err.message });
+    if (err instanceof InvalidGenreError || err instanceof InvalidEventLanguageError || err instanceof InvalidEventFormatError) return res.status(400).json({ error: err.message });
     if (err instanceof Error && (err.message.includes("active Event Category") || err.message.includes("venueId must reference"))) {
       return res.status(400).json({ error: err.message });
     }
@@ -571,6 +585,9 @@ const updateEventSchema = z
     genreId: z.string().nullable(),
     // Replaces the event's languages. Not mirrored from a linked Exhibition.
     languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES),
+    // Not mirrored from a linked Exhibition.
+    attendanceMode: z.enum(["IN_PERSON", "ONLINE", "HYBRID"]),
+    formatId: z.string().nullable(),
     status: z.enum(EVENT_STATUS_VALUES),
     visibility: z.enum(["public", "private"]),
     // null clears the date — only allowed while the Event is still a draft (checked in the handler).
@@ -649,7 +666,9 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     }
   }
 
-  const { category, categoryId, genreId, languageIds, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { category, categoryId, genreId, languageIds, attendanceMode, formatId, startDate, endDate, venueId: requestedVenueId, ...rest } = parsed.data;
+  // An online event has no venue.
+  const venueId = attendanceMode === "ONLINE" ? null : requestedVenueId;
   if ((startDate === null || endDate === null) && existing.status !== "DRAFT") {
     return res.status(400).json({ error: "Event dates can only be cleared while the event is a draft." });
   }
@@ -699,6 +718,14 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     if (err instanceof InvalidEventLanguageError) return res.status(400).json({ error: err.message });
     throw err;
   }
+  let formatUpdate: { formatId?: string | null } = {};
+  try {
+    const resolvedFormatId = await resolveEventFormatId(prisma, formatId, existing.id);
+    if (resolvedFormatId !== undefined) formatUpdate = { formatId: resolvedFormatId };
+  } catch (err) {
+    if (err instanceof InvalidEventFormatError) return res.status(400).json({ error: err.message });
+    throw err;
+  }
 
   let event;
   try {
@@ -711,11 +738,13 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
         ...(resolvedCategoryId !== undefined ? { categoryId: resolvedCategoryId } : {}),
         ...genreUpdate,
         ...languageUpdate,
+        ...formatUpdate,
+        ...(attendanceMode !== undefined ? { attendanceMode } : {}),
         ...(resolvedVenueId !== undefined ? { venueId: resolvedVenueId } : {}),
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
       },
-        include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } },
+        include: { category: true, languages: { select: { id: true, name: true } }, format: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } },
       });
     });
   } catch (err) {
@@ -755,11 +784,12 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
       endDate: existing.endDate,
       venue: existing.venue,
       city: existing.city,
+      attendanceMode: existing.attendanceMode,
     });
 
     const conflicts = await findVenueScheduleConflicts(
       prisma,
-      existing.venueId,
+      existing.attendanceMode === "ONLINE" ? null : existing.venueId,
       existing.startDate,
       existing.endDate,
     );

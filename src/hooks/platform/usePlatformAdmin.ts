@@ -1515,3 +1515,69 @@ export function useOrganizerEventLanguages() {
     staleTime: 5 * 60 * 1000,
   });
 }
+
+export interface EventFormat {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface PlatformEventFormat extends EventFormat {
+  active: boolean;
+  sortOrder: number;
+  /** How many events have this format. */
+  eventCount: number;
+}
+
+export function usePlatformEventFormats(filters: { search?: string; active?: "true" | "all" } = {}) {
+  const params = new URLSearchParams({ active: filters.active ?? "true", limit: "100" });
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  return useQuery({
+    queryKey: ["platform-event-formats", filters],
+    queryFn: () => api.get<{ formats: PlatformEventFormat[]; total: number }>(`/api/platform/event-formats?${params.toString()}`),
+  });
+}
+
+function useInvalidateEventFormats() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ["platform-event-formats"] });
+    queryClient.invalidateQueries({ queryKey: ["event-formats"] });
+    queryClient.invalidateQueries({ queryKey: ["public-event-formats"] });
+  };
+}
+
+export function useCreateEventFormat() {
+  const invalidate = useInvalidateEventFormats();
+  return useMutation({
+    mutationFn: (data: { name: string; slug?: string; active?: boolean; sortOrder?: number }) =>
+      api.post<{ format: PlatformEventFormat }>("/api/platform/event-formats", data).then((r) => r.format),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateEventFormat() {
+  const invalidate = useInvalidateEventFormats();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string; name?: string; slug?: string; active?: boolean; sortOrder?: number }) =>
+      api.patch<{ format: PlatformEventFormat }>(`/api/platform/event-formats/${id}`, data).then((r) => r.format),
+    onSuccess: invalidate,
+  });
+}
+
+export function useArchiveEventFormat() {
+  const invalidate = useInvalidateEventFormats();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/platform/event-formats/${id}`),
+    onSuccess: invalidate,
+  });
+}
+
+/** The active formats an organizer can give an event. */
+export function useOrganizerEventFormats() {
+  return useQuery({
+    queryKey: ["event-formats"],
+    queryFn: () => api.get<{ formats: EventFormat[] }>("/api/event-formats").then((r) => r.formats),
+    staleTime: 5 * 60 * 1000,
+  });
+}

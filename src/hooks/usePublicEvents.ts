@@ -4,13 +4,14 @@ import type { UniversalEventDetail, UniversalEventListResponse, UniversalEventPa
 
 export interface PublicEventGenre { id: string; name: string; slug: string; }
 export interface PublicEventLanguage { id: string; name: string; slug: string; }
+export interface PublicEventFormat { id: string; name: string; slug: string; }
 /** A top-level category with its active genres (sub-categories). */
 export interface PublicEventCategory { id: string; name: string; slug: string; description: string | null; parentCategoryId: string | null; genres: PublicEventGenre[]; }
 
 export type PublicEventSort = "soonest" | "newest" | "title" | "price-low" | "price-high" | "popular";
 
 export interface PublicEventParams {
-  q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; genreId?: string; languageId?: string; city?: string; dateFrom?: string; dateTo?: string;
+  q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; genreId?: string; languageId?: string; formatId?: string; attendance?: "online" | "in_person"; city?: string; dateFrom?: string; dateTo?: string;
   /** Exhibitor discovery: venue state, and the price band of stalls that can still be booked. */
   state?: string; minPrice?: number; maxPrice?: number;
   /** "free": events with at least one free ticket type. (Not the stall price band above.) */
@@ -81,6 +82,16 @@ function queryString(params: PublicEventParams) {
   Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== "") q.set(key, String(value)); });
   return q.toString();
 }
+/** Active event formats (session styles), for the events page Format filter. */
+export function usePublicEventFormats() {
+  return useQuery({
+    queryKey: ["public-event-formats"],
+    queryFn: () => api.get<{ formats: PublicEventFormat[] }>("/api/public/event-formats").then((r) => r.formats),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+}
+
 /** Active event languages, for the events page Language filter. */
 export function usePublicEventLanguages() {
   return useQuery({

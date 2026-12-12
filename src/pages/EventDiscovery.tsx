@@ -13,10 +13,11 @@ import Footer from "@/components/layout/Footer";
 import { DateFilter } from "@/components/events/DateFilter";
 import { QuickFilters } from "@/components/events/QuickFilters";
 import { EventListCard } from "@/components/events/EventListCard";
-import { usePublicEventCategories, usePublicEventCities, usePublicEventLanguages, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
+import { usePublicEventCategories, usePublicEventCities, usePublicEventFormats, usePublicEventLanguages, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { EVENT_TYPE_LABELS, eventCountLabel, eventTypeLabel } from "@/lib/eventLabels";
+import { ATTENDANCE_FILTERS } from "@/lib/attendanceMode";
 
 // EXHIBITION is the platform's core event type and must stay filterable here (/exhibitions renders this page too).
 const EVENT_TYPES = ["ALL", ...Object.keys(EVENT_TYPE_LABELS)];
@@ -42,6 +43,9 @@ export default function EventDiscovery() {
   const categoryId = params.get("categoryId") ?? params.get("category") ?? "";
   const genreId = params.get("genreId") ?? "";
   const languageId = params.get("languageId") ?? "";
+  const formatId = params.get("formatId") ?? "";
+  // An unknown value in the address bar (an old link, a typo) is ignored instead of failing the list.
+  const attendance = ATTENDANCE_FILTERS.find((option) => option.value === params.get("attendance"))?.value ?? "";
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
   const free = params.get("price") === "free";
@@ -54,6 +58,7 @@ export default function EventDiscovery() {
 
   const categoriesQuery = usePublicEventCategories();
   const languages = usePublicEventLanguages().data ?? [];
+  const formats = usePublicEventFormats().data ?? [];
   const categories = categoriesQuery.data?.categories ?? [];
   const citiesQuery = usePublicEventCities();
   const cityOptions = useMemo(() => {
@@ -66,11 +71,11 @@ export default function EventDiscovery() {
   // Genres of the chosen category; the Genre filter shows only when it has some.
   const genres = categories.find((c) => c.id === categoryId)?.genres ?? [];
 
-  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, languageId: languageId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
+  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, languageId: languageId || undefined, formatId: formatId || undefined, attendance: attendance || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && when === "upcoming");
+  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && !formatId && !attendance && when === "upcoming");
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -118,11 +123,14 @@ export default function EventDiscovery() {
   const categoryName = categories.find((c) => c.id === categoryId)?.name;
   const genreName = genres.find((g) => g.id === genreId)?.name;
   const languageName = languages.find((l) => l.id === languageId)?.name;
+  const formatName = formats.find((f) => f.id === formatId)?.name;
   const chips = [
     q && { key: "q", label: `"${q}"`, clear: () => { setSearch(""); update("q", ""); } },
     eventType && { key: "eventType", label: eventTypeLabel(eventType), clear: () => update("eventType", "") },
     categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => setMany({ categoryId: "", genreId: "" }) },
     genreId && { key: "genreId", label: genreName ?? "Genre", clear: () => update("genreId", "") },
+    attendance && { key: "attendance", label: ATTENDANCE_FILTERS.find((option) => option.value === attendance)?.label ?? "Where", clear: () => update("attendance", "") },
+    formatId && { key: "formatId", label: formatName ?? "Format", clear: () => update("formatId", "") },
     languageId && { key: "languageId", label: languageName ?? "Language", clear: () => update("languageId", "") },
     city && { key: "city", label: city, clear: () => update("city", "") },
     free && { key: "price", label: "Free", clear: () => update("price", "") },
@@ -214,6 +222,16 @@ export default function EventDiscovery() {
           <Select value={genreId || "ALL"} onValueChange={(value) => update("genreId", value === "ALL" ? "" : value)}>
             <SelectTrigger aria-label="Genre" className="min-h-10 sm:w-44"><SelectValue placeholder="All genres" /></SelectTrigger>
             <SelectContent><SelectItem value="ALL">All genres</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        <Select value={attendance || "ALL"} onValueChange={(value) => update("attendance", value === "ALL" ? "" : value)}>
+          <SelectTrigger aria-label="Where" className="min-h-10 sm:w-44"><SelectValue placeholder="In person or online" /></SelectTrigger>
+          <SelectContent><SelectItem value="ALL">In person or online</SelectItem>{ATTENDANCE_FILTERS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+        </Select>
+        {formats.length > 0 && (
+          <Select value={formatId || "ALL"} onValueChange={(value) => update("formatId", value === "ALL" ? "" : value)}>
+            <SelectTrigger aria-label="Format" className="min-h-10 sm:w-44"><SelectValue placeholder="All formats" /></SelectTrigger>
+            <SelectContent><SelectItem value="ALL">All formats</SelectItem>{formats.map((format) => <SelectItem key={format.id} value={format.id}>{format.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
         {languages.length > 0 && (

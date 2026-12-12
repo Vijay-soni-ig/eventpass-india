@@ -1,10 +1,11 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, Heart, MapPin } from "lucide-react";
+import { ArrowRight, Heart, MapPin, Monitor } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
 import { savedCountLabel } from "@/lib/socialProof";
 import { ApproxPrice } from "@/components/ui/approx-price";
+import { eventPlaceLabel, type AttendanceMode } from "@/lib/attendanceMode";
 
 /** The few fields of an event the card needs (the list API returns more). */
 export interface EventCardData {
@@ -15,6 +16,7 @@ export interface EventCardData {
   startDate: string | null;
   venue: string | null;
   city: string | null;
+  attendanceMode?: AttendanceMode;
   category: { name: string } | null;
   organizer: { name: string };
   ticketSummary?: Parameters<typeof ticketPriceLabel>[0];
@@ -76,11 +78,8 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
             </p>
           )}
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              {event.venue ?? "Venue to be announced"}
-              {event.city ? `, ${event.city}` : ""}
-            </span>
+            {event.attendanceMode === "ONLINE" ? <Monitor className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+            <span className="truncate">{eventPlaceLabel(event, "Venue to be announced")}</span>
           </p>
           <div className="mt-auto flex items-end justify-between gap-3 pt-3">
             <div className="min-w-0">

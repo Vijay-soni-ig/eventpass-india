@@ -23,6 +23,8 @@ test.describe("Universal public Event", () => {
     await expect(page.getByRole("link", { name: "E2E Keynotes events" })).toHaveAttribute("href", /genreId=e2e-genre-keynotes/);
     // And the languages it is held in.
     await expect(page.getByText("E2E Konkani", { exact: true })).toBeVisible();
+    // Its format (session style) shows too.
+    await expect(page.getByText("E2E Panel", { exact: true })).toBeVisible();
 
     // The public API only returns enabled modules (no `enabled` flag); the page
     // must still treat TICKETING as on and offer the ticket entry point.
@@ -216,11 +218,34 @@ test.describe("Universal public Event", () => {
     await expect(page.getByRole("button", { name: "Remove filter E2E Konkani" })).toBeVisible();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
+    // The Format filter narrows to events of that session style, and shows as a chip.
+    await page.getByRole("combobox", { name: "Format" }).click();
+    await page.getByRole("option", { name: "E2E Panel", exact: true }).click();
+    await expect(page).toHaveURL(/formatId=e2e-format-panel/);
+    await expect(page.getByRole("button", { name: "Remove filter E2E Panel" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+
     // The city filter is a searchable list of the cities that have events: type to narrow it, then pick one.
     await page.getByRole("combobox", { name: "Filter by city" }).click();
     await page.getByPlaceholder("Search cities").fill("Ahmed");
     await page.getByRole("option", { name: /^Ahmedabad/ }).click();
     await expect(page).toHaveURL(/categoryId=.*city=Ahmedabad|city=Ahmedabad.*categoryId=/);
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+  });
+
+  test("the Where filter keeps in-person events for In person and drops them for Online", async ({ page }) => {
+    await page.goto("/events?attendance=in_person");
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+
+    await page.goto("/events");
+    await page.getByRole("combobox", { name: "Where" }).click();
+    await page.getByRole("option", { name: "Online", exact: true }).click();
+    await expect(page).toHaveURL(/attendance=online/);
+    await expect(page.getByRole("button", { name: "Remove filter Online" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toHaveCount(0);
+
+    // An unknown value in the address bar is ignored rather than failing the list.
+    await page.goto("/events?attendance=sideways");
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
   });
 

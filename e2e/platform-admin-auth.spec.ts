@@ -110,6 +110,34 @@ test.describe("Platform admin authentication routing", () => {
     expect(await offered()).toBe(false);
   });
 
+  test("platform admin can add and archive an event format", async ({ page, request }) => {
+    const login = await request.post("/api/auth/login", {
+      data: { email: PLATFORM_ADMIN_EMAIL, password: PLATFORM_ADMIN_PASSWORD },
+    });
+    expect(login.status(), `platform admin login failed: ${await login.text()}`).toBe(200);
+    const body = await login.json();
+    await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), body.token);
+    await page.goto("/platform/event-formats");
+    await expect(page.getByRole("heading", { name: "Event formats" })).toBeVisible();
+    // The starter formats are there from the migration.
+    await expect(page.getByText("Workshop", { exact: true })).toBeVisible();
+
+    const name = `E2E Format ${Date.now()}`;
+    await page.getByRole("button", { name: "Add format" }).click();
+    await page.getByRole("dialog").getByLabel("Name *").fill(name);
+    await page.getByRole("dialog").getByRole("button", { name: "Create format" }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+    // The public filter list offers it, then stops offering it once archived.
+    const offered = async () => ((await (await request.get("/api/public/event-formats")).json()).formats as { name: string }[]).some((f) => f.name === name);
+    expect(await offered()).toBe(true);
+    const row = page.locator("div.rounded-lg.border").filter({ hasText: name }).first();
+    await row.getByRole("button", { name: "Archive" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
+    await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+    expect(await offered()).toBe(false);
+  });
+
   test("visitor cannot access protected platform pages by direct URL", async ({ page, request }) => {
     const suffix = Date.now().toString();
     const signup = await request.post("/api/auth/signup", {
