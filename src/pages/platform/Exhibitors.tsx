@@ -1,6 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Store, ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -12,20 +12,35 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
-import { usePlatformExhibitors, type PlatformExhibitorFilters } from "@/hooks/platform/usePlatformAdmin";
+import { usePlatformExhibitorsPage, type PlatformExhibitorFilters } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformExhibitors() {
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [kycStatus, setKycStatus] = useState<string>("all");
   const [suspended, setSuspended] = useState<string>("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 25;
+  // Search after a short pause in typing, not on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+  useEffect(() => setPage(1), [search, kycStatus, suspended]);
 
   const filters: PlatformExhibitorFilters = {
     search: search || undefined,
     kycStatus: kycStatus !== "all" ? (kycStatus as "pending" | "verified") : undefined,
     suspended: suspended !== "all" ? suspended === "true" : undefined,
+    page,
+    pageSize,
   };
-  const { data: exhibitors = [], isLoading, isError, refetch } = usePlatformExhibitors(filters);
+  const { data, isLoading, isError, refetch } = usePlatformExhibitorsPage(filters);
+  const exhibitors = data?.exhibitors ?? [];
+  const total = data?.total ?? 0;
+  const currentPage = data?.page ?? 1;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-6">
@@ -35,7 +50,7 @@ export default function PlatformExhibitors() {
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input aria-label="Search exhibitors by business or email" placeholder="Search by business or email..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input aria-label="Search exhibitors by business or email" placeholder="Search by business or email..." className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <Select value={kycStatus} onValueChange={setKycStatus}>
           <SelectTrigger aria-label="Filter by KYC status" className="w-40">
@@ -115,6 +130,16 @@ export default function PlatformExhibitors() {
               ))}
             </tbody>
           </StackTable>
+          <div className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-sm text-muted-foreground" aria-live="polite">
+              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total.toLocaleString("en-IN")} exhibitors
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+              <span className="text-sm text-muted-foreground">Page {currentPage} of {totalPages}</span>
+              <Button variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Next</Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

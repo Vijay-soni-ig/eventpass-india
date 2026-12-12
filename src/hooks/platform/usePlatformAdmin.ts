@@ -590,10 +590,22 @@ export interface PlatformExhibitorFilters {
   suspended?: boolean;
   category?: string;
   exhibitionId?: string;
+  page?: number;
+  pageSize?: number;
 }
 
-export function usePlatformExhibitors(filters: PlatformExhibitorFilters = {}) {
+export interface PlatformExhibitorsPage {
+  exhibitors: PlatformExhibitorListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** One page of exhibitor businesses (newest first) with the total; filters and paging run on the server. */
+export function usePlatformExhibitorsPage(filters: PlatformExhibitorFilters = {}) {
   const params = new URLSearchParams();
+  if (filters.page && filters.page > 1) params.set("page", String(filters.page));
+  if (filters.pageSize) params.set("pageSize", String(filters.pageSize));
   if (filters.search) params.set("search", filters.search);
   if (filters.kycStatus) params.set("kycStatus", filters.kycStatus);
   if (filters.suspended !== undefined) params.set("suspended", String(filters.suspended));
@@ -602,7 +614,8 @@ export function usePlatformExhibitors(filters: PlatformExhibitorFilters = {}) {
   const qs = params.toString();
   return useQuery({
     queryKey: ["platform-exhibitors", filters],
-    queryFn: () => api.get<{ exhibitors: PlatformExhibitorListItem[] }>(`/api/platform/exhibitors${qs ? `?${qs}` : ""}`).then((r) => r.exhibitors),
+    queryFn: () => api.get<PlatformExhibitorsPage>(`/api/platform/exhibitors${qs ? `?${qs}` : ""}`),
+    placeholderData: (previous) => previous,
   });
 }
 
