@@ -227,7 +227,7 @@ test.describe("Exhibitor stall picker recovery", () => {
   test("staff dashboard remains available without requesting finance-only stall payments", async ({ page }) => {
     await loginAs(page, "biz1.staff@eventpass.test");
     let paymentReads = 0;
-    await page.route("**/api/exhibitor/participations/payments", async (route) => {
+    await page.route(/\/api\/exhibitor\/participations\/payments(\?.*)?$/, async (route) => {
       paymentReads += 1;
       await route.fulfill({
         status: 403,
@@ -248,7 +248,7 @@ test.describe("Exhibitor stall picker recovery", () => {
   test("stall CSV export neutralizes formula-like values and preserves CSV quoting", async ({ page }) => {
     await loginAs(page, "biz1.owner@eventpass.test");
 
-    await page.route("**/api/exhibitor/participations", async (route) => {
+    await page.route(/\/api\/exhibitor\/participations(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       await route.fulfill({
         status: 200,
