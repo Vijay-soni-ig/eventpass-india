@@ -1,6 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Repeat, Download, ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -14,9 +14,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn, formatCurrency, formatActionLabel } from "@/lib/utils";
 import { toCsv, downloadCsv } from "@/lib/csv";
+import { toast } from "sonner";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import {
   usePlatformSubscriptions,
+  fetchAllPlatformSubscriptions,
   usePlatformOrganizerSubscription,
   usePlatformOrganizerAudit,
   usePlatformPlans,
@@ -99,21 +101,31 @@ function SubscriptionDetailDrawer({ organizerId, organizerName, onClose }: { org
 type QuickFilter = "all" | "trialing" | "active" | "expiringSoon" | "expired" | "cancelled";
 
 export default function PlatformSubscriptions() {
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [filter, setFilter] = useState<QuickFilter>("all");
   const [planFilter, setPlanFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
 
-  const { data, isLoading, isError, refetch } = usePlatformSubscriptions({
+  // Wait for a pause in typing before asking the server, and start from the first page.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const listFilters = {
     search: search || undefined,
     status: filter !== "all" && filter !== "expiringSoon" ? filter : undefined,
     expiringSoon: filter === "expiringSoon",
     planId: planFilter !== "all" ? planFilter : undefined,
-    page,
-    limit: pageSize,
-  });
+  };
+  const { data, isLoading, isError, refetch } = usePlatformSubscriptions({ ...listFilters, page, limit: pageSize });
   const { data: plansData = [] } = usePlatformPlans();
 
   const summary = data?.summary;
@@ -123,7 +135,7 @@ export default function PlatformSubscriptions() {
   const rows = allRows;
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
 
-  const totalSubscriptions = (summary?.active ?? 0) + (summary?.trialing ?? 0) + (summary?.expired ?? 0) + (summary?.cancelled ?? 0);
+  const totalSubscriptions = (summary?.active ?? 0) + (summary?.trialing ?? 0) + (summary?.expired ?? 0) + (summary?.cancelled ?? 0) + (summary?.inactive ?? 0);
 
   const kpis: { key: QuickFilter | "total"; label: string; value: number | undefined }[] = [
     { key: "total", label: "Total subscriptions", value: totalSubscriptions },
@@ -134,20 +146,32 @@ export default function PlatformSubscriptions() {
   const secondaryKpis = [
     { label: "Expired", value: summary?.expired ?? 0 },
     { label: "Cancelled", value: summary?.cancelled ?? 0 },
+    { label: "Inactive", value: summary?.inactive ?? 0 },
     { label: "MRR", value: formatCurrency(summary?.mrr ?? 0) },
   ];
 
-  const hasActiveFilters = !!search || filter !== "all" || planFilter !== "all";
+  const hasActiveFilters = !!searchInput || filter !== "all" || planFilter !== "all";
   const clearFilters = () => {
+    setSearchInput("");
     setSearch("");
     setFilter("all");
     setPlanFilter("all");
     setPage(1);
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    setExporting(true);
+    let exportRows: typeof rows;
+    try {
+      exportRows = await fetchAllPlatformSubscriptions(listFilters);
+    } catch {
+      toast.error("Couldn't export subscriptions. Please try again.");
+      setExporting(false);
+      return;
+    }
+    setExporting(false);
     const csv = toCsv(
-      rows.map((r) => {
+      exportRows.map((r) => {
         const sub = r.subscription;
         const usage = primaryUsage(r.usage);
         return {
@@ -186,9 +210,9 @@ export default function PlatformSubscriptions() {
         actions={
           <>
             <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleExport} disabled={rows.length === 0}>
+          <Button variant="outline" onClick={handleExport} disabled={rows.length === 0 || exporting}>
             <Download className="w-4 h-4 mr-2" />
-            Export page CSV
+            {exporting ? "Exporting..." : "Export CSV"}
           </Button>
           <Button variant="outline" onClick={() => refetch()}>
             Refresh
@@ -220,7 +244,7 @@ export default function PlatformSubscriptions() {
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {secondaryKpis.map((kpi) => (
               <div key={kpi.label} className="bg-card border border-border rounded-lg p-3 flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">{kpi.label}</p>
@@ -232,7 +256,7 @@ export default function PlatformSubscriptions() {
           <div className="flex flex-wrap gap-2 sticky top-0 z-10 bg-background/95 backdrop-blur py-2 -my-2">
             <div className="relative flex-1 min-w-[200px] max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input aria-label="Search subscriptions" placeholder="Search subscriptions..." className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+              <Input aria-label="Search subscriptions" placeholder="Search subscriptions..." className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
             </div>
             <Select value={filter === "expiringSoon" ? "all" : filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
               <SelectTrigger aria-label="Filter by status" className="w-40">
