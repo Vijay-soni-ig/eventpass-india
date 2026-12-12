@@ -25,7 +25,7 @@ import {
   usePlatformReportSummary,
   usePlatformExhibitions,
   usePlatformOrganizers,
-  usePlatformExhibitors,
+  usePlatformExhibitorsPage,
   usePlatformVisitorsPage,
   usePlatformSubscriptions,
 } from "@/hooks/platform/usePlatformAdmin";
@@ -410,8 +410,8 @@ function OrganizersReport({ range, summary }: { range: DashboardRange; summary: 
 }
 
 function ExhibitorsReport({ range, summary }: { range: DashboardRange; summary: SummaryQuery }) {
-  const { data, isLoading, isError, refetch } = usePlatformExhibitors();
-  const exhibitors = ((data ?? []) as ExhibitorRow[]).slice(0, RECENT_ROWS);
+  const { data, isLoading, isError, refetch } = usePlatformExhibitorsPage({ pageSize: RECENT_ROWS });
+  const exhibitors = (data?.exhibitors ?? []) as ExhibitorRow[];
   const counts = summary.data?.exhibitors;
 
   if (isLoading || summary.isLoading) return <LoadingState label="Loading exhibitors report..." />;

@@ -1208,11 +1208,13 @@ router.get("/exhibitions/:id/analytics", async (req, res) => {
 // -------- Exhibitors --------
 
 const exhibitorsListQuerySchema = z.object({
-  search: z.string().optional(),
+  search: z.string().trim().max(120).optional(),
   kycStatus: z.enum(["pending", "verified"]).optional(),
   suspended: z.enum(["true", "false"]).optional(),
   category: z.string().optional(),
   exhibitionId: z.string().optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
 interface ExhibitorListRow {
@@ -1235,7 +1237,22 @@ interface ExhibitorListRow {
 router.get("/exhibitors", async (req, res) => {
   const parsed = exhibitorsListQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const { search, kycStatus, suspended, category, exhibitionId } = parsed.data;
+  const { search, kycStatus, suspended, category, exhibitionId, page, pageSize } = parsed.data;
+
+  // The filter is shared by the count and the page, so the total always matches what the filters select.
+  const filter = Prisma.sql`
+    WHERE (${search ?? null}::text IS NULL OR b."companyName" ILIKE '%' || ${search ?? null}::text || '%' OR u.email ILIKE '%' || ${search ?? null}::text || '%')
+      AND (${kycStatus ?? null}::text IS NULL OR b."kycStatus"::text = ${kycStatus ?? null}::text)
+      AND (${suspended ?? null}::text IS NULL OR b.suspended = (${suspended ?? null}::text = 'true'))
+      AND (${category ?? null}::text IS NULL OR b."businessType" ILIKE '%' || ${category ?? null}::text || '%')
+      AND (${exhibitionId ?? null}::text IS NULL OR EXISTS (
+        SELECT 1 FROM exhibition_exhibitors ee2 WHERE ee2."exhibitorBusinessId" = b.id AND ee2."exhibitionId" = ${exhibitionId ?? null}::text
+      ))`;
+  const [{ total: totalRows }] = await prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+    SELECT COUNT(*)::bigint AS total FROM exhibitor_businesses b JOIN users u ON u.id = b."ownerId" ${filter}
+  `);
+  const total = Number(totalRows);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
 
   const rows = await prisma.$queryRaw<ExhibitorListRow[]>`
     WITH
@@ -1275,14 +1292,9 @@ router.get("/exhibitors", async (req, res) => {
     LEFT JOIN stall_counts sc ON sc.business_id = b.id
     LEFT JOIN paid pd ON pd.business_id = b.id
     LEFT JOIN outstanding o ON o.business_id = b.id
-    WHERE (${search ?? null}::text IS NULL OR b."companyName" ILIKE '%' || ${search ?? null}::text || '%' OR u.email ILIKE '%' || ${search ?? null}::text || '%')
-      AND (${kycStatus ?? null}::text IS NULL OR b."kycStatus"::text = ${kycStatus ?? null}::text)
-      AND (${suspended ?? null}::text IS NULL OR b.suspended = (${suspended ?? null}::text = 'true'))
-      AND (${category ?? null}::text IS NULL OR b."businessType" ILIKE '%' || ${category ?? null}::text || '%')
-      AND (${exhibitionId ?? null}::text IS NULL OR EXISTS (
-        SELECT 1 FROM exhibition_exhibitors ee2 WHERE ee2."exhibitorBusinessId" = b.id AND ee2."exhibitionId" = ${exhibitionId ?? null}::text
-      ))
-    ORDER BY b."createdAt" DESC
+    ${filter}
+    ORDER BY b."createdAt" DESC, b.id
+    LIMIT ${pageSize} OFFSET ${(currentPage - 1) * pageSize}
   `;
 
   const exhibitors = rows.map((r) => ({
@@ -1299,7 +1311,7 @@ router.get("/exhibitors", async (req, res) => {
     outstandingAmount: Number(r.outstanding_amount),
   }));
 
-  res.json({ exhibitors });
+  res.json({ exhibitors, total, page: currentPage, pageSize });
 });
 
 router.get("/exhibitors/:id", async (req, res) => {
