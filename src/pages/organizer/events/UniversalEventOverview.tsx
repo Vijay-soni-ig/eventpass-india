@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
+import SocialShareKit from "@/components/organizer/SocialShareKit";
 import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
 import { formatEventRange } from "@/lib/eventKpis";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
@@ -153,6 +154,7 @@ export default function UniversalEventOverview() {
           <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${formatPlace(event.venue, event.city)}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <SocialShareKit event={{ id: event.id, title: event.title, description: event.description, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, venue: event.venue, city: event.city, coverImageUrl: event.coverImageUrl, category: event.category?.name ?? null, online: event.attendanceMode === "ONLINE" }} />}
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
             <Link to={`/organizer/events/${event.id}/edit`}>Edit event <ExternalLink className="ml-2 h-4 w-4" /></Link>
