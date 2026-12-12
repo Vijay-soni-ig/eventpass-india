@@ -456,6 +456,7 @@ interface PlatformSubscriptionSummaryRow {
   expiring_soon: bigint;
   expired: bigint;
   cancelled: bigint;
+  inactive: bigint;
   no_plan: bigint;
   mrr: Prisma.Decimal | number | string;
 }
@@ -501,7 +502,7 @@ router.get("/subscriptions", async (req, res) => {
           AND (CASE WHEN ls.status = 'trialing' THEN ls."trialEndsAt" ELSE ls."currentPeriodEnd" END) >= ${now}
           AND (CASE WHEN ls.status = 'trialing' THEN ls."trialEndsAt" ELSE ls."currentPeriodEnd" END) <= ${soonHorizon}
         ))
-      ORDER BY o."createdAt" DESC
+      ORDER BY o."createdAt" DESC, o.id
       LIMIT ${limit} OFFSET ${(page - 1) * limit}
     `,
     // KPI cards intentionally summarize the search result across all statuses,
@@ -522,12 +523,14 @@ router.get("/subscriptions", async (req, res) => {
           AND (CASE WHEN ls.status = 'trialing' THEN ls."trialEndsAt" ELSE ls."currentPeriodEnd" END) <= ${soonHorizon})::bigint AS expiring_soon,
         COUNT(*) FILTER (WHERE ls.status = 'expired')::bigint AS expired,
         COUNT(*) FILTER (WHERE ls.status = 'cancelled')::bigint AS cancelled,
+        COUNT(*) FILTER (WHERE ls.status = 'inactive')::bigint AS inactive,
         COUNT(*) FILTER (WHERE ls.status IS NULL)::bigint AS no_plan,
-        COALESCE(SUM(CASE
-          WHEN ls.status IN ('active', 'trialing') AND ls."billingInterval" = 'monthly' THEN ls.price
-          WHEN ls.status IN ('active', 'trialing') AND ls."billingInterval" = 'yearly' THEN ls.price / 12
+        -- Recurring revenue is what paying subscriptions bring in: a trial has not paid anything yet.
+        ROUND(COALESCE(SUM(CASE
+          WHEN ls.status = 'active' AND ls."billingInterval" = 'monthly' THEN ls.price
+          WHEN ls.status = 'active' AND ls."billingInterval" = 'yearly' THEN ls.price / 12
           ELSE 0
-        END), 0) AS mrr
+        END), 0), 2) AS mrr
       FROM organizers o
       LEFT JOIN latest_sub ls ON ls.organizer_id = o.id
       WHERE (${search ?? null}::text IS NULL OR o.name ILIKE '%' || ${search ?? null}::text || '%')
@@ -663,6 +666,7 @@ router.get("/subscriptions", async (req, res) => {
       expiringSoon: Number(summary?.expiring_soon ?? 0),
       expired: Number(summary?.expired ?? 0),
       cancelled: Number(summary?.cancelled ?? 0),
+      inactive: Number(summary?.inactive ?? 0),
       noPlan: Number(summary?.no_plan ?? 0),
       mrr: Number(summary?.mrr ?? 0),
     },

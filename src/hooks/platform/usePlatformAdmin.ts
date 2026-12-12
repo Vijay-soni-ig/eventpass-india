@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { fetchAllPages } from "@/lib/fetchAllPages";
 
 export interface PlatformPeriodMetric {
   current: number;
@@ -996,6 +997,7 @@ export interface PlatformSubscriptionsSummary {
   expiringSoon: number;
   expired: number;
   cancelled: number;
+  inactive: number;
   noPlan: number;
   mrr: number;
 }
@@ -1008,7 +1010,9 @@ export interface PlatformSubscriptionsPage {
   pageSize: number;
 }
 
-export function usePlatformSubscriptions(filters: { search?: string; status?: string; expiringSoon?: boolean; planId?: string; page?: number; limit?: number } = {}) {
+export type PlatformSubscriptionFilters = { search?: string; status?: string; expiringSoon?: boolean; planId?: string; page?: number; limit?: number };
+
+function subscriptionsQuery(filters: PlatformSubscriptionFilters) {
   const params = new URLSearchParams();
   if (filters.search) params.set("search", filters.search);
   if (filters.status) params.set("status", filters.status);
@@ -1016,11 +1020,25 @@ export function usePlatformSubscriptions(filters: { search?: string; status?: st
   if (filters.planId) params.set("planId", filters.planId);
   params.set("page", String(filters.page ?? 1));
   params.set("limit", String(filters.limit ?? 25));
-  const qs = params.toString();
+  return params.toString();
+}
+
+export function usePlatformSubscriptions(filters: PlatformSubscriptionFilters = {}) {
+  const qs = subscriptionsQuery(filters);
   return useQuery({
     queryKey: ["platform-subscriptions", filters],
     queryFn: () => api.get<PlatformSubscriptionsPage>(`/api/platform/subscriptions?${qs}`),
+    placeholderData: keepPreviousData,
   });
+}
+
+/** Every row the filters match, not just the page on screen — for the CSV export. */
+export async function fetchAllPlatformSubscriptions(filters: Omit<PlatformSubscriptionFilters, "page" | "limit">) {
+  const { items } = await fetchAllPages<PlatformSubscriptionRow>(async (page) => {
+    const result = await api.get<PlatformSubscriptionsPage>(`/api/platform/subscriptions?${subscriptionsQuery({ ...filters, page, limit: 100 })}`);
+    return { items: result.subscriptions, total: result.total };
+  });
+  return items;
 }
 
 // -------- Support tickets --------
