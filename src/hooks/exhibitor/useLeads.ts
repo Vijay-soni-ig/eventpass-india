@@ -61,11 +61,18 @@ function toQueryString(filters: object = {}) {
   return qs ? `?${qs}` : "";
 }
 
+/** The selected business, sent so lists and exports cover only it (the server checks it is one of the caller's). */
+function businessHeader(): Record<string, string> | undefined {
+  const businessId = getActiveExhibitorBusinessId();
+  return businessId ? { "X-Exhibitor-Business-Id": businessId } : undefined;
+}
+
 export function useLeads(filters: LeadFilters = {}, page = 1, pageSize = 25) {
   const query = toQueryString({ ...filters, page: String(page), pageSize: String(pageSize) });
+  const businessId = getActiveExhibitorBusinessId();
   return useQuery({
-    queryKey: ["leads", "list", filters, page, pageSize],
-    queryFn: () => api.get<PaginatedLeads>(`/api/leads${query}`),
+    queryKey: ["leads", "list", businessId ?? "all", filters, page, pageSize],
+    queryFn: () => api.get<PaginatedLeads>(`/api/leads${query}`, businessHeader()),
     placeholderData: (previousData) => previousData,
   });
 }
@@ -157,7 +164,7 @@ export async function exportLeads(filters: LeadFilters = {}) {
   const apiUrl = import.meta.env.VITE_API_URL || "";
   const token = getToken();
   const res = await fetch(`${apiUrl}/api/leads/export${toQueryString(filters)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...businessHeader() },
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
