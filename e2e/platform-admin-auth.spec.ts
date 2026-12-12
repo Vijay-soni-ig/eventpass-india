@@ -82,6 +82,34 @@ test.describe("Platform admin authentication routing", () => {
     await expect(restoredCategoryRow.getByText("Active", { exact: true })).toBeVisible();
   });
 
+  test("platform admin can add and archive an event language", async ({ page, request }) => {
+    const login = await request.post("/api/auth/login", {
+      data: { email: PLATFORM_ADMIN_EMAIL, password: PLATFORM_ADMIN_PASSWORD },
+    });
+    expect(login.status(), `platform admin login failed: ${await login.text()}`).toBe(200);
+    const body = await login.json();
+    await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), body.token);
+    await page.goto("/platform/event-languages");
+    await expect(page.getByRole("heading", { name: "Event languages" })).toBeVisible();
+    // The starter languages are there from the migration.
+    await expect(page.getByText("Hindi", { exact: true })).toBeVisible();
+
+    const name = `E2E Language ${Date.now()}`;
+    await page.getByRole("button", { name: "Add language" }).click();
+    await page.getByRole("dialog").getByLabel("Name *").fill(name);
+    await page.getByRole("dialog").getByRole("button", { name: "Create language" }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+    // The public filter list offers it, then stops offering it once archived.
+    const offered = async () => ((await (await request.get("/api/public/event-languages")).json()).languages as { name: string }[]).some((l) => l.name === name);
+    expect(await offered()).toBe(true);
+    const row = page.locator("div.rounded-lg.border").filter({ hasText: name }).first();
+    await row.getByRole("button", { name: "Archive" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
+    await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+    expect(await offered()).toBe(false);
+  });
+
   test("visitor cannot access protected platform pages by direct URL", async ({ page, request }) => {
     const suffix = Date.now().toString();
     const signup = await request.post("/api/auth/signup", {

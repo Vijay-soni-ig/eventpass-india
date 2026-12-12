@@ -217,7 +217,7 @@ export default function EventDetail() {
         <div className="overflow-hidden rounded-2xl border bg-card">
           <div className="h-56 w-full bg-muted sm:h-72 lg:h-80">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
           <div className="p-6 md:p-8">
-            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}</div>
+            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}{event.languages && event.languages.length > 0 && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.languages.map((language) => language.name).join(", ")}</span>}</div>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
               {showEventTickets && !ended && (

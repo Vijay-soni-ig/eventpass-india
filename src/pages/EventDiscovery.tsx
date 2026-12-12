@@ -13,7 +13,7 @@ import Footer from "@/components/layout/Footer";
 import { DateFilter } from "@/components/events/DateFilter";
 import { QuickFilters } from "@/components/events/QuickFilters";
 import { EventListCard } from "@/components/events/EventListCard";
-import { usePublicEventCategories, usePublicEventCities, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
+import { usePublicEventCategories, usePublicEventCities, usePublicEventLanguages, usePublicEvents, type PublicEventSort } from "@/hooks/usePublicEvents";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { EVENT_TYPE_LABELS, eventCountLabel, eventTypeLabel } from "@/lib/eventLabels";
@@ -41,6 +41,7 @@ export default function EventDiscovery() {
   const city = params.get("city") ?? "";
   const categoryId = params.get("categoryId") ?? params.get("category") ?? "";
   const genreId = params.get("genreId") ?? "";
+  const languageId = params.get("languageId") ?? "";
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
   const free = params.get("price") === "free";
@@ -52,6 +53,7 @@ export default function EventDiscovery() {
   const [search, setSearch] = useState(q);
 
   const categoriesQuery = usePublicEventCategories();
+  const languages = usePublicEventLanguages().data ?? [];
   const categories = categoriesQuery.data?.categories ?? [];
   const citiesQuery = usePublicEventCities();
   const cityOptions = useMemo(() => {
@@ -64,11 +66,11 @@ export default function EventDiscovery() {
   // Genres of the chosen category; the Genre filter shows only when it has some.
   const genres = categories.find((c) => c.id === categoryId)?.genres ?? [];
 
-  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
+  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, languageId: languageId || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && when === "upcoming");
+  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && when === "upcoming");
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -115,11 +117,13 @@ export default function EventDiscovery() {
 
   const categoryName = categories.find((c) => c.id === categoryId)?.name;
   const genreName = genres.find((g) => g.id === genreId)?.name;
+  const languageName = languages.find((l) => l.id === languageId)?.name;
   const chips = [
     q && { key: "q", label: `"${q}"`, clear: () => { setSearch(""); update("q", ""); } },
     eventType && { key: "eventType", label: eventTypeLabel(eventType), clear: () => update("eventType", "") },
     categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => setMany({ categoryId: "", genreId: "" }) },
     genreId && { key: "genreId", label: genreName ?? "Genre", clear: () => update("genreId", "") },
+    languageId && { key: "languageId", label: languageName ?? "Language", clear: () => update("languageId", "") },
     city && { key: "city", label: city, clear: () => update("city", "") },
     free && { key: "price", label: "Free", clear: () => update("price", "") },
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
@@ -210,6 +214,12 @@ export default function EventDiscovery() {
           <Select value={genreId || "ALL"} onValueChange={(value) => update("genreId", value === "ALL" ? "" : value)}>
             <SelectTrigger aria-label="Genre" className="min-h-10 sm:w-44"><SelectValue placeholder="All genres" /></SelectTrigger>
             <SelectContent><SelectItem value="ALL">All genres</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+        {languages.length > 0 && (
+          <Select value={languageId || "ALL"} onValueChange={(value) => update("languageId", value === "ALL" ? "" : value)}>
+            <SelectTrigger aria-label="Language" className="min-h-10 sm:w-44"><SelectValue placeholder="All languages" /></SelectTrigger>
+            <SelectContent><SelectItem value="ALL">All languages</SelectItem>{languages.map((language) => <SelectItem key={language.id} value={language.id}>{language.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
         <SearchableSelect

@@ -39,6 +39,7 @@ export function DashboardHeader({ onMenuToggle, workspaceName, profilePath, sett
         : query.includes("support") ? "/platform/support"
         : query.includes("audit") ? "/platform/audit-logs"
         : query.includes("categor") ? "/platform/event-categories"
+        : query.includes("language") ? "/platform/event-languages"
         : query.includes("report") ? "/platform/reports"
         : query.includes("setting") ? "/platform/settings"
         : "/platform/exhibitions"

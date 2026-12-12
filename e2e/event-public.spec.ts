@@ -21,6 +21,8 @@ test.describe("Universal public Event", () => {
     // The genre shows beside the category, and links to more events of that genre.
     await expect(page.getByText("E2E Keynotes", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "E2E Keynotes events" })).toHaveAttribute("href", /genreId=e2e-genre-keynotes/);
+    // And the languages it is held in.
+    await expect(page.getByText("E2E Konkani", { exact: true })).toBeVisible();
 
     // The public API only returns enabled modules (no `enabled` flag); the page
     // must still treat TICKETING as on and offer the ticket entry point.
@@ -205,6 +207,13 @@ test.describe("Universal public Event", () => {
     await page.getByRole("option", { name: event.genre.name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("genreId=" + event.genre.id));
     await expect(page.getByRole("button", { name: "Remove filter " + event.genre.name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+
+    // The Language filter narrows to events held in that language, and shows as a chip.
+    await page.getByRole("combobox", { name: "Language" }).click();
+    await page.getByRole("option", { name: "E2E Konkani", exact: true }).click();
+    await expect(page).toHaveURL(/languageId=e2e-language-konkani/);
+    await expect(page.getByRole("button", { name: "Remove filter E2E Konkani" })).toBeVisible();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     // The city filter is a searchable list of the cities that have events: type to narrow it, then pick one.

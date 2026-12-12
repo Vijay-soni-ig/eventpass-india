@@ -2246,6 +2246,21 @@ enum EventModule {
   ANALYTICS
 }
 
+/// A language an event can be held in. A global list managed by platform admins (like categories).
+model EventLanguage {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events    Event[]  @relation("EventLanguages")
+
+  @@index([active, sortOrder])
+  @@map("event_languages")
+}
+
 model EventCategory {
   id               String          @id @default(uuid())
   name             String
@@ -2410,6 +2425,8 @@ model Event {
   // Optional genre: an active sub-category of categoryId (Music -> Bollywood). Cleared when the category changes.
   genreId                     String?
   genre                       EventCategory?                    @relation("EventGenreEvents", fields: [genreId], references: [id], onDelete: SetNull)
+  // Languages the event is held in; platform admins manage the list.
+  languages                   EventLanguage[]                   @relation("EventLanguages")
   status                      EventStatus                       @default(DRAFT)
   visibility                  Visibility                        @default(public)
   // Same date-only semantics as Exhibition.startDate/endDate (@db.Date) —

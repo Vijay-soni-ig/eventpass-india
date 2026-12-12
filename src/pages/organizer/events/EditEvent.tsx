@@ -19,6 +19,7 @@ import { useEvent, useEventModules, useUpdateEvent, type EventStatus, type Proce
 import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import EventCategorySelector from "@/components/events/EventCategorySelector";
+import { EventLanguagesField } from "@/components/events/EventLanguagesField";
 import { useOrganizerEventGenres } from "@/hooks/platform/usePlatformAdmin";
 import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
@@ -60,7 +61,7 @@ export default function EditEvent() {
   );
 
   const [form, setForm] = useState({
-    title: "", description: "", categoryId: "", genreId: "", city: "", venue: "", venueId: null as string | null,
+    title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
@@ -75,6 +76,7 @@ export default function EditEvent() {
       description: event.description ?? "",
       categoryId: event.category?.id ?? "",
       genreId: event.genreId ?? "",
+      languageIds: (event.languages ?? []).map((language) => language.id),
       city: event.city ?? "",
       venue: event.venue ?? "",
       venueId: event.venueId ?? null,
@@ -167,6 +169,9 @@ export default function EditEvent() {
       return;
     }
 
+    const savedLanguageIds = (event.languages ?? []).map((language) => language.id);
+    const languagesChanged = form.languageIds.length !== savedLanguageIds.length || form.languageIds.some((id) => !savedLanguageIds.includes(id));
+
     updateEvent.mutate({
       id: event.id,
       data: {
@@ -175,6 +180,8 @@ export default function EditEvent() {
         categoryId: form.categoryId || null,
         // Only when changed, so a genre an admin has since switched off never blocks saving other fields.
         ...(form.genreId !== (event.genreId ?? "") ? { genreId: form.genreId || null } : {}),
+        // Only when changed, so a language an admin has since archived never blocks saving other fields.
+        ...(languagesChanged ? { languageIds: form.languageIds } : {}),
         ...(form.status !== event.status ? { status: form.status } : {}),
         visibility: form.visibility,
         city: form.city.trim(),
@@ -267,6 +274,7 @@ export default function EditEvent() {
             </div>
             <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           </div>
+          {!linkedExhibition && <EventLanguagesField value={form.languageIds} onChange={(languageIds) => setForm((current) => ({ ...current, languageIds }))} existing={event.languages} />}
           <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>
           <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>
           <div id="field-dates" className="grid gap-6 sm:grid-cols-2 md:col-span-2">

@@ -1416,3 +1416,69 @@ export function useMockCompletePlanRefund(organizerId: string) {
     onSuccess: () => invalidatePlanPurchase(queryClient, organizerId),
   });
 }
+
+export interface EventLanguage {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface PlatformEventLanguage extends EventLanguage {
+  active: boolean;
+  sortOrder: number;
+  /** How many events are held in this language. */
+  eventCount: number;
+}
+
+export function usePlatformEventLanguages(filters: { search?: string; active?: "true" | "all" } = {}) {
+  const params = new URLSearchParams({ active: filters.active ?? "true", limit: "100" });
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  return useQuery({
+    queryKey: ["platform-event-languages", filters],
+    queryFn: () => api.get<{ languages: PlatformEventLanguage[]; total: number }>(`/api/platform/event-languages?${params.toString()}`),
+  });
+}
+
+function useInvalidateEventLanguages() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ["platform-event-languages"] });
+    queryClient.invalidateQueries({ queryKey: ["event-languages"] });
+    queryClient.invalidateQueries({ queryKey: ["public-event-languages"] });
+  };
+}
+
+export function useCreateEventLanguage() {
+  const invalidate = useInvalidateEventLanguages();
+  return useMutation({
+    mutationFn: (data: { name: string; slug?: string; active?: boolean; sortOrder?: number }) =>
+      api.post<{ language: PlatformEventLanguage }>("/api/platform/event-languages", data).then((r) => r.language),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateEventLanguage() {
+  const invalidate = useInvalidateEventLanguages();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string; name?: string; slug?: string; active?: boolean; sortOrder?: number }) =>
+      api.patch<{ language: PlatformEventLanguage }>(`/api/platform/event-languages/${id}`, data).then((r) => r.language),
+    onSuccess: invalidate,
+  });
+}
+
+export function useArchiveEventLanguage() {
+  const invalidate = useInvalidateEventLanguages();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/platform/event-languages/${id}`),
+    onSuccess: invalidate,
+  });
+}
+
+/** The active languages an organizer can mark an event with. */
+export function useOrganizerEventLanguages() {
+  return useQuery({
+    queryKey: ["event-languages"],
+    queryFn: () => api.get<{ languages: EventLanguage[] }>("/api/event-languages").then((r) => r.languages),
+    staleTime: 5 * 60 * 1000,
+  });
+}

@@ -3,6 +3,8 @@ export interface UniversalEventListItem {
   categoryId: string | null; category: { id: string; name: string; slug: string } | null;
   /** Optional genre: a sub-category of the category (Music -> Bollywood). */
   genreId?: string | null; genre?: { id: string; name: string; slug: string } | null;
+  /** Languages the event is held in. */
+  languages?: { id: string; name: string; slug: string }[];
   status: string; visibility: string; startDate: string | null; endDate: string | null; startTime?: string | null; endTime?: string | null; timezone: string;
   venue: string | null; city: string | null;
   coverImageUrl: string | null;

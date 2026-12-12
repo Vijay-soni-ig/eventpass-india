@@ -1049,6 +1049,8 @@ const publicEventsQuerySchema = z.object({
   categoryId: z.string().optional(),
   // A genre (sub-category) of the category, e.g. Music -> Bollywood.
   genreId: z.string().optional(),
+  // Events held in this language (one of the event's languages).
+  languageId: z.string().optional(),
   city: z.string().trim().max(100).optional(),
   // Exhibitor discovery: venue state, and the price band of stalls that can still be booked.
   state: z.string().trim().max(100).optional(),
@@ -1071,6 +1073,12 @@ const publicEventsQuerySchema = z.object({
 // only the universal Event surface and never requires authentication.
 // PUBLISHED + public + not archived is the server-authoritative visibility
 // gate. Private/draft/paused/cancelled/archived Events are never returned.
+/** The active event languages, for the events page Language filter. */
+router.get("/event-languages", publicSearchRateLimit, async (_req, res) => {
+  const languages = await prisma.eventLanguage.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true } });
+  return res.json({ languages });
+});
+
 router.get("/event-categories", publicSearchRateLimit, async (_req, res) => {
   // Top-level categories, each with its active genres (sub-categories) for the Genre filter.
   const categories = await prisma.eventCategory.findMany({
@@ -1185,7 +1193,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { q, eventType, exhibitorEligible, categoryId, genreId, city, state, minPrice, maxPrice, price, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
+  const { q, eventType, exhibitorEligible, categoryId, genreId, languageId, city, state, minPrice, maxPrice, price, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
   const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
   const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
   const validDateFrom = parsedDateFrom && !Number.isNaN(parsedDateFrom.getTime()) ? parsedDateFrom : undefined;
@@ -1264,6 +1272,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
       : {}),
     ...(categoryId ? { categoryId } : {}),
     ...(genreId ? { genreId } : {}),
+    ...(languageId ? { languages: { some: { id: languageId } } } : {}),
     ...(city ? { city: { equals: city, mode: "insensitive" as const } } : {}),
     // Only events with an active physical venue carry a structured state.
     ...(state ? { physicalVenue: { is: { state: { equals: state, mode: "insensitive" as const }, status: "active" as const, archivedAt: null } } } : {}),
@@ -1303,6 +1312,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     categoryId: true,
     category: { select: { id: true, name: true, slug: true } },
     genre: { select: { id: true, name: true, slug: true } },
+    languages: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true } },
     status: true,
     visibility: true,
     startDate: true,
@@ -1413,6 +1423,7 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       categoryId: true,
       category: { select: { id: true, name: true, slug: true, description: true } },
       genre: { select: { id: true, name: true, slug: true } },
+      languages: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true } },
       status: true,
       visibility: true,
       startDate: true,
