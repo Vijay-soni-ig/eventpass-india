@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, Upload, Trash2, RotateCcw, Download } from "lucide-react";
+import { FileText, Upload, Trash2, RotateCcw, Download, CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -12,6 +12,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/apiClient";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DOCUMENT_REVIEW_LABEL, getKycMeta } from "@/lib/exhibitorKyc";
+import { DOCUMENT_CATEGORY_LABEL, REQUIRED_KYC_DOCUMENTS, canArchiveDocument, kycSubmitBlocker } from "@/lib/exhibitorDocuments";
+
+const REVIEW_BADGE: Record<ExhibitorDocument["reviewStatus"], string> = {
+  not_required: "inactive",
+  not_submitted: "pending",
+  pending_review: "in_progress",
+  approved: "approved",
+  rejected: "rejected",
+};
 
 export default function Documents() {
   const { user } = useAuth();
@@ -36,6 +48,7 @@ export default function Documents() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewMimeType, setPreviewMimeType] = useState<string | null>(null);
+  const [documentToArchive, setDocumentToArchive] = useState<ExhibitorDocument | null>(null);
   const previewRequestId = useRef(0);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const handlePreview = async (doc: ExhibitorDocument) => {
@@ -117,6 +130,10 @@ export default function Documents() {
   }
   if (isError) return <ErrorState description="Couldn't load documents." onRetry={() => refetch()} />;
 
+  const kycStatus = businessQuery.data?.kycWorkflowStatus;
+  const submitBlocker = kycSubmitBlocker(documents, kycStatus);
+  const activeCategories = new Set(documents.filter((doc) => !doc.archivedAt).map((doc) => doc.category));
+
   return (
     <div className="space-y-6">
       <div>
@@ -136,8 +153,9 @@ export default function Documents() {
       {canManage && (
         <div className="bg-card border border-border rounded-xl p-4 flex flex-col sm:flex-row gap-3 items-start sm:items-end">
           <div className="space-y-1.5 flex-1 w-full">
-            <label className="text-xs text-muted-foreground">Document name (optional)</label>
+            <label className="text-xs text-muted-foreground" htmlFor="document-name">Document name (optional)</label>
             <Input
+              id="document-name"
               placeholder="e.g., GST Certificate"
               value={pendingName}
               onChange={(e) => setPendingName(e.target.value)}
@@ -158,9 +176,37 @@ export default function Documents() {
       )}
 
       {canManage && businessQuery.data && (
-        <div className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div><p className="font-medium">Exhibitor KYC: {(businessQuery.data.kycWorkflowStatus ?? "not_started").replace(/_/g, " ")}</p><p className="text-sm text-muted-foreground">Upload categorized documents, then submit them for Super Admin review. Archive a rejected file before uploading its replacement.</p></div>
-          <Button onClick={() => submitKyc.mutate(undefined, { onSuccess: () => toast.success("KYC documents submitted for review"), onError: (err) => toast.error(err instanceof Error ? err.message : "KYC submission failed") })} disabled={submitKyc.isPending || !documents.some((doc) => !doc.archivedAt && doc.category !== "general" && doc.reviewStatus === "not_submitted")}>{submitKyc.isPending ? "Submitting..." : "Submit KYC for review"}</Button>
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="font-medium flex items-center gap-2">
+                Exhibitor KYC <StatusBadge status={getKycMeta(kycStatus).badge} label={getKycMeta(kycStatus).label} />
+              </p>
+              <p className="text-sm text-muted-foreground">Upload the documents below, then submit them for review. Archive a rejected file before uploading its replacement.</p>
+            </div>
+            <Button
+              onClick={() => submitKyc.mutate(undefined, { onSuccess: () => toast.success("KYC documents submitted for review"), onError: (err) => toast.error(err instanceof Error ? err.message : "KYC submission failed") })}
+              disabled={submitKyc.isPending || submitBlocker !== null}
+            >
+              {submitKyc.isPending ? "Submitting..." : "Submit KYC for review"}
+            </Button>
+          </div>
+          {!showArchived && (
+            <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm" aria-label="Required KYC documents">
+              {REQUIRED_KYC_DOCUMENTS.map((required) => {
+                const done = activeCategories.has(required.category);
+                return (
+                  <li key={required.category} className="flex items-center gap-1.5">
+                    {done ? <CheckCircle2 className="h-4 w-4 text-success-ink" aria-hidden="true" /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                    <span className={done ? "" : "text-muted-foreground"}>{required.label}</span>
+                    <span className="sr-only">{done ? "uploaded" : "not uploaded yet"}</span>
+                  </li>
+                );
+              })}
+              <li className="text-muted-foreground">GST certificate (optional)</li>
+            </ul>
+          )}
+          {submitBlocker && !showArchived && <p className="text-xs text-muted-foreground" role="status">{submitBlocker}</p>}
         </div>
       )}
       {documents.length === 0 ? (
@@ -173,7 +219,10 @@ export default function Documents() {
                 <FileText className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
                 <button type="button" onClick={() => void handlePreview(doc)} aria-label={`Preview ${doc.name}`} className="min-w-0 text-left hover:text-primary">
                   <span className="block truncate font-medium">{doc.name}</span>
-                  <span className="block text-xs text-muted-foreground">{doc.category.replace(/_/g, " ")} · {doc.reviewStatus.replace(/_/g, " ")}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {DOCUMENT_CATEGORY_LABEL[doc.category] ?? doc.category}
+                    {doc.reviewStatus !== "not_required" && <StatusBadge status={REVIEW_BADGE[doc.reviewStatus] ?? "pending"} label={DOCUMENT_REVIEW_LABEL[doc.reviewStatus] ?? doc.reviewStatus} />}
+                  </span>
                   {doc.rejectionReason && <span className="block text-xs text-destructive mt-1">Reason: {doc.rejectionReason}</span>}
                 </button>
               </div>
@@ -184,15 +233,40 @@ export default function Documents() {
                 <Button variant="ghost" size="icon" aria-label={`Restore ${doc.name}`} disabled={restoreDocument.isPending} onClick={() => handleRestore(doc.id)}>
                   <RotateCcw className="w-4 h-4" />
                 </Button>
-              ) : (
-                <Button variant="ghost" size="icon" aria-label={`Archive ${doc.name}`} disabled={deleteDocument.isPending} onClick={() => handleDelete(doc.id)}>
+              ) : canArchiveDocument(doc) ? (
+                <Button variant="ghost" size="icon" aria-label={`Archive ${doc.name}`} disabled={deleteDocument.isPending} onClick={() => setDocumentToArchive(doc)}>
                   <Trash2 className="w-4 h-4 text-destructive" />
                 </Button>
+              ) : (
+                // Submitted or approved KYC documents stay until the review is finished.
+                <span className="w-10" aria-hidden="true" />
               ))}
             </div>
           ))}
         </div>
       )}
+      <AlertDialog open={!!documentToArchive} onOpenChange={(open) => { if (!open) setDocumentToArchive(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive this document?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {documentToArchive ? `"${documentToArchive.name}" moves to Archived documents. ` : ""}You can restore it from there later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (documentToArchive) handleDelete(documentToArchive.id);
+                setDocumentToArchive(null);
+              }}
+            >
+              Archive document
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Dialog open={Boolean(previewDocument)} onOpenChange={(open) => { if (!open) closePreview(); }}>
         <DialogContent className="w-[calc(100%-2rem)] max-w-5xl h-[85vh] flex flex-col">
           <DialogHeader>
