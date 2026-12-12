@@ -71,7 +71,8 @@ const Header = () => {
   // On a city landing page the header's city control moves to that city's page, so the page and the control never disagree.
   const chooseCity = (next: string | null) => {
     setSelectedCity(next);
-    if (location.pathname.startsWith("/events/in/")) navigate(next ? landingPath(citySlugFromName(next), null) : "/events");
+    const [, first, second] = location.pathname.split("/");
+    if (first === "events" && second === "in") navigate(next ? landingPath(citySlugFromName(next), null) : "/events");
   };
 
   const handleSignOut = async () => {
