@@ -92,7 +92,8 @@ export default function EventWorkspaceLayout() {
           // Straight after going live, offer the share links (they live on Overview).
           if (nextStatus === "live" && exhibition.eventId) {
             setJustPublished(true);
-            if (currentSection !== "overview") navigate("/organizer/exhibitions/" + exhibition.id + "/overview");
+            // The event's Overview is the one overview: it opens the share links after a publish.
+            navigate(`/organizer/events/${exhibition.eventId}`, { state: { justPublished: true } });
           }
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update status"),
@@ -130,16 +131,13 @@ export default function EventWorkspaceLayout() {
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <h1 className="text-xl sm:text-2xl font-semibold break-words sm:truncate">{exhibition.name}</h1>
-              <StatusBadge status={exhibition.status} />
+              <StatusBadge status={exhibition.status} label={eventHub && exhibition.status === "live" ? "Published" : undefined} />
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mt-1">
               <span className="flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5" />
                 {exhibition.venue || "No venue set"}, {exhibition.city || "—"}
               </span>
-              {eventHub && (
-                <Link to={eventHub} className="text-primary hover:underline">Event overview</Link>
-              )}
               {exhibition.startDate && exhibition.endDate && (
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
@@ -173,6 +171,7 @@ export default function EventWorkspaceLayout() {
 
       <EventWorkspaceNav
         exhibitionId={exhibition.id}
+        eventId={exhibition.eventId}
         canViewApplications={canViewApplications}
         canManageStalls={canManageStalls}
         canManageTickets={canManageTickets}

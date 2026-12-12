@@ -223,7 +223,7 @@ export default function EditEvent() {
   return <div className="space-y-6">
     <div className="flex items-center gap-4">
       <Button variant="ghost" size="icon" onClick={() => navigate(`/organizer/events/${event.id}`)} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Button>
-      <PageHeader title="Edit event" description="Update the event details and lifecycle state." />
+      <PageHeader title={linkedExhibition ? <>{event.title} · Modules &amp; settings</> : "Edit event"} description={linkedExhibition ? "Switch parts of the event on or off, set visibility, times, the payment fee and how it appears in search." : "Update the event details and lifecycle state."} />
     </div>
 
     <UniversalEventWorkspaceNav eventId={event.id} />
@@ -231,7 +231,7 @@ export default function EditEvent() {
     {linkedExhibition && <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
       <p className="font-medium">Exhibition event</p>
       <p className="mt-1 text-muted-foreground">
-        Edit the name, dates and venue here. Applications, the floor plan, exhibitors and the public page are in the tabs above.
+        The cover image, refund policy, terms and add-ons are on the Details tab, and the public page is on Content. Name, dates and venue are the same details in both places: change them in either.
       </p>
     </div>}
 

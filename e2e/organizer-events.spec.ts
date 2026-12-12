@@ -152,9 +152,11 @@ test.describe("Organizer Universal Event flows", () => {
     const LINKED_EXHIBITION = "e2e-linked-exhibition-001";
 
     // The exhibition screens link back to the event's overview instead of a separate list.
-    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/overview`);
-    await expect(page.getByRole("link", { name: "Event overview", exact: true })).toHaveAttribute("href", `/organizer/events/${LINKED_EVENT}`);
+    // An exhibition that has an event has one overview, the event's: the old address lands there.
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/details`);
     await expect(page.getByRole("link", { name: "Back to event overview" })).toHaveAttribute("href", `/organizer/events/${LINKED_EVENT}`);
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/overview`);
+    await expect(page).toHaveURL(new RegExp(`/organizer/events/${LINKED_EVENT}$`));
 
     // With the Exhibition module on, its sections are tabs on the event hub. The seed leaves module
     // rows unset for this event, so the module list is answered here; the server still enforces it.

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useOutletContext, Link } from "react-router-dom";
+import { useOutletContext, Link, Navigate } from "react-router-dom";
 import { Store, Ticket, Users, CreditCard, Target, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTypes";
@@ -12,7 +12,17 @@ import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 import { getExhibitionChecklist } from "@/lib/publishChecklist";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
+/**
+ * An exhibition that has an event has one overview: the event's (status, sales, sharing, pause / cancel /
+ * archive). Anything that still opens this address lands there. Only an exhibition with no event keeps this page.
+ */
 export default function Overview() {
+  const { exhibition } = useOutletContext<EventWorkspaceContext>();
+  if (exhibition.eventId) return <Navigate to={`/organizer/events/${exhibition.eventId}`} replace />;
+  return <ExhibitionOnlyOverview />;
+}
+
+function ExhibitionOnlyOverview() {
   const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit, justPublished, clearJustPublished } = useOutletContext<EventWorkspaceContext>();
   const [shareOpen, setShareOpen] = useState(false);
   const { user } = useAuth();

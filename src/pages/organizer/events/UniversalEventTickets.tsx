@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { readableCode } from "@/lib/eventLabels";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -75,14 +75,8 @@ export default function UniversalEventTickets() {
   if (isError || !event) return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
 
   if (event.exhibition) {
-    return (
-      <div className="space-y-4">
-        {back}
-        <UniversalEventWorkspaceNav eventId={event.id} />
-        <ErrorState title="Tickets for this event are managed in its exhibition workspace" description="Open the exhibition workspace to manage ticket types for this event." />
-        <Button asChild variant="outline"><Link to={`/organizer/exhibitions/${event.exhibition.id}/tickets`}>Open exhibition tickets</Link></Button>
-      </div>
-    );
+    // An exhibition's tickets are managed in the exhibition screens, under the same tab bar.
+    return <Navigate to={`/organizer/exhibitions/${event.exhibition.id}/tickets`} replace />;
   }
 
   if (event.archivedAt) {

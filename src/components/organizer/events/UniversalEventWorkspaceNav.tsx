@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import LinkedEventTabs from "@/components/organizer/events/LinkedEventTabs";
 
 interface UniversalEventWorkspaceNavProps {
   eventId: string;
@@ -26,6 +27,8 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
   // One hub per event (UX review P1 #7): when the Exhibition module is on, its sections show up
   // here as tabs. They still render in the exhibition screens, which link back to this hub.
   const exhibitionBase = event?.exhibition && enabled.has("EXHIBITION") ? `/organizer/exhibitions/${event.exhibition.id}` : null;
+
+  if (event?.exhibition) return <LinkedEventTabs eventId={eventId} exhibitionId={event.exhibition.id} />;
 
   const items = [
     { label: "Overview", to: `/organizer/events/${eventId}`, icon: CalendarDays, show: true },
