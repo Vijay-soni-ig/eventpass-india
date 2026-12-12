@@ -10,8 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
+import { AccountPageHeading, VisitorAccountLayout } from "@/components/account/VisitorAccountLayout";
 import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
 import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
@@ -140,13 +139,8 @@ export default function MyTickets() {
   const isError = bookingsQuery.isError || eventTicketsQuery.isError;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container mx-auto py-8">
-        <div className="mb-6">
-          <h1 className="mb-2 font-display text-3xl font-semibold">My tickets</h1>
-          <p className="text-muted-foreground">Every ticket you've bought, with its QR code for entry.</p>
-        </div>
+    <VisitorAccountLayout>
+        <AccountPageHeading title="My tickets" description="Every ticket you've bought, with its QR code for entry." />
 
         <MyRegistrations />
 
@@ -189,8 +183,6 @@ export default function MyTickets() {
             })}
           </Tabs>
         )}
-      </main>
-      <Footer />
-    </div>
+    </VisitorAccountLayout>
   );
 }

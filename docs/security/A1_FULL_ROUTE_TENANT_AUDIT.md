@@ -36,6 +36,7 @@ A1 is not declared production-security-complete solely from this document.
 | /api/organizer/event-tickets | Organizer event/ticket ownership | VERIFIED |
 | /api/organizer/event-promo-codes | Organizer event ownership (ticketType:manage, ticketing module) | VERIFIED + cross-organizer regression |
 | /api/organizer/event-series | Organizer ownership of the source exhibition (exhibition:create) or of the series (event:view / event:update) | VERIFIED + cross-organizer regression |
+| /api/event-interests | Any signed-in user, acting only on their own rows; public events only | VERIFIED |
 | /api/organizer/event-checkout-questions | Organizer event ownership (ticketType:manage, ticketing module) | VERIFIED + cross-organizer regression |
 | /api/event-ticket-reservations | Visitor/order ownership + ticket availability | VERIFIED |
 | /api/event-ticket-orders | Visitor/order ownership | VERIFIED |

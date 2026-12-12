@@ -34,6 +34,9 @@ const LegacyBookingRoute = lazy(() => import("./pages/LegacyBookingRoute"));
 const StallBookingFlow = lazy(() => import("./pages/StallBookingFlow"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const InterestedEvents = lazy(() => import("./pages/InterestedEvents"));
+const FollowingOrganizers = lazy(() => import("./pages/FollowingOrganizers"));
+const AccountSupport = lazy(() => import("./pages/AccountSupport"));
 const MyTickets = lazy(() => import("./pages/MyTickets"));
 const TicketDetail = lazy(() => import("./pages/TicketDetail"));
 const EventTicketDetail = lazy(() => import("./pages/EventTicketDetail"));
@@ -193,6 +196,9 @@ const App = () => (
                 <Route path="/book/:id" element={<LegacyBookingRoute />} />
                 <Route path="/book-stall/:id" element={<StallBookingFlow />} />
                 <Route path="/saved-events" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/interested" element={<ProtectedRoute><InterestedEvents /></ProtectedRoute>} />
+                <Route path="/following" element={<ProtectedRoute><FollowingOrganizers /></ProtectedRoute>} />
+                <Route path="/account/support" element={<ProtectedRoute><AccountSupport /></ProtectedRoute>} />
                 {/* Backward-compatible alias for existing bookmarks/links. Visitor navigation uses /saved-events. */}
                 <Route path="/dashboard" element={<Navigate to="/saved-events" replace />} />
                 {/* Public "become an organizer" entry: any signed-in user, no dashboard shell. POST /api/exhibitions bootstraps their organizer on first use. */}
