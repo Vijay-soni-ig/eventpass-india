@@ -89,7 +89,11 @@ export async function renderPoster(canvas: HTMLCanvasElement, input: PosterInput
 
   ctx.font = `600 ${Math.round(width * (wide ? 0.022 : 0.028))}px ${fontFamily}`;
   ctx.fillStyle = mutedColour;
-  ctx.fillText(input.displayUrl, margin, bottom);
+  // A long address is cut with an ellipsis rather than running under the QR code (the QR is the real link).
+  let shownUrl = input.displayUrl;
+  while (shownUrl.length > 8 && ctx.measureText(shownUrl).width > textWidth) shownUrl = shownUrl.slice(0, -2);
+  if (shownUrl !== input.displayUrl) shownUrl = `${shownUrl.trimEnd()}…`;
+  ctx.fillText(shownUrl, margin, bottom);
   const urlTop = bottom - Math.round(width * 0.04);
 
   const detailSize = Math.round(width * (wide ? 0.03 : 0.036));

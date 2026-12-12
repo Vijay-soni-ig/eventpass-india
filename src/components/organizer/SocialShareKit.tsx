@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Download, ImageIcon, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,8 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
   const [caption, setCaption] = useState(generated);
   const [copied, setCopied] = useState(false);
   const [rendered, setRendered] = useState<"loading" | "ready" | "failed">("loading");
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The dialog body mounts a moment after it opens, so the canvas is held in state: the poster is drawn once it exists.
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
 
   // Choosing another platform writes a fresh caption for it.
   useEffect(() => { setCaption(generated); }, [generated]);
@@ -32,9 +33,7 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
   const spec = POSTER_FORMATS.find((item) => item.value === format) ?? POSTER_FORMATS[0];
 
   useEffect(() => {
-    if (!open) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!open || !canvas) return;
     let cancelled = false;
     setRendered("loading");
     renderPoster(canvas, {
@@ -44,10 +43,9 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
       displayUrl: eventUrl.replace(/^https?:\/\//, ""),
     }).then((ok) => { if (!cancelled) setRendered(ok ? "ready" : "failed"); }).catch(() => { if (!cancelled) setRendered("failed"); });
     return () => { cancelled = true; };
-  }, [open, event, format, eventUrl]);
+  }, [open, canvas, event, format, eventUrl]);
 
   const downloadPoster = () => {
-    const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.toBlob((blob) => {
       if (!blob) { toast.error("Could not make the poster"); return; }
@@ -105,7 +103,7 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
             <p className="text-xs text-muted-foreground">{spec.hint} · {spec.width} × {spec.height}</p>
             <div className="flex justify-center rounded-lg border bg-muted/30 p-3">
               <canvas
-                ref={canvasRef}
+                ref={setCanvas}
                 role="img"
                 aria-label={`Poster preview for ${event.title}`}
                 className="h-auto max-h-[52vh] w-auto max-w-full rounded-md"

@@ -38,7 +38,7 @@ export function TicketTransferDialog({ ticketId, eventTitle }: { ticketId: strin
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="print:hidden"><Send className="mr-2 h-4 w-4" aria-hidden="true" />Send to someone else</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Send this ticket to someone else</DialogTitle>
           <DialogDescription>
@@ -56,7 +56,7 @@ export function TicketTransferDialog({ ticketId, eventTitle }: { ticketId: strin
         >
           <div className="space-y-1.5">
             <Label htmlFor={`transfer-email-${ticketId}`}>Their EventPass email</Label>
-            <Input id={`transfer-email-${ticketId}`} type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} autoComplete="off" placeholder="friend@example.com" />
+            <Input id={`transfer-email-${ticketId}`} type="email" value={email} maxLength={254} onChange={(e) => { setEmail(e.target.value); setError(""); }} autoComplete="off" placeholder="friend@example.com" />
             <p className="text-xs text-muted-foreground">They need an account with this email. If they don't have one yet, ask them to sign up first.</p>
           </div>
           {error && <p className="text-sm text-destructive" role="alert">{error}</p>}

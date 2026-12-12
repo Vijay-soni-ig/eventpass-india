@@ -55,7 +55,7 @@ export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, on
 
   return (
     <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (next) { setRows([{ startDate: "", city: "" }]); setError(""); } }}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Repeat “{name}”</DialogTitle>
           <DialogDescription>
