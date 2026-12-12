@@ -19,6 +19,7 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PRIMARY_CITIES } from "@/lib/discovery";
 import { Check } from "lucide-react";
 import { useTheme } from "next-themes";
+import { CategoryStrip } from "@/components/layout/CategoryStrip";
 
 // UI-02A: this was a locally-defined array duplicating (and, for
 // "Bangalore" vs the real seeded "Bengaluru", actually diverging from) the
@@ -110,12 +111,13 @@ const Header = () => {
             <Link to="/about" className="hover:text-background transition-colors">About Us</Link>
           </div>
           <div className="flex items-center gap-4">
+            <Link to="/pricing" className="hover:text-background transition-colors">Pricing</Link>
             <Link to="/organizers" className="hover:text-background transition-colors flex items-center gap-1">
               <Building2 className="w-3 h-3" />
-              For Exhibitors
+              For organizers
             </Link>
             <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)]">
-              List your exhibition
+              List your event
             </Link>
           </div>
         </div>
@@ -206,18 +208,6 @@ const Header = () => {
                 )}
               >
                 Events
-              </Link>
-
-              <Link
-                to="/pricing"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  isActive("/pricing")
-                    ? "text-primary bg-primary/5"
-                    : "text-foreground/70 hover:text-foreground hover:bg-muted"
-                )}
-              >
-                Pricing
               </Link>
 
               <DropdownMenu>
@@ -358,7 +348,7 @@ const Header = () => {
                   ))}
                 </div>
                 <Link to="/exhibitors" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
-                  For Exhibitors
+                  For organizers
                 </Link>
                 
                 <div className="border-t border-border my-3" />
@@ -369,7 +359,7 @@ const Header = () => {
                   onClick={() => setIsMenuOpen(false)}
                 >
                   <Building2 className="w-4 h-4" />
-                  List your exhibition
+                  List your event
                 </Link>
                 {user ? (
                   <>
@@ -411,6 +401,7 @@ const Header = () => {
             </div>
           )}
         </div>
+        <CategoryStrip />
       </header>
     </>
   );

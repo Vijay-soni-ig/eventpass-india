@@ -255,7 +255,7 @@ const AboutUs = () => {
             </Button>
             <Button asChild variant="outline" size="lg">
               <Link to={listExhibitionHref}>
-                List your exhibition
+                List your event
               </Link>
             </Button>
           </div>
