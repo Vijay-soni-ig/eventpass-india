@@ -33,6 +33,8 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/events | Organizer-owned canonical Event, venue allocation, and event modules |
 | /api/event-categories | Canonical category reads |
 | /api/platform/event-categories | Super-admin category management |
+| /api/event-languages | Organizer reads of the active event languages |
+| /api/platform/event-languages | Super-admin event language management |
 | /api/platform/cities | Super-admin city catalogue management |
 | /api/platform/homepage-banners | Super-admin review of homepage banner requests (approve, which holds the position and asks the organizer to pay, or waive the fee with a recorded reason; pause; reject), the per-position rate card, and full refunds of paid banners. An approved banner is public only inside its window, once paid (or fee-waived), and while its event is public |
 | /api/bookings | Organizer booking ownership + buyer ownership |

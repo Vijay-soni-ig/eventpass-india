@@ -5,6 +5,7 @@ const prisma = new PrismaClient();
 
 const E2E_CATEGORY_ID = "e2e-category-conferences";
 const E2E_GENRE_ID = "e2e-genre-keynotes";
+const E2E_LANGUAGE_ID = "e2e-language-konkani";
 
 async function main() {
   // Many e2e flows create several standalone events as the seeded organizers. The Starter free trial allows one
@@ -24,6 +25,13 @@ async function main() {
     create: { id: E2E_GENRE_ID, name: "E2E Keynotes", slug: "e2e-conferences-keynotes", parentCategoryId: E2E_CATEGORY_ID, active: true },
   });
 
+  // A language the public event is held in, for the Language filter and the detail page.
+  await prisma.eventLanguage.upsert({
+    where: { id: E2E_LANGUAGE_ID },
+    update: { name: "E2E Konkani", slug: "e2e-konkani", active: true },
+    create: { id: E2E_LANGUAGE_ID, name: "E2E Konkani", slug: "e2e-konkani", active: true },
+  });
+
   await prisma.event.upsert({
     where: { id: "e2e-public-event-001" },
     update: {
@@ -35,6 +43,7 @@ async function main() {
       eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID,
       genreId: E2E_GENRE_ID,
+      languages: { set: [{ id: E2E_LANGUAGE_ID }] },
       status: "PUBLISHED",
       visibility: "public",
       startDate: at("2026-12-10T00:00:00.000Z"),
@@ -56,6 +65,7 @@ async function main() {
       eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID,
       genreId: E2E_GENRE_ID,
+      languages: { connect: [{ id: E2E_LANGUAGE_ID }] },
       status: "PUBLISHED",
       visibility: "public",
       startDate: at("2026-12-10T00:00:00.000Z"),

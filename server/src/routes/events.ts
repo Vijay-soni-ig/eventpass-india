@@ -16,6 +16,7 @@ import { httpUrl } from "../lib/httpUrl";
 import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { genreAfterCategoryChange, InvalidGenreError, resolveGenreId } from "../lib/eventGenre";
+import { InvalidEventLanguageError, MAX_EVENT_LANGUAGES, resolveEventLanguageIds } from "../lib/eventLanguageSelection";
 import {
   EventCancellationError,
   cancelEvent,
@@ -208,7 +209,7 @@ async function loadAuthorizedEvent(eventId: string, req: import("express").Reque
   // Exhibition route's loadWithPermission (routes/exhibitions.ts).
   return prisma.event.findFirst({
     where: { id: eventId, organizerId: { in: permittedOrganizerIds } },
-    include: { category: true, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } }, exhibition: { select: { id: true } } },
+    include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } }, exhibition: { select: { id: true } } },
   });
 }
 
@@ -293,6 +294,8 @@ const createEventSchema = z.object({
   categoryId: z.string().optional(),
   // Optional genre: an active sub-category of the chosen category.
   genreId: z.string().nullable().optional(),
+  // Languages the event is held in (platform-managed list).
+  languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES).optional(),
   status: z.enum(EVENT_STATUS_VALUES).default("DRAFT"),
   visibility: z.enum(["public", "private"]).default("public"),
   startDate: dateString.optional(),
@@ -404,7 +407,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   if (!(await isExhibitionCreationAllowed())) {
     return res.status(403).json({ error: "New event creation is temporarily disabled." });
   }
-  const { eventType, category, categoryId, genreId, modules, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { eventType, category, categoryId, genreId, languageIds, modules, startDate, endDate, venueId, ...rest } = parsed.data;
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   // ETX-EVENT-001C's critical architecture rule: POST /api/exhibitions
@@ -503,6 +506,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
       await assertCanCreateStandaloneEvent(tx, organizerId);
       resolvedCategoryId = await resolveCanonicalCategoryId(tx, categoryId, category);
       const resolvedGenreId = await resolveGenreId(tx, genreId, resolvedCategoryId);
+      const resolvedLanguageIds = await resolveEventLanguageIds(tx, languageIds);
       const created = await tx.event.create({
       data: {
         ...rest,
@@ -511,6 +515,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         ownerId: req.user!.id,
         categoryId: resolvedCategoryId,
         genreId: resolvedGenreId ?? null,
+        ...(resolvedLanguageIds?.length ? { languages: { connect: resolvedLanguageIds.map((id) => ({ id })) } } : {}),
         venueId: resolvedVenueId ?? null,
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
@@ -531,14 +536,14 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         data: moduleTypes.map((moduleType) => ({ eventId: created.id, moduleType })),
       });
     }
-      return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } } });
+      return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } } });
     });
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
       return sendEntitlementError(res, err);
     }
-    if (err instanceof InvalidGenreError) return res.status(400).json({ error: err.message });
+    if (err instanceof InvalidGenreError || err instanceof InvalidEventLanguageError) return res.status(400).json({ error: err.message });
     if (err instanceof Error && (err.message.includes("active Event Category") || err.message.includes("venueId must reference"))) {
       return res.status(400).json({ error: err.message });
     }
@@ -564,6 +569,8 @@ const updateEventSchema = z
     categoryId: z.string().nullable(),
     // Not mirrored from a linked Exhibition, so it is editable on linked Events too.
     genreId: z.string().nullable(),
+    // Replaces the event's languages. Not mirrored from a linked Exhibition.
+    languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES),
     status: z.enum(EVENT_STATUS_VALUES),
     visibility: z.enum(["public", "private"]),
     // null clears the date — only allowed while the Event is still a draft (checked in the handler).
@@ -642,7 +649,7 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     }
   }
 
-  const { category, categoryId, genreId, startDate, endDate, venueId, ...rest } = parsed.data;
+  const { category, categoryId, genreId, languageIds, startDate, endDate, venueId, ...rest } = parsed.data;
   if ((startDate === null || endDate === null) && existing.status !== "DRAFT") {
     return res.status(400).json({ error: "Event dates can only be cleared while the event is a draft." });
   }
@@ -684,6 +691,14 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     if (err instanceof InvalidGenreError) return res.status(400).json({ error: err.message });
     throw err;
   }
+  let languageUpdate: { languages?: { set: Array<{ id: string }> } } = {};
+  try {
+    const resolvedLanguageIds = await resolveEventLanguageIds(prisma, languageIds, existing.id);
+    if (resolvedLanguageIds !== undefined) languageUpdate = { languages: { set: resolvedLanguageIds.map((id) => ({ id })) } };
+  } catch (err) {
+    if (err instanceof InvalidEventLanguageError) return res.status(400).json({ error: err.message });
+    throw err;
+  }
 
   let event;
   try {
@@ -695,11 +710,12 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
         ...rest,
         ...(resolvedCategoryId !== undefined ? { categoryId: resolvedCategoryId } : {}),
         ...genreUpdate,
+        ...languageUpdate,
         ...(resolvedVenueId !== undefined ? { venueId: resolvedVenueId } : {}),
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
       },
-        include: { category: true, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } },
+        include: { category: true, languages: { select: { id: true, name: true } }, moduleEnablements: true, physicalVenue: { select: { id: true, name: true, city: true } } },
       });
     });
   } catch (err) {
