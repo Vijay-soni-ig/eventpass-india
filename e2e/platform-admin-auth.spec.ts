@@ -498,7 +498,7 @@ test.describe("Platform admin authentication routing", () => {
     await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Visitors", exact: true })).toBeVisible();
-    await expect(page.getByPlaceholder("Search by name or email...")).toBeVisible();
+    await expect(page.getByPlaceholder("Search by name, email or phone...")).toBeVisible();
   });
 
   test("platform exhibitor list API failures are announced and recover through retry", async ({ page, request }) => {

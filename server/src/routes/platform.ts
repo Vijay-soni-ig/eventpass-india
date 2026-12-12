@@ -1437,26 +1437,33 @@ router.get("/exhibitors/:id/audit", async (req, res) => {
 // -------- Visitors --------
 
 const visitorsListQuerySchema = z.object({
-  search: z.string().optional(),
+  search: z.string().trim().max(120).optional(),
   suspended: z.enum(["true", "false"]).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
 
 router.get("/visitors", async (req, res) => {
   const parsed = visitorsListQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const { search, suspended } = parsed.data;
+  const { search, suspended, page, pageSize } = parsed.data;
 
-  // Anyone who bought through the Event checkout or an older booking.
+  // Anyone who bought through the Event checkout or an older booking. One page at a time, with the total, so every
+  // visitor can be reached and searched (the list used to stop at the newest 200).
+  const where: Prisma.UserWhereInput = {
+    OR: [{ ticketBookings: { some: {} } }, { eventTicketOrders: { some: {} } }],
+    ...(search ? { AND: [{ OR: [{ email: { contains: search, mode: "insensitive" } }, { fullName: { contains: search, mode: "insensitive" } }, { phone: { contains: search } }] }] } : {}),
+    ...(suspended ? { suspended: suspended === "true" } : {}),
+  };
+  const total = await prisma.user.count({ where });
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const users = await prisma.user.findMany({
-    where: {
-      OR: [{ ticketBookings: { some: {} } }, { eventTicketOrders: { some: {} } }],
-      ...(search ? { AND: [{ OR: [{ email: { contains: search, mode: "insensitive" } }, { fullName: { contains: search, mode: "insensitive" } }] }] } : {}),
-      ...(suspended ? { suspended: suspended === "true" } : {}),
-    },
+    where,
     select: { id: true, fullName: true, email: true, phone: true, suspended: true, createdAt: true },
-    orderBy: { createdAt: "desc" },
-    take: 200,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    skip: (currentPage - 1) * pageSize,
+    take: pageSize,
   });
   const totals = await visitorTotals(users.map((u) => u.id));
 
@@ -1477,7 +1484,7 @@ router.get("/visitors", async (req, res) => {
       totalSpent: t?.spent ?? 0,
     };
   });
-  res.json({ visitors });
+  res.json({ visitors, total, page: currentPage, pageSize });
 });
 
 router.get("/visitors/:id", async (req, res) => {

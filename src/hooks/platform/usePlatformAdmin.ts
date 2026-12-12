@@ -788,14 +788,25 @@ export interface PlatformVisitorListItem {
   totalSpent: number;
 }
 
-export function usePlatformVisitors(filters: { search?: string; suspended?: boolean } = {}) {
+export interface PlatformVisitorsPage {
+  visitors: PlatformVisitorListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** One page of visitors (newest first) with the total; filters and paging run on the server. */
+export function usePlatformVisitorsPage(filters: { search?: string; suspended?: boolean; page?: number; pageSize?: number } = {}) {
   const params = new URLSearchParams();
   if (filters.search) params.set("search", filters.search);
   if (filters.suspended !== undefined) params.set("suspended", String(filters.suspended));
+  if (filters.page && filters.page > 1) params.set("page", String(filters.page));
+  if (filters.pageSize) params.set("pageSize", String(filters.pageSize));
   const qs = params.toString();
   return useQuery({
     queryKey: ["platform-visitors", filters],
-    queryFn: () => api.get<{ visitors: PlatformVisitorListItem[] }>(`/api/platform/visitors${qs ? `?${qs}` : ""}`).then((r) => r.visitors),
+    queryFn: () => api.get<PlatformVisitorsPage>(`/api/platform/visitors${qs ? `?${qs}` : ""}`),
+    placeholderData: (previous) => previous,
   });
 }
 
