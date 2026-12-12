@@ -4,6 +4,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { prisma } from "../lib/prisma";
 import { eventTypeSales } from "../lib/organizerTicketTypes";
+import { eventAnalyticsLegacy } from "../lib/eventAnalyticsLegacy";
 
 const TREND_DAYS = 30;
 
@@ -33,7 +34,7 @@ router.get("/:id", async (req, res) => {
   const event = organizerIds.length
     ? await prisma.event.findFirst({
         where: { id: eventId.data, organizerId: { in: organizerIds }, archivedAt: null },
-        select: { id: true, organizerId: true, title: true, status: true, startDate: true, endDate: true, timezone: true, moduleEnablements: { where: { moduleType: "ANALYTICS", enabled: true }, select: { id: true } } },
+        select: { id: true, organizerId: true, title: true, status: true, startDate: true, endDate: true, timezone: true, exhibition: { select: { id: true } }, moduleEnablements: { where: { moduleType: "ANALYTICS", enabled: true }, select: { id: true } } },
       })
     : null;
   if (!event) return res.status(404).json({ error: "Event not found" });
@@ -108,17 +109,33 @@ router.get("/:id", async (req, res) => {
     _count: { _all: true },
     _sum: { quantity: true, totalAmount: true },
   });
+  const timezone = safeTimezone(event.timezone);
+  // An exhibition's older bookings (sold before the Event checkout) count too, as the check-in screen counts them.
+  const legacy = await eventAnalyticsLegacy(event.exhibition?.id, timezone, new Date(Date.now() - (TREND_DAYS + 1) * 86_400_000), canSeeFinancials);
+  tickets.total += legacy.tickets.total;
+  tickets.active += legacy.tickets.active;
+  tickets.used += legacy.tickets.used;
+  tickets.refunded += legacy.tickets.refunded;
   const salesBySource = sourceRows
     .map((row) => ({
       source: row.source,
       orders: row._count._all,
       tickets: row._sum.quantity ?? 0,
       revenue: canSeeFinancials ? Number(row._sum.totalAmount ?? 0) : null,
-    }))
-    .sort((a, b) => b.orders - a.orders);
+    }));
+  if (legacy.direct.orders > 0) {
+    const direct = salesBySource.find((row) => !row.source);
+    if (direct) {
+      direct.orders += legacy.direct.orders;
+      direct.tickets += legacy.direct.tickets;
+      if (direct.revenue !== null) direct.revenue += legacy.direct.revenue;
+    } else {
+      salesBySource.push({ source: null, orders: legacy.direct.orders, tickets: legacy.direct.tickets, revenue: canSeeFinancials ? legacy.direct.revenue : null });
+    }
+  }
+  salesBySource.sort((a, b) => b.orders - a.orders);
 
   // Tickets sold per day (paid orders, by when they were placed) over the last 30 days.
-  const timezone = safeTimezone(event.timezone);
   const days = lastDays(timezone);
   const trendRows = await prisma.$queryRaw<Array<{ day: string; orders: bigint; tickets: bigint }>>`
     SELECT to_char(o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timezone}, 'YYYY-MM-DD') AS day,
@@ -131,7 +148,11 @@ router.get("/:id", async (req, res) => {
      GROUP BY 1
   `;
   const byDay = new Map(trendRows.map((row) => [row.day, row]));
-  const salesTrend = days.map((day) => ({ date: day, orders: Number(byDay.get(day)?.orders ?? 0), tickets: Number(byDay.get(day)?.tickets ?? 0) }));
+  const salesTrend = days.map((day) => ({
+    date: day,
+    orders: Number(byDay.get(day)?.orders ?? 0) + (legacy.trend.get(day)?.orders ?? 0),
+    tickets: Number(byDay.get(day)?.tickets ?? 0) + (legacy.trend.get(day)?.tickets ?? 0),
+  }));
 
   const typeSales = await eventTypeSales(ticketTypes.map((type) => type.id), new Date());
 
@@ -146,14 +167,14 @@ router.get("/:id", async (req, res) => {
       // it must not lower the rate (the organizer dashboard's attendance rate uses the same definition).
       checkInRate: tickets.active + tickets.used ? Math.round((tickets.used / (tickets.active + tickets.used)) * 10000) / 100 : 0,
     },
-    checkIns: { total: checkInCount },
+    checkIns: { total: checkInCount + legacy.checkIns },
     orders: {
-      paid: paidOrders,
-      refunded: refundedOrders,
-      grossPaid: canSeeFinancials ? paidRevenue?._sum.totalAmount ?? 0 : null,
-      refundedAmount: canSeeFinancials ? refundedRevenue?._sum.refundedAmount ?? 0 : null,
+      paid: paidOrders + legacy.orders.paid,
+      refunded: refundedOrders + legacy.orders.refunded,
+      grossPaid: canSeeFinancials ? Number(paidRevenue?._sum.totalAmount ?? 0) + legacy.grossPaid : null,
+      refundedAmount: canSeeFinancials ? Number(refundedRevenue?._sum.refundedAmount ?? 0) + legacy.refundedAmount : null,
       netTicketRevenue: canSeeFinancials
-        ? Number(paidRevenue?._sum.totalAmount ?? 0) - Number(refundedRevenue?._sum.refundedAmount ?? 0)
+        ? Number(paidRevenue?._sum.totalAmount ?? 0) + legacy.grossPaid - (Number(refundedRevenue?._sum.refundedAmount ?? 0) + legacy.refundedAmount)
         : null,
     },
     ticketTypes: ticketTypes.map((type) => ({
