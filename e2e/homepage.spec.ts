@@ -15,6 +15,14 @@ test.describe("Homepage positioning", () => {
     await expect(page.getByRole("heading", { name: "Why ExhibitTix" })).toHaveCount(0);
   });
 
+  test("shows a Most popular rail, and a Free events rail only when some event is free", async ({ page }) => {
+    await page.route("**/api/public/events?*price=free*", (route) => route.fulfill({ json: { events: [], total: 0, page: 1, pageSize: 8 } }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Most popular", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "See all" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Free events", exact: true })).toHaveCount(0);
+  });
+
   test("the top of the page is a banner slider with pictures only, no search box or headline text", async ({ page }) => {
     await page.goto("/");
     const slider = page.getByRole("region", { name: "Featured events" }).first();

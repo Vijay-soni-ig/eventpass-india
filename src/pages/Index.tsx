@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Search, Ticket, QrCode, Building2, CalendarClock, Megaphone } from "lucide-react";
+import { Calendar, Search, Ticket, QrCode, Building2, CalendarClock, Megaphone, Flame, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,7 @@ import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Rail } from "@/components/home/Rail";
+import { EventsQueryRail } from "@/components/home/EventsQueryRail";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { eventCoverPhotoSources, pickEventCoverPhoto } from "@/lib/eventCoverPhoto";
 import { EventPosterCard } from "@/components/home/EventPosterCard";
@@ -209,6 +210,15 @@ const Index = () => {
               ))}
             </Rail>
 
+            {/* Most popular: saves, tickets and registrations, the same order as the "Most popular" sort. */}
+            <EventsQueryRail
+              id="home-popular"
+              title={<span className="flex items-center gap-2"><Flame className="h-5 w-5 text-primary" aria-hidden="true" />Most popular</span>}
+              subtitle="Events people are saving and booking."
+              params={{ sort: "popular" }}
+              seeAllTo="/events?sort=popular"
+            />
+
             {/* Upcoming events */}
             {upcomingAll.length > 0 && (
               <Rail
@@ -257,6 +267,16 @@ const Index = () => {
                 )}
               </Rail>
             )}
+
+            {/* Free events: at least one free ticket type, the same filter as the "Free" link under the header. */}
+            <EventsQueryRail
+              id="home-free"
+              title={<span className="flex items-center gap-2"><Gift className="h-5 w-5 text-primary" aria-hidden="true" />Free events</span>}
+              subtitle="Free to attend, no payment needed."
+              params={{ price: "free" }}
+              seeAllTo="/events?price=free"
+              tag="Free"
+            />
 
             {/* Popular cities */}
             {cities.length > 0 && (
