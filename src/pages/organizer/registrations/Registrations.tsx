@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, Mail, ChevronLeft, ChevronRight, Download, NotebookPen, Search, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
-import { useEvents } from "@/hooks/useEvents";
+import { useAllEvents } from "@/hooks/useEvents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -77,7 +77,7 @@ const toDraft = (settings: Settings) => ({
 
 export default function OrganizerRegistrations() {
   const [params, setParams] = useSearchParams();
-  const { data: eventsData, isLoading: eventsLoading } = useEvents({ page: 1, limit: 100 });
+  const { data: eventsData, isLoading: eventsLoading } = useAllEvents();
   const events = (eventsData?.events ?? []).filter((event) => event.moduleEnablements?.some((module) => module.moduleType === "REGISTRATION" && module.enabled));
   const requestedEventId = params.get("eventId");
   const eventId = requestedEventId && events.some((event) => event.id === requestedEventId) ? requestedEventId : events[0]?.id || "";

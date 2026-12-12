@@ -13,7 +13,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCurrency } from "@/lib/utils";
-import { useEvents } from "@/hooks/useEvents";
+import { useAllEvents } from "@/hooks/useEvents";
 import { sourceLabel } from "@/lib/trafficSource";
 
 interface Analytics {
@@ -61,7 +61,7 @@ function SalesTrend({ trend }: { trend: NonNullable<Analytics["salesTrend"]> }) 
 }
 
 export default function EventAnalytics() {
-  const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useEvents({ page: 1, limit: 100 });
+  const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useAllEvents();
   const events = useMemo(() => data?.events ?? [], [data]);
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get("eventId");
