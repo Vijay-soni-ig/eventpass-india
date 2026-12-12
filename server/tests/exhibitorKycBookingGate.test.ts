@@ -279,6 +279,12 @@ test("end to end: KYC approved through the real review workflow is what unlocks 
   const panId = await upload("pan_card", "pan.pdf");
   const registrationId = await upload("business_registration", "registration.pdf");
 
+  // Submitting needs the PAN and registration number the documents are checked against.
+  const noNumbers = await fetch(`${baseUrl}/api/documents/kyc/submit`, { method: "POST", headers: { Authorization: `Bearer ${ctx.exhibitorToken}`, "Content-Type": "application/json" }, body: "{}" });
+  assert.equal(noNumbers.status, 400, await noNumbers.clone().text());
+  assert.match((await noNumbers.json()).error, /PAN and business registration number/);
+  await prisma.exhibitorBusiness.update({ where: { id: ctx.businessId }, data: { pan: "ABCDE1234F", registrationNumber: "U74999DL2020PTC123456" } });
+
   const submit = await fetch(`${baseUrl}/api/documents/kyc/submit`, { method: "POST", headers: { Authorization: `Bearer ${ctx.exhibitorToken}`, "Content-Type": "application/json" }, body: "{}" });
   assert.equal(submit.status, 200, await submit.clone().text());
   assert.equal((await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: ctx.businessId } })).kycWorkflowStatus, "submitted");

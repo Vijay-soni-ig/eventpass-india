@@ -26,13 +26,19 @@ export function canArchiveDocument(doc: Pick<ExhibitorDocument, "category" | "re
  * Why KYC cannot be submitted yet, in the server's own words, or null when it can. Mirrors POST /api/documents/kyc/submit
  * so the button is only offered when the submission will be accepted.
  */
-export function kycSubmitBlocker(documents: ExhibitorDocument[], workflowStatus: ExhibitorKycWorkflowStatus | null | undefined): string | null {
+export function kycSubmitBlocker(
+  documents: ExhibitorDocument[],
+  workflowStatus: ExhibitorKycWorkflowStatus | null | undefined,
+  numbers: { pan?: string | null; registrationNumber?: string | null } = {},
+): string | null {
   if (isKycInReview(workflowStatus)) return "Your KYC submission is already under review.";
   const kycDocuments = documents.filter((doc) => !doc.archivedAt && doc.category !== "general");
   if (kycDocuments.length === 0) return "Upload your PAN card and business registration certificate first.";
   const present = new Set(kycDocuments.map((doc) => doc.category));
   const missing = REQUIRED_KYC_DOCUMENTS.filter((required) => !present.has(required.category)).map((required) => required.inSentence);
   if (missing.length > 0) return `Upload your ${missing.join(" and ")} before submitting. A GST certificate is optional.`;
+  const missingNumbers = [!numbers.pan?.trim() ? "PAN" : null, !numbers.registrationNumber?.trim() ? "business registration number" : null].filter(Boolean);
+  if (missingNumbers.length > 0) return `Add your ${missingNumbers.join(" and ")} on the KYC verification page before submitting.`;
   if (kycDocuments.some((doc) => doc.reviewStatus === "rejected")) return "Archive rejected documents and upload replacements before submitting.";
   if (!kycDocuments.some((doc) => doc.reviewStatus === "not_submitted")) {
     if (kycDocuments.some((doc) => doc.reviewStatus === "pending_review")) return "Your KYC submission is already under review.";

@@ -93,15 +93,20 @@ export default function KycVerification() {
     return null;
   };
 
-  // What still blocks submission, in plain words.
+  // What still blocks submission, in plain words: things to add, and rejected files to replace.
   const blockers: string[] = [];
+  const toReplace: string[] = [];
   for (const cfg of KYC_FIELDS) {
     if (numberError(cfg)) blockers.push(cfg.required && !numbers[cfg.field].trim() ? (/number/i.test(cfg.numberLabel) ? cfg.numberLabel : `${cfg.numberLabel} number`) : `a valid ${cfg.numberLabel}`);
     const doc = activeDoc(cfg.category);
     if (!doc && cfg.required) blockers.push(`${cfg.title} document`);
-    else if (doc?.reviewStatus === "rejected") blockers.push(`replace the rejected ${cfg.title} document`);
+    else if (doc?.reviewStatus === "rejected") toReplace.push(`${cfg.title} document`);
   }
-  const canSubmit = !locked && blockers.length === 0 && !submitKyc.isPending && !updateBusiness.isPending;
+  const blockerText = [
+    blockers.length > 0 ? `add ${Array.from(new Set(blockers)).join(", ")}` : null,
+    toReplace.length > 0 ? `remove and re-upload the rejected ${toReplace.join(", ")}` : null,
+  ].filter(Boolean).join("; ");
+  const canSubmit = !locked && blockers.length === 0 && toReplace.length === 0 && !submitKyc.isPending && !updateBusiness.isPending;
 
   const saveNumbers = () =>
     updateBusiness.mutateAsync({
@@ -277,9 +282,9 @@ export default function KycVerification() {
       {!locked && (
         <div className="bg-card border border-border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {blockers.length === 0
+            {blockerText === ""
               ? "Everything is ready. Submit your documents for verification."
-              : `To submit, add: ${Array.from(new Set(blockers)).join(", ")}.`}
+              : `To submit, ${blockerText}.`}
           </p>
           <div className="flex gap-2 shrink-0">
             <Button type="button" variant="outline" className="h-11 md:h-9" disabled={updateBusiness.isPending} onClick={() => void handleSaveDraft()}>

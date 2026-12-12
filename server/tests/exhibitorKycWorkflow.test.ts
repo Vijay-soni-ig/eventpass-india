@@ -95,6 +95,8 @@ test("exhibitor KYC requires submission and Super Admin document decisions; reje
   assert.equal(firstRecord.category, "gst_certificate");
   assert.equal(firstRecord.reviewStatus, "not_submitted");
 
+  // The PAN and registration number go with the documents (the KYC page asks for them first).
+  await prisma.exhibitorBusiness.update({ where: { id: businessId }, data: { pan: "ABCDE1234F", registrationNumber: "U74999DL2020PTC123456" } });
   const submit = await fetch(baseUrl + "/api/documents/kyc/submit", {
     method: "POST",
     headers: { Authorization: "Bearer " + exhibitorToken, "Content-Type": "application/json" },
