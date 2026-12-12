@@ -11,6 +11,8 @@ export interface OrganizerMembership {
   invitedEmail: string | null;
   role: OrganizerRole;
   status: OrganizerMembershipStatus;
+  /** When a pending invitation stops working. */
+  invitationExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
   /** The joined user, on the team list. */
@@ -50,6 +52,16 @@ export function useRemoveOrganizerMember(organizerId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/organizer-members/member/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["organizer-members", organizerId] }),
+  });
+}
+
+/** Sends a pending invitation again with a new link and a fresh 7-day expiry. */
+export function useResendOrganizerInvitation(organizerId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ member: OrganizerMembership }>(`/api/organizer-members/${organizerId}/member/${id}/resend`, {}).then((r) => r.member),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["organizer-members", organizerId] }),
   });
 }
