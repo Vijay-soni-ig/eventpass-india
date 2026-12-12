@@ -320,7 +320,7 @@ router.post("/kyc/submit", documentDeleteRateLimit, async (req, res) => {
 
   try {
     const result = await withDocumentManagePermission(req.user!, selection.businessId, async (tx) => {
-      const workflowBusiness = await tx.exhibitorBusiness.findUnique({ where: { id: selection.businessId! }, select: { kycWorkflowStatus: true } });
+      const workflowBusiness = await tx.exhibitorBusiness.findUnique({ where: { id: selection.businessId! }, select: { kycWorkflowStatus: true, pan: true, registrationNumber: true } });
       if (workflowBusiness?.kycWorkflowStatus === "submitted" || workflowBusiness?.kycWorkflowStatus === "under_review") return { error: KYC_REVIEW_IN_PROGRESS };
       const documents = await tx.document.findMany({
         where: { exhibitorBusinessId: selection.businessId!, archivedAt: null, category: { not: "general" } },
@@ -333,6 +333,15 @@ router.post("/kyc/submit", documentDeleteRateLimit, async (req, res) => {
       const missingRequired = REQUIRED_KYC_CATEGORIES.filter((category) => !submittedCategories.has(category));
       if (missingRequired.length > 0) {
         return { error: `Upload your ${missingRequired.map((category) => KYC_CATEGORY_LABELS[category]).join(" and ")} before submitting. A GST certificate is optional.` };
+      }
+      // The reviewer checks each document against its number, so both required numbers come with the submission
+      // (the KYC page has always asked for them; this makes the Documents page and the API agree).
+      const missingNumbers = [
+        !workflowBusiness?.pan?.trim() ? "PAN" : null,
+        !workflowBusiness?.registrationNumber?.trim() ? "business registration number" : null,
+      ].filter((label): label is string => !!label);
+      if (missingNumbers.length > 0) {
+        return { error: `Add your ${missingNumbers.join(" and ")} on the KYC verification page before submitting.` };
       }
       if (documents.some((document) => document.reviewStatus === "rejected")) {
         return { error: "Archive rejected documents before submitting replacement files" as const };

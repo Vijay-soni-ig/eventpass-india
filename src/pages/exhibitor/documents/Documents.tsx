@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { FileText, Upload, Trash2, RotateCcw, Download, CheckCircle2, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,7 +132,7 @@ export default function Documents() {
   if (isError) return <ErrorState description="Couldn't load documents." onRetry={() => refetch()} />;
 
   const kycStatus = businessQuery.data?.kycWorkflowStatus;
-  const submitBlocker = kycSubmitBlocker(documents, kycStatus);
+  const submitBlocker = kycSubmitBlocker(documents, kycStatus, { pan: businessQuery.data?.pan, registrationNumber: businessQuery.data?.registrationNumber });
   const activeCategories = new Set(documents.filter((doc) => !doc.archivedAt).map((doc) => doc.category));
 
   return (
@@ -206,7 +207,14 @@ export default function Documents() {
               <li className="text-muted-foreground">GST certificate (optional)</li>
             </ul>
           )}
-          {submitBlocker && !showArchived && <p className="text-xs text-muted-foreground" role="status">{submitBlocker}</p>}
+          {submitBlocker && !showArchived && (
+            <p className="text-xs text-muted-foreground" role="status">
+              {submitBlocker}
+              {submitBlocker.includes("KYC verification page") && (
+                <> <Link to="/exhibitor-dashboard/kyc" className="text-primary hover:underline">Open KYC verification</Link></>
+              )}
+            </p>
+          )}
         </div>
       )}
       {documents.length === 0 ? (

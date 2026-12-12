@@ -110,7 +110,7 @@ test("a GSTIN whose embedded PAN differs from the PAN entered is rejected", asyn
 });
 
 test("KYC submission requires PAN and business registration — GST alone is not enough", async () => {
-  await put({ gst: "", pan: "ABCDE1234F" });
+  await put({ gst: "", pan: "ABCDE1234F", registrationNumber: "U74999DL2020PTC123456" });
   await upload("gst_certificate", "gst.pdf");
   const gstOnly = await submit();
   assert.equal(gstOnly.status, 400);

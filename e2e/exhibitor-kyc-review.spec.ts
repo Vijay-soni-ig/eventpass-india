@@ -47,7 +47,14 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
     });
     await expect(page.getByText(name)).toBeVisible();
   }
-  // The submit button is only enabled once the two required documents are uploaded.
+  // The reviewer checks the documents against the PAN and registration number, which the KYC page collects.
+  const numbers = await page.request.put("/api/business", {
+    headers: { Authorization: `Bearer ${account.token}` },
+    data: { pan: "ABCDE1234F", registrationNumber: "U74999DL2020PTC123456" },
+  });
+  expect(numbers.status(), await numbers.text()).toBe(200);
+  await page.reload();
+  // The submit button is only enabled once the two required documents and both numbers are in.
   await expect(page.getByRole("button", { name: "Submit KYC for review" })).toBeEnabled();
   await page.getByRole("button", { name: "Submit KYC for review" }).click();
   // The KYC panel shows its status as a badge next to "Exhibitor KYC".
