@@ -203,6 +203,7 @@ export default function EventDetail() {
       ogImage={event.seoImageUrl?.trim() || event.coverImageUrl || undefined}
       ogType="event"
     />
+    <StructuredData id="event-breadcrumb" data={breadcrumbStructuredData} />
     <Header />
     <main>
       <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4 flex items-center justify-between gap-3">

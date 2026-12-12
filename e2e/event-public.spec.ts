@@ -43,6 +43,7 @@ test.describe("Universal public Event", () => {
     await expect(crumbs.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
     await expect(crumbs.getByRole("link", { name: "Events", exact: true })).toHaveAttribute("href", "/events");
     await expect(crumbs.locator('[aria-current="page"]')).toHaveText(EVENT_TITLE);
+    await expect(page.locator('script[data-structured-data="event-breadcrumb"]')).toBeAttached();
     const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
     const list = ld.map((t) => JSON.parse(t)).find((d) => d["@type"] === "BreadcrumbList");
     expect(list.itemListElement.at(-1).name).toBe(EVENT_TITLE);
