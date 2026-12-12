@@ -17,6 +17,7 @@ import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { getProfileMenu, getListExhibitionHref, getRoleLabel, userDisplayName } from "@/components/layout/profileMenuItems";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PRIMARY_CITIES } from "@/lib/discovery";
+import { citySlugFromName, landingPath } from "@/lib/landingPaths";
 import { Check } from "lucide-react";
 import { useTheme } from "next-themes";
 import { CategoryStrip } from "@/components/layout/CategoryStrip";
@@ -66,6 +67,13 @@ const Header = () => {
   const { user, signOut, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // On a city landing page the header's city control moves to that city's page, so the page and the control never disagree.
+  const chooseCity = (next: string | null) => {
+    setSelectedCity(next);
+    const [, first, second] = location.pathname.split("/");
+    if (first === "events" && second === "in") navigate(next ? landingPath(citySlugFromName(next), null) : "/events");
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -156,7 +164,7 @@ const Header = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-52 max-h-80 overflow-y-auto">
                   <DropdownMenuItem
-                    onClick={() => setSelectedCity(null)}
+                    onClick={() => chooseCity(null)}
                     className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
                   >
                     All Cities
@@ -169,7 +177,7 @@ const Header = () => {
                   {cities.map((city) => (
                     <DropdownMenuItem
                       key={city}
-                      onClick={() => setSelectedCity(city)}
+                      onClick={() => chooseCity(city)}
                       className={cn("flex items-center justify-between", city === selectedCity && "bg-primary/10 text-primary")}
                     >
                       {city}
@@ -217,10 +225,10 @@ const Header = () => {
                     <ChevronDown className="w-3 h-3" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-44">
+                <DropdownMenuContent align="start" className="w-52">
                   {cities.map((city) => (
                     <DropdownMenuItem key={city} asChild>
-                      <Link to={`/exhibitions?city=${encodeURIComponent(city)}`}>{city}</Link>
+                      <Link to={landingPath(citySlugFromName(city), null)}>Events in {city}</Link>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -292,7 +300,7 @@ const Header = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-52 max-h-80 overflow-y-auto">
                   <DropdownMenuItem
-                    onClick={() => setSelectedCity(null)}
+                    onClick={() => chooseCity(null)}
                     className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
                   >
                     All Cities
@@ -302,7 +310,7 @@ const Header = () => {
                   {cities.map((city) => (
                     <DropdownMenuItem
                       key={city}
-                      onClick={() => setSelectedCity(city)}
+                      onClick={() => chooseCity(city)}
                       className={cn("flex items-center justify-between", city === selectedCity && "bg-primary/10 text-primary")}
                     >
                       {city}
@@ -339,7 +347,7 @@ const Header = () => {
                   {cities.map((city) => (
                     <Link
                       key={city}
-                      to={`/exhibitions?city=${encodeURIComponent(city)}`}
+                      to={landingPath(citySlugFromName(city), null)}
                       className="px-3 py-1.5 rounded-full border border-border text-sm hover:bg-muted hover:border-primary transition-colors"
                       onClick={() => setIsMenuOpen(false)}
                     >

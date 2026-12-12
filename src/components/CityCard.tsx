@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import type { CatalogCity } from "@/lib/cityMatch";
+import { citySlugFromName, landingPath } from "@/lib/landingPaths";
 
 interface CityCardProps {
   city: string;
@@ -32,7 +33,7 @@ export function CityCard({ city, slug, count, catalog }: CityCardProps) {
 
   return (
     <Link
-      to={`/exhibitions?city=${encodeURIComponent(slug)}`}
+      to={landingPath(citySlugFromName(slug), null)}
       className="group relative block aspect-[4/5] overflow-hidden rounded-xl border border-border/50 bg-muted shadow-sm transition-shadow duration-base ease-standard hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       aria-label={`Explore events in ${city}, ${count} event${count === 1 ? "" : "s"}`}
     >
