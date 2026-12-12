@@ -7,6 +7,7 @@ import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
+import SocialShareKit from "@/components/organizer/SocialShareKit";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 import { getExhibitionChecklist } from "@/lib/publishChecklist";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
@@ -64,7 +65,8 @@ export default function Overview() {
       </div>
 
       {exhibition.eventId && exhibition.status === "live" && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-2">
+          {exhibition.visibility === "public" && <SocialShareKit event={{ id: exhibition.eventId, title: exhibition.name, description: exhibition.description, startDate: exhibition.startDate, endDate: exhibition.endDate, venue: exhibition.venue, city: exhibition.city, coverImageUrl: exhibition.coverImageUrl, category: exhibition.category }} />}
           <ShareEventLinks
             eventId={exhibition.eventId}
             exhibitionId={exhibition.id}
