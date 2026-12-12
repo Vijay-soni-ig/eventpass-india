@@ -89,16 +89,36 @@ async function withExhibitorReadPermission<T>(
   });
 }
 
+/**
+ * `?businessId=` narrows a list to one of the caller's businesses (the one picked in the business selector).
+ * Returns the id to narrow to, null for "all my businesses", or "forbidden" when it is not one of theirs.
+ */
+async function requestedBusiness(
+  req: { query: Record<string, unknown>; user?: Parameters<typeof exhibitorBusinessIdsWithPermission>[0] },
+  permission: Permission,
+): Promise<string | null | "forbidden"> {
+  const businessId = typeof req.query.businessId === "string" && req.query.businessId ? req.query.businessId : null;
+  if (!businessId) return null;
+  const allowed = await exhibitorBusinessIdsWithPermission(req.user!, permission);
+  return allowed.includes(businessId) ? businessId : "forbidden";
+}
+
+const narrowTo = (businessIds: string[], only: string | null) => (only ? businessIds.filter((id) => id === only) : businessIds);
+
 // "Exhibitions my business participates in" — the exhibitor-side mirror of
 // organizer's exhibitions.ts. Access is scoped to ExhibitionExhibitor rows
 // for businesses the caller has an active membership in; a business that
 // hasn't applied to (or had an application approved for) an exhibition
 // never appears.
 router.get("/", async (req, res) => {
+  const only = await requestedBusiness(req, "exhibitionExhibitor:view");
+  if (only === "forbidden") return res.status(403).json({ error: "You are not a member of that business" });
   const participations = await withExhibitorReadPermission(
     req.user!,
     "exhibitionExhibitor:view",
-    async (tx, businessIds) => businessIds.length
+    async (tx, authorizedIds) => {
+      const businessIds = narrowTo(authorizedIds, only);
+      return businessIds.length
       ? await tx.exhibitionExhibitor.findMany({
           where: {
             exhibitorBusinessId: { in: businessIds },
@@ -127,7 +147,8 @@ router.get("/", async (req, res) => {
           },
           orderBy: { createdAt: "desc" },
         })
-      : [],
+      : [];
+    },
   );
   // When an unpaid stall hold lapses (stallReservationExpiry.ts). Only a stall_reserved hold
   // expires on this clock; payment_pending is governed by the payment attempt instead.
@@ -1091,16 +1112,21 @@ router.get("/payments", async (req, res) => {
   if (!canReadPayments) {
     return res.status(403).json({ error: "Exhibitor payment access is restricted to owners and admins" });
   }
+  const only = await requestedBusiness(req, "exhibitorPayment:view");
+  if (only === "forbidden") return res.status(403).json({ error: "Exhibitor payment access is restricted to owners and admins" });
   const bookings = await withExhibitorReadPermission(
     req.user!,
     "exhibitorPayment:view",
-    async (tx, businessIds) => businessIds.length
-      ? await tx.stallBooking.findMany({
-          where: { exhibitionExhibitor: { exhibitorBusinessId: { in: businessIds } } },
-          include: { payment: true, stall: true, exhibition: true, addOnItems: true },
-          orderBy: { createdAt: "desc" },
-        })
-      : [],
+    async (tx, authorizedIds) => {
+      const businessIds = narrowTo(authorizedIds, only);
+      return businessIds.length
+        ? await tx.stallBooking.findMany({
+            where: { exhibitionExhibitor: { exhibitorBusinessId: { in: businessIds } } },
+            include: { payment: true, stall: true, exhibition: true, addOnItems: true },
+            orderBy: { createdAt: "desc" },
+          })
+        : [];
+    },
   );
   // StallBooking.amountPaid is populated at reservation/payment-initiation
   // time. Financial KPIs must use authoritative Payment state and refunds.
