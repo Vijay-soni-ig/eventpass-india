@@ -50,6 +50,17 @@ test.describe("Universal public Event", () => {
     expect(list.itemListElement.map((i: { position: number }) => i.position)).toEqual(list.itemListElement.map((_: unknown, i: number) => i + 1));
   });
 
+  test("the event page publishes its details as schema.org Event data", async ({ page }) => {
+    await page.goto("/event/" + EVENT_ID);
+    const script = page.locator('script[data-structured-data="event-details"]');
+    await expect(script).toBeAttached();
+    const data = JSON.parse((await script.textContent()) ?? "{}");
+    expect(data["@type"]).toBe("Event");
+    expect(data.name).toBe(EVENT_TITLE);
+    expect(data.url).toContain("/event/" + EVENT_ID);
+    expect(data.organizer.name).toBeTruthy();
+  });
+
   test("discovery cards show ticket prices and the list can be narrowed to exhibitions", async ({ page }) => {
     await page.goto("/events");
     // The seeded universal conference sells only free tickets.
