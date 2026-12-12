@@ -43,7 +43,7 @@ async function main() {
   await prisma.event.upsert({
     where: { id: "e2e-public-event-001" },
     update: {
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Public Conference 2026",
       slug: "e2e-public-conference-2026",
@@ -66,7 +66,7 @@ async function main() {
     },
     create: {
       id: "e2e-public-event-001",
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Public Conference 2026",
       slug: "e2e-public-conference-2026",
@@ -93,7 +93,7 @@ async function main() {
   await prisma.event.upsert({
     where: { id: "e2e-specialization-event-001" },
     update: {
-      organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner",
+      organizerId: "5eed0000-0000-4000-8000-000000000001", ownerId: "seed-user-org1-owner",
       title: "E2E Sponsor and Vendor Event", slug: "e2e-sponsor-vendor-event",
       description: "Dedicated specialization regression fixture.", eventType: "CONFERENCE",
       categoryId: E2E_CATEGORY_ID, status: "PUBLISHED", visibility: "public",
@@ -102,7 +102,7 @@ async function main() {
       archivedAt: null,
     },
     create: {
-      id: "e2e-specialization-event-001", organizerId: "seed-organizer-1",
+      id: "e2e-specialization-event-001", organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner", title: "E2E Sponsor and Vendor Event",
       slug: "e2e-sponsor-vendor-event", description: "Dedicated specialization regression fixture.",
       eventType: "CONFERENCE", categoryId: E2E_CATEGORY_ID, status: "PUBLISHED", visibility: "public",
@@ -157,14 +157,14 @@ async function main() {
 
   await prisma.event.upsert({
     where: { id: "e2e-linked-event-001" },
-    update: { organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
-    create: { id: "e2e-linked-event-001", organizerId: "seed-organizer-1", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
+    update: { organizerId: "5eed0000-0000-4000-8000-000000000001", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
+    create: { id: "e2e-linked-event-001", organizerId: "5eed0000-0000-4000-8000-000000000001", ownerId: "seed-user-org1-owner", title: "E2E Linked Exhibition Event 2026", slug: "e2e-linked-exhibition-event-2026", description: "Deterministic linked Exhibition Event detail fixture.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", archivedAt: null },
   });
 
   const linkedExhibition = await prisma.exhibition.upsert({
     where: { id: "e2e-linked-exhibition-001" },
-    update: { ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
-    create: { id: "e2e-linked-exhibition-001", ownerId: "seed-user-org1-owner", organizerId: "seed-organizer-1", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
+    update: { ownerId: "seed-user-org1-owner", organizerId: "5eed0000-0000-4000-8000-000000000001", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
+    create: { id: "e2e-linked-exhibition-001", ownerId: "seed-user-org1-owner", organizerId: "5eed0000-0000-4000-8000-000000000001", name: "E2E Linked Exhibition 2026", description: "Deterministic linked Exhibition compatibility fixture.", venue: "E2E Linked Exhibition Centre", city: "Ahmedabad", startDate: at("2026-12-12T00:00:00.000Z"), endDate: at("2026-12-13T00:00:00.000Z"), status: "live", visibility: "public", eventId: "e2e-linked-event-001" },
   });
 
   await prisma.event.update({
@@ -208,7 +208,7 @@ async function main() {
     await prisma.event.upsert({
       where: { id: checkoutEventId },
       update: {
-        organizerId: "seed-organizer-1",
+        organizerId: "5eed0000-0000-4000-8000-000000000001",
         ownerId: "seed-user-org1-owner",
         title: "E2E Linked Checkout Event 2026",
         slug: "e2e-linked-checkout-event-2026",
@@ -225,7 +225,7 @@ async function main() {
       },
       create: {
         id: checkoutEventId,
-        organizerId: "seed-organizer-1",
+        organizerId: "5eed0000-0000-4000-8000-000000000001",
         ownerId: "seed-user-org1-owner",
         title: "E2E Linked Checkout Event 2026",
         slug: "e2e-linked-checkout-event-2026",
@@ -246,7 +246,7 @@ async function main() {
       where: { id: checkoutExhibitionId },
       update: {
         ownerId: "seed-user-org1-owner",
-        organizerId: "seed-organizer-1",
+        organizerId: "5eed0000-0000-4000-8000-000000000001",
         name: "E2E Linked Checkout Exhibition 2026",
         description: "Dedicated real linked Exhibition checkout lifecycle fixture.",
         venue: "E2E Linked Checkout Centre",
@@ -260,7 +260,7 @@ async function main() {
       create: {
         id: checkoutExhibitionId,
         ownerId: "seed-user-org1-owner",
-        organizerId: "seed-organizer-1",
+        organizerId: "5eed0000-0000-4000-8000-000000000001",
         name: "E2E Linked Checkout Exhibition 2026",
         description: "Dedicated real linked Exhibition checkout lifecycle fixture.",
         venue: "E2E Linked Checkout Centre",
@@ -344,7 +344,7 @@ async function main() {
   await prisma.event.upsert({
     where: { id: exhibitorApplicationsEventId },
     update: {
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Standalone Exhibitor Event 2026",
       slug: "e2e-standalone-exhibitor-event-2026",
@@ -362,7 +362,7 @@ async function main() {
     },
     create: {
       id: exhibitorApplicationsEventId,
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Standalone Exhibitor Event 2026",
       slug: "e2e-standalone-exhibitor-event-2026",
@@ -387,7 +387,7 @@ async function main() {
   await prisma.event.upsert({
     where: { id: "e2e-hidden-event-001" },
     update: {
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Hidden Conference 2026",
       slug: "e2e-hidden-conference-2026",
@@ -404,7 +404,7 @@ async function main() {
     },
     create: {
       id: "e2e-hidden-event-001",
-      organizerId: "seed-organizer-1",
+      organizerId: "5eed0000-0000-4000-8000-000000000001",
       ownerId: "seed-user-org1-owner",
       title: "E2E Hidden Conference 2026",
       slug: "e2e-hidden-conference-2026",

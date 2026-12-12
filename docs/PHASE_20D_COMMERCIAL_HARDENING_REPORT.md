@@ -139,7 +139,7 @@ The 3 updated assertions in `subscriptionLifecycle.test.ts` are not a regression
 Performed against fresh `npm run dev` instances (backend `:4000`, frontend `:8080`), after the full automated suite:
 
 1. Organizer login (`org1.owner@eventpass.test`) — succeeded.
-2. Subscription display — real `Starter`/`trialing` shown via `GET /api/platform/organizers/seed-organizer-1/subscription`.
+2. Subscription display — real `Starter`/`trialing` shown via `GET /api/platform/organizers/5eed0000-0000-4000-8000-000000000001/subscription`.
 3. Usage display — real, correct numbers (`exhibition 1/1`, `exhibitor 2/25`, `visitor 9/1000`, `stall 8/25`, `team_member 7/3`) matching the actual seed dataset.
 4. Over-limit state — `exhibition` and `team_member` correctly flagged, live, in both the organizer Dashboard and the (newly fixed) Settings page.
 5. Blocked creation — re-confirmed via automated test (unchanged from Phase 20C; not re-driven through the browser a second time this phase since no code in the blocking path itself changed).

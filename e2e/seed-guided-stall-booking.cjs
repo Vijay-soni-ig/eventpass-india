@@ -8,7 +8,7 @@ const EXHIBITION_ID = "e2e-guided-stall-booking-exhibition-001";
 
 async function main() {
   const eventData = {
-    organizerId: "seed-organizer-1",
+    organizerId: "5eed0000-0000-4000-8000-000000000001",
     ownerId: "seed-user-org1-owner",
     title: "Bengaluru Tech & Startup Expo 2026",
     slug: "e2e-guided-stall-booking-2026",
@@ -34,7 +34,7 @@ async function main() {
 
   const exhibitionData = {
     ownerId: "seed-user-org1-owner",
-    organizerId: "seed-organizer-1",
+    organizerId: "5eed0000-0000-4000-8000-000000000001",
     name: eventData.title,
     description: eventData.description,
     venue: eventData.venue,
