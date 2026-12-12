@@ -22,6 +22,7 @@ import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 
 const Index = lazy(() => import("./pages/Index"));
 const EventDiscovery = lazy(() => import("./pages/EventDiscovery"));
+const EventLanding = lazy(() => import("./pages/EventLanding"));
 const EventDetail = lazy(() => import("./pages/EventDetail"));
 const ParticipantPublicProfile = lazy(() => import("./pages/ParticipantPublicProfile"));
 const EventRegistration = lazy(() => import("./pages/EventRegistration"));
@@ -172,6 +173,9 @@ const App = () => (
                     homepage links, and indexed URLs continue to resolve without
                     keeping the legacy Exhibition listing as a separate read model. */}
                 <Route path="/events" element={<EventDiscovery />} />
+                <Route path="/events/in/:citySlug" element={<EventLanding />} />
+                <Route path="/events/in/:citySlug/:categorySlug" element={<EventLanding />} />
+                <Route path="/events/category/:categorySlug" element={<EventLanding />} />
                 <Route path="/exhibitions" element={<EventDiscovery />} />
                 <Route path="/event/:id" element={<EventDetail />} />
                 <Route path="/event/:id/participants/:participantId" element={<ParticipantPublicProfile />} />

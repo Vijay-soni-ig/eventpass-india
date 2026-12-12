@@ -61,6 +61,8 @@ export function getDefaultRobots(pathname = window.location.pathname): string {
   const indexablePaths = [
     /^\/$/,
     /^\/events\/?$/,
+    /^\/events\/in\/[a-z0-9-]+(\/[a-z0-9-]+)?\/?$/,
+    /^\/events\/category\/[a-z0-9-]+\/?$/,
     /^\/event\/[^/]+\/?$/,
     /^\/event\/[^/]+\/participants\/[^/]+\/?$/,
     /^\/exhibitions\/?$/,

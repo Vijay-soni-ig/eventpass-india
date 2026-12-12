@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma";
+import { listLandingPaths } from "../lib/landingPages";
 
 const router = Router();
 
@@ -65,8 +66,12 @@ router.get("/sitemap.xml", async (_req, res) => {
     orderBy: { updatedAt: "desc" },
   });
 
+  // Search landing pages (a city, a category, a city and category): only those with upcoming events.
+  const landingPaths = await listLandingPaths();
+
   const urls: Array<{ loc: string; lastmod?: Date }> = [
     ...MARKETING_SITEMAP_PATHS.map((path) => ({ loc: `${SITE_URL}${path}` })),
+    ...landingPaths.map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...events.map((event) => ({
       loc: publicEventUrl(event.id),
       lastmod: event.updatedAt,
