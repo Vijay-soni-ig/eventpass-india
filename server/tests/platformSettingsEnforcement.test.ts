@@ -2,11 +2,13 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
+import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 let adminToken: string;
 const createdEmails: string[] = [];
+const organizerIds: string[] = [];
 const suffix = Date.now();
 
 before(async () => {
@@ -33,6 +35,8 @@ after(async () => {
     update: { allowOrganizerRegistration: true, allowExhibitionCreation: true },
     create: { id: "singleton", allowOrganizerRegistration: true, allowExhibitionCreation: true },
   });
+  await prisma.event.deleteMany({ where: { organizerId: { in: organizerIds }, title: { startsWith: "Blocked" } } });
+  await cleanupOrganizers(organizerIds);
   if (createdEmails.length) {
     await prisma.user.deleteMany({ where: { email: { in: createdEmails } } });
   }
@@ -111,4 +115,41 @@ test("disabling exhibition creation blocks API creation before organizer bootstr
   assert.match(body.error, /exhibition creation is temporarily disabled/i);
   assert.equal(await prisma.exhibition.count({ where: { name: `Blocked Exhibition ${suffix}` } }), 0);
   assert.equal(await prisma.organizer.findUnique({ where: { bootstrappedByUserId: userId } }), null, "blocked creation must not bootstrap an organizer");
+});
+
+test("the switch for new events also blocks other event types and copies of an exhibition", async () => {
+  // The test above leaves creation switched off; the organizer and its first exhibition are made while it is on.
+  assert.equal((await updatePlatformSettings({ allowExhibitionCreation: true })).status, 200);
+  const owner = await bootstrapOrganizer(baseUrl, "policy-events", suffix);
+  organizerIds.push(owner.organizerId);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` };
+  const exhibitionsBefore = await prisma.exhibition.count({ where: { organizerId: owner.organizerId } });
+
+  const updated = await updatePlatformSettings({ allowExhibitionCreation: false });
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+
+  const conference = await fetch(`${baseUrl}/api/events`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ eventType: "CONFERENCE", title: `Blocked Conference ${suffix}`, status: "DRAFT", visibility: "public", startDate: "2027-05-01", endDate: "2027-05-02" }),
+  });
+  const conferenceBody = await conference.json();
+  assert.equal(conference.status, 403, JSON.stringify(conferenceBody));
+  assert.match(conferenceBody.error, /event creation is temporarily disabled/i);
+  assert.equal(await prisma.event.count({ where: { title: `Blocked Conference ${suffix}` } }), 0);
+
+  const copy = await fetch(`${baseUrl}/api/exhibitions/${owner.firstExhibitionId}/duplicate`, { method: "POST", headers, body: "{}" });
+  const copyBody = await copy.json();
+  assert.equal(copy.status, 403, JSON.stringify(copyBody));
+  assert.match(copyBody.error, /exhibition creation is temporarily disabled/i);
+  assert.equal(await prisma.exhibition.count({ where: { organizerId: owner.organizerId } }), exhibitionsBefore);
+
+  // Switched back on, the same requests work again.
+  assert.equal((await updatePlatformSettings({ allowExhibitionCreation: true })).status, 200);
+  const allowed = await fetch(`${baseUrl}/api/events`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ eventType: "CONFERENCE", title: `Blocked Conference ${suffix} allowed`, status: "DRAFT", visibility: "public", startDate: "2027-05-01", endDate: "2027-05-02" }),
+  });
+  assert.equal(allowed.status, 201, await allowed.text());
 });

@@ -61,7 +61,12 @@ export default function PlatformSettings() {
   const handleSave = () => {
     if (!form) return;
     update.mutate(form, {
-      onSuccess: () => toast.success("Settings saved successfully."),
+      onSuccess: (saved) => {
+        // Show exactly what was saved (the server trims text), so nothing is left marked as unsaved.
+        const { id: _id, updatedAt: _updatedAt, updatedByUserId: _by, ...rest } = saved;
+        setForm(rest);
+        toast.success("Settings saved successfully.");
+      },
       onError: (err) => toast.error(err instanceof ApiError ? err.message : "Some changes could not be saved."),
     });
   };
@@ -99,9 +104,8 @@ export default function PlatformSettings() {
       />
 
       <p className="text-xs text-muted-foreground bg-secondary/40 border border-border rounded-lg p-3">
-        Only General, Platform, and Maintenance settings are shown here because they are the only platform-wide configuration this application
-        currently persists. Payment/email provider credentials, 2FA, and third-party integrations aren't wired up in this codebase yet, so no
-        settings for them are shown.
+        Only settings the platform actually uses are shown here: public contact details, the switches for new organizers and new events, and
+        maintenance mode. Payment and email provider credentials, 2FA and third-party integrations are configured on the server, not here.
       </p>
 
       <div className="grid lg:grid-cols-[220px_1fr] gap-6">
@@ -193,42 +197,28 @@ export default function PlatformSettings() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="platform-default-currency" className="text-xs">Default currency</Label>
-                  <Input id="platform-default-currency" value={form.defaultCurrency} onChange={(e) => set("defaultCurrency", e.target.value.toUpperCase())} maxLength={3} />
-                </div>
-                <div>
-                  <Label htmlFor="platform-default-timezone" className="text-xs">Default timezone</Label>
-                  <Input id="platform-default-timezone" value={form.defaultTimezone} onChange={(e) => set("defaultTimezone", e.target.value)} />
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="platform-date-format" className="text-xs">Date format</Label>
-                <Input id="platform-date-format" value={form.dateFormat} onChange={(e) => set("dateFormat", e.target.value)} />
-              </div>
             </div>
           )}
 
           {section === "platform" && (
             <div className="bg-card border border-border rounded-xl p-5 space-y-4">
               <p className="text-xs text-muted-foreground">
-                These controls are enforced by the API. When disabled, new organizer registrations or new exhibitions are rejected. Existing
-                accounts and exhibitions remain available.
+                These controls are enforced by the API. When switched off, new organizer sign-ups, or new events of any kind (including exhibitions
+                and copies of exhibitions), are refused. Existing accounts and events stay available.
               </p>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">Allow new organizer registrations</p>
                   <p className="text-xs text-muted-foreground">Currently {form.allowOrganizerRegistration ? "allowed" : "blocked"}</p>
                 </div>
-                <Switch checked={form.allowOrganizerRegistration} onCheckedChange={(v) => set("allowOrganizerRegistration", v)} />
+                <Switch checked={form.allowOrganizerRegistration} onCheckedChange={(v) => set("allowOrganizerRegistration", v)} aria-label="Allow new organizer registrations" />
               </div>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium">Allow new exhibition creation</p>
+                  <p className="text-sm font-medium">Allow new events and exhibitions</p>
                   <p className="text-xs text-muted-foreground">Currently {form.allowExhibitionCreation ? "allowed" : "blocked"}</p>
                 </div>
-                <Switch checked={form.allowExhibitionCreation} onCheckedChange={(v) => set("allowExhibitionCreation", v)} />
+                <Switch checked={form.allowExhibitionCreation} onCheckedChange={(v) => set("allowExhibitionCreation", v)} aria-label="Allow new events and exhibitions" />
               </div>
             </div>
           )}
@@ -246,12 +236,13 @@ export default function PlatformSettings() {
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">When enabled, non-admin API requests receive a maintenance response. Health checks, authentication, and protected platform-admin routes remain available.</p>
                 </div>
-                <Switch checked={form.maintenanceMode} onCheckedChange={handleMaintenanceToggle} />
+                <Switch checked={form.maintenanceMode} onCheckedChange={handleMaintenanceToggle} aria-label="Maintenance mode" />
               </div>
               {form.maintenanceMode && (
                 <div>
-                  <Label className="text-xs">Maintenance message</Label>
+                  <Label htmlFor="platform-maintenance-message" className="text-xs">Maintenance message</Label>
                   <Input
+                    id="platform-maintenance-message"
                     value={form.maintenanceMessage ?? ""}
                     onChange={(e) => set("maintenanceMessage", e.target.value || null)}
                     placeholder="We'll be back shortly."
@@ -271,8 +262,8 @@ export default function PlatformSettings() {
               Enable maintenance mode?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Users may be unable to access parts of the platform while maintenance mode is enabled. This flag is saved and audited, but no
-              enforcement exists yet in this codebase — nothing will actually block traffic until that's built.
+              Once you save, the whole site shows your maintenance message instead of working: visitors, organizers and exhibitors can't
+              buy, book or manage anything until you switch it off again. Only sign-in and these platform admin pages keep working.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
