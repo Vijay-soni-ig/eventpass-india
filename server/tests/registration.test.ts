@@ -54,9 +54,10 @@ test("public registration confirms immediately and rejects idempotency key colli
     const membership = await prisma.organizerMembership.findFirstOrThrow({ where: { userId: organizer.user.id, status: "active" } });
     const event = await createPublishedEvent(organizerRecord.id, membership.organizerId);
 
+    const visitor = await signup(baseUrl, `public-reg-visitor-${Date.now()}@example.com`, "visitor");
     const first = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
+      headers: { Authorization: `Bearer ${visitor.token}`, "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
       body: JSON.stringify({
         eventId: event.id,
         fullName: "First Visitor",
@@ -70,7 +71,7 @@ test("public registration confirms immediately and rejects idempotency key colli
 
     const payloadMismatch = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
+      headers: { Authorization: `Bearer ${visitor.token}`, "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
       body: JSON.stringify({
         eventId: event.id,
         fullName: "Different Name",
@@ -82,7 +83,7 @@ test("public registration confirms immediately and rejects idempotency key colli
 
     const replay = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
+      headers: { Authorization: `Bearer ${visitor.token}`, "Content-Type": "application/json", "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440001" },
       body: JSON.stringify({
         eventId: event.id,
         fullName: "First Visitor",
@@ -97,7 +98,7 @@ test("public registration confirms immediately and rejects idempotency key colli
 
     const duplicate = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${visitor.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         eventId: event.id,
         fullName: "First Visitor Again",
@@ -127,15 +128,17 @@ test("registration capacity is enforced under the per-event lock", async () => {
       data: { eventId: event.id, capacity: 1, enabled: true, requiresApproval: false },
     });
 
+    const capOne = await signup(baseUrl, `capacity-one-${Date.now()}@example.com`, "visitor");
+    const capTwo = await signup(baseUrl, `capacity-two-${Date.now()}@example.com`, "visitor");
     const [first, second] = await Promise.all([
       fetch(`${baseUrl}/api/registrations`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${capOne.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ eventId: event.id, fullName: "Capacity One", email: `capacity-one-${Date.now()}@example.com`, consentAccepted: true }),
       }),
       fetch(`${baseUrl}/api/registrations`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${capTwo.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ eventId: event.id, fullName: "Capacity Two", email: `capacity-two-${Date.now()}@example.com`, consentAccepted: true }),
       }),
     ]);
@@ -324,6 +327,21 @@ test("organizer registration APIs cannot cross into another organizer's event", 
     assert.equal(crossStatusUpdate.status, 404);
     const stillPending = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: registration.id } });
     assert.equal(stillPending.status, "PENDING");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+test("registering without an account is refused (the web app shows a login popup first)", async () => {
+  const server = app.listen(0);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  try {
+    const response = await fetch(`http://localhost:${address.port}/api/registrations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: "any", fullName: "Guest", email: "guest@example.com", consentAccepted: true }),
+    });
+    assert.equal(response.status, 401);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

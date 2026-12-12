@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { signInAsVisitor } from "./helpers/visitorSession";
 
 const EVENT_ID = "e2e-public-event-001";
 
@@ -17,6 +18,8 @@ async function enableRegistration(page: import("@playwright/test").Page) {
 }
 
 async function fillAndSubmit(page: import("@playwright/test").Page) {
+  // Registering needs an account.
+  await signInAsVisitor(page, "waitlist");
   await page.goto(`/event/${EVENT_ID}/register`);
   await page.getByLabel("Full name").fill("E2E Waitlist Visitor");
   await page.getByLabel("Email").fill("e2e-waitlist-visitor@example.com");

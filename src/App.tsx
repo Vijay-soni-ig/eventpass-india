@@ -8,6 +8,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { CityProvider } from "@/hooks/useCityContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { LoginRequired } from "@/components/auth/LoginRequired";
 import ExhibitorRoute from "@/components/ExhibitorRoute";
 import OrganizerRoute from "@/components/OrganizerRoute";
 import PlatformRoute from "@/components/PlatformRoute";
@@ -174,8 +175,8 @@ const App = () => (
                 <Route path="/exhibitions" element={<EventDiscovery />} />
                 <Route path="/event/:id" element={<EventDetail />} />
                 <Route path="/event/:id/participants/:participantId" element={<ParticipantPublicProfile />} />
-                <Route path="/event/:id/register" element={<EventRegistration />} />
-                <Route path="/event/:id/tickets" element={<EventTicketCheckout />} />
+                <Route path="/event/:id/register" element={<LoginRequired action="register for this event"><EventRegistration /></LoginRequired>} />
+                <Route path="/event/:id/tickets" element={<LoginRequired action="buy tickets"><EventTicketCheckout /></LoginRequired>} />
                 <Route path="/discover" element={<Navigate to="/exhibitions" replace />} />
                 <Route path="/exhibition/:id" element={<LegacyExhibitionRoute />} />
                 <Route path="/exhibition/:id/exhibit" element={<LegacyExhibitionRoute />} />

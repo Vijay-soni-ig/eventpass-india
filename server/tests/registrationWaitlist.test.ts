@@ -44,12 +44,17 @@ test("waitlist queues past capacity and promotes in order when a seat frees up",
 
     const putSettings = (body: unknown) =>
       fetch(`${baseUrl}/api/organizer/registrations/settings/${event.id}`, { method: "PUT", headers: orgHeaders, body: JSON.stringify(body) });
-    const register = (name: string) =>
-      fetch(`${baseUrl}/api/registrations`, {
+    // Registering needs an account: each named person signs up once and keeps their token.
+    const tokens = new Map<string, string>();
+    const register = async (name: string) => {
+      const email = `${name.toLowerCase()}-${suffix}@example.com`;
+      if (!tokens.has(name)) tokens.set(name, (await signup(baseUrl, email, "visitor")).token);
+      return fetch(`${baseUrl}/api/registrations`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `${name}-${suffix}` },
-        body: JSON.stringify({ eventId: event.id, fullName: name, email: `${name.toLowerCase()}-${suffix}@example.com`, consentAccepted: true }),
+        headers: { Authorization: `Bearer ${tokens.get(name)}`, "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `${name}-${suffix}` },
+        body: JSON.stringify({ eventId: event.id, fullName: name, email, consentAccepted: true }),
       });
+    };
 
     // Capacity 1 and no waitlist: the second person is refused, as before.
     assert.equal((await putSettings({ enabled: true, capacity: 1, requiresApproval: false })).status, 200);

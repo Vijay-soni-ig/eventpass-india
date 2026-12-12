@@ -3,7 +3,7 @@ import { eventHasEnded } from "../lib/eventLifecycle";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { optionalAuth, requireAuth } from "../middleware/auth";
+import { requireAuth } from "../middleware/auth";
 import { profileMutationRateLimit, registrationCreationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { enqueueRegistrationNotification } from "../lib/registrationNotificationService";
@@ -21,7 +21,8 @@ const createRegistrationSchema = z.object({
   consentAccepted: z.literal(true),
 });
 
-router.post("/", registrationCreationRateLimit, optionalAuth, async (req, res) => {
+// Registering for an event needs an account, like buying a ticket: the web app shows a login popup first.
+router.post("/", registrationCreationRateLimit, requireAuth, async (req, res) => {
   const parsed = createRegistrationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 

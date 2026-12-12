@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signInAsVisitor } from "./helpers/visitorSession";
 
 const linkedTicketResponse = (enabled: boolean) => ({
   event: {
@@ -90,6 +91,7 @@ async function mockLinkedExhibition(page: Page, enabled: boolean) {
 
 test("enabled linked Exhibition checkout stays on Event reservations and requires a visit date", async ({ page }) => {
   await mockLinkedTicketCatalog(page, true);
+  await signInAsVisitor(page, "linked");
   await page.goto("/event/linked-event/tickets?ticket=legacy-ticket");
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
@@ -104,13 +106,9 @@ test("enabled linked Exhibition checkout stays on Event reservations and require
   await expect(continueButton).toBeEnabled();
   await continueButton.click();
 
-  // Guests stay in checkout and confirm their email; signing in instead keeps the visit date.
-  await expect(page.getByRole("heading", { name: "Confirm your email to get your tickets" })).toBeVisible();
-  await page.getByRole("link", { name: "Have an account? Sign in" }).click();
-  await expect(page).toHaveURL(/\/auth\?redirect=/);
-  const redirect = new URL(page.url()).searchParams.get("redirect") ?? "";
-  expect(redirect).toContain("visitDate=2027-06-01");
-  expect(redirect).toContain("quantity=1");
+  // The signed-in visitor goes on to their details, still on the one Event checkout.
+  await expect(page.getByRole("heading", { name: "Your details", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/event\/linked-event\/tickets/);
   await expect(page).not.toHaveURL(/\/book\/legacy-exhibition/);
 });
 
@@ -124,6 +122,7 @@ test("a sold-out preselected Exhibition ticket is not silently replaced", async 
   await page.route("**/api/public/events/linked-event/tickets", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(response) }),
   );
+  await signInAsVisitor(page, "linked");
   await page.goto("/event/linked-event/tickets?ticket=legacy-ticket");
 
   const continueButton = page.getByRole("button", { name: "Continue", exact: true });
@@ -136,6 +135,7 @@ test("a sold-out preselected Exhibition ticket is not silently replaced", async 
 
 test("when the tickets are not linked to the event catalog, checkout says so instead of opening a second booking screen", async ({ page }) => {
   await mockLinkedTicketCatalog(page, false);
+  await signInAsVisitor(page, "linked");
   await page.goto("/event/linked-event/tickets?ticket=legacy-ticket");
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();

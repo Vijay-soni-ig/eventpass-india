@@ -59,10 +59,12 @@ test("registration foundation lifecycle enforces idempotency, capacity, cancella
     });
 
     const visitorEmail = `registration-foundation-visitor-${suffix}@example.com`;
+    const visitor = await signup(baseUrl, visitorEmail, "visitor");
     const firstIdempotencyKey = crypto.randomUUID();
     const first = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${visitor.token}`,
         "Content-Type": "application/json",
         "Idempotency-Key": firstIdempotencyKey,
       },
@@ -85,6 +87,7 @@ test("registration foundation lifecycle enforces idempotency, capacity, cancella
     const replay = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${visitor.token}`,
         "Content-Type": "application/json",
         "Idempotency-Key": firstIdempotencyKey,
       },
@@ -103,6 +106,7 @@ test("registration foundation lifecycle enforces idempotency, capacity, cancella
     const duplicate = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${visitor.token}`,
         "Content-Type": "application/json",
         "Idempotency-Key": crypto.randomUUID(),
       },
@@ -116,9 +120,11 @@ test("registration foundation lifecycle enforces idempotency, capacity, cancella
     assert.equal(duplicate.status, 409);
 
     const secondEmail = `registration-foundation-second-${suffix}@example.com`;
+    const second = await signup(baseUrl, secondEmail, "visitor");
     const capacityBlocked = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${second.token}`,
         "Content-Type": "application/json",
         "Idempotency-Key": crypto.randomUUID(),
       },
@@ -150,6 +156,7 @@ test("registration foundation lifecycle enforces idempotency, capacity, cancella
     const reRegister = await fetch(`${baseUrl}/api/registrations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${visitor.token}`,
         "Content-Type": "application/json",
         "Idempotency-Key": crypto.randomUUID(),
       },

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { signInAsVisitor } from "./helpers/visitorSession";
 
 const EVENT_ID = "e2e-public-event-001";
 
@@ -21,6 +22,7 @@ async function mockPaidTicketAndRates(page: Page) {
 test.describe("Approximate prices in other currencies", () => {
   test("picking a currency adds an approximate amount next to the rupee price and remembers it", async ({ page }) => {
     await mockPaidTicketAndRates(page);
+    await signInAsVisitor(page, "currency");
     await page.goto(`/event/${EVENT_ID}/tickets`);
     await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
 
@@ -52,6 +54,7 @@ test.describe("Approximate prices in other currencies", () => {
   test("falls back to built-in rates when the live feed is unavailable", async ({ page }) => {
     await mockPaidTicketAndRates(page);
     await page.route("**/api/public/exchange-rates", (route) => route.fulfill({ status: 503, body: "unavailable" }));
+    await signInAsVisitor(page, "currency-fallback");
     await page.goto(`/event/${EVENT_ID}/tickets`);
     // Wait for the page to finish loading first: the footer picker is re-created when the tickets arrive.
     await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();
