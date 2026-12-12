@@ -1,11 +1,14 @@
 import { useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import LinkedEventTabs from "@/components/organizer/events/LinkedEventTabs";
 
 export type EventWorkspaceSection = "overview" | "details" | "content" | "applications" | "floor-plan" | "participants" | "tickets" | "attendees";
 
 interface EventWorkspaceNavProps {
   exhibitionId: string;
+  /** The exhibition's event, when it has one: then the shared event tab bar is shown instead. */
+  eventId?: string | null;
   canViewApplications: boolean;
   canManageStalls: boolean;
   canManageTickets: boolean;
@@ -25,6 +28,7 @@ interface EventWorkspaceNavProps {
  */
 export function EventWorkspaceNav({
   exhibitionId,
+  eventId,
   canViewApplications,
   canManageStalls,
   canManageTickets,
@@ -40,6 +44,7 @@ export function EventWorkspaceNav({
     if (!nav || !active) return;
     nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
   }, [pathname]);
+  if (eventId) return <LinkedEventTabs eventId={eventId} exhibitionId={exhibitionId} />;
   const base = `/organizer/exhibitions/${exhibitionId}`;
   const items: { label: string; path: string; show: boolean }[] = [
     { label: "Overview", path: `${base}/overview`, show: true },

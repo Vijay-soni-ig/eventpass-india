@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -72,8 +72,10 @@ export default function UniversalEventOverview() {
 
   const publishEvent = usePublishEvent();
   // Opened right after a first publish, so the organizer can spread the word straight away.
-  const [shareOpen, setShareOpen] = useState(false);
-  const [justPublished, setJustPublished] = useState(false);
+  // Publishing from the exhibition screens lands here with the share links asked for.
+  const arrivedPublished = Boolean((useLocation().state as { justPublished?: boolean } | null)?.justPublished);
+  const [shareOpen, setShareOpen] = useState(arrivedPublished);
+  const [justPublished, setJustPublished] = useState(arrivedPublished);
   const updateEvent = useUpdateEvent();
   const archiveEvent = useArchiveEvent();
   const restoreEvent = useRestoreEvent();
@@ -148,7 +150,6 @@ export default function UniversalEventOverview() {
             <h1 className="font-display text-page-title truncate">{event.title}</h1>
             <Badge variant="secondary">{EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}</Badge>
             <StatusBadge status={STATUS_BADGE[event.status]?.status ?? "inactive"} label={STATUS_BADGE[event.status]?.label ?? event.status} />
-            {event.exhibition && <Badge variant="outline">Exhibition module</Badge>}
             {event.archivedAt && <Badge variant="destructive">Archived</Badge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${formatPlace(event.venue, event.city)}` : ""}</p>
