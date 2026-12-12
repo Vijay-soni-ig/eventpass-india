@@ -946,15 +946,24 @@ export async function fetchAllPlatformPayments<T = unknown>(filters: Omit<Platfo
   return rows.slice(0, cap);
 }
 
-export function usePlatformAuditLogs(filters: { action?: string; entityType?: string; actorUserId?: string } = {}) {
+export interface PlatformAuditLogsPage {
+  logs: PlatformAuditLog[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** One page of audit events, newest first, with the total. `action` and `entityType` match part of a name. */
+export function usePlatformAuditLogs(filters: { action?: string; entityType?: string; actorUserId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([k, v]) => {
-    if (v) params.set(k, v);
+    if (v !== undefined && v !== "" && !(k === "page" && v === 1)) params.set(k, String(v));
   });
   const qs = params.toString();
   return useQuery({
     queryKey: ["platform-audit-logs", filters],
-    queryFn: () => api.get<{ logs: PlatformAuditLog[] }>(`/api/platform/audit-logs${qs ? `?${qs}` : ""}`).then((r) => r.logs),
+    queryFn: () => api.get<PlatformAuditLogsPage>(`/api/platform/audit-logs${qs ? `?${qs}` : ""}`),
+    placeholderData: (previous) => previous,
   });
 }
 
