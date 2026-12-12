@@ -203,6 +203,7 @@ export default function EventDetail() {
       ogImage={event.seoImageUrl?.trim() || event.coverImageUrl || undefined}
       ogType="event"
     />
+    <StructuredData id="event-details" data={eventStructuredData} />
     <StructuredData id="event-breadcrumb" data={breadcrumbStructuredData} />
     <Header />
     <main>
