@@ -1,3 +1,4 @@
+import { compareStallCodes } from "@/lib/stallCodes";
 import type { Stall } from "@/types/exhibitor";
 
 /** The three views of a hall's floor plan. The view lives in the URL (?view=) like the hall does. */
@@ -25,7 +26,7 @@ export function bookedStallsMissing(
   return stalls
     .filter((stall) => (stall.status === "reserved" || stall.status === "sold") && liveStallIds.has(stall.id) && !draftStallIds.has(stall.id))
     .map((stall) => stall.code ?? "without a code")
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    .sort(compareStallCodes);
 }
 
 /** "A-1, A-2 and 3 more" */

@@ -1,3 +1,4 @@
+import { sortByStallCode } from "@/lib/stallCodes";
 import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
@@ -220,7 +221,8 @@ function EditTicketDialog({
 export default function PlatformExhibitionDetail() {
   const { id } = useParams();
   const { data: exhibition, isLoading, isError, refetch } = usePlatformExhibition(id);
-  const { data: stalls = [] } = usePlatformExhibitionStalls(id);
+  const { data: unsortedStalls = [] } = usePlatformExhibitionStalls(id);
+  const stalls = sortByStallCode(unsortedStalls);
   const { data: participations = [] } = usePlatformExhibitionExhibitors(id) as { data: ParticipationRow[] | undefined };
   const { data: tickets = [] } = usePlatformExhibitionTickets(id);
   const { data: visitors = [] } = usePlatformExhibitionVisitors(id) as { data: VisitorRow[] | undefined };

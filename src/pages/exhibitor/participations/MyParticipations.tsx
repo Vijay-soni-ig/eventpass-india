@@ -1,3 +1,4 @@
+import { compareStallCodes } from "@/lib/stallCodes";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { useQueryClient } from "@tanstack/react-query";
@@ -97,7 +98,7 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     ...(participation.heldStalls ?? []).map((s) => ({ ...s, held: true })),
     ...(exhibition?.stalls ?? [])
       .filter((s) => s.status === "available" && !heldIds.has(s.id))
-      .sort((a, b) => Number(a.price) - Number(b.price))
+      .sort((a, b) => Number(a.price) - Number(b.price) || compareStallCodes(a.code, b.code))
       .map((s) => ({ ...s, held: false })),
   ];
   const listSelected = availableStalls.find((s) => s.id === listSelectedId) ?? null;

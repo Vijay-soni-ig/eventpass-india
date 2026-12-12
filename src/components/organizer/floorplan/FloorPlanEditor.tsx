@@ -1,3 +1,4 @@
+import { compareStallCodes } from "@/lib/stallCodes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STALL_LEGEND_SWATCH, STALL_STATUS_FILL } from "@/components/floorplan/stallStatusPalette";
 import {
@@ -451,7 +452,7 @@ function FloorPlanCanvasEditor({
     () =>
       stalls
         .filter((s) => !mappedStallIds.has(s.id))
-        .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "", undefined, { numeric: true })),
+        .sort((a, b) => compareStallCodes(a.code, b.code)),
     [stalls, mappedStallIds]
   );
   // A stall code is unique across the whole exhibition, not just this hall.
