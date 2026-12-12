@@ -191,7 +191,7 @@ test("a question with answers is archived, not deleted, and its answers stay in 
   const csv = await api(organizerToken, `${BASE}/answers.csv?eventId=${eventId}`);
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get("content-type") ?? "", /text\/csv/);
-  const text = (await csv.text()).replace(/^﻿/, "");
+  const text = (await csv.text()).replace(/^\uFEFF/, "");
   const [header, row] = text.trim().split("\r\n");
   assert.equal(header, '"Order","Name","Email","Phone","Tickets","Ordered on","Company name","T-shirt size"');
   assert.match(row, /"Question Buyer","question-buyer-\d+@example\.com","","1","\d{4}-\d{2}-\d{2}","Acme Pvt Ltd","M"$/);
