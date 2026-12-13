@@ -36,7 +36,7 @@ const FEE_TYPES: Record<PricingVersionData["platformFeeType"], string> = {
   percentage_plus_fixed: "Percentage plus fixed amount",
 };
 
-export function describeRules(v: PricingVersionData): string[] {
+function describeRules(v: PricingVersionData): string[] {
   const lines: string[] = [];
   const pct = v.platformFeePercent ?? 0;
   const fixed = v.platformFeeFixedAmount ?? 0;
