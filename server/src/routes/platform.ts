@@ -23,6 +23,7 @@ import exhibitorKycReviewRouter from "./platformExhibitorKyc";
 import platformPlanPurchasesRouter from "./platformPlanPurchases";
 import platformReportsRouter from "./platformReports";
 import platformPricingRouter from "./platformPricing";
+import platformPlansRouter from "./platformPlans";
 
 const router = Router();
 
@@ -41,6 +42,7 @@ router.use("/events", platformEventCancellationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
 router.use("/reports", platformReportsRouter);
 router.use("/pricing-versions", platformPricingRouter);
+router.use("/plan-catalogue", platformPlansRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),
