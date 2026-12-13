@@ -16,6 +16,7 @@ import {
   LifeBuoy,
   ScrollText,
   Settings,
+  Percent,
   GalleryHorizontal,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
@@ -42,6 +43,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Visitors", icon: Users, path: "/platform/visitors" },
   { label: "Payments", icon: CreditCard, path: "/platform/payments" },
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions" },
+  { label: "Fees & pricing", icon: Percent, path: "/platform/pricing" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports" },
   { label: "Support", icon: LifeBuoy, path: "/platform/support" },
   { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests" },

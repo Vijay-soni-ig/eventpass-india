@@ -1,0 +1,281 @@
+import { useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { LoadingState } from "@/components/ui/loading-state";
+import { ErrorState } from "@/components/ui/error-state";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
+import { toast } from "sonner";
+import { formatCurrency } from "@/lib/utils";
+import { formatDateTime } from "@/lib/dateFormat";
+import { ApiError } from "@/lib/apiClient";
+import {
+  usePricingVersions,
+  usePublishPricingVersion,
+  type PricingVersionData,
+  type PricingVersionInput,
+} from "@/hooks/platform/usePlatformAdmin";
+
+const FEE_TYPES: Record<PricingVersionData["platformFeeType"], string> = {
+  none: "No platform fee",
+  fixed: "Fixed amount per order",
+  percentage: "Percentage of the order",
+  percentage_plus_fixed: "Percentage plus fixed amount",
+};
+
+function describeRules(v: PricingVersionData): string[] {
+  const lines: string[] = [];
+  const pct = v.platformFeePercent ?? 0;
+  const fixed = v.platformFeeFixedAmount ?? 0;
+  if (v.platformFeeType === "none") lines.push("No platform fee");
+  else {
+    const parts = [
+      v.platformFeeType !== "fixed" ? `${pct}%` : null,
+      v.platformFeeType !== "percentage" ? formatCurrency(fixed) : null,
+    ].filter(Boolean);
+    lines.push(`Platform fee: ${parts.join(" + ")}, paid by the ${v.feePaidBy === "attendee" ? "buyer (added at checkout)" : "organizer (deducted from payout)"}`);
+  }
+  lines.push(
+    v.taxMode === "configured"
+      ? `Tax: ${v.taxPercent}% on ${v.taxBasis === "base_plus_fee" ? "price + platform fee" : "price"}`
+      : "No tax added",
+  );
+  lines.push(v.processingFeePercent != null ? `Payment gateway cost tracked at ${v.processingFeePercent}%` : "Payment gateway cost not tracked");
+  return lines;
+}
+
+const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+
+export default function PlatformPricing() {
+  const { data, isLoading, isError, refetch } = usePricingVersions();
+  const publish = usePublishPricingVersion();
+
+  const [feeType, setFeeType] = useState<PricingVersionData["platformFeeType"]>("none");
+  const [feePercent, setFeePercent] = useState("");
+  const [feeFixed, setFeeFixed] = useState("");
+  const [paidBy, setPaidBy] = useState<"organizer" | "attendee">("organizer");
+  const [processing, setProcessing] = useState("");
+  const [taxMode, setTaxMode] = useState<"none" | "configured">("none");
+  const [taxPercent, setTaxPercent] = useState("");
+  const [taxBasis, setTaxBasis] = useState<"base_amount" | "base_plus_fee">("base_amount");
+  const [description, setDescription] = useState("");
+  const [seeded, setSeeded] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+
+  if (isLoading) return <LoadingState label="Loading fees..." />;
+  if (isError || !data) return <ErrorState description="Couldn't load fees and pricing." onRetry={() => refetch()} />;
+
+  const current = data.versions.find((v) => v.id === data.currentId) ?? null;
+
+  // Start the form from the rules in effect, so a change is an edit, not a retype.
+  if (current && !seeded) {
+    setSeeded(true);
+    setFeeType(current.platformFeeType);
+    setFeePercent(current.platformFeePercent?.toString() ?? "");
+    setFeeFixed(current.platformFeeFixedAmount?.toString() ?? "");
+    setPaidBy(current.feePaidBy);
+    setProcessing(current.processingFeePercent?.toString() ?? "");
+    setTaxMode(current.taxMode);
+    setTaxPercent(current.taxPercent?.toString() ?? "");
+    setTaxBasis(current.taxBasis ?? "base_amount");
+  }
+
+  const needsPercent = feeType === "percentage" || feeType === "percentage_plus_fixed";
+  const needsFixed = feeType === "fixed" || feeType === "percentage_plus_fixed";
+
+  const validation = (() => {
+    const pctOk = (s: string) => s.trim() !== "" && Number(s) >= 0 && Number(s) <= 100;
+    if (needsPercent && !pctOk(feePercent)) return "Enter a platform fee percentage between 0 and 100.";
+    if (needsFixed && (feeFixed.trim() === "" || Number(feeFixed) < 0)) return "Enter the fixed platform fee amount.";
+    if (processing.trim() !== "" && !pctOk(processing)) return "Gateway cost must be between 0 and 100%.";
+    if (taxMode === "configured" && !pctOk(taxPercent)) return "Enter a tax percentage between 0 and 100.";
+    return null;
+  })();
+
+  const handlePublish = () => {
+    const payload: PricingVersionInput = {
+      platformFeeType: feeType,
+      feePaidBy: paidBy,
+      taxMode,
+      description: description.trim() || undefined,
+      platformFeePercent: needsPercent ? num(feePercent) : undefined,
+      platformFeeFixedAmount: needsFixed ? num(feeFixed) : undefined,
+      processingFeePercent: num(processing),
+      taxPercent: taxMode === "configured" ? num(taxPercent) : undefined,
+      taxBasis: taxMode === "configured" ? taxBasis : undefined,
+    };
+    publish.mutate(payload, {
+      onSuccess: () => {
+        setConfirm(false);
+        setDescription("");
+        toast.success("New fees are now in effect for new payments.");
+      },
+      onError: (err) => {
+        setConfirm(false);
+        toast.error(err instanceof ApiError ? err.message : "Couldn't publish the new fees.");
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <PlatformBreadcrumb page="Fees & pricing" />
+      <PageHeader title="Fees & pricing" description="Set the platform fee, tax and gateway cost applied to new payments." />
+
+      <div className="bg-card border border-border rounded-xl p-5 space-y-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold">In effect now</h2>
+          <StatusBadge status="active" />
+        </div>
+        {current ? (
+          <>
+            <ul className="text-sm space-y-1">
+              {describeRules(current).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">Since {formatDateTime(current.effectiveFrom)}</p>
+          </>
+        ) : (
+          <p className="text-sm text-destructive">No fee rules are active. New payments will fail until you publish some below.</p>
+        )}
+      </div>
+
+      <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold">Change fees</h2>
+          <p className="text-xs text-muted-foreground">
+            Changes apply to new payments only. Payments already made keep the fees they were charged under.
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <Label className="text-xs">Platform fee</Label>
+            <Select value={feeType} onValueChange={(v) => setFeeType(v as typeof feeType)}>
+              <SelectTrigger aria-label="Platform fee type"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(FEE_TYPES).map(([k, label]) => (
+                  <SelectItem key={k} value={k}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs">Who pays the fee</Label>
+            <Select value={paidBy} onValueChange={(v) => setPaidBy(v as typeof paidBy)} disabled={feeType === "none"}>
+              <SelectTrigger aria-label="Who pays the platform fee"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="organizer">Organizer (deducted from payout)</SelectItem>
+                <SelectItem value="attendee">Buyer (added at checkout)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {needsPercent && (
+            <div>
+              <Label htmlFor="fee-percent" className="text-xs">Fee percentage (%)</Label>
+              <Input id="fee-percent" type="number" min={0} max={100} step="0.01" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} />
+            </div>
+          )}
+          {needsFixed && (
+            <div>
+              <Label htmlFor="fee-fixed" className="text-xs">Fixed fee (₹)</Label>
+              <Input id="fee-fixed" type="number" min={0} step="0.01" value={feeFixed} onChange={(e) => setFeeFixed(e.target.value)} />
+            </div>
+          )}
+          <div>
+            <Label className="text-xs">Tax</Label>
+            <Select value={taxMode} onValueChange={(v) => setTaxMode(v as typeof taxMode)}>
+              <SelectTrigger aria-label="Tax"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No tax added</SelectItem>
+                <SelectItem value="configured">Add tax</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {taxMode === "configured" && (
+            <>
+              <div>
+                <Label htmlFor="tax-percent" className="text-xs">Tax percentage (%)</Label>
+                <Input id="tax-percent" type="number" min={0} max={100} step="0.01" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} />
+              </div>
+              <div>
+                <Label className="text-xs">Tax applies to</Label>
+                <Select value={taxBasis} onValueChange={(v) => setTaxBasis(v as typeof taxBasis)}>
+                  <SelectTrigger aria-label="Tax applies to"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="base_amount">Ticket / stall price</SelectItem>
+                    <SelectItem value="base_plus_fee">Price plus platform fee</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
+          <div>
+            <Label htmlFor="processing" className="text-xs">Payment gateway cost (%) <span className="text-muted-foreground">(optional)</span></Label>
+            <Input id="processing" type="number" min={0} max={100} step="0.01" value={processing} onChange={(e) => setProcessing(e.target.value)} placeholder="2.36" />
+            <p className="mt-1 text-xs text-muted-foreground">For your own reports only. Razorpay's 2% plus 18% GST is 2.36.</p>
+          </div>
+          <div>
+            <Label htmlFor="pricing-note" className="text-xs">Note <span className="text-muted-foreground">(optional)</span></Label>
+            <Input id="pricing-note" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="Why the fees are changing" />
+          </div>
+        </div>
+
+        {validation && <p className="text-xs text-destructive">{validation}</p>}
+        <div className="flex justify-end">
+          <Button onClick={() => setConfirm(true)} disabled={!!validation || publish.isPending}>
+            Publish new fees
+          </Button>
+        </div>
+      </div>
+
+      <div className="bg-card border border-border rounded-xl p-5 space-y-3">
+        <h2 className="text-sm font-semibold">History</h2>
+        <ul className="divide-y divide-border">
+          {data.versions.map((v) => (
+            <li key={v.id} className="py-3 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">{formatDateTime(v.effectiveFrom)}</span>
+                {v.id === data.currentId && <StatusBadge status="active" />}
+                <span className="text-xs text-muted-foreground">{v.paymentCount} payment{v.paymentCount === 1 ? "" : "s"}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">{describeRules(v).join(" · ")}</p>
+              {v.description && <p className="text-xs">{v.description}</p>}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Publish new fees?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Every new ticket, stall and plan payment will use these fees straight away. Payments already made are not changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handlePublish} disabled={publish.isPending}>
+              {publish.isPending ? "Publishing..." : "Publish new fees"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

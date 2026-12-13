@@ -1599,3 +1599,50 @@ export function useOrganizerEventFormats() {
     staleTime: 5 * 60 * 1000,
   });
 }
+
+// -------- Fees & pricing --------
+
+export interface PricingVersionData {
+  id: string;
+  code: string;
+  description: string | null;
+  platformFeeType: "none" | "fixed" | "percentage" | "percentage_plus_fixed";
+  platformFeePercent: number | null;
+  platformFeeFixedAmount: number | null;
+  feePaidBy: "organizer" | "attendee";
+  taxMode: "none" | "configured";
+  taxPercent: number | null;
+  taxBasis: "base_amount" | "base_plus_fee" | null;
+  processingFeePercent: number | null;
+  currency: string;
+  effectiveFrom: string;
+  active: boolean;
+  paymentCount: number;
+}
+
+export type PricingVersionInput = Pick<
+  PricingVersionData,
+  "platformFeeType" | "feePaidBy" | "taxMode"
+> & {
+  description?: string;
+  platformFeePercent?: number;
+  platformFeeFixedAmount?: number;
+  processingFeePercent?: number;
+  taxPercent?: number;
+  taxBasis?: "base_amount" | "base_plus_fee";
+};
+
+export function usePricingVersions() {
+  return useQuery({
+    queryKey: ["platform-pricing-versions"],
+    queryFn: () => api.get<{ currentId: string | null; versions: PricingVersionData[] }>("/api/platform/pricing-versions"),
+  });
+}
+
+export function usePublishPricingVersion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: PricingVersionInput) => api.post("/api/platform/pricing-versions", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["platform-pricing-versions"] }),
+  });
+}
