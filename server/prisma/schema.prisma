@@ -127,7 +127,7 @@ enum DocumentReviewStatus {
 }
 
 model Organizer {
-  id                    String                      @id @default(uuid())
+  id                    String                          @id @default(uuid())
   name                  String
   businessType          String?
   address               String?
@@ -137,12 +137,12 @@ model Organizer {
   logoUrl               String?
   brandPrimaryColor     String?
   brandSecondaryColor   String?
-  kycStatus             KycStatus                   @default(pending)
+  kycStatus             KycStatus                       @default(pending)
   bankAccountName       String?
   bankAccountNumber     String?
   bankIfsc              String?
-  bankVerified          Boolean                     @default(false)
-  slug                  String?                     @unique
+  bankVerified          Boolean                         @default(false)
+  slug                  String?                         @unique
   description           String?
   coverImageUrl         String?
   city                  String?
@@ -150,15 +150,15 @@ model Organizer {
   country               String?
   publicEmail           String?
   publicPhone           String?
-  publicProfileEnabled  Boolean                     @default(false)
+  publicProfileEnabled  Boolean                         @default(false)
   onboardingActivatedAt DateTime?
-  suspended             Boolean                     @default(false)
+  suspended             Boolean                         @default(false)
   suspendedReason       String?
   suspendedAt           DateTime?
-  createdAt             DateTime                    @default(now())
-  updatedAt             DateTime                    @updatedAt
-  bootstrappedByUserId  String?                     @unique
-  bootstrappedByUser    User?                       @relation(fields: [bootstrappedByUserId], references: [id], onDelete: SetNull)
+  createdAt             DateTime                        @default(now())
+  updatedAt             DateTime                        @updatedAt
+  bootstrappedByUserId  String?                         @unique
+  bootstrappedByUser    User?                           @relation(fields: [bootstrappedByUserId], references: [id], onDelete: SetNull)
   memberships           OrganizerMembership[]
   exhibitions           Exhibition[]
   // ETX-EVENT-001A — universal Event foundation. Additive only: no existing
@@ -169,14 +169,14 @@ model Organizer {
   planPurchases         PlanPurchase[]
   foundingOffer         FoundingOrganizer?
   /// This organizer's own code to share (created on first view).
-  referralCode          String?                     @unique
+  referralCode          String?                         @unique
   /// The organizer whose code this one used, set once before its first paid plan.
   referredByOrganizerId String?
-  referredBy            Organizer?                  @relation("OrganizerReferral", fields: [referredByOrganizerId], references: [id], onDelete: SetNull)
+  referredBy            Organizer?                      @relation("OrganizerReferral", fields: [referredByOrganizerId], references: [id], onDelete: SetNull)
   referredAt            DateTime?
-  referrals             Organizer[]                 @relation("OrganizerReferral")
-  referralCreditsEarned ReferralCredit[]            @relation("ReferralCreditReferrer")
-  referralCreditGiven   ReferralCredit?             @relation("ReferralCreditReferred")
+  referrals             Organizer[]                     @relation("OrganizerReferral")
+  referralCreditsEarned ReferralCredit[]                @relation("ReferralCreditReferrer")
+  referralCreditGiven   ReferralCredit?                 @relation("ReferralCreditReferred")
   supportTickets        SupportTicket[]
   socialLinks           OrganizerSocialLink[]
   onboardingProfile     OrganizerOnboardingProfile?
@@ -1614,7 +1614,6 @@ model FloorPlanElement {
 // PHASE 19A — COMMERCIAL FOUNDATION
 // ======================================================================}
 
-
 enum PlanBillingInterval {
   monthly
   yearly
@@ -1623,24 +1622,26 @@ enum PlanBillingInterval {
 }
 
 model Plan {
-  id              String              @id @default(uuid())
-  code            String              @unique
-  name            String
-  description     String?
-  billingInterval PlanBillingInterval @default(custom)
-  price           Decimal             @db.Decimal(10, 2)
-  currency        String              @default("INR")
-  active          Boolean             @default(true)
-  eventLimit      Int?
-  visitorLimit    Int?
-  exhibitorLimit  Int?
-  stallLimit      Int?
-  teamMemberLimit Int?
-  features        Json?
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
-  subscriptions   Subscription[]
-  purchases       PlanPurchase[]
+  id                    String              @id @default(uuid())
+  code                  String              @unique
+  name                  String
+  description           String?
+  billingInterval       PlanBillingInterval @default(custom)
+  price                 Decimal             @db.Decimal(10, 2)
+  currency              String              @default("INR")
+  active                Boolean             @default(true)
+  eventLimit            Int?
+  visitorLimit          Int?
+  exhibitorLimit        Int?
+  stallLimit            Int?
+  teamMemberLimit       Int?
+  /// Cap on attendees for each single event (Events plans). Null: no per-event cap.
+  attendeePerEventLimit Int?
+  features              Json?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  subscriptions         Subscription[]
+  purchases             PlanPurchase[]
 
   @@map("plans")
 }
@@ -2523,6 +2524,7 @@ model Event {
 
   seriesMembership EventSeriesEvent?
   interests        EventInterest[]
+
   @@index([organizerId])
   @@index([ownerId])
   @@index([venueId], map: "events_venue_id_idx")
@@ -2670,27 +2672,27 @@ enum EventTicketStatus {
 }
 
 model EventTicket {
-  id                 String               @id @default(uuid())
-  eventId            String               @map("event_id")
-  event              Event                @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_tickets_order_fkey")
-  eventTicketOrderId String               @map("event_ticket_order_id")
-  eventTicketOrder   EventTicketOrder     @relation(fields: [eventTicketOrderId], references: [id], onDelete: Restrict, map: "event_tickets_ticket_order_fkey")
-  eventTicketTypeId  String               @map("event_ticket_type_id")
-  eventTicketType    EventTicketType      @relation(fields: [eventTicketTypeId], references: [id], onDelete: Restrict, map: "event_tickets_type_fkey")
-  userId             String               @map("user_id")
-  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict, map: "event_tickets_user_fkey")
-  attendeeName       String               @map("attendee_name")
-  attendeeEmail      String               @map("attendee_email")
-  attendeePhone      String?              @map("attendee_phone")
-  ticketCode         String               @unique @map("ticket_code")
-  qrTokenHash        String               @unique @map("qr_token_hash")
-  status             EventTicketStatus    @default(ACTIVE)
-  issuedAt           DateTime             @default(now()) @map("issued_at")
-  checkedInAt        DateTime?            @map("checked_in_at")
-  cancelledAt        DateTime?            @map("cancelled_at")
-  refundedAt         DateTime?            @map("refunded_at")
-  createdAt          DateTime             @default(now()) @map("created_at")
-  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at")
+  id                 String                @id @default(uuid())
+  eventId            String                @map("event_id")
+  event              Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_tickets_order_fkey")
+  eventTicketOrderId String                @map("event_ticket_order_id")
+  eventTicketOrder   EventTicketOrder      @relation(fields: [eventTicketOrderId], references: [id], onDelete: Restrict, map: "event_tickets_ticket_order_fkey")
+  eventTicketTypeId  String                @map("event_ticket_type_id")
+  eventTicketType    EventTicketType       @relation(fields: [eventTicketTypeId], references: [id], onDelete: Restrict, map: "event_tickets_type_fkey")
+  userId             String                @map("user_id")
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Restrict, map: "event_tickets_user_fkey")
+  attendeeName       String                @map("attendee_name")
+  attendeeEmail      String                @map("attendee_email")
+  attendeePhone      String?               @map("attendee_phone")
+  ticketCode         String                @unique @map("ticket_code")
+  qrTokenHash        String                @unique @map("qr_token_hash")
+  status             EventTicketStatus     @default(ACTIVE)
+  issuedAt           DateTime              @default(now()) @map("issued_at")
+  checkedInAt        DateTime?             @map("checked_in_at")
+  cancelledAt        DateTime?             @map("cancelled_at")
+  refundedAt         DateTime?             @map("refunded_at")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at")
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
   refunds            Refund[]

@@ -10,22 +10,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { api, ApiError } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
+import { planInfo } from "@/lib/planCatalogue";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
 // Whole rupees stay whole; a half price such as 7,499.50 keeps both decimals instead of "7,499.5".
 const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
-const PLAN_SUMMARY: Record<PlanQuote["code"], string> = {
-  starter: "1 active event · 2,000 visitors · 100 stalls · 5 team seats",
-  growth: "10,000 visitors · 300 stalls · 15 team seats",
-  growth_annual: "Up to 12 events a year · Growth limits",
-};
-
-const PRICE_UNIT: Record<PlanQuote["code"], string> = {
-  starter: "per event",
-  growth: "per event",
-  growth_annual: "per year",
-};
+const PLAN_SUMMARY = (code: PlanQuote["code"]) => planInfo(code)?.limits ?? "";
+const PRICE_UNIT = (code: PlanQuote["code"]) => planInfo(code)?.cadence ?? "";
 
 const OFFER_LABEL: Record<PlanOfferCode, string> = {
   founding_first_growth_free: "First Growth event free",
@@ -98,7 +90,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="buy-plan-heading" className="flex items-center gap-2 text-lg font-semibold"><CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />Upgrade your plan</h2>
-          <p className="text-sm text-muted-foreground">0% commission on every plan. Ticket and stall money always goes to your own Razorpay account.</p>
+          <p className="text-sm text-muted-foreground">0% commission on every plan. Ticket and stall money always goes straight to you, through your own Razorpay or UPI.</p>
         </div>
         {founding.isFoundingOrganizer ? (
           <Badge variant="secondary" className="gap-1"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />Founding organizer #{founding.slotNumber}</Badge>
@@ -109,15 +101,15 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
 
       {founding.isFoundingOrganizer && founding.discountEndsAt && (
         <p className="text-sm text-muted-foreground">
-          As a founding organizer you get 50% off Starter and Growth until {new Date(founding.discountEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+          As a founding organizer you get 50% off Basic, Starter and Growth until {new Date(founding.discountEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
           {founding.freeGrowthUsed ? "." : ", and your first Growth event is free."}
         </p>
       )}
       {!founding.isFoundingOrganizer && founding.slotsLeft > 0 && (
-        <p className="text-sm text-muted-foreground">The first 50 organizers to buy a plan get their first Growth event free, then 50% off Starter and Growth for 24 months.</p>
+        <p className="text-sm text-muted-foreground">The first 50 organizers to buy a plan get their first Growth event free, then 50% off Basic, Starter and Growth for 24 months.</p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {plans.map((plan) => {
           const pending = buy.isPending && buy.variables === plan.code;
           return (
@@ -127,12 +119,12 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
                   <CardTitle className="text-base">{plan.name}</CardTitle>
                   {plan.offerCode && <Badge>{OFFER_LABEL[plan.offerCode]}</Badge>}
                 </div>
-                <CardDescription>{PLAN_SUMMARY[plan.code]}</CardDescription>
+                <CardDescription>{PLAN_SUMMARY(plan.code)}</CardDescription>
               </CardHeader>
               <CardContent className="flex-1">
                 <p className="text-2xl font-semibold">
                   {plan.amount === 0 ? "Free" : inr(plan.amount)}
-                  <span className="ml-1 text-sm font-normal text-muted-foreground">{plan.amount === 0 ? "for your first event" : PRICE_UNIT[plan.code]}</span>
+                  <span className="ml-1 text-sm font-normal text-muted-foreground">{plan.amount === 0 ? "for your first event" : PRICE_UNIT(plan.code)}</span>
                 </p>
                 {plan.discountAmount > 0 && (
                   <p className="text-sm text-muted-foreground"><span className="line-through">{inr(plan.listPrice)}</span> list price</p>
@@ -157,7 +149,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
 
       {!canPurchase && <p className="text-sm text-muted-foreground">Only the account owner can buy a plan.</p>}
       <p className="text-xs text-muted-foreground">
-        A purchase covers 12 months. Prices are shown without GST; ExhibitTix is not GST-registered yet. Your plan changes only after the payment is confirmed.
+        Per-event and yearly plans cover 12 months; Events Monthly covers one month and can be renewed in its last week. Prices are shown without GST; ExhibitTix is not GST-registered yet. Your plan changes only after the payment is confirmed.
       </p>
 
       {lastPaid && (

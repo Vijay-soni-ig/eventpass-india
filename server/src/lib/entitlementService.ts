@@ -233,6 +233,17 @@ export async function assertCanCreateStandaloneEvent(tx: Prisma.TransactionClien
 export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, organizerId: string): Promise<{ wasTrialFirstExhibition: boolean }> {
   const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
   assertSubscriptionEligible(subscription, plan.name);
+  if (!planAllowsExhibitions(plan)) {
+    throw new EntitlementError({
+      code: "PLAN_LIMIT_EXCEEDED",
+      resource: "exhibition",
+      message: `Your ${plan.name} plan is for events without stalls. Choose Basic or a bigger plan to run an exhibition.`,
+      currentUsage: 0,
+      limit: 0,
+      plan: plan.name,
+      action: "upgrade",
+    });
+  }
 
   if (plan.code === "starter" && subscription.status === "trialing") {
     const { everCreated } = await countOrganizerEvents(tx, organizerId);
@@ -265,6 +276,49 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
     });
   }
   return { wasTrialFirstExhibition: false };
+}
+
+/** Whether a plan includes exhibitions (floor plans, stalls, exhibitors). The Events plans do not. */
+export function planAllowsExhibitions(plan: Pick<Plan, "features">): boolean {
+  const features = plan.features as Record<string, unknown> | null;
+  return !(features && features.exhibition_management === false);
+}
+
+/**
+ * Attendees one event already holds: tickets in unexpired holds (an order
+ * waiting for payment keeps its holds) plus tickets of paid orders. A
+ * refunded, failed or cancelled order frees its places.
+ */
+export async function countEventAttendees(db: Prisma.TransactionClient | typeof prisma, eventId: string, now: Date = new Date()): Promise<number> {
+  const held = await db.eventTicketReservation.aggregate({
+    where: { eventId, OR: [{ status: "ACTIVE", expiresAt: { gt: now } }, { order: { is: { status: "PAID" } } }] },
+    _sum: { quantity: true },
+  });
+  return held._sum.quantity ?? 0;
+}
+
+/**
+ * The plan's cap on attendees for one event (Plan.attendeePerEventLimit),
+ * for every kind of event, with or without an exhibition. Call inside the
+ * transaction that holds the Event row lock, before the hold is created:
+ * that lock is what stops two buyers from both taking the last place.
+ */
+export async function assertWithinEventAttendeeLimit(tx: Prisma.TransactionClient, organizerId: string, eventId: string, adding: number, now: Date = new Date()): Promise<void> {
+  // Only the cap: subscription status keeps gating exhibition tickets alone, as before.
+  const { plan } = await loadEntitlementContext(tx, organizerId);
+  if (plan.attendeePerEventLimit === null) return;
+  const count = await countEventAttendees(tx, eventId, now);
+  if (count + adding > plan.attendeePerEventLimit) {
+    throw new EntitlementError({
+      code: "PLAN_LIMIT_EXCEEDED",
+      resource: "visitor",
+      message: `This event has reached the ${plan.attendeePerEventLimit.toLocaleString("en-IN")} attendees its organizer's ${plan.name} plan allows.`,
+      currentUsage: count,
+      limit: plan.attendeePerEventLimit,
+      plan: plan.name,
+      action: "upgrade",
+    });
+  }
 }
 
 /** Called immediately before an exhibitor application transitions to "approved" (exhibitions.ts's review-application PATCH) — the one place a row enters the consuming-status set. */

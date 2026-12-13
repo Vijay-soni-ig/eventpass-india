@@ -6,7 +6,7 @@ import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimi
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
-import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
+import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
 router.use(requireAuth);
@@ -113,7 +113,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     // An Exhibition's tickets count against the organizer's plan (visitor limit, subscription status), as they did
     // before checkout moved to Events. Same lock order as every other entitlement writer: organizer, then event.
     const planLimitOrganizer = ticketTypeSnapshot.event.exhibition ? ticketTypeSnapshot.event.organizerId : null;
-    planLimitOrganizerId = planLimitOrganizer;
+    planLimitOrganizerId = ticketTypeSnapshot.event.organizerId;
 
     const reservation = await prisma.$transaction(async (tx) => {
       if (planLimitOrganizer) await lockOrganizerForEntitlement(tx, planLimitOrganizer);
@@ -127,6 +127,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       assertTicketTypeSellable(ticket, parsed.data, now);
       const linkedExhibition = ticket.event.exhibition;
       if (planLimitOrganizer && linkedExhibition) await assertCanReserveExhibitionEventTicket(tx, planLimitOrganizer, now);
+      await assertWithinEventAttendeeLimit(tx, ticketTypeSnapshot.event.organizerId, ticket.eventId, parsed.data.quantity, now);
       const eventRegistrationId = await validateEventRegistration(
         tx,
         parsed.data.registrationId,

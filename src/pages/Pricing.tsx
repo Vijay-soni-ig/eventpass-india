@@ -9,107 +9,75 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
 import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
+import { ADD_ONS, PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 
-type Plan = {
-  name: string;
-  eyebrow: string;
-  price: string;
-  cadence: string;
-  description: string;
-  limits: string;
-  cta: string;
-  href: string;
-  featured?: boolean;
-  features: string[];
+// Price list v2, approved 13 Dec 2026 (see src/lib/planCatalogue.ts). ExhibitTix
+// takes no commission on tickets or stalls on any plan: buyers pay the
+// organizer, and the only per-order cost is the payment gateway's processing
+// fee, which the organizer can pass to the buyer. No GST is added to plan
+// prices until ExhibitTix is GST-registered.
+const PLAN_HREF: Record<PlanCode, { cta: string; href: string }> = {
+  free: { cta: "Start free", href: "/auth?tab=signup&as=organizer" },
+  events_monthly: { cta: "Start with Events", href: "/auth?tab=signup&as=organizer" },
+  events_yearly: { cta: "Start with Events", href: "/auth?tab=signup&as=organizer" },
+  basic: { cta: "Get started", href: "/auth?tab=signup&as=organizer" },
+  starter: { cta: "Get started", href: "/auth?tab=signup&as=organizer" },
+  growth: { cta: "Book a demo", href: "/organizer-demo" },
+  growth_annual: { cta: "Talk to sales", href: "/organizer-demo" },
+  enterprise: { cta: "Talk to sales", href: "/organizer-demo" },
 };
 
-// Launch price list, decided 3 Dec 2026. ExhibitTix takes no commission on
-// tickets or stalls on any plan: buyers pay the organizer, and the only
-// per-order cost is the payment gateway's processing fee, which the
-// organizer can pass to the buyer. No GST is added to plan prices until
-// ExhibitTix is GST-registered.
-const plans: Plan[] = [
-  {
-    name: "Free",
-    eyebrow: "Small and first events",
-    price: "₹0",
-    cadence: "forever",
-    description: "Run a small event end to end, with every feature switched on.",
-    limits: "1 active event · 300 visitors · 20 stalls · 2 team seats",
-    cta: "Start free",
-    href: "/auth?tab=signup&as=organizer",
-    features: [
-      "Event page, ticketing and registration",
-      "Floor plan and stall booking",
-      "Exhibitor applications and approvals",
-      "QR check-in and lead capture",
-      "Analytics",
-    ],
-  },
-  {
-    name: "Starter",
-    eyebrow: "Growing organizers",
-    price: "₹14,999",
-    cadence: "per event",
-    description: "For regular exhibitions and conferences of a few thousand visitors.",
-    limits: "2,000 visitors · 100 stalls · 5 team seats",
-    cta: "Book a demo",
-    href: "/organizer-demo",
-    features: [
-      "Everything in Free",
-      "Higher limits for bigger events",
-      "Email support, reply within 1 business day",
-    ],
-  },
-  {
-    name: "Growth",
-    eyebrow: "Established organizers",
-    price: "₹24,999",
-    cadence: "per event",
-    description: "For large trade shows with hundreds of exhibitors.",
-    limits: "10,000 visitors · 300 stalls · 15 team seats",
-    cta: "Book a demo",
-    href: "/organizer-demo",
-    featured: true,
-    features: [
-      "Everything in Starter",
-      "Priority email and phone support",
-      "Help setting up your first floor plan",
-    ],
-  },
-  {
-    name: "Growth Annual",
-    eyebrow: "Full event calendars",
-    price: "₹1,49,000",
-    cadence: "per year",
-    description: "Growth for every event you run in a year, at one price.",
-    limits: "Up to 12 events a year · Growth limits per event",
-    cta: "Talk to sales",
-    href: "/organizer-demo",
-    features: [
-      "Everything in Growth",
-      "Onboarding call for your team",
-      "Cheaper than Growth from the 6th event",
-    ],
-  },
-  {
-    name: "Enterprise",
-    eyebrow: "Large portfolios",
-    price: "From ₹3,00,000",
-    cadence: "per year",
-    description: "Unlimited events and volume, with terms built around your business.",
-    limits: "Unlimited events, visitors, stalls and seats",
-    cta: "Talk to sales",
-    href: "/organizer-demo",
-    features: [
-      "Everything in Growth Annual",
-      "Named account manager",
-      "Service-level agreement",
-    ],
-  },
+const AUDIENCES: Array<{ value: PlanAudience; label: string; intro: string }> = [
+  { value: "exhibitions", label: "I run exhibitions", intro: "Trade shows, expos and fairs with stalls, a floor plan and exhibitors." },
+  { value: "events", label: "I run events", intro: "Conferences, seminars, workshops, meetups, classes and shows. No stalls needed." },
 ];
+
+function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanAudience }) {
+  const featured = plan.featured === audience;
+  const action = PLAN_HREF[plan.code];
+  return (
+    <Card className={"relative flex h-full flex-col border-border " + (featured ? "border-primary/50 shadow-xl shadow-primary/10" : "shadow-sm")}>
+      {featured && (
+        <div className="absolute right-4 top-4">
+          <Badge className="bg-primary text-primary-foreground">Recommended</Badge>
+        </div>
+      )}
+      <CardHeader className="pb-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{plan.size} · {plan.eyebrow}</p>
+        <CardTitle as="h3" className="mt-2 text-xl">{plan.name}</CardTitle>
+        <p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">{plan.description}</p>
+        <div className="mt-5">
+          <span className="text-3xl font-bold tracking-tight">{plan.price}</span>
+          <span className="ml-1 text-sm text-muted-foreground">{plan.cadence}</span>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col">
+        <Button asChild className="w-full gap-2" variant={featured ? "default" : "outline"}>
+          <Link to={action.href} aria-label={`${action.cta}: ${plan.name}`}>
+            {action.cta}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Button>
+        <div className="mt-6 rounded-xl bg-muted/50 p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Includes</div>
+          <div className="mt-2 text-sm font-semibold">{plan.limits}</div>
+          <div className="mt-1 text-xs text-muted-foreground">0% commission on tickets{plan.exhibitions ? " and stalls" : ""}</div>
+        </div>
+        <ul className="mt-6 space-y-3">
+          {plan.features.map((feature) => (
+            <li key={feature} className="flex gap-2.5 text-sm leading-5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{feature}</span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
 
 const faqs = [
   {
@@ -117,8 +85,12 @@ const faqs = [
     a: "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.",
   },
   {
+    q: "I don't run exhibitions. Which plan is for me?",
+    a: "If you run conferences, seminars, workshops, meetups, classes or shows, choose Events Monthly (₹1,999 a month) or Events Yearly (₹19,999 a year) for as many events as you like with up to 500 attendees each. For one bigger conference, Basic (₹4,999 for up to 1,000 attendees) or Starter (₹14,999 for up to 3,000) may suit you better.",
+  },
+  {
     q: "What is the payment processing fee?",
-    a: "The payment gateway charges about 2.36% (2% plus GST) on each paid order. You choose, separately for visitor tickets and exhibitor stalls, whether you absorb it or the buyer pays it. If the buyer pays, checkout shows it as its own line and you receive the full price.",
+    a: "The payment gateway charges about 2.36% (2% plus GST) on each paid order. You choose, separately for visitor tickets and exhibitor stalls, whether you absorb it or the buyer pays it. If the buyer pays, checkout shows it as its own line and you receive the full price. Buyers who pay you directly by UPI pay no processing fee.",
   },
   {
     q: "Do visitors or exhibitors pay ExhibitTix anything?",
@@ -129,19 +101,23 @@ const faqs = [
     a: "Plan prices are shown as charged. If GST becomes applicable to ExhibitTix, it will be shown separately on your invoice before you pay.",
   },
   {
-    q: "What counts as one event?",
-    a: "One event of up to 7 days. A per-event plan covers that event for 12 months from purchase. If you need more capacity mid-event, you can upgrade and what you already paid is credited.",
+    q: "What counts as one event, and what are attendees?",
+    a: "One event of up to 7 days. A per-event plan (Basic, Starter, Growth) covers that event for 12 months from purchase. Attendees are the tickets and registrations for one event, paid or free. If you need more mid-event, you can upgrade and what you already paid is credited.",
+  },
+  {
+    q: "How do the Events plans renew?",
+    a: "Events Monthly covers one month and Events Yearly covers one year from purchase. You can renew from 7 days before the end, and the new period starts when the current one ends, so you never lose a day.",
   },
   {
     q: "Is there a launch offer?",
-    a: "Yes. Our first 50 founding organizers get their first Growth event free and 50% off any plan for 24 months. Growth Annual is ₹99,000 for the first year if paid before 31 March 2027. Book a demo to apply.",
+    a: "Yes. Our first 50 founding organizers get their first Growth event free and 50% off Basic, Starter and Growth for 24 months. Growth Annual is ₹99,000 for the first year if paid before 31 March 2027.",
   },
 ];
 
 const Pricing = () => {
   return (
     <div className="min-h-screen bg-background">
-      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Free for small events, then simple per-event or annual plans. ExhibitTix takes 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
+      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Plans for exhibitions and events of every size: free to start, events from ₹1,999 a month, exhibitions from ₹4,999 per event. 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
       <Header />
 
       <main>
@@ -155,11 +131,11 @@ const Pricing = () => {
               Pricing that scales with your event business.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/65 md:text-lg">
-              Start free, pay per event as you grow, or choose Growth Annual when you run events all year. ExhibitTix never takes a cut of your ticket or stall sales.
+              Plans for small, medium and large organizers, whether you run exhibitions or events. Start free, pay per event or by the month. ExhibitTix never takes a cut of your ticket or stall sales.
             </p>
 
-            <div className="mx-auto mt-8 flex max-w-xl flex-wrap items-center justify-center gap-3 text-sm text-white/70">
-              {["0% commission", "Free plan", "Per-event or annual"].map((item) => (
+            <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-3 text-sm text-white/70">
+              {["0% commission", "Free plan", "Events from ₹1,999 a month", "Exhibitions from ₹4,999 per event"].map((item) => (
                 <span key={item} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
                   <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   {item}
@@ -170,63 +146,32 @@ const Pricing = () => {
         </section>
 
         <section className="container mx-auto px-4 py-12 md:py-16">
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {plans.map((plan) => (
-              <Card
-                key={plan.name}
-                className={
-                  "relative flex h-full flex-col border-border " +
-                  (plan.featured ? "border-primary/50 shadow-xl shadow-primary/10 lg:-translate-y-2" : "shadow-sm")
-                }
-              >
-                {plan.featured && (
-                  <div className="absolute right-4 top-4">
-                    <Badge className="bg-primary text-primary-foreground">Recommended</Badge>
-                  </div>
-                )}
-                <CardHeader className="pb-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{plan.eyebrow}</p>
-                  <CardTitle as="h2" className="mt-2 text-xl">{plan.name}</CardTitle>
-                  <p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">{plan.description}</p>
-                  <div className="mt-5">
-                    <span className="text-3xl font-bold tracking-tight">{plan.price}</span>
-                    <span className="ml-1 text-sm text-muted-foreground">{plan.cadence}</span>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="flex flex-1 flex-col">
-                  <Button asChild className="w-full gap-2" variant={plan.featured ? "default" : "outline"}>
-                    <Link to={plan.href}>
-                      {plan.cta}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
-                  </Button>
-
-                  <div className="mt-6 rounded-xl bg-muted/50 p-4">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Includes</div>
-                    <div className="mt-2 text-sm font-semibold">{plan.limits}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">0% commission on tickets and stalls</div>
-                  </div>
-
-                  <ul className="mt-6 space-y-3">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex gap-2.5 text-sm leading-5">
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
+          <Tabs defaultValue="exhibitions" className="w-full">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <h2 className="text-2xl font-semibold tracking-tight">Choose the plans that fit how you work</h2>
+              <TabsList aria-label="What do you organize?" className="h-auto p-1">
+                {AUDIENCES.map((a) => (
+                  <TabsTrigger key={a.value} value={a.value} className="px-4 py-2 text-sm">{a.label}</TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            {AUDIENCES.map((a) => (
+              <TabsContent key={a.value} value={a.value} className="mt-6">
+                <p className="mb-6 text-center text-sm text-muted-foreground">{a.intro}</p>
+                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                  {plansFor(a.value).map((plan) => <PlanCard key={plan.code} plan={plan} audience={a.value} />)}
+                </div>
+              </TabsContent>
             ))}
-          </div>
+          </Tabs>
 
           <div className="mt-8 overflow-x-auto rounded-2xl border border-border bg-card">
             <StackTable className="w-full text-left text-sm sm:min-w-[720px]">
-              <caption className="sr-only">ExhibitTix plan comparison</caption>
+              <caption className="sr-only">All ExhibitTix plans compared</caption>
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-5 py-4 font-semibold">Plan</th>
+                  <th className="px-5 py-4 font-semibold">Size</th>
                   <th className="px-5 py-4 font-semibold">Software price</th>
                   <th className="px-5 py-4 font-semibold">Includes</th>
                   <th className="px-5 py-4 font-semibold">Commission</th>
@@ -234,9 +179,10 @@ const Pricing = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {plans.map((plan) => (
-                  <tr key={plan.name}>
+                {PLAN_CATALOGUE.map((plan) => (
+                  <tr key={plan.code}>
                     <td className="px-5 py-4 font-semibold">{plan.name}</td>
+                    <td className="px-5 py-4">{plan.size}</td>
                     <td className="px-5 py-4">{plan.price} <span className="text-muted-foreground">{plan.cadence}</span></td>
                     <td className="px-5 py-4">{plan.limits}</td>
                     <td className="px-5 py-4">0%</td>
@@ -246,6 +192,59 @@ const Pricing = () => {
               </tbody>
             </StackTable>
           </div>
+        </section>
+
+        <section className="border-y border-border bg-muted/30" aria-labelledby="addons-heading">
+          <div className="container mx-auto px-4 py-12 md:py-16">
+            <div className="mx-auto max-w-3xl text-center">
+              <h2 id="addons-heading" className="text-3xl font-semibold tracking-tight">Need a little more?</h2>
+              <p className="mt-3 text-muted-foreground">Add capacity to one event instead of moving to a bigger plan. One-time, for that event only.</p>
+            </div>
+            <div className="mx-auto mt-8 grid max-w-5xl gap-4 md:grid-cols-2">
+              {ADD_ONS.map((addOn) => (
+                <div key={addOn.name} className="rounded-2xl border border-border bg-card p-6">
+                  <h3 className="text-base font-semibold">{addOn.name}</h3>
+                  <dl className="mt-3 space-y-2 text-sm">
+                    {addOn.prices.map(([plan, price]) => (
+                      <div key={plan} className="flex justify-between gap-4">
+                        <dt className="text-muted-foreground">{plan}</dt>
+                        <dd className="text-right font-medium">{price}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+            <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-muted-foreground">
+              Add-ons are coming to your dashboard soon. Until then, contact us and we will add one for you. What you pay for an add-on counts toward an upgrade bought within 14 days.
+            </p>
+          </div>
+        </section>
+
+        <section className="container mx-auto px-4 py-12 md:py-16" aria-labelledby="conference-example-heading">
+          <div className="mx-auto max-w-3xl text-center">
+            <h2 id="conference-example-heading" className="text-3xl font-semibold tracking-tight">Cheaper than a cut of every ticket</h2>
+            <p className="mt-3 text-muted-foreground">A conference of 1,000 people that sells {rupees(500000)} of tickets.</p>
+          </div>
+          <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3">
+            {[
+              { label: "Ticketing app at 3.75%", fee: 18750 },
+              { label: "Ticketing app at 5%", fee: 25000 },
+              { label: "ExhibitTix Basic", fee: 4999 },
+            ].map((row, index, rows) => {
+              const isExhibitTix = index === rows.length - 1;
+              return (
+                <div key={row.label} className={isExhibitTix ? "rounded-2xl border-2 border-primary bg-card p-6" : "rounded-2xl border border-border bg-card p-6"}>
+                  <h3 className="text-sm font-semibold text-muted-foreground">{row.label}</h3>
+                  <p className="mt-4 text-xs uppercase tracking-wide text-muted-foreground">You pay the platform</p>
+                  <p className={isExhibitTix ? "text-2xl font-semibold text-primary" : "text-2xl font-semibold"}>{rupees(row.fee)}</p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-muted-foreground">
+            An illustration, not a quote: other platforms set their own rates, and some add GST on top. Payment gateway fees apply on every platform, so they are left out.
+          </p>
         </section>
 
         <section className="container mx-auto px-4 py-12 md:py-16" aria-labelledby="pricing-example-heading">
@@ -270,7 +269,7 @@ const Pricing = () => {
             })}
           </div>
           <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-muted-foreground">
-            An illustration, not a quote: other platforms set their own rates. Payment gateway processing fees apply on every platform, so they are left out of all three. The example fits the Starter plan (up to 2,000 visitors and 100 stalls).
+            An illustration, not a quote: other platforms set their own rates. Payment gateway processing fees apply on every platform, so they are left out of all three. The example fits the Starter plan (up to 3,000 attendees and 150 stalls).
           </p>
         </section>
 

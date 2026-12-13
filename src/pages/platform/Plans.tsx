@@ -17,6 +17,7 @@ import { usePlanCatalogue, useUpdateCataloguePlan, type CataloguePlan } from "@/
 const LIMITS = [
   { key: "eventLimit", label: "Events" },
   { key: "visitorLimit", label: "Visitors" },
+  { key: "attendeePerEventLimit", label: "Attendees per event" },
   { key: "exhibitorLimit", label: "Exhibitors" },
   { key: "stallLimit", label: "Stalls" },
   { key: "teamMemberLimit", label: "Team members" },

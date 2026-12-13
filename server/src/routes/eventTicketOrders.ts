@@ -16,7 +16,7 @@ import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_S
 import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode, resolvePromoCode } from "../lib/promoCodes";
 import { cleanSourceTag } from "../lib/trafficSource";
 import { buildTicketInvoice } from "../lib/ticketInvoice";
-import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
+import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 const router = Router();
 router.use(requireAuth);
@@ -454,6 +454,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       const checkoutAnswers = cleanAnswers(await listCheckoutQuestions(tx, eventId), request.answers);
       // One purchase counts once against the plan's visitor limit, however many types it covers.
       if (planLimitOrganizer && tickets.some(({ ticket }) => ticket.event.exhibition)) await assertCanReserveExhibitionEventTicket(tx, planLimitOrganizer, now);
+      // The plan's cap on attendees for one event, for every kind of event (checked under the Event lock).
+      await assertWithinEventAttendeeLimit(tx, organizerId, eventId, tickets.reduce((sum, { quantity }) => sum + quantity, 0), now);
       for (const { ticket, quantity } of tickets) {
         await assertStockAndAttendeeLimit(tx, ticket, userId, quantity, now);
       }
@@ -562,7 +564,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       return res.status(502).json(CHECKOUT_INITIALIZATION_FAILED);
     }
     if (error instanceof EntitlementError) {
-      if (planLimitOrganizer) await logEntitlementBlocked(planLimitOrganizer, userId, error);
+      await logEntitlementBlocked(organizerId, userId, error);
       return sendEntitlementError(res, error);
     }
     if (error instanceof PromoCodeError) {
