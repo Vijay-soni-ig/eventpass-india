@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { ShieldAlert, SlidersHorizontal, Wrench } from "lucide-react";
+import { Settings2, ShieldAlert, SlidersHorizontal, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +27,7 @@ type FormState = Omit<PlatformSettingsData, "id" | "updatedAt" | "updatedByUserI
 
 const SECTIONS = [
   { key: "general", label: "General", icon: SlidersHorizontal },
-  { key: "platform", label: "Platform", icon: SlidersHorizontal },
+  { key: "platform", label: "Platform", icon: Settings2 },
   { key: "maintenance", label: "Maintenance", icon: Wrench },
 ] as const;
 
