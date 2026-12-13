@@ -799,6 +799,7 @@ router.get("/organizers/:id/payments", async (req, res) => {
         { ticketBooking: { exhibition: { organizerId: organizer.id } } },
         { stallBooking: { exhibition: { organizerId: organizer.id } } },
         { planPurchase: { organizerId: organizer.id } },
+        { addOnPurchase: { organizerId: organizer.id } },
       ],
     },
     include: {
@@ -806,6 +807,7 @@ router.get("/organizers/:id/payments", async (req, res) => {
       stallBooking: { select: { id: true, exhibition: { select: { name: true } } } },
       eventTicketOrder: { select: { id: true, event: { select: { title: true, exhibition: { select: { name: true } } } } } },
       planPurchase: { select: { id: true, plan: { select: { name: true } }, organizer: { select: { name: true } } } },
+      addOnPurchase: { select: { id: true, kind: true, quantityAdded: true, organizer: { select: { name: true } } } },
       homepageBanner: { select: { id: true, event: { select: { title: true } } } },
     },
     orderBy: { createdAt: "desc" },
@@ -1620,6 +1622,7 @@ router.get("/payments", async (req, res) => {
             // Event checkout orders: by the event's title (an exhibition's Event carries the exhibition's name).
             { eventTicketOrder: { event: { title: { contains: search, mode: "insensitive" } } } },
             { planPurchase: { organizer: { name: { contains: search, mode: "insensitive" } } } },
+            { addOnPurchase: { organizer: { name: { contains: search, mode: "insensitive" } } } },
           ],
         }
       : {}),
@@ -1637,6 +1640,7 @@ router.get("/payments", async (req, res) => {
         stallBooking: { select: { id: true, exhibition: { select: { name: true } } } },
         eventTicketOrder: { select: { id: true, event: { select: { title: true, exhibition: { select: { name: true } } } } } },
         planPurchase: { select: { id: true, plan: { select: { name: true } }, organizer: { select: { name: true } } } },
+        addOnPurchase: { select: { id: true, kind: true, quantityAdded: true, organizer: { select: { name: true } } } },
         homepageBanner: { select: { id: true, event: { select: { title: true } } } },
       },
       orderBy: { createdAt: "desc" },
@@ -1657,12 +1661,17 @@ function describePayment(payment: {
   stallBooking: { exhibition: { name: string } } | null;
   eventTicketOrder: { event: { title: string; exhibition: { name: string } | null } } | null;
   planPurchase: { plan: { name: string }; organizer: { name: string } } | null;
+  addOnPurchase?: { kind: string; quantityAdded: number; organizer: { name: string } } | null;
   homepageBanner: { event: { title: string } } | null;
 }): { kind: "ticket" | "stall" | "plan" | "banner" | null; forName: string | null } {
   if (payment.eventTicketOrder) return { kind: "ticket", forName: payment.eventTicketOrder.event.exhibition?.name ?? payment.eventTicketOrder.event.title };
   if (payment.ticketBooking) return { kind: "ticket", forName: payment.ticketBooking.exhibition.name };
   if (payment.stallBooking) return { kind: "stall", forName: payment.stallBooking.exhibition.name };
   if (payment.planPurchase) return { kind: "plan", forName: `${payment.planPurchase.plan.name} plan · ${payment.planPurchase.organizer.name}` };
+  if (payment.addOnPurchase) {
+    const what: Record<string, string> = { ATTENDEES: "attendees", STALLS: "stalls", SEAT: "team seat", ANNUAL_EVENT: "Growth Annual event" };
+    return { kind: "plan", forName: `Add-on: +${payment.addOnPurchase.quantityAdded} ${what[payment.addOnPurchase.kind] ?? "add-on"} · ${payment.addOnPurchase.organizer.name}` };
+  }
   if (payment.homepageBanner) return { kind: "banner", forName: `Homepage banner · ${payment.homepageBanner.event.title}` };
   return { kind: null, forName: null };
 }

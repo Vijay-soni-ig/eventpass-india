@@ -125,3 +125,56 @@ export function useOrganizerPlanQuotes(organizerId: string | undefined) {
     enabled: Boolean(organizerId),
   });
 }
+
+export type AddOnKind = "ATTENDEES" | "STALLS" | "SEAT" | "ANNUAL_EVENT";
+
+export interface AddOnOffer {
+  kind: AddOnKind;
+  packSize: number;
+  unitPrice: number;
+  /** Packs still allowed. Null for attendee packs (given per event) or no cap. */
+  packsLeft: number | null;
+  baseLimit: number | null;
+  maxTotal: number | null;
+}
+
+export interface AddOnEventRoom {
+  id: string;
+  title: string;
+  startDate: string;
+  packsLeft: number | null;
+}
+
+export interface AddOnPurchaseRecord {
+  id: string;
+  kind: AddOnKind;
+  packs: number;
+  quantityAdded: number;
+  amount: number;
+  currency: string;
+  status: "pending" | "paid" | "refunded" | "failed" | "cancelled";
+  event: { id: string; title: string } | null;
+  validUntil: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface AddOnQuoteResponse {
+  planCode: string | null;
+  planName: string | null;
+  validUntil: string | null;
+  offers: AddOnOffer[];
+  events: AddOnEventRoom[];
+  purchases: AddOnPurchaseRecord[];
+  canPurchase: boolean;
+  maxPacksPerPurchase: number;
+}
+
+/** Add-ons the organizer's current plan allows, priced and capped by the server. */
+export function useOrganizerAddOns(organizerId: string | undefined) {
+  return useQuery({
+    queryKey: ["organizer-add-ons", organizerId],
+    queryFn: () => api.get<AddOnQuoteResponse>(`/api/organizer/subscription/${organizerId}/add-ons`),
+    enabled: Boolean(organizerId),
+  });
+}

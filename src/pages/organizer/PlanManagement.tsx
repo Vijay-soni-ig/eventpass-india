@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { LoadingState } from "@/components/ui/loading-state";
 import { useOrganizerSubscriptions } from "@/hooks/organizer/useSubscription";
 import { PlanPurchasePanel } from "@/components/organizer/PlanPurchasePanel";
+import { AddOnsPanel } from "@/components/organizer/AddOnsPanel";
 
 const RESOURCE_LABEL: Record<string, string> = {
   exhibition: "Active events",
@@ -150,6 +151,8 @@ export default function OrganizerPlanManagement() {
           )}
 
           <PlanPurchasePanel organizerId={entry.organizer.id} />
+
+          <AddOnsPanel organizerId={entry.organizer.id} />
 
           <Card>
             <CardHeader>

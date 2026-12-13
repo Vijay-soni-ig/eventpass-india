@@ -50,8 +50,8 @@ function RefundPlanDialog({ purchase, organizerId, onClose }: { purchase: Platfo
         onSuccess: (res) => {
           toast.success(
             res.purchase.status === "refunded"
-              ? "Refund confirmed. The organizer is back on their previous plan."
-              : "Refund sent to the gateway. The plan is taken back once the gateway confirms it.",
+              ? purchase.isAddOn ? "Refund confirmed. The add-on has been removed." : "Refund confirmed. The organizer is back on their previous plan."
+              : purchase.isAddOn ? "Refund sent to the gateway. The add-on is removed once the gateway confirms it." : "Refund sent to the gateway. The plan is taken back once the gateway confirms it.",
           );
           onClose();
         },
@@ -66,8 +66,12 @@ function RefundPlanDialog({ purchase, organizerId, onClose }: { purchase: Platfo
         <DialogHeader>
           <DialogTitle>Refund {purchase.planName} purchase?</DialogTitle>
           <DialogDescription>
-            {formatCurrency(purchase.amount)} goes back to the organizer in full. When the gateway confirms it, the organizer moves back to
-            Free (or to another paid plan they still hold), and any referral credit tied to this purchase is undone. This can't be reversed.
+            {purchase.isAddOn ? (
+              <>{formatCurrency(purchase.amount)} goes back to the organizer in full. When the gateway confirms it, the extra limit from this add-on is removed. This can't be reversed.</>
+            ) : (
+              <>{formatCurrency(purchase.amount)} goes back to the organizer in full. When the gateway confirms it, the organizer moves back to
+            Free (or to another paid plan they still hold), and any referral credit tied to this purchase is undone. This can't be reversed.</>
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

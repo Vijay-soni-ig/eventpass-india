@@ -36,6 +36,8 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;
   category: { id: string; name: string; slug: string; description: string | null } | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null; publicEmail?: string | null; publicPhone?: string | null; verified?: boolean; followerCount?: number };
+  /** Free-plan events show a small "Made with ExhibitTix" link. */
+  madeWithBadge?: boolean;
   moduleEnablements: { moduleType: string; config: unknown }[];
   /** Organizer-managed venue; latitude/longitude are only set when the organizer pinned the venue on the map. */
   physicalVenue?: { id: string; name: string; address: string | null; city: string | null; state: string | null; postalCode: string | null; latitude: number | null; longitude: number | null } | null;
