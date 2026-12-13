@@ -132,6 +132,7 @@ const PlatformSubscriptions = lazy(() => import("./pages/platform/Subscriptions"
 const PlatformReports = lazy(() => import("./pages/platform/Reports"));
 const PlatformSupport = lazy(() => import("./pages/platform/Support"));
 const PlatformDataRequests = lazy(() => import("./pages/platform/DataRequests"));
+const PlatformPlans = lazy(() => import("./pages/platform/Plans"));
 const PlatformPricing = lazy(() => import("./pages/platform/Pricing"));
 const PlatformSettings = lazy(() => import("./pages/platform/Settings"));
 
@@ -316,6 +317,7 @@ const App = () => (
                   <Route path="/platform/reports" element={<PlatformReports />} />
                   <Route path="/platform/support" element={<PlatformSupport />} />
                   <Route path="/platform/data-requests" element={<PlatformDataRequests />} />
+                  <Route path="/platform/plans" element={<PlatformPlans />} />
                   <Route path="/platform/pricing" element={<PlatformPricing />} />
                   <Route path="/platform/settings" element={<PlatformSettings />} />
                 </Route>

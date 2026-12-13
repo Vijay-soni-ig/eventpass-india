@@ -1646,3 +1646,44 @@ export function usePublishPricingVersion() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["platform-pricing-versions"] }),
   });
 }
+
+// -------- Plan catalogue (prices and limits) --------
+
+export interface CataloguePlan {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  billingInterval: "monthly" | "yearly" | "one_time" | "custom";
+  price: number;
+  currency: string;
+  active: boolean;
+  eventLimit: number | null;
+  visitorLimit: number | null;
+  exhibitorLimit: number | null;
+  stallLimit: number | null;
+  teamMemberLimit: number | null;
+  subscriberCount: number;
+}
+
+export type CataloguePlanPatch = Partial<
+  Pick<CataloguePlan, "name" | "description" | "price" | "active" | "eventLimit" | "visitorLimit" | "exhibitorLimit" | "stallLimit" | "teamMemberLimit">
+>;
+
+export function usePlanCatalogue() {
+  return useQuery({
+    queryKey: ["platform-plan-catalogue"],
+    queryFn: () => api.get<{ plans: CataloguePlan[] }>("/api/platform/plan-catalogue").then((r) => r.plans),
+  });
+}
+
+export function useUpdateCataloguePlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: CataloguePlanPatch & { id: string }) => api.patch(`/api/platform/plan-catalogue/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["platform-plan-catalogue"] });
+      queryClient.invalidateQueries({ queryKey: ["platform-plans"] });
+    },
+  });
+}
