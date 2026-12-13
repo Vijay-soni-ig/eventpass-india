@@ -37,6 +37,55 @@ const purchaseInclude = {
 
 type PurchaseRow = Prisma.PlanPurchaseGetPayload<{ include: typeof purchaseInclude }>;
 
+const addOnInclude = {
+  organizer: purchaseInclude.organizer,
+  event: { select: { title: true } },
+  payment: purchaseInclude.payment,
+} satisfies Prisma.AddOnPurchaseInclude;
+type AddOnRow = Prisma.AddOnPurchaseGetPayload<{ include: typeof addOnInclude }>;
+
+const ADD_ON_LABEL: Record<string, string> = { ATTENDEES: "attendees", STALLS: "stalls", SEAT: "team seat", ANNUAL_EVENT: "Growth Annual event" };
+
+/** An add-on purchase in the same shape as a plan purchase, so one list and one refund flow serve both. */
+function addOnView(row: AddOnRow) {
+  const refunds = row.payment?.refunds ?? [];
+  const refundInProgress = refunds.some((r) => r.status === "REQUESTED" || r.status === "PROCESSING");
+  return {
+    id: row.id,
+    isAddOn: true,
+    organizer: row.organizer,
+    planCode: row.planCode,
+    planName: `Add-on: +${row.quantityAdded} ${ADD_ON_LABEL[row.kind] ?? "add-on"}${row.event ? ` for ${row.event.title}` : ""}`,
+    status: row.status,
+    listPrice: Number(row.amount),
+    discountAmount: 0,
+    referralCreditAmount: 0,
+    amount: Number(row.amount),
+    currency: row.currency,
+    offerCode: null,
+    periodStart: row.paidAt,
+    periodEnd: row.validUntil,
+    paidAt: row.paidAt,
+    refundedAt: row.refundedAt,
+    createdAt: row.createdAt,
+    payment: row.payment
+      ? { id: row.payment.id, status: row.payment.status, provider: row.payment.provider, amount: Number(row.payment.amount), refundedAmount: Number(row.payment.refundedAmount) }
+      : null,
+    refunds: refunds.map((r) => ({ ...r, amount: Number(r.amount) })),
+    refundInProgress,
+    canRefund: row.status === "paid" && !!row.payment && !refundInProgress && row.payment?.status === "paid",
+  };
+}
+
+/** Finds a plan purchase or, failing that, an add-on purchase by id, in the shared view. */
+async function findPurchase(id: string) {
+  const plan = await prisma.planPurchase.findUnique({ where: { id }, include: purchaseInclude });
+  if (plan) return { view: view(plan), paymentId: plan.payment?.id ?? null, status: plan.status, amount: Number(plan.amount) };
+  const addOn = await prisma.addOnPurchase.findUnique({ where: { id }, include: addOnInclude });
+  if (addOn) return { view: addOnView(addOn), paymentId: addOn.payment?.id ?? null, status: addOn.status, amount: Number(addOn.amount) };
+  return null;
+}
+
 function view(row: PurchaseRow) {
   const refunds = row.payment?.refunds ?? [];
   const refundInProgress = refunds.some((r) => r.status === "REQUESTED" || r.status === "PROCESSING");
@@ -72,11 +121,17 @@ router.get("/", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid plan purchase filter" });
   const { organizerId, status, page, pageSize } = parsed.data;
   const where: Prisma.PlanPurchaseWhereInput = { ...(organizerId ? { organizerId } : {}), ...(status ? { status } : {}) };
-  const [rows, total] = await Promise.all([
-    prisma.planPurchase.findMany({ where, include: purchaseInclude, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize }),
+  const addOnWhere: Prisma.AddOnPurchaseWhereInput = { ...(organizerId ? { organizerId } : {}), ...(status ? { status } : {}) };
+  // Plan purchases and add-on purchases in one list, newest first.
+  const take = page * pageSize;
+  const [rows, total, addOns, addOnTotal] = await Promise.all([
+    prisma.planPurchase.findMany({ where, include: purchaseInclude, orderBy: { createdAt: "desc" }, take }),
     prisma.planPurchase.count({ where }),
+    prisma.addOnPurchase.findMany({ where: addOnWhere, include: addOnInclude, orderBy: { createdAt: "desc" }, take }),
+    prisma.addOnPurchase.count({ where: addOnWhere }),
   ]);
-  res.json({ purchases: rows.map(view), total, page, pageSize });
+  const merged = [...rows.map(view), ...addOns.map(addOnView)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  res.json({ purchases: merged.slice((page - 1) * pageSize, take), total: total + addOnTotal, page, pageSize });
 });
 
 const refundSchema = z.object({
@@ -89,15 +144,15 @@ router.post("/:id/refund", platformAdminMutationRateLimit, async (req, res) => {
   const parsed = refundSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const row = await prisma.planPurchase.findUnique({ where: { id: req.params.id }, include: purchaseInclude });
+  const row = await findPurchase(req.params.id);
   if (!row) return res.status(404).json({ error: "Plan purchase not found" });
-  const current = view(row);
+  const current = row.view;
   // A replay of the same request returns the refund already created for it.
-  const replay = row.payment ? await prisma.refund.findUnique({ where: { paymentId_idempotencyKey: { paymentId: row.payment.id, idempotencyKey: parsed.data.idempotencyKey } } }) : null;
+  const replay = row.paymentId ? await prisma.refund.findUnique({ where: { paymentId_idempotencyKey: { paymentId: row.paymentId, idempotencyKey: parsed.data.idempotencyKey } } }) : null;
   if (!replay) {
     if (row.status === "refunded") return res.status(409).json({ error: "This purchase has already been refunded", code: "ALREADY_REFUNDED" });
     if (row.status !== "paid") return res.status(409).json({ error: "Only a paid purchase can be refunded", code: "NOT_PAID" });
-    if (!row.payment || Number(row.amount) <= 0) {
+    if (!row.paymentId || row.amount <= 0) {
       return res.status(409).json({ error: "This purchase cost nothing (free offer or referral credits), so there is no money to refund. Change the plan instead.", code: "NOTHING_PAID" });
     }
     if (current.refundInProgress) return res.status(409).json({ error: "A refund for this purchase is already in progress", code: "REFUND_IN_PROGRESS" });
@@ -105,14 +160,14 @@ router.post("/:id/refund", platformAdminMutationRateLimit, async (req, res) => {
 
   try {
     const { refund, payment } = await requestRefund({
-      paymentId: row.payment!.id,
+      paymentId: row.paymentId!,
       reason: parsed.data.reason,
       reasonNote: parsed.data.reasonNote,
       idempotencyKey: parsed.data.idempotencyKey,
       requestedByUserId: req.user!.id,
     });
-    const updated = await prisma.planPurchase.findUniqueOrThrow({ where: { id: row.id }, include: purchaseInclude });
-    res.status(replay ? 200 : 201).json({ refund: { ...refund, amount: Number(refund.amount) }, paymentStatus: payment.status, purchase: view(updated) });
+    const updated = await findPurchase(req.params.id);
+    res.status(replay ? 200 : 201).json({ refund: { ...refund, amount: Number(refund.amount) }, paymentStatus: payment.status, purchase: updated!.view });
   } catch (err) {
     if (err instanceof RefundError) {
       const status = err.code === "REFUND_NOT_FOUND" ? 404 : 409;
@@ -131,15 +186,15 @@ router.post("/:id/refunds/:refundId/mock-complete", platformAdminMutationRateLim
   }
   const parsed = mockCompleteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const row = await prisma.planPurchase.findUnique({ where: { id: req.params.id }, select: { paymentId: true } });
+  const row = await findPurchase(req.params.id);
   if (!row?.paymentId) return res.status(404).json({ error: "Plan purchase not found" });
   const refund = await prisma.refund.findFirst({ where: { id: req.params.refundId, paymentId: row.paymentId } });
   if (!refund) return res.status(404).json({ error: "Refund not found" });
   const outcome = parsed.data.outcome === "success"
     ? await finalizeRefundSuccess(refund.id, refund.providerRefundId ?? `mock_refund_${refund.id}`)
     : await finalizeRefundFailure(refund.id, "Simulated refund failure for testing");
-  const updated = await prisma.planPurchase.findUniqueOrThrow({ where: { id: req.params.id }, include: purchaseInclude });
-  res.json({ refund: { ...outcome.refund, amount: Number(outcome.refund.amount) }, paymentStatus: outcome.payment.status, purchase: view(updated) });
+  const updated = await findPurchase(req.params.id);
+  res.json({ refund: { ...outcome.refund, amount: Number(outcome.refund.amount) }, paymentStatus: outcome.payment.status, purchase: updated!.view });
 });
 
 export default router;

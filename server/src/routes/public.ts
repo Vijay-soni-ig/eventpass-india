@@ -15,6 +15,7 @@ import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
+import { showsMadeWithBadge } from "../lib/entitlementService";
 
 const router = Router();
 
@@ -1471,15 +1472,18 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
 
   if (!event) return res.status(404).json({ error: "Event not found" });
   const { kycStatus: organizerKyc, ...organizerPublic } = event.organizer;
-  const [interestedCount, followerCount] = await Promise.all([
+  const [interestedCount, followerCount, madeWithBadge] = await Promise.all([
     prisma.eventInterest.count({ where: { eventId: event.id } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
+    showsMadeWithBadge(event.organizer.id),
   ]);
   const publicEvent = {
     ...event,
     interestedCount,
     // Only a yes/no badge is public; the KYC status itself stays private.
     organizer: { ...organizerPublic, verified: organizerKyc === "verified", followerCount },
+    // Free plan only. A yes/no flag: the plan itself is not exposed.
+    madeWithBadge,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null,

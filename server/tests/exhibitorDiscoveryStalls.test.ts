@@ -153,6 +153,24 @@ test("the public event detail exposes the organizer's published contact, and not
   assert.equal(again.body.event.organizer.verified, true);
 });
 
+test("Free-plan event pages carry the Made with ExhibitTix flag; a paid plan hides it without exposing the plan", async () => {
+  const ctx = await setUp("badge");
+  const free = await getJson(`/api/public/events/${ctx.eventId}`);
+  assert.equal(free.status, 200);
+  assert.equal(free.body.event.madeWithBadge, true, "a Free organizer shows the badge");
+  assert.ok(!("plan" in free.body.event) && !("plan" in free.body.event.organizer), "the plan itself is not public");
+
+  const sub = await prisma.subscription.findFirstOrThrow({ where: { organizerId: ctx.organizerId }, orderBy: { createdAt: "desc" } });
+  await prisma.subscription.update({ where: { id: sub.id }, data: { planId: "plan-basic", status: "active", currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000) } });
+  const paid = await getJson(`/api/public/events/${ctx.eventId}`);
+  assert.equal(paid.body.event.madeWithBadge, false, "Basic hides the badge");
+
+  // A paid plan whose period is over is back on Free limits, so the badge returns.
+  await prisma.subscription.update({ where: { id: sub.id }, data: { currentPeriodEnd: new Date(Date.now() - 86_400_000) } });
+  const lapsed = await getJson(`/api/public/events/${ctx.eventId}`);
+  assert.equal(lapsed.body.event.madeWithBadge, true, "a lapsed paid plan shows it again");
+});
+
 test("event-filters returns real cities, states and the bookable price range", async () => {
   const ctx = await setUp("filters");
   const res = await getJson("/api/public/event-filters");

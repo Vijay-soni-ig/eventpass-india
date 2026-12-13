@@ -3,6 +3,7 @@ import { Prisma, type Plan, type Subscription } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
 import { FREE_PLAN_ID, isPaidPeriodOver } from "./planPurchaseSettlement";
+import { addOnExtras, eventAttendeeExtras, withAddOns } from "./addOnSettlement";
 
 /**
  * Phase 20C — plan entitlement enforcement. Makes the Plan/Subscription
@@ -71,11 +72,13 @@ async function loadEntitlementContext(client: PrismaClientOrTx, organizerId: str
   }
   // A paid plan whose period is over gives Free limits from that moment,
   // even before the planExpiry sweep has stored the change.
+  // Paid add-ons (extra stalls, seats, Growth Annual events, attendees) raise the plan's limits while they last.
+  const extras = await addOnExtras(client, organizerId);
   if (isPaidPeriodOver(subscription)) {
     const free = await client.plan.findUnique({ where: { id: FREE_PLAN_ID } });
-    if (free) return { subscription: { ...subscription, planId: free.id, currentPeriodEnd: null }, plan: free };
+    if (free) return { subscription: { ...subscription, planId: free.id, currentPeriodEnd: null }, plan: withAddOns(free, extras) };
   }
-  return { subscription, plan: subscription.plan };
+  return { subscription, plan: withAddOns(subscription.plan, extras) };
 }
 
 /**
@@ -279,6 +282,20 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
 }
 
 /** Whether a plan includes exhibitions (floor plans, stalls, exhibitors). The Events plans do not. */
+/**
+ * Free-plan event pages show a small "Made with ExhibitTix" link; every paid
+ * plan hides it. Read-only and fails closed to "hidden" so a lookup problem
+ * never adds our branding to a paying organizer's page.
+ */
+export async function showsMadeWithBadge(organizerId: string, client: PrismaClientOrTx = prisma): Promise<boolean> {
+  try {
+    const { plan } = await loadEntitlementContext(client, organizerId);
+    return plan.code === "free";
+  } catch {
+    return false;
+  }
+}
+
 export function planAllowsExhibitions(plan: Pick<Plan, "features">): boolean {
   const features = plan.features as Record<string, unknown> | null;
   return !(features && features.exhibition_management === false);
@@ -307,14 +324,16 @@ export async function assertWithinEventAttendeeLimit(tx: Prisma.TransactionClien
   // Only the cap: subscription status keeps gating exhibition tickets alone, as before.
   const { plan } = await loadEntitlementContext(tx, organizerId);
   if (plan.attendeePerEventLimit === null) return;
+  // Extra attendees bought for this event raise its cap.
+  const limit = plan.attendeePerEventLimit + (await eventAttendeeExtras(tx, organizerId, eventId, now));
   const count = await countEventAttendees(tx, eventId, now);
-  if (count + adding > plan.attendeePerEventLimit) {
+  if (count + adding > limit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "visitor",
-      message: `This event has reached the ${plan.attendeePerEventLimit.toLocaleString("en-IN")} attendees its organizer's ${plan.name} plan allows.`,
+      message: `This event has reached the ${limit.toLocaleString("en-IN")} attendees its organizer's ${plan.name} plan allows.`,
       currentUsage: count,
-      limit: plan.attendeePerEventLimit,
+      limit,
       plan: plan.name,
       action: "upgrade",
     });

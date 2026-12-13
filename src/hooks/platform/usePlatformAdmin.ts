@@ -1434,6 +1434,8 @@ export interface PlatformPlanPurchase {
   refunds: PlatformPlanPurchaseRefund[];
   refundInProgress: boolean;
   canRefund: boolean;
+  /** True for an add-on pack (extra attendees, stalls, seat or Annual event), not a plan. */
+  isAddOn?: boolean;
 }
 
 export function usePlatformPlanPurchases(organizerId: string | undefined) {

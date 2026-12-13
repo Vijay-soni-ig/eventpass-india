@@ -108,6 +108,8 @@ export async function applyPlanPurchaseOutcome(
     await tx.planPurchase.update({ where: { id: purchase.id }, data: { status: outcome } });
     // Credits held for this purchase go back to the organizer.
     await tx.referralCredit.updateMany({ where: { reservedForPurchaseId: purchase.id, status: "reserved" }, data: { status: "available", reservedForPurchaseId: null } });
+    // So does an add-on upgrade credit it was going to use.
+    await tx.addOnPurchase.updateMany({ where: { creditedToPlanPurchaseId: purchase.id }, data: { creditedToPlanPurchaseId: null } });
   }
 }
 

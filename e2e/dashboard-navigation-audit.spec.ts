@@ -231,6 +231,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
     await expect(page.getByRole("link", { name: /View plans and pricing/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "Talk to us about Enterprise" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Upgrade your plan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add-ons", exact: true })).toBeVisible();
 
     await page.goto("/organizer");
     const managePlan = page.getByRole("link", { name: "Manage plan" });

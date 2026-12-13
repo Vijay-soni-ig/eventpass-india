@@ -91,6 +91,7 @@ model User {
   whatsAppCampaignRecipients         WhatsAppCampaignRecipient[]
   createdWhatsAppCampaigns           WhatsAppCampaign[]
   planPurchases                      PlanPurchase[]                    @relation("PlanPurchaseBuyer")
+  addOnPurchases                     AddOnPurchase[]                   @relation("AddOnPurchaseBuyer")
 
   @@map("users")
 }
@@ -167,6 +168,7 @@ model Organizer {
   events                Event[]
   subscriptions         Subscription[]
   planPurchases         PlanPurchase[]
+  addOnPurchases        AddOnPurchase[]
   foundingOffer         FoundingOrganizer?
   /// This organizer's own code to share (created on first view).
   referralCode          String?                         @unique
@@ -1654,6 +1656,57 @@ enum SubscriptionStatus {
   inactive
 }
 
+enum AddOnKind {
+  /// More attendees for one event.
+  ATTENDEES
+  /// More stalls and exhibitors while the plan lasts.
+  STALLS
+  /// One more team seat while the plan lasts.
+  SEAT
+  /// One more event on Growth Annual, while the year lasts.
+  ANNUAL_EVENT
+}
+
+/// A one-time add-on an organizer buys from ExhibitTix (pricing v2): extra
+/// attendees for one event, extra stalls, a team seat, or an extra Growth
+/// Annual event. Paid to the platform account like a plan purchase; counts
+/// toward the plan's limits only once paid, and stops counting when refunded
+/// or when validUntil passes.
+model AddOnPurchase {
+  id                       String             @id @default(uuid())
+  organizerId              String
+  organizer                Organizer          @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  kind                     AddOnKind
+  /// The event an ATTENDEES add-on is for. Null for the other kinds.
+  eventId                  String?
+  event                    Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  /// The plan the organizer was on when buying; it sets the price and pack size.
+  planCode                 String
+  packs                    Int
+  /// What the packs add: attendees, stalls, seats or events.
+  quantityAdded            Int
+  unitPrice                Decimal            @db.Decimal(10, 2)
+  amount                   Decimal            @db.Decimal(10, 2)
+  currency                 String             @default("INR")
+  purchasedByUserId        String
+  purchasedBy              User               @relation("AddOnPurchaseBuyer", fields: [purchasedByUserId], references: [id], onDelete: Restrict)
+  paymentId                String?            @unique
+  payment                  Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  status                   PlanPurchaseStatus @default(pending)
+  /// The end of the paid plan period it was bought in. Null on plans with no end (Free).
+  validUntil               DateTime?
+  /// Set when the add-on's price was credited toward a plan upgrade within 14 days.
+  creditedToPlanPurchaseId String?
+  paidAt                   DateTime?
+  refundedAt               DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  @@index([organizerId, status])
+  @@index([eventId, kind, status])
+  @@map("add_on_purchases")
+}
+
 enum PlanPurchaseStatus {
   pending
   paid
@@ -1866,6 +1919,7 @@ model Payment {
   eventTicketOrder       EventTicketOrder?
   eventCancellationItems EventCancellationItem[]
   planPurchase           PlanPurchase?
+  addOnPurchase          AddOnPurchase?
   homepageBanner         HomepageBanner?
 
   @@index([status])
@@ -2496,6 +2550,7 @@ model Event {
   registrationReportSchedules EventRegistrationReportSchedule[]
   ticketTypes                 EventTicketType[]
   promoCodes                  EventPromoCode[]
+  addOnPurchases              AddOnPurchase[]
   ticketReservations          EventTicketReservation[]
   ticketOrders                EventTicketOrder[]
   tickets                     EventTicket[]

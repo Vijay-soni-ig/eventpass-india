@@ -64,6 +64,18 @@ const FOUNDING_HALF_PRICE_CODES = new Set(["basic", "starter", "growth"]);
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Days after buying an add-on in which its price counts toward a plan upgrade. */
+export const ADD_ON_UPGRADE_CREDIT_DAYS = 14;
+
+/** Paid add-ons bought in the last 14 days and not yet credited: their price comes off the next plan bought. */
+async function addOnUpgradeCredits(client: Client, organizerId: string, now: Date): Promise<{ ids: string[]; total: number }> {
+  const rows = await client.addOnPurchase.findMany({
+    where: { organizerId, status: "paid", creditedToPlanPurchaseId: null, paidAt: { gt: new Date(now.getTime() - ADD_ON_UPGRADE_CREDIT_DAYS * 86_400_000) } },
+    select: { id: true, amount: true },
+  });
+  return { ids: rows.map((r) => r.id), total: round2(rows.reduce((sum, r) => sum + Number(r.amount), 0)) };
+}
+
 /** Uses whole credits, oldest first, while the price still covers a full credit. A credit is never partly spent. */
 export function pickCredits<T extends { amount: Prisma.Decimal | number }>(credits: T[], price: number): { used: T[]; total: number } {
   const used: T[] = [];
@@ -87,8 +99,10 @@ export interface PlanQuote {
   listPrice: number;
   /** Offer discount only. */
   discountAmount: number;
-  /** Price after the offer, before referral credits. */
+  /** Price after the offer and any add-on upgrade credit, before referral credits. */
   offerPrice: number;
+  /** Add-ons bought in the last 14 days, credited toward this plan (part of discountAmount). */
+  addOnCreditAmount: number;
   /** Referral credits that would be used on this purchase. */
   referralCreditAmount: number;
   /** What the organizer pays: offerPrice minus referral credits. */
@@ -144,11 +158,12 @@ function blockedReasonFor(plan: Plan, current: (Subscription & { plan: Plan }) |
 
 /** Prices every purchasable plan for this organizer, including launch offers. Read-only. */
 export async function quotePlans(organizerId: string, now = new Date(), client: Client = prisma): Promise<{ quotes: PlanQuote[]; founding: FoundingStatus }> {
-  const [plans, current, founding, credits] = await Promise.all([
+  const [plans, current, founding, credits, addOnCredit] = await Promise.all([
     client.plan.findMany({ where: { code: { in: [...PURCHASABLE_PLAN_CODES] }, active: true } }),
     client.subscription.findFirst({ where: { organizerId }, include: { plan: true }, orderBy: { createdAt: "desc" } }),
     foundingStatus(client, organizerId, now),
     client.referralCredit.findMany({ where: { referrerOrganizerId: organizerId, status: "available" }, orderBy: { createdAt: "asc" } }),
+    addOnUpgradeCredits(client, organizerId, now),
   ]);
   const order = (code: string) => PURCHASABLE_PLAN_CODES.indexOf(code as PurchasablePlanCode);
   plans.sort((a, b) => order(a.code) - order(b.code));
@@ -177,6 +192,9 @@ export async function quotePlans(organizerId: string, now = new Date(), client: 
     }
 
     const blockedReason = blockedReasonFor(plan, current, now);
+    // What was paid for add-ons in the last 14 days counts toward the new plan.
+    const addOnCreditAmount = round2(Math.min(addOnCredit.total, amount));
+    amount = round2(amount - addOnCreditAmount);
     const { total: referralCreditAmount } = pickCredits(credits, amount);
     return {
       planId: plan.id,
@@ -186,6 +204,7 @@ export async function quotePlans(organizerId: string, now = new Date(), client: 
       listPrice,
       discountAmount: round2(listPrice - amount),
       offerPrice: amount,
+      addOnCreditAmount,
       referralCreditAmount,
       amount: round2(amount - referralCreditAmount),
       currency: plan.currency,
@@ -271,6 +290,10 @@ export async function startPlanPurchase(params: { organizerId: string; planCode:
     const credits = pickCredits(available, offerPrice);
     const amount = round2(offerPrice - credits.total);
     const reserveCredits = async (purchaseId: string) => {
+      if (quote.addOnCreditAmount > 0) {
+        const addOnCredit = await addOnUpgradeCredits(tx, params.organizerId, now);
+        await tx.addOnPurchase.updateMany({ where: { id: { in: addOnCredit.ids }, creditedToPlanPurchaseId: null }, data: { creditedToPlanPurchaseId: purchaseId } });
+      }
       if (credits.used.length === 0) return;
       const reserved = await tx.referralCredit.updateMany({
         where: { id: { in: credits.used.map((c) => c.id) }, status: "available" },

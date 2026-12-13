@@ -6,6 +6,7 @@ import { applyReferralCode, listPlanPurchases, PlanPurchaseError, PURCHASABLE_PL
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerEntitlement } from "../lib/entitlementService";
+import { ADD_ON_KINDS, AddOnError, listAddOnPurchases, MAX_PACKS_PER_PURCHASE, quoteAddOns, startAddOnPurchase } from "../lib/addOns";
 
 const router = Router();
 
@@ -100,7 +101,7 @@ router.post("/:organizerId/purchase", financialMutationRateLimit, async (req, re
     return res.status(403).json({ error: "Only the organizer's owner can buy a plan" });
   }
   const parsed = purchaseSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Choose Starter, Growth or Growth Annual" });
+  if (!parsed.success) return res.status(400).json({ error: "Choose one of the plans on offer" });
 
   try {
     const result = await startPlanPurchase({ organizerId: req.params.organizerId, planCode: parsed.data.planCode, userId: req.user!.id });
@@ -112,6 +113,51 @@ router.post("/:organizerId/purchase", financialMutationRateLimit, async (req, re
   }
 });
 
+
+/**
+ * Add-ons the organizer's current plan offers (extra attendees for one event,
+ * extra stalls, team seats, extra Growth Annual events), with the room left
+ * under each cap, and recent add-on purchases. Same scope as /plans.
+ */
+router.get("/:organizerId/add-ons", async (req, res) => {
+  const viewIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (!viewIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "You do not have permission to view billing for this organizer" });
+  }
+  const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  const [quote, purchases] = await Promise.all([quoteAddOns(req.params.organizerId), listAddOnPurchases(req.params.organizerId)]);
+  res.json({ ...quote, purchases, canPurchase: purchaseIds.includes(req.params.organizerId), maxPacksPerPurchase: MAX_PACKS_PER_PURCHASE });
+});
+
+const addOnSchema = z
+  .object({
+    kind: z.enum(ADD_ON_KINDS),
+    packs: z.number().int().min(1).max(MAX_PACKS_PER_PURCHASE),
+    eventId: z.string().uuid().optional(),
+  })
+  .strict();
+
+/**
+ * Owner-only: starts buying an add-on. The body names the add-on, how many
+ * packs and (for attendees) the event; the price comes from the server. The
+ * add-on counts only after the payment is verified.
+ */
+router.post("/:organizerId/add-ons", financialMutationRateLimit, async (req, res) => {
+  const purchaseIds = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  if (!purchaseIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "Only the organizer's owner can buy add-ons" });
+  }
+  const parsed = addOnSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Choose an add-on and how many packs (1 to 10)" });
+  try {
+    const result = await startAddOnPurchase({ organizerId: req.params.organizerId, userId: req.user!.id, ...parsed.data });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err instanceof AddOnError) return res.status(err.status).json({ error: err.message, code: err.code });
+    console.error("add-on purchase failed", err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: "Could not start the purchase. Please try again." });
+  }
+});
 
 const referralSchema = z.object({ code: z.string().trim().min(1, "Enter a referral code").max(32) }).strict();
 

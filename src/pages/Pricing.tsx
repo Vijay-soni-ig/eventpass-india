@@ -216,7 +216,7 @@ const Pricing = () => {
               ))}
             </div>
             <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-muted-foreground">
-              Add-ons are coming to your dashboard soon. Until then, contact us and we will add one for you. What you pay for an add-on counts toward an upgrade bought within 14 days.
+              Buy add-ons any time from Plan &amp; billing in your dashboard. Your limits rise as soon as the payment is confirmed. What you pay for an add-on counts toward an upgrade bought within 14 days.
             </p>
           </div>
         </section>

@@ -394,6 +394,13 @@ export default function EventDetail() {
             <SimilarEvents currentEventId={event.id} categoryId={event.category?.id ?? null} eventType={event.eventType ?? null} />
           </div>
         )}
+        {event.madeWithBadge && (
+          <p className="mt-10 text-center text-xs text-muted-foreground" data-testid="made-with-badge">
+            <Link to="/pricing?utm_source=made_with_badge" className="underline-offset-4 hover:text-foreground hover:underline">
+              Made with ExhibitTix · Run your own event free
+            </Link>
+          </p>
+        )}
       </section>
       {/* Phones: keep the primary action reachable without scrolling to "Plan your visit". */}
       {ticketingEnabled && !ticketsQuery.isError && (
