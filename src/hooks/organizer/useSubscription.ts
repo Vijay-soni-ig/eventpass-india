@@ -59,7 +59,7 @@ export type PlanOfferCode = "founding_first_growth_free" | "founding_half_price"
 
 export interface PlanQuote {
   planId: string;
-  code: "starter" | "growth" | "growth_annual";
+  code: "events_monthly" | "events_yearly" | "basic" | "starter" | "growth" | "growth_annual";
   name: string;
   billingInterval: string;
   listPrice: number;

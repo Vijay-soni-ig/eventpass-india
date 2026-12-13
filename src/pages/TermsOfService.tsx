@@ -82,9 +82,9 @@ const TermsOfService = () => {
         <li>Organizers pay for the plan they choose, at the price on the <Link to="/pricing">Pricing page</Link> when they buy. ExhibitTix takes <strong>0% commission</strong> on ticket and stall sales.</li>
         <li>The payment gateway charges a processing fee (about 2.36% at the time of writing) on each paid order. The organizer chooses whether to absorb it or show it to the buyer as a separate line.</li>
         <li>Plan prices are shown as charged. ExhibitTix is not currently registered for GST and does not add GST to plan prices. If that changes, GST will be shown separately on the invoice before you pay, and never applied to a plan you already paid for.</li>
-        <li>A per-event plan covers that event, of up to 7 days, for 12 months from purchase. An annual plan runs for 12 months. When a paid plan ends, the account returns to the Free plan limits; your data is not deleted.</li>
+        <li>A per-event plan covers that event, of up to 7 days, for 12 months from purchase. A yearly plan runs for 12 months and a monthly plan for one month; monthly and yearly Events plans can be renewed in their last 7 days, and the new period starts when the current one ends. Each plan's attendee limit applies to each event. When a paid plan ends, the account returns to the Free plan limits; your data is not deleted.</li>
         <li>
-          <strong>Founding offer.</strong> The first 50 organizers to buy a plan get their first Growth event free and 50% off any plan for 24 months.
+          <strong>Founding offer.</strong> The first 50 organizers to buy a plan get their first Growth event free and 50% off Basic, Starter and Growth for 24 months.
           Growth Annual is ₹99,000 for the first year if paid before 31 March 2027. The offer cannot be transferred. We can end the offer for new organizers at any time; it never changes a plan already bought.
         </li>
         <li>Paid homepage banner slots are paid only after we approve the banner. Prices are on the banner request page.</li>

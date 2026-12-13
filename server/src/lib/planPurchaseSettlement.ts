@@ -6,8 +6,18 @@ import type { Prisma } from "@prisma/client";
  * can call it without an import cycle.
  */
 
-/** Every purchase covers 12 months: one event within a year for per-event plans, the year itself for Growth Annual. */
+/** A purchase covers 12 months: one event within a year for per-event plans, the year itself for yearly plans. */
 export const PURCHASE_PERIOD_MONTHS = 12;
+
+/** Months one purchase of a plan covers: 1 for a monthly plan, otherwise 12. */
+export function purchasePeriodMonths(billingInterval: string): number {
+  return billingInterval === "monthly" ? 1 : PURCHASE_PERIOD_MONTHS;
+}
+
+/** Plans that are renewed by buying them again: the new period follows on from the current one. */
+export const RENEWABLE_PLAN_CODES = new Set(["events_monthly", "events_yearly"]);
+/** How early, before its period ends, a renewable plan can be bought again. */
+export const RENEWAL_WINDOW_DAYS = 7;
 
 export function addMonths(date: Date, months: number): Date {
   const next = new Date(date);
@@ -48,18 +58,25 @@ export async function settleReferralsOnPaid(tx: Prisma.TransactionClient, purcha
 
 /** Switches the organizer's current subscription to the bought plan. Runs inside the caller's transaction. */
 export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purchase: { id: string; organizerId: string; planId: string }, now: Date) {
-  const periodEnd = addMonths(now, PURCHASE_PERIOD_MONTHS);
+  const plan = await tx.plan.findUniqueOrThrow({ where: { id: purchase.planId }, select: { billingInterval: true } });
   const current = await tx.subscription.findFirst({ where: { organizerId: purchase.organizerId }, orderBy: { createdAt: "desc" } });
   const previous = current ? { planId: current.planId, status: current.status } : null;
+  // Renewing the same plan before it ends adds the new period after the current one, so no paid day is lost.
+  const renewsFrom =
+    current && current.planId === purchase.planId && current.status === "active" && current.currentPeriodEnd && current.currentPeriodEnd > now
+      ? current.currentPeriodEnd
+      : now;
+  const periodEnd = addMonths(renewsFrom, purchasePeriodMonths(plan.billingInterval));
+  const periodStart = renewsFrom === now ? now : (current?.currentPeriodStart ?? now);
   const subscription = current
     ? await tx.subscription.update({
         where: { id: current.id },
-        data: { planId: purchase.planId, status: "active", currentPeriodStart: now, currentPeriodEnd: periodEnd, trialEndsAt: null },
+        data: { planId: purchase.planId, status: "active", currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, trialEndsAt: null },
       })
     : await tx.subscription.create({
         data: { organizerId: purchase.organizerId, planId: purchase.planId, status: "active", currentPeriodStart: now, currentPeriodEnd: periodEnd },
       });
-  await tx.planPurchase.update({ where: { id: purchase.id }, data: { status: "paid", paidAt: now, periodStart: now, periodEnd } });
+  await tx.planPurchase.update({ where: { id: purchase.id }, data: { status: "paid", paidAt: now, periodStart: renewsFrom, periodEnd } });
   return { subscription, previous, periodEnd };
 }
 

@@ -20,7 +20,7 @@ const REQUIRED_ACTIVE = new Set(["plan-free", "plan-starter"]);
 const view = (p: {
   id: string; code: string; name: string; description: string | null; billingInterval: string; price: unknown; currency: string;
   active: boolean; eventLimit: number | null; visitorLimit: number | null; exhibitorLimit: number | null; stallLimit: number | null;
-  teamMemberLimit: number | null; updatedAt: Date;
+  teamMemberLimit: number | null; attendeePerEventLimit: number | null; updatedAt: Date;
 }, subscribers: number) => ({ ...p, price: Number(p.price), subscriberCount: subscribers });
 
 router.get("/", async (_req, res) => {
@@ -45,6 +45,7 @@ const patchSchema = z
     exhibitorLimit: limit,
     stallLimit: limit,
     teamMemberLimit: limit,
+    attendeePerEventLimit: limit,
   })
   .partial();
 

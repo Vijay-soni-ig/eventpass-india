@@ -7,7 +7,8 @@ after(async () => {
 });
 
 // Plan #1 — the launch plan catalogue (2026-12-03 migration
-// 20261203220000_launch_plan_catalogue) exists with its exact limits.
+// 20261203220000_launch_plan_catalogue), with the pricing v2 limits from
+// 20261228090000_pricing_v2_plans.
 test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are active, and have the specified limits", async () => {
   const free = await prisma.plan.findUnique({ where: { id: "plan-free" } });
   assert.ok(free, "plan-free must exist");
@@ -18,15 +19,17 @@ test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are activ
   assert.equal(free!.exhibitorLimit, 20);
   assert.equal(free!.stallLimit, 20);
   assert.equal(free!.teamMemberLimit, 2);
+  assert.equal(free!.attendeePerEventLimit, 300);
 
   const starter = await prisma.plan.findUnique({ where: { id: "plan-starter" } });
   assert.ok(starter, "plan-starter must exist");
   assert.equal(starter!.active, true);
   assert.equal(Number(starter!.price), 14999);
   assert.equal(starter!.eventLimit, 1);
-  assert.equal(starter!.visitorLimit, 2000);
-  assert.equal(starter!.exhibitorLimit, 100);
-  assert.equal(starter!.stallLimit, 100);
+  assert.equal(starter!.visitorLimit, 3000);
+  assert.equal(starter!.exhibitorLimit, 150);
+  assert.equal(starter!.stallLimit, 150);
+  assert.equal(starter!.attendeePerEventLimit, 3000);
   assert.equal(starter!.teamMemberLimit, 5);
 
   const growth = await prisma.plan.findUnique({ where: { id: "plan-growth" } });
@@ -35,8 +38,9 @@ test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are activ
   assert.equal(Number(growth!.price), 24999);
   assert.equal(growth!.eventLimit, 5);
   assert.equal(growth!.visitorLimit, 10000);
-  assert.equal(growth!.exhibitorLimit, 300);
-  assert.equal(growth!.stallLimit, 300);
+  assert.equal(growth!.exhibitorLimit, 500);
+  assert.equal(growth!.stallLimit, 500);
+  assert.equal(growth!.attendeePerEventLimit, 10000);
   assert.equal(growth!.teamMemberLimit, 15);
 
   const growthAnnual = await prisma.plan.findUnique({ where: { id: "plan-growth-annual" } });
@@ -46,8 +50,8 @@ test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are activ
   assert.equal(Number(growthAnnual!.price), 149000);
   assert.equal(growthAnnual!.eventLimit, 12);
   assert.equal(growthAnnual!.visitorLimit, 10000);
-  assert.equal(growthAnnual!.exhibitorLimit, 300);
-  assert.equal(growthAnnual!.stallLimit, 300);
+  assert.equal(growthAnnual!.exhibitorLimit, 500);
+  assert.equal(growthAnnual!.stallLimit, 500);
   assert.equal(growthAnnual!.teamMemberLimit, 15);
 
   const enterprise = await prisma.plan.findUnique({ where: { id: "plan-enterprise" } });
@@ -61,6 +65,26 @@ test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are activ
   assert.equal(enterprise!.exhibitorLimit, null);
   assert.equal(enterprise!.stallLimit, null);
   assert.equal(enterprise!.teamMemberLimit, null);
+  assert.equal(enterprise!.attendeePerEventLimit, null);
+});
+
+test("pricing v2 adds Basic and the Events plans with their limits", async () => {
+  const basic = await prisma.plan.findUniqueOrThrow({ where: { id: "plan-basic" } });
+  assert.equal(basic.code, "basic");
+  assert.equal(basic.active, true);
+  assert.equal(Number(basic.price), 4999);
+  assert.deepEqual([basic.eventLimit, basic.visitorLimit, basic.exhibitorLimit, basic.stallLimit, basic.teamMemberLimit, basic.attendeePerEventLimit], [1, 1000, 50, 50, 3, 1000]);
+
+  for (const [id, code, price, interval] of [["plan-events-monthly", "events_monthly", 1999, "monthly"], ["plan-events-yearly", "events_yearly", 19999, "yearly"]] as const) {
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id } });
+    assert.equal(plan.code, code);
+    assert.equal(plan.active, true);
+    assert.equal(Number(plan.price), price);
+    assert.equal(plan.billingInterval, interval);
+    // Unlimited events, 500 attendees each, no exhibitions or stalls.
+    assert.deepEqual([plan.eventLimit, plan.visitorLimit, plan.exhibitorLimit, plan.stallLimit, plan.teamMemberLimit, plan.attendeePerEventLimit], [null, null, 0, 0, 3, 500]);
+    assert.equal((plan.features as Record<string, unknown>).exhibition_management, false);
+  }
 });
 
 // Plan #2 — the pre-existing placeholder must never be mistaken for a real offer.
@@ -73,7 +97,7 @@ test("plan-custom-unconfigured remains an inactive FK placeholder, not a real co
   // Only the real catalogue plans should ever be active.
   const activePlans = await prisma.plan.findMany({ where: { active: true }, select: { id: true } });
   const activeIds = activePlans.map((p) => p.id).sort();
-  assert.deepEqual(activeIds, ["plan-enterprise", "plan-free", "plan-growth", "plan-growth-annual", "plan-starter"]);
+  assert.deepEqual(activeIds, ["plan-basic", "plan-enterprise", "plan-events-monthly", "plan-events-yearly", "plan-free", "plan-growth", "plan-growth-annual", "plan-starter"]);
 });
 
 // Plan #3 — the feature contract (Phase 20B Section 2): all three real

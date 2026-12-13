@@ -1,6 +1,6 @@
 /**
  * The worked example on the pricing page: what an organizer keeps from the same event under a commission model
- * and under ExhibitTix. The event sits inside the Starter plan's limits (2,000 visitors, 100 stalls), so the
+ * and under ExhibitTix. The event sits inside the Starter plan's limits (3,000 attendees, 150 stalls), so the
  * ExhibitTix cost is the real Starter price. Illustration only: other platforms' rates differ, and payment
  * gateway fees are charged on every platform, so they are left out of both sides.
  */

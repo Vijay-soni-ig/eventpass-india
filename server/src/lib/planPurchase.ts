@@ -4,7 +4,7 @@ import { getActivePricingVersion } from "./pricingVersion";
 import { getPaymentProvider } from "./payments";
 import { createProviderOrderForPayment } from "./paymentService";
 import { logAudit } from "./audit";
-import { activatePurchasedPlan, addMonths, REFERRAL_REWARD_AMOUNT, settleReferralsOnPaid } from "./planPurchaseSettlement";
+import { activatePurchasedPlan, addMonths, REFERRAL_REWARD_AMOUNT, RENEWABLE_PLAN_CODES, RENEWAL_WINDOW_DAYS, settleReferralsOnPaid } from "./planPurchaseSettlement";
 import crypto from "crypto";
 
 /**
@@ -24,9 +24,12 @@ import crypto from "crypto";
  *   event free, then 50% off Starter and Growth for 24 months.
  * - Growth Annual is INR 99,000 instead of 1,49,000 when bought on or
  *   before 31 March 2027 (India time). It does not stack with the 50%.
+ * Pricing v2 (2026-12-13): the 50% also covers Basic. The Events plans
+ * (monthly/yearly, for organizers who run many smaller events) have no
+ * launch discount and are renewed by buying them again.
  */
 
-export const PURCHASABLE_PLAN_CODES = ["starter", "growth", "growth_annual"] as const;
+export const PURCHASABLE_PLAN_CODES = ["events_monthly", "events_yearly", "basic", "starter", "growth", "growth_annual"] as const;
 export type PurchasablePlanCode = (typeof PURCHASABLE_PLAN_CODES)[number];
 
 export const FOUNDING_SLOT_LIMIT = 50;
@@ -53,7 +56,10 @@ export class PlanPurchaseError extends Error {
   }
 }
 
-const PLAN_RANK: Record<string, number> = { free: 0, starter: 1, growth: 2, growth_annual: 3, enterprise: 4 };
+/** Higher includes more. A paid plan blocks buying one ranked the same or lower until it ends. */
+const PLAN_RANK: Record<string, number> = { free: 0, events_monthly: 1, events_yearly: 2, basic: 3, starter: 4, growth: 5, growth_annual: 6, enterprise: 7 };
+/** Plans the founding organizers' 50% applies to. */
+const FOUNDING_HALF_PRICE_CODES = new Set(["basic", "starter", "growth"]);
 
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -125,6 +131,11 @@ function blockedReasonFor(plan: Plan, current: (Subscription & { plan: Plan }) |
   if (current.plan.code === "enterprise" && current.status === "active") return "You are on Enterprise. Contact us to change your plan.";
   const currentlyPaid = current.status === "active" && current.plan.code !== "free" && (!current.currentPeriodEnd || current.currentPeriodEnd > now);
   if (!currentlyPaid) return null;
+  if (current.plan.code === plan.code && RENEWABLE_PLAN_CODES.has(plan.code)) {
+    // Renewal opens a week before the period ends; the new period follows on from it.
+    const opensAt = current.currentPeriodEnd ? new Date(current.currentPeriodEnd.getTime() - RENEWAL_WINDOW_DAYS * 86_400_000) : now;
+    return now >= opensAt ? null : `You already have ${plan.name}. You can renew it from ${opensAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}.`;
+  }
   if ((PLAN_RANK[current.plan.code] ?? 0) >= (PLAN_RANK[plan.code] ?? 0)) {
     return current.plan.code === plan.code ? `You already have ${plan.name}.` : `You already have ${current.plan.name}, which includes more than ${plan.name}.`;
   }
@@ -155,7 +166,7 @@ export async function quotePlans(organizerId: string, now = new Date(), client: 
         amount = ANNUAL_LAUNCH_PRICE;
         offerCode = "launch_annual";
       }
-    } else if (foundingEligible) {
+    } else if (foundingEligible && FOUNDING_HALF_PRICE_CODES.has(plan.code)) {
       if (plan.code === "growth" && !founding.freeGrowthUsed) {
         amount = 0;
         offerCode = "founding_first_growth_free";

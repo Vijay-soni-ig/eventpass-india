@@ -1663,11 +1663,12 @@ export interface CataloguePlan {
   exhibitorLimit: number | null;
   stallLimit: number | null;
   teamMemberLimit: number | null;
+  attendeePerEventLimit: number | null;
   subscriberCount: number;
 }
 
 export type CataloguePlanPatch = Partial<
-  Pick<CataloguePlan, "name" | "description" | "price" | "active" | "eventLimit" | "visitorLimit" | "exhibitorLimit" | "stallLimit" | "teamMemberLimit">
+  Pick<CataloguePlan, "name" | "description" | "price" | "active" | "eventLimit" | "visitorLimit" | "exhibitorLimit" | "stallLimit" | "teamMemberLimit" | "attendeePerEventLimit">
 >;
 
 export function usePlanCatalogue() {
