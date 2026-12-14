@@ -1733,3 +1733,37 @@ export function useUpdateAddOnRate() {
     },
   });
 }
+
+// -------- Launch offers --------
+
+export interface LaunchOffersData {
+  foundingEnabled: boolean;
+  foundingSlotLimit: number;
+  foundingDiscountPercent: number;
+  foundingDiscountMonths: number;
+  firstGrowthFree: boolean;
+  /** Growth Annual's launch price. Null: no launch price. */
+  annualLaunchPrice: number | null;
+  /** ISO time of the last moment the launch price can be bought. */
+  annualLaunchDeadline: string;
+  /** Founding organizers so far. */
+  foundingClaimed: number;
+}
+
+export function useLaunchOffers() {
+  return useQuery({
+    queryKey: ["platform-launch-offers"],
+    queryFn: () => api.get<{ offers: LaunchOffersData }>("/api/platform/plan-catalogue/launch-offers").then((r) => r.offers),
+  });
+}
+
+export function useUpdateLaunchOffers() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Partial<Omit<LaunchOffersData, "foundingClaimed">>) => api.patch("/api/platform/plan-catalogue/launch-offers", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["platform-launch-offers"] });
+      queryClient.invalidateQueries({ queryKey: ["public-plans"] });
+    },
+  });
+}

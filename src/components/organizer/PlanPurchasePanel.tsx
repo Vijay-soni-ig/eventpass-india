@@ -11,7 +11,7 @@ import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog
 import { api, ApiError } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { PLAN_CATALOGUE, planInfo } from "@/lib/planCatalogue";
-import { withLivePlans } from "@/lib/livePlans";
+import { WRITTEN_LAUNCH_OFFERS, foundingOfferText, formatDeadline, withLivePlans, type LiveLaunchOffers } from "@/lib/livePlans";
 import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
@@ -20,11 +20,13 @@ const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFr
 
 const PRICE_UNIT = (code: PlanQuote["code"]) => planInfo(code)?.cadence ?? "";
 
-const OFFER_LABEL: Record<PlanOfferCode, string> = {
-  founding_first_growth_free: "First Growth event free",
-  founding_half_price: "Founding offer: 50% off",
-  launch_annual: "Launch price until 31 Mar 2027",
-};
+/** Offer badge text. The percent and date follow the live launch offers. */
+function offerLabel(code: PlanOfferCode, offers: LiveLaunchOffers | undefined): string {
+  const live = offers ?? WRITTEN_LAUNCH_OFFERS;
+  if (code === "founding_first_growth_free") return "First Growth event free";
+  if (code === "founding_half_price") return `Founding offer: ${live.founding?.discountPercent ?? WRITTEN_LAUNCH_OFFERS.founding!.discountPercent}% off`;
+  return live.annual ? `Launch price until ${formatDeadline(live.annual.deadline)}` : "Launch price";
+}
 
 interface PurchaseResponse {
   purchase: { id: string; amount: number; planName: string };
@@ -106,12 +108,12 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
 
       {founding.isFoundingOrganizer && founding.discountEndsAt && (
         <p className="text-sm text-muted-foreground">
-          As a founding organizer you get 50% off Basic, Starter and Growth until {new Date(founding.discountEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
-          {founding.freeGrowthUsed ? "." : ", and your first Growth event is free."}
+          As a founding organizer you get {(livePlans?.launchOffers ?? WRITTEN_LAUNCH_OFFERS).founding?.discountPercent ?? WRITTEN_LAUNCH_OFFERS.founding!.discountPercent}% off Basic, Starter and Growth until {new Date(founding.discountEndsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+          {founding.freeGrowthUsed || livePlans?.launchOffers?.founding?.firstGrowthFree === false ? "." : ", and your first Growth event is free."}
         </p>
       )}
-      {!founding.isFoundingOrganizer && founding.slotsLeft > 0 && (
-        <p className="text-sm text-muted-foreground">The first 50 organizers to buy a plan get their first Growth event free, then 50% off Basic, Starter and Growth for 24 months.</p>
+      {!founding.isFoundingOrganizer && founding.slotsLeft > 0 && foundingOfferText(livePlans?.launchOffers, "organizers to buy a plan") && (
+        <p className="text-sm text-muted-foreground">{foundingOfferText(livePlans?.launchOffers, "organizers to buy a plan")}</p>
       )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -122,7 +124,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
               <CardHeader className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="text-base">{plan.name}</CardTitle>
-                  {plan.offerCode && <Badge>{OFFER_LABEL[plan.offerCode]}</Badge>}
+                  {plan.offerCode && <Badge>{offerLabel(plan.offerCode, livePlans?.launchOffers)}</Badge>}
                 </div>
                 <CardDescription>{planSummary(plan.code)}</CardDescription>
               </CardHeader>

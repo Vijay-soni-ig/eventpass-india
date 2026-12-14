@@ -14,7 +14,7 @@ import {
 
 const OFFER_LABEL: Record<string, string> = {
   founding_first_growth_free: "Founding: first Growth event free",
-  founding_half_price: "Founding: 50% off",
+  founding_half_price: "Founding discount",
   launch_annual: "Launch annual price",
 };
 

@@ -12,7 +12,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/apiClient";
-import { useAddOnRates, usePlanCatalogue, useUpdateAddOnRate, useUpdateCataloguePlan, type AddOnRateData, type CataloguePlan } from "@/hooks/platform/usePlatformAdmin";
+import { useAddOnRates, useLaunchOffers, usePlanCatalogue, useUpdateAddOnRate, useUpdateCataloguePlan, useUpdateLaunchOffers, type AddOnRateData, type CataloguePlan, type LaunchOffersData } from "@/hooks/platform/usePlatformAdmin";
 
 const LIMITS = [
   { key: "eventLimit", label: "Events" },
@@ -251,6 +251,119 @@ function AddOnRates({ plans }: { plans: CataloguePlan[] }) {
   );
 }
 
+/** Date picker value (India time) for an ISO instant. */
+const istDate = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+function LaunchOffersForm({ offers }: { offers: LaunchOffersData }) {
+  const update = useUpdateLaunchOffers();
+  const [enabled, setEnabled] = useState(offers.foundingEnabled);
+  const [slots, setSlots] = useState(String(offers.foundingSlotLimit));
+  const [percent, setPercent] = useState(String(offers.foundingDiscountPercent));
+  const [months, setMonths] = useState(String(offers.foundingDiscountMonths));
+  const [freeGrowth, setFreeGrowth] = useState(offers.firstGrowthFree);
+  const [annualPrice, setAnnualPrice] = useState(offers.annualLaunchPrice === null ? "" : String(offers.annualLaunchPrice));
+  const [deadline, setDeadline] = useState(istDate(offers.annualLaunchDeadline));
+
+  const whole = (v: string, min: number, max: number) => v.trim() !== "" && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max;
+  const error = (() => {
+    if (!whole(slots, 0, 10000)) return "Founding spots must be a whole number from 0 to 10,000.";
+    if (!whole(percent, 1, 90)) return "The discount must be a whole number from 1 to 90.";
+    if (!whole(months, 1, 60)) return "Discount length must be 1 to 60 months.";
+    if (annualPrice.trim() !== "" && !(Number(annualPrice) >= 0)) return "Enter a launch price of 0 or more, or leave it empty for none.";
+    if (annualPrice.trim() !== "" && !deadline) return "Pick the last day the launch price can be bought.";
+    return null;
+  })();
+
+  const save = () =>
+    update.mutate(
+      {
+        foundingEnabled: enabled,
+        foundingSlotLimit: Number(slots),
+        foundingDiscountPercent: Number(percent),
+        foundingDiscountMonths: Number(months),
+        firstGrowthFree: freeGrowth,
+        annualLaunchPrice: annualPrice.trim() === "" ? null : Number(annualPrice),
+        // Whole last day, India time.
+        ...(deadline ? { annualLaunchDeadline: new Date(`${deadline}T23:59:59.999+05:30`).toISOString() } : {}),
+      },
+      {
+        onSuccess: () => toast.success("Launch offers saved."),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't save the launch offers."),
+      },
+    );
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium">Founding organizers</p>
+          <p className="text-xs text-muted-foreground">
+            {offers.foundingClaimed} of {offers.foundingSlotLimit} spots taken. Switching this off stops new founding organizers; existing ones keep their discount.
+          </p>
+        </div>
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Founding offer on" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <Label htmlFor="offer-slots" className="text-xs">Founding spots</Label>
+          <Input id="offer-slots" type="number" min={0} step={1} value={slots} onChange={(e) => setSlots(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="offer-percent" className="text-xs">Discount (%)</Label>
+          <Input id="offer-percent" type="number" min={1} max={90} step={1} value={percent} onChange={(e) => setPercent(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="offer-months" className="text-xs">Lasts (months)</Label>
+          <Input id="offer-months" type="number" min={1} max={60} step={1} value={months} onChange={(e) => setMonths(e.target.value)} />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        The discount applies to Basic, Starter and Growth, for every founding organizer from their next purchase. How long it lasts applies to organizers who join from now on.
+      </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium">First Growth event free</p>
+          <p className="text-xs text-muted-foreground">Founding organizers' first Growth event costs nothing.</p>
+        </div>
+        <Switch checked={freeGrowth} onCheckedChange={setFreeGrowth} aria-label="First Growth event free" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <Label htmlFor="offer-annual" className="text-xs">Growth Annual launch price (₹)</Label>
+          <Input id="offer-annual" type="number" min={0} step="0.01" placeholder="No launch price" value={annualPrice} onChange={(e) => setAnnualPrice(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="offer-deadline" className="text-xs">Buy by (last day)</Label>
+          <Input id="offer-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        The Terms of Service page states the launch offer in its own words. Update it if you change these.
+      </p>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <div className="flex justify-end">
+        <Button onClick={save} disabled={!!error || update.isPending}>{update.isPending ? "Saving..." : "Save launch offers"}</Button>
+      </div>
+    </div>
+  );
+}
+
+function LaunchOffers() {
+  const { data, isLoading, isError, refetch } = useLaunchOffers();
+  if (isLoading) return <LoadingState label="Loading launch offers..." />;
+  if (isError || !data) return <ErrorState description="Couldn't load launch offers." onRetry={() => refetch()} />;
+  return (
+    <section className="space-y-3" aria-labelledby="launch-offers-heading">
+      <div>
+        <h2 id="launch-offers-heading" className="text-sm font-semibold">Launch offers</h2>
+        <p className="text-xs text-muted-foreground">Discounts on plan purchases. Shown on the Pricing page and applied at checkout.</p>
+      </div>
+      {/* Keyed on the saved values so the form shows what is stored after a save. */}
+      <LaunchOffersForm key={JSON.stringify(data)} offers={data} />
+    </section>
+  );
+}
+
 export default function PlatformPlans() {
   const { data: plans, isLoading, isError, refetch } = usePlanCatalogue();
   const [editing, setEditing] = useState<CataloguePlan | null>(null);
@@ -288,6 +401,8 @@ export default function PlatformPlans() {
       </div>
 
       <AddOnRates plans={plans} />
+
+      <LaunchOffers />
 
       <Sheet open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent className="overflow-y-auto">

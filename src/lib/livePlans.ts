@@ -27,9 +27,41 @@ export interface LiveAddOnRate {
   maxPacks: number | null;
 }
 
+/** The launch offers in force. Null: that offer is off. */
+export interface LiveLaunchOffers {
+  founding: { slotLimit: number; discountPercent: number; discountMonths: number; firstGrowthFree: boolean } | null;
+  annual: { price: number; deadline: string } | null;
+}
+
 export interface LivePlansResponse {
   plans: LivePlan[];
   addOnRates: LiveAddOnRate[];
+  launchOffers?: LiveLaunchOffers;
+}
+
+/** The offers as first decided, shown until the live ones load or if they can't. */
+export const WRITTEN_LAUNCH_OFFERS: LiveLaunchOffers = {
+  founding: { slotLimit: 50, discountPercent: 50, discountMonths: 24, firstGrowthFree: true },
+  annual: { price: 99000, deadline: "2027-03-31T18:29:59.999Z" },
+};
+
+/** "31 March 2027", in India time. */
+export function formatDeadline(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+}
+
+/** The founding sentence, e.g. "The first 50 founding organizers get their first Growth event free and 50% off Basic, Starter and Growth for 24 months." Null when the offer is off. */
+export function foundingOfferText(offers: LiveLaunchOffers | undefined, noun = "founding organizers"): string | null {
+  const founding = (offers ?? WRITTEN_LAUNCH_OFFERS).founding;
+  if (!founding) return null;
+  const discount = `${founding.discountPercent}% off Basic, Starter and Growth for ${founding.discountMonths} months`;
+  return `The first ${founding.slotLimit} ${noun} get ${founding.firstGrowthFree ? `their first Growth event free and ${discount}` : discount}.`;
+}
+
+/** The annual launch sentence, e.g. "Growth Annual is ₹99,000 for the first year if paid before 31 March 2027." Null when off. */
+export function annualOfferText(offers: LiveLaunchOffers | undefined): string | null {
+  const annual = (offers ?? WRITTEN_LAUNCH_OFFERS).annual;
+  return annual ? `Growth Annual is ${formatInr(annual.price)} for the first year if paid before ${formatDeadline(annual.deadline)}.` : null;
 }
 
 /** Whole rupees stay whole; Indian digit grouping (₹1,49,000). */

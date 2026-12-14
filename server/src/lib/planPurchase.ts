@@ -32,17 +32,37 @@ import crypto from "crypto";
 export const PURCHASABLE_PLAN_CODES = ["events_monthly", "events_yearly", "basic", "starter", "growth", "growth_annual"] as const;
 export type PurchasablePlanCode = (typeof PURCHASABLE_PLAN_CODES)[number];
 
-export const FOUNDING_SLOT_LIMIT = 50;
-/** The cap. Tests may lower it outside production to exercise the sold-out path. */
-export function foundingSlotLimit(): number {
+/** The offers as first decided (2026-12-03). Used when the settings row is missing; the live values are LaunchOfferSettings. */
+export const DEFAULT_LAUNCH_OFFERS = {
+  foundingEnabled: true,
+  foundingSlotLimit: 50,
+  foundingDiscountPercent: 50,
+  foundingDiscountMonths: 24,
+  firstGrowthFree: true,
+  annualLaunchPrice: 99000 as number | null,
+  /** 31 March 2027, 23:59:59.999 India time. */
+  annualLaunchDeadline: new Date("2027-03-31T18:29:59.999Z"),
+};
+export type LaunchOffers = typeof DEFAULT_LAUNCH_OFFERS;
+
+/** The launch offers in force now: the admin-edited row, or the defaults. Tests may lower the slot cap outside production to exercise the sold-out path. */
+export async function loadLaunchOffers(client: Client = prisma): Promise<LaunchOffers> {
+  const row = await client.launchOfferSettings.findUnique({ where: { id: "singleton" } });
+  const offers: LaunchOffers = row
+    ? {
+        foundingEnabled: row.foundingEnabled,
+        foundingSlotLimit: row.foundingSlotLimit,
+        foundingDiscountPercent: row.foundingDiscountPercent,
+        foundingDiscountMonths: row.foundingDiscountMonths,
+        firstGrowthFree: row.firstGrowthFree,
+        annualLaunchPrice: row.annualLaunchPrice === null ? null : Number(row.annualLaunchPrice),
+        annualLaunchDeadline: row.annualLaunchDeadline,
+      }
+    : { ...DEFAULT_LAUNCH_OFFERS };
   const override = Number(process.env.FOUNDING_OFFER_SLOT_LIMIT_FOR_TESTS);
-  if (process.env.NODE_ENV !== "production" && Number.isInteger(override) && override >= 0) return override;
-  return FOUNDING_SLOT_LIMIT;
+  if (process.env.NODE_ENV !== "production" && Number.isInteger(override) && override >= 0) offers.foundingSlotLimit = override;
+  return offers;
 }
-export const FOUNDING_DISCOUNT_MONTHS = 24;
-export const ANNUAL_LAUNCH_PRICE = 99000;
-/** 31 March 2027, 23:59:59.999 India time. */
-export const ANNUAL_LAUNCH_DEADLINE = new Date("2027-03-31T18:29:59.999Z");
 
 export type OfferCode = "founding_first_growth_free" | "founding_half_price" | "launch_annual";
 
@@ -124,7 +144,7 @@ export interface FoundingStatus {
   slotsLeft: number;
 }
 
-async function foundingStatus(client: Client, organizerId: string, now: Date): Promise<FoundingStatus & { row: { discountEndsAt: Date; freeGrowthUsedAt: Date | null } | null }> {
+async function foundingStatus(client: Client, organizerId: string, now: Date, offers: LaunchOffers): Promise<FoundingStatus & { row: { discountEndsAt: Date; freeGrowthUsedAt: Date | null } | null }> {
   const [row, claimed] = await Promise.all([
     client.foundingOrganizer.findUnique({ where: { organizerId } }),
     client.foundingOrganizer.count(),
@@ -136,7 +156,7 @@ async function foundingStatus(client: Client, organizerId: string, now: Date): P
     slotNumber: row?.slotNumber ?? null,
     discountEndsAt: row?.discountEndsAt ?? null,
     freeGrowthUsed: Boolean(row?.freeGrowthUsedAt),
-    slotsLeft: Math.max(0, foundingSlotLimit() - claimed),
+    slotsLeft: offers.foundingEnabled ? Math.max(0, offers.foundingSlotLimit - claimed) : 0,
   };
 }
 
@@ -158,10 +178,11 @@ function blockedReasonFor(plan: Plan, current: (Subscription & { plan: Plan }) |
 
 /** Prices every purchasable plan for this organizer, including launch offers. Read-only. */
 export async function quotePlans(organizerId: string, now = new Date(), client: Client = prisma): Promise<{ quotes: PlanQuote[]; founding: FoundingStatus }> {
+  const offers = await loadLaunchOffers(client);
   const [plans, current, founding, credits, addOnCredit] = await Promise.all([
     client.plan.findMany({ where: { code: { in: [...PURCHASABLE_PLAN_CODES] }, active: true } }),
     client.subscription.findFirst({ where: { organizerId }, include: { plan: true }, orderBy: { createdAt: "desc" } }),
-    foundingStatus(client, organizerId, now),
+    foundingStatus(client, organizerId, now, offers),
     client.referralCredit.findMany({ where: { referrerOrganizerId: organizerId, status: "available" }, orderBy: { createdAt: "asc" } }),
     addOnUpgradeCredits(client, organizerId, now),
   ]);
@@ -177,16 +198,16 @@ export async function quotePlans(organizerId: string, now = new Date(), client: 
     let offerCode: OfferCode | null = null;
 
     if (plan.code === "growth_annual") {
-      if (now <= ANNUAL_LAUNCH_DEADLINE && ANNUAL_LAUNCH_PRICE < listPrice) {
-        amount = ANNUAL_LAUNCH_PRICE;
+      if (offers.annualLaunchPrice !== null && now <= offers.annualLaunchDeadline && offers.annualLaunchPrice < listPrice) {
+        amount = offers.annualLaunchPrice;
         offerCode = "launch_annual";
       }
     } else if (foundingEligible && FOUNDING_HALF_PRICE_CODES.has(plan.code)) {
-      if (plan.code === "growth" && !founding.freeGrowthUsed) {
+      if (plan.code === "growth" && offers.firstGrowthFree && !founding.freeGrowthUsed) {
         amount = 0;
         offerCode = "founding_first_growth_free";
       } else if (halfPriceActive) {
-        amount = round2(listPrice / 2);
+        amount = round2((listPrice * (100 - offers.foundingDiscountPercent)) / 100);
         offerCode = "founding_half_price";
       }
     }
@@ -226,9 +247,10 @@ async function claimFoundingSlot(tx: Prisma.TransactionClient, organizerId: stri
   const existing = await tx.foundingOrganizer.findUnique({ where: { organizerId } });
   if (existing) return true;
   const top = await tx.foundingOrganizer.aggregate({ _max: { slotNumber: true }, _count: true });
-  if (top._count >= foundingSlotLimit()) return false;
+  const offers = await loadLaunchOffers(tx);
+  if (!offers.foundingEnabled || top._count >= offers.foundingSlotLimit) return false;
   await tx.foundingOrganizer.create({
-    data: { organizerId, slotNumber: (top._max.slotNumber ?? 0) + 1, claimedAt: now, discountEndsAt: addMonths(now, FOUNDING_DISCOUNT_MONTHS) },
+    data: { organizerId, slotNumber: (top._max.slotNumber ?? 0) + 1, claimedAt: now, discountEndsAt: addMonths(now, offers.foundingDiscountMonths) },
   });
   return true;
 }

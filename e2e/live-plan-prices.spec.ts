@@ -33,8 +33,8 @@ test.describe("Plan prices are edited in one place", () => {
 
       const basicCard = page.getByRole("heading", { name: "Basic", exact: true }).locator("xpath=ancestor::div[contains(@class,'rounded-xl')][1]");
       await basicCard.getByRole("button", { name: "Edit plan" }).click();
-      await page.getByLabel("Price (₹)").fill("5599");
-      await page.getByLabel("Attendees per event").fill("1100");
+      await page.getByLabel("Price (₹)", { exact: true }).fill("5599");
+      await page.getByLabel("Attendees per event", { exact: true }).fill("1100");
       await page.getByRole("button", { name: "Save plan" }).click();
       await expect(page.getByText("Basic updated.")).toBeVisible();
 
