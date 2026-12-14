@@ -47,7 +47,7 @@ const HowExhibitionsWork = () => {
       title: "Go live & sell",
       description: "Once approved, your exhibition is live! Start selling tickets and stall spaces immediately.",
       details: [
-        "Instant visibility to 2M+ visitors",
+        "Instant visibility to visitors browsing ExhibitTix",
         "Secure payment processing",
         "Real-time booking notifications",
         "Automated email confirmations",
@@ -68,7 +68,7 @@ const HowExhibitionsWork = () => {
   ];
 
   const benefits = [
-    { icon: Users, title: "2M+ reach", description: "Access millions of potential visitors" },
+    { icon: Users, title: "Built-in reach", description: "Be discovered by visitors searching for events" },
     { icon: Zap, title: "Quick setup", description: "Go live in under 30 minutes" },
     { icon: CreditCard, title: "0% commission", description: "Keep 100% of your ticket and stall sales" },
     { icon: Headphones, title: "Dedicated support", description: "Personal account manager" },
@@ -90,7 +90,7 @@ const HowExhibitionsWork = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero eyebrow="For exhibitors" title="How to list your exhibition" description="Start selling tickets and reach millions of visitors. It's free to list." />
+      <MarketingHero eyebrow="For exhibitors" title="How to list your exhibition" description="Start selling tickets and reach more visitors. It's free to list." />
 
       {/* Steps Section */}
       <section className="section-padding">
@@ -139,7 +139,7 @@ const HowExhibitionsWork = () => {
         <div className="container mx-auto">
           <div className="section-header">
             <h2 className="section-title">Why exhibitors love us</h2>
-            <p className="section-subtitle">Join 10,000+ exhibitors who trust ExhibitTix</p>
+            <p className="section-subtitle">Join our first founding organizers and exhibitors</p>
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -218,7 +218,7 @@ const HowExhibitionsWork = () => {
       <section className="py-16 gradient-hero">
         <div className="container mx-auto text-center">
           <h2 className="font-display text-3xl md:text-4xl font-semibold text-on-brand mb-6">
-            Ready to reach millions of visitors?
+            Ready to reach more visitors?
           </h2>
           <p className="text-on-brand text-lg mb-8 max-w-2xl mx-auto">
             Join thousands of successful exhibitors. Create your listing in minutes.

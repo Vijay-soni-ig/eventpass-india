@@ -16,7 +16,7 @@ const HowTicketBookingWorks = () => {
       number: "01",
       icon: Search,
       title: "Discover exhibitions",
-      description: "Browse through hundreds of exhibitions across 50+ cities in India. Filter by category, city, date, or search for specific events.",
+      description: "Browse exhibitions across cities in India. Filter by category, city, date, or search for specific events.",
       details: [
         "Search by exhibition name or keyword",
         "Filter by city, category, and date",
@@ -127,7 +127,7 @@ const HowTicketBookingWorks = () => {
         <div className="container mx-auto">
           <div className="section-header">
             <h2 className="section-title">Why book with ExhibitTix</h2>
-            <p className="section-subtitle">Trusted by millions of visitors across India</p>
+            <p className="section-subtitle">Simple, secure ticket booking for visitors across India</p>
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
