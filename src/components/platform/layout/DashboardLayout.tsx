@@ -33,26 +33,31 @@ const HOME_PATH = "/platform";
 // concepts are served by one real page.
 export const platformNavItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/platform" },
-  { label: "Organizers", icon: Landmark, path: "/platform/organizers" },
-  { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions" },
-  { label: "Event categories", icon: Tags, path: "/platform/event-categories" },
-  { label: "Event languages", icon: Languages, path: "/platform/event-languages" },
-  { label: "Event formats", icon: LayoutList, path: "/platform/event-formats" },
-  { label: "Cities", icon: MapPinned, path: "/platform/cities" },
-  { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners" },
-  { label: "Exhibitors", icon: Store, path: "/platform/exhibitors" },
-  { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
-  { label: "Visitors", icon: Users, path: "/platform/visitors" },
-  { label: "Payments", icon: CreditCard, path: "/platform/payments" },
-  { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions" },
-  { label: "Plans", icon: Layers, path: "/platform/plans" },
-  { label: "Plan purchases", icon: Receipt, path: "/platform/purchases" },
-  { label: "Fees & pricing", icon: Percent, path: "/platform/pricing" },
-  { label: "Reports", icon: FileBarChart, path: "/platform/reports" },
-  { label: "Support", icon: LifeBuoy, path: "/platform/support" },
-  { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests" },
-  { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs" },
-  { label: "System settings", icon: Settings, path: "/platform/settings" },
+
+  { label: "Organizers", icon: Landmark, path: "/platform/organizers", section: "People" },
+  { label: "Exhibitors", icon: Store, path: "/platform/exhibitors", section: "People" },
+  { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review", section: "People" },
+  { label: "Visitors", icon: Users, path: "/platform/visitors", section: "People" },
+
+  { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions", section: "Events & content" },
+  { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners", section: "Events & content" },
+  { label: "Event categories", icon: Tags, path: "/platform/event-categories", section: "Events & content" },
+  { label: "Event languages", icon: Languages, path: "/platform/event-languages", section: "Events & content" },
+  { label: "Event formats", icon: LayoutList, path: "/platform/event-formats", section: "Events & content" },
+  { label: "Cities", icon: MapPinned, path: "/platform/cities", section: "Events & content" },
+
+  { label: "Payments", icon: CreditCard, path: "/platform/payments", section: "Money & plans" },
+  { label: "Plan purchases", icon: Receipt, path: "/platform/purchases", section: "Money & plans" },
+  { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions", section: "Money & plans" },
+  { label: "Plans", icon: Layers, path: "/platform/plans", section: "Money & plans" },
+  { label: "Fees & pricing", icon: Percent, path: "/platform/pricing", section: "Money & plans" },
+  { label: "Reports", icon: FileBarChart, path: "/platform/reports", section: "Money & plans" },
+
+  { label: "Support", icon: LifeBuoy, path: "/platform/support", section: "Support & privacy" },
+  { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests", section: "Support & privacy" },
+
+  { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs", section: "System" },
+  { label: "System settings", icon: Settings, path: "/platform/settings", section: "System" },
 ];
 
 const mobileNavItems: NavItem[] = [
