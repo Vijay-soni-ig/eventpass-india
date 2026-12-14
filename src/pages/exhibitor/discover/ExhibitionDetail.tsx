@@ -90,7 +90,7 @@ export default function ExhibitorExhibitionDetail() {
     }
     if (!linkedExhibitionId) return;
     applyLegacy.mutate(linkedExhibitionId, {
-      onSuccess: () => { toast.success("Application submitted successfully."); navigate("/exhibitor-dashboard/participations"); },
+      onSuccess: (participation) => { toast.success(participation.status === "approved" ? "You are approved. Pick your stall now." : "Application submitted successfully."); navigate("/exhibitor-dashboard/participations"); },
       onError: (error) => {
         if (error instanceof ApiError && error.status === 409) { toast.info("Your business has already applied. Check My bookings for its status."); navigate("/exhibitor-dashboard/participations"); return; }
         toast.error(error instanceof Error ? error.message : "Could not submit the application.");

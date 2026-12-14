@@ -1135,6 +1135,8 @@ enum Visibility {
 
 model Exhibition {
   id                   String                @id @default(uuid())
+  /// When true, an application from a KYC-verified, non-suspended business is approved on submit. Off by default.
+  autoApproveVerifiedExhibitors Boolean @default(false)
   ownerId              String
   owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   organizerId          String

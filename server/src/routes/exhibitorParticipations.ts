@@ -18,6 +18,7 @@ import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit
 import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateLimit, exhibitorPaymentMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
+import { autoApproveIfEligible } from "../lib/exhibitorAutoApproval";
 import { buildExhibitorStallFinancialSummary } from "../lib/exhibitorStallFinancialSummary";
 import { auditBlockedBooking, bookingBlockedBody, getBookingEligibility } from "../lib/exhibitorBookingEligibility";
 import { createExhibitorPassToken } from "../lib/exhibitorPass";
@@ -275,7 +276,9 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
       return created;
     });
     if (!participation) return res.status(404).json({ error: "Exhibitor business access changed. Refresh and try again." });
-    res.status(201).json({ participation });
+    // Optional organizer setting; never changes the outcome of the application itself.
+    const autoApproved = await autoApproveIfEligible(participation.id, req.user!.id);
+    res.status(201).json({ participation: autoApproved ? { ...participation, status: "approved" } : participation, autoApproved });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return res.status(409).json({ error: "You have already applied to this exhibition" });
