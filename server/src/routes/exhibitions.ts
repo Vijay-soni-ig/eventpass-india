@@ -1726,6 +1726,30 @@ const reviewApplicationSchema = z.object({
   reviewNote: z.string().trim().max(500, "Keep the note under 500 characters").optional(),
 });
 
+const autoApprovalSchema = z.object({ enabled: z.boolean() }).strict();
+
+/** Organizer opt-in: approve KYC-verified exhibitors automatically when they apply (off by default). */
+router.patch("/:id/exhibitor-auto-approval", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibitionExhibitor:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = autoApprovalSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+
+  const updated = await prisma.exhibition.update({
+    where: { id: existing.id },
+    data: { autoApproveVerifiedExhibitors: parsed.data.enabled },
+    select: { id: true, autoApproveVerifiedExhibitors: true },
+  });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: parsed.data.enabled ? "exhibition.auto_approval_enabled" : "exhibition.auto_approval_disabled",
+    entityType: "Exhibition",
+    entityId: existing.id,
+    metadata: { organizerId: existing.organizerId },
+  });
+  res.json({ exhibition: updated });
+});
+
 router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, async (req, res) => {
   const existing = await loadWithPermission(req.params.id, req.user, "exhibitionExhibitor:manage");
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });

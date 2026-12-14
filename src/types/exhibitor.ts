@@ -149,6 +149,8 @@ export interface Exhibition {
   eventId: string | null;
   /** True only when both server-side linked-Exhibition checkout guards are enabled and all visible ticket mappings exist. */
   linkedEventCheckoutEnabled?: boolean;
+  /** Organizer opt-in: KYC-verified exhibitors are approved automatically when they apply. Off by default. */
+  autoApproveVerifiedExhibitors?: boolean;
   ownerId: string;
   name: string;
   category: string | null;

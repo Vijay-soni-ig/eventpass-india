@@ -54,3 +54,15 @@ export function useReviewApplication(exhibitionId: string | undefined) {
     },
   });
 }
+
+/** Organizer opt-in: approve KYC-verified exhibitors automatically when they apply. */
+export function useSetAutoApproval(exhibitionId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      api.patch<{ exhibition: { id: string; autoApproveVerifiedExhibitors: boolean } }>(`/api/exhibitions/${exhibitionId}/exhibitor-auto-approval`, { enabled }).then((r) => r.exhibition),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
+    },
+  });
+}

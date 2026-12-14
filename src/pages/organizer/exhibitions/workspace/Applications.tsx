@@ -3,13 +3,15 @@ import { Link, useOutletContext } from "react-router-dom";
 import { Building2, Check, ExternalLink, Search, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RejectApplicationDialog } from "@/components/organizer/exhibitions/RejectApplicationDialog";
 import { toast } from "sonner";
-import { useExhibitionExhibitors, useReviewApplication, type ExhibitionExhibitor } from "@/hooks/organizer/useExhibitionExhibitors";
+import { useExhibitionExhibitors, useReviewApplication, useSetAutoApproval, type ExhibitionExhibitor } from "@/hooks/organizer/useExhibitionExhibitors";
 import { formatShortDate } from "@/lib/dateFormat";
 import { cn, resolveAssetUrl } from "@/lib/utils";
 import {
@@ -35,6 +37,7 @@ export default function Applications() {
   const { exhibition, canManageApplications } = useOutletContext<EventWorkspaceContext>();
   const { data, isLoading, isError, refetch } = useExhibitionExhibitors(exhibition.id);
   const reviewApplication = useReviewApplication(exhibition.id);
+  const setAutoApproval = useSetAutoApproval(exhibition.id);
   const [stage, setStage] = useState<ExhibitorStage>("all");
   const [search, setSearch] = useState("");
   const [rejecting, setRejecting] = useState<{ id: string; name: string } | null>(null);
@@ -74,6 +77,28 @@ export default function Applications() {
           </Link>
         </Button>
       </div>
+
+      {canManageApplications && (
+        <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
+          <div className="min-w-0">
+            <Label htmlFor="auto-approve-verified" className="text-sm font-medium">Approve verified exhibitors automatically</Label>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Companies with verified KYC are approved the moment they apply and can pick a stall straight away. Everyone else still waits for your decision.
+            </p>
+          </div>
+          <Switch
+            id="auto-approve-verified"
+            checked={!!exhibition.autoApproveVerifiedExhibitors}
+            disabled={setAutoApproval.isPending}
+            onCheckedChange={(checked) =>
+              setAutoApproval.mutate(checked, {
+                onSuccess: () => toast.success(checked ? "Verified exhibitors will be approved automatically" : "You will review every application"),
+                onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't change this setting"),
+              })
+            }
+          />
+        </div>
+      )}
 
       <div role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {STAGE_TILES.map((tile) => (
