@@ -63,4 +63,48 @@ test.describe("Plan prices are edited in one place", () => {
       expect(restore.status()).toBe(200);
     }
   });
+
+  test("an add-on price edited on the Plans page shows on /pricing", async ({ page, browser, request }) => {
+    const admin = await adminToken(request);
+    const rates = await request.get("/api/platform/plan-catalogue/add-on-rates", { headers: { Authorization: `Bearer ${admin}` } });
+    const rate = (await rates.json()).rates.find((r: { planCode: string; kind: string }) => r.planCode === "growth_annual" && r.kind === "ANNUAL_EVENT");
+    try {
+      await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), admin);
+      await page.goto("/platform/plans");
+      await page.getByRole("button", { name: "Edit Extra event on Growth Annual on Growth Annual" }).click();
+      await page.getByLabel("Price per pack (₹)").fill("10999");
+      await page.getByRole("button", { name: "Save add-on" }).click();
+      await expect(page.getByText("Add-on price saved.")).toBeVisible();
+
+      const visitor = await browser.newContext();
+      const publicPage = await visitor.newPage();
+      await publicPage.goto("/pricing");
+      await expect(publicPage.getByText("₹10,999 each")).toBeVisible();
+      await visitor.close();
+    } finally {
+      const restore = await request.patch(`/api/platform/plan-catalogue/add-on-rates/${rate.id}`, { headers: { Authorization: `Bearer ${admin}` }, data: { price: rate.price } });
+      expect(restore.status()).toBe(200);
+    }
+  });
+
+  test("a launch offer edited on the Plans page is quoted in the Pricing page FAQ", async ({ page, browser, request }) => {
+    const admin = await adminToken(request);
+    try {
+      await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), admin);
+      await page.goto("/platform/plans");
+      await page.getByLabel("Discount (%)").fill("40");
+      await page.getByRole("button", { name: "Save launch offers" }).click();
+      await expect(page.getByText("Launch offers saved.")).toBeVisible();
+
+      const visitor = await browser.newContext();
+      const publicPage = await visitor.newPage();
+      await publicPage.goto("/pricing");
+      await publicPage.getByRole("button", { name: "Is there a launch offer?" }).click();
+      await expect(publicPage.getByText(/40% off Basic, Starter and Growth/)).toBeVisible();
+      await visitor.close();
+    } finally {
+      const restore = await request.patch("/api/platform/plan-catalogue/launch-offers", { headers: { Authorization: `Bearer ${admin}` }, data: { foundingDiscountPercent: 50 } });
+      expect(restore.status()).toBe(200);
+    }
+  });
 });

@@ -88,7 +88,6 @@ export default function PlatformPlanPurchases() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-sm">{p.planName}</span>
                     <StatusBadge status={p.status} />
-                    {p.isAddOn && <span className="text-xs text-muted-foreground">Add-on</span>}
                     {openRefund && <span className="text-xs text-warning-ink">Refund waiting for gateway</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">

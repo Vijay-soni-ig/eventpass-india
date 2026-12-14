@@ -35,6 +35,11 @@ describe("withLivePlans", () => {
     expect(out.find((p) => p.code === "growth_annual")!.price).toBe("₹1,49,000");
   });
 
+  it("keeps a per-event plan at '1 event' even if its row allows more", () => {
+    const live: LivePlansResponse = { plans: [plan({ code: "growth", price: 24999, eventLimit: 5, attendeePerEventLimit: 10000, stallLimit: 500, teamMemberLimit: 15 })], addOnRates: [] };
+    expect(withLivePlans(PLAN_CATALOGUE, live).find((p) => p.code === "growth")!.limits).toBe("1 event · 10,000 attendees · 500 stalls · 15 team seats");
+  });
+
   it("never overrides the quoted Enterprise price", () => {
     const live: LivePlansResponse = { plans: [plan({ code: "enterprise", price: 1 })], addOnRates: [] };
     expect(withLivePlans(PLAN_CATALOGUE, live).find((p) => p.code === "enterprise")!.price).toBe("From ₹3,00,000");

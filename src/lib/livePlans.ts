@@ -74,12 +74,14 @@ const count = (n: number) => n.toLocaleString("en-IN");
 /** "1 event · 1,000 attendees · 50 stalls · 3 team seats", built from the plan's real limits. */
 export function limitsText(info: Pick<CataloguePlanInfo, "code" | "cadence">, live: LivePlan): string {
   const parts: string[] = [];
-  if (live.eventLimit === null) parts.push("Unlimited events");
+  // A per-event plan is sold for one event, so it reads "1 event" whatever its event count allows.
+  if (info.cadence === "per event") parts.push(info.code === "free" ? "1 live event" : "1 event");
+  else if (live.eventLimit === null) parts.push("Unlimited events");
   else if (live.eventLimit === 1) parts.push(info.code === "free" ? "1 live event" : "1 event");
   else parts.push(info.cadence.includes("year") ? `Up to ${live.eventLimit} events a year` : `Up to ${live.eventLimit} events`);
 
   if (live.attendeePerEventLimit === null) parts.push("Unlimited attendees");
-  else parts.push(`${count(live.attendeePerEventLimit)} attendees${live.eventLimit === 1 ? "" : " each"}`);
+  else parts.push(`${count(live.attendeePerEventLimit)} attendees${live.eventLimit === 1 || info.cadence === "per event" ? "" : " each"}`);
 
   if (live.stallLimit === null) parts.push("Unlimited stalls");
   else if (live.stallLimit > 0) parts.push(`${count(live.stallLimit)} stalls`);
