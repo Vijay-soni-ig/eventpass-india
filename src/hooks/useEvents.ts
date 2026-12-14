@@ -129,6 +129,13 @@ export function useArchiveEvent() {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.delete("/api/events/" + id), onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["events"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); } });
 }
+export function useDuplicateEvent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ event: { id: string; title: string } }>("/api/events/" + id + "/duplicate").then((r) => r.event),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["events"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
+  });
+}
 export function useRestoreEvent() {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.post("/api/events/" + id + "/restore"), onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["events"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); } });
