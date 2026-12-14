@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
-import { Calendar, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Calendar, Copy, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,7 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
-import { useArchiveEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
+import { useArchiveEvent, useDuplicateEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -39,6 +39,7 @@ export default function EventsList() {
   }, [searchInput]);
   const { data, isLoading, isError, refetch } = useEvents({ search, eventType: eventType === "all" ? undefined : eventType, status: status === "all" ? undefined : status, sort, archived, excludeExhibitions: true, page, limit: 20 });
   const archiveEvent = useArchiveEvent(); const restoreEvent = useRestoreEvent(); const publishEvent = usePublishEvent();
+  const duplicateEvent = useDuplicateEvent(); const navigate = useNavigate();
   const events = data?.events ?? [];
   const confirm = useConfirm();
 
@@ -66,6 +67,19 @@ export default function EventsList() {
     publishEvent.mutate(id, {
       onSuccess: () => toast.success("Event published"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
+    });
+  };
+  const handleDuplicate = async (id: string, title: string) => {
+    const ok = await confirm({
+      title: `Copy “${title}”?`,
+      description: "You get a new draft with the same details, modules and ticket types. Dates, ticket sales and attendees are not copied, so pick new dates before you publish.",
+      confirmLabel: "Copy event",
+      cancelLabel: "Not now",
+    });
+    if (!ok) return;
+    duplicateEvent.mutate(id, {
+      onSuccess: (copy) => { toast.success("Draft copy created"); navigate("/organizer/events/" + copy.id + "/edit"); },
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to copy event"),
     });
   };
   const handleRestore = async (id: string) => {
@@ -134,6 +148,7 @@ export default function EventsList() {
             <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id}>Open</Link></Button>
             {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={"/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
             {!archived && canUpdate && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
+            {!archived && canCreate && <Button variant="outline" size="sm" onClick={() => handleDuplicate(event.id, event.title)} disabled={duplicateEvent.isPending}><Copy className="mr-2 h-4 w-4" />Copy</Button>}
             {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id)} disabled={restoreEvent.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
               : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id)} disabled={archiveEvent.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
           </div>

@@ -575,6 +575,114 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   res.status(201).json({ event });
 });
 
+/**
+ * Copy a standalone event as the starting point of its next edition. The copy is always a DRAFT in the same
+ * organizer, with dates and ticket sale windows cleared (they belong to the old edition), no slug, and every
+ * ticket type's sold/held numbers back at zero (those live in tickets, orders and reservations, none of which are
+ * copied). Not copied: registrations, orders, tickets, promo codes, participants, sponsors, speakers, sessions,
+ * leads, analytics. Exhibitions have their own duplicate endpoint (POST /api/exhibitions/:id/duplicate).
+ */
+router.post("/:id/duplicate", eventMutationRateLimit, async (req, res) => {
+  if (!(await isExhibitionCreationAllowed())) {
+    return res.status(403).json({ error: "New event creation is temporarily disabled." });
+  }
+  if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  const creatableOrganizerIds = await organizerIdsWithPermission(req.user!, "event:create");
+  const source = creatableOrganizerIds.length
+    ? await prisma.event.findFirst({
+        where: { id: req.params.id, organizerId: { in: creatableOrganizerIds }, archivedAt: null },
+        include: {
+          languages: { select: { id: true } },
+          moduleEnablements: { select: { moduleType: true } },
+          ticketTypes: { where: { status: { not: "ARCHIVED" } }, orderBy: { sortOrder: "asc" } },
+          exhibition: { select: { id: true } },
+        },
+      })
+    : null;
+  if (!source) return res.status(404).json({ error: "Event not found" });
+  if (source.eventType === "EXHIBITION" || source.exhibition) {
+    return res.status(400).json({ error: "This event is an exhibition. Use the exhibition duplicate instead." });
+  }
+
+  try {
+    const copy = await prisma.$transaction(async (tx) => {
+      await lockOrganizerForEntitlement(tx, source.organizerId);
+      await assertCanCreateStandaloneEvent(tx, source.organizerId);
+      // The venue may have been archived since; keep it only while it is still usable by this organizer.
+      let venueId: string | null = null;
+      if (source.venueId) {
+        try { venueId = (await validateVenueForOrganizer(tx, source.organizerId, source.venueId)) ?? null; } catch { venueId = null; }
+      }
+      const created = await tx.event.create({
+        data: {
+          organizerId: source.organizerId,
+          ownerId: req.user!.id,
+          title: `${source.title} (copy)`.slice(0, 200),
+          description: source.description,
+          eventType: source.eventType,
+          categoryId: source.categoryId,
+          genreId: source.genreId,
+          formatId: source.formatId,
+          attendanceMode: source.attendanceMode,
+          ...(source.languages.length ? { languages: { connect: source.languages.map((l) => ({ id: l.id })) } } : {}),
+          status: "DRAFT",
+          visibility: source.visibility,
+          startTime: source.startTime,
+          endTime: source.endTime,
+          timezone: source.timezone,
+          venueId,
+          venue: source.venue,
+          city: source.city,
+          coverImageUrl: source.coverImageUrl,
+          seoTitle: source.seoTitle,
+          seoDescription: source.seoDescription,
+          seoImageUrl: source.seoImageUrl,
+          refundPolicy: source.refundPolicy,
+          terms: source.terms,
+          ticketProcessingFeePaidBy: source.ticketProcessingFeePaidBy,
+          stallProcessingFeePaidBy: source.stallProcessingFeePaidBy,
+        },
+      });
+      if (source.moduleEnablements.length > 0) {
+        await tx.eventModuleEnablement.createMany({
+          data: source.moduleEnablements.map(({ moduleType }) => ({ eventId: created.id, moduleType })),
+        });
+      }
+      if (source.ticketTypes.length > 0) {
+        await tx.eventTicketType.createMany({
+          data: source.ticketTypes.map((t) => ({
+            eventId: created.id,
+            name: t.name,
+            description: t.description,
+            price: t.price,
+            currency: t.currency,
+            capacity: t.capacity,
+            maxPerOrder: t.maxPerOrder,
+            maxPerAttendee: t.maxPerAttendee,
+            status: t.status,
+            sortOrder: t.sortOrder,
+          })),
+        });
+      }
+      return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, moduleEnablements: true, ticketTypes: true } });
+    });
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "event.duplicated",
+      entityType: "Event",
+      entityId: copy.id,
+      metadata: { organizerId: source.organizerId, sourceEventId: source.id, ticketTypes: copy.ticketTypes.length },
+    });
+    res.status(201).json({ event: copy });
+  } catch (err) {
+    if (err instanceof EntitlementError) {
+      await logEntitlementBlocked(source.organizerId, req.user!.id, err);
+      return sendEntitlementError(res, err);
+    }
+    throw err;
+  }
+});
+
 const updateEventSchema = z
   .object({
     title: z.string().min(1),
