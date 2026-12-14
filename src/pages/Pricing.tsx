@@ -81,14 +81,17 @@ function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanA
   );
 }
 
-const faqs = [
+/** Attendee numbers per event as first written, used until the live plans load. */
+const WRITTEN_ATTENDEES: Partial<Record<PlanCode, number>> = { events_monthly: 500, events_yearly: 500, basic: 1000, starter: 3000 };
+
+const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode) => string) => [
   {
     q: "Does ExhibitTix take a commission on tickets or stalls?",
     a: "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.",
   },
   {
     q: "I don't run exhibitions. Which plan is for me?",
-    a: "If you run conferences, seminars, workshops, meetups, classes or shows, choose Events Monthly (₹1,999 a month) or Events Yearly (₹19,999 a year) for as many events as you like with up to 500 attendees each. For one bigger conference, Basic (₹4,999 for up to 1,000 attendees) or Starter (₹14,999 for up to 3,000) may suit you better.",
+    a: `If you run conferences, seminars, workshops, meetups, classes or shows, choose Events Monthly (${price("events_monthly")} a month) or Events Yearly (${price("events_yearly")} a year) for as many events as you like with up to ${attendees("events_monthly")} attendees each. For one bigger conference, Basic (${price("basic")} for up to ${attendees("basic")} attendees) or Starter (${price("starter")} for up to ${attendees("starter")}) may suit you better.`,
   },
   {
     q: "What is the payment processing fee?",
@@ -121,6 +124,13 @@ const Pricing = () => {
   const { data: live } = usePublicPlans();
   const catalogue = withLivePlans(PLAN_CATALOGUE, live);
   const addOns = addOnsFromRates(live);
+  // Prices and attendee numbers quoted in running text and highlights follow the same live plans as the cards.
+  const price = (code: PlanCode) => catalogue.find((p) => p.code === code)?.price ?? "";
+  const attendees = (code: PlanCode) => {
+    const fromServer = live?.plans.find((p) => p.code === code)?.attendeePerEventLimit;
+    return (fromServer ?? WRITTEN_ATTENDEES[code] ?? 0).toLocaleString("en-IN");
+  };
+  const faqs = buildFaqs(price, attendees);
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Plans for exhibitions and events of every size: free to start, events from ₹1,999 a month, exhibitions from ₹4,999 per event. 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
@@ -141,7 +151,7 @@ const Pricing = () => {
             </p>
 
             <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-3 text-sm text-white/70">
-              {["0% commission", "Free plan", "Events from ₹1,999 a month", "Exhibitions from ₹4,999 per event"].map((item) => (
+              {["0% commission", "Free plan", `Events from ${price("events_monthly")} a month`, `Exhibitions from ${price("basic")} per event`].map((item) => (
                 <span key={item} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
                   <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   {item}

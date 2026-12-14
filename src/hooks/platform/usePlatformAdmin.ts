@@ -1447,7 +1447,20 @@ export function usePlatformPlanPurchases(organizerId: string | undefined) {
   });
 }
 
+/** Every organizer's plan and add-on purchases, newest first, for the platform-wide Purchases page. */
+export function useAllPlanPurchases(filter: { status?: string; kind?: "plan" | "add_on"; page: number }) {
+  const params = new URLSearchParams({ page: String(filter.page), pageSize: "25" });
+  if (filter.status) params.set("status", filter.status);
+  if (filter.kind) params.set("kind", filter.kind);
+  return useQuery({
+    queryKey: ["platform-plan-purchases-all", filter],
+    queryFn: () => api.get<{ purchases: PlatformPlanPurchase[]; total: number; page: number; pageSize: number }>(`/api/platform/plan-purchases?${params}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
 function invalidatePlanPurchase(queryClient: ReturnType<typeof useQueryClient>, organizerId: string) {
+  queryClient.invalidateQueries({ queryKey: ["platform-plan-purchases-all"] });
   queryClient.invalidateQueries({ queryKey: ["platform-plan-purchases", organizerId] });
   queryClient.invalidateQueries({ queryKey: ["platform-organizer-subscription", organizerId] });
 }

@@ -43,6 +43,7 @@ test.describe("Plan prices are edited in one place", () => {
       const publicPage = await visitor.newPage();
       await publicPage.goto("/pricing");
       await expect(publicPage.getByText("₹5,599").first()).toBeVisible();
+      await expect(publicPage.getByText("Exhibitions from ₹5,599 per event")).toBeVisible();
       await expect(publicPage.getByText("1 event · 1,100 attendees · 50 stalls · 3 team seats").first()).toBeVisible();
       await visitor.close();
 
