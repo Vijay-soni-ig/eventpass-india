@@ -46,4 +46,31 @@ router.get("/quote", publicReadRateLimit, async (req, res) => {
   res.json({ breakdown });
 });
 
+/**
+ * Public, read-only: what the Pricing page and the in-app plan panel show.
+ * The plan rows and add-on rates are the same ones every purchase is charged
+ * from, so a price a platform admin edits changes here at once. Only what a
+ * visitor needs: no ids, subscriber counts or internal flags.
+ */
+router.get("/plans", publicReadRateLimit, async (_req, res) => {
+  const [plans, rates] = await Promise.all([
+    prisma.plan.findMany({ where: { active: true }, orderBy: { price: "asc" } }),
+    prisma.addOnRate.findMany({ orderBy: [{ planCode: "asc" }, { kind: "asc" }] }),
+  ]);
+  res.json({
+    plans: plans.map((p) => ({
+      code: p.code,
+      name: p.name,
+      price: Number(p.price),
+      currency: p.currency,
+      billingInterval: p.billingInterval,
+      eventLimit: p.eventLimit,
+      attendeePerEventLimit: p.attendeePerEventLimit,
+      stallLimit: p.stallLimit,
+      teamMemberLimit: p.teamMemberLimit,
+    })),
+    addOnRates: rates.map((r) => ({ planCode: r.planCode, kind: r.kind, packSize: r.packSize, price: Number(r.price), maxTotal: r.maxTotal, maxPacks: r.maxPacks })),
+  });
+});
+
 export default router;

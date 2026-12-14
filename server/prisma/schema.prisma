@@ -1709,6 +1709,26 @@ model AddOnPurchase {
   @@map("add_on_purchases")
 }
 
+/// What an add-on pack costs on one plan (pricing v2): pack size, price and the
+/// caps. Platform admins edit these; addOns.ts reads them on every quote and purchase.
+model AddOnRate {
+  id              String    @id @default(uuid())
+  planCode        String
+  kind            AddOnKind
+  /// What one pack adds (attendees, stalls, seats or events).
+  packSize        Int
+  price           Decimal   @db.Decimal(10, 2)
+  /// Most the limit can reach with packs (plan limit plus packs). Null: no cap.
+  maxTotal        Int?
+  /// Most packs of this kind (per event for attendees). Null: no cap.
+  maxPacks        Int?
+  updatedAt       DateTime  @updatedAt
+  updatedByUserId String?
+
+  @@unique([planCode, kind])
+  @@map("add_on_rates")
+}
+
 enum PlanPurchaseStatus {
   pending
   paid

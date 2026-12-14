@@ -23,6 +23,43 @@ const view = (p: {
   teamMemberLimit: number | null; attendeePerEventLimit: number | null; updatedAt: Date;
 }, subscribers: number) => ({ ...p, price: Number(p.price), subscriberCount: subscribers });
 
+// -------- Add-on pack rates --------
+
+const rateView = (r: { id: string; planCode: string; kind: string; packSize: number; price: unknown; maxTotal: number | null; maxPacks: number | null }) =>
+  ({ id: r.id, planCode: r.planCode, kind: r.kind, packSize: r.packSize, price: Number(r.price), maxTotal: r.maxTotal, maxPacks: r.maxPacks });
+
+router.get("/add-on-rates", async (_req, res) => {
+  const rates = await prisma.addOnRate.findMany({ orderBy: [{ planCode: "asc" }, { kind: "asc" }] });
+  res.json({ rates: rates.map(rateView) });
+});
+
+const ratePatchSchema = z
+  .object({
+    packSize: z.number().int().min(1).max(1_000_000),
+    price: z.number().min(0).max(100_000_000),
+    maxTotal: z.number().int().min(1).max(10_000_000).nullable(),
+    maxPacks: z.number().int().min(1).max(1000).nullable(),
+  })
+  .partial();
+
+router.patch("/add-on-rates/:id", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = ratePatchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  if (Object.keys(parsed.data).length === 0) return res.status(400).json({ error: "No changes provided" });
+  const existing = await prisma.addOnRate.findUnique({ where: { id: req.params.id } });
+  if (!existing) return res.status(404).json({ error: "Add-on rate not found" });
+
+  const rate = await prisma.addOnRate.update({ where: { id: existing.id }, data: { ...parsed.data, updatedByUserId: req.user!.id } });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "platform.add_on_rate_updated",
+    entityType: "AddOnRate",
+    entityId: rate.id,
+    metadata: { planCode: rate.planCode, kind: rate.kind, changed: Object.keys(parsed.data), previous: rateView(existing), next: rateView(rate) },
+  });
+  res.json({ rate: rateView(rate) });
+});
+
 router.get("/", async (_req, res) => {
   const [plans, counts] = await Promise.all([
     prisma.plan.findMany({ orderBy: [{ active: "desc" }, { price: "asc" }] }),

@@ -144,8 +144,8 @@ export function planInfo(code: string): CataloguePlanInfo | undefined {
 }
 
 /** Plans shown under one Pricing page switch, in list order. */
-export function plansFor(audience: PlanAudience): CataloguePlanInfo[] {
-  return PLAN_CATALOGUE.filter((plan) => plan.audiences.includes(audience));
+export function plansFor(audience: PlanAudience, list: CataloguePlanInfo[] = PLAN_CATALOGUE): CataloguePlanInfo[] {
+  return list.filter((plan) => plan.audiences.includes(audience));
 }
 
 /** Add-ons, one event, one-time. Shown on the Pricing page; bought in the app once add-ons are live. */

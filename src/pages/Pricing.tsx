@@ -9,7 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
 import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
-import { ADD_ONS, PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
+import { PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
+import { addOnsFromRates, withLivePlans } from "@/lib/livePlans";
+import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
@@ -115,6 +117,10 @@ const faqs = [
 ];
 
 const Pricing = () => {
+  // Prices, limits and add-on rates come from the server; the written list is the fallback.
+  const { data: live } = usePublicPlans();
+  const catalogue = withLivePlans(PLAN_CATALOGUE, live);
+  const addOns = addOnsFromRates(live);
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Plans for exhibitions and events of every size: free to start, events from ₹1,999 a month, exhibitions from ₹4,999 per event. 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
@@ -159,7 +165,7 @@ const Pricing = () => {
               <TabsContent key={a.value} value={a.value} className="mt-6">
                 <p className="mb-6 text-center text-sm text-muted-foreground">{a.intro}</p>
                 <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {plansFor(a.value).map((plan) => <PlanCard key={plan.code} plan={plan} audience={a.value} />)}
+                  {plansFor(a.value, catalogue).map((plan) => <PlanCard key={plan.code} plan={plan} audience={a.value} />)}
                 </div>
               </TabsContent>
             ))}
@@ -179,7 +185,7 @@ const Pricing = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {PLAN_CATALOGUE.map((plan) => (
+                {catalogue.map((plan) => (
                   <tr key={plan.code}>
                     <td className="px-5 py-4 font-semibold">{plan.name}</td>
                     <td className="px-5 py-4">{plan.size}</td>
@@ -201,7 +207,7 @@ const Pricing = () => {
               <p className="mt-3 text-muted-foreground">Add capacity to one event instead of moving to a bigger plan. One-time, for that event only.</p>
             </div>
             <div className="mx-auto mt-8 grid max-w-5xl gap-4 md:grid-cols-2">
-              {ADD_ONS.map((addOn) => (
+              {addOns.map((addOn) => (
                 <div key={addOn.name} className="rounded-2xl border border-border bg-card p-6">
                   <h3 className="text-base font-semibold">{addOn.name}</h3>
                   <dl className="mt-3 space-y-2 text-sm">

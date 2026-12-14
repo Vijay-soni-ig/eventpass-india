@@ -10,13 +10,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { api, ApiError } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
-import { planInfo } from "@/lib/planCatalogue";
+import { PLAN_CATALOGUE, planInfo } from "@/lib/planCatalogue";
+import { withLivePlans } from "@/lib/livePlans";
+import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
 
 // Whole rupees stay whole; a half price such as 7,499.50 keeps both decimals instead of "7,499.5".
 const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
-const PLAN_SUMMARY = (code: PlanQuote["code"]) => planInfo(code)?.limits ?? "";
 const PRICE_UNIT = (code: PlanQuote["code"]) => planInfo(code)?.cadence ?? "";
 
 const OFFER_LABEL: Record<PlanOfferCode, string> = {
@@ -40,6 +41,10 @@ interface PurchaseResponse {
 export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
   const queryClient = useQueryClient();
   const quotes = useOrganizerPlanQuotes(organizerId);
+  // Limits come from the plan rows (same as the Pricing page); the written list is the fallback.
+  const { data: livePlans } = usePublicPlans();
+  const catalogue = withLivePlans(PLAN_CATALOGUE, livePlans);
+  const planSummary = (code: PlanQuote["code"]) => catalogue.find((p) => p.code === code)?.limits ?? "";
   const [checkout, setCheckout] = useState<{ payment: Payment; order: PaymentOrder; planName: string } | null>(null);
 
   const refresh = () => {
@@ -119,7 +124,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
                   <CardTitle className="text-base">{plan.name}</CardTitle>
                   {plan.offerCode && <Badge>{OFFER_LABEL[plan.offerCode]}</Badge>}
                 </div>
-                <CardDescription>{PLAN_SUMMARY(plan.code)}</CardDescription>
+                <CardDescription>{planSummary(plan.code)}</CardDescription>
               </CardHeader>
               <CardContent className="flex-1">
                 <p className="text-2xl font-semibold">
