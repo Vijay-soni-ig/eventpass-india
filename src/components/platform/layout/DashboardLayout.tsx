@@ -18,6 +18,7 @@ import {
   Settings,
   Percent,
   Layers,
+  Receipt,
   GalleryHorizontal,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
@@ -45,6 +46,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Payments", icon: CreditCard, path: "/platform/payments" },
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions" },
   { label: "Plans", icon: Layers, path: "/platform/plans" },
+  { label: "Plan purchases", icon: Receipt, path: "/platform/purchases" },
   { label: "Fees & pricing", icon: Percent, path: "/platform/pricing" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports" },
   { label: "Support", icon: LifeBuoy, path: "/platform/support" },

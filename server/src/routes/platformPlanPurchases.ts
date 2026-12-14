@@ -20,6 +20,8 @@ const router = Router();
 const listQuerySchema = z.object({
   organizerId: z.string().min(1).max(100).optional(),
   status: z.enum(["pending", "paid", "failed", "cancelled", "refunded"]).optional(),
+  /** Only plan purchases, or only add-on packs. Omitted: both. */
+  kind: z.enum(["plan", "add_on"]).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -119,16 +121,18 @@ function view(row: PurchaseRow) {
 router.get("/", async (req, res) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: "Invalid plan purchase filter" });
-  const { organizerId, status, page, pageSize } = parsed.data;
+  const { organizerId, status, kind, page, pageSize } = parsed.data;
   const where: Prisma.PlanPurchaseWhereInput = { ...(organizerId ? { organizerId } : {}), ...(status ? { status } : {}) };
   const addOnWhere: Prisma.AddOnPurchaseWhereInput = { ...(organizerId ? { organizerId } : {}), ...(status ? { status } : {}) };
   // Plan purchases and add-on purchases in one list, newest first.
   const take = page * pageSize;
+  const wantPlans = kind !== "add_on";
+  const wantAddOns = kind !== "plan";
   const [rows, total, addOns, addOnTotal] = await Promise.all([
-    prisma.planPurchase.findMany({ where, include: purchaseInclude, orderBy: { createdAt: "desc" }, take }),
-    prisma.planPurchase.count({ where }),
-    prisma.addOnPurchase.findMany({ where: addOnWhere, include: addOnInclude, orderBy: { createdAt: "desc" }, take }),
-    prisma.addOnPurchase.count({ where: addOnWhere }),
+    wantPlans ? prisma.planPurchase.findMany({ where, include: purchaseInclude, orderBy: { createdAt: "desc" }, take }) : Promise.resolve([]),
+    wantPlans ? prisma.planPurchase.count({ where }) : Promise.resolve(0),
+    wantAddOns ? prisma.addOnPurchase.findMany({ where: addOnWhere, include: addOnInclude, orderBy: { createdAt: "desc" }, take }) : Promise.resolve([]),
+    wantAddOns ? prisma.addOnPurchase.count({ where: addOnWhere }) : Promise.resolve(0),
   ]);
   const merged = [...rows.map(view), ...addOns.map(addOnView)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   res.json({ purchases: merged.slice((page - 1) * pageSize, take), total: total + addOnTotal, page, pageSize });

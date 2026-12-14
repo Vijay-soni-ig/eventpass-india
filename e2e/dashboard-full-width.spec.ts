@@ -38,6 +38,7 @@ const PAGES: Array<{ who: string; path: string; heading: string }> = [
   { who: "biz1.owner@eventpass.test", path: "/exhibitor-dashboard/exhibitions/new", heading: "List your exhibition" },
   { who: "platform.admin@eventpass.test", path: "/platform/settings", heading: "System settings" },
   { who: "platform.admin@eventpass.test", path: "/platform/plans", heading: "Plans" },
+  { who: "platform.admin@eventpass.test", path: "/platform/purchases", heading: "Plan purchases" },
   { who: "platform.admin@eventpass.test", path: "/platform/pricing", heading: "Fees & pricing" },
 ];
 
