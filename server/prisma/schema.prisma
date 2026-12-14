@@ -1729,6 +1729,30 @@ model AddOnRate {
   @@map("add_on_rates")
 }
 
+/// The launch offers on plan purchases (one row, id "singleton"). Platform admins edit
+/// it; planPurchase.ts reads it on every quote and purchase. Defaults are the
+/// offers decided on 2026-12-03.
+model LaunchOfferSettings {
+  id                      String   @id @default("singleton")
+  /// Founding organizers: the first N to buy a plan. False: no new founding organizers.
+  foundingEnabled         Boolean  @default(true)
+  foundingSlotLimit       Int      @default(50)
+  /// Percent off Basic, Starter and Growth for founding organizers.
+  foundingDiscountPercent Int      @default(50)
+  /// How long a new founding organizer keeps the discount.
+  foundingDiscountMonths  Int      @default(24)
+  /// The first Growth event is free for a founding organizer.
+  firstGrowthFree         Boolean  @default(true)
+  /// Growth Annual's launch price. Null: no launch price.
+  annualLaunchPrice       Decimal? @db.Decimal(10, 2)
+  /// The last moment the launch price can be bought.
+  annualLaunchDeadline    DateTime @default(dbgenerated("'2027-03-31 18:29:59.999'::timestamp"))
+  updatedAt               DateTime @updatedAt
+  updatedByUserId         String?
+
+  @@map("launch_offer_settings")
+}
+
 enum PlanPurchaseStatus {
   pending
   paid

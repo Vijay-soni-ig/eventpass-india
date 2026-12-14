@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLAN_CATALOGUE, ADD_ONS } from "@/lib/planCatalogue";
-import { addOnsFromRates, formatInr, withLivePlans, type LivePlan, type LivePlansResponse } from "@/lib/livePlans";
+import { addOnsFromRates, annualOfferText, foundingOfferText, formatInr, withLivePlans, type LivePlan, type LivePlansResponse } from "@/lib/livePlans";
 
 const plan = (over: Partial<LivePlan> & { code: string }): LivePlan => ({
   name: over.code, price: 0, currency: "INR", billingInterval: "custom", eventLimit: 1, attendeePerEventLimit: 300, stallLimit: 20, teamMemberLimit: 2, ...over,
@@ -66,5 +66,20 @@ describe("formatInr", () => {
   it("groups in the Indian style and keeps paise only when present", () => {
     expect(formatInr(149000)).toBe("₹1,49,000");
     expect(formatInr(7499.5)).toBe("₹7,499.50");
+  });
+});
+
+describe("launch offer text", () => {
+  it("reads as first written until the live offers load", () => {
+    expect(foundingOfferText(undefined)).toBe("The first 50 founding organizers get their first Growth event free and 50% off Basic, Starter and Growth for 24 months.");
+    expect(annualOfferText(undefined)).toBe("Growth Annual is ₹99,000 for the first year if paid before 31 March 2027.");
+  });
+
+  it("follows the live numbers, and drops what is switched off", () => {
+    const offers = { founding: { slotLimit: 30, discountPercent: 25, discountMonths: 12, firstGrowthFree: false }, annual: { price: 120000, deadline: "2027-06-30T18:29:59.999Z" } };
+    expect(foundingOfferText(offers, "organizers to buy a plan")).toBe("The first 30 organizers to buy a plan get 25% off Basic, Starter and Growth for 12 months.");
+    expect(annualOfferText(offers)).toBe("Growth Annual is ₹1,20,000 for the first year if paid before 30 June 2027.");
+    expect(foundingOfferText({ founding: null, annual: null })).toBeNull();
+    expect(annualOfferText({ founding: null, annual: null })).toBeNull();
   });
 });

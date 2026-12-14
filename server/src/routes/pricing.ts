@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { calculatePricing } from "../lib/pricingEngine";
 import { prisma } from "../lib/prisma";
+import { loadLaunchOffers } from "../lib/planPurchase";
 import { publicReadRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
@@ -53,11 +54,18 @@ router.get("/quote", publicReadRateLimit, async (req, res) => {
  * visitor needs: no ids, subscriber counts or internal flags.
  */
 router.get("/plans", publicReadRateLimit, async (_req, res) => {
-  const [plans, rates] = await Promise.all([
+  const [plans, rates, offers] = await Promise.all([
     prisma.plan.findMany({ where: { active: true }, orderBy: { price: "asc" } }),
     prisma.addOnRate.findMany({ orderBy: [{ planCode: "asc" }, { kind: "asc" }] }),
+    loadLaunchOffers(),
   ]);
   res.json({
+    launchOffers: {
+      founding: offers.foundingEnabled
+        ? { slotLimit: offers.foundingSlotLimit, discountPercent: offers.foundingDiscountPercent, discountMonths: offers.foundingDiscountMonths, firstGrowthFree: offers.firstGrowthFree }
+        : null,
+      annual: offers.annualLaunchPrice !== null && offers.annualLaunchDeadline > new Date() ? { price: offers.annualLaunchPrice, deadline: offers.annualLaunchDeadline.toISOString() } : null,
+    },
     plans: plans.map((p) => ({
       code: p.code,
       name: p.name,

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
+import { loadLaunchOffers } from "../lib/planPurchase";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 
 /**
@@ -22,6 +23,50 @@ const view = (p: {
   active: boolean; eventLimit: number | null; visitorLimit: number | null; exhibitorLimit: number | null; stallLimit: number | null;
   teamMemberLimit: number | null; attendeePerEventLimit: number | null; updatedAt: Date;
 }, subscribers: number) => ({ ...p, price: Number(p.price), subscriberCount: subscribers });
+
+// -------- Launch offers --------
+
+async function launchOffersView() {
+  const [offers, claimed] = await Promise.all([loadLaunchOffers(), prisma.foundingOrganizer.count()]);
+  return { ...offers, annualLaunchDeadline: offers.annualLaunchDeadline.toISOString(), foundingClaimed: claimed };
+}
+
+router.get("/launch-offers", async (_req, res) => {
+  res.json({ offers: await launchOffersView() });
+});
+
+const launchOffersSchema = z
+  .object({
+    foundingEnabled: z.boolean(),
+    foundingSlotLimit: z.number().int().min(0).max(10_000),
+    foundingDiscountPercent: z.number().int().min(1).max(90),
+    foundingDiscountMonths: z.number().int().min(1).max(60),
+    firstGrowthFree: z.boolean(),
+    annualLaunchPrice: z.number().min(0).max(100_000_000).nullable(),
+    annualLaunchDeadline: z.string().datetime(),
+  })
+  .partial();
+
+router.patch("/launch-offers", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = launchOffersSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  if (Object.keys(parsed.data).length === 0) return res.status(400).json({ error: "No changes provided" });
+
+  const previous = await launchOffersView();
+  const { annualLaunchDeadline, ...rest } = parsed.data;
+  const data = { ...rest, ...(annualLaunchDeadline ? { annualLaunchDeadline: new Date(annualLaunchDeadline) } : {}), updatedByUserId: req.user!.id };
+  await prisma.launchOfferSettings.upsert({ where: { id: "singleton" }, update: data, create: { id: "singleton", ...data } });
+  const next = await launchOffersView();
+
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: "platform.launch_offers_updated",
+    entityType: "LaunchOfferSettings",
+    entityId: "singleton",
+    metadata: { changed: Object.keys(parsed.data), previous, next },
+  });
+  res.json({ offers: next });
+});
 
 // -------- Add-on pack rates --------
 

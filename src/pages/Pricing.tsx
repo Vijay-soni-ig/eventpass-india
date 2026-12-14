@@ -10,7 +10,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import SeoHead from "@/components/SeoHead";
 import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
 import { PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
-import { addOnsFromRates, withLivePlans } from "@/lib/livePlans";
+import { addOnsFromRates, annualOfferText, foundingOfferText, withLivePlans } from "@/lib/livePlans";
 import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -84,7 +84,7 @@ function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanA
 /** Attendee numbers per event as first written, used until the live plans load. */
 const WRITTEN_ATTENDEES: Partial<Record<PlanCode, number>> = { events_monthly: 500, events_yearly: 500, basic: 1000, starter: 3000 };
 
-const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode) => string) => [
+const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode) => string, launchAnswer: string) => [
   {
     q: "Does ExhibitTix take a commission on tickets or stalls?",
     a: "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.",
@@ -115,7 +115,7 @@ const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode
   },
   {
     q: "Is there a launch offer?",
-    a: "Yes. Our first 50 founding organizers get their first Growth event free and 50% off Basic, Starter and Growth for 24 months. Growth Annual is ₹99,000 for the first year if paid before 31 March 2027.",
+    a: launchAnswer,
   },
 ];
 
@@ -130,7 +130,8 @@ const Pricing = () => {
     const fromServer = live?.plans.find((p) => p.code === code)?.attendeePerEventLimit;
     return (fromServer ?? WRITTEN_ATTENDEES[code] ?? 0).toLocaleString("en-IN");
   };
-  const faqs = buildFaqs(price, attendees);
+  const launchAnswer = [foundingOfferText(live?.launchOffers, "founding organizers"), annualOfferText(live?.launchOffers)].filter(Boolean).join(" ") || "There is no launch offer running right now.";
+  const faqs = buildFaqs(price, attendees, launchAnswer);
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Plans for exhibitions and events of every size: free to start, events from ₹1,999 a month, exhibitions from ₹4,999 per event. 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
