@@ -16,7 +16,7 @@ const ForExhibitors = () => {
   const { user } = useAuth();
   const listExhibitionHref = getListExhibitionHref(user);
   const benefits = [
-    { icon: Globe, title: "Reach millions", description: "Access our network of 2M+ visitors across 50+ cities in India" },
+    { icon: Globe, title: "Reach more visitors", description: "Get discovered by visitors searching for exhibitions and events across India" },
     { icon: TrendingUp, title: "Boost sales", description: "Sell tickets and stall spaces online with secure payments" },
     { icon: BarChart3, title: "Real-time analytics", description: "Track sales, visitor data, and revenue in your dashboard" },
     { icon: Shield, title: "Secure platform", description: "Enterprise-grade security for all transactions" },
@@ -31,7 +31,7 @@ const ForExhibitors = () => {
       <main>
 
       {/* Hero */}
-      <MarketingHero size="large" eyebrow="For exhibitors and organizers" title="List your exhibition and reach millions" description={"Join 10,000+ exhibitors who trust ExhibitTix to sell tickets, manage bookings, and grow their audience."}>
+      <MarketingHero size="large" eyebrow="For exhibitors and organizers" title="List your exhibition and reach more visitors" description={"Join our first founding organizers and exhibitors: sell tickets, manage bookings, and grow your audience with ExhibitTix."}>
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild variant="accent" size="xl" className="gap-2">
               <Link to={listExhibitionHref}>

@@ -17,10 +17,10 @@ const AboutUs = () => {
   const { user } = useAuth();
   const listExhibitionHref = getListExhibitionHref(user);
   const stats = [
-    { value: "500+", label: "Exhibitions Listed" },
-    { value: "50+", label: "Cities Covered" },
-    { value: "2M+", label: "Happy Visitors" },
-    { value: "10K+", label: "Exhibitors" },
+    { value: "0%", label: "Commission on sales" },
+    { value: "12", label: "Launch cities" },
+    { value: "QR", label: "Contactless entry" },
+    { value: "Free", label: "Plan to get started" },
   ];
 
   const values = [
@@ -53,7 +53,7 @@ const AboutUs = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero size="large" eyebrow="About ExhibitTix" title="Connecting India with amazing exhibitions" description="We're on a mission to make exhibition discovery and booking seamless for millions of visitors while empowering exhibitors to reach their audience." />
+      <MarketingHero size="large" eyebrow="About ExhibitTix" title="Connecting India with amazing exhibitions" description="We're on a mission to make exhibition discovery and booking seamless for visitors while empowering exhibitors to reach their audience." />
 
       {/* Stats */}
       <section className="py-8 md:py-10 bg-card border-b">
@@ -87,15 +87,15 @@ const AboutUs = () => {
               </h2>
               <div className="space-y-4 text-muted-foreground leading-relaxed max-w-xl">
                 <p>
-                  ExhibitTix was founded in 2020 with a simple observation: finding and booking tickets
+                  ExhibitTix started with a simple observation: finding and booking tickets
                   for exhibitions in India was unnecessarily complicated. Whether it was a trade fair in
                   Ahmedabad or an art exhibition in Mumbai, visitors struggled to discover events, and
                   exhibitors lacked efficient tools to reach their audience.
                 </p>
                 <p>
-                  We set out to change that. Today, ExhibitTix is India's leading exhibition discovery
-                  and ticketing platform, connecting over 2 million visitors with 500+ exhibitions
-                  across 50+ cities every year.
+                  We set out to change that. ExhibitTix is a new exhibition and event platform built for
+                  India, bringing discovery, ticketing, stall booking and check-in together, and we are
+                  onboarding our first founding organizers now.
                 </p>
                 <p>
                   Our platform empowers exhibitors with powerful tools to manage bookings, sell tickets,
@@ -119,8 +119,8 @@ const AboutUs = () => {
                     <Award className="w-5 h-5 text-primary" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="font-semibold text-sm">Trusted Platform</p>
-                    <p className="text-xs text-muted-foreground">Since 2020</p>
+                    <p className="font-semibold text-sm">Built for India</p>
+                    <p className="text-xs text-muted-foreground">Pay with UPI and cards</p>
                   </div>
                 </div>
               </div>
@@ -201,7 +201,7 @@ const AboutUs = () => {
               <h3 className="font-display text-xl font-semibold mb-4 text-background">For visitors</h3>
               <ul className="space-y-3">
                 {[
-                  "Discover exhibitions across 50+ cities",
+                  "Discover exhibitions across India",
                   "Secure instant ticket booking",
                   "QR-based contactless entry",
                   "Easy refunds and cancellations",
@@ -221,7 +221,7 @@ const AboutUs = () => {
               <h3 className="font-display text-xl font-semibold mb-4 text-background">For exhibitors</h3>
               <ul className="space-y-3">
                 {[
-                  "Reach 2M+ potential visitors",
+                  "Reach visitors searching for events across India",
                   "Sell tickets and stall spaces online",
                   "Real-time analytics dashboard",
                   "Secure payment processing",
