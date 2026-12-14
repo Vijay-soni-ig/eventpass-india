@@ -72,6 +72,8 @@ const createSchema = z
     taxMode: z.enum(["none", "configured"]),
     taxPercent: percent.optional(),
     taxBasis: z.enum(["base_amount", "base_plus_fee"]).optional(),
+    /** Required when this starts charging a platform fee: the public pages promise 0% commission today. */
+    acknowledgedPublicTerms: z.boolean().optional(),
   })
   .superRefine((d, ctx) => {
     const needsPercent = d.platformFeeType === "percentage" || d.platformFeeType === "percentage_plus_fixed";
@@ -89,6 +91,13 @@ router.post("/", platformAdminMutationRateLimit, async (req, res) => {
   const d = parsed.data;
   const needsPercent = d.platformFeeType === "percentage" || d.platformFeeType === "percentage_plus_fixed";
   const needsFixed = d.platformFeeType === "fixed" || d.platformFeeType === "percentage_plus_fixed";
+
+  // Starting to charge makes the written "0% commission" promises (Terms, Refund policy) untrue, so the admin must confirm they were updated.
+  const current = await prisma.pricingVersion.findFirst({ where: { active: true, effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "desc" } });
+  const startsCharging = d.platformFeeType !== "none" && (!current || current.platformFeeType === "none");
+  if (startsCharging && !d.acknowledgedPublicTerms) {
+    return res.status(400).json({ error: "Update the Terms of Service and Refund policy, then confirm it, before you start charging a platform fee. They say 0% commission today." });
+  }
 
   const code = `fees-${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 7)}`;
   const { created, retired } = await prisma.$transaction(async (tx) => {
@@ -118,7 +127,7 @@ router.post("/", platformAdminMutationRateLimit, async (req, res) => {
     action: "platform.pricing_version_published",
     entityType: "PricingVersion",
     entityId: created.id,
-    metadata: { code, retired, rules: d },
+    metadata: { code, retired, rules: d, startedCharging: startsCharging },
   });
   res.status(201).json({ version: serialize(created) });
 });

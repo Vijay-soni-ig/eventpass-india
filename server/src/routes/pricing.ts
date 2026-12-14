@@ -3,6 +3,7 @@ import { z } from "zod";
 import { calculatePricing } from "../lib/pricingEngine";
 import { prisma } from "../lib/prisma";
 import { loadLaunchOffers } from "../lib/planPurchase";
+import { getActivePricingVersion } from "../lib/pricingVersion";
 import { publicReadRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
@@ -59,7 +60,19 @@ router.get("/plans", publicReadRateLimit, async (_req, res) => {
     prisma.addOnRate.findMany({ orderBy: [{ planCode: "asc" }, { kind: "asc" }] }),
     loadLaunchOffers(),
   ]);
+  // What ExhibitTix takes on paid ticket and stall orders. Null: nothing (0% commission), the public claim today.
+  const version = await getActivePricingVersion().catch(() => null);
+  const commission =
+    version && version.platformFeeType !== "none"
+      ? {
+          feeType: version.platformFeeType,
+          feePercent: version.platformFeePercent === null ? null : Number(version.platformFeePercent),
+          feeFixedAmount: version.platformFeeFixedAmount === null ? null : Number(version.platformFeeFixedAmount),
+          paidBy: version.feePaidBy,
+        }
+      : null;
   res.json({
+    commission,
     launchOffers: {
       founding: offers.foundingEnabled
         ? { slotLimit: offers.foundingSlotLimit, discountPercent: offers.foundingDiscountPercent, discountMonths: offers.foundingDiscountMonths, firstGrowthFree: offers.firstGrowthFree }

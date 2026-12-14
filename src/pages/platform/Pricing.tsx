@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -74,6 +75,7 @@ export default function PlatformPricing() {
   const [description, setDescription] = useState("");
   const [seeded, setSeeded] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [legalUpdated, setLegalUpdated] = useState(false);
 
   if (isLoading) return <LoadingState label="Loading fees..." />;
   if (isError || !data) return <ErrorState description="Couldn't load fees and pricing." onRetry={() => refetch()} />;
@@ -105,8 +107,12 @@ export default function PlatformPricing() {
     return null;
   })();
 
+  // Charging a fee makes the written "0% commission" promises (Terms, Refund policy) untrue, so starting to charge needs a confirmation.
+  const startsCharging = feeType !== "none" && (!current || current.platformFeeType === "none");
+
   const handlePublish = () => {
     const payload: PricingVersionInput = {
+      acknowledgedPublicTerms: startsCharging ? legalUpdated : undefined,
       platformFeeType: feeType,
       feePaidBy: paidBy,
       taxMode,
@@ -120,6 +126,7 @@ export default function PlatformPricing() {
     publish.mutate(payload, {
       onSuccess: () => {
         setConfirm(false);
+        setLegalUpdated(false);
         setDescription("");
         toast.success("New fees are now in effect for new payments.");
       },
@@ -237,7 +244,7 @@ export default function PlatformPricing() {
 
         {validation && <p className="text-xs text-destructive">{validation}</p>}
         <div className="flex justify-end">
-          <Button onClick={() => setConfirm(true)} disabled={!!validation || publish.isPending}>
+          <Button onClick={() => { setLegalUpdated(false); setConfirm(true); }} disabled={!!validation || publish.isPending}>
             Publish new fees
           </Button>
         </div>
@@ -267,10 +274,21 @@ export default function PlatformPricing() {
             <AlertDialogDescription>
               Every new ticket, stall and plan payment will use these fees straight away. Payments already made are not changed.
             </AlertDialogDescription>
+            {startsCharging && (
+              <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-left text-xs text-warning-ink space-y-2">
+                <p className="font-semibold">This starts charging a platform fee. The site promises 0% commission today.</p>
+                <p>These update by themselves: the Pricing page, plan purchase panel, About, How exhibitions work, the price examples and the payment account card.</p>
+                <p>These are written text and do not: the Terms of Service ("0% commission" clause) and the Refund policy ("no ExhibitTix fee"). Update them first.</p>
+                <div className="flex items-start gap-2 pt-1">
+                  <Checkbox id="legal-updated" checked={legalUpdated} onCheckedChange={(v) => setLegalUpdated(v === true)} />
+                  <Label htmlFor="legal-updated" className="text-xs font-medium leading-snug">I have updated the Terms of Service and Refund policy</Label>
+                </div>
+              </div>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handlePublish} disabled={publish.isPending}>
+            <AlertDialogAction onClick={handlePublish} disabled={publish.isPending || (startsCharging && !legalUpdated)}>
               {publish.isPending ? "Publishing..." : "Publish new fees"}
             </AlertDialogAction>
           </AlertDialogFooter>
