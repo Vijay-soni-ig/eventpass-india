@@ -1213,9 +1213,6 @@ export interface PlatformSettingsData {
   /** Grievance Officer shown on the Privacy Policy. Null = not published. */
   grievanceOfficerName: string | null;
   grievanceOfficerEmail: string | null;
-  defaultCurrency: string;
-  defaultTimezone: string;
-  dateFormat: string;
   allowOrganizerRegistration: boolean;
   allowExhibitionCreation: boolean;
   maintenanceMode: boolean;

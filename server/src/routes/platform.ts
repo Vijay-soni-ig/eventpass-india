@@ -2105,9 +2105,6 @@ const updateSettingsSchema = z.object({
   supportAddress: z.string().trim().max(300).nullable().optional(),
   grievanceOfficerName: z.string().trim().max(120).nullable().optional(),
   grievanceOfficerEmail: z.string().trim().max(254).email().nullable().optional(),
-  defaultCurrency: z.string().min(1).optional(),
-  defaultTimezone: z.string().min(1).optional(),
-  dateFormat: z.string().min(1).optional(),
   // Enforced by platformPolicy in the signup route.
   allowOrganizerRegistration: z.boolean().optional(),
   allowExhibitionCreation: z.boolean().optional(),
