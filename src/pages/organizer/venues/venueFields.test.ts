@@ -48,6 +48,12 @@ describe("venue form", () => {
     expect(payload).not.toHaveProperty("organizerId");
   });
 
+  it("sends the organization only when the user has to choose between several", () => {
+    const form = { ...filled, organizerId: "seed-organizer-1" };
+    expect(venuePayload(form, false, false)).not.toHaveProperty("organizerId");
+    expect(venuePayload(form, false, true)).toMatchObject({ organizerId: "seed-organizer-1" });
+  });
+
   it("validates like the server", () => {
     expect(validateVenueForm(filled)).toEqual({});
     expect(validateVenueForm({ ...filled, postalCode: "!!" }).postalCode).toBeTruthy();

@@ -40,7 +40,8 @@ export function validateVenueForm(form: VenueFormValues): Record<string, string>
 }
 
 /** The request body. On edit an emptied optional field is sent as null so the server clears it instead of keeping the old value. */
-export function venuePayload(form: VenueFormValues, editing: boolean) {
+/** `chooseOrganizer` is true only when the user manages several organizations; otherwise the server uses their only one. */
+export function venuePayload(form: VenueFormValues, editing: boolean, chooseOrganizer = true) {
   const optional = (value: string) => value.trim() || (editing ? null : undefined);
   const hasPin = form.latitude.trim() !== "";
   return {
@@ -53,7 +54,7 @@ export function venuePayload(form: VenueFormValues, editing: boolean) {
     country: form.country.trim(),
     postalCode: optional(form.postalCode),
     ...(hasPin ? { latitude: Number(form.latitude), longitude: Number(form.longitude) } : editing ? { latitude: null, longitude: null } : {}),
-    ...(!editing && form.organizerId ? { organizerId: form.organizerId } : {}),
+    ...(!editing && chooseOrganizer && form.organizerId ? { organizerId: form.organizerId } : {}),
   };
 }
 

@@ -99,7 +99,7 @@ export default function VenueManagement() {
     if (Object.keys(errors).length > 0) { toast.error(Object.values(errors)[0]); return; }
     setBusy(true);
     try {
-      await api.post("/api/venues", venuePayload(createForm, false));
+      await api.post("/api/venues", venuePayload(createForm, false, organizers.length > 1));
       setCreating(false);
       toast.success("Venue created");
       if (tab !== "active") changeTab("active"); else await load();

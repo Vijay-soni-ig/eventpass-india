@@ -31,7 +31,7 @@ export function AddVenueDialog({ open, onOpenChange, onCreated }: Props) {
     if (Object.keys(found).length > 0) { toast.error(Object.values(found)[0]); return; }
     setBusy(true);
     try {
-      const { venue } = await api.post<{ venue: SavedVenue }>("/api/venues", venuePayload(form, false));
+      const { venue } = await api.post<{ venue: SavedVenue }>("/api/venues", venuePayload(form, false, organizers.length > 1));
       await queryClient.invalidateQueries({ queryKey: ["wizard-venues"] });
       toast.success("Venue saved");
       setForm(emptyVenueForm(organizers.length === 1 ? organizers[0].organizerId : ""));
