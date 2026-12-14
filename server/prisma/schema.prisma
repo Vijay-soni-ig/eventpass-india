@@ -2285,9 +2285,6 @@ model PlatformSettings {
   supportAddress             String?
   grievanceOfficerName       String?
   grievanceOfficerEmail      String?
-  defaultCurrency            String   @default("INR")
-  defaultTimezone            String   @default("Asia/Kolkata")
-  dateFormat                 String   @default("DD MMM YYYY")
   allowOrganizerRegistration Boolean  @default(true)
   allowExhibitionCreation    Boolean  @default(true)
   maintenanceMode            Boolean  @default(false)
