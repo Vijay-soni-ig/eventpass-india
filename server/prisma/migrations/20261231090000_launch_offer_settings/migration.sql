@@ -8,11 +8,12 @@ CREATE TABLE "launch_offer_settings" (
     "foundingDiscountMonths" INTEGER NOT NULL DEFAULT 24,
     "firstGrowthFree" BOOLEAN NOT NULL DEFAULT true,
     "annualLaunchPrice" DECIMAL(10,2),
-    "annualLaunchDeadline" TIMESTAMP(3) NOT NULL DEFAULT '2027-03-31 18:29:59.999'::timestamp,
+    "annualLaunchDeadline" TIMESTAMP(3) NOT NULL,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "updatedByUserId" TEXT,
 
     CONSTRAINT "launch_offer_settings_pkey" PRIMARY KEY ("id")
 );
 
-INSERT INTO "launch_offer_settings" ("id", "annualLaunchPrice", "updatedAt") VALUES ('singleton', 99000.00, '2026-12-14 00:00:00');
+INSERT INTO "launch_offer_settings" ("id", "annualLaunchPrice", "annualLaunchDeadline", "updatedAt")
+VALUES ('singleton', 99000.00, '2027-03-31 18:29:59.999', '2026-12-14 00:00:00');

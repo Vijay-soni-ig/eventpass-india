@@ -1746,7 +1746,7 @@ model LaunchOfferSettings {
   /// Growth Annual's launch price. Null: no launch price.
   annualLaunchPrice       Decimal? @db.Decimal(10, 2)
   /// The last moment the launch price can be bought.
-  annualLaunchDeadline    DateTime @default(dbgenerated("'2027-03-31 18:29:59.999'::timestamp"))
+  annualLaunchDeadline    DateTime
   updatedAt               DateTime @updatedAt
   updatedByUserId         String?
 

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
-import { loadLaunchOffers } from "../lib/planPurchase";
+import { DEFAULT_LAUNCH_OFFERS, loadLaunchOffers } from "../lib/planPurchase";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 
 /**
@@ -55,7 +55,7 @@ router.patch("/launch-offers", platformAdminMutationRateLimit, async (req, res) 
   const previous = await launchOffersView();
   const { annualLaunchDeadline, ...rest } = parsed.data;
   const data = { ...rest, ...(annualLaunchDeadline ? { annualLaunchDeadline: new Date(annualLaunchDeadline) } : {}), updatedByUserId: req.user!.id };
-  await prisma.launchOfferSettings.upsert({ where: { id: "singleton" }, update: data, create: { id: "singleton", ...data } });
+  await prisma.launchOfferSettings.upsert({ where: { id: "singleton" }, update: data, create: { id: "singleton", annualLaunchDeadline: DEFAULT_LAUNCH_OFFERS.annualLaunchDeadline, ...data } });
   const next = await launchOffersView();
 
   await logAudit({
