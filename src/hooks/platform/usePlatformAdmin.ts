@@ -1687,6 +1687,36 @@ export function useUpdateCataloguePlan() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["platform-plan-catalogue"] });
       queryClient.invalidateQueries({ queryKey: ["platform-plans"] });
+      queryClient.invalidateQueries({ queryKey: ["public-plans"] });
+    },
+  });
+}
+
+export interface AddOnRateData {
+  id: string;
+  planCode: string;
+  kind: "ATTENDEES" | "STALLS" | "SEAT" | "ANNUAL_EVENT";
+  packSize: number;
+  price: number;
+  maxTotal: number | null;
+  maxPacks: number | null;
+}
+
+export function useAddOnRates() {
+  return useQuery({
+    queryKey: ["platform-add-on-rates"],
+    queryFn: () => api.get<{ rates: AddOnRateData[] }>("/api/platform/plan-catalogue/add-on-rates").then((r) => r.rates),
+  });
+}
+
+export function useUpdateAddOnRate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: Partial<Pick<AddOnRateData, "packSize" | "price" | "maxTotal" | "maxPacks">> & { id: string }) =>
+      api.patch(`/api/platform/plan-catalogue/add-on-rates/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["platform-add-on-rates"] });
+      queryClient.invalidateQueries({ queryKey: ["public-plans"] });
     },
   });
 }

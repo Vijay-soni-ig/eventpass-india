@@ -34,7 +34,10 @@ type PlanRules = Partial<Record<AddOnKindCode, PackRule>>;
 
 const SEAT: PackRule = { size: 1, price: 499, maxTotal: null };
 
-/** Prices from the approved price list (/mnt/project-files/pricing/ExhibitTix-Plans-and-Add-ons-v2.md). */
+/**
+ * The defaults, from the approved price list. The live prices are the add_on_rates rows
+ * (platform admins edit them); this list seeds that table and is used only when a plan has no rows.
+ * Prices from the approved price list (/mnt/project-files/pricing/ExhibitTix-Plans-and-Add-ons-v2.md). */
 export const ADD_ON_RULES: Record<string, PlanRules> = {
   free: { ATTENDEES: { size: 250, price: 1499, maxTotal: null, maxPacks: 1 }, STALLS: { size: 10, price: 1999, maxTotal: null, maxPacks: 1 }, SEAT },
   events_monthly: { ATTENDEES: { size: 500, price: 999, maxTotal: 2000 }, SEAT },
@@ -44,6 +47,15 @@ export const ADD_ON_RULES: Record<string, PlanRules> = {
   growth: { ATTENDEES: { size: 2500, price: 7499, maxTotal: null }, STALLS: { size: 50, price: 5999, maxTotal: null }, SEAT },
   growth_annual: { ATTENDEES: { size: 2500, price: 7499, maxTotal: null }, STALLS: { size: 50, price: 5999, maxTotal: null }, SEAT, ANNUAL_EVENT: { size: 1, price: 9999, maxTotal: null } },
 };
+
+/** The pack rules for a plan: the admin-edited rows, or the defaults when the plan has none. */
+async function rulesFor(client: Client, planCode: string): Promise<PlanRules> {
+  const rows = await client.addOnRate.findMany({ where: { planCode } });
+  if (rows.length === 0) return ADD_ON_RULES[planCode] ?? {};
+  const rules: PlanRules = {};
+  for (const row of rows) rules[row.kind] = { size: row.packSize, price: Number(row.price), maxTotal: row.maxTotal, maxPacks: row.maxPacks };
+  return rules;
+}
 
 /** Most packs one purchase can buy. */
 export const MAX_PACKS_PER_PURCHASE = 10;
@@ -108,7 +120,7 @@ export interface AddOnOffer {
 /** What the organizer's current plan lets it buy, with the room left under each cap. Read-only. */
 export async function quoteAddOns(organizerId: string, now = new Date(), client: Client = prisma) {
   const current = await currentPlan(client, organizerId, now);
-  const rules = current ? ADD_ON_RULES[current.plan.code] ?? {} : {};
+  const rules = current ? await rulesFor(client, current.plan.code) : {};
   const offers: AddOnOffer[] = [];
   for (const kind of ADD_ON_KINDS) {
     const rule = rules[kind];
@@ -173,7 +185,7 @@ export async function startAddOnPurchase(params: { organizerId: string; userId: 
   const created = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "organizers" WHERE "id" = ${params.organizerId} FOR UPDATE`;
     const current = await currentPlan(tx, params.organizerId, now);
-    const rule = current ? ADD_ON_RULES[current.plan.code]?.[params.kind] : undefined;
+    const rule = current ? (await rulesFor(tx, current.plan.code))[params.kind] : undefined;
     const base = current ? baseLimit(current.plan, params.kind) : null;
     if (!current || !rule || base === null) throw new AddOnError("ADD_ON_NOT_AVAILABLE", "This add-on isn't available on your plan.", 409);
 

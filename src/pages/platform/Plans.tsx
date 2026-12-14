@@ -12,11 +12,12 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/apiClient";
-import { usePlanCatalogue, useUpdateCataloguePlan, type CataloguePlan } from "@/hooks/platform/usePlatformAdmin";
+import { useAddOnRates, usePlanCatalogue, useUpdateAddOnRate, useUpdateCataloguePlan, type AddOnRateData, type CataloguePlan } from "@/hooks/platform/usePlatformAdmin";
 
 const LIMITS = [
   { key: "eventLimit", label: "Events" },
-  { key: "visitorLimit", label: "Visitors" },
+  { key: "attendeePerEventLimit", label: "Attendees per event" },
+  { key: "visitorLimit", label: "Visitors (all events)" },
   { key: "attendeePerEventLimit", label: "Attendees per event" },
   { key: "exhibitorLimit", label: "Exhibitors" },
   { key: "stallLimit", label: "Stalls" },
@@ -70,6 +71,12 @@ function EditPlan({ plan, onClose }: { plan: CataloguePlan; onClose: () => void 
 
   return (
     <div className="space-y-4 mt-4">
+      {plan.subscriberCount > 0 && (
+        <p role="alert" className="text-xs rounded-lg border border-warning/40 bg-warning/10 text-warning-ink p-3">
+          {plan.subscriberCount} organizer{plan.subscriberCount === 1 ? " is" : "s are"} on this plan right now. Limit changes apply to them straight away,
+          and lowering a limit stops them adding more. A price change affects new purchases only.
+        </p>
+      )}
       <div>
         <Label htmlFor="plan-name" className="text-xs">Plan name</Label>
         <Input id="plan-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
@@ -116,6 +123,134 @@ function EditPlan({ plan, onClose }: { plan: CataloguePlan; onClose: () => void 
   );
 }
 
+const KIND_LABEL: Record<AddOnRateData["kind"], string> = {
+  ATTENDEES: "Extra attendees (one event)",
+  STALLS: "Extra stalls",
+  SEAT: "Extra team seat",
+  ANNUAL_EVENT: "Extra event on Growth Annual",
+};
+
+function EditRate({ rate, planName, onClose }: { rate: AddOnRateData; planName: string; onClose: () => void }) {
+  const update = useUpdateAddOnRate();
+  const [packSize, setPackSize] = useState(String(rate.packSize));
+  const [price, setPrice] = useState(String(rate.price));
+  const [maxTotal, setMaxTotal] = useState(rate.maxTotal === null ? "" : String(rate.maxTotal));
+  const [maxPacks, setMaxPacks] = useState(rate.maxPacks === null ? "" : String(rate.maxPacks));
+
+  const whole = (v: string, min: number) => Number.isInteger(Number(v)) && Number(v) >= min;
+  const error = (() => {
+    if (packSize.trim() === "" || !whole(packSize, 1)) return "Pack size must be a whole number, 1 or more.";
+    if (price.trim() === "" || !(Number(price) >= 0)) return "Enter a price of 0 or more.";
+    if (maxTotal.trim() !== "" && !whole(maxTotal, 1)) return "The most the limit can reach must be a whole number, or empty for no cap.";
+    if (maxPacks.trim() !== "" && !whole(maxPacks, 1)) return "Most packs must be a whole number, or empty for no cap.";
+    return null;
+  })();
+
+  const save = () =>
+    update.mutate(
+      {
+        id: rate.id,
+        packSize: Number(packSize),
+        price: Number(price),
+        maxTotal: maxTotal.trim() === "" ? null : Number(maxTotal),
+        maxPacks: maxPacks.trim() === "" ? null : Number(maxPacks),
+      },
+      {
+        onSuccess: () => {
+          toast.success("Add-on price saved.");
+          onClose();
+        },
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't save the add-on."),
+      },
+    );
+
+  return (
+    <div className="space-y-4 mt-4">
+      <p className="text-xs text-muted-foreground">{KIND_LABEL[rate.kind]} on {planName}. Applies to new add-on purchases only.</p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <Label htmlFor="rate-pack" className="text-xs">What one pack adds</Label>
+          <Input id="rate-pack" type="number" min={1} step={1} value={packSize} onChange={(e) => setPackSize(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="rate-price" className="text-xs">Price per pack (₹)</Label>
+          <Input id="rate-price" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="rate-total" className="text-xs">Most it can reach</Label>
+          <Input id="rate-total" type="number" min={1} step={1} placeholder="No cap" value={maxTotal} onChange={(e) => setMaxTotal(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="rate-packs" className="text-xs">Most packs</Label>
+          <Input id="rate-packs" type="number" min={1} step={1} placeholder="No cap" value={maxPacks} onChange={(e) => setMaxPacks(e.target.value)} />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        "Most it can reach" is the plan limit plus packs (for example 2,000 attendees). "Most packs" is a count per event or per plan. Leave either empty for no cap.
+      </p>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={save} disabled={!!error || update.isPending}>{update.isPending ? "Saving..." : "Save add-on"}</Button>
+      </div>
+    </div>
+  );
+}
+
+function AddOnRates({ plans }: { plans: CataloguePlan[] }) {
+  const { data: rates, isLoading, isError, refetch } = useAddOnRates();
+  const [editing, setEditing] = useState<AddOnRateData | null>(null);
+  const planName = (code: string) => plans.find((p) => p.code === code)?.name ?? code;
+
+  if (isLoading) return <LoadingState label="Loading add-ons..." />;
+  if (isError || !rates) return <ErrorState description="Couldn't load add-on prices." onRetry={() => refetch()} />;
+
+  return (
+    <section className="space-y-3" aria-labelledby="addon-rates-heading">
+      <div>
+        <h2 id="addon-rates-heading" className="text-sm font-semibold">Add-on packs</h2>
+        <p className="text-xs text-muted-foreground">What organizers pay for a little more of one limit. Shown on the Pricing page and used at checkout.</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {(Object.keys(KIND_LABEL) as AddOnRateData["kind"][]).map((kind) => {
+          const rows = rates.filter((r) => r.kind === kind);
+          if (rows.length === 0) return null;
+          return (
+            <div key={kind} className="bg-card border border-border rounded-xl p-5 space-y-2">
+              <h3 className="text-sm font-semibold">{KIND_LABEL[kind]}</h3>
+              <ul className="divide-y divide-border">
+                {rows.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <div>
+                      <p className="font-medium">{planName(r.planCode)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        +{r.packSize.toLocaleString("en-IN")} for {formatCurrency(r.price)}
+                        {r.maxPacks ? ` · up to ${r.maxPacks} pack${r.maxPacks === 1 ? "" : "s"}` : ""}
+                        {r.maxTotal ? ` · reaches at most ${r.maxTotal.toLocaleString("en-IN")}` : ""}
+                      </p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setEditing(r)} aria-label={`Edit ${KIND_LABEL[kind]} on ${planName(r.planCode)}`}>Edit</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+
+      <Sheet open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <SheetContent className="overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Edit add-on price</SheetTitle>
+            <SheetDescription>Saved to the live add-on and recorded in the audit log.</SheetDescription>
+          </SheetHeader>
+          {editing && <EditRate key={editing.id} rate={editing} planName={planName(editing.planCode)} onClose={() => setEditing(null)} />}
+        </SheetContent>
+      </Sheet>
+    </section>
+  );
+}
+
 export default function PlatformPlans() {
   const { data: plans, isLoading, isError, refetch } = usePlanCatalogue();
   const [editing, setEditing] = useState<CataloguePlan | null>(null);
@@ -134,7 +269,7 @@ export default function PlatformPlans() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">{p.name}</h2>
-                <p className="text-xs text-muted-foreground">{p.subscriberCount} current subscriber{p.subscriberCount === 1 ? "" : "s"}</p>
+                <p className="text-xs text-muted-foreground">{p.code} · {p.billingInterval.replace("_", " ")} · {p.subscriberCount} current subscriber{p.subscriberCount === 1 ? "" : "s"}</p>
               </div>
               <StatusBadge status={p.active ? "active" : "inactive"} />
             </div>
@@ -151,6 +286,8 @@ export default function PlatformPlans() {
           </div>
         ))}
       </div>
+
+      <AddOnRates plans={plans} />
 
       <Sheet open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
         <SheetContent className="overflow-y-auto">
