@@ -2,6 +2,7 @@ import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { NavItem } from "./DashboardSidebar";
+import { groupNavItems } from "@/lib/navGroups";
 
 interface MobileNavigationProps {
   navItems: NavItem[];
@@ -57,28 +58,40 @@ export function MobileNavigation({
             <SheetDescription>All sections available to your current role.</SheetDescription>
           </SheetHeader>
           <nav aria-label="All workspace sections" className="h-[calc(100%-5.5rem)] overflow-y-auto p-3">
-            <ul className="space-y-1">
-              {allNavItems.map((item) => (
-                <li key={item.path}>
-                  <NavLink
-                    to={item.path}
-                    end={item.path === homePath}
-                    onClick={() => onMenuOpenChange(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
-                        isActive
-                          ? "bg-primary/10 font-medium text-primary"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )
-                    }
-                  >
-                    <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
+            {groupNavItems(allNavItems).map((group, index) => {
+              const headingId = group.section ? `mobile-nav-heading-${index}` : undefined;
+              return (
+                <div key={group.section ?? `group-${index}`} className={index === 0 ? undefined : "mt-4"}>
+                  {group.section && (
+                    <p id={headingId} className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {group.section}
+                    </p>
+                  )}
+                  <ul className="space-y-1" aria-labelledby={headingId}>
+                    {group.items.map((item) => (
+                      <li key={item.path}>
+                        <NavLink
+                          to={item.path}
+                          end={item.path === homePath}
+                          onClick={() => onMenuOpenChange(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                              isActive
+                                ? "bg-primary/10 font-medium text-primary"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )
+                          }
+                        >
+                          <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </nav>
         </SheetContent>
       </Sheet>

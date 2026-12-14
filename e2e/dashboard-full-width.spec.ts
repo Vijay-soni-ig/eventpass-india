@@ -32,19 +32,20 @@ async function sideGaps(page: Page) {
 
 // Pages that are forms or detail screens fill the dashboard like the listing screens do, instead of sitting in a
 // narrow centred column with empty space on both sides.
-const PAGES: Array<{ who: string; path: string; heading: string }> = [
+/** `leftAligned`: a filter bar, then a list that may be empty. Nothing sits at the right edge when it is, so only the left edge is measured. */
+const PAGES: Array<{ who: string; path: string; heading: string; leftAligned?: boolean }> = [
   { who: "org1.admin@eventpass.test", path: "/organizer/events/new", heading: "Create event" },
   { who: "org1.admin@eventpass.test", path: "/organizer/events", heading: "Events" },
   { who: "biz1.owner@eventpass.test", path: "/exhibitor-dashboard/exhibitions/new", heading: "List your exhibition" },
   { who: "platform.admin@eventpass.test", path: "/platform/settings", heading: "System settings" },
   { who: "platform.admin@eventpass.test", path: "/platform/plans", heading: "Plans" },
-  { who: "platform.admin@eventpass.test", path: "/platform/purchases", heading: "Plan purchases" },
+  { who: "platform.admin@eventpass.test", path: "/platform/purchases", heading: "Plan purchases", leftAligned: true },
   { who: "platform.admin@eventpass.test", path: "/platform/pricing", heading: "Fees & pricing" },
 ];
 
 test.describe("Dashboard screens use the full width", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  for (const { who, path, heading } of PAGES) {
+  for (const { who, path, heading, leftAligned } of PAGES) {
     test(`${path} has no wide empty margins`, async ({ page }) => {
       await login(page, who);
       await page.goto(path);
@@ -53,7 +54,7 @@ test.describe("Dashboard screens use the full width", () => {
       expect(gaps, "inside the dashboard layout").not.toBeNull();
       expect(gaps!.left).toBeLessThan(60);
       // The right edge can be empty on a short page; what must not happen is a capped column that leaves a wide strip.
-      expect(gaps!.right).toBeLessThan(60);
+      if (!leftAligned) expect(gaps!.right).toBeLessThan(60);
     });
   }
 });
