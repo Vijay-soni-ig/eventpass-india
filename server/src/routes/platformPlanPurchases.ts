@@ -57,7 +57,7 @@ function addOnView(row: AddOnRow) {
     isAddOn: true,
     organizer: row.organizer,
     planCode: row.planCode,
-    planName: `Add-on: +${row.quantityAdded} ${ADD_ON_LABEL[row.kind] ?? "add-on"}${row.event ? ` for ${row.event.title}` : ""}`,
+    planName: `Add-on: +${row.quantityAdded.toLocaleString("en-IN")} ${ADD_ON_LABEL[row.kind] ?? "add-on"}${row.event ? ` for ${row.event.title}` : ""}`,
     status: row.status,
     listPrice: Number(row.amount),
     discountAmount: 0,

@@ -18,13 +18,19 @@ const LIMITS = [
   { key: "eventLimit", label: "Events" },
   { key: "attendeePerEventLimit", label: "Attendees per event" },
   { key: "visitorLimit", label: "Visitors (all events)" },
-  { key: "attendeePerEventLimit", label: "Attendees per event" },
   { key: "exhibitorLimit", label: "Exhibitors" },
   { key: "stallLimit", label: "Stalls" },
   { key: "teamMemberLimit", label: "Team members" },
 ] as const;
 
 type LimitKey = (typeof LIMITS)[number]["key"];
+
+/** Cheapest to dearest, as on the Pricing page; anything unknown goes last. */
+const PLAN_ORDER = ["free", "events_monthly", "events_yearly", "basic", "starter", "growth", "growth_annual", "enterprise"];
+const planRank = (code: string) => {
+  const i = PLAN_ORDER.indexOf(code);
+  return i === -1 ? PLAN_ORDER.length : i;
+};
 
 const limitText = (n: number | null) => (n === null ? "Unlimited" : n.toLocaleString("en-IN"));
 
@@ -90,7 +96,7 @@ function EditPlan({ plan, onClose }: { plan: CataloguePlan; onClose: () => void 
         <Input id="plan-price" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
         <p className="mt-1 text-xs text-muted-foreground">Applies to new purchases only. Past purchases keep the price they were sold at.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         {LIMITS.map((l) => (
           <div key={l.key}>
             <Label htmlFor={`limit-${l.key}`} className="text-xs">{l.label}</Label>
@@ -167,9 +173,9 @@ function EditRate({ rate, planName, onClose }: { rate: AddOnRateData; planName: 
   return (
     <div className="space-y-4 mt-4">
       <p className="text-xs text-muted-foreground">{KIND_LABEL[rate.kind]} on {planName}. Applies to new add-on purchases only.</p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         <div>
-          <Label htmlFor="rate-pack" className="text-xs">What one pack adds</Label>
+          <Label htmlFor="rate-pack" className="text-xs">Pack size</Label>
           <Input id="rate-pack" type="number" min={1} step={1} value={packSize} onChange={(e) => setPackSize(e.target.value)} />
         </div>
         <div>
@@ -213,7 +219,7 @@ function AddOnRates({ plans }: { plans: CataloguePlan[] }) {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {(Object.keys(KIND_LABEL) as AddOnRateData["kind"][]).map((kind) => {
-          const rows = rates.filter((r) => r.kind === kind);
+          const rows = rates.filter((r) => r.kind === kind).sort((a, b) => planRank(a.planCode) - planRank(b.planCode));
           if (rows.length === 0) return null;
           return (
             <div key={kind} className="bg-card border border-border rounded-xl p-5 space-y-2">
@@ -377,17 +383,18 @@ export default function PlatformPlans() {
       <PageHeader title="Plans" description="Set the price and limits of each subscription plan." />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {plans.map((p) => (
+        {[...plans].sort((a, b) => Number(b.active) - Number(a.active) || planRank(a.code) - planRank(b.code)).map((p) => (
           <div key={p.id} className="bg-card border border-border rounded-xl p-5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold">{p.name}</h2>
-                <p className="text-xs text-muted-foreground">{p.code} · {p.billingInterval.replace("_", " ")} · {p.subscriberCount} current subscriber{p.subscriberCount === 1 ? "" : "s"}</p>
+                <p className="text-xs text-muted-foreground">{p.code}{p.billingInterval === "custom" ? "" : ` · ${p.billingInterval.replace("_", " ")}`}</p>
+                <p className="text-xs text-muted-foreground">{p.subscriberCount} current subscriber{p.subscriberCount === 1 ? "" : "s"}</p>
               </div>
               <StatusBadge status={p.active ? "active" : "inactive"} />
             </div>
-            <p className="text-2xl font-bold">{formatCurrency(p.price)}</p>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+            <p className="text-2xl font-bold">{p.code === "enterprise" && p.price === 0 ? "Custom quote" : formatCurrency(p.price)}</p>
+            <dl className="space-y-1 text-xs">
               {LIMITS.map((l) => (
                 <div key={l.key} className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">{l.label}</dt>
