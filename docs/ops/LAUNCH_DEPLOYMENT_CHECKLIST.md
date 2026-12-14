@@ -5,6 +5,9 @@ Deeper background lives in the linked docs; this page is the order of work.
 
 Last checked against the code: 2026-12-13 (`main` at f223c59, after PR #1380). Added since 2026-12-04: Sign in with Google, event reminders, share previews, landing pages (see the notes marked "2026-12-13" below).
 
+Prices, plans, add-ons, launch offers and platform fees are changed in the Platform dashboard, not in code:
+see [Changing prices, plans, fees and offers](PRICING_AND_PLANS_ADMIN_GUIDE.md).
+
 ---
 
 ## 0. Accounts you need before starting
