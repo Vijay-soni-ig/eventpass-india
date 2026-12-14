@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
 import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
+import { commissionLabel, commissionShort, estimatedFee, feePayerText, hasCommission, type CommissionInput } from "@/lib/commission";
 import { PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
 import { addOnsFromRates, annualOfferText, foundingOfferText, withLivePlans } from "@/lib/livePlans";
 import { usePublicPlans } from "@/hooks/usePublicPlans";
@@ -37,7 +38,7 @@ const AUDIENCES: Array<{ value: PlanAudience; label: string; intro: string }> = 
   { value: "events", label: "I run events", intro: "Conferences, seminars, workshops, meetups, classes and shows. No stalls needed." },
 ];
 
-function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanAudience }) {
+function PlanCard({ plan, audience, commission }: { plan: CataloguePlanInfo; audience: PlanAudience; commission: CommissionInput }) {
   const featured = plan.featured === audience;
   const action = PLAN_HREF[plan.code];
   return (
@@ -66,7 +67,7 @@ function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanA
         <div className="mt-6 rounded-xl bg-muted/50 p-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Includes</div>
           <div className="mt-2 text-sm font-semibold">{plan.limits}</div>
-          <div className="mt-1 text-xs text-muted-foreground">0% commission on tickets{plan.exhibitions ? " and stalls" : ""}</div>
+          <div className="mt-1 text-xs text-muted-foreground">{hasCommission(commission) ? `${commissionShort(commission)} platform fee on paid orders` : `0% commission on tickets${plan.exhibitions ? " and stalls" : ""}`}</div>
         </div>
         <ul className="mt-6 space-y-3">
           {plan.features.map((feature) => (
@@ -84,10 +85,10 @@ function PlanCard({ plan, audience }: { plan: CataloguePlanInfo; audience: PlanA
 /** Attendee numbers per event as first written, used until the live plans load. */
 const WRITTEN_ATTENDEES: Partial<Record<PlanCode, number>> = { events_monthly: 500, events_yearly: 500, basic: 1000, starter: 3000 };
 
-const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode) => string, launchAnswer: string) => [
+const buildFaqs = (price: (code: PlanCode) => string, attendees: (code: PlanCode) => string, launchAnswer: string, commissionAnswer: string) => [
   {
     q: "Does ExhibitTix take a commission on tickets or stalls?",
-    a: "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.",
+    a: commissionAnswer,
   },
   {
     q: "I don't run exhibitions. Which plan is for me?",
@@ -131,10 +132,15 @@ const Pricing = () => {
     return (fromServer ?? WRITTEN_ATTENDEES[code] ?? 0).toLocaleString("en-IN");
   };
   const launchAnswer = [foundingOfferText(live?.launchOffers, "founding organizers"), annualOfferText(live?.launchOffers)].filter(Boolean).join(" ") || "There is no launch offer running right now.";
-  const faqs = buildFaqs(price, attendees, launchAnswer);
+  const commission = live?.commission ?? null;
+  const commissionAnswer = hasCommission(commission)
+    ? `Yes, a small one: ${commissionShort(commission)} on paid ticket and stall orders, ${feePayerText(commission)}. Free tickets and registrations are always free, and your plan is priced separately.`
+    : "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.";
+  const livePrice = (code: PlanCode) => live?.plans.find((p) => p.code === code)?.price;
+  const faqs = buildFaqs(price, attendees, launchAnswer, commissionAnswer);
   return (
     <div className="min-h-screen bg-background">
-      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description="Plans for exhibitions and events of every size: free to start, events from ₹1,999 a month, exhibitions from ₹4,999 per event. 0% commission on ticket and stall sales." canonicalUrl="/pricing" />
+      <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description={`Plans for exhibitions and events of every size: free to start, events from ${price("events_monthly")} a month, exhibitions from ${price("basic")} per event.${hasCommission(commission) ? "" : " 0% commission on ticket and stall sales."}`} canonicalUrl="/pricing" />
       <Header />
 
       <main>
@@ -148,11 +154,11 @@ const Pricing = () => {
               Pricing that scales with your event business.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/65 md:text-lg">
-              Plans for small, medium and large organizers, whether you run exhibitions or events. Start free, pay per event or by the month. ExhibitTix never takes a cut of your ticket or stall sales.
+              Plans for small, medium and large organizers, whether you run exhibitions or events. Start free, pay per event or by the month. {hasCommission(commission) ? `A ${commissionShort(commission)} platform fee applies to paid ticket and stall orders.` : "ExhibitTix never takes a cut of your ticket or stall sales."}
             </p>
 
             <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-3 text-sm text-white/70">
-              {["0% commission", "Free plan", `Events from ${price("events_monthly")} a month`, `Exhibitions from ${price("basic")} per event`].map((item) => (
+              {[commissionLabel(commission), "Free plan", `Events from ${price("events_monthly")} a month`, `Exhibitions from ${price("basic")} per event`].map((item) => (
                 <span key={item} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
                   <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   {item}
@@ -176,7 +182,7 @@ const Pricing = () => {
               <TabsContent key={a.value} value={a.value} className="mt-6">
                 <p className="mb-6 text-center text-sm text-muted-foreground">{a.intro}</p>
                 <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {plansFor(a.value, catalogue).map((plan) => <PlanCard key={plan.code} plan={plan} audience={a.value} />)}
+                  {plansFor(a.value, catalogue).map((plan) => <PlanCard key={plan.code} plan={plan} audience={a.value} commission={commission} />)}
                 </div>
               </TabsContent>
             ))}
@@ -202,7 +208,7 @@ const Pricing = () => {
                     <td className="px-5 py-4">{plan.size}</td>
                     <td className="px-5 py-4">{plan.price} <span className="text-muted-foreground">{plan.cadence}</span></td>
                     <td className="px-5 py-4">{plan.limits}</td>
-                    <td className="px-5 py-4">0%</td>
+                    <td className="px-5 py-4">{commissionShort(commission)}</td>
                     <td className="px-5 py-4 text-muted-foreground">{plan.eyebrow}</td>
                   </tr>
                 ))}
@@ -240,14 +246,14 @@ const Pricing = () => {
 
         <section className="container mx-auto px-4 py-12 md:py-16" aria-labelledby="conference-example-heading">
           <div className="mx-auto max-w-3xl text-center">
-            <h2 id="conference-example-heading" className="text-3xl font-semibold tracking-tight">Cheaper than a cut of every ticket</h2>
+            <h2 id="conference-example-heading" className="text-3xl font-semibold tracking-tight">{hasCommission(commission) ? "What you pay, compared" : "Cheaper than a cut of every ticket"}</h2>
             <p className="mt-3 text-muted-foreground">A conference of 1,000 people that sells {rupees(500000)} of tickets.</p>
           </div>
           <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3">
             {[
               { label: "Ticketing app at 3.75%", fee: 18750 },
               { label: "Ticketing app at 5%", fee: 25000 },
-              { label: "ExhibitTix Basic", fee: 4999 },
+              { label: hasCommission(commission) ? `ExhibitTix Basic + ${commissionShort(commission)} platform fee` : "ExhibitTix Basic", fee: (livePrice("basic") ?? 4999) + (hasCommission(commission) && commission.paidBy === "organizer" ? estimatedFee(commission, 500000, 1000) : 0) },
             ].map((row, index, rows) => {
               const isExhibitTix = index === rows.length - 1;
               return (
@@ -272,7 +278,7 @@ const Pricing = () => {
             </p>
           </div>
           <div className="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-3">
-            {pricingExampleRows().map((row, index, rows) => {
+            {pricingExampleRows(EXAMPLE_EVENT, { starterPlanPrice: livePrice("starter"), commission }).map((row, index, rows) => {
               const isExhibitTix = index === rows.length - 1;
               return (
                 <div key={row.label} className={isExhibitTix ? "rounded-2xl border-2 border-primary bg-card p-6" : "rounded-2xl border border-border bg-card p-6"}>

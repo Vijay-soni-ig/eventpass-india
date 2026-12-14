@@ -11,13 +11,16 @@ import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useAuth } from "@/hooks/useAuth";
+import { usePublicCommission } from "@/hooks/usePublicCommission";
+import { commissionShort, hasCommission } from "@/lib/commission";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 
 const AboutUs = () => {
   const { user } = useAuth();
+  const commission = usePublicCommission();
   const listExhibitionHref = getListExhibitionHref(user);
   const stats = [
-    { value: "0%", label: "Commission on sales" },
+    { value: commissionShort(commission), label: hasCommission(commission) ? "Platform fee on paid orders" : "Commission on sales" },
     { value: "12", label: "Launch cities" },
     { value: "QR", label: "Contactless entry" },
     { value: "Free", label: "Plan to get started" },

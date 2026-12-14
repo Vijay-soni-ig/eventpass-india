@@ -1645,6 +1645,8 @@ export type PricingVersionInput = Pick<
   processingFeePercent?: number;
   taxPercent?: number;
   taxBasis?: "base_amount" | "base_plus_fee";
+  /** Required by the API when this starts charging a platform fee. */
+  acknowledgedPublicTerms?: boolean;
 };
 
 export function usePricingVersions() {

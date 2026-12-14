@@ -11,9 +11,14 @@ import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useAuth } from "@/hooks/useAuth";
+import { usePublicCommission } from "@/hooks/usePublicCommission";
+import { commissionShort, hasCommission } from "@/lib/commission";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 
 const HowExhibitionsWork = () => {
+  // The commission claims below follow the live fee, so they stay true if a platform fee is ever published.
+  const commission = usePublicCommission();
+  const charging = hasCommission(commission);
   const { user } = useAuth();
   const listExhibitionHref = getListExhibitionHref(user);
   const steps = [
@@ -70,14 +75,14 @@ const HowExhibitionsWork = () => {
   const benefits = [
     { icon: Users, title: "Built-in reach", description: "Be discovered by visitors searching for events" },
     { icon: Zap, title: "Quick setup", description: "Go live in under 30 minutes" },
-    { icon: CreditCard, title: "0% commission", description: "Keep 100% of your ticket and stall sales" },
+    { icon: CreditCard, title: charging ? `${commissionShort(commission)} platform fee` : "0% commission", description: charging ? "A small fee on paid orders, shown at checkout" : "Keep 100% of your ticket and stall sales" },
     { icon: Headphones, title: "Dedicated support", description: "Personal account manager" },
   ];
 
   const pricingFeatures = [
     "Free exhibition listing",
     "No setup fees",
-    "0% commission on tickets and stalls",
+    charging ? `${commissionShort(commission)} platform fee on paid orders` : "0% commission on tickets and stalls",
     "Free marketing on our platform",
     "Dedicated exhibitor dashboard",
     "24/7 customer support",
@@ -164,10 +169,11 @@ const HowExhibitionsWork = () => {
               <Badge variant="outline" className="mb-4 border-primary/30 text-primary">
                 Transparent Pricing
               </Badge>
-              <h2 className="section-title text-left mb-6">Free to start, no commission ever</h2>
+              <h2 className="section-title text-left mb-6">{charging ? "Free to start, simple pricing" : "Free to start, no commission ever"}</h2>
               <p className="text-muted-foreground text-lg mb-8">
-                Run a small exhibition free. For bigger events, pay one flat price per event. ExhibitTix
-                never takes a cut of your ticket or stall sales. No hidden fees, no surprises.
+                Run a small exhibition free. For bigger events, pay one flat price per event.{" "}
+                {charging ? `A ${commissionShort(commission)} platform fee applies to paid orders and is shown at checkout.` : "ExhibitTix never takes a cut of your ticket or stall sales."}{" "}
+                No hidden fees, no surprises.
               </p>
               <ul className="space-y-3 mb-8">
                 {pricingFeatures.map((feature, index) => (

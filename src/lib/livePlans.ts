@@ -1,4 +1,5 @@
 import { ADD_ONS, planInfo, type CataloguePlanInfo } from "@/lib/planCatalogue";
+import type { LiveCommission } from "@/lib/commission";
 
 /**
  * What the server says each plan costs and allows right now (GET /api/pricing/plans).
@@ -37,6 +38,8 @@ export interface LivePlansResponse {
   plans: LivePlan[];
   addOnRates: LiveAddOnRate[];
   launchOffers?: LiveLaunchOffers;
+  /** What ExhibitTix takes on paid orders. Null: nothing (0% commission). */
+  commission?: LiveCommission | null;
 }
 
 /** The offers as first decided, shown until the live ones load or if they can't. */

@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { usePublicCommission } from "@/hooks/usePublicCommission";
+import { commissionShort, hasCommission } from "@/lib/commission";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, CreditCard, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +40,7 @@ const errorMessage = (err: unknown, fallback: string) => (err instanceof Error &
  * and never holds it. Secrets are write-only: the form never shows saved ones.
  */
 export function PaymentAccountCard() {
+  const commission = usePublicCommission();
   const query = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => api.get<{ organizers: PaymentAccountRow[] }>("/api/organizer/payment-account").then((r) => r.organizers),
@@ -55,7 +58,7 @@ export function PaymentAccountCard() {
           Payments
         </CardTitle>
         <CardDescription>
-          Connect your own Razorpay account. Ticket and stall payments go straight to you, and ExhibitTix takes 0% commission.
+          Connect your own Razorpay account. Ticket and stall payments go straight to you{hasCommission(commission) ? `, and ExhibitTix charges a ${commissionShort(commission)} platform fee on paid orders.` : ", and ExhibitTix takes 0% commission."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

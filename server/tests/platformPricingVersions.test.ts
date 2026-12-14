@@ -50,7 +50,13 @@ test("publishing new fees creates a version, retires the old ones and is audited
   const overHundred = await call("POST", "/api/platform/pricing-versions", { platformFeeType: "percentage", platformFeePercent: 120, feePaidBy: "organizer", taxMode: "none" });
   assert.equal(overHundred.status, 400);
 
+  // Starting to charge needs the admin to confirm the legal pages were updated.
+  const unconfirmed = await call("POST", "/api/platform/pricing-versions", { platformFeeType: "percentage", platformFeePercent: 2, feePaidBy: "organizer", taxMode: "none" });
+  assert.equal(unconfirmed.status, 400);
+  assert.match(unconfirmed.body.error, /Terms of Service/);
+
   const ok = await call("POST", "/api/platform/pricing-versions", {
+    acknowledgedPublicTerms: true,
     description: "Test fees",
     platformFeeType: "percentage_plus_fixed",
     platformFeePercent: 3.5,
@@ -70,6 +76,11 @@ test("publishing new fees creates a version, retires the old ones and is audited
   const active = list.body.versions.filter((v: { active: boolean }) => v.active);
   assert.equal(active.length, 1);
   assert.equal(active[0].platformFeePercent, 3.5);
+
+  // The public plan list now carries the fee, so pages stop saying 0%.
+  const pub = await call("GET", "/api/pricing/plans", "");
+  assert.equal(pub.body.commission.feePercent, 3.5);
+  assert.equal(pub.body.commission.paidBy, "attendee");
 
   const audit = await prisma.auditLog.findFirst({ where: { action: "platform.pricing_version_published", entityId: ok.body.version.id } });
   assert.ok(audit);
