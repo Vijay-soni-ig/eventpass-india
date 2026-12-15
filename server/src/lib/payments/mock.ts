@@ -48,6 +48,17 @@ export class MockPaymentProvider implements PaymentProvider {
       paymentCurrency: typeof body.currency === "string" ? body.currency : undefined,
       outcome: body.outcome,
       failureReason: body.failureReason,
+      dispute: body.dispute && typeof body.dispute.id === "string"
+        ? {
+            providerDisputeId: body.dispute.id,
+            status: String(body.eventType ?? "").replace(/^payment\.dispute\./, ""),
+            phase: body.dispute.phase,
+            amount: typeof body.dispute.amount === "number" ? body.dispute.amount : undefined,
+            currency: body.dispute.currency,
+            reasonCode: body.dispute.reasonCode,
+            respondBy: body.dispute.respondBy ? new Date(body.dispute.respondBy) : undefined,
+          }
+        : undefined,
       raw: body,
     };
   }

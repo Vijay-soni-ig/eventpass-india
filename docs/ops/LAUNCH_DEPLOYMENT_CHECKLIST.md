@@ -57,12 +57,12 @@ See also `docs/ops/RAZORPAY_READINESS.md`.
 
 - [ ] Razorpay dashboard → Account & Settings → API keys → generate **live** keys → set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 - [ ] Webhooks → add `https://api.exhibittix.com/api/webhooks/payments/razorpay`
-  - events: `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`
+  - events: `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`, and for card disputes `payment.dispute.created`, `payment.dispute.under_review`, `payment.dispute.action_required`, `payment.dispute.won`, `payment.dispute.lost`, `payment.dispute.closed`
   - set a strong secret → `RAZORPAY_WEBHOOK_SECRET`
 - [ ] `PAYMENT_PROVIDER=razorpay`. The API **will not start** in production with this set and any of the three Razorpay values missing, and it also refuses `mock` or an empty value. So the platform keys are required before go-live, even if you only sell Free plans at first.
 - [ ] After deploy: buy the cheapest plan with a real card from a test organizer, confirm it activates, then refund it from Super Admin → Organizers → (organizer) → Subscription → Plan purchases → Refund. Confirm the plan returns to Free once Razorpay sends `refund.processed`.
 
-Each organizer, inside the app, pastes their own key id, key secret and webhook secret, and adds the webhook URL the app shows them (`https://api.exhibittix.com/api/webhooks/payments/razorpay/accounts/<id>`) to their Razorpay dashboard with the same four events.
+Each organizer, inside the app, pastes their own key id, key secret and webhook secret, and adds the webhook URL the app shows them (`https://api.exhibittix.com/api/webhooks/payments/razorpay/accounts/<id>`) to their Razorpay dashboard with the same events (the four payment and refund ones, plus the `payment.dispute.*` ones).
 
 ## 3. Email (Resend)
 

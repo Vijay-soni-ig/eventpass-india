@@ -178,7 +178,7 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            In Razorpay, add this URL as a webhook with the events payment.captured, payment.failed, refund.processed and refund.failed, using the same webhook secret you enter here.
+            In Razorpay, add this URL as a webhook with the events payment.captured, payment.failed, refund.processed and refund.failed, plus payment.dispute.created, payment.dispute.under_review, payment.dispute.won and payment.dispute.lost so card disputes show up here, using the same webhook secret you enter here.
           </p>
         </div>
       )}

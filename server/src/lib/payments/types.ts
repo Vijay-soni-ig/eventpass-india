@@ -54,7 +54,20 @@ export interface WebhookEvent {
   paymentCurrency?: string;
   outcome?: "paid" | "failed" | "refunded";
   failureReason?: string;
+  /** Set for card-dispute (chargeback) events; the money is contested, not moved by us. */
+  dispute?: ProviderDispute;
   raw: unknown;
+}
+
+export interface ProviderDispute {
+  providerDisputeId: string;
+  /** Provider's own phase/status wording, normalised by lib/paymentDisputes.ts. */
+  status: string;
+  phase?: string;
+  amount?: number;
+  currency?: string;
+  reasonCode?: string;
+  respondBy?: Date;
 }
 
 export interface RefundResult {
