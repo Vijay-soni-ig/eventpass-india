@@ -45,13 +45,13 @@ after(async () => {
 const hdr = (token: string) => ({ "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-Test-Rate-Limit-Key": `review:${Math.random()}` });
 const call = async (token: string, method: string, path: string, body?: unknown) => {
   const res = await fetch(`${baseUrl}${path}`, { method, headers: hdr(token), body: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: res.status, body: await res.json().catch(() => ({})) as Record<string, any> };
+  return { status: res.status, body: await res.json().catch(() => ({})) as { event?: { id: string }; events?: Array<{ id: string }>; code?: string } };
 };
 const draft = async (token: string, title: string) => {
   const res = await call(token, "POST", "/api/events", { eventType: "CONFERENCE", title: `${title} ${ts}`, status: "DRAFT", visibility: "public", venue: "Hall A", city: "Pune", startDate: "2027-03-01", endDate: "2027-03-02" });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  eventIds.push(res.body.event.id);
-  return res.body.event.id as string;
+  eventIds.push(res.body.event!.id);
+  return res.body.event!.id as string;
 };
 
 test("review is off by default, then gates the first event until a super admin approves", async () => {
@@ -81,7 +81,7 @@ test("review is off by default, then gates the first event until a super admin a
   // The queue is for super admins only.
   assert.equal((await call(org.token, "GET", "/api/platform/event-reviews")).status, 403);
   const queue = await call(adminToken, "GET", "/api/platform/event-reviews");
-  assert.ok((queue.body.events as Array<{ id: string }>).some((e) => e.id === first));
+  assert.ok((queue.body.events ?? []).some((e) => e.id === first));
 
   // Rejecting needs a reason, clears the request and lets the organizer ask again.
   assert.equal((await call(adminToken, "POST", `/api/platform/event-reviews/${first}/reject`, { reason: "x" })).status, 400);
