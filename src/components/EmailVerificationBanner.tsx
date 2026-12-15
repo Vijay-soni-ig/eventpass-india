@@ -51,7 +51,7 @@ export function EmailVerificationBanner() {
   };
 
   return (
-    <div role="region" aria-label="Email confirmation" className="border-b bg-muted/60 px-4 py-2 text-sm">
+    <div role="region" aria-label="Account reminder" className="border-b bg-muted/60 px-4 py-2 text-sm">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
         <MailCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <p className="flex-1 min-w-[12rem]">
