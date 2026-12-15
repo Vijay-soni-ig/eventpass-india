@@ -918,6 +918,8 @@ test.describe("Floor plan", () => {
       // Create and Cancel stay on screen without scrolling, side by side.
       const create = page.getByRole("button", { name: "Create 12 stalls" });
       const cancel = page.getByRole("button", { name: "Cancel" });
+      // The sheet slides up when it opens; measure once it has stopped moving, not mid-animation.
+      await expect.poll(async () => { const b = await create.boundingBox(); return b ? b.y + b.height : Infinity; }).toBeLessThanOrEqual(844);
       const box = await create.boundingBox();
       const cancelBox = await cancel.boundingBox();
       expect(box && box.y + box.height).toBeLessThanOrEqual(844);
