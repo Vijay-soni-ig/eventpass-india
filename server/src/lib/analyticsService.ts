@@ -1,3 +1,4 @@
+import { pendingDutyAttention } from "./platformAttention";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { exhibitionSalesOf, exhibitionSalesTotals } from "./platformExhibitionSales";
@@ -1058,6 +1059,7 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       actionHref: "/platform/exhibitions",
     });
   }
+  attention.push(...(await pendingDutyAttention(now.getTime())));
   const severityRank = { critical: 0, warning: 1, info: 2 } as const;
   attention.sort((a, b) => severityRank[a.severity] - severityRank[b.severity] || b.timestamp.getTime() - a.timestamp.getTime());
 
