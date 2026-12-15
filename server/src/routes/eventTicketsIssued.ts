@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
-import { profileMutationRateLimit } from "../middleware/rateLimit";
+import { profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
+import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
@@ -45,6 +46,7 @@ router.get("/:id", async (req, res) => {
       e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
       e."endDate" AS "eventEndDate", e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
       e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy",
+      e."startTime" AS "startTime", e."endTime" AS "endTime",
       tt."name" AS "ticketTypeName", tt."description" AS "ticketTypeDescription",
       o."status" AS "orderStatus", r."visitDate" AS "visitDate", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
@@ -205,6 +207,17 @@ router.get("/:id/qr", async (req, res) => {
   const payload = buildQrPayload(ticket.id, ticket.ticketCode);
   const qrImage = await QRCode.toDataURL(payload, { errorCorrectionLevel: "M", margin: 1, width: 512 });
   res.json({ ticketId: ticket.id, ticketCode: ticket.ticketCode, payload, qrImage });
+});
+
+// The ticket as a PDF for its owner. Only a usable (ACTIVE) ticket has one, the same rule as its QR code.
+router.get("/:id/pdf", ticketPdfRateLimit, async (req, res) => {
+  const result = await renderTicketPdfForId(req.params.id, req.user!.id);
+  if (!result) return res.status(404).json({ error: "Ticket not found" });
+  if (!result.pdf) return res.status(409).json({ error: "This ticket does not have a usable PDF" });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${result.fileName}"`);
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.send(result.pdf);
 });
 
 export async function resolveTicketQrPayload(payload: string) {

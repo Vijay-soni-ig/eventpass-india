@@ -413,3 +413,13 @@ export const earlyAccessRateLimit = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
   message: { error: "Too many sign-up attempts. Please try again later." },
 });
+
+/** Ticket PDF downloads: each one renders a document, so cap them per account. */
+export const ticketPdfRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many ticket downloads. Please try again in a few minutes." },
+});
