@@ -8,6 +8,7 @@ export function serializeUser(user: User) {
     phone: user.phone,
     userType: user.userType,
     platformRole: user.platformRole,
+    emailVerified: user.emailVerifiedAt != null,
     createdAt: user.createdAt,
   };
 }
