@@ -73,11 +73,11 @@ const HelpCenter = () => {
     },
     {
       question: "Can I cancel or reschedule my booking?",
-      answer: "Yes! You can cancel your booking up to 24 hours before the event for a full refund. For rescheduling, cancel your current booking and make a new one for your preferred date. Visit your Dashboard to manage bookings.",
+      answer: "Refunds follow the refund policy shown on the event page and at checkout, which each organizer sets. Open My Tickets to find your booking ID, then contact the organizer or our support team with it. If an event is postponed, your ticket stays valid for the new date. See the Refund Policy page for the full steps.",
     },
     {
       question: "What payment methods are accepted?",
-      answer: "We accept UPI (Google Pay, PhonePe, Paytm), Credit/Debit Cards (Visa, Mastercard, RuPay), Net Banking from all major banks, and select wallet options. All payments are secured with 256-bit SSL encryption.",
+      answer: "Payment is taken on the Razorpay checkout, which shows the methods available for your payment, such as UPI, cards and net banking. We do not see or store your card details. Your booking is confirmed only after the payment is verified on our server.",
     },
     {
       question: "How do I get my tickets after booking?",
@@ -85,11 +85,11 @@ const HelpCenter = () => {
     },
     {
       question: "What if the exhibition is cancelled?",
-      answer: "If an exhibition is cancelled by the organizer, you'll automatically receive a full refund within 5-7 business days. We'll notify you via email and SMS about the cancellation and refund status.",
+      answer: "If an exhibition is cancelled by the organizer, refunds for all paid orders start automatically and you do not need to ask. Refunds go to the original payment method, and bank times vary: UPI is usually fastest, and cards can take up to 7 working days. Free tickets and tickets already checked in are not refunded. We tell you by email.",
     },
     {
       question: "How do I list my exhibition on ExhibitTix?",
-      answer: "Create an exhibitor account, go to 'Create Exhibition', fill in your event details, upload images, set up ticket types and pricing, configure stall options if applicable, and submit for review. Once approved, your exhibition goes live!",
+      answer: "Create an exhibitor account, go to 'Create Exhibition', fill in your event details, upload images, set up ticket types and pricing, configure stall options if applicable, and publish once the checklist on your dashboard is complete. Your exhibition goes live as soon as you publish it.",
     },
     {
       question: "As an exhibitor, what do I need before I can book a stall?",
@@ -214,7 +214,7 @@ const HelpCenter = () => {
                   <Mail className="w-6 h-6 text-primary" />
                 </div>
                 <h3 className="font-semibold mb-2">Email support</h3>
-                <p className="text-sm text-muted-foreground mb-1">Get a response within 24 hours</p>
+                <p className="text-sm text-muted-foreground mb-1">We reply by email</p>
                 <p className="text-sm font-medium mb-4 break-all">{contact.supportEmail}</p>
                 <Button asChild variant="outline" className="w-full"><Link to="/contact">Send us a message</Link></Button>
               </CardContent>
