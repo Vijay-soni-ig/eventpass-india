@@ -74,6 +74,16 @@ function cancellationReasonSentence(payload: Record<string, unknown>): string {
   return reason ? ` The organizer's note: "${reason.slice(0, 300)}"` : "";
 }
 
+// Schedule-change notices (lib/eventScheduleChange.ts): the summary is built from our own stored values.
+function scheduleChangeSummary(payload: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const when = stringValue(payload, "newWhen", "");
+  const where = stringValue(payload, "newWhere", "");
+  if (when) parts.push(`New date: ${when.slice(0, 120)}.`);
+  if (where) parts.push(`New venue: ${where.slice(0, 160)}.`);
+  return parts.join(" ");
+}
+
 /** Central notification-template registry. Templates are versioned independently from delivery providers. */
 export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
   EVENT_PUBLISHED: {
@@ -283,6 +293,33 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     version: 1,
     channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Your event is today", "An event you have a ticket or a seat for is today.", "/my-tickets"),
+  },
+
+  EVENT_SCHEDULE_CHANGED_ATTENDEE: {
+    key: "event-schedule-changed-attendee",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "An event you booked");
+      return {
+        title: `${title}: new date or venue`,
+        body: `${title} has changed. ${scheduleChangeSummary(payload)} Your tickets stay valid. If the new plan doesn't work for you, contact the organizer about a refund.`,
+        actionUrl: "/my-tickets",
+      };
+    },
+  },
+  EVENT_SCHEDULE_CHANGED_EXHIBITOR: {
+    key: "event-schedule-changed-exhibitor",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "An exhibition you applied to");
+      return {
+        title: `${title}: new date or venue`,
+        body: `${title} has changed. ${scheduleChangeSummary(payload)} Your stall booking is unchanged. If the new plan doesn't work for you, contact the organizer.`,
+        actionUrl: "/exhibitor-dashboard/participations",
+      };
+    },
   },
 
   EVENT_CANCELLED_EXHIBITOR: {

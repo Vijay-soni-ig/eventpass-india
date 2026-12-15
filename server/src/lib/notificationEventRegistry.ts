@@ -336,6 +336,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_REMINDER_DAY_BEFORE: { eventType: "EVENT_REMINDER_DAY_BEFORE", resolveRecipients: resolveRegistrationRecipient },
   EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
+  EVENT_SCHEDULE_CHANGED_ATTENDEE: { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_SCHEDULE_CHANGED_EXHIBITOR: { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
 };
 
 export function getNotificationEvent(eventType: string): NotificationEventDefinition | null {

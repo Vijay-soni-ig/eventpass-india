@@ -216,10 +216,10 @@ async function countAttendeeRecipients(eventId: string, exhibitionId: string | n
   return (await listAttendeeRecipientIds(eventId, exhibitionId)).length;
 }
 
-async function listAttendeeRecipientIds(eventId: string, exhibitionId: string | null): Promise<string[]> {
+export async function listAttendeeRecipientIds(eventId: string | null, exhibitionId: string | null): Promise<string[]> {
   const [orders, registrations, exhibitionTickets] = await Promise.all([
-    prisma.eventTicketOrder.findMany({ where: { eventId, status: { in: ["PAID", "REFUNDED"] } }, select: { userId: true }, distinct: ["userId"] }),
-    prisma.eventRegistration.findMany({ where: { eventId, status: { in: ["CONFIRMED", "PENDING"] }, userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
+    eventId ? prisma.eventTicketOrder.findMany({ where: { eventId, status: { in: ["PAID", "REFUNDED"] } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
+    eventId ? prisma.eventRegistration.findMany({ where: { eventId, status: { in: ["CONFIRMED", "PENDING"] }, userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
     exhibitionId
       ? prisma.ticketBooking.findMany({
           where: { exhibitionId, buyerUserId: { not: null }, paymentStatus: { in: ["paid", "partially_refunded", "refunded"] } },

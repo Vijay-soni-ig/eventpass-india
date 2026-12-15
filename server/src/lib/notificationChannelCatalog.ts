@@ -41,6 +41,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EVENT_TICKETS_CONFIRMED", audience: "attendee", label: "Ticket confirmation", description: "Your tickets are confirmed, with a PDF copy by email", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_REMINDER_DAY_BEFORE", audience: "attendee", label: "Reminder the day before", description: "An event you have a ticket or a confirmed seat for is tomorrow", recipientChannels: ALL },
   { eventType: "EVENT_REMINDER_MORNING", audience: "attendee", label: "Reminder on the day", description: "An event you have a ticket or a confirmed seat for is today", recipientChannels: ALL },
+  { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", audience: "attendee", label: "Date or venue changed", description: "An event you have tickets or a registration for changes its date or venue", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CANCELLED_ATTENDEE", audience: "attendee", label: "Event cancelled", description: "An event you have tickets or a registration for is cancelled", recipientChannels: IN_APP_EMAIL },
   { eventType: "SUPPORT_STAFF_REPLIED", audience: "attendee", label: "Support replies", description: "Our support team replies to your request", recipientChannels: IN_APP_EMAIL },
   { eventType: "SUPPORT_STATUS_CHANGED", audience: "attendee", label: "Support request status", description: "Your support request is resolved or reopened", recipientChannels: IN_APP_EMAIL },
@@ -59,6 +60,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "STALL_WAITLIST_OFFER", audience: "exhibitor", label: "Waitlist offers", description: "A stall you waited for is offered to you", recipientChannels: IN_APP },
   { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
+  { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", audience: "exhibitor", label: "Date or venue changed", description: "An event you exhibit at changes its date or venue", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CANCELLED_EXHIBITOR", audience: "exhibitor", label: "Event cancelled", description: "An event you exhibit at is cancelled", recipientChannels: IN_APP_EMAIL },
 
   // Platform support staff.
