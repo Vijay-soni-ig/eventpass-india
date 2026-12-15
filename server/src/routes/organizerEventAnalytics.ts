@@ -26,6 +26,15 @@ function safeTimezone(timezone: string | null | undefined): string {
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
 
+/**
+ * Tickets that were valid but never used, counted only once the event is over (the day after its end date,
+ * like every other "is it over" check). Before that an unused ticket is just someone who hasn't arrived yet.
+ */
+export function ticketNoShows(activeTickets: number, endDate: Date | null, now = Date.now()): number | null {
+  if (!endDate || endDate.getTime() + 86_400_000 >= now) return null;
+  return activeTickets;
+}
+
 router.get("/:id", async (req, res) => {
   const eventId = z.string().uuid().safeParse(req.params.id);
   if (!eventId.success) return res.status(400).json({ error: "Invalid event id" });
@@ -165,6 +174,7 @@ router.get("/:id", async (req, res) => {
       ...tickets,
       // Rate over tickets that can still be used: a refunded or cancelled ticket was never going to arrive, so
       // it must not lower the rate (the organizer dashboard's attendance rate uses the same definition).
+      noShows: ticketNoShows(tickets.active, event.endDate),
       checkInRate: tickets.active + tickets.used ? Math.round((tickets.used / (tickets.active + tickets.used)) * 10000) / 100 : 0,
     },
     checkIns: { total: checkInCount + legacy.checkIns },

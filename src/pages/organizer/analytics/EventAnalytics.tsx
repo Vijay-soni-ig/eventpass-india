@@ -19,7 +19,7 @@ import { sourceLabel } from "@/lib/trafficSource";
 interface Analytics {
   event: { id: string; title: string; status: string; startDate: string | null; endDate: string | null; timezone: string };
   registrations: { total: number; confirmed: number; pending: number; cancelled: number };
-  tickets: { total: number; active: number; used: number; cancelled: number; refunded: number; checkInRate: number };
+  tickets: { total: number; active: number; used: number; cancelled: number; refunded: number; checkInRate: number; /** Valid tickets nobody used; null until the event is over. */ noShows?: number | null };
   checkIns: { total: number };
   orders: { paid: number; refunded: number; grossPaid: number; refundedAmount: number; netTicketRevenue: number };
   ticketTypes: Array<{ id: string; name: string; capacity: number; price: number | null; status: string; sold?: number; held?: number; revenue?: number | null }>;
@@ -122,6 +122,7 @@ export default function EventAnalytics() {
             <StatCard title="Tickets issued" value={analytics.tickets.total} icon={Ticket} />
             <StatCard title="Check-ins" value={analytics.checkIns.total} icon={CheckCircle2} />
             <StatCard title="Check-in rate" value={`${analytics.tickets.checkInRate}%`} icon={BarChart3} />
+            {typeof analytics.tickets.noShows === "number" && <StatCard title="No-shows" value={analytics.tickets.noShows} change="Valid tickets nobody used" icon={Ticket} />}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <StatCard title="Gross ticket revenue" value={money(analytics.orders.grossPaid)} icon={BarChart3} />

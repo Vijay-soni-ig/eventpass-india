@@ -322,6 +322,19 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_CHECKOUT_REMINDER: {
+    key: "event-checkout-reminder",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "an event");
+      return {
+        title: `You left tickets for ${title} behind`,
+        body: `Your hold on tickets for ${title} ran out before payment. Tickets are still on sale, so you can pick them again whenever you're ready.`,
+        actionUrl: stringValue(payload, "actionUrl", "/events"),
+      };
+    },
+  },
   EVENT_HELD_BY_ADMIN: {
     key: "event-held-by-admin",
     version: 1,

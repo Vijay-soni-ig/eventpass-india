@@ -47,7 +47,8 @@ function Party({ title, party }: { title: string; party: InvoiceParty }) {
 export function InvoiceDocument({ invoice, subtitle, place, backTo }: {
   invoice: InvoiceDocumentData;
   subtitle: string;
-  place: { venue: string | null; city: string | null; startDate: string | null; endDate: string | null };
+  /** Omit for invoices that are not tied to a venue (a plan purchase). */
+  place?: { venue: string | null; city: string | null; startDate: string | null; endDate: string | null };
   backTo: string;
 }) {
   return (
@@ -72,10 +73,12 @@ export function InvoiceDocument({ invoice, subtitle, place, backTo }: {
           <Party title="Billed to" party={invoice.buyer} />
         </section>
 
-        <section className="text-sm text-muted-foreground">
-          <p>{formatPlace(place.venue, place.city)}</p>
-          <p>{day(place.startDate)}{place.endDate && place.endDate !== place.startDate ? ` – ${day(place.endDate)}` : ""}</p>
-        </section>
+        {place && (
+          <section className="text-sm text-muted-foreground">
+            <p>{formatPlace(place.venue, place.city)}</p>
+            <p>{day(place.startDate)}{place.endDate && place.endDate !== place.startDate ? ` – ${day(place.endDate)}` : ""}</p>
+          </section>
+        )}
 
         <table className="w-full text-sm">
           <thead>

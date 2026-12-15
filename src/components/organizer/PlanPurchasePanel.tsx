@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, CreditCard, Gift, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -164,6 +165,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
         <p className="text-sm text-muted-foreground">
           Last purchase: {lastPaid.planName}, {lastPaid.amount === 0 ? "free" : inr(lastPaid.amount)}
           {lastPaid.periodEnd ? `, valid until ${new Date(lastPaid.periodEnd).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
+          {" "}<Link className="font-medium text-primary underline-offset-2 hover:underline" to={`/organizer/plan/${organizerId}/purchases/${lastPaid.id}/invoice`}>View invoice</Link>
         </p>
       )}
 
