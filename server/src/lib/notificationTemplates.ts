@@ -322,6 +322,33 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_HELD_BY_ADMIN: {
+    key: "event-held-by-admin",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "Your event");
+      const reason = stringValue(payload, "reason", "");
+      return {
+        title: `${title} is on hold`,
+        body: `The ExhibitTix team has taken ${title} off sale while it is reviewed.${reason ? ` Reason: ${reason}.` : ""} Nobody was refunded and your bookings are untouched. Contact support to have it reviewed.`,
+        actionUrl: "/organizer/events",
+      };
+    },
+  },
+  EVENT_HOLD_RELEASED: {
+    key: "event-hold-released",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "Your event");
+      return {
+        title: `${title} is back on`,
+        body: `The review of ${title} is finished and the hold is lifted. If it was published before, it is on sale again.`,
+        actionUrl: "/organizer/events",
+      };
+    },
+  },
   REFUND_REQUEST_DECIDED: {
     key: "refund-request-decided",
     version: 1,

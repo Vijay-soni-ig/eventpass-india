@@ -9,7 +9,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
-import platformEventCancellationRouter from "./platformEventCancellation";
+import platformEventCancellationRouter, { exhibitionModerationRouter } from "./platformEventCancellation";
 import { getPlatformDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
@@ -39,6 +39,7 @@ router.use(requireAuth, requirePlatformAdmin);
 
 router.use("/exhibitors", exhibitorKycReviewRouter);
 router.use("/events", platformEventCancellationRouter);
+router.use("/exhibitions", exhibitionModerationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
 router.use("/reports", platformReportsRouter);
 router.use("/pricing-versions", platformPricingRouter);
@@ -957,12 +958,17 @@ router.get("/exhibitions/:id", async (req, res) => {
     exhibitionSalesTotals([exhibition.id]),
   ]);
   const sales = exhibitionSalesOf(salesTotals, exhibition.id);
+  const hold = exhibition.eventId
+    ? await prisma.event.findUnique({ where: { id: exhibition.eventId }, select: { moderationHeldAt: true, moderationReason: true } })
+    : null;
   const totalStalls = stallStats.reduce((s, r) => s + r._count._all, 0);
   const bookedStalls = stallStats.filter((r) => r.status === "reserved" || r.status === "sold").reduce((s, r) => s + r._count._all, 0);
 
   res.json({
     exhibition: {
       ...exhibition,
+      hold: hold?.moderationHeldAt ? { heldAt: hold.moderationHeldAt, reason: hold.moderationReason } : null,
+      canHold: !!exhibition.eventId,
       totalStalls,
       bookedStalls,
       availableStalls: totalStalls - bookedStalls,

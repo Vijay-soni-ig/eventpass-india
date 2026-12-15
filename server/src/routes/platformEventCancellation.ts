@@ -10,6 +10,8 @@ import {
   previewEventCancellation,
   retryFailedCancellationRefunds,
 } from "../lib/eventCancellation";
+import { EventModerationError, eventModerationErrorStatus, holdEvent, releaseEvent } from "../lib/eventModeration";
+import { prisma } from "../lib/prisma";
 
 /**
  * Super admin side of event cancellation, mounted under /api/platform/events
@@ -63,6 +65,68 @@ router.post("/:id/cancellation/retry", platformAdminMutationRateLimit, async (re
     res.status(202).json(result);
   } catch (err) {
     if (err instanceof EventCancellationError) return sendError(res, err);
+    throw err;
+  }
+});
+
+const holdSchema = z.object({ reason: z.string().trim().min(5, "Say why, so the organizer knows what to fix").max(500) }).strict();
+const releaseSchema = z.object({ note: z.string().trim().max(500).optional() }).strict();
+
+function sendModerationError(res: import("express").Response, err: EventModerationError) {
+  return res.status(eventModerationErrorStatus(err)).json({ error: err.message, code: err.code });
+}
+
+/** Takes a live event off sale without cancelling it or refunding anyone. The organizer cannot undo it. */
+router.post("/:id/hold", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = holdSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    res.json(await holdEvent({ eventId: req.params.id, adminUserId: req.user!.id, reason: parsed.data.reason }));
+  } catch (err) {
+    if (err instanceof EventModerationError) return sendModerationError(res, err);
+    throw err;
+  }
+});
+
+router.post("/:id/release", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = releaseSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    res.json(await releaseEvent({ eventId: req.params.id, adminUserId: req.user!.id, note: parsed.data.note }));
+  } catch (err) {
+    if (err instanceof EventModerationError) return sendModerationError(res, err);
+    throw err;
+  }
+});
+
+/** The admin exhibition screen knows the exhibition id; these resolve its linked event. */
+async function linkedEventId(exhibitionId: string): Promise<string | null> {
+  const row = await prisma.exhibition.findUnique({ where: { id: exhibitionId }, select: { eventId: true } });
+  return row?.eventId ?? null;
+}
+
+export const exhibitionModerationRouter = Router();
+exhibitionModerationRouter.post("/:id/hold", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = holdSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const eventId = await linkedEventId(req.params.id);
+  if (!eventId) return res.status(409).json({ error: "This exhibition has no linked event yet, so it can't be put on hold." });
+  try {
+    res.json(await holdEvent({ eventId, adminUserId: req.user!.id, reason: parsed.data.reason }));
+  } catch (err) {
+    if (err instanceof EventModerationError) return sendModerationError(res, err);
+    throw err;
+  }
+});
+exhibitionModerationRouter.post("/:id/release", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = releaseSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const eventId = await linkedEventId(req.params.id);
+  if (!eventId) return res.status(409).json({ error: "This exhibition has no linked event." });
+  try {
+    res.json(await releaseEvent({ eventId, adminUserId: req.user!.id, note: parsed.data.note }));
+  } catch (err) {
+    if (err instanceof EventModerationError) return sendModerationError(res, err);
     throw err;
   }
 });

@@ -18,6 +18,7 @@ import { resolveOrganizerId } from "../lib/organizer";
 import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
 import { can, organizerRoleToRole } from "../lib/permissions";
 import { dateString } from "../lib/validation";
+import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
 import {
@@ -566,6 +567,11 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
   const { startDate, endDate, venueId, ...rest } = parsed.data;
   if (rest.status === "live" && existing.status !== "live" && (await isOrganizerOnboardingIncomplete(req.user!))) {
     return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  }
+
+  // A platform hold keeps the event off sale; only a super admin can release it.
+  if (rest.status === "live" && existing.status !== "live" && (await isEventHeld(existing.eventId))) {
+    return res.status(409).json({ error: EVENT_HELD_MESSAGE, code: "EVENT_ON_HOLD" });
   }
 
   // Cancelled is terminal: it was reached through the cancel flow, which refunded

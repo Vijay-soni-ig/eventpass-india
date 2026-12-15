@@ -27,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ExhibitionHoldControl } from "@/components/platform/ExhibitionHoldControl";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
@@ -272,7 +273,13 @@ export default function PlatformExhibitionDetail() {
             {exhibition.city ? ` · ${exhibition.city}` : ""}
           </p>
         </div>
+        <ExhibitionHoldControl exhibition={exhibition} />
       </div>
+      {exhibition.hold && (
+        <div role="status" className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+          On hold since {formatDateTime(exhibition.hold.heldAt)}. {exhibition.hold.reason}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard title="Stalls Booked" value={`${exhibition.bookedStalls}/${exhibition.totalStalls}`} icon={Store} />
