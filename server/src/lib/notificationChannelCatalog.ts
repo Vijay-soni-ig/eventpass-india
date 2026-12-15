@@ -60,6 +60,8 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "STALL_WAITLIST_OFFER", audience: "exhibitor", label: "Waitlist offers", description: "A stall you waited for is offered to you", recipientChannels: IN_APP },
   { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
+  { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "REFUND_REQUEST_DECIDED", audience: "attendee", label: "Refund request answered", description: "The organizer approves or declines your refund request", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", audience: "exhibitor", label: "Date or venue changed", description: "An event you exhibit at changes its date or venue", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CANCELLED_EXHIBITOR", audience: "exhibitor", label: "Event cancelled", description: "An event you exhibit at is cancelled", recipientChannels: IN_APP_EMAIL },
 

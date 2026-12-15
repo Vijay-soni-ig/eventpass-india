@@ -25,6 +25,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/event-ticket-reservations | Visitor reservation ownership |
 | /api/event-ticket-orders | Visitor order ownership |
 | /api/event-tickets | Organizer issued-ticket inventory |
+| /api/refund-requests | Visitor and exhibitor refund requests (own tickets or stalls only; the organizer decides under /api/organizer/payments) |
 | /api/event-ticket-check-ins | Scanner permission + event ownership |
 | /api/organizer/event-analytics | Organizer event ownership |
 | /api/personalization | Visitor personalization and recommendation profile |

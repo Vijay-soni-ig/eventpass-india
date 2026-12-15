@@ -16,6 +16,7 @@ import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } f
 import { formatPlace } from "@/lib/place";
 import { TicketHolderEditor } from "@/components/tickets/TicketHolderEditor";
 import { TicketTransferDialog } from "@/components/tickets/TicketTransferDialog";
+import { RefundRequestAction } from "@/components/refunds/RefundRequestAction";
 
 type TicketDetail = EventTicketRow & {
   eventDescription: string | null;
@@ -166,6 +167,7 @@ export default function EventTicketDetail() {
       <div className="space-y-2 border-t border-border pt-5 text-sm print:hidden">
         <h2 className="font-semibold">Changes and refunds</h2>
         <p className="whitespace-pre-line text-muted-foreground">{t.refundPolicy?.trim() || "The organizer hasn't published a refund policy for this event. Contact us and we'll help you reach them."}</p>
+        {isActive && isUpcoming && !t.checkedInAt && Number(t.orderTotalAmount) > 0 && t.orderStatus === "PAID" && <RefundRequestAction eventTicketId={t.id} eventTitle={t.eventTitle} />}
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to={`/event/${t.eventId}`} className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">Event details</Link>
           <Link to="/refund-policy" className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">ExhibitTix refund policy</Link>

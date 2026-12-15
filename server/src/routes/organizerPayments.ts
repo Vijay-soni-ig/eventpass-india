@@ -13,6 +13,7 @@ import { requestRefund, finalizeRefundSuccess, finalizeRefundFailure, getRefundT
 import { logAudit } from "../lib/audit";
 import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
 import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
+import { RefundRequestError, claimApproval, decideRefundRequestSchema, claimDecline, listOrganizerRefundRequests, loadDecidableRequest, recordDecision, releaseApproval } from "../lib/refundRequests";
 import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
 
 const router = Router();
@@ -107,6 +108,57 @@ async function loadOrganizerPayment(
     ?? payment.stallBooking?.exhibition.organizerId;
   return actualOrganizerId === organizerId ? payment : null;
 }
+
+// Refund requests from visitors (one ticket) and exhibitors (a stall). Declared before the
+// "/:paymentId" routes. Approving runs the normal refund pipeline below with the same permission
+// re-check, so a request can never refund more than the payment itself allows.
+router.get("/refund-requests", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to view payments" });
+  const status = typeof req.query.status === "string" ? req.query.status.toUpperCase() : undefined;
+  res.json({ requests: await listOrganizerRefundRequests(organizerIds, status) });
+});
+
+router.post("/refund-requests/:id/decision", financialMutationRateLimit, async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "payment:manage");
+  if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to manage payments" });
+  const parsed = decideRefundRequestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  if (parsed.data.decision === "DECLINE" && !parsed.data.note) return res.status(400).json({ error: "Tell them why you are declining" });
+  try {
+    const request = await loadDecidableRequest(req.params.id, organizerIds);
+    if (parsed.data.decision === "DECLINE") {
+      if (!(await claimDecline(request.id))) return res.status(409).json({ error: "This request was already decided" });
+      await recordDecision(request, { decidedByUserId: req.user!.id, approved: false, note: parsed.data.note });
+      return res.json({ status: "DECLINED" });
+    }
+    if (!(await claimApproval(request.id, req.user!.id))) return res.status(409).json({ error: "This request was already decided" });
+    try {
+      const organizerId = request.organizerId;
+      const { refund } = await requestRefund({
+        paymentId: request.paymentId,
+        reason: "CUSTOMER_REQUEST",
+        reasonNote: request.reason.slice(0, 1000),
+        idempotencyKey: `refund-request-${request.id}`,
+        requestedByUserId: req.user!.id,
+        eventTicketId: request.eventTicketId ?? undefined,
+      }, async (tx) => {
+        if (!(await lockAndCheckOrganizerPaymentPermission(tx, organizerId, req.user!, "payment:manage"))) throw new OrganizerPaymentAccessError();
+        if (await findPaymentOrganizerId(request.paymentId, tx) !== organizerId) throw new OrganizerPaymentAccessError();
+      });
+      await recordDecision(request, { decidedByUserId: req.user!.id, approved: true, note: parsed.data.note, refundId: refund.id });
+      return res.json({ status: "APPROVED", refundId: refund.id });
+    } catch (error) {
+      await releaseApproval(request.id);
+      throw error;
+    }
+  } catch (err) {
+    if (err instanceof RefundRequestError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof OrganizerPaymentAccessError) return res.status(404).json({ error: "Refund request not found" });
+    if (err instanceof RefundError) return res.status(err.code === "EXCEEDS_REMAINING" || err.code === "INVALID_AMOUNT" || err.code === "FREE_PAYMENT" || err.code === "PAYMENT_NOT_REFUNDABLE" ? 400 : 404).json({ error: err.message, code: err.code });
+    throw err;
+  }
+});
 
 router.get("/", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");

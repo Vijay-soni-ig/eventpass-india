@@ -54,6 +54,8 @@ model User {
   dataRequests                       DataRequest[]                     @relation("DataRequestSubject")
   consentRecords                     ConsentRecord[]
   dataRequestsResolved               DataRequest[]                     @relation("DataRequestResolver")
+  refundRequests                     RefundRequest[]                   @relation("RefundRequester")
+  refundRequestsDecided              RefundRequest[]                   @relation("RefundRequestDecider")
   documentsUploaded                  Document[]
   documentsReviewed                  Document[]                        @relation("DocumentReviewedBy")
   refundsRequested                   Refund[]
@@ -918,6 +920,8 @@ enum NotificationType {
   EVENT_SCHEDULE_CHANGED_ATTENDEE
   EVENT_SCHEDULE_CHANGED_EXHIBITOR
   EVENT_TICKETS_CONFIRMED
+  REFUND_REQUESTED
+  REFUND_REQUEST_DECIDED
 }
 
 model Notification {
@@ -1137,28 +1141,28 @@ enum Visibility {
 }
 
 model Exhibition {
-  id                   String                @id @default(uuid())
+  id                            String                @id @default(uuid())
   /// When true, an application from a KYC-verified, non-suspended business is approved on submit. Off by default.
-  autoApproveVerifiedExhibitors Boolean @default(false)
-  ownerId              String
-  owner                User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  organizerId          String
-  organizer            Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  name                 String
-  category             String?
-  description          String?
-  venue                String?
-  city                 String?
-  startDate            DateTime?             @db.Date
-  endDate              DateTime?             @db.Date
-  coverImageUrl        String?
-  floorPlanUrl         String?
-  status               ExhibitionStatus      @default(draft)
-  visibility           Visibility            @default(public)
-  refundPolicy         String?
-  terms                String?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
+  autoApproveVerifiedExhibitors Boolean               @default(false)
+  ownerId                       String
+  owner                         User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  organizerId                   String
+  organizer                     Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  name                          String
+  category                      String?
+  description                   String?
+  venue                         String?
+  city                          String?
+  startDate                     DateTime?             @db.Date
+  endDate                       DateTime?             @db.Date
+  coverImageUrl                 String?
+  floorPlanUrl                  String?
+  status                        ExhibitionStatus      @default(draft)
+  visibility                    Visibility            @default(public)
+  refundPolicy                  String?
+  terms                         String?
+  createdAt                     DateTime              @default(now())
+  updatedAt                     DateTime              @updatedAt
   // ETX-EVENT-001B — link to this Exhibition's universal Event row.
   // Nullable and unenforced by any route: Exhibition remains the sole
   // operational source of truth (payments/bookings/floor-plan/etc. still
@@ -1168,22 +1172,22 @@ model Exhibition {
   // application routes yet (no dual-write until ETX-EVENT-001C+), so a
   // freshly created Exhibition has eventId = null until the backfill next
   // runs. See docs/product/UNIVERSAL_EVENT_FOUNDATION.md.
-  eventId              String?               @unique
-  event                Event?                @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  ticketTypes          TicketType[]
-  stalls               Stall[]
-  addOns               ExhibitionAddOn[]
-  ticketBookings       TicketBooking[]
-  stallBookings        StallBooking[]
-  exhibitionExhibitors ExhibitionExhibitor[]
-  savedByUsers         SavedExhibition[]
-  media                ExhibitionMedia[]
-  schedules            ExhibitionSchedule[]
-  faqs                 ExhibitionFAQ[]
-  highlights           ExhibitionHighlight[]
-  audiences            ExhibitionAudience[]
-  floorPlans           FloorPlan[]
-  halls                ExhibitionHall[]
+  eventId                       String?               @unique
+  event                         Event?                @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  ticketTypes                   TicketType[]
+  stalls                        Stall[]
+  addOns                        ExhibitionAddOn[]
+  ticketBookings                TicketBooking[]
+  stallBookings                 StallBooking[]
+  exhibitionExhibitors          ExhibitionExhibitor[]
+  savedByUsers                  SavedExhibition[]
+  media                         ExhibitionMedia[]
+  schedules                     ExhibitionSchedule[]
+  faqs                          ExhibitionFAQ[]
+  highlights                    ExhibitionHighlight[]
+  audiences                     ExhibitionAudience[]
+  floorPlans                    FloorPlan[]
+  halls                         ExhibitionHall[]
 
   @@index([ownerId])
   @@index([organizerId])
@@ -1965,6 +1969,7 @@ model Payment {
   stallBooking           StallBooking?
   events                 PaymentEvent[]
   refunds                Refund[]
+  refundRequests         RefundRequest[]
   eventTicketOrder       EventTicketOrder?
   eventCancellationItems EventCancellationItem[]
   planPurchase           PlanPurchase?
@@ -2797,6 +2802,7 @@ model EventTicket {
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
   refunds            Refund[]
+  refundRequests     RefundRequest[]
   transfers          EventTicketTransfer[]
 
   @@index([userId, status, createdAt])
@@ -4080,4 +4086,41 @@ model EventInterest {
   @@unique([eventId, userId])
   @@index([userId, createdAt])
   @@map("event_interests")
+}
+
+enum RefundRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  WITHDRAWN
+}
+
+/// A visitor's request to cancel one paid ticket, or an exhibitor's request to cancel a paid stall,
+/// for the organizer to approve or decline. Approving runs the normal refund pipeline (refundService).
+model RefundRequest {
+  id              String              @id @default(uuid())
+  paymentId       String
+  payment         Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  /// Set for a single-ticket request; null when the whole payment (a stall) is meant.
+  eventTicketId   String?
+  eventTicket     EventTicket?        @relation(fields: [eventTicketId], references: [id], onDelete: SetNull)
+  /// "TICKET" or "STALL".
+  kind            String
+  /// Tenant owner, copied from the event or exhibition when the request is made.
+  organizerId     String
+  requesterUserId String
+  requester       User                @relation("RefundRequester", fields: [requesterUserId], references: [id], onDelete: Restrict)
+  reason          String
+  status          RefundRequestStatus @default(PENDING)
+  decisionNote    String?
+  decidedByUserId String?
+  decidedBy       User?               @relation("RefundRequestDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  refundId        String?
+  createdAt       DateTime            @default(now())
+  decidedAt       DateTime?
+
+  @@index([organizerId, status, createdAt])
+  @@index([requesterUserId, createdAt])
+  @@index([paymentId, status])
+  @@map("refund_requests")
 }

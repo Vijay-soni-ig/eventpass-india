@@ -295,6 +295,37 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     render: ({ payload }) => renderFollowerTemplate(payload, "Your event is today", "An event you have a ticket or a seat for is today.", "/my-tickets"),
   },
 
+  REFUND_REQUESTED: {
+    key: "refund-requested",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const what = payload.kind === "STALL" ? "a stall booking" : "a ticket";
+      return {
+        title: `Refund request for ${title}`,
+        body: `Someone asked for a refund on ${what} for ${title}. Review it in Payments and approve or decline it.`,
+        actionUrl: "/organizer/payments",
+      };
+    },
+  },
+  REFUND_REQUEST_DECIDED: {
+    key: "refund-request-decided",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const approved = payload.approved === true;
+      const note = stringValue(payload, "note", "");
+      const noteSentence = note ? ` Organizer's note: "${note.slice(0, 300)}"` : "";
+      return {
+        title: approved ? "Your refund was approved" : "Your refund request was declined",
+        body: approved
+          ? `The organizer approved your refund and we've started it. Banks usually take 5 to 7 working days to show it.${noteSentence}`
+          : `The organizer declined your refund request.${noteSentence}`,
+        actionUrl: payload.kind === "STALL" ? "/exhibitor-dashboard/participations" : "/my-tickets",
+      };
+    },
+  },
   EVENT_SCHEDULE_CHANGED_ATTENDEE: {
     key: "event-schedule-changed-attendee",
     version: 1,
