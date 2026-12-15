@@ -21,6 +21,7 @@ import { PAYMENT_TYPE_LABEL, PAYMENT_VIEWS, canOfferRefund, paymentQuery, paymen
 import { useOrganizerPaymentsOverview } from "@/hooks/organizer/useOrganizerPayments";
 import { RefundDialog } from "@/components/organizer/payments/RefundDialog";
 import { DirectPaymentsAwaiting } from "@/components/organizer/payments/DirectPaymentsAwaiting";
+import { RefundRequestsAwaiting } from "@/components/organizer/payments/RefundRequestsAwaiting";
 
 /**
  * Every payment taken for the organizer's events: ticket orders, older
@@ -94,6 +95,7 @@ export default function OrganizerPayments() {
       />
 
       <DirectPaymentsAwaiting canManage={canManage} />
+      <RefundRequestsAwaiting canManage={canManage} />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

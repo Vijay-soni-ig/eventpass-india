@@ -1,3 +1,4 @@
+import { RefundRequestAction } from "@/components/refunds/RefundRequestAction";
 import { compareStallCodes } from "@/lib/stallCodes";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -461,6 +462,9 @@ export default function MyParticipations() {
                             ? "Review booking & pay"
                             : "Review booking"}
                       </Button>
+                    )}
+                    {canManage && p.status === "confirmed" && Number(reservedStall?.price ?? 0) > 0 && (
+                      <RefundRequestAction participationId={p.id} eventTitle={p.exhibition?.name ?? "this event"} />
                     )}
                     {canManage && cancellable && (
                       <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelId(p.id)}>

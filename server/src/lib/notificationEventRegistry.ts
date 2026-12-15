@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import type { NotificationChannel } from "./notificationOutboxService";
 import { getNotificationTemplate } from "./notificationTemplates";
+import { can, organizerRoleToRole } from "./permissions";
 
 export interface ResolvedNotificationRecipient {
   userId: string;
@@ -296,6 +297,19 @@ async function resolveCancelledEventExhibitor(
   return recipients.map((recipient) => ({ userId: recipient.userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 
+// A visitor or exhibitor asked for a refund: everyone on the organizer team who may manage payments.
+async function resolveRefundRequestedRecipients(payload: Record<string, unknown>): Promise<ResolvedNotificationRecipient[]> {
+  const organizerId = typeof payload.organizerId === "string" ? payload.organizerId : null;
+  if (!organizerId) return [];
+  const organizer = await prisma.organizer.findUnique({
+    where: { id: organizerId },
+    select: { suspended: true, memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true } } },
+  });
+  if (!organizer || organizer.suspended) return [];
+  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && can(organizerRoleToRole(m.role), "payment:manage")).map((m) => m.userId as string))];
+  return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
+}
+
 /** Central event registry. Recipient resolution is always server-side. */
 export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = {
   EVENT_PUBLISHED: { eventType: "EVENT_PUBLISHED", resolveRecipients: resolveFollowerRecipients },
@@ -336,6 +350,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_REMINDER_DAY_BEFORE: { eventType: "EVENT_REMINDER_DAY_BEFORE", resolveRecipients: resolveRegistrationRecipient },
   EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
+  REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
+  REFUND_REQUEST_DECIDED: { eventType: "REFUND_REQUEST_DECIDED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SCHEDULE_CHANGED_ATTENDEE: { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SCHEDULE_CHANGED_EXHIBITOR: { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
 };
