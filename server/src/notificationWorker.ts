@@ -4,6 +4,7 @@ import { runDispatcherTick } from "./lib/notificationDispatcher";
 import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
+import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -55,6 +56,13 @@ async function main(): Promise<void> {
             workerId,
             message: error instanceof Error ? error.message : "Unknown event reminder error",
           }));
+        }
+        // Once-only "you left tickets behind" notes for holds that ran out unpaid.
+        try {
+          const left = await runAbandonedCheckoutTick();
+          if (left > 0) console.log(JSON.stringify({ event: "abandoned_checkout_reminders_queued", workerId, count: left }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "abandoned_checkout_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();
