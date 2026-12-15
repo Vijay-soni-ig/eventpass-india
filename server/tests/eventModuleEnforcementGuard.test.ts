@@ -42,6 +42,7 @@ const ENFORCED: Record<string, string[]> = {
   "eventTicketCheckIn.ts": ["CHECK_IN"],
   "eventTicketOrders.ts": ["TICKETING"],
   "eventTicketReservations.ts": ["TICKETING"],
+  "eventTicketWaitlist.ts": ["TICKETING"],
   "eventTickets.ts": ["TICKETING"],
   "eventVendorSpecialization.ts": ["VENDORS"],
   "eventVendors.ts": ["VENDORS"],
@@ -90,6 +91,7 @@ test("an exempt file is never also listed as enforced", () => {
  */
 const DELEGATED_GATES: Record<string, string> = {
   "eventTicketReservations.ts": "lib/eventTicketHolds.ts",
+  "eventTicketWaitlist.ts": "lib/ticketWaitlist.ts",
 };
 
 for (const [file, modules] of Object.entries(ENFORCED)) {
