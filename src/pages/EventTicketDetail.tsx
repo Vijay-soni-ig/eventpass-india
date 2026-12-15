@@ -48,6 +48,7 @@ function hoursBetween(start: ReturnType<typeof clock>, end: ReturnType<typeof cl
 export default function EventTicketDetail() {
   const { ticketId } = useParams();
   const [downloading, setDownloading] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && data?.ticket.status === "ACTIVE", retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
@@ -75,6 +76,18 @@ export default function EventTicketDetail() {
   const duration = hoursBetween(start, end);
   const isActive = t.status === "ACTIVE";
   const checkedInAt = t.checkedInAt ? new Date(t.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : null;
+
+  const emailAgain = async () => {
+    setEmailing(true);
+    try {
+      await api.post("/api/event-tickets/" + t.id + "/resend");
+      toast.success("We've emailed your ticket.");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Couldn't send the ticket. Please try again.");
+    } finally {
+      setEmailing(false);
+    }
+  };
 
   const downloadPdf = async () => {
     setDownloading(true);
@@ -149,6 +162,7 @@ export default function EventTicketDetail() {
     <div className="mt-6 space-y-5">
       {isUpcoming && (
         <div className="flex flex-wrap gap-2 print:hidden">
+          {isActive && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
           {isActive && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
           {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}

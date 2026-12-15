@@ -2,13 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
-import { eventTicketCheckInRateLimit } from "../middleware/rateLimit";
+import { eventTicketCheckInRateLimit, profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
 import { isPlatformAdmin, organizerIdsWithPermission } from "../lib/access";
 import { can, organizerRoleToRole } from "../lib/permissions";
 import { withLockedExhibitionAccess } from "../lib/lockedExhibitionAccess";
 import { generateQrDataUrl } from "../lib/qrcode";
 import { parseExhibitorPassToken } from "../lib/exhibitorPass";
 import { logAudit } from "../lib/audit";
+import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
 import { canCheckInForExhibitionStatus } from "../lib/scannerEligibility";
 import {
   MAX_VISITOR_EXPORT_ROWS,
@@ -334,6 +335,43 @@ router.get("/visitors/export", requireOrganizerAccess, async (req, res) => {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="visitors-${new Date().toISOString().slice(0, 10)}.csv"`);
   return res.send(csv);
+});
+
+// Support actions on one ticket from the Visitors list: send it again to its holder, or fix the
+// name on it. Needs the right to edit events; the ticket must belong to one of those organizers.
+router.post("/visitors/tickets/:ticketId/resend", requireOrganizerAccess, ticketPdfRateLimit, async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "event:update");
+  const result = await queueTicketResend(req.params.ticketId, { organizerIds });
+  if (!result.ok) {
+    const status = result.reason === "not_found" ? 404 : result.reason === "throttled" ? 429 : 409;
+    return res.status(status).json({ error: RESEND_MESSAGES[result.reason], code: `TICKET_RESEND_${result.reason.toUpperCase()}` });
+  }
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicket.resent", entityType: "EventTicket", entityId: req.params.ticketId, metadata: { by: "organizer" } });
+  res.status(202).json({ message: "We've emailed the ticket to its holder." });
+});
+
+const organizerHolderSchema = z.object({ attendeeName: z.string().trim().min(2, "Enter the guest's full name").max(200) });
+
+router.patch("/visitors/tickets/:ticketId/holder", requireOrganizerAccess, profileMutationRateLimit, async (req, res) => {
+  const parsed = organizerHolderSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid details" });
+  const organizerIds = await organizerIdsWithPermission(req.user!, "event:update");
+  if (organizerIds.length === 0) return res.status(404).json({ error: "Ticket not found" });
+  const ticket = await prisma.eventTicket.findFirst({
+    where: { id: req.params.ticketId, event: { organizerId: { in: organizerIds } } },
+    select: { id: true, status: true, attendeeName: true, event: { select: { status: true, archivedAt: true, endDate: true } } },
+  });
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  const ended = ticket.event.endDate && ticket.event.endDate.getTime() + 86_400_000 < Date.now();
+  if (ticket.status !== "ACTIVE") return res.status(409).json({ error: "Only a ticket that hasn't been used, cancelled or refunded can be changed." });
+  if (ticket.event.archivedAt || ticket.event.status === "CANCELLED" || ticket.event.status === "COMPLETED" || ended) {
+    return res.status(409).json({ error: "This event is over or cancelled, so its tickets can't be changed." });
+  }
+  // Same guard as the holder's own change: only an unused ticket, and the status is re-checked in the write.
+  const updated = await prisma.eventTicket.updateMany({ where: { id: ticket.id, status: "ACTIVE" }, data: { attendeeName: parsed.data.attendeeName } });
+  if (updated.count !== 1) return res.status(409).json({ error: "This ticket changed while you were editing it. Reload and try again." });
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicket.holder_changed", entityType: "EventTicket", entityId: ticket.id, metadata: { fromName: ticket.attendeeName, toName: parsed.data.attendeeName, by: "organizer" } });
+  res.json({ ticket: { id: ticket.id, attendeeName: parsed.data.attendeeName } });
 });
 
 // -------- Ticket types: every ticket type across the organizer's events, with sales --------
