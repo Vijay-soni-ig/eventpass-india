@@ -38,6 +38,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/exhibitions | Organizer-owned Exhibition compatibility module |
 | /api/events | Organizer-owned canonical Event, venue allocation, and event modules |
 | /api/event-categories | Canonical category reads |
+| /api/platform/event-reviews | Super-admin queue: approve or reject an event waiting for pre-live review |
 | /api/platform/event-categories | Super-admin category management |
 | /api/event-languages | Organizer reads of the active event languages |
 | /api/platform/event-languages | Super-admin event language management |

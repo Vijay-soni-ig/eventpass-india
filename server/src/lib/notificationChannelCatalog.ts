@@ -63,6 +63,8 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_WAITLIST_SPOT", audience: "attendee", label: "Waitlist ticket available", description: "When a sold-out ticket you are waiting for frees up", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CHECKOUT_REMINDER", audience: "attendee", label: "Tickets left behind", description: "One reminder when you started buying tickets and didn't finish", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_REVIEW_APPROVED", audience: "organizer", label: "Event approved to go live", description: "Our team approved your event, so you can publish it", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_REVIEW_REJECTED", audience: "organizer", label: "Event needs changes", description: "Our team could not approve your event yet and says what to fix", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_HELD_BY_ADMIN", audience: "organizer", label: "Event put on hold", description: "The ExhibitTix team took your event off sale for review", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_HOLD_RELEASED", audience: "organizer", label: "Event hold lifted", description: "The review is finished and your event is back", recipientChannels: IN_APP_EMAIL },
   { eventType: "PAYMENT_DISPUTE_OPENED", audience: "organizer", label: "Payment disputes", description: "A customer's bank disputes a payment (team members who manage payments)", recipientChannels: IN_APP_EMAIL },

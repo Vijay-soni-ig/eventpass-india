@@ -151,6 +151,8 @@ model Organizer {
   logoUrl               String?
   brandPrimaryColor     String?
   brandSecondaryColor   String?
+  /// Set when a super admin approves one of this organizer's events; later events skip the pre-live review.
+  eventReviewTrustedAt  DateTime?
   kycStatus             KycStatus                       @default(pending)
   bankAccountName       String?
   bankAccountNumber     String?
@@ -937,6 +939,8 @@ enum NotificationType {
   EVENT_HELD_BY_ADMIN
   EVENT_CHECKOUT_REMINDER
   EVENT_WAITLIST_SPOT
+  EVENT_REVIEW_APPROVED
+  EVENT_REVIEW_REJECTED
   EVENT_HOLD_RELEASED
 }
 
@@ -2316,6 +2320,8 @@ model PlatformSettings {
   allowExhibitionCreation    Boolean  @default(true)
   maintenanceMode            Boolean  @default(false)
   maintenanceMessage         String?
+  /// New organizers' first event is checked by a super admin before it can go live.
+  requireEventReview         Boolean  @default(false)
   updatedAt                  DateTime @updatedAt
   updatedByUserId            String?
 
@@ -2619,6 +2625,13 @@ model Event {
   moderationReason            String?
   moderationHeldById          String?
   moderationPriorStatus       EventStatus?
+  // Pre-live review (only while PlatformSettings.requireEventReview is on and the organizer is not yet trusted).
+  // The organizer asks by trying to publish; a super admin approves or rejects. Approval does not publish.
+  reviewRequestedAt           DateTime?
+  reviewApprovedAt            DateTime?
+  reviewApprovedById          String?
+  reviewRejectedAt            DateTime?
+  reviewRejectionReason       String?
   moduleEnablements           EventModuleEnablement[]
   exhibitorParticipations     EventExhibitorParticipation[]
   registrations               EventRegistration[]

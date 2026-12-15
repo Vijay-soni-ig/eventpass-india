@@ -21,10 +21,11 @@ export function dataRequestSeverity(oldestCreatedAt: Date, now: number): { sever
  */
 export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAttentionItem[]> {
   const items: PlatformAttentionItem[] = [];
-  const [requests, oldest, disputes] = await Promise.all([
+  const [requests, oldest, disputes, reviews] = await Promise.all([
     prisma.dataRequest.count({ where: { status: "PENDING" } }),
     prisma.dataRequest.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     prisma.paymentDispute.findMany({ where: { status: { in: ["OPEN", "UNDER_REVIEW"] } }, select: { respondBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+    prisma.event.findMany({ where: { reviewRequestedAt: { not: null }, reviewApprovedAt: null, reviewRejectedAt: null, archivedAt: null }, select: { reviewRequestedAt: true }, orderBy: { reviewRequestedAt: "asc" } }),
   ]);
 
   if (requests > 0 && oldest) {
@@ -51,6 +52,18 @@ export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAt
       timestamp: disputes[0].createdAt,
       actionLabel: "View payments",
       actionHref: "/platform/payments",
+    });
+  }
+
+  if (reviews.length > 0 && reviews[0].reviewRequestedAt) {
+    items.push({
+      id: "event-reviews-waiting",
+      severity: "warning",
+      title: "Events waiting for review",
+      context: `${reviews.length} event${reviews.length === 1 ? "" : "s"} waiting for approval before going live. The organizer cannot publish until you decide.`,
+      timestamp: reviews[0].reviewRequestedAt,
+      actionLabel: "Review events",
+      actionHref: "/platform/event-reviews",
     });
   }
   return items;

@@ -349,6 +349,33 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_REVIEW_APPROVED: {
+    key: "event-review-approved",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      return {
+        title: `${title} is approved`,
+        body: `Our team has reviewed ${title}. You can publish it now. Your later events will not need this review.`,
+        actionUrl: stringValue(payload, "actionUrl", "/organizer/events"),
+      };
+    },
+  },
+  EVENT_REVIEW_REJECTED: {
+    key: "event-review-rejected",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const reason = stringValue(payload, "reason", "");
+      return {
+        title: `${title} needs changes before it can go live`,
+        body: `Our team reviewed ${title} and could not approve it yet.${reason ? ` Reason: ${reason}` : ""} Fix this and publish again to send it back for review.`,
+        actionUrl: stringValue(payload, "actionUrl", "/organizer/events"),
+      };
+    },
+  },
   EVENT_HELD_BY_ADMIN: {
     key: "event-held-by-admin",
     version: 1,

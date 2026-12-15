@@ -11,6 +11,7 @@ import { uploadEventCover, fileUrl, handleUpload } from "../middleware/upload";
 import { organizerIdsWithPermission } from "../lib/access";
 import { dateString, timeString } from "../lib/validation";
 import { EVENT_HELD_MESSAGE } from "../lib/eventModeration";
+import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
 import { logAudit } from "../lib/audit";
 import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
@@ -474,6 +475,9 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   // published Event, but apply the same server-authoritative readiness and
   // venue-conflict validation as POST /api/events/:id/publish.
   if (rest.status === "PUBLISHED") {
+    if (await reviewAppliesToNewEvent(organizerId)) {
+      return res.status(409).json({ error: EVENT_REVIEW_SAVE_DRAFT_MESSAGE, code: "EVENT_REVIEW_REQUIRED" });
+    }
     try {
       assertEventPublishReady({
         title: rest.title,
@@ -899,6 +903,7 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
   if (existing.status === "PUBLISHED") return res.json({ event: existing });
   if (existing.moderationHeldAt) return res.status(409).json({ error: EVENT_HELD_MESSAGE, code: "EVENT_ON_HOLD" });
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  if (await requireReviewBeforeLive(existing.id, req.user!.id)) return res.status(409).json({ error: EVENT_REVIEW_REQUIRED_MESSAGE, code: "EVENT_REVIEW_REQUIRED" });
 
   try {
     assertEventPublishReady({

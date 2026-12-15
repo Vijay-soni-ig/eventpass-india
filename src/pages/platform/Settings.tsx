@@ -222,6 +222,13 @@ export default function PlatformSettings() {
                 </div>
                 <Switch checked={form.allowExhibitionCreation} onCheckedChange={(v) => set("allowExhibitionCreation", v)} aria-label="Allow new events and exhibitions" />
               </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Review a new organizer's first event before it goes live</p>
+                  <p className="text-xs text-muted-foreground">{form.requireEventReview ? "On: you approve each new organizer's first event from Event reviews. Later events skip it." : "Off: organizers publish on their own."}</p>
+                </div>
+                <Switch checked={form.requireEventReview} onCheckedChange={(v) => set("requireEventReview", v)} aria-label="Review first events before they go live" />
+              </div>
             </div>
           )}
 

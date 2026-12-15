@@ -1231,6 +1231,8 @@ export interface PlatformSettingsData {
   grievanceOfficerEmail: string | null;
   allowOrganizerRegistration: boolean;
   allowExhibitionCreation: boolean;
+  /** A new organizer's first event needs a super admin's approval before it can go live. */
+  requireEventReview: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string | null;
   updatedAt: string;
@@ -1779,6 +1781,41 @@ export function useUpdateLaunchOffers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["platform-launch-offers"] });
       queryClient.invalidateQueries({ queryKey: ["public-plans"] });
+    },
+  });
+}
+
+
+// -------- Pre-live event review --------
+
+export interface PendingEventReview {
+  id: string;
+  title: string;
+  eventType: string;
+  city: string | null;
+  venue: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+  reviewRequestedAt: string;
+  organizer: { id: string; name: string; kycStatus: string };
+}
+
+export function usePlatformEventReviews() {
+  return useQuery({
+    queryKey: ["platform-event-reviews"],
+    queryFn: () => api.get<{ events: PendingEventReview[] }>("/api/platform/event-reviews").then((r) => r.events),
+  });
+}
+
+export function useDecideEventReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { eventId: string; decision: "approve" | "reject"; reason?: string }) =>
+      api.post(`/api/platform/event-reviews/${input.eventId}/${input.decision}`, input.decision === "reject" ? { reason: input.reason } : {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["platform-event-reviews"] });
+      queryClient.invalidateQueries({ queryKey: ["platform-dashboard"] });
     },
   });
 }
