@@ -6,6 +6,8 @@ import { Users, Search, Download, ChevronLeft, ChevronRight } from "lucide-react
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -46,6 +48,11 @@ export default function OrganizerVisitors() {
   const [refundingId, setRefundingId] = useState<string | null>(null);
   const { user } = useAuth();
   const canRefund = hasOrganizerPermission(user?.roles, "payment:manage");
+  const canEdit = hasOrganizerPermission(user?.roles, "event:update");
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<VisitorRow | null>(null);
+  const [newName, setNewName] = useState("");
+  const [savingName, setSavingName] = useState(false);
   const confirm = useConfirm();
   const queryClient = useQueryClient();
 
@@ -67,6 +74,33 @@ export default function OrganizerVisitors() {
   };
 
   /** Return one ticket's money: its share of what the order paid. The others in the order stay valid. */
+  const resendTicket = async (row: VisitorRow) => {
+    setResendingId(row.id);
+    try {
+      await api.post(`/api/bookings/visitors/tickets/${row.id}/resend`);
+      toast.success("Ticket emailed to its holder.");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Couldn't send this ticket");
+    } finally {
+      setResendingId(null);
+    }
+  };
+
+  const saveName = async () => {
+    if (!renaming) return;
+    setSavingName(true);
+    try {
+      await api.patch(`/api/bookings/visitors/tickets/${renaming.id}/holder`, { attendeeName: newName.trim() });
+      toast.success("Name updated.");
+      setRenaming(null);
+      void queryClient.invalidateQueries({ queryKey: ["organizer-visitors"] });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Couldn't change the name");
+    } finally {
+      setSavingName(false);
+    }
+  };
+
   const refundTicket = async (row: VisitorRow) => {
     if (!row.paymentId) return;
     const ok = await confirm({
@@ -210,7 +244,7 @@ export default function OrganizerVisitors() {
                       <th className="text-left p-4 text-sm font-medium">Ticket</th>
                       <th className="text-left p-4 text-sm font-medium">Status</th>
                       <th className="text-left p-4 text-sm font-medium">Issued on</th>
-                      {canRefund && <th className="p-4"><span className="sr-only">Actions</span></th>}
+                      {(canRefund || canEdit) && <th className="p-4"><span className="sr-only">Actions</span></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -248,13 +282,25 @@ export default function OrganizerVisitors() {
                             )}
                           </td>
                           <td className="p-4 text-muted-foreground whitespace-nowrap">{formatDate(row.issuedAt)}</td>
-                          {canRefund && (
+                          {(canRefund || canEdit) && (
                             <td className="p-4 text-right">
-                              {row.source === "ticket" && row.status === "active" && row.paymentId && (
-                                <Button size="sm" variant="outline" disabled={refundingId === row.id} onClick={() => void refundTicket(row)} aria-label={`Refund ${row.name || "this"}'s ticket`}>
-                                  {refundingId === row.id ? "Refunding…" : "Refund"}
-                                </Button>
-                              )}
+                              <div className="flex flex-wrap justify-end gap-2">
+                                {canEdit && row.source === "ticket" && row.status === "active" && (
+                                  <>
+                                    <Button size="sm" variant="ghost" disabled={resendingId === row.id} onClick={() => void resendTicket(row)} aria-label={`Resend ${row.name || "this"}'s ticket`}>
+                                      {resendingId === row.id ? "Sending…" : "Resend"}
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={() => { setRenaming(row); setNewName(row.name ?? ""); }} aria-label={`Change the name on ${row.name || "this"}'s ticket`}>
+                                      Edit name
+                                    </Button>
+                                  </>
+                                )}
+                                {canRefund && row.source === "ticket" && row.status === "active" && row.paymentId && (
+                                  <Button size="sm" variant="outline" disabled={refundingId === row.id} onClick={() => void refundTicket(row)} aria-label={`Refund ${row.name || "this"}'s ticket`}>
+                                    {refundingId === row.id ? "Refunding…" : "Refund"}
+                                  </Button>
+                                )}
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -282,6 +328,22 @@ export default function OrganizerVisitors() {
           )}
         </>
       )}
+      <Dialog open={!!renaming} onOpenChange={(open) => !open && setRenaming(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change the name on this ticket</DialogTitle>
+            <DialogDescription>The QR code stays the same. Only an unused ticket can be changed.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="ticket-holder-name">Full name</Label>
+            <Input id="ticket-holder-name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={200} />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRenaming(null)}>Keep as is</Button>
+            <Button onClick={() => void saveName()} disabled={savingName || newName.trim().length < 2}>Save name</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

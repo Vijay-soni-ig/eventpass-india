@@ -7,6 +7,7 @@ import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
 const router = Router();
@@ -59,6 +60,17 @@ router.get("/:id", async (req, res) => {
   );
   if (!rows[0]) return res.status(404).json({ error: "Ticket not found" });
   res.json({ ticket: rows[0] });
+});
+
+/** Lost the confirmation email? Sends the ticket's PDF to the account that holds it. */
+router.post("/:id/resend", ticketPdfRateLimit, async (req, res) => {
+  const result = await queueTicketResend(req.params.id, { holderUserId: req.user!.id });
+  if (!result.ok) {
+    const status = result.reason === "not_found" ? 404 : result.reason === "throttled" ? 429 : 409;
+    return res.status(status).json({ error: RESEND_MESSAGES[result.reason], code: `TICKET_RESEND_${result.reason.toUpperCase()}` });
+  }
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicket.resent", entityType: "EventTicket", entityId: req.params.id, metadata: { by: "holder" } });
+  res.status(202).json({ message: "We've emailed your ticket." });
 });
 
 const holderSchema = z.object({
