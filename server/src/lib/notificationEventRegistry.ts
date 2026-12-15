@@ -108,6 +108,15 @@ async function resolveRegistrationRecipient(
 }
 
 
+// Ticket confirmation: only the buyer, by email (with the PDF attached) and in the app.
+async function resolveTicketConfirmationRecipient(
+  payload: Record<string, unknown>,
+  entityId: string,
+): Promise<ResolvedNotificationRecipient[]> {
+  const recipients = await resolveRegistrationRecipient(payload, entityId);
+  return recipients.map((recipient) => ({ userId: recipient.userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
+}
+
 async function resolveExhibitorKycRecipients(
   _payload: Record<string, unknown>,
   businessId: string,
@@ -323,6 +332,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   SUPPORT_INTERNAL_NOTE_ADDED: { eventType: "SUPPORT_INTERNAL_NOTE_ADDED", resolveRecipients: resolveAllSupportStaffRecipients },
   EVENT_CANCELLED_ATTENDEE: { eventType: "EVENT_CANCELLED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_TICKET_RECEIVED: { eventType: "EVENT_TICKET_RECEIVED", resolveRecipients: resolveRegistrationRecipient },
+  EVENT_TICKETS_CONFIRMED: { eventType: "EVENT_TICKETS_CONFIRMED", resolveRecipients: resolveTicketConfirmationRecipient },
   EVENT_REMINDER_DAY_BEFORE: { eventType: "EVENT_REMINDER_DAY_BEFORE", resolveRecipients: resolveRegistrationRecipient },
   EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },

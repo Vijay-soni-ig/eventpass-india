@@ -6,6 +6,7 @@ import { getPaymentProvider } from "./payments";
 import { getProviderForPayment, resolveCheckoutAccount } from "./paymentAccounts";
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
 import { issueEventTicketsForPaidOrder } from "./eventTicketIssuance";
+import { enqueueTicketConfirmation } from "./eventTicketConfirmation";
 import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhibitorLifecycleNotificationService";
 import { applyPlanPurchaseOutcome } from "./planPurchaseSettlement";
 import { applyAddOnOutcome } from "./addOnSettlement";
@@ -278,6 +279,7 @@ async function applyPaymentOutcomeInner(
       if (nextStatus === "paid" && !requiresRefund) {
         await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CONVERTED" } });
         await issueEventTicketsForPaidOrder(tx, order.id);
+        await enqueueTicketConfirmation(tx, order.id);
       } else if (nextStatus === "failed" || nextStatus === "cancelled") {
         await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CANCELLED", cancelledAt: new Date() } });
       }

@@ -266,6 +266,12 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "A ticket was sent to you", "Someone sent you an event ticket. You'll find it in My tickets.", "/my-tickets"),
   },
+  EVENT_TICKETS_CONFIRMED: {
+    key: "event-tickets-confirmed",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Your tickets are confirmed", "Your tickets are confirmed. You'll find them in My tickets.", "/my-tickets"),
+  },
   EVENT_REMINDER_DAY_BEFORE: {
     key: "event-reminder-day-before",
     version: 1,

@@ -81,6 +81,8 @@ export async function sendEmail(params: {
   content: RenderedContent;
   attempts: number;
   forceFailUntilAttempt?: number;
+  /** Optional file attachments (sent base64-encoded), for example a PDF ticket. */
+  attachments?: Array<{ filename: string; content: Buffer }>;
 }): Promise<SendResult> {
   if (shouldSimulateFailure(params.attempts, params.forceFailUntilAttempt)) {
     return { success: false, error: "Simulated transient provider failure (test-only)" };
@@ -132,6 +134,9 @@ export async function sendEmail(params: {
         to: [user.email],
         subject: params.content.title,
         text: `${params.content.body}\n\nView in ExhibitTix: ${params.content.actionUrl}`,
+        ...(params.attachments?.length
+          ? { attachments: params.attachments.map((file) => ({ filename: file.filename, content: file.content.toString("base64") })) }
+          : {}),
       }),
     });
     const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string };
