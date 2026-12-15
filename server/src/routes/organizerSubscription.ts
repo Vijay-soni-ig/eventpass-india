@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { financialMutationRateLimit } from "../middleware/rateLimit";
+import { buildPlanInvoice, PlanInvoiceError } from "../lib/planInvoice";
 import { applyReferralCode, listPlanPurchases, PlanPurchaseError, PURCHASABLE_PLAN_CODES, quotePlans, ReferralError, referralSummary, startPlanPurchase } from "../lib/planPurchase";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
@@ -85,6 +86,20 @@ router.get("/:organizerId/plans", async (req, res) => {
     referralSummary(req.params.organizerId),
   ]);
   res.json({ plans: quotes, founding, purchases, referral, canPurchase: purchaseIds.includes(req.params.organizerId) });
+});
+
+/** Printable invoice for one paid plan purchase. Same "payment:view" scope; another organizer's purchase is a 404. */
+router.get("/:organizerId/purchases/:purchaseId/invoice", async (req, res) => {
+  const viewIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (!viewIds.includes(req.params.organizerId)) {
+    return res.status(403).json({ error: "You do not have permission to view billing for this organizer" });
+  }
+  try {
+    res.json({ invoice: await buildPlanInvoice(req.params.organizerId, req.params.purchaseId) });
+  } catch (error) {
+    if (error instanceof PlanInvoiceError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
 });
 
 const purchaseSchema = z.object({ planCode: z.enum(PURCHASABLE_PLAN_CODES) }).strict();

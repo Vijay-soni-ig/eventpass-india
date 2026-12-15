@@ -60,6 +60,7 @@ const MyEventApplications = lazy(() => import("./pages/exhibitor/participations/
 const UniversalEventExhibitorApplications = lazy(() => import("./pages/organizer/events/UniversalEventExhibitorApplications"));
 const PaymentHistory = lazy(() => import("./pages/exhibitor/participations/PaymentHistory"));
 const BookingConfirmed = lazy(() => import("./pages/exhibitor/participations/BookingConfirmed"));
+const PlanInvoicePage = lazy(() => import("./pages/PlanInvoicePage"));
 const StallInvoicePage = lazy(() => import("./pages/exhibitor/participations/StallInvoicePage"));
 const Documents = lazy(() => import("./pages/exhibitor/documents/Documents"));
 const Leads = lazy(() => import("./pages/exhibitor/leads/Leads"));
@@ -219,6 +220,7 @@ const App = () => (
                 <Route path="/pricing" element={<Pricing />} />
 
                 {/* Printable invoice: guarded like the dashboard but rendered without its chrome so "Save as PDF" captures only the document. */}
+                <Route path="/organizer/plan/:organizerId/purchases/:purchaseId/invoice" element={<OrganizerRoute><PlanInvoicePage /></OrganizerRoute>} />
                 <Route path="/exhibitor-dashboard/participations/:id/invoice" element={<ExhibitorRoute><StallInvoicePage /></ExhibitorRoute>} />
 
                 <Route element={<ExhibitorRoute><ExhibitorDashboardLayout /></ExhibitorRoute>}>
