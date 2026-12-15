@@ -72,6 +72,7 @@ See also `ops/NOTIFICATION_DELIVERY_ROLLOUT.md`.
 - [ ] Resend → API keys → create a "Sending access" key → `RESEND_API_KEY`
 - [ ] `EMAIL_FROM=ExhibitTix <notifications@exhibittix.com>` (must be on the verified domain)
 - [ ] `NOTIFICATION_DISPATCHER_ENABLED=true` and start the worker profile (step 5). Without the worker, in-app/email notices (event cancelled, ticket issued…) stay queued.
+- [ ] Super admins: sign in, open Platform > Settings > Sign-in security and turn on two-factor sign-in (save the recovery codes). Once every admin has done it, set `REQUIRE_ADMIN_2FA=true` so admins without it are refused. Secrets are encrypted with `TWO_FACTOR_ENCRYPTION_KEY` (falls back to `JWT_SECRET`): set it once and never rotate it without re-enrolling admins.
 - [ ] Leave `NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS` empty in production (it is only enforced in staging)
 - [ ] Test: "Forgot password" for your own account → email arrives, link opens `https://exhibittix.com/...`
 - [ ] Test: guest checkout email code arrives

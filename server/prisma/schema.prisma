@@ -38,6 +38,14 @@ model User {
   termsAcceptedAt                    DateTime?
   // Set once the person proves they can read mail sent to this address (code, reset link, Google).
   emailVerifiedAt                    DateTime?
+  // Authenticator-app second factor (super admins). Secret is encrypted at rest; see lib/twoFactor.ts.
+  twoFactorSecretEnc                 String?
+  twoFactorEnabledAt                 DateTime?
+  // Last accepted 30-second step, so one code can't be used twice.
+  twoFactorLastStep                  Int?
+  twoFactorFailedCount               Int                               @default(0)
+  twoFactorLockedUntil               DateTime?
+  recoveryCodes                      UserRecoveryCode[]
   createdAt                          DateTime                          @default(now())
   updatedAt                          DateTime                          @updatedAt
   business                           ExhibitorBusiness?
@@ -4166,4 +4174,16 @@ model PaymentDispute {
   @@index([paymentId])
   @@index([status, respondBy])
   @@map("payment_disputes")
+}
+
+model UserRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("user_recovery_codes")
 }

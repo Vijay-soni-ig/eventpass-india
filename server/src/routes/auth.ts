@@ -16,6 +16,8 @@ import { authSessionMutationRateLimit, passwordChangeRateLimit } from "../middle
 import { resolveAuthAttemptLimit } from "../lib/authRateLimitConfig";
 import { isOrganizerRegistrationAllowed } from "../lib/platformPolicy";
 import { compareLoginPassword } from "../lib/authCredentials";
+import QRCode from "qrcode";
+import { adminTwoFactorRequired, beginEnrolment, checkSecondFactor, readChallenge, replaceRecoveryCodes, signChallenge } from "../lib/twoFactor";
 import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
 import { requestEmailLoginCode, verifyEmailLoginCode } from "../lib/emailLoginCode";
 import { logAudit } from "../lib/audit";
@@ -198,9 +200,102 @@ router.post("/login", authRateLimit, async (req, res) => {
     return res.status(403).json({ error: "This account has been suspended" });
   }
 
+  // A second factor is set up: the password alone opens nothing. Hand back a short-lived challenge instead of a session.
+  if (user.twoFactorEnabledAt) {
+    await logAudit({ actorUserId: user.id, action: "auth.login_second_factor_required", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
+    return res.json({ twoFactorRequired: true, challengeToken: signChallenge(user.id) });
+  }
+
   const token = await issueSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: "password", ip: requestIp(req) } });
   res.json({ token, user: await withRoles(user) });
+});
+
+// -------- Second factor (super admins) --------
+
+const secondFactorLoginSchema = z.object({ challengeToken: z.string().min(20).max(400), code: z.string().trim().min(6).max(20) });
+
+function secondFactorError(res: import("express").Response, reason: "locked" | "invalid") {
+  return reason === "locked"
+    ? res.status(429).json({ error: "Too many wrong codes. Wait 15 minutes and try again.", code: "TWO_FACTOR_LOCKED" })
+    : res.status(401).json({ error: "That code isn't right. Check your authenticator app and try again.", code: "TWO_FACTOR_INVALID" });
+}
+
+router.post("/login/2fa", authRateLimit, async (req, res) => {
+  const parsed = secondFactorLoginSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter the code from your authenticator app" });
+  const userId = readChallenge(parsed.data.challengeToken);
+  if (!userId) return res.status(401).json({ error: "Your sign-in timed out. Enter your password again.", code: "TWO_FACTOR_CHALLENGE_EXPIRED" });
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.twoFactorEnabledAt) return res.status(401).json({ error: "Your sign-in timed out. Enter your password again.", code: "TWO_FACTOR_CHALLENGE_EXPIRED" });
+  if (user.suspended) return res.status(403).json({ error: "This account has been suspended" });
+
+  const result = await checkSecondFactor(user, parsed.data.code);
+  if (!result.ok) {
+    await logAudit({ actorUserId: user.id, action: "auth.second_factor_failed", entityType: "User", entityId: user.id, metadata: { reason: result.reason, ip: requestIp(req) } });
+    return secondFactorError(res, result.reason);
+  }
+  const token = await issueSession(user.id);
+  await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: result.usedRecovery ? "password+recovery_code" : "password+totp", ip: requestIp(req) } });
+  res.json({ token, user: await withRoles(user), usedRecoveryCode: result.usedRecovery });
+});
+
+function requireAdminForTwoFactor(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) {
+  if (req.user?.platformRole !== "super_admin") return res.status(403).json({ error: "Two-factor sign-in is for platform administrators." });
+  next();
+}
+
+router.post("/2fa/setup", requireAuth, requireAdminForTwoFactor, authSessionMutationRateLimit, async (req, res) => {
+  if (req.user!.twoFactorEnabledAt) return res.status(409).json({ error: "Two-factor sign-in is already on. Turn it off first to set it up again." });
+  const { secret, otpauthUrl } = await beginEnrolment(req.user!);
+  res.json({ secret, otpauthUrl, qrDataUrl: await QRCode.toDataURL(otpauthUrl, { margin: 1, width: 220 }) });
+});
+
+const codeOnlySchema = z.object({ code: z.string().trim().min(6).max(20) });
+
+router.post("/2fa/enable", requireAuth, requireAdminForTwoFactor, authSessionMutationRateLimit, async (req, res) => {
+  const parsed = codeOnlySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter the 6-digit code from your authenticator app" });
+  const user = req.user!;
+  if (user.twoFactorEnabledAt) return res.status(409).json({ error: "Two-factor sign-in is already on." });
+  if (!user.twoFactorSecretEnc) return res.status(409).json({ error: "Start the setup first." });
+  const result = await checkSecondFactor(user, parsed.data.code, { enrolling: true });
+  if (!result.ok) return secondFactorError(res, result.reason);
+  await prisma.user.update({ where: { id: user.id }, data: { twoFactorEnabledAt: new Date() } });
+  const recoveryCodes = await replaceRecoveryCodes(user.id);
+  await logAudit({ actorUserId: user.id, action: "auth.two_factor_enabled", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
+  res.json({ enabled: true, recoveryCodes });
+});
+
+const disableSchema = z.object({ password: z.string().min(1).max(128), code: z.string().trim().min(6).max(20) });
+
+router.post("/2fa/disable", requireAuth, requireAdminForTwoFactor, authSessionMutationRateLimit, async (req, res) => {
+  const parsed = disableSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter your password and a code" });
+  const user = req.user!;
+  if (!user.twoFactorEnabledAt) return res.status(409).json({ error: "Two-factor sign-in is not on." });
+  if (adminTwoFactorRequired()) return res.status(409).json({ error: "Two-factor sign-in is required for administrators and can't be turned off." });
+  if (!(await compareLoginPassword(parsed.data.password, user.passwordHash))) return res.status(401).json({ error: "That password isn't right." });
+  const result = await checkSecondFactor(user, parsed.data.code);
+  if (!result.ok) return secondFactorError(res, result.reason);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { twoFactorSecretEnc: null, twoFactorEnabledAt: null, twoFactorLastStep: null, twoFactorFailedCount: 0, twoFactorLockedUntil: null } }),
+    prisma.userRecoveryCode.deleteMany({ where: { userId: user.id } }),
+  ]);
+  await logAudit({ actorUserId: user.id, action: "auth.two_factor_disabled", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
+  res.json({ enabled: false });
+});
+
+router.post("/2fa/recovery-codes", requireAuth, requireAdminForTwoFactor, authSessionMutationRateLimit, async (req, res) => {
+  const parsed = codeOnlySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a code from your authenticator app" });
+  const user = req.user!;
+  if (!user.twoFactorEnabledAt) return res.status(409).json({ error: "Two-factor sign-in is not on." });
+  const result = await checkSecondFactor(user, parsed.data.code);
+  if (!result.ok) return secondFactorError(res, result.reason);
+  const recoveryCodes = await replaceRecoveryCodes(user.id);
+  await logAudit({ actorUserId: user.id, action: "auth.recovery_codes_regenerated", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
+  res.json({ recoveryCodes });
 });
 
 // -------- Sign in with Google --------

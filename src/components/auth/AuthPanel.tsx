@@ -75,7 +75,10 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn, signUp, signInWithGoogle } = useAuth();
+  const { signIn, signUp, signInWithGoogle, completeTwoFactor } = useAuth();
+  // Set after the password step when the account has an authenticator app; null otherwise.
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [secondCode, setSecondCode] = useState('');
   const { data: googleClientId } = useGoogleClientId();
 
   const loginForm = useForm<LoginFormData>({
@@ -102,9 +105,13 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
 
   const handleLogin = async (data: LoginFormData) => {
     setIsLoading(true);
-    const { error, user: loggedInUser } = await signIn(data.email, data.password);
+    const { error, user: loggedInUser, challengeToken: pending } = await signIn(data.email, data.password);
     setIsLoading(false);
 
+    if (pending) {
+      setChallengeToken(pending);
+      return;
+    }
     if (error) {
       toast.error(
         error.message === 'Invalid login credentials'
@@ -114,6 +121,25 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
     } else {
       toast.success('You have successfully logged in.');
       if (loggedInUser) onAuthenticated(loggedInUser);
+    }
+  };
+
+  const handleSecondStep = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!challengeToken) return;
+    setIsLoading(true);
+    try {
+      const { user: signedIn } = await completeTwoFactor(challengeToken, secondCode.trim());
+      toast.success('You have successfully logged in.');
+      onAuthenticated(signedIn);
+    } catch (err) {
+      if (err instanceof ApiError && err.body?.code === 'TWO_FACTOR_CHALLENGE_EXPIRED') {
+        setChallengeToken(null);
+        setSecondCode('');
+      }
+      toast.error(err instanceof Error ? err.message : 'That code did not work. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -177,6 +203,28 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
       if (signedUpUser) onAuthenticated(signedUpUser);
     }
   };
+
+  if (challengeToken) {
+    return (
+      <form onSubmit={handleSecondStep} className="space-y-4" aria-label="Second step">
+        <div className="space-y-1">
+          <h2 className="font-display text-lg">Enter your code</h2>
+          <p className="text-sm text-muted-foreground">Open your authenticator app and type the 6-digit code. Lost your phone? Use one of your recovery codes instead.</p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="second-step-code">Authenticator or recovery code</Label>
+          <Input id="second-step-code" autoComplete="one-time-code" autoFocus value={secondCode} onChange={(e) => setSecondCode(e.target.value)} maxLength={20} />
+        </div>
+        <Button type="submit" className="w-full" disabled={isLoading || secondCode.trim().length < 6}>
+          {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          Verify and sign in
+        </Button>
+        <Button type="button" variant="ghost" className="w-full" onClick={() => { setChallengeToken(null); setSecondCode(''); }}>
+          Back to password
+        </Button>
+      </form>
+    );
+  }
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="w-full">

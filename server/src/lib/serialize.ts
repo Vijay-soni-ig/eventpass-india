@@ -9,6 +9,7 @@ export function serializeUser(user: User) {
     userType: user.userType,
     platformRole: user.platformRole,
     emailVerified: user.emailVerifiedAt != null,
+    twoFactorEnabled: user.twoFactorEnabledAt != null,
     createdAt: user.createdAt,
   };
 }
