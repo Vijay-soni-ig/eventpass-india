@@ -36,6 +36,8 @@ export interface AppUser {
   platformRole: 'super_admin' | null;
   /** False until the person enters the code mailed to their address. Never blocks buying. */
   emailVerified?: boolean;
+  /** Super admins who turned on the authenticator-app second step. */
+  twoFactorEnabled?: boolean;
   onboarding: OnboardingSummary;
   createdAt: string;
   roles: RoleContext;
@@ -55,7 +57,9 @@ interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
   signUp: (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras?: SignUpExtras) => Promise<{ error: Error | null; user: AppUser | null }>;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null }>;
+  /** When the account has a second step, `user` is null and `challengeToken` is set: finish with completeTwoFactor. */
+  signIn: (email: string, password: string) => Promise<{ error: Error | null; user: AppUser | null; challengeToken?: string }>;
+  completeTwoFactor: (challengeToken: string, code: string) => Promise<{ user: AppUser }>;
   /** Signs in with a Google ID token; creates the account on first use when sign-up details are given. Throws ApiError (code GOOGLE_NO_ACCOUNT when an account is needed). */
   signInWithGoogle: (input: GoogleSignInInput) => Promise<{ user: AppUser; created: boolean }>;
   signOut: () => Promise<void>;
@@ -107,10 +111,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     try {
-      const { token, user } = await api.post<{ token: string; user: AppUser }>('/api/auth/login', {
+      const res = await api.post<{ token?: string; user?: AppUser; twoFactorRequired?: boolean; challengeToken?: string }>('/api/auth/login', {
         email,
         password,
       });
+      if (res.twoFactorRequired && res.challengeToken) {
+        return { error: null, user: null, challengeToken: res.challengeToken };
+      }
+      const { token, user } = res as { token: string; user: AppUser };
       setActiveExhibitorBusinessId(null);
       setToken(token);
       setUser(user);
@@ -118,6 +126,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       return { error: err instanceof ApiError ? new Error(err.message) : (err as Error), user: null };
     }
+  };
+
+  const completeTwoFactor = async (challengeToken: string, code: string) => {
+    const { token, user } = await api.post<{ token: string; user: AppUser }>('/api/auth/login/2fa', { challengeToken, code });
+    setActiveExhibitorBusinessId(null);
+    setToken(token);
+    setUser(user);
+    return { user };
   };
 
   const signInWithGoogle = async (input: GoogleSignInInput) => {
@@ -159,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithGoogle, signOut, updateProfile, changePassword, replaceUser: setUser }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, completeTwoFactor, signInWithGoogle, signOut, updateProfile, changePassword, replaceUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { Settings2, ShieldAlert, SlidersHorizontal, Wrench } from "lucide-react";
+import { Settings2, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AdminTwoFactorCard } from "@/components/platform/AdminTwoFactorCard";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ const SECTIONS = [
   { key: "general", label: "General", icon: SlidersHorizontal },
   { key: "platform", label: "Platform", icon: Settings2 },
   { key: "maintenance", label: "Maintenance", icon: Wrench },
+  { key: "security", label: "Sign-in security", icon: ShieldCheck },
 ] as const;
 
 export default function PlatformSettings() {
@@ -105,7 +107,7 @@ export default function PlatformSettings() {
 
       <p className="text-xs text-muted-foreground bg-secondary/40 border border-border rounded-lg p-3">
         Only settings the platform actually uses are shown here: public contact details, the switches for new organizers and new events, and
-        maintenance mode. Payment and email provider credentials, 2FA and third-party integrations are configured on the server, not here.
+        maintenance mode, and your own sign-in security. Payment and email provider credentials and third-party integrations are configured on the server, not here.
       </p>
 
       <div className="grid lg:grid-cols-[220px_1fr] gap-6">
@@ -222,6 +224,8 @@ export default function PlatformSettings() {
               </div>
             </div>
           )}
+
+          {section === "security" && <AdminTwoFactorCard />}
 
           {section === "maintenance" && (
             <div className="bg-card border border-border rounded-xl p-5 space-y-4">
