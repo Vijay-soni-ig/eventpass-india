@@ -925,6 +925,8 @@ enum NotificationType {
   REFUND_REQUESTED
   REFUND_REQUEST_DECIDED
   PAYMENT_DISPUTE_OPENED
+  EVENT_HELD_BY_ADMIN
+  EVENT_HOLD_RELEASED
 }
 
 model Notification {
@@ -2598,6 +2600,12 @@ model Event {
   createdAt                   DateTime                          @default(now())
   updatedAt                   DateTime                          @updatedAt
   archivedAt                  DateTime?
+  // Platform moderation hold: set by a super admin, it keeps the event off sale until released.
+  // The organizer cannot lift it. moderationPriorStatus is where release puts the event back.
+  moderationHeldAt            DateTime?
+  moderationReason            String?
+  moderationHeldById          String?
+  moderationPriorStatus       EventStatus?
   moduleEnablements           EventModuleEnablement[]
   exhibitorParticipations     EventExhibitorParticipation[]
   registrations               EventRegistration[]

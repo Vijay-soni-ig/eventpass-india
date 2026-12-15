@@ -442,6 +442,9 @@ export interface PlatformExhibitionDetail {
   exhibitorsCount: number;
   ticketsSold: number;
   totalRevenue: number;
+  /** Set while a super admin has the event on hold. */
+  hold?: { heldAt: string; reason: string | null } | null;
+  canHold?: boolean;
 }
 
 export function usePlatformExhibition(id: string | undefined) {
@@ -449,6 +452,19 @@ export function usePlatformExhibition(id: string | undefined) {
     queryKey: ["platform-exhibition", id],
     queryFn: () => api.get<{ exhibition: PlatformExhibitionDetail }>(`/api/platform/exhibitions/${id}`).then((r) => r.exhibition),
     enabled: !!id,
+  });
+}
+
+/** Takes an exhibition's event off sale (or lifts that) without cancelling or refunding. */
+export function useExhibitionHold() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, hold, text }: { id: string; hold: boolean; text: string }) =>
+      api.post(`/api/platform/exhibitions/${id}/${hold ? "hold" : "release"}`, hold ? { reason: text } : text ? { note: text } : {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["platform-exhibition"] });
+      queryClient.invalidateQueries({ queryKey: ["platform-exhibitions"] });
+    },
   });
 }
 

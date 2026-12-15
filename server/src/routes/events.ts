@@ -10,6 +10,7 @@ import { eventMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit
 import { uploadEventCover, fileUrl, handleUpload } from "../middleware/upload";
 import { organizerIdsWithPermission } from "../lib/access";
 import { dateString, timeString } from "../lib/validation";
+import { EVENT_HELD_MESSAGE } from "../lib/eventModeration";
 import { logAudit } from "../lib/audit";
 import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
@@ -896,6 +897,7 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
   if (existing.archivedAt) return res.status(409).json({ error: "This event is archived. Restore it before publishing." });
   if (existing.status === "CANCELLED") return res.status(409).json({ error: "Cancelled events cannot be published." });
   if (existing.status === "PUBLISHED") return res.json({ event: existing });
+  if (existing.moderationHeldAt) return res.status(409).json({ error: EVENT_HELD_MESSAGE, code: "EVENT_ON_HOLD" });
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
 
   try {
