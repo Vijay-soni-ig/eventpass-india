@@ -43,6 +43,7 @@ import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
+import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
@@ -372,6 +373,7 @@ export default function EventDetail() {
             {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
             {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
+            <div className="flex justify-center"><ReportEventButton eventId={event.id} returnTo={canonicalPath} /></div>
           </CardContent></Card>
             {isExhibition && !ended && application.canApply && <ExhibitorApplyCard application={application} />}
             <Card className="p-4">

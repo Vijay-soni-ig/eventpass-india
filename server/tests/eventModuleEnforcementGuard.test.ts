@@ -55,6 +55,7 @@ const EXEMPT: Record<string, string> = {
   "eventFormats.ts": "Platform-level format list (Super Admin) and its read-only copy for organizers, not scoped to one event.",
   "eventLanguages.ts": "Platform-level language list (Super Admin) and its read-only copy for organizers, not scoped to one event.",
   "eventInterests.ts": "A visitor's own \"I'm interested\" on a public event, not an organizer module.",
+  "eventReports.ts": "A signed-in visitor reporting a public event to the platform admins; platform trust and safety, not an organizer module.",
   "eventSeries.ts": "Repeats an exhibition (core event setup, gated by exhibition:create and the plan limits), not an optional module.",
   "eventTicketsIssued.ts": "A visitor's own already-issued tickets (owner-scoped by user id). Must stay viewable if the organizer later disables ticketing.",
   "eventVenueAllocations.ts": "Venue is core event configuration, not an optional module. Gated by event:view / event:update permissions.",

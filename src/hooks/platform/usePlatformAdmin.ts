@@ -1059,7 +1059,7 @@ export async function fetchAllPlatformSubscriptions(filters: Omit<PlatformSubscr
 
 // -------- Support tickets --------
 
-export type SupportTicketKind = "support" | "demo_request";
+export type SupportTicketKind = "support" | "demo_request" | "event_report";
 
 export type SupportTicketStatus = "open" | "in_progress" | "waiting_customer" | "resolved" | "closed";
 export type SupportTicketPriority = "low" | "medium" | "high" | "urgent";
