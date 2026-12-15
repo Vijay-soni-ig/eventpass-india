@@ -104,7 +104,7 @@ export async function renderEventTicketPdf(input: TicketPdfInput): Promise<Buffe
     const weight = o.weight ?? "regular";
     let runs = toRuns(text);
     if (o.maxWidth && widthOf(runs, o.size, weight) > o.maxWidth) {
-      let cut = Array.from(runs.map((r) => r.text).join(""));
+      const cut = Array.from(runs.map((r) => r.text).join(""));
       while (cut.length > 1 && widthOf(toRuns(cut.join("") + "…"), o.size, weight) > o.maxWidth) cut.pop();
       runs = toRuns(cut.join("") + "…");
     }
