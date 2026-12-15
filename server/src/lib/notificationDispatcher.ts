@@ -5,6 +5,7 @@ import { logAudit } from "./audit";
 import { claimNotificationIntent, markNotificationIntentCompleted, markNotificationIntentRetryOrDead, type NotificationChannel } from "./notificationOutboxService";
 import { claimNotificationDelivery, markNotificationDeliverySent, markNotificationDeliverySuppressed, scheduleNotificationDeliveryRetry, markNotificationDeliveryFailed } from "./notificationDeliveryService";
 import { sendInApp, sendEmail, sendPush } from "./notificationProviders";
+import { ticketPdfAttachments } from "./eventTicketConfirmation";
 import { sendWhatsApp } from "./whatsappProvider";
 import { getNotificationEvent } from "./notificationEventRegistry";
 import { getNotificationTemplate, renderNotificationTemplate } from "./notificationTemplates";
@@ -172,7 +173,10 @@ export async function processOneDelivery(workerId: string): Promise<"processed" 
         organizerId: typeof payload.organizerId === "string" ? payload.organizerId : null,
       });
     } else if (delivery.channel === "EMAIL") {
-      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt });
+      const attachments = intent.event_type === "EVENT_TICKETS_CONFIRMED"
+        ? await ticketPdfAttachments(payload, delivery.recipientUserId)
+        : undefined;
+      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments });
     } else if (delivery.channel === "PUSH") {
       result = await sendPush({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt });
     } else {

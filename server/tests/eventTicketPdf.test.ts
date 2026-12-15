@@ -2,6 +2,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
+import { runDispatcherTick } from "../src/lib/notificationDispatcher";
+import { ticketPdfAttachments } from "../src/lib/eventTicketConfirmation";
 
 const ts = Date.now();
 let baseUrl: string;
@@ -16,6 +18,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await prisma.$executeRawUnsafe(`DELETE FROM notification_deliveries WHERE recipient_user_id = ANY($1::text[]) OR recipient_user_id::text = ANY($1::text[])`, userIds).catch(() => undefined);
     const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { id: true, paymentId: true } });
     await prisma.eventTicketCheckIn.deleteMany({ where: { eventId: { in: eventIds } } });
     await prisma.eventTicket.deleteMany({ where: { eventId: { in: eventIds } } });
@@ -118,4 +121,51 @@ test("the PDF carries the same QR the ticket page shows", async () => {
   const qr = await (await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/qr`, { headers: auth(buyer.token) })).json();
   assert.equal(loaded!.input.qrPayload, qr.payload);
   assert.equal(loaded!.input.ticketCode, tickets[0].ticketCode);
+});
+
+test("buying tickets queues one confirmation email with a PDF for every ticket", async () => {
+  const buyer = await signup("confirm-buyer", "visitor");
+  const { tickets } = await twoTicketOrder(buyer);
+  const orderId = tickets[0].eventTicketOrderId;
+  const intents = await prisma.$queryRawUnsafe<Array<{ id: string; payload: { ticketIds: string[]; userId: string; title: string } }>>(
+    `SELECT id, payload FROM notification_intents WHERE event_type = 'EVENT_TICKETS_CONFIRMED' AND entity_id = $1`,
+    orderId,
+  );
+  assert.equal(intents.length, 1, "exactly one confirmation per order");
+  const payload = intents[0].payload;
+  assert.equal(payload.userId, buyer.id);
+  assert.deepEqual([...payload.ticketIds].sort(), tickets.map((t) => t.id).sort());
+
+  // PDFs are made for the buyer only.
+  const files = await ticketPdfAttachments(payload as unknown as Record<string, unknown>, buyer.id);
+  assert.equal(files.length, 2);
+  for (const file of files) assert.equal(file.content.subarray(0, 4).toString(), "%PDF");
+  const stranger = await signup("confirm-stranger", "visitor");
+  assert.equal((await ticketPdfAttachments(payload as unknown as Record<string, unknown>, stranger.id)).length, 0);
+
+  // The email goes out through the provider with both PDFs attached.
+  const sent: Array<{ subject: string; attachments?: Array<{ filename: string; content: string }> }> = [];
+  const realFetch = globalThis.fetch;
+  const saved = { key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM };
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.EMAIL_FROM = "tickets@example.com";
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    if (String(input).startsWith("https://api.resend.com/")) {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ id: "msg_1" }), { status: 200 });
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  try {
+    for (let i = 0; i < 5; i += 1) await runDispatcherTick("ticket-confirm-test", 50);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (saved.key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = saved.key;
+    if (saved.from === undefined) delete process.env.EMAIL_FROM; else process.env.EMAIL_FROM = saved.from;
+  }
+  const mail = sent.find((m) => m.subject === payload.title);
+  assert.ok(mail, "confirmation email was sent");
+  assert.equal(mail.attachments?.length, 2);
+  assert.equal(Buffer.from(mail.attachments![0].content, "base64").subarray(0, 4).toString(), "%PDF");
+  assert.match(mail.attachments![0].filename, /\.pdf$/);
 });
