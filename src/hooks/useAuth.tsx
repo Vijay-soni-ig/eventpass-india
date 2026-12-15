@@ -34,6 +34,8 @@ export interface AppUser {
   phone: string | null;
   userType: 'visitor' | 'exhibitor' | 'organizer';
   platformRole: 'super_admin' | null;
+  /** False until the person enters the code mailed to their address. Never blocks buying. */
+  emailVerified?: boolean;
   onboarding: OnboardingSummary;
   createdAt: string;
   roles: RoleContext;
@@ -59,6 +61,8 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   updateProfile: (input: { fullName: string; phone: string }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Replaces the signed-in user, e.g. after the email code was accepted. */
+  replaceUser: (user: AppUser) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -155,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithGoogle, signOut, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signInWithGoogle, signOut, updateProfile, changePassword, replaceUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );

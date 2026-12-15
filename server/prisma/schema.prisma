@@ -36,6 +36,8 @@ model User {
   suspendedReason                    String?
   suspendedAt                        DateTime?
   termsAcceptedAt                    DateTime?
+  // Set once the person proves they can read mail sent to this address (code, reset link, Google).
+  emailVerifiedAt                    DateTime?
   createdAt                          DateTime                          @default(now())
   updatedAt                          DateTime                          @updatedAt
   business                           ExhibitorBusiness?

@@ -1,5 +1,6 @@
 import { SourceCapture } from "@/components/SourceCapture";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -169,6 +170,7 @@ const App = () => (
           <Sonner />
           <BrowserRouter>
             <RouteSeoDefaults />
+            <EmailVerificationBanner />
             <SourceCapture />
             <InstallPrompt />
             <Suspense fallback={<RouteFallback />}>

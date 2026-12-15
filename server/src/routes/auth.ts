@@ -288,6 +288,7 @@ router.post("/google", authRateLimit, async (req, res) => {
           userType: input.userType,
           phone: input.phone || null,
           termsAcceptedAt: new Date(),
+          emailVerifiedAt: new Date(),
         },
       });
       created = true;
@@ -302,7 +303,7 @@ router.post("/google", authRateLimit, async (req, res) => {
       return res.status(503).json({ error: "Organizer signup is temporarily unavailable. Please try again later." });
     }
   } else if (linked) {
-    user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject } });
+    user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject, emailVerifiedAt: user.emailVerifiedAt ?? new Date() } });
   }
 
   const token = await issueSession(user.id);
@@ -488,6 +489,7 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
           userType: "visitor",
           phone: phone || null,
           termsAcceptedAt: new Date(),
+          emailVerifiedAt: new Date(),
         },
       });
       created = true;
@@ -502,6 +504,7 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
     if (!user) return res.status(409).json({ error: "Please try again." });
   }
 
+  if (!user.emailVerifiedAt) user = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   if (created) await recordTermsConsent(user.id, "email_code_signup");
   await logAudit({
     actorUserId: user.id,
@@ -512,6 +515,47 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
   });
   const token = await issueSession(user.id);
   res.status(created ? 201 : 200).json({ token, user: await withRoles(user), created });
+});
+
+// Email verification for accounts created with a password. Not a gate on buying or booking:
+// it proves the address is real so notices, tickets and receipts reach the right person.
+router.post("/verify-email/send", requireAuth, authRateLimit, async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) return res.status(401).json({ error: "Please sign in again." });
+  if (user.emailVerifiedAt) return res.json({ verified: true });
+  try {
+    const result = await requestEmailLoginCode(user.email);
+    if (!result.sent) {
+      return res.status(429).json({ error: "We've just sent a code. Wait a minute, then ask for a new one.", code: "EMAIL_CODE_THROTTLED" });
+    }
+  } catch (error) {
+    console.error("Email verification code failed:", error);
+    return res.status(503).json({ error: "We couldn't send a code right now. Please try again." });
+  }
+  res.status(202).json({ verified: false, message: "A 6-digit code is on its way." });
+});
+
+const verifyEmailSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from the email") });
+
+router.post("/verify-email", requireAuth, authRateLimit, async (req, res) => {
+  const parsed = verifyEmailSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
+  if (!user) return res.status(401).json({ error: "Please sign in again." });
+  if (user.emailVerifiedAt) return res.json({ verified: true, user: await withRoles(user) });
+
+  const verified = await verifyEmailLoginCode(user.email, parsed.data.code);
+  if (!verified.ok) {
+    const message = verified.reason === "locked"
+      ? "Too many wrong codes. Ask for a new code."
+      : verified.reason === "expired"
+        ? "This code has expired or was already used. Ask for a new code."
+        : "That code isn't right. Check the email and try again.";
+    return res.status(400).json({ error: message, code: `EMAIL_CODE_${verified.reason.toUpperCase()}` });
+  }
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+  await logAudit({ actorUserId: user.id, action: "auth.email_verified", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
+  res.json({ verified: true, user: await withRoles(updated) });
 });
 
 router.post("/forgot-password", authRateLimit, async (req, res) => {
@@ -551,7 +595,7 @@ router.post("/reset-password", authRateLimit, async (req, res) => {
       data: { usedAt: new Date() },
     });
     if (claimed.count !== 1) return false;
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash, emailVerifiedAt: new Date() } });
     // Anyone holding an old session (including whoever caused the reset) is signed out.
     await revokeAllUserSessions(record.userId, tx);
     return true;
