@@ -61,6 +61,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_WAITLIST_SPOT", audience: "attendee", label: "Waitlist ticket available", description: "When a sold-out ticket you are waiting for frees up", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CHECKOUT_REMINDER", audience: "attendee", label: "Tickets left behind", description: "One reminder when you started buying tickets and didn't finish", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_HELD_BY_ADMIN", audience: "organizer", label: "Event put on hold", description: "The ExhibitTix team took your event off sale for review", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_HOLD_RELEASED", audience: "organizer", label: "Event hold lifted", description: "The review is finished and your event is back", recipientChannels: IN_APP_EMAIL },

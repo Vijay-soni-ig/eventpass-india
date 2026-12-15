@@ -366,6 +366,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
   PAYMENT_DISPUTE_OPENED: { eventType: "PAYMENT_DISPUTE_OPENED", resolveRecipients: resolveRefundRequestedRecipients },
   EVENT_CHECKOUT_REMINDER: { eventType: "EVENT_CHECKOUT_REMINDER", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_WAITLIST_SPOT: { eventType: "EVENT_WAITLIST_SPOT", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_HELD_BY_ADMIN: { eventType: "EVENT_HELD_BY_ADMIN", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HOLD_RELEASED: { eventType: "EVENT_HOLD_RELEASED", resolveRecipients: resolveEventModerationRecipients },
   REFUND_REQUEST_DECIDED: { eventType: "REFUND_REQUEST_DECIDED", resolveRecipients: resolveCancelledEventAttendee },

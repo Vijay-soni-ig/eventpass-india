@@ -335,6 +335,20 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_WAITLIST_SPOT: {
+    key: "event-waitlist-spot",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "an event");
+      const ticket = stringValue(payload, "ticketName", "tickets");
+      return {
+        title: `A ${ticket} ticket for ${title} is available`,
+        body: `You asked to be told when ${ticket} tickets for ${title} free up, and some have. They are first come, first served and are not held for you, so book soon.`,
+        actionUrl: stringValue(payload, "actionUrl", "/events"),
+      };
+    },
+  },
   EVENT_HELD_BY_ADMIN: {
     key: "event-held-by-admin",
     version: 1,
