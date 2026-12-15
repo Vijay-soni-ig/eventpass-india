@@ -1,3 +1,4 @@
+import { notifyScheduleChange } from "../lib/eventScheduleChange";
 import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { Router } from "express";
@@ -869,6 +870,18 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
     entityId: event.id,
     metadata: { changedFields: Object.keys(rest) },
   });
+
+  // Ticket holders and registrants are told when a published event moves.
+  if (existing.status === "PUBLISHED") {
+    await notifyScheduleChange({
+      eventId: event.id,
+      exhibitionId: null,
+      title: event.title,
+      before: { startDate: existing.startDate, endDate: existing.endDate, startTime: existing.startTime, endTime: existing.endTime, venue: existing.venue, city: existing.city },
+      after: { startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, venue: event.venue, city: event.city },
+      actorUserId: req.user!.id,
+    });
+  }
 
   res.json({ event });
 });

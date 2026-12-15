@@ -1,3 +1,4 @@
+import { notifyScheduleChange } from "../lib/eventScheduleChange";
 import { compareStallCodes } from "../lib/stallCodes";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { createHash } from "node:crypto";
@@ -690,6 +691,18 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
   }
 
   await notifyFollowersOfExhibitionChange(existing, exhibition);
+  // People who already hold tickets, registrations or stalls are told about a new date or venue.
+  // Drafts are not visitor-facing, so nothing is sent for them.
+  if (exhibition.status === "live") {
+    await notifyScheduleChange({
+      eventId: exhibition.event?.id ?? null,
+      exhibitionId: exhibition.id,
+      title: exhibition.name,
+      before: { startDate: existing.startDate, endDate: existing.endDate, venue: existing.venue, city: existing.city },
+      after: { startDate: exhibition.startDate, endDate: exhibition.endDate, venue: exhibition.venue, city: exhibition.city },
+      actorUserId: req.user!.id,
+    });
+  }
 
   await logAudit({
     actorUserId: req.user!.id,
