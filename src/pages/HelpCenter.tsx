@@ -91,6 +91,18 @@ const HelpCenter = () => {
       question: "How do I list my exhibition on ExhibitTix?",
       answer: "Create an exhibitor account, go to 'Create Exhibition', fill in your event details, upload images, set up ticket types and pricing, configure stall options if applicable, and submit for review. Once approved, your exhibition goes live!",
     },
+    {
+      question: "As an exhibitor, what do I need before I can book a stall?",
+      answer: "You can apply to an exhibition as soon as your company profile is saved. Reserving a stall and paying need your business verification (KYC) to be approved first, so submit it early. After the organizer approves your application, open the exhibition, pick your stall and pay.",
+    },
+    {
+      question: "Can an organizer approve exhibitors automatically?",
+      answer: "Yes. In an exhibition's Applications tab, turn on \"Approve verified exhibitors automatically\". Exhibitors whose business verification is already approved can then pick a stall straight away. Everyone else still waits for your review. It is off by default.",
+    },
+    {
+      question: "How do I reuse an event I ran before?",
+      answer: "For an exhibition, open the ⋯ menu on the Exhibitions list and choose Duplicate. For any other event, use Copy on the Events list. You get a new draft with the same details and ticket types. Dates, ticket sales and attendees are not copied, so choose new dates before you publish.",
+    },
   ];
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
