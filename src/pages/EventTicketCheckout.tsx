@@ -1,6 +1,7 @@
 import { formatShortDate } from "@/lib/dateFormat";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
 import { ArrowLeft, Check, Clock, CreditCard, Minus, Plus, ShieldCheck, Ticket, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -384,14 +385,15 @@ export default function EventTicketCheckout() {
                   {data.ticketTypes.map((ticket) => {
                     const count = quantities[ticket.id] ?? 0;
                     const max = maxFor(ticket);
-                    return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : ticket.soldOut ? "" : "hover:border-primary/50"} ${ticket.soldOut ? "opacity-60" : ""}`}>
-                      <button type="button" disabled={ticket.soldOut} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${ticket.soldOut ? "cursor-not-allowed" : ""}`}>
+                    return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : ticket.soldOut ? "" : "hover:border-primary/50"} `}>
+                      <button type="button" disabled={ticket.soldOut} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${ticket.soldOut ? "cursor-not-allowed opacity-60" : ""}`}>
                         <div className="flex items-start justify-between gap-4">
                           <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
                           <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                         </div>
                         <span className="sr-only">{count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
                       </button>
+                      {ticket.soldOut && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
                       {count > 0 && !registrationId && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                         <span className="text-xs text-muted-foreground">Maximum {max} per order</span>
                         <div className="flex items-center gap-3">

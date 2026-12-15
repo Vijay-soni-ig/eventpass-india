@@ -87,6 +87,7 @@ model User {
   notificationPreference             NotificationPreference?
   registrations                      EventRegistration[]
   eventTicketReservations            EventTicketReservation[]
+  eventTicketWaitlist                EventTicketWaitlist[]
   eventTicketOrders                  EventTicketOrder[]
   eventTickets                       EventTicket[]
   eventTicketCheckIns                EventTicketCheckIn[]              @relation("EventTicketCheckInScanner")
@@ -935,6 +936,7 @@ enum NotificationType {
   PAYMENT_DISPUTE_OPENED
   EVENT_HELD_BY_ADMIN
   EVENT_CHECKOUT_REMINDER
+  EVENT_WAITLIST_SPOT
   EVENT_HOLD_RELEASED
 }
 
@@ -2626,6 +2628,7 @@ model Event {
   promoCodes                  EventPromoCode[]
   addOnPurchases              AddOnPurchase[]
   ticketReservations          EventTicketReservation[]
+  ticketWaitlist              EventTicketWaitlist[]
   ticketOrders                EventTicketOrder[]
   tickets                     EventTicket[]
   ticketCheckIns              EventTicketCheckIn[]
@@ -2729,6 +2732,7 @@ model EventTicketType {
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   reservations       EventTicketReservation[]
+  waitlist           EventTicketWaitlist[]
   tickets            EventTicket[]
 
   @@index([eventId, status, sortOrder])
@@ -2754,6 +2758,25 @@ enum EventTicketReservationStatus {
   EXPIRED
   CANCELLED
   CONVERTED
+}
+
+/// Someone waiting for a sold-out ticket type to free up. One row per person and type. When stock frees,
+/// the oldest rows not yet told get one notice (notifiedAt); the ticket is not held for them.
+model EventTicketWaitlist {
+  id                String          @id @default(uuid())
+  eventTicketTypeId String
+  eventTicketType   EventTicketType @relation(fields: [eventTicketTypeId], references: [id], onDelete: Cascade)
+  eventId           String
+  event             Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime        @default(now())
+  notifiedAt        DateTime?
+
+  @@unique([eventTicketTypeId, userId])
+  @@index([eventTicketTypeId, notifiedAt, createdAt])
+  @@index([eventId])
+  @@map("event_ticket_waitlist")
 }
 
 model EventTicketReservation {

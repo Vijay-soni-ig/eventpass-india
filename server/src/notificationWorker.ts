@@ -5,6 +5,7 @@ import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
+import { runWaitlistTick } from "./lib/ticketWaitlist";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -63,6 +64,13 @@ async function main(): Promise<void> {
           if (left > 0) console.log(JSON.stringify({ event: "abandoned_checkout_reminders_queued", workerId, count: left }));
         } catch (error) {
           console.error(JSON.stringify({ event: "abandoned_checkout_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // Tell waiting people when a sold-out ticket frees up.
+        try {
+          const told = await runWaitlistTick();
+          if (told > 0) console.log(JSON.stringify({ event: "waitlist_notices_queued", workerId, count: told }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "waitlist_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();
