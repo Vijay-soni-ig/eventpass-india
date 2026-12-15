@@ -64,6 +64,8 @@ test("notification template registry contains every foundation event", () => {
     "PAYMENT_DISPUTE_OPENED",
     "EVENT_CHECKOUT_REMINDER",
     "EVENT_WAITLIST_SPOT",
+    "EVENT_REVIEW_APPROVED",
+    "EVENT_REVIEW_REJECTED",
     "EVENT_HELD_BY_ADMIN",
     "EVENT_HOLD_RELEASED",
     "REFUND_REQUEST_DECIDED",

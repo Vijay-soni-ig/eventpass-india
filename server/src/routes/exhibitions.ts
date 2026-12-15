@@ -19,6 +19,7 @@ import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/ac
 import { can, organizerRoleToRole } from "../lib/permissions";
 import { dateString } from "../lib/validation";
 import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
+import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
 import { logAudit } from "../lib/audit";
 import { enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
 import {
@@ -331,6 +332,10 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
     organizerId = await resolveOrganizerId(req.user!.id);
   }
 
+  if (rest.status === "live" && (await reviewAppliesToNewEvent(organizerId))) {
+    return res.status(409).json({ error: EVENT_REVIEW_SAVE_DRAFT_MESSAGE, code: "EVENT_REVIEW_REQUIRED" });
+  }
+
   try {
     let trialFirstExhibition = false;
     const exhibition = await prisma.$transaction(async (tx) => {
@@ -572,6 +577,10 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
   // A platform hold keeps the event off sale; only a super admin can release it.
   if (rest.status === "live" && existing.status !== "live" && (await isEventHeld(existing.eventId))) {
     return res.status(409).json({ error: EVENT_HELD_MESSAGE, code: "EVENT_ON_HOLD" });
+  }
+  // A new organizer's first event is checked by a super admin before it goes live (only while that review is switched on).
+  if (rest.status === "live" && existing.status !== "live" && (await requireReviewBeforeLive(existing.eventId, req.user!.id))) {
+    return res.status(409).json({ error: EVENT_REVIEW_REQUIRED_MESSAGE, code: "EVENT_REVIEW_REQUIRED" });
   }
 
   // Cancelled is terminal: it was reached through the cancel flow, which refunded

@@ -124,6 +124,7 @@ const PlatformEventFormats = lazy(() => import("./pages/platform/EventFormats"))
 const PlatformCities = lazy(() => import("./pages/platform/Cities"));
 const PlatformExhibitionDetail = lazy(() => import("./pages/platform/exhibitions/ExhibitionDetail"));
 const PlatformExhibitors = lazy(() => import("./pages/platform/Exhibitors"));
+const PlatformEventReviews = lazy(() => import("./pages/platform/EventReviews"));
 const PlatformKycReviewQueue = lazy(() => import("./pages/platform/KycReviewQueue"));
 const PlatformExhibitorDetail = lazy(() => import("./pages/platform/exhibitors/ExhibitorDetail"));
 const PlatformVisitors = lazy(() => import("./pages/platform/Visitors"));
@@ -312,6 +313,7 @@ const App = () => (
                   <Route path="/platform/banners" element={<PlatformHomepageBanners />} />
                   <Route path="/platform/exhibitions/:id" element={<PlatformExhibitionDetail />} />
                   <Route path="/platform/exhibitors" element={<PlatformExhibitors />} />
+                  <Route path="/platform/event-reviews" element={<PlatformEventReviews />} />
                   <Route path="/platform/exhibitors/kyc-review" element={<PlatformKycReviewQueue />} />
                   <Route path="/platform/exhibitors/:id" element={<PlatformExhibitorDetail />} />
                   <Route path="/platform/visitors" element={<PlatformVisitors />} />

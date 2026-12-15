@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
+import platformEventReviewsRouter from "./platformEventReviews";
 import platformEventCancellationRouter, { exhibitionModerationRouter } from "./platformEventCancellation";
 import { getPlatformDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { logAudit } from "../lib/audit";
@@ -39,6 +40,7 @@ router.use(requireAuth, requirePlatformAdmin);
 
 router.use("/exhibitors", exhibitorKycReviewRouter);
 router.use("/events", platformEventCancellationRouter);
+router.use("/event-reviews", platformEventReviewsRouter);
 router.use("/exhibitions", exhibitionModerationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
 router.use("/reports", platformReportsRouter);
@@ -2117,6 +2119,8 @@ const updateSettingsSchema = z.object({
   // Enforced by platformMaintenanceMode middleware.
   maintenanceMode: z.boolean().optional(),
   maintenanceMessage: z.string().nullable().optional(),
+  // A new organizer's first event needs a super admin's approval before it can go live (lib/eventReview).
+  requireEventReview: z.boolean().optional(),
 });
 
 router.patch("/settings", platformAdminMutationRateLimit, async (req, res) => {

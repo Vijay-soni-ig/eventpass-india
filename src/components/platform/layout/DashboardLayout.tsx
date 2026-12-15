@@ -40,6 +40,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Visitors", icon: Users, path: "/platform/visitors", section: "People" },
 
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions", section: "Events & content" },
+  { label: "Event reviews", icon: ShieldCheck, path: "/platform/event-reviews", section: "Events & content" },
   { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners", section: "Events & content" },
   { label: "Event categories", icon: Tags, path: "/platform/event-categories", section: "Events & content" },
   { label: "Event languages", icon: Languages, path: "/platform/event-languages", section: "Events & content" },
