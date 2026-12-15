@@ -351,6 +351,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
   REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
+  PAYMENT_DISPUTE_OPENED: { eventType: "PAYMENT_DISPUTE_OPENED", resolveRecipients: resolveRefundRequestedRecipients },
   REFUND_REQUEST_DECIDED: { eventType: "REFUND_REQUEST_DECIDED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SCHEDULE_CHANGED_ATTENDEE: { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SCHEDULE_CHANGED_EXHIBITOR: { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },

@@ -68,13 +68,14 @@ export class RazorpayProvider implements PaymentProvider {
     const eventType = body.event as string;
     const paymentEntity = body.payload?.payment?.entity;
     const refundEntity = body.payload?.refund?.entity;
+    const disputeEntity = body.payload?.dispute?.entity;
     const outcome = eventType === "payment.captured" ? "paid" : eventType === "payment.failed" ? "failed" : eventType === "refund.processed" ? "refunded" : undefined;
     const refundAmount = typeof refundEntity?.amount === "number" ? refundEntity.amount / 100 : undefined;
     return {
       providerEventId: providerEventId?.trim() || (paymentEntity?.id ? `${eventType}:${paymentEntity.id}` : refundEntity?.id ? `${eventType}:${refundEntity.id}` : `${eventType}:${Buffer.from(rawBody).toString("base64url")}`),
       eventType,
       providerOrderId: paymentEntity?.order_id ?? refundEntity?.order_id,
-      providerPaymentId: paymentEntity?.id ?? refundEntity?.payment_id,
+      providerPaymentId: paymentEntity?.id ?? refundEntity?.payment_id ?? (typeof disputeEntity?.payment_id === "string" ? disputeEntity.payment_id : undefined),
       providerRefundId: refundEntity?.id,
       providerRefundReference: typeof refundEntity?.notes?.exhibitTixRefundId === "string" ? refundEntity.notes.exhibitTixRefundId : undefined,
       refundAmount,
@@ -82,6 +83,17 @@ export class RazorpayProvider implements PaymentProvider {
       paymentCurrency: typeof paymentEntity?.currency === "string" ? paymentEntity.currency : undefined,
       outcome,
       failureReason: paymentEntity?.error_description ?? undefined,
+      dispute: typeof eventType === "string" && eventType.startsWith("payment.dispute.") && typeof disputeEntity?.id === "string"
+        ? {
+            providerDisputeId: disputeEntity.id,
+            status: eventType.slice("payment.dispute.".length),
+            phase: typeof disputeEntity.phase === "string" ? disputeEntity.phase : undefined,
+            amount: typeof disputeEntity.amount === "number" ? disputeEntity.amount / 100 : undefined,
+            currency: typeof disputeEntity.currency === "string" ? disputeEntity.currency : undefined,
+            reasonCode: typeof disputeEntity.reason_code === "string" ? disputeEntity.reason_code : undefined,
+            respondBy: typeof disputeEntity.respond_by === "number" ? new Date(disputeEntity.respond_by * 1000) : undefined,
+          }
+        : undefined,
       raw: body,
     };
   }

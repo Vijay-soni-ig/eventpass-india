@@ -14,7 +14,7 @@
  * Throttle: at most one email per key per ALERT_THROTTLE_MS, with a count of how many were
  * suppressed, so an outage cannot flood the inbox.
  */
-export type OpsAlertKind = "api_5xx" | "payment_webhook" | "refund_failed" | "background_job";
+export type OpsAlertKind = "api_5xx" | "payment_webhook" | "refund_failed" | "background_job" | "payment_dispute";
 
 export type OpsAlertInput = {
   kind: OpsAlertKind;

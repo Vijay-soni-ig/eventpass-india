@@ -1,4 +1,5 @@
 import { sendOpsAlert } from "../lib/opsAlert";
+import { recordProviderDispute } from "../lib/paymentDisputes";
 import { Router, type Request, type Response } from "express";
 import { getPaymentProvider, type PaymentProvider } from "../lib/payments";
 import { getProviderForAccountId } from "../lib/paymentAccounts";
@@ -124,6 +125,24 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
     event = provider.parseWebhookEvent(rawBody, providerEventId);
   } catch {
     return res.status(400).json({ error: "Invalid webhook payload" });
+  }
+
+  // Card disputes (chargebacks) are recorded, never applied to a booking: the organizer answers them in the
+  // provider's dashboard. Resolve the payment by provider payment id and the same account the webhook is for.
+  if (event.dispute) {
+    const disputed = event.providerPaymentId
+      ? await prisma.payment.findUnique({ where: { providerPaymentId: event.providerPaymentId }, select: { id: true, paymentAccountId: true } })
+      : null;
+    if (!disputed) {
+      console.error(JSON.stringify({ event: "payment_dispute_unknown_payment", providerEventId: event.providerEventId }));
+      return res.status(200).json({ received: true, ignored: "unknown_payment" });
+    }
+    if (disputed.paymentAccountId !== paymentAccountId) return res.status(400).json({ error: "Payment account mismatch" });
+    const recorded = await recordWebhookEvent({ provider: provider.name, providerEventId: event.providerEventId, eventType: event.eventType, payload: event.raw, paymentId: disputed.id });
+    if (recorded.identityConflict) return res.status(409).json({ error: "Webhook event ID conflicts with a previously recorded event" });
+    // Replays are harmless: the dispute row only ever moves forward.
+    await recordProviderDispute({ paymentId: disputed.id, provider: provider.name, dispute: event.dispute });
+    return res.status(200).json({ received: true, ...(recorded.isDuplicate ? { duplicate: true } : {}) });
   }
 
   // Refund webhooks are validated against the local refund ledger before

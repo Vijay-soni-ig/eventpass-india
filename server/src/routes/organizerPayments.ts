@@ -13,6 +13,7 @@ import { requestRefund, finalizeRefundSuccess, finalizeRefundFailure, getRefundT
 import { logAudit } from "../lib/audit";
 import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
 import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
+import { listOrganizerDisputes } from "../lib/paymentDisputes";
 import { RefundRequestError, claimApproval, decideRefundRequestSchema, claimDecline, listOrganizerRefundRequests, loadDecidableRequest, recordDecision, releaseApproval } from "../lib/refundRequests";
 import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
 
@@ -117,6 +118,12 @@ router.get("/refund-requests", async (req, res) => {
   if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to view payments" });
   const status = typeof req.query.status === "string" ? req.query.status.toUpperCase() : undefined;
   res.json({ requests: await listOrganizerRefundRequests(organizerIds, status) });
+});
+
+router.get("/disputes", async (req, res) => {
+  const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");
+  if (organizerIds.length === 0) return res.status(403).json({ error: "You do not have permission to view payments" });
+  res.json({ disputes: await listOrganizerDisputes(organizerIds) });
 });
 
 router.post("/refund-requests/:id/decision", financialMutationRateLimit, async (req, res) => {

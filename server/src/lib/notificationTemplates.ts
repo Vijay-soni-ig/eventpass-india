@@ -309,6 +309,19 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  PAYMENT_DISPUTE_OPENED: {
+    key: "payment-dispute-opened",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const respondBy = stringValue(payload, "respondBy", "");
+      return {
+        title: "A customer disputed a payment",
+        body: `A customer's bank has disputed one of your payments. Send your evidence in your payment provider's dashboard${respondBy ? ` before ${respondBy}` : " before the deadline"}, or the money is taken back. Details are on the Payments page.`,
+        actionUrl: "/organizer/payments",
+      };
+    },
+  },
   REFUND_REQUEST_DECIDED: {
     key: "refund-request-decided",
     version: 1,

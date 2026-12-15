@@ -21,6 +21,7 @@ import { PAYMENT_TYPE_LABEL, PAYMENT_VIEWS, canOfferRefund, paymentQuery, paymen
 import { useOrganizerPaymentsOverview } from "@/hooks/organizer/useOrganizerPayments";
 import { RefundDialog } from "@/components/organizer/payments/RefundDialog";
 import { DirectPaymentsAwaiting } from "@/components/organizer/payments/DirectPaymentsAwaiting";
+import { PaymentDisputesAwaiting } from "@/components/organizer/payments/PaymentDisputesAwaiting";
 import { RefundRequestsAwaiting } from "@/components/organizer/payments/RefundRequestsAwaiting";
 
 /**
@@ -95,6 +96,7 @@ export default function OrganizerPayments() {
       />
 
       <DirectPaymentsAwaiting canManage={canManage} />
+      <PaymentDisputesAwaiting />
       <RefundRequestsAwaiting canManage={canManage} />
 
       <div className="flex flex-col sm:flex-row gap-3">

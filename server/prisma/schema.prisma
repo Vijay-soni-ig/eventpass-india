@@ -922,6 +922,7 @@ enum NotificationType {
   EVENT_TICKETS_CONFIRMED
   REFUND_REQUESTED
   REFUND_REQUEST_DECIDED
+  PAYMENT_DISPUTE_OPENED
 }
 
 model Notification {
@@ -1970,6 +1971,7 @@ model Payment {
   events                 PaymentEvent[]
   refunds                Refund[]
   refundRequests         RefundRequest[]
+  disputes               PaymentDispute[]
   eventTicketOrder       EventTicketOrder?
   eventCancellationItems EventCancellationItem[]
   planPurchase           PlanPurchase?
@@ -4123,4 +4125,35 @@ model RefundRequest {
   @@index([requesterUserId, createdAt])
   @@index([paymentId, status])
   @@map("refund_requests")
+}
+
+enum PaymentDisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  WON
+  LOST
+  CLOSED
+}
+
+/// A card dispute (chargeback) the bank raised against a captured payment. We record it and tell the
+/// organizer; the evidence is submitted in the payment provider's dashboard. No ticket or stall is
+/// changed automatically.
+model PaymentDispute {
+  id                String               @id @default(uuid())
+  paymentId         String
+  payment           Payment              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  provider          String
+  providerDisputeId String               @unique
+  status            PaymentDisputeStatus @default(OPEN)
+  phase             String?
+  amount            Decimal?             @db.Decimal(10, 2)
+  currency          String?
+  reasonCode        String?
+  respondBy         DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([paymentId])
+  @@index([status, respondBy])
+  @@map("payment_disputes")
 }
