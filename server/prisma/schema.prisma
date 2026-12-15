@@ -2213,6 +2213,8 @@ model AuditLog {
 enum SupportTicketKind {
   support
   demo_request
+  /// A signed-in visitor reporting a published event (scam, misleading, offensive...).
+  event_report
 }
 
 enum SupportTicketStatus {
