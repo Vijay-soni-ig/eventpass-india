@@ -60,7 +60,7 @@ test.describe("Keyboard interaction and focus management", () => {
   test("ticket dialog traps focus, closes with Escape, and restores focus to its trigger", async ({ page, request }) => {
     const eventId = await createOrganizer(request, page);
     await page.goto(`/organizer/events/${eventId}/tickets`);
-    await expect(page.getByRole("heading", { level: 1, name: "Tickets" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Tickets" })).toBeVisible();
 
     const trigger = page.getByRole("button", { name: "Add ticket type" }).first();
     await trigger.focus();

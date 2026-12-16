@@ -114,7 +114,7 @@ test.describe("Exhibitor event discovery", () => {
       await organizerPage.goto(`/organizer/events/${eventId}/exhibitor-applications`);
       await expect(organizerPage.getByRole("heading", { level: 1, name: eventTitle })).toBeVisible();
       await expect(organizerPage.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Exhibitor applications" })).toBeVisible();
-      await expect(organizerPage.getByRole("link", { name: "Exhibitor applications" })).toBeVisible();
+      await expect(organizerPage.getByRole("link", { name: "Exhibitor applications" }).first()).toBeVisible();
 
       if (status === "APPLIED") {
         await organizerPage.getByRole("textbox", { name: "Review note" }).fill("Approved by the organizer E2E flow.");
