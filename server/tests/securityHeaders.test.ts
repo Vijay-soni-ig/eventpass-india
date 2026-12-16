@@ -27,7 +27,8 @@ test("production nginx security policy includes required browser protections", (
   assert.match(headers, /script-src 'self'/);
   // The in-browser text reader (WebAssembly) needs this, and nothing broader than it.
   // Sign in with Google adds exactly its one script file, its button frame and its button stylesheet.
-  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client;/);
+  // The Google tag (analytics) adds exactly its one script host.
+  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client https:\/\/www\.googletagmanager\.com;/);
   assert.match(headers, /frame-src https:\/\/accounts\.google\.com\/gsi\/;/);
   assert.match(headers, /style-src 'self' 'unsafe-inline' https:\/\/accounts\.google\.com\/gsi\/style;/);
   assert.doesNotMatch(headers, /'unsafe-eval'/);
