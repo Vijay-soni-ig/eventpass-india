@@ -44,12 +44,16 @@ describe("LoginRequired", () => {
     unmount();
   });
 
-  it("shows a login popup, and none of the booking page, to a guest", () => {
+  it("shows a login popup, and none of the booking page, to a guest", async () => {
     auth.value = { user: null, loading: false };
     const { unmount } = render();
     expect(document.querySelector("[data-testid=booking]")).toBeNull();
     const dialog = document.querySelector("[role=dialog]");
     expect(dialog?.textContent).toContain("Log in to buy tickets");
+    // The login form is loaded on demand, so it appears a moment after the popup.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(document.querySelector("[data-testid=auth-panel]")).not.toBeNull();
     unmount();
   });
