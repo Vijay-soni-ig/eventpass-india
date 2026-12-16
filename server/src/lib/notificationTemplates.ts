@@ -335,6 +335,20 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_ORGANIZER_MESSAGE: {
+    key: "event-organizer-message",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const organizer = stringValue(payload, "organizerName", "The organizer");
+      return {
+        title: `${stringValue(payload, "subject", "A message")} (${title})`,
+        body: `${organizer} sent a message about ${title}:\n\n${stringValue(payload, "message", "")}\n\nThis message was written by the organizer, not by ExhibitTix.`,
+        actionUrl: stringValue(payload, "actionUrl", "/events"),
+      };
+    },
+  },
   EVENT_WAITLIST_SPOT: {
     key: "event-waitlist-spot",
     version: 1,

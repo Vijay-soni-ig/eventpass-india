@@ -88,6 +88,7 @@ model User {
   registrations                      EventRegistration[]
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
+  sentEventMessages                  EventOrganizerMessage[]
   eventTicketOrders                  EventTicketOrder[]
   eventTickets                       EventTicket[]
   eventTicketCheckIns                EventTicketCheckIn[]              @relation("EventTicketCheckInScanner")
@@ -938,6 +939,7 @@ enum NotificationType {
   PAYMENT_DISPUTE_OPENED
   EVENT_HELD_BY_ADMIN
   EVENT_CHECKOUT_REMINDER
+  EVENT_ORGANIZER_MESSAGE
   EVENT_WAITLIST_SPOT
   EVENT_REVIEW_APPROVED
   EVENT_REVIEW_REJECTED
@@ -2642,6 +2644,7 @@ model Event {
   addOnPurchases              AddOnPurchase[]
   ticketReservations          EventTicketReservation[]
   ticketWaitlist              EventTicketWaitlist[]
+  organizerMessages           EventOrganizerMessage[]
   ticketOrders                EventTicketOrder[]
   tickets                     EventTicket[]
   ticketCheckIns              EventTicketCheckIn[]
@@ -2790,6 +2793,23 @@ model EventTicketWaitlist {
   @@index([eventTicketTypeId, notifiedAt, createdAt])
   @@index([eventId])
   @@map("event_ticket_waitlist")
+}
+
+/// A note an organizer sent to the people attached to one event (ticket holders and confirmed registrations).
+/// The row is the history and what the per-event daily limit counts; recipients get one notification each.
+model EventOrganizerMessage {
+  id             String   @id @default(uuid())
+  eventId        String
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sentById       String?
+  sentBy         User?    @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  subject        String
+  body           String
+  recipientCount Int
+  createdAt      DateTime @default(now())
+
+  @@index([eventId, createdAt])
+  @@map("event_organizer_messages")
 }
 
 model EventTicketReservation {
