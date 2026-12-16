@@ -7,6 +7,8 @@ export interface UniversalEventListItem {
   languages?: { id: string; name: string; slug: string }[];
   /** Where it happens, and its session style (Talk, Workshop...). */
   attendanceMode?: "IN_PERSON" | "ONLINE" | "HYBRID";
+  /** Organizer view only: where ticket holders join an online or hybrid event. */
+  onlineJoinUrl?: string | null;
   format?: { id: string; name: string; slug: string } | null;
   status: string; visibility: string; startDate: string | null; endDate: string | null; startTime?: string | null; endTime?: string | null; timezone: string;
   venue: string | null; city: string | null;

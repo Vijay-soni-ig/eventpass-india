@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ATTENDANCE_OPTIONS, type AttendanceMode } from "@/lib/attendanceMode";
@@ -6,6 +7,9 @@ import { useOrganizerEventFormats } from "@/hooks/platform/usePlatformAdmin";
 interface EventAttendanceFieldsProps {
   attendanceMode: AttendanceMode;
   onAttendanceModeChange: (value: AttendanceMode) => void;
+  /** Where ticket holders join an online or hybrid event. */
+  onlineJoinUrl: string;
+  onOnlineJoinUrlChange: (value: string) => void;
   /** Id of the chosen format, "" for none. */
   formatId: string;
   onFormatIdChange: (value: string) => void;
@@ -14,7 +18,7 @@ interface EventAttendanceFieldsProps {
 }
 
 /** "Where it happens" and "Format" on the Create and Edit event forms. The Format field shows only once the platform has formats. */
-export function EventAttendanceFields({ attendanceMode, onAttendanceModeChange, formatId, onFormatIdChange, existingFormat }: EventAttendanceFieldsProps) {
+export function EventAttendanceFields({ attendanceMode, onAttendanceModeChange, onlineJoinUrl, onOnlineJoinUrlChange, formatId, onFormatIdChange, existingFormat }: EventAttendanceFieldsProps) {
   const { data: active = [] } = useOrganizerEventFormats();
   const formats = [...active, ...(existingFormat && !active.some((format) => format.id === existingFormat.id) ? [existingFormat] : [])];
 
@@ -27,6 +31,13 @@ export function EventAttendanceFields({ attendanceMode, onAttendanceModeChange, 
           <SelectContent>{ATTENDANCE_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
       </div>
+      {attendanceMode !== "IN_PERSON" && (
+        <div className="space-y-2 md:col-span-2">
+          <Label htmlFor="event-join-url">Link to join online</Label>
+          <Input id="event-join-url" type="url" inputMode="url" maxLength={500} placeholder="https://meet.example.com/your-session" value={onlineJoinUrl} onChange={(e) => onOnlineJoinUrlChange(e.target.value)} />
+          <p className="text-xs text-muted-foreground">Only people holding a ticket see this link, on their ticket. It is never shown on the public event page. You can add it later.</p>
+        </div>
+      )}
       {formats.length > 0 && (
         <div className="space-y-2">
           <Label htmlFor="event-format">Format</Label>

@@ -35,7 +35,7 @@ export default function CreateEvent() {
   const [categoryCount, setCategoryCount] = useState<number | null>(null);
   const [step, setStep] = useState<"type" | "details">("type");
   const [eventType, setEventType] = useState<Exclude<EventType, "EXHIBITION"> | null>(null);
-  const [form, setForm] = useState({ title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, formatId: "", city: "", venue: "", venueId: null as string | null, startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private", coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "" });
+  const [form, setForm] = useState({ title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null, startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private", coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "" });
 
   const categoryRequired = categoryCount !== null && categoryCount > 0;
   // Genres of the chosen category; the Genre field shows only when it has some.
@@ -48,7 +48,7 @@ export default function CreateEvent() {
     if (!form.title.trim()) { toast.error("Give your event a title to save a draft"); return; }
     if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) { toast.error("End time must be after the start time"); return; }
     if (form.startDate && form.endDate && form.endDate < form.startDate) { toast.error("End date cannot be before start date"); return; }
-    createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined, genreId: form.genreId || undefined, languageIds: form.languageIds.length ? form.languageIds : undefined, attendanceMode: form.attendanceMode, formatId: form.formatId || undefined,
+    createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined, genreId: form.genreId || undefined, languageIds: form.languageIds.length ? form.languageIds : undefined, attendanceMode: form.attendanceMode, ...(form.attendanceMode !== "IN_PERSON" && form.onlineJoinUrl.trim() ? { onlineJoinUrl: form.onlineJoinUrl.trim() } : {}), formatId: form.formatId || undefined,
       city: form.city.trim() || undefined, venue: form.venue.trim() || undefined, venueId: form.venueId ?? undefined, startDate: form.startDate || undefined, endDate: form.endDate || undefined, startTime: form.startTime || undefined, endTime: form.endTime || undefined, visibility: form.visibility, status: "DRAFT",
       coverImageUrl: form.coverImageUrl || undefined, seoTitle: form.seoTitle.trim() || undefined, seoDescription: form.seoDescription.trim() || undefined, seoImageUrl: form.seoImageUrl || undefined }, {
       onSuccess: (event) => { toast.success("Draft saved. You can finish it any time from My Events."); navigate(`/organizer/events/${event.id}`); },
@@ -83,7 +83,7 @@ export default function CreateEvent() {
           {genres.length > 0 && <div className="space-y-2"><Label htmlFor="event-genre">Genre</Label><Select value={form.genreId || "none"} onValueChange={(value) => setForm({ ...form, genreId: value === "none" ? "" : value })}><SelectTrigger id="event-genre"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No genre</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent></Select></div>}
           <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(value: "public" | "private") => setForm({ ...form, visibility: value })}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
         </div>
-        <EventAttendanceFields attendanceMode={form.attendanceMode} formatId={form.formatId} onFormatIdChange={(formatId) => setForm({ ...form, formatId })}
+        <EventAttendanceFields attendanceMode={form.attendanceMode} onlineJoinUrl={form.onlineJoinUrl} onOnlineJoinUrlChange={(onlineJoinUrl) => setForm({ ...form, onlineJoinUrl })} formatId={form.formatId} onFormatIdChange={(formatId) => setForm({ ...form, formatId })}
           onAttendanceModeChange={(attendanceMode) => setForm({ ...form, attendanceMode, ...(attendanceMode === "ONLINE" ? { city: "", venue: "", venueId: null } : {}) })} />
         <EventLanguagesField value={form.languageIds} onChange={(languageIds) => setForm({ ...form, languageIds })} />
         {form.attendanceMode !== "ONLINE" && <>

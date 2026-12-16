@@ -63,7 +63,7 @@ export default function EditEvent() {
   );
 
   const [form, setForm] = useState({
-    title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, formatId: "", city: "", venue: "", venueId: null as string | null,
+    title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
     refundPolicy: "", terms: "",
@@ -80,6 +80,7 @@ export default function EditEvent() {
       genreId: event.genreId ?? "",
       languageIds: (event.languages ?? []).map((language) => language.id),
       attendanceMode: event.attendanceMode ?? "IN_PERSON",
+      onlineJoinUrl: event.onlineJoinUrl ?? "",
       formatId: event.formatId ?? "",
       city: event.city ?? "",
       venue: event.venue ?? "",
@@ -189,6 +190,7 @@ export default function EditEvent() {
         ...(languagesChanged ? { languageIds: form.languageIds } : {}),
         // Only when changed, so a format an admin has since archived never blocks saving other fields.
         ...(form.attendanceMode !== (event.attendanceMode ?? "IN_PERSON") ? { attendanceMode: form.attendanceMode } : {}),
+        ...(form.onlineJoinUrl.trim() !== (event.onlineJoinUrl ?? "") ? { onlineJoinUrl: form.onlineJoinUrl.trim() } : {}),
         ...(form.formatId !== (event.formatId ?? "") ? { formatId: form.formatId || null } : {}),
         ...(form.status !== event.status ? { status: form.status } : {}),
         visibility: form.visibility,
@@ -281,7 +283,7 @@ export default function EditEvent() {
             </div>
             <div className="space-y-2"><Label htmlFor="event-visibility">Visibility</Label><Select value={form.visibility} onValueChange={(v) => set("visibility", v as "public" | "private")}><SelectTrigger id="event-visibility"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="public">Public</SelectItem><SelectItem value="private">Private</SelectItem></SelectContent></Select></div>
           </div>
-          {!linkedExhibition && <EventAttendanceFields attendanceMode={form.attendanceMode} formatId={form.formatId} existingFormat={event.format} onFormatIdChange={(formatId) => setForm((current) => ({ ...current, formatId }))}
+          {!linkedExhibition && <EventAttendanceFields attendanceMode={form.attendanceMode} onlineJoinUrl={form.onlineJoinUrl} onOnlineJoinUrlChange={(onlineJoinUrl) => setForm((current) => ({ ...current, onlineJoinUrl }))} formatId={form.formatId} existingFormat={event.format} onFormatIdChange={(formatId) => setForm((current) => ({ ...current, formatId }))}
             onAttendanceModeChange={(attendanceMode) => setForm((current) => ({ ...current, attendanceMode, ...(attendanceMode === "ONLINE" ? { city: "", venue: "", venueId: null } : {}) }))} />}
           {!linkedExhibition && <EventLanguagesField value={form.languageIds} onChange={(languageIds) => setForm((current) => ({ ...current, languageIds }))} existing={event.languages} />}
           {(linkedExhibition || form.attendanceMode !== "ONLINE") && <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>}

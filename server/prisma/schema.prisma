@@ -2596,6 +2596,8 @@ model Event {
   languages                   EventLanguage[]                   @relation("EventLanguages")
   // Where it happens: in person at a venue, online only, or both. Online events need no venue or city.
   attendanceMode              EventAttendanceMode               @default(IN_PERSON)
+  // Where ticket holders join an online or hybrid event. Shown only to people who hold a ticket, never on the public page.
+  onlineJoinUrl               String?
   // Session style (Talk, Workshop, Screening...): one entry of the platform-managed format list.
   formatId                    String?
   format                      EventFormat?                      @relation("EventFormatEvents", fields: [formatId], references: [id], onDelete: SetNull)
