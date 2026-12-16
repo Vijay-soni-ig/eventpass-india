@@ -48,6 +48,7 @@ router.get("/:id", async (req, res) => {
       e."endDate" AS "eventEndDate", e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
       e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy",
       e."startTime" AS "startTime", e."endTime" AS "endTime",
+      e."attendanceMode"::text AS "attendanceMode", e."onlineJoinUrl" AS "onlineJoinUrl",
       tt."name" AS "ticketTypeName", tt."description" AS "ticketTypeDescription",
       o."status" AS "orderStatus", r."visitDate" AS "visitDate", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
@@ -59,7 +60,10 @@ router.get("/:id", async (req, res) => {
     req.user!.id,
   );
   if (!rows[0]) return res.status(404).json({ error: "Ticket not found" });
-  res.json({ ticket: rows[0] });
+  // The join link is for holders of a ticket that still counts; a cancelled or refunded one does not get it.
+  const ticket = rows[0];
+  if (ticket.status === "CANCELLED" || ticket.status === "REFUNDED") ticket.onlineJoinUrl = null;
+  res.json({ ticket });
 });
 
 /** Lost the confirmation email? Sends the ticket's PDF to the account that holds it. */

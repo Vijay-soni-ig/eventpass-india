@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -28,6 +28,9 @@ type TicketDetail = EventTicketRow & {
   startTime: string | null;
   endTime: string | null;
   checkedInAt: string | null;
+  /** Only for a ticket that still counts, and only on an online or hybrid event. */
+  attendanceMode?: string;
+  onlineJoinUrl?: string | null;
 };
 type QrResponse = { qrImage: string; ticketCode: string };
 
@@ -162,6 +165,7 @@ export default function EventTicketDetail() {
     <div className="mt-6 space-y-5">
       {isUpcoming && (
         <div className="flex flex-wrap gap-2 print:hidden">
+          {isActive && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
           {isActive && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
           {isActive && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}

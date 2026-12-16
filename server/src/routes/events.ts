@@ -15,7 +15,7 @@ import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, require
 import { logAudit } from "../lib/audit";
 import { EVENT_MODULE_VALUES, validateModuleConfig } from "../lib/eventModules";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
-import { httpUrl } from "../lib/httpUrl";
+import { httpUrl, httpUrlOrEmpty } from "../lib/httpUrl";
 import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { genreAfterCategoryChange, InvalidGenreError, resolveGenreId } from "../lib/eventGenre";
@@ -294,6 +294,11 @@ router.get("/:id/summary", async (req, res) => {
   });
 });
 
+/** A join link must be https, and blank clears it. */
+const onlineJoinUrlField = httpUrlOrEmpty(500)
+  .refine((value) => value === "" || value.startsWith("https://"), "The join link must start with https://")
+  .transform((value) => (value === "" ? null : value));
+
 const createEventSchema = z.object({
   eventType: z.enum(EVENT_TYPE_VALUES),
   title: z.string().min(1),
@@ -306,6 +311,8 @@ const createEventSchema = z.object({
   languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES).optional(),
   // Where it happens (default in person) and its session style (platform-managed list).
   attendanceMode: z.enum(["IN_PERSON", "ONLINE", "HYBRID"]).optional(),
+  // Where ticket holders join an online or hybrid event; kept off the public page.
+  onlineJoinUrl: onlineJoinUrlField.optional(),
   formatId: z.string().nullable().optional(),
   status: z.enum(EVENT_STATUS_VALUES).default("DRAFT"),
   visibility: z.enum(["public", "private"]).default("public"),
@@ -534,6 +541,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
         categoryId: resolvedCategoryId,
         genreId: resolvedGenreId ?? null,
         attendanceMode: attendanceMode ?? "IN_PERSON",
+        onlineJoinUrl: (attendanceMode ?? "IN_PERSON") === "IN_PERSON" ? null : rest.onlineJoinUrl ?? null,
         formatId: resolvedFormatId ?? null,
         ...(resolvedLanguageIds?.length ? { languages: { connect: resolvedLanguageIds.map((id) => ({ id })) } } : {}),
         venueId: resolvedVenueId ?? null,
@@ -701,6 +709,7 @@ const updateEventSchema = z
     languageIds: z.array(z.string().min(1)).max(MAX_EVENT_LANGUAGES),
     // Not mirrored from a linked Exhibition.
     attendanceMode: z.enum(["IN_PERSON", "ONLINE", "HYBRID"]),
+    onlineJoinUrl: onlineJoinUrlField,
     formatId: z.string().nullable(),
     status: z.enum(EVENT_STATUS_VALUES),
     visibility: z.enum(["public", "private"]),
@@ -854,6 +863,8 @@ router.patch("/:id", eventMutationRateLimit, async (req, res) => {
         ...languageUpdate,
         ...formatUpdate,
         ...(attendanceMode !== undefined ? { attendanceMode } : {}),
+        // An in-person event has no join link.
+        ...((attendanceMode ?? existing.attendanceMode) === "IN_PERSON" ? { onlineJoinUrl: null } : {}),
         ...(resolvedVenueId !== undefined ? { venueId: resolvedVenueId } : {}),
         startDate: resolvedStartDate,
         endDate: resolvedEndDate,
