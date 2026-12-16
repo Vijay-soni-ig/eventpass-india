@@ -29,8 +29,11 @@ import {
   MIN_PRICE_ADJUST_PERCENT,
   adjustedPrice,
   assignDefaultStallCodes,
+  STALL_FEATURES,
   isDuplicateStallCode,
   normalizeStallCode,
+  normalizeStallFeatures,
+  normalizeStallNote,
   normalizeZone,
   stallDeleteBlock,
   stallEditBlock,
@@ -268,6 +271,8 @@ const stallInput = z.object({
   stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).optional(),
   size: z.string().optional(),
   zone: z.string().max(60).nullable().optional(),
+  features: z.array(z.enum(STALL_FEATURES)).max(STALL_FEATURES.length).optional(),
+  note: z.string().max(200).nullable().optional(),
   price: z.number().nonnegative(),
   posX: z.number().optional(),
   posY: z.number().optional(),
@@ -1311,7 +1316,13 @@ router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
 
   const parsed = stallInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const data = { ...parsed.data, code: normalizeStallCode(parsed.data.code), ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}) };
+  const data = {
+    ...parsed.data,
+    code: normalizeStallCode(parsed.data.code),
+    ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}),
+    ...(parsed.data.features !== undefined ? { features: normalizeStallFeatures(parsed.data.features) } : {}),
+    ...(parsed.data.note !== undefined ? { note: normalizeStallNote(parsed.data.note) } : {}),
+  };
 
   try {
     const stall = await prisma.$transaction(async (tx) => {
@@ -1365,6 +1376,8 @@ router.put("/:id/stalls/:stallId", exhibitionMutationRateLimit, async (req, res)
     ...parsed.data,
     ...(parsed.data.code !== undefined ? { code: normalizeStallCode(parsed.data.code) ?? null } : {}),
     ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}),
+    ...(parsed.data.features !== undefined ? { features: normalizeStallFeatures(parsed.data.features) } : {}),
+    ...(parsed.data.note !== undefined ? { note: normalizeStallNote(parsed.data.note) } : {}),
   };
 
   const stall = await prisma.stall.findFirst({

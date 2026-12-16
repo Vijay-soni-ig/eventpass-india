@@ -20,6 +20,7 @@ import {
 } from "@/components/floorplan/floorPlanView";
 import { FloorPlanViewControls } from "@/components/floorplan/FloorPlanViewControls";
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
+import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
 
 interface FloorPlanStallPickerProps {
@@ -290,6 +291,7 @@ export default function FloorPlanStallPicker({
                 {areaLabelFor(floorPlan, selectedStall.id) && (
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
+                <StallFacilities stall={selectedStall} />
                 {selectedStall.heldForYou && <p className="text-xs font-medium text-success-ink">The organizer is holding this stall for you.</p>}
                 {selectedStall.status === "reserved" && <p className="text-xs font-medium text-warning-ink">Reserved by another exhibitor.</p>}
               </div>

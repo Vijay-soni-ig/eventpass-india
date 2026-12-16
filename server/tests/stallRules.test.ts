@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assignDefaultStallCodes, isDuplicateStallCode, normalizeStallCode, stallDeleteBlock, stallEditBlock } from "../src/lib/stallRules";
+import { assignDefaultStallCodes, isDuplicateStallCode, normalizeStallCode, normalizeStallFeatures, normalizeStallNote, stallDeleteBlock, stallEditBlock } from "../src/lib/stallRules";
 
 const free = { status: "available" as const, bookingCount: 0, hasExhibitor: false };
 
@@ -57,4 +57,15 @@ test("assignDefaultStallCodes numbers uncoded stalls S-01.. and keeps existing c
 test("assignDefaultStallCodes skips codes already used in the exhibition, case-insensitively", () => {
   const out = assignDefaultStallCodes([{ price: 1 }, { price: 1 }], ["s-01", null, "S-03"]);
   assert.deepEqual(out.map((s) => s.code), ["S-02", "S-04"]);
+});
+
+test("normalizeStallFeatures keeps the standard order and drops repeats", () => {
+  assert.deepEqual(normalizeStallFeatures(["water", "power", "water", "two_sides_open"]), ["two_sides_open", "power", "water"]);
+  assert.deepEqual(normalizeStallFeatures(undefined), []);
+});
+
+test("normalizeStallNote cleans spaces and treats blank as none", () => {
+  assert.equal(normalizeStallNote("  Pillar   on the left "), "Pillar on the left");
+  assert.equal(normalizeStallNote("   "), null);
+  assert.equal(normalizeStallNote(null), null);
 });
