@@ -19,6 +19,7 @@ export function escapeXml(value: string): string {
  * Static public pages that should be indexed. Every path here must also be indexable in
  * getDefaultRobots (src/lib/seo.ts); a test enforces that. Deliberately absent:
  * - /organizer-demo: marked noindex on purpose.
+ * - /exhibitions: the same list as /events, which is its canonical URL.
  * - /exhibition/:id: the same content as /event/:id, which is its canonical URL, so only the event URL is listed.
  * - /auth, dashboards, account and booking screens: private or transactional.
  */
@@ -28,7 +29,6 @@ export const MARKETING_SITEMAP_PATHS = [
   "/exhibitors",
   "/pricing",
   "/events",
-  "/exhibitions",
   "/about",
   "/contact",
   "/help",
