@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import SeoHead from "@/components/SeoHead";
+import StructuredData from "@/components/StructuredData";
+import { buildFaqJsonLd } from "@/lib/faqSchema";
 
 const capabilities = [
   {
@@ -303,9 +305,12 @@ function CapabilityPreview({ index }: { index: number }) {
   );
 }
 
+const faqJsonLd = buildFaqJsonLd(faqs);
+
 export default function Organizers() {
   return (
     <div className="min-h-screen bg-background">
+      {faqJsonLd && <StructuredData id="faq-page" data={faqJsonLd} />}
       <SeoHead title="Exhibition Management Software for Organizers | ExhibitTix" description="Manage exhibitions, venues, stalls, exhibitors, visitors, ticketing, check-in, leads and analytics from one platform with ExhibitTix." canonicalUrl="/organizers" ogTitle="Exhibition Management Software for Organizers | ExhibitTix" ogDescription="Everything you need to plan, operate and measure your next exhibition." />
       <Header />
 

@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
+import StructuredData from "@/components/StructuredData";
+import { buildFaqJsonLd } from "@/lib/faqSchema";
 import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
 import { commissionLabel, commissionShort, estimatedFee, feePayerText, hasCommission, type CommissionInput } from "@/lib/commission";
 import { PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, type PlanCode } from "@/lib/planCatalogue";
@@ -138,8 +140,10 @@ const Pricing = () => {
     : "No. On every plan, including Free, ExhibitTix takes 0% of your ticket and stall sales. You only pay for your plan.";
   const livePrice = (code: PlanCode) => live?.plans.find((p) => p.code === code)?.price;
   const faqs = buildFaqs(price, attendees, launchAnswer, commissionAnswer);
+  const faqJsonLd = buildFaqJsonLd(faqs.map((f) => ({ question: f.q, answer: f.a })));
   return (
     <div className="min-h-screen bg-background">
+      {faqJsonLd && <StructuredData id="faq-page" data={faqJsonLd} />}
       <SeoHead title="ExhibitTix Pricing | Exhibition & Event Management Software" description={`Plans for exhibitions and events of every size: free to start, events from ${price("events_monthly")} a month, exhibitions from ${price("basic")} per event.${hasCommission(commission) ? "" : " 0% commission on ticket and stall sales."}`} canonicalUrl="/pricing" />
       <Header />
 

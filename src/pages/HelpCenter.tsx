@@ -15,6 +15,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
+import StructuredData from "@/components/StructuredData";
+import { buildFaqJsonLd } from "@/lib/faqSchema";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
@@ -105,6 +107,8 @@ const HelpCenter = () => {
     },
   ];
 
+  // The markup always lists every FAQ, not the search-filtered subset on screen.
+  const faqJsonLd = buildFaqJsonLd(allFaqs);
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const popularFaqs = normalizedQuery
     ? allFaqs.filter((faq) => (faq.question + " " + faq.answer).toLowerCase().includes(normalizedQuery))
@@ -113,6 +117,7 @@ const HelpCenter = () => {
   return (
     <div className="min-h-screen bg-background">
       <SeoHead title="Help Centre | ExhibitTix" description="Answers to common questions about booking tickets, exhibiting and organizing events on ExhibitTix." canonicalUrl="/help" />
+      {faqJsonLd && <StructuredData id="faq-page" data={faqJsonLd} />}
       <Header />
       <main>
 

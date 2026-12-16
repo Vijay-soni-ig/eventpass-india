@@ -82,12 +82,12 @@ export function Rail({ id, title, subtitle, seeAllTo, seeAllLabel = "See all", a
           {children}
         </ul>
         {canBack && (
-          <button type="button" aria-label={`Scroll back in ${typeof title === "string" ? title : "this list"}`} onClick={() => page(-1)} className={cn(arrow, "-left-5")}>
+          <button type="button" aria-label={`Scroll back in ${typeof title === "string" ? title : "this list"}`} onClick={() => page(-1)} className={cn(arrow, "-left-3")}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
         {canForward && (
-          <button type="button" aria-label={`Scroll forward in ${typeof title === "string" ? title : "this list"}`} onClick={() => page(1)} className={cn(arrow, "-right-5")}>
+          <button type="button" aria-label={`Scroll forward in ${typeof title === "string" ? title : "this list"}`} onClick={() => page(1)} className={cn(arrow, "-right-3")}>
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
