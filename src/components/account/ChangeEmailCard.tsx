@@ -72,7 +72,7 @@ export default function ChangeEmailCard() {
               <Input id="change-address-new" type="email" autoComplete="off" value={newAddress} onChange={(e) => setNewAddress(e.target.value)} maxLength={254} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="change-address-password">Your current password</Label>
+              <Label htmlFor="change-address-password">Confirm with your password</Label>
               <Input id="change-address-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
