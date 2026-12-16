@@ -31,7 +31,7 @@ export type RequestCodeResult = { sent: true } | { sent: false; reason: "throttl
  * Issues a 6-digit code for this address. Responds the same way whether or not an account
  * exists, so the endpoint can't be used to discover accounts.
  */
-export async function requestEmailLoginCode(email: string): Promise<RequestCodeResult> {
+export async function requestEmailLoginCode(email: string, purpose: "login" | "change_email" = "login"): Promise<RequestCodeResult> {
   const now = Date.now();
   const recent = await prisma.emailLoginCode.findMany({
     where: { email, createdAt: { gt: new Date(now - 60 * 60 * 1000) } },
@@ -52,7 +52,9 @@ export async function requestEmailLoginCode(email: string): Promise<RequestCodeR
     to: email,
     content: {
       title: `${code} is your ExhibitTix code`,
-      body: `Use ${code} to confirm your email and finish getting your tickets. It expires in 10 minutes. If you didn't ask for this, you can ignore this email.`,
+      body: purpose === "change_email"
+        ? `Use ${code} to confirm this as the new email address for your ExhibitTix account. It expires in 10 minutes. If you didn't ask for this, you can ignore this email and nothing will change.`
+        : `Use ${code} to confirm your email and finish getting your tickets. It expires in 10 minutes. If you didn't ask for this, you can ignore this email.`,
     },
   });
   if (!result.success) console.error("Email code was not delivered:", result.error);

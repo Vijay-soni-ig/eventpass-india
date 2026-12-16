@@ -8,6 +8,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { useAuth } from "@/hooks/useAuth";
 import PrivacyDataCard from "@/components/account/PrivacyDataCard";
+import ChangeEmailCard from "@/components/account/ChangeEmailCard";
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
@@ -121,6 +122,7 @@ const AccountSettings = () => {
               </form>
             </CardContent>
           </Card>
+          <ChangeEmailCard />
           <PrivacyDataCard />
         </div>
       </main>

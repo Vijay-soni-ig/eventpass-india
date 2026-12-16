@@ -19,6 +19,7 @@ import { compareLoginPassword } from "../lib/authCredentials";
 import QRCode from "qrcode";
 import { adminTwoFactorRequired, beginEnrolment, checkSecondFactor, readChallenge, replaceRecoveryCodes, signChallenge } from "../lib/twoFactor";
 import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
+import { sendEmailToAddress } from "../lib/notificationProviders";
 import { requestEmailLoginCode, verifyEmailLoginCode } from "../lib/emailLoginCode";
 import { logAudit } from "../lib/audit";
 import { randomBytes } from "crypto";
@@ -651,6 +652,84 @@ router.post("/verify-email", requireAuth, authRateLimit, async (req, res) => {
   const updated = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   await logAudit({ actorUserId: user.id, action: "auth.email_verified", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
   res.json({ verified: true, user: await withRoles(updated) });
+});
+
+// Change the sign-in email. The current password proves it is the owner, and a code sent to the NEW
+// address proves they can read it. The old address gets a heads-up so a hijack does not go unnoticed.
+const changeEmailSendSchema = z.object({
+  newEmail: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
+  password: z.string().min(1, "Enter your current password").max(128),
+});
+const changeEmailSchema = changeEmailSendSchema.extend({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from the email") });
+
+async function checkEmailChange(userId: string, newEmail: string, password: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return { ok: false, status: 401, body: { error: "Please sign in again." } } as const;
+  if (user.platformRole === "super_admin") {
+    return { ok: false, status: 403, body: { error: "Platform administrator emails can't be changed here." } } as const;
+  }
+  if (!(await compareLoginPassword(password, user.passwordHash))) {
+    return { ok: false, status: 401, body: { error: "That password isn't right.", code: "WRONG_PASSWORD" } } as const;
+  }
+  if (newEmail === user.email.toLowerCase()) {
+    return { ok: false, status: 400, body: { error: "That is already your email address." } } as const;
+  }
+  const taken = await prisma.user.findFirst({ where: { email: { equals: newEmail, mode: "insensitive" }, id: { not: user.id } }, select: { id: true } });
+  if (taken) return { ok: false, status: 409, body: { error: "That email address is already used by another account.", code: "EMAIL_IN_USE" } } as const;
+  return { ok: true, user } as const;
+}
+
+router.post("/change-email/send", requireAuth, authRateLimit, async (req, res) => {
+  const parsed = changeEmailSendSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const checked = await checkEmailChange(req.user!.id, parsed.data.newEmail, parsed.data.password);
+  if (!checked.ok) return res.status(checked.status).json(checked.body);
+  try {
+    const result = await requestEmailLoginCode(parsed.data.newEmail, "change_email");
+    if (!result.sent) {
+      return res.status(429).json({ error: "We've just sent a code. Wait a minute, then ask for a new one.", code: "EMAIL_CODE_THROTTLED" });
+    }
+  } catch (error) {
+    console.error("Change-email code failed:", error);
+    return res.status(503).json({ error: "We couldn't send a code right now. Please try again." });
+  }
+  res.status(202).json({ message: "A 6-digit code is on its way to the new address." });
+});
+
+router.post("/change-email", requireAuth, authRateLimit, async (req, res) => {
+  const parsed = changeEmailSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const checked = await checkEmailChange(req.user!.id, parsed.data.newEmail, parsed.data.password);
+  if (!checked.ok) return res.status(checked.status).json(checked.body);
+  const verified = await verifyEmailLoginCode(parsed.data.newEmail, parsed.data.code);
+  if (!verified.ok) {
+    const message = verified.reason === "locked"
+      ? "Too many wrong codes. Ask for a new code."
+      : verified.reason === "expired"
+        ? "This code has expired or was already used. Ask for a new code."
+        : "That code isn't right. Check the email and try again.";
+    return res.status(400).json({ error: message, code: `EMAIL_CODE_${verified.reason.toUpperCase()}` });
+  }
+  const oldEmail = checked.user.email;
+  let updated;
+  try {
+    updated = await prisma.user.update({ where: { id: checked.user.id }, data: { email: parsed.data.newEmail, emailVerifiedAt: new Date() } });
+  } catch (error) {
+    // The unique email index is the final guard if someone took the address a moment ago.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return res.status(409).json({ error: "That email address is already used by another account.", code: "EMAIL_IN_USE" });
+    }
+    throw error;
+  }
+  await logAudit({ actorUserId: checked.user.id, action: "auth.email_changed", entityType: "User", entityId: checked.user.id, metadata: { ip: requestIp(req) } });
+  void sendEmailToAddress({
+    to: oldEmail,
+    content: {
+      title: "Your ExhibitTix email address was changed",
+      body: "The sign-in email on your ExhibitTix account was just changed. If this was you, nothing more to do. If it wasn't, reset your password right away and contact support.",
+    },
+  }).catch((error) => console.error("Email change notice failed:", error));
+  res.json({ user: await withRoles(updated) });
 });
 
 router.post("/forgot-password", authRateLimit, async (req, res) => {
