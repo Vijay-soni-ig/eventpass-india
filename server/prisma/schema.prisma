@@ -1483,6 +1483,9 @@ model Stall {
   size                  String?
   // Optional organizer-defined grouping ("Entrance", "Hall A north"): coloured on the map and priced in bulk.
   zone                  String?              @db.VarChar(60)
+  // What exhibitors can see before choosing: preset facility tags (see STALL_FEATURES) and a short organizer note.
+  features              String[]             @default([])
+  note                  String?              @db.VarChar(200)
   price                 Decimal              @default(0) @db.Decimal(10, 2)
   status                StallStatus          @default(available)
   posX                  Decimal?             @db.Decimal(10, 2)

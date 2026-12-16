@@ -187,7 +187,7 @@ export function useDeleteTicketType(exhibitionId: string) {
 export function useCreateStall(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { code?: string; stallType?: string; size?: string; zone?: string | null; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
+    mutationFn: (data: { code?: string; stallType?: string; size?: string; zone?: string | null; features?: string[]; note?: string | null; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
       api.post<{ stall: Stall }>(`/api/exhibitions/${exhibitionId}/stalls`, data).then((r) => r.stall),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });

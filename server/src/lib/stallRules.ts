@@ -68,6 +68,22 @@ export function adjustedPrice(price: number, percent: number): number {
   return Math.max(0, Math.round(price * (1 + percent / 100) * 100) / 100);
 }
 
+/** Facility tags an organizer can put on a stall; exhibitors see them before choosing. Keep in step with src/lib/stallFeatures.ts. */
+export const STALL_FEATURES = ["two_sides_open", "near_entrance", "power", "water", "internet"] as const;
+export type StallFeature = (typeof STALL_FEATURES)[number];
+
+/** Notes are free text: trimmed, inner spaces collapsed, blank means "no note". */
+export function normalizeStallNote(note: string | null | undefined): string | null {
+  const cleaned = (note ?? "").trim().replace(/\s+/g, " ");
+  return cleaned === "" ? null : cleaned;
+}
+
+/** Feature lists keep the order of STALL_FEATURES and drop repeats. */
+export function normalizeStallFeatures(features: readonly string[] | undefined | null): StallFeature[] {
+  const wanted = new Set(features ?? []);
+  return STALL_FEATURES.filter((f) => wanted.has(f));
+}
+
 /** Zone labels are free text: trimmed, inner spaces collapsed, blank means "no zone". */
 export function normalizeZone(zone: string | null | undefined): string | null {
   const cleaned = (zone ?? "").trim().replace(/\s+/g, " ");

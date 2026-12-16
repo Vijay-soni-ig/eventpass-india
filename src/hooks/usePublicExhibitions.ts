@@ -113,6 +113,9 @@ export interface PublicStallSummary {
   size?: string | null;
   /** Organizer-defined grouping; absent on older responses. */
   zone?: string | null;
+  /** Facility tags and a short organizer note; absent on older responses. */
+  features?: string[];
+  note?: string | null;
   /** Exhibitor view only: the organizer is holding this stall for you, so you can reserve it. */
   heldForYou?: boolean;
   /** Who is exhibiting from a sold stall (confirmed exhibitors only, public name). */

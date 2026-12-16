@@ -138,6 +138,8 @@ export async function copyExhibitionInTx(
         stallType: s.stallType,
         size: s.size,
         zone: s.zone,
+        features: s.features,
+        note: s.note,
         price: s.price,
         posX: s.posX,
         posY: s.posY,

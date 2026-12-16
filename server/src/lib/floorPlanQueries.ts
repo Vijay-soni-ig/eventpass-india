@@ -36,6 +36,10 @@ export type PublishedFloorPlanStall = {
   size: string | null;
   /** Organizer-defined grouping, or null. */
   zone: string | null;
+  /** Facility tags (power, water, ...) the organizer set; empty when none. */
+  features: string[];
+  /** Short organizer note, or null. */
+  note: string | null;
   price: number;
   status: string;
 };
@@ -100,7 +104,7 @@ type PublishedPlanRow = {
 
 type FloorPlanQueryClient = PrismaClient | Prisma.TransactionClient;
 
-type StallRow = { id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null };
+type StallRow = { id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; features: string[] | null; note: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null };
 
 /** What a visitor or exhibitor may see of a stall; an active organizer hold reads as reserved to everyone but the holder. */
 function publicStall(stall: StallRow, viewerParticipationId?: string): PublishedFloorPlanStall {
@@ -112,6 +116,8 @@ function publicStall(stall: StallRow, viewerParticipationId?: string): Published
     stallType: stall.stallType,
     size: stall.size,
     zone: stall.zone,
+    features: stall.features ?? [],
+    note: stall.note,
     price: Number(stall.price),
     status: held && !forViewer ? "reserved" : stall.status,
     ...(forViewer ? { heldForYou: true } : {}),
@@ -140,8 +146,8 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
 
   const stallIds = objects.map((object) => object.stallId);
   const stalls = stallIds.length
-    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null }>>(Prisma.sql`
-        SELECT id, code, "stallType", size, zone, price, status, "heldForId", "heldUntil" FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
+    ? await db.$queryRaw<Array<{ id: string; code: string | null; stallType: string | null; size: string | null; zone: string | null; features: string[] | null; note: string | null; price: Prisma.Decimal; status: string; heldForId: string | null; heldUntil: Date | null }>>(Prisma.sql`
+        SELECT id, code, "stallType", size, zone, features, note, price, status, "heldForId", "heldUntil" FROM "stalls" WHERE id IN (${Prisma.join(stallIds)})
       `)
     : [];
   const stallsById = new Map(stalls.map((stall) => [stall.id, stall]));

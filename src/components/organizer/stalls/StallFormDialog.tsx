@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCreateStall, useUpdateStall } from "@/hooks/exhibitor/useExhibitions";
+import { Checkbox } from "@/components/ui/checkbox";
+import { STALL_FEATURES, STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
 import type { Stall, StallType } from "@/types/exhibitor";
 
 interface StallFormDialogProps {
@@ -35,6 +37,8 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
   const [zone, setZone] = useState("");
+  const [features, setFeatures] = useState<string[]>([]);
+  const [note, setNote] = useState("");
   const [price, setPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +59,8 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       setStallType(stall.stallType ?? "standard");
       setSize(stall.size ?? "");
       setZone(stall.zone ?? "");
+      setFeatures(stall.features ?? []);
+      setNote(stall.note ?? "");
       setPrice(String(Number(stall.price)));
     } else {
       setExhibitionId(defaultExhibitionId ?? exhibitions[0]?.id ?? "");
@@ -62,6 +68,8 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       setStallType("standard");
       setSize("");
       setZone("");
+      setFeatures([]);
+      setNote("");
       setPrice("");
     }
   }, [open, stall, defaultExhibitionId, exhibitions]);
@@ -78,7 +86,9 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
     if (stall) {
       updateStall.mutate(
         // A reserved or sold stall only accepts a zone change; the rest is locked by the server.
-        commercialLocked ? { id: stall.id, zone: zone.trim() || null } : { id: stall.id, code: code.trim(), stallType, size: size.trim(), zone: zone.trim() || null, price: priceNumber },
+        commercialLocked
+          ? { id: stall.id, zone: zone.trim() || null, features, note: note.trim() || null }
+          : { id: stall.id, code: code.trim(), stallType, size: size.trim(), zone: zone.trim() || null, features, note: note.trim() || null, price: priceNumber },
         {
           onSuccess: () => {
             toast.success("Stall updated");
@@ -89,7 +99,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       );
     } else {
       createStall.mutate(
-        { code: code.trim() || undefined, stallType, size: size.trim() || undefined, zone: zone.trim() || null, price: priceNumber },
+        { code: code.trim() || undefined, stallType, size: size.trim() || undefined, zone: zone.trim() || null, features, note: note.trim() || null, price: priceNumber },
         {
           onSuccess: () => {
             toast.success("Stall added");
@@ -108,7 +118,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
           <DialogTitle>{isEdit ? "Edit stall" : "Add stall"}</DialogTitle>
           <DialogDescription>
             {commercialLocked
-              ? "This stall is reserved or sold, so its code, type, size and price are locked. You can still change its zone."
+              ? "This stall is reserved or sold, so its code, type, size and price are locked. You can still change its zone, facilities and note."
               : "Stall type, size and price are what exhibitors see when they choose a stall."}
           </DialogDescription>
         </DialogHeader>
@@ -184,6 +194,27 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
                 ))}
               </datalist>
               <p className="text-xs text-muted-foreground">Zones get their own colour on the map and can be priced together.</p>
+            </div>
+            <fieldset className="col-span-2 space-y-2">
+              <legend className="text-sm font-medium">Facilities (optional)</legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {STALL_FEATURES.map((feature) => (
+                  <div key={feature} className="flex min-h-11 items-center gap-2 sm:min-h-0">
+                    <Checkbox
+                      id={`stall-feature-${feature}`}
+                      checked={features.includes(feature)}
+                      onCheckedChange={(checked) => setFeatures((current) => (checked ? [...current, feature] : current.filter((f) => f !== feature)))}
+                    />
+                    <Label htmlFor={`stall-feature-${feature}`} className="font-normal">
+                      {STALL_FEATURE_LABELS[feature]}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+            <div className="col-span-2 space-y-2">
+              <Label htmlFor="stall-note">Note for exhibitors (optional)</Label>
+              <Input id="stall-note" maxLength={200} placeholder="e.g. Pillar on the left side" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
           {error && (
