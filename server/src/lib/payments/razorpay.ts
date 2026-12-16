@@ -113,6 +113,21 @@ export class RazorpayProvider implements PaymentProvider {
     };
   }
 
+  async fetchOrderPayments(providerOrderId: string): Promise<ProviderPaymentLookup[]> {
+    if (!this.client) throw new Error("Razorpay is not configured");
+    const normalizedId = providerOrderId.trim();
+    if (!normalizedId) throw new Error("Missing provider order id");
+    const result = await this.client.orders.fetchPayments(normalizedId);
+    return (result.items ?? []).map((payment) => ({
+      providerPaymentId: payment.id,
+      providerOrderId: payment.order_id ?? normalizedId,
+      status: payment.status,
+      amount: Number(payment.amount) / 100,
+      currency: payment.currency,
+      raw: payment,
+    }));
+  }
+
   async findRefund(providerRefundId: string) {
     if (!this.client) throw new Error("Razorpay is not configured");
     const normalizedId = providerRefundId.trim();

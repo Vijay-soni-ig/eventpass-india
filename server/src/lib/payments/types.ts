@@ -84,6 +84,8 @@ export interface PaymentProvider {
   findOrdersByReceipt(receipt: string): Promise<ProviderOrderLookup[]>;
   findRefund(providerRefundId: string): Promise<ProviderRefundLookup>;
   fetchPayment(providerPaymentId: string): Promise<ProviderPaymentLookup>;
+  /** Every payment attempt the provider holds for one of its orders (read only; used to spot money we were not told about). */
+  fetchOrderPayments(providerOrderId: string): Promise<ProviderPaymentLookup[]>;
   verifyCheckoutSignature(params: VerifyCheckoutParams): boolean;
   verifyWebhookSignature(rawBody: Buffer, signatureHeader: string | undefined): boolean;
   parseWebhookEvent(rawBody: Buffer, providerEventId?: string): WebhookEvent;

@@ -1,6 +1,7 @@
 import { sendOpsAlert } from "./lib/opsAlert";
 import { runRetention } from "./lib/retention";
 import { runDueRegistrationReports } from "./lib/registrationReports";
+import { runStuckPaymentCheck } from "./lib/stuckPayments";
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
@@ -108,6 +109,28 @@ if (process.env.DATA_RETENTION_ENABLED === "true") {
   void runDataRetention();
 }
 
+// "Charged but not confirmed" check: every 10 minutes, ask the gateway whether an order that has sat unpaid here
+// actually holds a captured payment. Read only for money; flags it and emails OPS_ALERT_EMAIL (lib/stuckPayments.ts).
+// On by default whenever the real gateway is configured; set STUCK_PAYMENT_CHECK_ENABLED=false to turn it off.
+let stuckPaymentInterval: ReturnType<typeof setInterval> | null = null;
+let stuckPaymentRunning = false;
+if (process.env.PAYMENT_PROVIDER?.toLowerCase() === "razorpay" && process.env.STUCK_PAYMENT_CHECK_ENABLED !== "false") {
+  const runStuckCheck = async () => {
+    if (stuckPaymentRunning || shuttingDown) return;
+    stuckPaymentRunning = true;
+    try {
+      const flagged = await runStuckPaymentCheck();
+      if (flagged > 0) console.log(JSON.stringify({ event: "stuck_payments_flagged", count: flagged }));
+    } catch (error) {
+      console.error("Stuck payment check failed:", error); void sendOpsAlert({ kind: "background_job", key: "background_job:stuck_payments", summary: "Background job failed: stuck_payments", details: { job: "stuck_payments", errorName: error instanceof Error ? error.name : "unknown" } });
+    } finally {
+      stuckPaymentRunning = false;
+    }
+  };
+  console.log("Stuck payment check enabled (every 10 minutes)");
+  stuckPaymentInterval = setInterval(() => void runStuckCheck(), 10 * 60 * 1000);
+}
+
 // Emailed registration reports (CSV). Off unless enabled; checks every 15 minutes for schedules that are due.
 let registrationReportInterval: ReturnType<typeof setInterval> | null = null;
 let registrationReportRunning = false;
@@ -137,6 +160,7 @@ async function shutdown(signal: string) {
   if (reservationExpiryInterval) clearInterval(reservationExpiryInterval);
   if (retentionInterval) clearInterval(retentionInterval);
   if (registrationReportInterval) clearInterval(registrationReportInterval);
+  if (stuckPaymentInterval) clearInterval(stuckPaymentInterval);
 
   server.close(async () => {
     try {

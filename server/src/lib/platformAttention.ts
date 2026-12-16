@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { listFlaggedStuckPayments } from "./stuckPayments";
 import type { PlatformAttentionItem } from "./analyticsService";
 
 /** Days an erasure or data request may wait before it is overdue (the platform's own promise to people). */
@@ -21,11 +22,12 @@ export function dataRequestSeverity(oldestCreatedAt: Date, now: number): { sever
  */
 export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAttentionItem[]> {
   const items: PlatformAttentionItem[] = [];
-  const [requests, oldest, disputes, reviews] = await Promise.all([
+  const [requests, oldest, disputes, reviews, stuck] = await Promise.all([
     prisma.dataRequest.count({ where: { status: "PENDING" } }),
     prisma.dataRequest.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     prisma.paymentDispute.findMany({ where: { status: { in: ["OPEN", "UNDER_REVIEW"] } }, select: { respondBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
     prisma.event.findMany({ where: { reviewRequestedAt: { not: null }, reviewApprovedAt: null, reviewRejectedAt: null, archivedAt: null }, select: { reviewRequestedAt: true }, orderBy: { reviewRequestedAt: "asc" } }),
+    listFlaggedStuckPayments(),
   ]);
 
   if (requests > 0 && oldest) {
@@ -50,6 +52,18 @@ export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAt
       title: "Card disputes need evidence",
       context: `${disputes.length} open dispute${disputes.length === 1 ? "" : "s"}${soonest ? `, earliest reply due ${soonest.toISOString().slice(0, 10)}` : ""}${overdue > 0 ? ` (${overdue} past due)` : ""}`,
       timestamp: disputes[0].createdAt,
+      actionLabel: "View payments",
+      actionHref: "/platform/payments",
+    });
+  }
+
+  if (stuck.length > 0) {
+    items.push({
+      id: "payments-charged-not-confirmed",
+      severity: "critical",
+      title: "Customers charged but not confirmed",
+      context: `${stuck.length} payment${stuck.length === 1 ? "" : "s"} captured at the gateway but still open here (${stuck.slice(0, 3).map((p) => p.id.slice(0, 8)).join(", ")}). Resend the payment.captured webhook from the gateway dashboard.`,
+      timestamp: stuck[0].createdAt,
       actionLabel: "View payments",
       actionHref: "/platform/payments",
     });
