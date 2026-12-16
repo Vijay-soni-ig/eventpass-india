@@ -113,7 +113,7 @@ test.describe("Exhibitor event discovery", () => {
       await organizerPage.addInitScript((token) => localStorage.setItem("eventpass_token", token), organizerToken);
       await organizerPage.goto(`/organizer/events/${eventId}/exhibitor-applications`);
       await expect(organizerPage.getByRole("heading", { level: 1, name: eventTitle })).toBeVisible();
-      await expect(organizerPage.locator('[aria-current="page"]').filter({ hasText: "Exhibitor applications" })).toBeVisible();
+      await expect(organizerPage.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Exhibitor applications" })).toBeVisible();
       await expect(organizerPage.getByRole("link", { name: "Exhibitor applications" })).toBeVisible();
 
       if (status === "APPLIED") {
