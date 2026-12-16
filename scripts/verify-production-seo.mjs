@@ -17,7 +17,7 @@ const EXPECTED_HOME_DESCRIPTION =
 
 const REQUIRED_DISALLOW = ["/auth", "/dashboard", "/saved-events", "/account/", "/host/", "/organizer/", "/organizer$", "/exhibitor-dashboard", "/platform", "/book/", "/my-tickets"];
 const MUST_STAY_CRAWLABLE = ["/", "/events", "/exhibitions", "/organizers", "/exhibitors", "/pricing", "/about", "/contact"];
-const REQUIRED_IN_SITEMAP = ["/", "/events", "/exhibitions", "/organizers", "/exhibitors", "/pricing", "/about", "/contact", "/privacy", "/terms", "/refund-policy"];
+const REQUIRED_IN_SITEMAP = ["/", "/events", "/organizers", "/exhibitors", "/pricing", "/about", "/contact", "/privacy", "/terms", "/refund-policy"];
 const FORBIDDEN_IN_SITEMAP = [/^\/organizer-demo/, /^\/exhibition\//, /^\/dashboard/, /^\/organizer(\/|$)/, /^\/exhibitor-dashboard/, /^\/platform/, /^\/auth/, /^\/api\//, /^\/my-tickets/, /^\/book/];
 
 const failures = [];

@@ -79,6 +79,9 @@ export default function EventDiscovery() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && !formatId && !attendance && when === "upcoming");
+  // The bare first page of the list is the main discovery page and is in the sitemap, so it is indexable.
+  // Any filter, search, sort, past view or later page is a thin or duplicate variant and stays noindex.
+  const isPlainListing = !eventType && !city && !categoryId && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && !formatId && !attendance && when === "upcoming" && sort === "soonest" && page === 1;
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -146,7 +149,7 @@ export default function EventDiscovery() {
       title={landingTitle}
       description={landingDescription.slice(0, 160)}
       canonicalUrl={canonicalPath}
-      robots={isSeoLanding ? "index,follow" : "noindex,follow"}
+      robots={isSeoLanding || isPlainListing ? "index,follow" : "noindex,follow"}
       ogTitle={landingTitle}
       ogDescription={landingDescription.slice(0, 160)}
     />
