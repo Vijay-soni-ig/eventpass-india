@@ -43,6 +43,23 @@ async function withRoles(user: Parameters<typeof serializeUser>[0]) {
   return { ...serializeUser(user), roles, onboarding };
 }
 
+/**
+ * Someone who has just proved they own this email (a code sent to it, or Google vouching for it) is signing in
+ * to an account whose email was never confirmed. Whoever created that account may not own the address - they
+ * could have signed up with a stranger's email and a password they know. So the password becomes unusable
+ * (the real owner sets one with "Forgot password") and every earlier session ends.
+ */
+async function claimUnverifiedAccount<T extends { id: string; emailVerifiedAt: Date | null }>(user: T): Promise<Date | null> {
+  if (user.emailVerifiedAt) return user.emailVerifiedAt;
+  const verifiedAt = new Date();
+  const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, emailVerifiedAt: verifiedAt } });
+    await revokeAllUserSessions(user.id, tx);
+  });
+  return verifiedAt;
+}
+
 async function issueSession(userId: string): Promise<string> {
   const token = signToken({ userId });
   const payload = verifyToken(token);
@@ -399,7 +416,8 @@ router.post("/google", authRateLimit, async (req, res) => {
       return res.status(503).json({ error: "Organizer signup is temporarily unavailable. Please try again later." });
     }
   } else if (linked) {
-    user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject, emailVerifiedAt: user.emailVerifiedAt ?? new Date() } });
+    const emailVerifiedAt = await claimUnverifiedAccount(user);
+    user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject, emailVerifiedAt } });
   }
 
   const token = await issueSession(user.id);
@@ -600,7 +618,10 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
     if (!user) return res.status(409).json({ error: "Please try again." });
   }
 
-  if (!user.emailVerifiedAt) user = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+  if (!user.emailVerifiedAt) {
+    const emailVerifiedAt = await claimUnverifiedAccount(user);
+    user = { ...user, emailVerifiedAt };
+  }
   if (created) await recordTermsConsent(user.id, "email_code_signup");
   await logAudit({
     actorUserId: user.id,

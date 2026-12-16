@@ -126,3 +126,31 @@ test("organizer and exhibitor accounts can't be opened with an email code", asyn
   assert.equal(body.code, "EMAIL_CODE_PASSWORD_REQUIRED");
   assert.equal(body.token, undefined);
 });
+
+test("a code proves email ownership: an account made earlier without confirming the email loses its old password and sessions", async () => {
+  const address = email("preclaim");
+  const attackerPassword = "Attack3r!Passw0rd#1";
+  const signup = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": `gc-pre-${ts}` },
+    body: JSON.stringify({ email: address, password: attackerPassword, fullName: "Pre Claimer", userType: "visitor" }),
+  });
+  assert.equal(signup.status, 201, await signup.clone().text());
+  const attackerToken = (await signup.json()).token as string;
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${attackerToken}` } })).status, 200);
+
+  await plantCode(address);
+  const ok = await verify({ email: address, code: "123456" }, `gc-pre-${ts}`);
+  assert.equal(ok.status, 200, await ok.clone().text());
+  const ownerToken = (await ok.json()).token as string;
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${ownerToken}` } })).status, 200, "the person with the code is signed in");
+
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${attackerToken}` } })).status, 401, "the earlier session is ended");
+  const login = await fetch(`${baseUrl}/api/auth/login`, { method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": `gc-pre-login-${ts}` }, body: JSON.stringify({ email: address, password: attackerPassword }) });
+  assert.equal(login.status, 401, "the password set before the email was confirmed no longer works");
+
+  // A second code sign-in (now confirmed) leaves things as they are.
+  await plantCode(address);
+  const again = await verify({ email: address, code: "123456" }, `gc-pre2-${ts}`);
+  assert.equal(again.status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${ownerToken}` } })).status, 200, "a confirmed account's sessions are not ended");
+});

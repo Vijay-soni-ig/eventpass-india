@@ -110,7 +110,8 @@ test("sign-up with Google creates a visitor, records consent, and the session wo
 test("an existing password account with the same verified email is linked, and keeps its password", async () => {
   const email = newEmail("link");
   const password = "Str0ng!Passw0rd#1";
-  const existing = await prisma.user.create({ data: { email, passwordHash: await bcrypt.hash(password, 4), fullName: "Linda Link", userType: "visitor" } });
+  // The email was confirmed earlier, so whoever holds the password is the owner.
+  const existing = await prisma.user.create({ data: { email, passwordHash: await bcrypt.hash(password, 4), fullName: "Linda Link", userType: "visitor", emailVerifiedAt: new Date() } });
   const sub = `sub-link-${ts}`;
   const res = await post({ credential: idToken({ sub, email }) });
   assert.equal(res.status, 200, await res.clone().text());
@@ -170,4 +171,26 @@ test("tokens Google did not sign for us are refused", async () => {
     assert.equal(res.status, 401, label);
   }
   assert.equal(await prisma.user.findUnique({ where: { email } }), null);
+});
+
+test("linking an account whose email was never confirmed ends the old password and sessions", async () => {
+  // Someone signed up with a stranger's email and a password they know; the real owner then signs in with Google.
+  const email = newEmail("preclaim");
+  const attackerPassword = "Attack3r!Passw0rd#1";
+  const signup = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": `g-pre-${ts}` },
+    body: JSON.stringify({ email, password: attackerPassword, fullName: "Pre Claimer", userType: "visitor" }),
+  });
+  assert.equal(signup.status, 201, await signup.clone().text());
+  const attackerToken = (await signup.json()).token as string;
+  const before = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${attackerToken}` } });
+  assert.equal(before.status, 200);
+
+  const res = await post({ credential: idToken({ sub: `sub-pre-${ts}`, email }) });
+  assert.equal(res.status, 200, await res.clone().text());
+
+  const after = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${attackerToken}` } });
+  assert.equal(after.status, 401, "the earlier session is ended");
+  const login = await fetch(`${baseUrl}/api/auth/login`, { method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": `g-pre-login-${ts}` }, body: JSON.stringify({ email, password: attackerPassword }) });
+  assert.equal(login.status, 401, "the password set before the email was confirmed no longer works");
 });
