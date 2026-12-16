@@ -133,3 +133,26 @@ test("the join link is never on the public page; a holder of a live ticket sees 
   assert.equal(cancelled.body.ticket.onlineJoinUrl, null, "a cancelled ticket gets no link");
   void organizerUserId;
 });
+
+test("reserving a ticket does not reveal the join link before it is bought", async () => {
+  const created = await createEvent({ attendanceMode: "ONLINE", onlineJoinUrl: LINK });
+  const id = created.body.event.id as string;
+  await prisma.event.update({ where: { id }, data: { status: "PUBLISHED", startDate: new Date(Date.now() + 5 * 86400000), endDate: new Date(Date.now() + 6 * 86400000) } });
+  const type = await prisma.eventTicketType.create({ data: { eventId: id, name: "Paid pass", price: 500, currency: "INR", capacity: 5, maxPerOrder: 2, status: "ACTIVE" } });
+  const body = { eventTicketTypeId: type.id, attendeeName: "Stranger", attendeeEmail: `joinlink-stranger-${ts}@example.com`, quantity: 1 };
+
+  const first = await fetch(`${baseUrl}/api/event-ticket-reservations`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${strangerToken}`, "Idempotency-Key": `jl-${ts}` }, body: JSON.stringify(body),
+  });
+  const firstText = await first.text();
+  assert.equal(first.status, 201, firstText);
+  assert.ok(!firstText.includes(LINK), "a new reservation never carries the link");
+
+  const replay = await fetch(`${baseUrl}/api/event-ticket-reservations`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${strangerToken}`, "Idempotency-Key": `jl-${ts}` }, body: JSON.stringify(body),
+  });
+  const replayText = await replay.text();
+  assert.equal(replay.status, 200, replayText);
+  assert.ok(!replayText.includes(LINK), "a replayed reservation never carries the link");
+  assert.ok(!(await call(strangerToken, "GET", "/api/event-ticket-reservations/mine").then((r) => JSON.stringify(r.body))).includes(LINK));
+});

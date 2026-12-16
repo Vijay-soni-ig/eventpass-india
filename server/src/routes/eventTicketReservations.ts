@@ -75,12 +75,18 @@ function reservationMatchesRequest(
   );
 }
 
+/**
+ * The event fields a reservation response carries. Never the whole row: it holds organizer-only
+ * columns, and the join link of an online event is for people who already hold a ticket.
+ */
+const RESERVATION_EVENT_SELECT = { id: true, title: true, startDate: true, endDate: true, timezone: true } as const;
+
 router.get("/mine", async (req, res) => {
   const now = new Date();
   await prisma.eventTicketReservation.updateMany({ where: { userId: req.user!.id, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
   const reservations = await prisma.eventTicketReservation.findMany({
     where: { userId: req.user!.id },
-    include: { event: { select: { id: true, title: true, startDate: true, endDate: true, timezone: true } }, eventTicketType: { select: { id: true, name: true, price: true, currency: true } } },
+    include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: { select: { id: true, name: true, price: true, currency: true } } },
     orderBy: { createdAt: "desc" },
   });
   res.json({ reservations });
@@ -91,7 +97,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const idempotencyKey = req.header("Idempotency-Key")?.trim().slice(0, 200) || null;
   if (idempotencyKey) {
-    const existing = await prisma.eventTicketReservation.findFirst({ where: { userId: req.user!.id, idempotencyKey }, include: { event: true, eventTicketType: true } });
+    const existing = await prisma.eventTicketReservation.findFirst({ where: { userId: req.user!.id, idempotencyKey }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
     if (existing) {
       if (!reservationMatchesRequest(existing, parsed.data)) {
         return res.status(409).json({ error: "Idempotency key has already been used for a different reservation request" });
@@ -137,7 +143,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
         parsed.data.quantity,
       );
       await assertStockAndAttendeeLimit(tx, ticket, req.user!.id, parsed.data.quantity, now);
-      return tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: true, eventTicketType: true } });
+      return tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
     });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });
     return res.status(201).json({ reservation, expiresInSeconds: RESERVATION_TTL_MINUTES * 60 });
@@ -160,7 +166,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     if (idempotencyKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const winner = await prisma.eventTicketReservation.findFirst({
         where: { userId: req.user!.id, idempotencyKey },
-        include: { event: true, eventTicketType: true },
+        include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true },
       });
       if (winner) {
         if (!reservationMatchesRequest(winner, parsed.data)) {
