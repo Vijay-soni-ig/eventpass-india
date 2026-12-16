@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import AttendeeMessageCard from "@/components/organizer/AttendeeMessageCard";
 
 function AudienceSize({ eventId, audience }: { eventId: string; audience: WhatsAppCampaign["audience"] }) {
   const { data, isLoading, isError } = useWhatsAppAudienceSize(eventId, audience);
@@ -54,6 +55,7 @@ function AudienceSize({ eventId, audience }: { eventId: string; audience: WhatsA
 export default function Marketing() {
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "whatsappCampaign:manage");
+  const canMessage = hasOrganizerPermission(user?.roles, "event:update");
   const { data, isLoading: eventsLoading, isError: eventsError, refetch: refetchEvents } = useAllEvents();
   const events = data?.events ?? [];
   const [searchParams, setSearchParams] = useSearchParams();
@@ -121,7 +123,7 @@ export default function Marketing() {
     <div className="space-y-6">
       <PageHeader
         title="Marketing"
-        description="Send WhatsApp updates to the people registered for or holding tickets to your events."
+        description="Message the people registered for or holding tickets to your events, in the app and by email, or send WhatsApp updates."
         actions={canManage ? <Button onClick={() => setOpen((v) => !v)}><Plus className="mr-2 h-4 w-4" />New campaign</Button> : undefined}
       />
 
@@ -134,6 +136,8 @@ export default function Marketing() {
           </SelectContent>
         </Select>
       </div>
+
+      {canMessage && selectedEventId && <AttendeeMessageCard eventId={selectedEventId} />}
 
       {canManage && open && selectedEventId && (
         <div className="rounded-xl border border-border bg-card p-5 space-y-4">

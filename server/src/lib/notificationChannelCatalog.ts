@@ -62,6 +62,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_WAITLIST_SPOT", audience: "attendee", label: "Waitlist ticket available", description: "When a sold-out ticket you are waiting for frees up", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_ORGANIZER_MESSAGE", audience: "attendee", label: "Messages from organizers", description: "A note from the organizer of an event you have a ticket or registration for", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CHECKOUT_REMINDER", audience: "attendee", label: "Tickets left behind", description: "One reminder when you started buying tickets and didn't finish", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_REVIEW_APPROVED", audience: "organizer", label: "Event approved to go live", description: "Our team approved your event, so you can publish it", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_REVIEW_REJECTED", audience: "organizer", label: "Event needs changes", description: "Our team could not approve your event yet and says what to fix", recipientChannels: IN_APP_EMAIL },
