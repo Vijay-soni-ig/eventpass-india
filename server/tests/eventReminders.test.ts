@@ -92,6 +92,13 @@ test("the reminder says when and where, and points ticket holders at My Tickets"
   assert.equal(morning.title, "Today: Pune Tech Summit");
   assert.equal(morning.message, "Pune Tech Summit is today, Wed, 10 Mar (online).");
 
+  // The join link goes to people with a ticket, never to a registrant without one or for an in-person event.
+  const link = "https://meet.example.com/pune";
+  const online = { ...event, attendanceMode: "ONLINE", startTime: null, onlineJoinUrl: link };
+  assert.match(reminderContent("MORNING", online, true).message, /Your ticket is in My Tickets\. Join online: https:\/\/meet\.example\.com\/pune$/);
+  assert.ok(!reminderContent("MORNING", online, false).message.includes(link));
+  assert.ok(!reminderContent("MORNING", { ...event, onlineJoinUrl: link }, true).message.includes(link));
+
   for (const eventType of ["EVENT_REMINDER_DAY_BEFORE", "EVENT_REMINDER_MORNING"]) {
     const rendered = renderNotificationTemplate({ eventType, entityId: "e1", payload: { title: "T", message: "M", actionUrl: "/my-tickets" } });
     assert.deepEqual(rendered?.template.channels, ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"]);

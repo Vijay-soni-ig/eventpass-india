@@ -126,6 +126,8 @@ interface ReminderEvent extends ReminderEventTiming {
   venue: string | null;
   city: string | null;
   attendanceMode: string;
+  /** Where ticket holders join an online or hybrid event. Goes only to people with a ticket. */
+  onlineJoinUrl?: string | null;
 }
 
 function placeText(event: ReminderEvent): string {
@@ -136,7 +138,8 @@ function placeText(event: ReminderEvent): string {
 
 export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTicket: boolean) {
   const when = whenText(event);
-  const ticketLine = hasTicket ? " Your ticket is in My Tickets." : "";
+  const joinLine = hasTicket && event.attendanceMode !== "IN_PERSON" && event.onlineJoinUrl ? ` Join online: ${event.onlineJoinUrl}` : "";
+  const ticketLine = (hasTicket ? " Your ticket is in My Tickets." : "") + joinLine;
   if (kind === "DAY_BEFORE") {
     return {
       title: `Tomorrow: ${event.title}`,
@@ -228,6 +231,7 @@ export async function runEventReminderTick(now: Date = new Date(), limit = 50): 
       venue: true,
       city: true,
       attendanceMode: true,
+      onlineJoinUrl: true,
       exhibition: { select: { id: true } },
       reminderRuns: { select: { kind: true } },
     },
