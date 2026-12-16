@@ -172,7 +172,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       <span className="flex min-w-0 flex-col items-center px-1 leading-tight">
                         <span className="text-xs font-medium text-foreground truncate max-w-full">{stall.code ?? stall.stallType}</span>
                         {canShowNameOnStall(toNumber(object.width), toNumber(object.height), stall.exhibitor?.name) && (
-                          <span className="text-[10px] text-foreground/80 line-clamp-2 break-words text-center max-w-full">{stall.exhibitor?.name}</span>
+                          <span className="text-xs text-foreground/80 line-clamp-2 break-words text-center max-w-full">{stall.exhibitor?.name}</span>
                         )}
                       </span>
                     )}
