@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
-import { isMultiDayEvent, isOnOrAfterLastDay, localDay } from "../lib/eventDays";
+import { isAfterLastDay, isMultiDayEvent, localDay } from "../lib/eventDays";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
 import { eventTicketCheckInRateLimit } from "../middleware/rateLimit";
@@ -117,8 +117,6 @@ router.get("/summary", async (req, res) => {
         title: true,
         status: true,
         archivedAt: true,
-        startDate: true,
-        endDate: true,
         exhibition: { select: { id: true } },
         moduleEnablements: {
           where: { moduleType: "CHECK_IN", enabled: true },
@@ -184,12 +182,6 @@ router.get("/summary", async (req, res) => {
       if (row.status === "USED") counts.used += count;
       if (row.status === "CANCELLED") counts.cancelled += count;
       if (row.status === "REFUNDED") counts.refunded += count;
-    }
-    // Multi-day event: a ticket that got in on an earlier day is still ACTIVE for the days left, but it has attended.
-    if (isMultiDayEvent(currentEvent.startDate, currentEvent.endDate)) {
-      const attended = await tx.eventTicket.count({ where: { eventId: event.id, status: "ACTIVE", checkedInAt: { not: null } } });
-      counts.active -= attended;
-      counts.used += attended;
     }
     for (const row of legacyCounts) {
       const count = row._sum.quantity ?? 0;
@@ -303,7 +295,12 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     );
     const current = rows[0];
     if (!current || current.event_id !== event.id) return { kind: "not_found" as const };
-    if (current.status !== "ACTIVE") {
+    // A ticket for an event that runs several days is USED after its first entry (refunds, lead capture and
+    // reports all read USED as "attended"), but it may come back on each later day of the event: one entry per day.
+    const multiDay = isMultiDayEvent(current.start_date, current.end_date);
+    const nowForDay = new Date();
+    const returningVisitor = current.status === "USED" && multiDay && !isAfterLastDay(current.end_date, nowForDay, current.timezone);
+    if (current.status !== "ACTIVE" && !returningVisitor) {
       const last = await tx.eventTicketCheckIn.findFirst({
         where: { eventTicketId: current.id },
         orderBy: { scannedAt: "desc" },
@@ -363,16 +360,12 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       return { kind: "event_unavailable" as const };
     }
 
-    const now = new Date();
-    // A ticket for an event that runs several days is let in once per day. It only becomes USED on the
-    // event's last day; before that it stays ACTIVE (with checkedInAt set) so tomorrow's scan still works.
-    const multiDay = isMultiDayEvent(current.start_date, current.end_date);
-    const lastDay = !multiDay || isOnOrAfterLastDay(current.end_date, now, current.timezone);
-    if (multiDay) {
+    const now = nowForDay;
+    if (returningVisitor) {
       const earlier = await tx.eventTicketCheckIn.findMany({
         where: { eventTicketId: current.id },
         orderBy: { scannedAt: "desc" },
-        take: 5,
+        take: 10,
         select: { scannedAt: true },
       });
       const today = localDay(now, current.timezone);
@@ -392,7 +385,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     }
     const updated = await tx.eventTicket.update({
       where: { id: current.id },
-      data: lastDay ? { status: "USED", checkedInAt: now } : { checkedInAt: current.checked_in_at ?? now },
+      data: returningVisitor ? { checkedInAt: current.checked_in_at ?? now } : { status: "USED", checkedInAt: now },
       select: {
         id: true,
         eventId: true,
@@ -442,7 +435,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
   if (result.kind === "already_today") {
     return res.status(409).json({
       error: "This ticket has already been checked in today",
-      status: "ACTIVE",
+      status: "USED",
       lastCheckIn: result.last,
     });
   }

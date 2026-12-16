@@ -183,15 +183,13 @@ async function moveCheckInsToYesterday(ticketId: string) {
   await prisma.eventTicketCheckIn.updateMany({ where: { eventTicketId: ticketId }, data: { scannedAt: yesterday } });
 }
 
-test("a ticket for a three-day event gets in once per day and stays valid for the next day", async () => {
+test("a ticket for a three-day event gets in once per day and stays counted as attended", async () => {
   await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(0), endDate: dateOnly(2) } });
   const ticket = await issueFreeTicket("three-day");
 
   const first = await scan(ticket.qrPayload);
   assert.equal(first.status, 200, JSON.stringify(first.body));
-  let row = await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } });
-  assert.equal(row.status, "ACTIVE", "not the last day yet, so the ticket is not used up");
-  assert.ok(row.checkedInAt);
+  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "USED", "USED still means attended, so refunds and reports keep working");
 
   const again = await scan(ticket.qrPayload);
   assert.equal(again.status, 409, JSON.stringify(again.body));
@@ -202,19 +200,21 @@ test("a ticket for a three-day event gets in once per day and stays valid for th
   const nextDay = await scan(ticket.qrPayload);
   assert.equal(nextDay.status, 200, JSON.stringify(nextDay.body));
   assert.equal(await prisma.eventTicketCheckIn.count({ where: { eventTicketId: ticket.id } }), 2);
-  row = await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } });
-  assert.equal(row.status, "ACTIVE");
+  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "USED");
 });
 
-test("on the last day the ticket is used up and cannot be scanned again", async () => {
+test("on the last day a returning ticket still gets in, and after the event it does not", async () => {
   await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(-2), endDate: dateOnly(0) } });
   const ticket = await issueFreeTicket("last-day");
-  const first = await scan(ticket.qrPayload);
-  assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "USED");
-  const second = await scan(ticket.qrPayload);
-  assert.equal(second.status, 409, JSON.stringify(second.body));
-  assert.equal(await prisma.eventTicketCheckIn.count({ where: { eventTicketId: ticket.id } }), 1);
+  assert.equal((await scan(ticket.qrPayload)).status, 200);
+  await moveCheckInsToYesterday(ticket.id);
+  const lastDay = await scan(ticket.qrPayload);
+  assert.equal(lastDay.status, 200, JSON.stringify(lastDay.body));
+
+  await moveCheckInsToYesterday(ticket.id);
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(-3), endDate: dateOnly(-1) } });
+  const afterEnd = await scan(ticket.qrPayload);
+  assert.equal(afterEnd.status, 409, JSON.stringify(afterEnd.body));
 });
 
 test("two scans of the same ticket at the same moment let exactly one person in", async () => {
@@ -225,9 +225,10 @@ test("two scans of the same ticket at the same moment let exactly one person in"
   assert.equal(await prisma.eventTicketCheckIn.count({ where: { eventTicketId: ticket.id } }), 1);
 });
 
-test("a one-day event still uses the ticket up on the first scan", async () => {
+test("a one-day event refuses a second scan, as before", async () => {
   await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(0), endDate: dateOnly(0) } });
   const ticket = await issueFreeTicket("one-day");
   assert.equal((await scan(ticket.qrPayload)).status, 200);
-  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "USED");
+  await moveCheckInsToYesterday(ticket.id);
+  assert.equal((await scan(ticket.qrPayload)).status, 409);
 });

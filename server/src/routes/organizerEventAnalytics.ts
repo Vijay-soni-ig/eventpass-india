@@ -1,4 +1,3 @@
-import { isMultiDayEvent } from "../lib/eventDays";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
@@ -122,12 +121,6 @@ router.get("/:id", async (req, res) => {
   const timezone = safeTimezone(event.timezone);
   // An exhibition's older bookings (sold before the Event checkout) count too, as the check-in screen counts them.
   const legacy = await eventAnalyticsLegacy(event.exhibition?.id, timezone, new Date(Date.now() - (TREND_DAYS + 1) * 86_400_000), canSeeFinancials);
-  if (isMultiDayEvent(event.startDate, event.endDate)) {
-    // Several days: a ticket used on an earlier day is still ACTIVE for the rest, but that person did attend.
-    const attended = await prisma.eventTicket.count({ where: { eventId: event.id, status: "ACTIVE", checkedInAt: { not: null } } });
-    tickets.active -= attended;
-    tickets.used += attended;
-  }
   tickets.total += legacy.tickets.total;
   tickets.active += legacy.tickets.active;
   tickets.used += legacy.tickets.used;

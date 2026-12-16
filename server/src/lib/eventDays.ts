@@ -19,8 +19,8 @@ export function localDay(moment: Date, timezone: string): string {
   }
 }
 
-/** True when the moment falls on or after the event's last day. */
-export function isOnOrAfterLastDay(endDate: Date | null, moment: Date, timezone: string): boolean {
+/** True when the moment is after the event's last day (the event is over). */
+export function isAfterLastDay(endDate: Date | null, moment: Date, timezone: string): boolean {
   if (!endDate) return true;
-  return localDay(moment, timezone) >= isoDay(endDate);
+  return localDay(moment, timezone) > isoDay(endDate);
 }
