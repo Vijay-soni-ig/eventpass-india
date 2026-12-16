@@ -99,7 +99,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const jumpTo = (stall: PublicStallSummary) => {
     const object = floorPlan.objects.find((o) => o.stallId === stall.id);
     if (!object) return;
-    if (stall.status === "available") setSelectedStall(stall);
+    if (stall.status === "available" || stall.exhibitor) setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
   };
 

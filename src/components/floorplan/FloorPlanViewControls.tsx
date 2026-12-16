@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
+import { STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
 import {
   ALL_SIZES,
   BAND_ALPHA,
@@ -13,9 +14,11 @@ import {
   categoryLegend,
   distinctSizes,
   distinctZones,
-  findStallByCode,
+  findStallByQuery,
   formatPrice,
   isFiltered,
+  featuresInUse,
+  toggleFeature,
   priceRange,
   type MapView,
   type TypeFilter,
@@ -38,6 +41,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
   const types = (Object.keys(TYPE_LABELS) as Array<Exclude<TypeFilter, "all">>).filter((t) => stalls.some((s) => s.stallType === t));
   const filtered = isFiltered(view);
   const sizes = distinctSizes(stalls);
+  const featureChoices = featuresInUse(stalls);
   const allPrices = stalls.map((s) => Number(s.price)).filter(Number.isFinite);
   const topPrice = allPrices.length ? Math.max(...allPrices) : 0;
   const hasZones = distinctZones(stalls).length > 0;
@@ -95,8 +99,8 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
-            aria-label="Find a stall by code"
-            placeholder="Find stall, e.g. A-12"
+            aria-label="Find a stall by code or exhibitor name"
+            placeholder="Stall or company, e.g. A-12"
             className="h-11 pl-8 md:h-8"
             value={view.query}
             maxLength={40}
@@ -104,7 +108,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
-              const match = findStallByCode(stalls, view.query);
+              const match = findStallByQuery(stalls, view.query);
               if (match) onJump?.(match);
             }}
           />
@@ -152,6 +156,28 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
               </SelectContent>
             </Select>
           </div>
+        )}
+
+        {featureChoices.length > 0 && (
+          <fieldset className="flex flex-wrap items-center gap-2">
+            <legend className="sr-only">Facilities</legend>
+            <span className="text-xs font-medium text-muted-foreground" aria-hidden="true">
+              Facilities
+            </span>
+            {featureChoices.map((feature) => (
+              <Button
+                key={feature}
+                type="button"
+                size="sm"
+                variant={view.features.includes(feature) ? "secondary" : "outline"}
+                className="h-11 md:h-8"
+                aria-pressed={view.features.includes(feature)}
+                onClick={() => onChange({ ...view, features: toggleFeature(view.features, feature) })}
+              >
+                {STALL_FEATURE_LABELS[feature]}
+              </Button>
+            ))}
+          </fieldset>
         )}
 
         {types.length > 1 && (

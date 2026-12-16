@@ -3,6 +3,9 @@ import {
   DEFAULT_VIEW,
   MAX_COMPARE,
   canShowNameOnStall,
+  featuresInUse,
+  findStallByQuery,
+  toggleFeature,
   distinctSizes,
   findStallByCode,
   isFiltered,
@@ -129,5 +132,37 @@ describe("canShowNameOnStall", () => {
     expect(canShowNameOnStall(100, 20, "Acme Ltd")).toBe(false);
     expect(canShowNameOnStall(100, 60, "  ")).toBe(false);
     expect(canShowNameOnStall(100, 60, null)).toBe(false);
+  });
+});
+
+describe("facility filter", () => {
+  const stall = (id: string, features?: string[]) => ({ id, code: id, stallType: "standard", price: 100, status: "available", features }) as unknown as PublicStallSummary;
+  it("requires every chosen facility", () => {
+    const view = { ...DEFAULT_VIEW, features: ["power", "water"] };
+    expect(stallMatchesFilters(stall("a", ["power", "water", "internet"]), view)).toBe(true);
+    expect(stallMatchesFilters(stall("b", ["power"]), view)).toBe(false);
+    expect(stallMatchesFilters(stall("c"), view)).toBe(false);
+    expect(stallMatchesFilters(stall("d"), DEFAULT_VIEW)).toBe(true);
+  });
+  it("counts as a filter and offers only facilities in use", () => {
+    expect(isFiltered({ ...DEFAULT_VIEW, features: ["power"] })).toBe(true);
+    expect(featuresInUse([stall("a", ["water"]), stall("b", ["two_sides_open"])])).toEqual(["two_sides_open", "water"]);
+    expect(toggleFeature(["power"], "water")).toEqual(["power", "water"]);
+    expect(toggleFeature(["power", "water"], "power")).toEqual(["water"]);
+  });
+});
+
+describe("find a company on the map", () => {
+  const s = (code: string, name?: string) => ({ id: code, code, stallType: "standard", price: 1, status: "sold", exhibitor: name ? { name, logoUrl: null } : null }) as unknown as PublicStallSummary;
+  const stalls = [s("A-1", "Acme Tools"), s("A-2", "Acme Foods"), s("B-1", "Zen Labs"), s("B-2")];
+  it("matches the typed text against exhibitor names as well as codes", () => {
+    expect(stallMatchesFilters(stalls[2], { ...DEFAULT_VIEW, query: "zen" })).toBe(true);
+    expect(stallMatchesFilters(stalls[0], { ...DEFAULT_VIEW, query: "zen" })).toBe(false);
+  });
+  it("jumps to a code, or to a name only when exactly one company matches", () => {
+    expect(findStallByQuery(stalls, "b-2")?.id).toBe("B-2");
+    expect(findStallByQuery(stalls, "zen")?.id).toBe("B-1");
+    expect(findStallByQuery(stalls, "acme")).toBeNull();
+    expect(findStallByQuery(stalls, "z")).toBeNull();
   });
 });
