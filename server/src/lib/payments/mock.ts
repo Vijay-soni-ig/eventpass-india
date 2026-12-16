@@ -67,6 +67,11 @@ export class MockPaymentProvider implements PaymentProvider {
     throw new Error(`Mock provider does not support remote payment lookup: ${providerPaymentId}`);
   }
 
+  async fetchOrderPayments(_providerOrderId: string): Promise<ProviderPaymentLookup[]> {
+    // No remote ledger to ask: there is nothing the mock provider could have captured behind our back.
+    return [];
+  }
+
   async findRefund(providerRefundId: string): Promise<ProviderRefundLookup> {
     throw new Error(`Mock provider does not support remote refund lookup: ${providerRefundId}`);
   }
