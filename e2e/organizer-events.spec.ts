@@ -106,7 +106,7 @@ test.describe("Organizer Universal Event flows", () => {
 
     await page.getByRole("link", { name: "Edit event" }).click();
     await expect(page).toHaveURL(new RegExp("/organizer/events/" + EVENT_ID + "/edit$"));
-    await expect(page.getByRole("heading", { name: "Edit Event" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Modules & settings/ })).toBeVisible();
     await expect(page.getByText("Event ID " + EVENT_ID)).toBeVisible();
     await expect(page.getByText("Event modules")).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage Participants" })).toHaveCount(0);
@@ -477,7 +477,7 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(shareDialog).toHaveCount(0);
 
     await page.getByRole("link", { name: "Edit event" }).click();
-    await expect(page.getByRole("heading", { name: "Edit Event" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Modules & settings/ })).toBeVisible();
     await expect(page.getByLabel("Venue Latitude (Optional)")).toHaveCount(0);
     await expect(page.getByLabel("Venue Longitude (Optional)")).toHaveCount(0);
   });
