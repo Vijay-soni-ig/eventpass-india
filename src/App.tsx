@@ -143,6 +143,7 @@ const PlatformSettings = lazy(() => import("./pages/platform/Settings"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
 const TeamInvitationAccept = lazy(() => import("./pages/TeamInvitationAccept"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const AboutUs = lazy(() => import("./pages/AboutUs"));
@@ -333,6 +334,7 @@ const App = () => (
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/unsubscribe" element={<Unsubscribe />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
                 <Route path="/help" element={<HelpCenter />} />

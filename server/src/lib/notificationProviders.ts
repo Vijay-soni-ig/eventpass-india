@@ -83,6 +83,8 @@ export async function sendEmail(params: {
   forceFailUntilAttempt?: number;
   /** Optional file attachments (sent base64-encoded), for example a PDF ticket. */
   attachments?: Array<{ filename: string; content: Buffer }>;
+  /** Present only for optional (reminder-style) mail: adds the unsubscribe header and footer link. */
+  unsubscribe?: { oneClickUrl: string; pageUrl: string } | null;
 }): Promise<SendResult> {
   if (shouldSimulateFailure(params.attempts, params.forceFailUntilAttempt)) {
     return { success: false, error: "Simulated transient provider failure (test-only)" };
@@ -133,7 +135,17 @@ export async function sendEmail(params: {
         from,
         to: [user.email],
         subject: params.content.title,
-        text: `${params.content.body}\n\nView in ExhibitTix: ${params.content.actionUrl}`,
+        text: `${params.content.body}\n\nView in ExhibitTix: ${params.content.actionUrl}${
+          params.unsubscribe ? `\n\nDon't want these emails? Unsubscribe: ${params.unsubscribe.pageUrl}` : ""
+        }`,
+        ...(params.unsubscribe
+          ? {
+              headers: {
+                "List-Unsubscribe": `<${params.unsubscribe.oneClickUrl}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              },
+            }
+          : {}),
         ...(params.attachments?.length
           ? { attachments: params.attachments.map((file) => ({ filename: file.filename, content: file.content.toString("base64") })) }
           : {}),

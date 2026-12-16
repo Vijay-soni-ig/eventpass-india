@@ -1,3 +1,4 @@
+import { unsubscribeLinks } from "./emailUnsubscribe";
 import { Prisma } from "@prisma/client";
 import type { NotificationType } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -176,7 +177,7 @@ export async function processOneDelivery(workerId: string): Promise<"processed" 
       const attachments = intent.event_type === "EVENT_TICKETS_CONFIRMED"
         ? await ticketPdfAttachments(payload, delivery.recipientUserId)
         : undefined;
-      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments });
+      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments, unsubscribe: unsubscribeLinks(delivery.recipientUserId, String(intent.event_type)) });
     } else if (delivery.channel === "PUSH") {
       result = await sendPush({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt });
     } else {
