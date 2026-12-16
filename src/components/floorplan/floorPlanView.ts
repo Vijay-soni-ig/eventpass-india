@@ -196,3 +196,12 @@ export function bookedPercent(stalls: PublicStallSummary[]): number {
   if (stalls.length === 0) return 0;
   return Math.round((stalls.filter((s) => s.status !== "available").length / stalls.length) * 100);
 }
+
+/** A stall box needs this much room (canvas units) before the exhibitor's name is printed on it as well as its code. */
+const NAME_MIN_WIDTH = 64;
+const NAME_MIN_HEIGHT = 40;
+
+/** True when the company name fits on the stall box itself; smaller boxes show it in the tooltip and details only. */
+export function canShowNameOnStall(width: number, height: number, name: string | null | undefined): boolean {
+  return Boolean(name && name.trim()) && width >= NAME_MIN_WIDTH && height >= NAME_MIN_HEIGHT;
+}
