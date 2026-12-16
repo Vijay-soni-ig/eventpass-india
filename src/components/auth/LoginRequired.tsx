@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AuthPanel } from '@/components/auth/AuthPanel';
+// The login form pulls in the form and validation libraries; they load only when someone actually needs to log in.
+const AuthPanel = lazy(() => import('@/components/auth/AuthPanel').then((m) => ({ default: m.AuthPanel })));
 
 interface LoginRequiredProps {
   children: ReactNode;
@@ -49,7 +50,9 @@ export function LoginRequired({ children, action }: LoginRequiredProps) {
               You need an account to continue. Log in, or create one in a minute. You can also use Google.
             </DialogDescription>
           </DialogHeader>
-          <AuthPanel onAuthenticated={() => undefined} />
+          <Suspense fallback={<LoadingState />}>
+            <AuthPanel onAuthenticated={() => undefined} />
+          </Suspense>
         </DialogContent>
       </Dialog>
     </div>
