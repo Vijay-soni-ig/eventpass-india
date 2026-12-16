@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
+import { STALL_FEATURES, type StallFeature } from "@/lib/stallFeatures";
 import { formatArea, readScale, stallAreaSqm } from "@/lib/planScale";
 
 // How a read-only floor plan is coloured and filtered. Shared by the public map
@@ -18,15 +19,17 @@ export interface MapView {
   maxPrice: number | null;
   /** A size label as organizers wrote it, or "all". */
   size: string;
+  /** Facility tags a stall must have (all of them); empty = no requirement. */
+  features: string[];
 }
 
 export const ALL_SIZES = "all";
 
-export const DEFAULT_VIEW: MapView = { mode: "status", availableOnly: false, type: "all", query: "", maxPrice: null, size: ALL_SIZES };
+export const DEFAULT_VIEW: MapView = { mode: "status", availableOnly: false, type: "all", query: "", maxPrice: null, size: ALL_SIZES, features: [] };
 
 /** True when any filter (not the colour mode) narrows the map. */
 export function isFiltered(view: MapView): boolean {
-  return view.availableOnly || view.type !== "all" || view.query.trim() !== "" || view.maxPrice !== null || view.size !== ALL_SIZES;
+  return view.availableOnly || view.type !== "all" || view.query.trim() !== "" || view.maxPrice !== null || view.size !== ALL_SIZES || view.features.length > 0;
 }
 
 const sizeKey = (size: string | null | undefined) => (size ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -46,6 +49,16 @@ export function findStallByCode<T extends { code: string | null }>(stalls: T[], 
   const wanted = query.trim().toLowerCase();
   if (!wanted) return null;
   return stalls.find((s) => (s.code ?? "").trim().toLowerCase() === wanted) ?? null;
+}
+
+/** What Enter in the search box jumps to: the stall with exactly that code, else the only stall whose exhibitor name contains the text. */
+export function findStallByQuery<T extends { code: string | null; exhibitor?: { name: string } | null }>(stalls: T[], query: string): T | null {
+  const byCode = findStallByCode(stalls, query);
+  if (byCode) return byCode;
+  const wanted = query.trim().toLowerCase();
+  if (wanted.length < 2) return null;
+  const named = stalls.filter((s) => (s.exhibitor?.name ?? "").toLowerCase().includes(wanted));
+  return named.length === 1 ? named[0] : null;
 }
 
 /** "15 sq m" for a stall on a calibrated plan, or null when the plan has no scale or the stall is not on it. */
@@ -101,9 +114,10 @@ export function stallMatchesFilters(stall: PublicStallSummary, view: MapView, di
   if (view.availableOnly && (stall.status !== "available" || disabledIds?.has(stall.id))) return false;
   if (view.type !== "all" && stall.stallType !== view.type) return false;
   const query = view.query.trim().toLowerCase();
-  if (query && !(stall.code ?? "").toLowerCase().includes(query)) return false;
+  if (query && !(stall.code ?? "").toLowerCase().includes(query) && !(stall.exhibitor?.name ?? "").toLowerCase().includes(query)) return false;
   if (view.maxPrice !== null && Number(stall.price) > view.maxPrice) return false;
   if (view.size !== ALL_SIZES && sizeKey(stall.size) !== sizeKey(view.size)) return false;
+  if (view.features.length > 0 && !view.features.every((f) => stall.features?.includes(f))) return false;
   return true;
 }
 
@@ -204,4 +218,14 @@ const NAME_MIN_HEIGHT = 40;
 /** True when the company name fits on the stall box itself; smaller boxes show it in the tooltip and details only. */
 export function canShowNameOnStall(width: number, height: number, name: string | null | undefined): boolean {
   return Boolean(name && name.trim()) && width >= NAME_MIN_WIDTH && height >= NAME_MIN_HEIGHT;
+}
+
+/** Facility tags that at least one stall on the plan has, in the standard order, so the filter only offers real choices. */
+export function featuresInUse(stalls: PublicStallSummary[]): StallFeature[] {
+  return STALL_FEATURES.filter((f) => stalls.some((s) => s.features?.includes(f)));
+}
+
+/** Adds the tag to the required list, or removes it when already there. */
+export function toggleFeature(features: string[], feature: string): string[] {
+  return features.includes(feature) ? features.filter((f) => f !== feature) : [...features, feature];
 }
