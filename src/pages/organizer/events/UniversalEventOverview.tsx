@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { lifecycleConfirmCopy, type LifecycleTarget } from "@/lib/eventLifecycleConfirm";
@@ -18,15 +17,14 @@ import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import { EventSeriesManager } from "@/components/organizer/EventSeriesManager";
 import SocialShareKit from "@/components/organizer/SocialShareKit";
 import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
-import { formatEventRange } from "@/lib/eventKpis";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
-import { eventSummaryQueryKey, fetchEventCancellationPreview, fetchEventSummary, useArchiveEvent, useCancelEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventCancellationPreview, type EventStatus, type EventSummary } from "@/hooks/useEvents";
+import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { eventSummaryQueryKey, fetchEventCancellationPreview, fetchEventSummary, useArchiveEvent, useCancelEvent, useEvent, useEventModules, usePublishEvent, useRestoreEvent, useUpdateEvent, type EventCancellationPreview, type EventSummary } from "@/hooks/useEvents";
 import EventCancellationStatus from "@/components/organizer/events/EventCancellationStatus";
 
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { getEventChecklist } from "@/lib/publishChecklist";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
-import { formatPlace } from "@/lib/place";
 const MODULE_LABELS: Record<string, string> = {
   EXHIBITION: "Exhibition",
   REGISTRATION: "Registration",
@@ -45,19 +43,6 @@ const MODULE_LABELS: Record<string, string> = {
   ANALYTICS: "Analytics",
   VOLUNTEERS: "Volunteers",
   SEATING: "Seating",
-};
-
-const EVENT_TYPE_LABELS: Record<string, string> = {
-  EXHIBITION: "Exhibition", CONFERENCE: "Conference", WORKSHOP: "Workshop", SEMINAR: "Seminar", CONCERT: "Concert",
-  FESTIVAL: "Festival", SPORTS: "Sports", COMMUNITY: "Community", OTHER: "Other",
-};
-
-const STATUS_BADGE: Record<EventStatus, { status: string; label: string }> = {
-  DRAFT: { status: "draft", label: "Draft" },
-  PUBLISHED: { status: "live", label: "Published" },
-  PAUSED: { status: "paused", label: "Paused" },
-  COMPLETED: { status: "completed", label: "Completed" },
-  CANCELLED: { status: "cancelled", label: "Cancelled" },
 };
 
 export default function UniversalEventOverview() {
@@ -141,21 +126,9 @@ export default function UniversalEventOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
-          <Link to="/organizer/events" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Link>
-        </Button>
-        {/* On a phone the actions wrap below, so the title and dates keep the full width. */}
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-page-title truncate">{event.title}</h1>
-            <Badge variant="secondary">{EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}</Badge>
-            <StatusBadge status={STATUS_BADGE[event.status]?.status ?? "inactive"} label={STATUS_BADGE[event.status]?.label ?? event.status} />
-            {event.archivedAt && <Badge variant="destructive">Archived</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">{formatEventRange(event.startDate, event.endDate)}{[event.venue, event.city].filter(Boolean).length ? ` · ${formatPlace(event.venue, event.city)}` : ""}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <EventPageHeader
+        event={event}
+        actions={<>
           {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <SocialShareKit event={{ id: event.id, title: event.title, description: event.description, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, venue: event.venue, city: event.city, coverImageUrl: event.coverImageUrl, category: event.category?.name ?? null, online: event.attendanceMode === "ONLINE" }} />}
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
@@ -186,8 +159,8 @@ export default function UniversalEventOverview() {
               onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to restore event"),
             });
           }} disabled={restoreEvent.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>}
-        </div>
-      </div>
+        </>}
+      />
 
       <UniversalEventWorkspaceNav eventId={event.id} />
 

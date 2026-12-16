@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { eventTypeLabel } from "@/lib/eventLabels";
 import { CityPicker } from "@/components/ui/city-picker";
 import { useFieldFromHash } from "@/hooks/useFieldFromHash";
-import { PageHeader } from "@/components/ui/page-header";
-import { ArrowLeft, Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +26,7 @@ import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
 import EventModuleConfiguration from "@/components/events/EventModuleConfiguration";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
+import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 
 const STATUSES: Array<{ value: EventStatus; label: string }> = [
   { value: "DRAFT", label: "Draft" },
@@ -221,12 +221,11 @@ export default function EditEvent() {
   const saving = updateEvent.isPending || updateExhibition.isPending;
 
   return <div className="space-y-6">
-    <div className="flex items-center gap-4">
-      <Button variant="ghost" size="icon" onClick={() => navigate(`/organizer/events/${event.id}`)} aria-label="Back to event"><ArrowLeft className="h-5 w-5" /></Button>
-      <PageHeader title={linkedExhibition ? <>{event.title} · Modules &amp; settings</> : "Edit event"} description={linkedExhibition ? "Switch parts of the event on or off, set visibility, times, the payment fee and how it appears in search." : "Update the event details and lifecycle state."} />
-    </div>
+    <EventPageHeader event={event} section={linkedExhibition ? "Modules & settings" : "Edit event"} />
 
     <UniversalEventWorkspaceNav eventId={event.id} />
+
+    <p className="text-sm text-muted-foreground">{linkedExhibition ? "Switch parts of the event on or off, set visibility, times, the payment fee and how it appears in search." : "Update the event details and lifecycle state."}</p>
 
     {linkedExhibition && <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
       <p className="font-medium">Exhibition event</p>

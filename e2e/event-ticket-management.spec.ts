@@ -71,7 +71,7 @@ test.describe("Universal Event ticket management", () => {
     // --- Open ticket management from the event workspace ------------------------------------
     await page.getByRole("link", { name: "Manage tickets" }).click();
     await expect(page).toHaveURL(new RegExp(`/organizer/events/${eventId}/tickets$`));
-    await expect(page.getByRole("heading", { level: 1, name: "Tickets" })).toBeVisible();
+    await expect(page.locator('[aria-current="page"]').filter({ hasText: "Tickets" })).toBeVisible();
     await expect(page.getByText("No ticket types yet")).toBeVisible();
     await expect(page.getByText("Visitors can't see or buy these tickets until the event is published.")).toBeVisible();
 
@@ -328,7 +328,7 @@ test.describe("Universal Event ticket list recovery", () => {
     });
 
     await page.goto(`/organizer/events/${eventId}/tickets`);
-    await expect(page.getByRole("heading", { level: 1, name: "Tickets" })).toBeVisible();
+    await expect(page.locator('[aria-current="page"]').filter({ hasText: "Tickets" })).toBeVisible();
     await expect(page.getByText("Couldn't load ticket types")).toBeVisible();
     await expect(page.getByText("No ticket types yet")).toHaveCount(0);
 
