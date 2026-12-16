@@ -167,6 +167,12 @@ router.post("/refund-requests/:id/decision", financialMutationRateLimit, async (
   }
 });
 
+/**
+ * Organizer staff see what was paid, not the exhibitor's bank, tax and address details, nor the payment's
+ * internal bookkeeping (gateway flags live in `metadata`).
+ */
+const PAYMENT_INTERNAL_FIELDS = { metadata: true } as const;
+
 router.get("/", async (req, res) => {
   const organizerIds = await organizerIdsWithPermission(req.user!, "payment:view");
   const exhibitionId = req.query.exhibitionId as string | undefined;
@@ -177,12 +183,12 @@ router.get("/", async (req, res) => {
     const [bookings, ticketBookings, eventTicketOrders] = await Promise.all([
       prisma.stallBooking.findMany({
         where: { exhibition: { organizerId: { in: organizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: true, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: true } } },
+        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: { select: { id: true, companyName: true } } } } },
         orderBy: { createdAt: "desc" },
       }),
       prisma.ticketBooking.findMany({
         where: { exhibition: { organizerId: { in: organizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: true, exhibition: true, ticketType: true },
+        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, exhibition: true, ticketType: true },
         orderBy: { createdAt: "desc" },
       }),
       prisma.eventTicketOrder.findMany({
@@ -193,7 +199,7 @@ router.get("/", async (req, res) => {
           },
         },
         include: {
-          payment: true,
+          payment: { omit: PAYMENT_INTERNAL_FIELDS },
           event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } },
           reservations: { select: { attendeeName: true, attendeeEmail: true, quantity: true, eventTicketType: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
           tickets: { select: { status: true } },
@@ -217,12 +223,12 @@ router.get("/", async (req, res) => {
     const [bookings, ticketBookings, eventTicketOrders] = await Promise.all([
       tx.stallBooking.findMany({
         where: { exhibition: { organizerId: { in: authorizedOrganizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: true, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: true } } },
+        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: { select: { id: true, companyName: true } } } } },
         orderBy: { createdAt: "desc" },
       }),
       tx.ticketBooking.findMany({
         where: { exhibition: { organizerId: { in: authorizedOrganizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: true, exhibition: true, ticketType: true },
+        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, exhibition: true, ticketType: true },
         orderBy: { createdAt: "desc" },
       }),
       tx.eventTicketOrder.findMany({
@@ -233,7 +239,7 @@ router.get("/", async (req, res) => {
           },
         },
         include: {
-          payment: true,
+          payment: { omit: PAYMENT_INTERNAL_FIELDS },
           event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } },
           reservations: { select: { attendeeName: true, attendeeEmail: true, quantity: true, eventTicketType: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
           tickets: { select: { status: true } },

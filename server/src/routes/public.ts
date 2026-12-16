@@ -956,7 +956,6 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
         exhibition: {
           select: {
             id: true,
-            ownerId: true,
             name: true,
             category: true,
             description: true,

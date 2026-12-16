@@ -263,7 +263,7 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
       organizer: { select: { id: true, name: true, slug: true, logoUrl: true, kycStatus: true } },
       exhibition: {
         select: {
-          id: true, ownerId: true, name: true, category: true, description: true, venue: true, city: true, startDate: true, endDate: true, coverImageUrl: true, floorPlanUrl: true,
+          id: true, name: true, category: true, description: true, venue: true, city: true, startDate: true, endDate: true, coverImageUrl: true, floorPlanUrl: true,
           status: true, visibility: true, refundPolicy: true, terms: true, createdAt: true, updatedAt: true,
           ticketTypes: { where: { visible: true } },
         },
