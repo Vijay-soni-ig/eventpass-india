@@ -16,6 +16,7 @@ import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, ty
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { OcrPanel } from "./OcrPanel";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
+import { stallsToCheck, summarizeReview } from "./importReview";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
@@ -79,6 +80,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   const [hovered, setHovered] = useState<string | null>(null);
   // Shrink the import into the largest free area instead of spreading it over stalls already on the plan.
   const [fitFree, setFitFree] = useState(false);
+  // Show only the stalls that deserve a second look (a problem, or a name the plan did not give).
+  const [onlyToCheck, setOnlyToCheck] = useState(false);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -174,6 +177,15 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   }
   // Stalls whose code came from the file (or was read from the picture), as opposed to an automatic S-001.
   const labelled = useMemo(() => (entities ? new Set(assignLabels(candidates, entities).keys()) : new Set<string>()), [candidates, entities]);
+  const review = useMemo(
+    () => summarizeReview(rows.map((r) => ({ id: r.id, include: r.include, labelled: labelled.has(r.id) || r.id in codeEdits, hasIssue: issues.has(r.id) }))),
+    [rows, labelled, codeEdits, issues]
+  );
+  const toCheck = useMemo(
+    () => stallsToCheck(rows.map((r) => ({ id: r.id, include: r.include, labelled: labelled.has(r.id) || r.id in codeEdits, hasIssue: issues.has(r.id) }))),
+    [rows, labelled, codeEdits, issues]
+  );
+  const shownRows = onlyToCheck ? rows.filter((r) => toCheck.has(r.id)) : rows;
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
   function reset() {
@@ -191,6 +203,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setUnitScale(undefined);
     setHovered(null);
     setFitFree(false);
+    setOnlyToCheck(false);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -401,6 +414,24 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                 </div>
               </div>
 
+              <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" role="status" aria-label="Review summary">
+                <p className="text-sm font-medium">
+                  {review.ready + review.autoNamed + review.problems} stalls will be created
+                  {review.problems === 0 && review.autoNamed === 0 ? ". Everything looks ready." : "."}
+                </p>
+                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <li className="text-muted-foreground">{review.ready} named from the plan</li>
+                  {review.autoNamed > 0 && <li className="text-warning-ink">{review.autoNamed} named automatically: check the numbers</li>}
+                  {review.problems > 0 && <li className="text-destructive">{review.problems} need fixing before you can create</li>}
+                  {review.unticked > 0 && <li className="text-muted-foreground">{review.unticked} left out</li>}
+                </ul>
+                {(toCheck.size > 0 || onlyToCheck) && (
+                  <Button type="button" variant="outline" size="sm" aria-pressed={onlyToCheck} onClick={() => setOnlyToCheck((v) => !v)}>
+                    {onlyToCheck ? "Show all stalls" : `Show only the ${toCheck.size} to check`}
+                  </Button>
+                )}
+              </div>
+
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label>Preview</Label>
@@ -442,7 +473,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                             ? "fill-transparent stroke-muted-foreground/40"
                             : issues.has(r.id)
                               ? "fill-destructive/30 stroke-destructive"
-                              : "fill-primary/20 stroke-primary"
+                              : onlyToCheck && toCheck.has(r.id)
+                                ? "fill-warning/30 stroke-warning"
+                                : "fill-primary/20 stroke-primary"
                         )}
                         vectorEffect="non-scaling-stroke"
                       />
@@ -515,7 +548,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                     </div>
                   </div>
                   <div className="sm:max-h-72 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
-                    {rows.map((r) => {
+                    {onlyToCheck && shownRows.length === 0 && <p className="p-3 text-xs text-muted-foreground">Nothing left to check.</p>}
+                    {shownRows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
                       return (
                         <div

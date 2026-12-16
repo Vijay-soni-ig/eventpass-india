@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_VIEW,
   MAX_COMPARE,
+  canShowNameOnStall,
   distinctSizes,
   findStallByCode,
   isFiltered,
@@ -118,5 +119,15 @@ describe("type and zone colouring", () => {
     const stalls = [s("a", { stallType: "premium", zone: "North" }), s("b", { stallType: "island", zone: null })];
     expect(categoryLegend("type", stalls).map((i) => i.label)).toEqual(["Premium", "Island"]);
     expect(categoryLegend("zone", stalls).map((i) => i.label)).toEqual(["North", "No zone"]);
+  });
+});
+
+describe("canShowNameOnStall", () => {
+  it("prints the name only on boxes big enough and only when there is a name", () => {
+    expect(canShowNameOnStall(100, 60, "Acme Ltd")).toBe(true);
+    expect(canShowNameOnStall(40, 60, "Acme Ltd")).toBe(false);
+    expect(canShowNameOnStall(100, 20, "Acme Ltd")).toBe(false);
+    expect(canShowNameOnStall(100, 60, "  ")).toBe(false);
+    expect(canShowNameOnStall(100, 60, null)).toBe(false);
   });
 });
