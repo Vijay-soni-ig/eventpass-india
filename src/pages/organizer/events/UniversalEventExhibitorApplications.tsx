@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { readableCode } from "@/lib/eventLabels";
-import { PageHeader } from "@/components/ui/page-header";
 import { useParams } from "react-router-dom";
 import { Building2, Check, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
+import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 import { useEvent } from "@/hooks/useEvents";
 import { useEventApplications, useReviewEventApplication } from "@/hooks/exhibitor/useEventExhibitorParticipations";
 import { toast } from "sonner";
@@ -36,8 +36,9 @@ export default function UniversalEventExhibitorApplications() {
   if(event.isLoading) return <LoadingState label="Loading event..." />;
   if(event.isError || !event.data) return <ErrorState title="Event unavailable" description="The event could not be loaded." onRetry={()=>void event.refetch()} />;
   return <div className="space-y-6">
+    <EventPageHeader event={event.data} section="Exhibitor applications" />
     <UniversalEventWorkspaceNav eventId={event.data.id}/>
-    <PageHeader title={<>{event.data.title} · Exhibitor applications</>} description="Review applications from businesses for this standalone event." />
+    <p className="text-sm text-muted-foreground">Review applications from businesses that want to exhibit at this event.</p>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input className="pl-9" placeholder="Search exhibitor businesses" value={search} onChange={e=>setSearch(e.target.value)}/></div>
       <div className="flex flex-wrap gap-2">{(["ALL","APPLIED","CONFIRMED","REJECTED"] as const).map(value=><Button key={value} size="sm" variant={filter===value?"default":"outline"} onClick={()=>setFilter(value)}>{value === "ALL" ? "All" : value[0]+value.slice(1).toLowerCase()}</Button>)}</div>

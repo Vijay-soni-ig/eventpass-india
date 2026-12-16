@@ -224,7 +224,8 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/organizer/events/UniversalEventParticipants.tsx");
     await page.goto("/organizer/events/e2e-public-event-001/participants", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { level: 1, name: /Participants$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Participants" })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
@@ -239,7 +240,8 @@ test.describe("Public screen smoke audit", () => {
     await delayLazyModule(page, "src/pages/organizer/events/UniversalEventTickets.tsx");
     await page.goto("/organizer/events/e2e-public-event-001/tickets", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status")).toHaveText("Loading page…");
-    await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Tickets" })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 

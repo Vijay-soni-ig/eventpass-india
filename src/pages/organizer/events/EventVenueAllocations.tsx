@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Archive, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +16,7 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvent } from "@/hooks/useEvents";
 import { api } from "@/lib/apiClient";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
+import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 import type { Building } from "@/pages/organizer/venues/Hierarchy";
 
 type Scope = "venue" | "building" | "floor" | "zone" | "space";
@@ -119,8 +119,9 @@ export default function EventVenueAllocations() {
 
   return (
     <div className="space-y-6 animate-slide-up">
+      <EventPageHeader event={event} section="Venue spaces" />
       <UniversalEventWorkspaceNav eventId={event.id} />
-      <PageHeader title={<>{event.title} · Venue spaces</>} description="Choose which parts of the venue this event uses." />
+      <p className="text-sm text-muted-foreground">Choose which parts of the venue this event uses.</p>
       {!venueId ? (
         <EmptyState icon={MapPin} title="No saved venue yet" description="Pick one of your saved venues in the event settings, then come back to choose the halls, floors or spaces the event uses." action={<Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/edit`}>Open event settings</Link></Button>} />
       ) : failed ? (
