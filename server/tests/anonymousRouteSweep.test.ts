@@ -61,6 +61,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     reason: "Second step of an admin sign-in: the short-lived HMAC-signed challenge from a correct password is the credential, plus an authenticator or single-use recovery code (replay-safe, five misses lock it for 15 minutes; auth rate limited)",
     routes: ["POST /api/auth/login/2fa"],
   },
+  {
+    reason: "One-click unsubscribe from optional emails: the HMAC-signed token in the link names the user and the one notification type, so it cannot touch anyone or anything else (rate limited)",
+    routes: ["POST /api/public/email-unsubscribe"],
+  },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },
