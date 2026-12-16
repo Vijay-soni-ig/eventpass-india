@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,7 +13,7 @@ type MyRegistration = {
   id: string;
   status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
   registeredAt: string;
-  event: { id: string; title: string; startDate: string | null; endDate: string | null };
+  event: { id: string; title: string; startDate: string | null; endDate: string | null; onlineJoinUrl?: string | null };
 };
 
 const BADGE = {
@@ -75,7 +75,10 @@ export function MyRegistrations() {
                 <p className="truncate font-medium"><Link className="hover:underline" to={`/event/${row.event.id}`}>{row.event.title}</Link></p>
                 <p className="text-sm text-muted-foreground">Registered {formatDateTime(row.registeredAt)}</p>
               </div>
-              <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => void onCancel(row)}>Cancel registration</Button>
+              <div className="flex flex-wrap gap-2">
+                {row.event.onlineJoinUrl && <Button asChild size="sm"><a href={row.event.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
+                <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => void onCancel(row)}>Cancel registration</Button>
+              </div>
             </CardContent>
           </Card>
         ))}

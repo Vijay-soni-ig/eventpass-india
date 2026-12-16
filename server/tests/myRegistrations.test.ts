@@ -97,3 +97,42 @@ test("attendees can list and cancel only their own registrations", async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("a confirmed seat at an online event shows the join link; other seats and events do not", async () => {
+  const server = app.listen(0);
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://localhost:${address.port}`;
+  const suffix = Date.now();
+  const link = `https://meet.example.com/reg-${suffix}`;
+  try {
+    const organizer = await signup(baseUrl, `join-org-${suffix}@example.com`, "organizer");
+    const alice = await signup(baseUrl, `join-alice-${suffix}@example.com`, "visitor");
+    const membership = await prisma.organizerMembership.findFirstOrThrow({ where: { userId: organizer.user.id, status: "active" } });
+    const makeEvent = (title: string, attendanceMode: "IN_PERSON" | "ONLINE") => prisma.event.create({
+      data: {
+        organizerId: membership.organizerId, ownerId: organizer.user.id, title: `${title} ${suffix}`,
+        eventType: "CONFERENCE", status: "PUBLISHED", visibility: "public", attendanceMode, onlineJoinUrl: link,
+        startDate: new Date("2030-05-01"), endDate: new Date("2030-05-02"),
+      },
+    });
+    const online = await makeEvent("Online", "ONLINE");
+    const pendingOnline = await makeEvent("Pending online", "ONLINE");
+    const inPerson = await makeEvent("In person", "IN_PERSON");
+    const register = (eventId: string, status: "CONFIRMED" | "PENDING") => prisma.eventRegistration.create({
+      data: { eventId, userId: alice.user.id, fullName: "Attendee", email: `join-alice-${suffix}@example.com`, consentAccepted: true, status },
+    });
+    await register(online.id, "CONFIRMED");
+    await register(pendingOnline.id, "PENDING");
+    await register(inPerson.id, "CONFIRMED");
+
+    const list = await fetch(`${baseUrl}/api/registrations/mine`, { headers: { Authorization: `Bearer ${alice.token}` } });
+    const { registrations } = await list.json() as { registrations: Array<{ event: { id: string; onlineJoinUrl: string | null } }> };
+    const linkOf = (id: string) => registrations.find((r) => r.event.id === id)?.event.onlineJoinUrl;
+    assert.equal(linkOf(online.id), link);
+    assert.equal(linkOf(pendingOnline.id), null, "an unconfirmed seat gets no link");
+    assert.equal(linkOf(inPerson.id), null, "an in-person event has none");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
