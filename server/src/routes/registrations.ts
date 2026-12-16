@@ -272,12 +272,16 @@ router.get("/mine", requireAuth, async (req, res) => {
     take: 100,
     select: {
       id: true, status: true, registeredAt: true, confirmedAt: true, cancelledAt: true,
-      event: { select: { id: true, title: true, startDate: true, endDate: true, archivedAt: true } },
+      event: { select: { id: true, title: true, startDate: true, endDate: true, archivedAt: true, attendanceMode: true, onlineJoinUrl: true } },
     },
   });
   return res.json({ registrations: registrations.filter((row) => !row.event.archivedAt).map(({ event, ...row }) => ({
     ...row,
-    event: { id: event.id, title: event.title, startDate: event.startDate, endDate: event.endDate },
+    // The join link is for a confirmed seat at an online or hybrid event; pending, waitlisted and cancelled ones do not get it.
+    event: {
+      id: event.id, title: event.title, startDate: event.startDate, endDate: event.endDate,
+      onlineJoinUrl: row.status === "CONFIRMED" && event.attendanceMode !== "IN_PERSON" ? event.onlineJoinUrl : null,
+    },
   })) });
 });
 

@@ -126,7 +126,7 @@ interface ReminderEvent extends ReminderEventTiming {
   venue: string | null;
   city: string | null;
   attendanceMode: string;
-  /** Where ticket holders join an online or hybrid event. Goes only to people with a ticket. */
+  /** Where ticket holders join an online or hybrid event. Goes to people with a paid ticket or a confirmed seat. */
   onlineJoinUrl?: string | null;
 }
 
@@ -138,7 +138,8 @@ function placeText(event: ReminderEvent): string {
 
 export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTicket: boolean) {
   const when = whenText(event);
-  const joinLine = hasTicket && event.attendanceMode !== "IN_PERSON" && event.onlineJoinUrl ? ` Join online: ${event.onlineJoinUrl}` : "";
+  // Every recipient holds a paid ticket or a confirmed seat, so each may have the link.
+  const joinLine = event.attendanceMode !== "IN_PERSON" && event.onlineJoinUrl ? ` Join online: ${event.onlineJoinUrl}` : "";
   const ticketLine = (hasTicket ? " Your ticket is in My Tickets." : "") + joinLine;
   if (kind === "DAY_BEFORE") {
     return {
