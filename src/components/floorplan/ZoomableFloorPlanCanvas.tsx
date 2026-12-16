@@ -169,7 +169,24 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
       <div
         ref={containerRef}
         onScroll={updateViewport}
-        className="bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh]"
+        // Keyboard users can reach the plan itself: arrow keys scroll it, + and - zoom, 0 fits it.
+        tabIndex={0}
+        role="group"
+        aria-label="Floor plan. Use the arrow keys to move, plus and minus to zoom, 0 to fit."
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.key === "+" || e.key === "=") {
+            e.preventDefault();
+            changeZoom(zoom * ZOOM_STEP);
+          } else if (e.key === "-" || e.key === "_") {
+            e.preventDefault();
+            changeZoom(zoom / ZOOM_STEP);
+          } else if (e.key === "0") {
+            e.preventDefault();
+            changeZoom(1);
+          }
+        }}
+        className="bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         // touchAction: pinch is handled below, so the browser must not zoom the whole page.
         // contain: the canvas can be wider than the screen; it must scroll inside this box,
         // not widen a grid/flex parent (which would also make "fit" measure the wrong width).
