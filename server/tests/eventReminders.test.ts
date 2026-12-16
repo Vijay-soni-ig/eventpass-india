@@ -213,3 +213,25 @@ test("no reminder goes out for a draft, cancelled or archived event, or after it
   await runEventReminderTick(new Date("2027-03-10T06:00:00Z"), 500);
   assert.equal((await intentsFor(startedAfter.id, "MORNING")).length, 0, "the event started at 10:00 India time, 04:30 UTC");
 });
+
+test("reminders go to the current holder of a live ticket, not to whoever bought it", async () => {
+  const organizer = await bootstrapOrganizer(baseUrl, "reminders-holder", ts);
+  organizerIds.push(organizer.organizerId);
+  userIds.push(organizer.userId);
+  const event = await newEvent(organizer.organizerId, organizer.userId, "holder", { attendanceMode: "ONLINE", onlineJoinUrl: "https://meet.example.com/holder" });
+  const [holder, refunded] = await Promise.all(["h", "r"].map(newUser));
+  const type = await prisma.eventTicketType.create({ data: { eventId: event.id, name: "Pass", price: 0, currency: "INR", capacity: 5, status: "ACTIVE" } });
+  const pricingVersion = await prisma.pricingVersion.findFirstOrThrow({ where: { active: true } });
+  const issue = async (userId: string, status: "ACTIVE" | "REFUNDED", code: string) => {
+    const payment = await prisma.payment.create({ data: { amount: 0, baseAmount: 0, organizerAmount: 0, currency: "INR", provider: "test", status: "paid", pricingVersionId: pricingVersion.id } });
+    const order = await prisma.eventTicketOrder.create({ data: { eventId: event.id, userId, paymentId: payment.id, quantity: 1, unitPrice: 0, subtotal: 0, totalAmount: 0, currency: "INR", status: "PAID" } });
+    await prisma.eventTicket.create({ data: { eventId: event.id, eventTicketOrderId: order.id, eventTicketTypeId: type.id, userId, attendeeName: "Guest", attendeeEmail: `${code}@example.com`, ticketCode: `${code}-${ts}`, qrTokenHash: `${code}-qr-${ts}`, status } });
+  };
+  await issue(holder.id, "ACTIVE", "rh");
+  await issue(refunded.id, "REFUNDED", "rr");
+
+  await runEventReminderTick(new Date("2027-03-09T13:00:00Z"), 500);
+  const sent = await intentsFor(event.id, "DAY_BEFORE");
+  assert.deepEqual(sent.map((row) => row.idempotency_key.split(":").pop()), [holder.id], "only the live ticket holder is reminded");
+  assert.match(String(sent[0].payload.message), /Join online: https:\/\/meet\.example\.com\/holder/);
+});

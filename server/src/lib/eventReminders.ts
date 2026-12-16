@@ -158,7 +158,8 @@ export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTic
 /** People who hold a paid ticket or a confirmed seat for the event, with whether they have a ticket to show. */
 async function listReminderRecipients(eventId: string, exhibitionId: string | null): Promise<Map<string, { hasTicket: boolean }>> {
   const [orders, registrations, exhibitionTickets] = await Promise.all([
-    prisma.eventTicketOrder.findMany({ where: { eventId, status: "PAID" }, select: { userId: true }, distinct: ["userId"] }),
+    // Whoever holds a live ticket now: a ticket moved to someone else reminds the new holder, and a cancelled or refunded one reminds nobody.
+    prisma.eventTicket.findMany({ where: { eventId, status: { in: ["ACTIVE", "USED"] } }, select: { userId: true }, distinct: ["userId"] }),
     prisma.eventRegistration.findMany({ where: { eventId, status: "CONFIRMED", userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
     exhibitionId
       ? prisma.ticketBooking.findMany({
