@@ -65,6 +65,9 @@ test("link detection catches urls and bare domains but not ordinary words", () =
   assert.equal(findLink("visit www.example.com"), true);
   assert.equal(findLink("pay at shop.in now"), true);
   assert.equal(findLink("Doors open at 9.30 am, gate 2."), false);
+  assert.equal(findLink("see bit.ly/x for details"), true, "a short-link domain outside the common list");
+  assert.equal(findLink("pay at evil.shop"), true);
+  assert.equal(findLink("Doors open 9.30am. Bring ID, e.g. a licence."), false);
 });
 
 test("an organizer messages the people attached to their event, within the limits", async () => {
@@ -114,4 +117,24 @@ test("messages are refused for a draft event, an empty audience, another organiz
   assert.notEqual((await send(v.token, emptyId)).status, 201);
   const anon = await fetch(`${baseUrl}/api/event-messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   assert.equal(anon.status, 401);
+});
+
+test("a held event cannot message its attendees, and simultaneous sends cannot beat the daily limit", async () => {
+  const organizer = await bootstrapOrganizer(baseUrl, "evmsg-org4", ts);
+  organizerIds.push(organizer.organizerId);
+  const held = await publishedEvent(organizer.token, "held");
+  const racing = await publishedEvent(organizer.token, "race");
+  const a = await visitor("held-a");
+  await prisma.eventRegistration.createMany({
+    data: [held, racing].map((eventId) => ({ eventId, userId: a.userId, fullName: "A", email: a.email, status: "CONFIRMED" as const })),
+  });
+
+  await prisma.event.update({ where: { id: held }, data: { status: "PAUSED", moderationHeldAt: new Date() } });
+  assert.equal((await send(organizer.token, held)).status, 409, "a moderation hold stops messages");
+  await prisma.event.update({ where: { id: held }, data: { moderationHeldAt: null } });
+  assert.equal((await send(organizer.token, held)).status, 201, "a paused event without a hold can still send");
+
+  const results = await Promise.all(Array.from({ length: 6 }, () => send(organizer.token, racing)));
+  const statuses = results.map((r) => r.status).sort();
+  assert.deepEqual(statuses, [201, 201, 201, 429, 429, 429], "exactly the daily limit gets through");
 });

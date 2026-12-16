@@ -22,7 +22,9 @@ export class EventMessageError extends Error {
   }
 }
 
-const LINK_PATTERN = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|in|co|net|org|io|app|me|ly|xyz|info)\b)/i;
+// A scheme, "www.", or any word.word where the part after the dot is letters only (shop.in, bit.ly/x, evil.shop).
+// Times and numbers such as "9.30 am" and "gate 2." are not matched.
+const LINK_PATTERN = /(https?:\/\/|www\.|\b[a-z0-9-]+\.[a-z]{2,}\b)/i;
 
 export function findLink(text: string): boolean {
   return LINK_PATTERN.test(text);
@@ -61,23 +63,29 @@ export async function sendEventMessage(params: {
 
   const event = await prisma.event.findUnique({
     where: { id: params.eventId },
-    select: { id: true, title: true, status: true, archivedAt: true, organizer: { select: { name: true } } },
+    select: { id: true, title: true, status: true, archivedAt: true, moderationHeldAt: true, organizer: { select: { name: true } } },
   });
   if (!event || event.archivedAt) throw new EventMessageError(404, "Event not found");
   if (event.status !== "PUBLISHED" && event.status !== "PAUSED") {
     throw new EventMessageError(409, "You can message attendees only while the event is live.");
   }
 
-  const sentToday = await prisma.eventOrganizerMessage.count({ where: { eventId: event.id, createdAt: { gt: new Date(now.getTime() - DAY_MS) } } });
-  if (sentToday >= MESSAGE_DAILY_LIMIT) {
-    throw new EventMessageError(429, `You can send ${MESSAGE_DAILY_LIMIT} messages per event in 24 hours. Try again later.`);
-  }
+  // A super admin's hold pauses the event; it must also stop messages going out under the platform's name.
+  if (event.moderationHeldAt) throw new EventMessageError(409, "This event is on hold, so messages can't be sent right now.");
 
   const audience = await eventMessageAudience(event.id);
   if (audience.length === 0) throw new EventMessageError(409, "Nobody has a ticket or confirmed registration for this event yet.");
 
-  const message = await prisma.eventOrganizerMessage.create({
-    data: { eventId: event.id, sentById: params.senderUserId, subject, body, recipientCount: audience.length },
+  // The event row is locked for the check and the insert, so two simultaneous sends cannot both pass the daily limit.
+  const message = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM events WHERE id = ${event.id} FOR UPDATE`;
+    const sentToday = await tx.eventOrganizerMessage.count({ where: { eventId: event.id, createdAt: { gt: new Date(now.getTime() - DAY_MS) } } });
+    if (sentToday >= MESSAGE_DAILY_LIMIT) {
+      throw new EventMessageError(429, `You can send ${MESSAGE_DAILY_LIMIT} messages per event in 24 hours. Try again later.`);
+    }
+    return tx.eventOrganizerMessage.create({
+      data: { eventId: event.id, sentById: params.senderUserId, subject, body, recipientCount: audience.length },
+    });
   });
   for (const userId of audience) {
     await enqueueNotificationIntent({
