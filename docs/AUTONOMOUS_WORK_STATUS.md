@@ -1,18 +1,19 @@
 # Autonomous work status
 
-Last updated: 2026-12-17 (evening). Read this first in a new session, then check `git status`, `git log origin/main` and open PRs, and resume from "Next steps".
+Last updated: 2026-12-17 (night). Read this first in a new session, then check `git status`, `git log origin/main` and open PRs, and resume from "Next steps".
 
 ## Completed
 - Google tag on every page (#1425); online/hybrid event join link and its surfaces (#1426-#1428).
 - Security review 1 and 2 fixes: #1429 (join-link leak, reminder recipients), #1430 (organizer messages), #1431 (exhibitor bank/tax and organizer id leaks), #1432 (pre-account takeover), #1433 (Vite advisory).
 - Platform audit (browser crawl of admin, organizer, exhibitor, public screens; mobile overflow; accessibility spot check) and the reports `PLATFORM_AUDIT_REPORT.md`, `SEO_IMPLEMENTATION_REPORT.md`, `PRODUCTION_READINESS_REPORT.md`.
 - SEO fixes: plain `/events` indexable and `/exhibitions` out of the sitemap (#1434); FAQPage markup on `/help`, `/organizers`, `/pricing` (PR with the reports).
+- Seat-selling security review fixes and accessibility fixes (#1452): seat hold cap per account, locked seat assignment, one-day re-entry, skip link to `<main>`, admin timestamp contrast.
 
 ## Current task
-None in progress. #1449 (KYC tab) and #1450 (free orders provider) merged once GitHub accepted the merge.
+None in progress. #1452 merged with all 9 checks green.
 
 ## Pending (in priority order)
-1. Full accessibility pass (contrast, keyboard, screen reader). CI already runs keyboard and responsive smoke audits.
+1. Screen-reader pass (contrast and keyboard are done, see the audit report). Two minor seat notes from the review: companion-seat rule is checked only at hold time; `GET /api/event-tickets/:id/seats` refuses after an event is completed or cancelled.
 2. Paid checkout and submitted refunds can only be exercised with a payment gateway in test mode; live Razorpay is deferred by the owner.
 3. After deploy: `seo:verify:production`, Search Console sitemap submission, Google tag "Test installation".
 4. Open P3: edit-event State field shows "Select state" because events store only the city (needs a schema decision).
@@ -33,4 +34,4 @@ The user's own uncommitted edits (`package.json` predev script, `scripts/stop-de
 
 ## Next steps
 1. `gh pr list`, confirm the docs/FAQ PR merged; sync local `main` (stash the user's edits if the pull is blocked, then pop).
-2. Start pending item 1 with a throwaway browser session per role (token goes in `localStorage` key `eventpass_token`; seed password in `server/prisma/seed.ts`).
+2. Pick pending item 1 (or the seat notes) with a throwaway browser session per role (token goes in `localStorage` key `eventpass_token`; seed password in `server/prisma/seed.ts`).
