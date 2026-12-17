@@ -61,8 +61,21 @@ test("a user changes their email with the password and a code sent to the new ad
   assert.equal(wrongCode.status, 400);
   assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).email, user.email);
 
+  // A second device signed in to the same account before the change.
+  const otherLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `ce-login-${ts}` },
+    body: JSON.stringify({ email: user.email, password: PASSWORD }),
+  });
+  assert.equal(otherLogin.status, 200, await otherLogin.clone().text());
+  const otherToken = (await otherLogin.json() as { token: string }).token;
+  const meWith = (token: string) => fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await meWith(otherToken)).status, 200);
+
   const done = await post("/api/auth/change-email", user.token, { newEmail, password: PASSWORD, code: "123456" }, "ce-done");
   assert.equal(done.status, 200, await done.clone().text());
+  assert.equal((await meWith(otherToken)).status, 401, "other sessions end when the email changes");
+  assert.equal((await meWith(user.token)).status, 200, "the session that made the change stays signed in");
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   assert.equal(row.email, newEmail);
   assert.ok(row.emailVerifiedAt);

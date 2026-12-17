@@ -15,6 +15,8 @@ export const MESSAGE_DAILY_LIMIT = 3;
 export const MESSAGE_SUBJECT_MAX = 100;
 export const MESSAGE_BODY_MAX = 1500;
 const DAY_MS = 24 * 60 * 60_000;
+const ENQUEUE_BATCH = 25;
+const ENQUEUE_ATTEMPTS = 3;
 
 export class EventMessageError extends Error {
   constructor(public status: number, message: string) {
@@ -87,33 +89,48 @@ export async function sendEventMessage(params: {
       data: { eventId: event.id, sentById: params.senderUserId, subject, body, recipientCount: audience.length },
     });
   });
-  for (const userId of audience) {
-    await enqueueNotificationIntent({
-      eventKey: `event_message:${message.id}`,
-      idempotencyKey: `event_message:${message.id}:${userId}`,
-      eventType: "EVENT_ORGANIZER_MESSAGE",
-      entityType: "EventOrganizerMessage",
-      entityId: message.id,
-      payload: {
-        userId,
-        eventId: event.id,
-        eventTitle: event.title,
-        organizerName: event.organizer?.name ?? "The organizer",
-        subject,
-        message: body,
-        actionUrl: `/event/${event.id}`,
-      },
-      actorUserId: params.senderUserId,
-    });
+  // Queue in small parallel batches; each recipient has its own idempotency key, so a retry never double-sends.
+  // A recipient that still fails after the retries is counted and audited instead of silently dropped.
+  const failedRecipients: string[] = [];
+  for (let i = 0; i < audience.length; i += ENQUEUE_BATCH) {
+    await Promise.all(audience.slice(i, i + ENQUEUE_BATCH).map(async (userId) => {
+      for (let attempt = 1; attempt <= ENQUEUE_ATTEMPTS; attempt += 1) {
+        try {
+          await enqueueNotificationIntent({
+            eventKey: `event_message:${message.id}`,
+            idempotencyKey: `event_message:${message.id}:${userId}`,
+            eventType: "EVENT_ORGANIZER_MESSAGE",
+            entityType: "EventOrganizerMessage",
+            entityId: message.id,
+            payload: {
+              userId,
+              eventId: event.id,
+              eventTitle: event.title,
+              organizerName: event.organizer?.name ?? "The organizer",
+              subject,
+              message: body,
+              actionUrl: `/event/${event.id}`,
+            },
+            actorUserId: params.senderUserId,
+          });
+          return;
+        } catch (error) {
+          if (attempt === ENQUEUE_ATTEMPTS) {
+            failedRecipients.push(userId);
+            console.error(JSON.stringify({ event: "event_message_enqueue_failed", messageId: message.id, errorName: error instanceof Error ? error.name : "unknown" }));
+          }
+        }
+      }
+    }));
   }
   await logAudit({
     actorUserId: params.senderUserId,
     action: "event.message_sent",
     entityType: "Event",
     entityId: event.id,
-    metadata: { messageId: message.id, recipients: audience.length },
+    metadata: { messageId: message.id, recipients: audience.length, failedToQueue: failedRecipients.length },
   });
-  return { id: message.id, recipientCount: audience.length };
+  return { id: message.id, recipientCount: audience.length - failedRecipients.length, failedToQueue: failedRecipients.length };
 }
 
 export async function listEventMessages(eventId: string) {
