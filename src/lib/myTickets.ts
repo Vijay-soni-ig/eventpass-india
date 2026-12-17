@@ -16,6 +16,8 @@ export interface EventTicketRow {
   city: string | null;
   coverImageUrl: string | null;
   ticketTypeName: string;
+  /** The seat, for a ticket sold by seat. */
+  seatLabel?: string | null;
   ticketCode: string;
   status: "ACTIVE" | "CANCELLED" | "REFUNDED" | "USED";
   attendeeName: string;
@@ -76,7 +78,7 @@ export function fromEventTicket(ticket: EventTicketRow, today: string): MyTicket
     venue: ticket.venue,
     city: ticket.city,
     coverImageUrl: ticket.coverImageUrl,
-    ticketName: ticket.ticketTypeName,
+    ticketName: ticket.seatLabel ? `${ticket.ticketTypeName} · ${ticket.seatLabel}` : ticket.ticketTypeName,
     quantity: 1,
     status,
     reference: ticket.ticketCode,

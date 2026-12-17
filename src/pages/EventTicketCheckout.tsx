@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { formatShortDate } from "@/lib/dateFormat";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -27,6 +28,8 @@ import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
 import { ApproxPrice } from "@/components/ui/approx-price";
+import SeatPicker from "@/components/events/SeatPicker";
+import { seatMapKey } from "@/hooks/usePublicSeats";
 import { basketFromParam, clampBasket, initialBasket, maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
 
 type TicketType = {
@@ -41,6 +44,8 @@ type TicketType = {
   maxPerAttendee: number | null;
   /** Areas of the event the ticket works in; empty or missing means everywhere. */
   accessZones?: string[];
+  /** Sold by choosing seats on the seat map instead of a quantity. */
+  seated?: boolean;
   remaining: number;
   soldOut: boolean;
 };
@@ -73,6 +78,7 @@ export default function EventTicketCheckout() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const searchParams = new URLSearchParams(window.location.search);
   const requestedTicketId = searchParams.get("ticket")?.trim() || "";
   const requestedVisitDate = searchParams.get("visitDate")?.trim() || "";
@@ -87,6 +93,8 @@ export default function EventTicketCheckout() {
   const [step, setStep] = useState<CheckoutStep>("select");
   // How many of each ticket type are in the order, by ticket type id.
   const [quantities, setQuantities] = useState<Basket>({});
+  // The seats chosen for each seated ticket type; the basket quantity of such a type is the number of seats.
+  const [seatChoices, setSeatChoices] = useState<Record<string, string[]>>({});
   const [visitDate, setVisitDate] = useState(requestedVisitDate);
   const [attendee, setAttendee] = useState({ name: user?.fullName ?? "", email: user?.email ?? "", phone: user?.phone ?? "" });
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -110,7 +118,8 @@ export default function EventTicketCheckout() {
       .then((response) => {
         setData(response);
         setLegacyExhibitionId(response.legacyExhibitionId ?? null);
-        setQuantities(initialBasket(response.ticketTypes, {
+        // A seated ticket type is only added by choosing seats, never from a link.
+        setQuantities(initialBasket(response.ticketTypes.filter((type) => !type.seated), {
           // A registered attendee's purchase is one ticket.
           basket: registrationId ? {} : basketFromParam(requestedBasketParam),
           ticketId: requestedTicketId,
@@ -134,6 +143,7 @@ export default function EventTicketCheckout() {
   const basketLines = (data?.ticketTypes ?? [])
     .filter((ticket) => (quantities[ticket.id] ?? 0) > 0)
     .map((ticket) => ({ ticket, quantity: quantities[ticket.id] }));
+  const seatsMissing = basketLines.some((line) => line.ticket.seated && (seatChoices[line.ticket.id]?.length ?? 0) !== line.quantity);
   const totalQuantity = basketLines.reduce((sum, line) => sum + line.quantity, 0);
   // A registered attendee's purchase is one ticket of one type.
   const maxFor = (ticket: TicketType) => (registrationId ? 1 : maxPerOrderNow(ticket));
@@ -141,7 +151,12 @@ export default function EventTicketCheckout() {
     setQuantities((current) => ({ ...current, [ticket.id]: Math.max(0, Math.min(next, maxFor(ticket))) }));
   };
   // Tapping a ticket type adds it to the order; the − button takes it out again.
+  const setSeats = (ticket: TicketType, seatIds: string[]) => {
+    setSeatChoices((current) => ({ ...current, [ticket.id]: seatIds }));
+    setQuantities((current) => ({ ...current, [ticket.id]: seatIds.length }));
+  };
   const chooseTicket = (ticket: TicketType) => {
+    if (ticket.seated) return;
     if (registrationId) setQuantities({ [ticket.id]: 1 });
     else if ((quantities[ticket.id] ?? 0) === 0) setTypeQuantity(ticket, 1);
   };
@@ -235,7 +250,7 @@ export default function EventTicketCheckout() {
         const checkout = await api.post<CreatedOrder & { expiresAt: string }>(
           "/api/event-ticket-orders/checkout",
           {
-            lines: basketLines.map((line) => ({ eventTicketTypeId: checkoutTicketTypeId(line.ticket), quantity: line.quantity })),
+            lines: basketLines.map((line) => ({ eventTicketTypeId: checkoutTicketTypeId(line.ticket), quantity: line.quantity, ...(line.ticket.seated ? { seatIds: seatChoices[line.ticket.id] ?? [] } : {}) })),
             attendeeName: attendee.name,
             attendeeEmail: attendee.email,
             attendeePhone: attendee.phone || undefined,
@@ -289,6 +304,17 @@ export default function EventTicketCheckout() {
         orderKey.current = crypto.randomUUID();
         setStep("select");
         toast.error("Not enough tickets", { description: message });
+        await refreshTickets().catch(() => undefined);
+        return;
+      }
+      if (err instanceof ApiError && (err.details?.code === "SEAT_TAKEN" || err.details?.code === "SEATS_REQUIRED")) {
+        // Nothing was held. Show the fresh map so the visitor can pick other seats.
+        orderKey.current = crypto.randomUUID();
+        setStep("select");
+        setSeatChoices({});
+        setQuantities((current) => Object.fromEntries(Object.entries(current).filter(([typeId]) => !data?.ticketTypes.find((type) => type.id === typeId)?.seated)));
+        toast.error("Please choose your seats again", { description: message });
+        await queryClient.invalidateQueries({ queryKey: seatMapKey(data?.event.id ?? "") });
         await refreshTickets().catch(() => undefined);
         return;
       }
@@ -393,10 +419,11 @@ export default function EventTicketCheckout() {
                           <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
                           <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                         </div>
-                        <span className="sr-only">{count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
+                        <span className="sr-only">{ticket.seated ? ", choose your seats below" : count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
                       </button>
                       {ticket.soldOut && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
-                      {count > 0 && !registrationId && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                      {ticket.seated && !ticket.soldOut && !registrationId && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
+                      {count > 0 && !registrationId && !ticket.seated && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                         <span className="text-xs text-muted-foreground">Maximum {max} per order</span>
                         <div className="flex items-center gap-3">
                           {/* The ticket type is in the description, not the name, so "the button named Adult" stays the card itself. */}
@@ -426,7 +453,7 @@ export default function EventTicketCheckout() {
                 </div>}
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
                 {mobileTotal}
-                <Button className="w-full" size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
+                <Button className="w-full" size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || seatsMissing || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
               </>}
 
               {step === "details" && <>

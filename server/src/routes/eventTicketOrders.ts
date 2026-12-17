@@ -10,6 +10,7 @@ import { getProviderForPayment, PaymentAccountError, resolveCheckoutAccount } fr
 import { pricingBreakdownToPaymentData, applyPaymentOutcome } from "../lib/paymentService";
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../middleware/rateLimit";
+import { countSeatsOfType, holdSeats, SEAT_ERRORS } from "../lib/eventSeats";
 import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
@@ -332,6 +333,8 @@ const checkoutSchema = z.object({
   lines: z.array(z.object({
     eventTicketTypeId: z.string().uuid(),
     quantity: z.number().int().positive().max(MAX_TICKETS_PER_ORDER),
+    /** The seats chosen, for a ticket type that sells by seat. Must match quantity. */
+    seatIds: z.array(z.string().uuid()).max(MAX_TICKETS_PER_ORDER).optional(),
   })).min(1, "Choose at least one ticket").max(20),
   attendeeName: z.string().trim().min(1).max(200),
   attendeeEmail: z.string().trim().email(),
@@ -353,12 +356,13 @@ const checkoutSchema = z.object({
 type CheckoutRequest = z.infer<typeof checkoutSchema>;
 
 /** Whether an order created earlier with this Idempotency-Key was for exactly this request. */
-function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; reservations: Array<{ eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
+function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; reservations: Array<{ id?: string; seats?: Array<{ id: string }>; eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
   if (order.reservations.length !== request.lines.length) return false;
   if ((order.promoCode?.code ?? null) !== (request.promoCode ? normalizePromoCode(request.promoCode) : null)) return false;
   return request.lines.every((line) => order.reservations.some((reservation) =>
     reservation.eventTicketTypeId === line.eventTicketTypeId &&
     reservation.quantity === line.quantity &&
+    [...(reservation.seats ?? []).map((seat) => seat.id)].sort().join(",") === [...(line.seatIds ?? [])].sort().join(",") &&
     reservation.attendeeName === request.attendeeName &&
     reservation.attendeeEmail === request.attendeeEmail.trim().toLowerCase() &&
     reservation.attendeePhone === (request.attendeePhone?.trim() || null) &&
@@ -382,7 +386,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     if (!idempotencyKey) return false;
     const existing = await prisma.eventTicketOrder.findFirst({
       where: { userId, idempotencyKey },
-      include: { payment: true, promoCode: { select: { code: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
+      include: { payment: true, promoCode: { select: { code: true } }, reservations: { include: { eventTicketType: true, seats: { select: { id: true } } }, orderBy: { id: "asc" } } },
     });
     if (!existing) return false;
     if (!checkoutMatchesRequest(existing, request)) {
@@ -447,7 +451,11 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       for (const line of lines) {
         const ticket = await loadTicketTypeForHold(tx, line.eventTicketTypeId, eventId, now);
         assertTicketTypeSellable(ticket, { quantity: line.quantity, visitDate: request.visitDate }, now);
-        tickets.push({ ticket, quantity: line.quantity });
+        // A ticket type with seats is bought by choosing exactly that many seats; one without seats takes none.
+        const seatCount = await countSeatsOfType(tx, line.eventTicketTypeId);
+        if (seatCount > 0 && (line.seatIds?.length ?? 0) !== line.quantity) throw new Error("SEATS_REQUIRED");
+        if (seatCount === 0 && (line.seatIds?.length ?? 0) > 0) throw new Error("SEATS_NOT_ALLOWED");
+        tickets.push({ ticket, quantity: line.quantity, seatIds: line.seatIds ?? [] });
       }
       if (new Set(tickets.map(({ ticket }) => ticket.currency)).size > 1) throw new Error("MIXED_CURRENCY");
       // The organizer's extra questions, checked before anything is held or charged.
@@ -507,8 +515,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       }
       // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.
       const expiresAt = new Date(now.getTime() + (direct && !becomesFree ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
-      for (const { ticket, quantity } of tickets) {
-        await tx.eventTicketReservation.create({
+      for (const { ticket, quantity, seatIds } of tickets) {
+        const created = await tx.eventTicketReservation.create({
           data: {
             eventTicketTypeId: ticket.id,
             eventId,
@@ -525,6 +533,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
             expiresAt,
           },
         });
+        if (seatIds.length > 0) await holdSeats(tx, { eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, now });
       }
       const fullOrder = await tx.eventTicketOrder.findUniqueOrThrow({
         where: { id: order.id },
@@ -588,6 +597,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     }
     const code = error instanceof Error ? error.message : "UNKNOWN";
     if (idempotencyKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && await replayExistingCheckout()) return;
+    if (SEAT_ERRORS[code]) return res.status(409).json({ error: { code, message: SEAT_ERRORS[code] } });
     const errors: Record<string, { status: number; message: string }> = {
       ...TICKET_HOLD_ERRORS,
       MIXED_CURRENCY: { status: 409, message: "These tickets are priced in different currencies and must be bought separately" },

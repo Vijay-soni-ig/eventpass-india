@@ -2689,6 +2689,7 @@ model Event {
   @@index([attendanceMode])
   @@index([startDate])
   @@map("events")
+  seats EventSeat[]
 }
 
 model VisitorPreference {
@@ -2757,6 +2758,7 @@ model EventTicketType {
   reservations       EventTicketReservation[]
   waitlist           EventTicketWaitlist[]
   tickets            EventTicket[]
+  seats              EventSeat[]
 
   @@index([eventId, status, sortOrder])
   @@index([eventId, saleStartsAt, saleEndsAt])
@@ -2846,6 +2848,8 @@ model EventTicketReservation {
   /// The order this hold is paid by. One order covers one reservation per ticket type, all sharing one hold timer.
   orderId             String?
   order               EventTicketOrder?            @relation("EventTicketOrderReservations", fields: [orderId], references: [id], onDelete: SetNull)
+  /// Seats held by this reservation while the visitor pays.
+  seats               EventSeat[]
 
   @@unique([userId, idempotencyKey])
   @@index([eventTicketTypeId, status, expiresAt], map: "event_ticket_reservations_eventTicketTypeId_status_expiresAt_id")
@@ -2890,6 +2894,9 @@ model EventTicket {
   refunds            Refund[]
   refundRequests     RefundRequest[]
   transfers          EventTicketTransfer[]
+  /// The seat this ticket sits in, as printed ("Stalls, row C, seat 12"). Null for tickets without a seat.
+  seatLabel          String?               @map("seat_label")
+  seats              EventSeat[]
 
   @@index([userId, status, createdAt])
   @@index([eventId, status])
@@ -4254,4 +4261,38 @@ model UserRecoveryCode {
 
   @@index([userId])
   @@map("user_recovery_codes")
+}
+
+
+/// One seat of a seated event (theatre, auditorium). Its ticket type is its price band. A seat is free when no
+/// live ticket sits in it and no unexpired reservation holds it; both are checked in one atomic UPDATE.
+model EventSeat {
+  id                  String                  @id @default(uuid())
+  eventId             String
+  event               Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventTicketTypeId   String
+  eventTicketType     EventTicketType         @relation(fields: [eventTicketTypeId], references: [id], onDelete: Restrict)
+  /// Block or balcony name, for example "Stalls".
+  section             String
+  row                 String
+  number              String
+  /// Left-to-right place in the row, for drawing the map.
+  position            Int
+  accessible          Boolean                 @default(false)
+  /// The organizer keeps this seat off sale (broken seat, sound desk, press).
+  blocked             Boolean                 @default(false)
+  heldByReservationId String?
+  heldByReservation   EventTicketReservation? @relation(fields: [heldByReservationId], references: [id], onDelete: SetNull)
+  /// The latest ticket issued for this seat. It only counts while that ticket is ACTIVE or USED.
+  ticketId            String?
+  ticket              EventTicket?            @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([eventId, section, row, number])
+  @@index([eventTicketTypeId])
+  @@index([eventId, section, row, position])
+  @@index([heldByReservationId])
+  @@index([ticketId])
+  @@map("event_seats")
 }

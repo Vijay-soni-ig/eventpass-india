@@ -8,6 +8,7 @@ export interface UniversalCheckInTicket {
   attendeeName: string;
   attendeeEmail: string;
   status: string;
+  seatLabel?: string | null;
   checkedInAt: string | null;
 }
 

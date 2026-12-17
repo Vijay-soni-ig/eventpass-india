@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { test, before, after } from "node:test";
+import { prisma } from "../src/lib/prisma";
+import { startTestServer } from "./helpers/testServer";
+import { cleanupOrganizers } from "./helpers/entitlementFixtures";
+
+const ts = Date.now();
+let baseUrl: string;
+let stop: () => Promise<void>;
+let organizerToken = "";
+let organizerUserId = "";
+let organizerId = "";
+let eventId = "";
+let ticketTypeId = "";
+const createdUserIds: string[] = [];
+const createdExhibitionIds: string[] = [];
+const createdEventIds: string[] = [];
+const createdOrganizerIds: string[] = [];
+const createdReservationIds: string[] = [];
+const createdOrderIds: string[] = [];
+const createdPaymentIds: string[] = [];
+const createdTicketIds: string[] = [];
+const visitors: Array<{ token: string; id: string; name: string }> = [];
+let plainTypeId = "";
+let paidTypeId = "";
+
+const auth = (token: string) => ({
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${token}`,
+});
+
+before(async () => {
+  ({ baseUrl, stop } = await startTestServer());
+
+  const signupResponse = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `event-seats-${ts}` },
+    body: JSON.stringify({
+      email: `event-seats-owner-${ts}@example.com`,
+      password: "TestPassword123!",
+      fullName: "Event Check-in Test Owner",
+      userType: "exhibitor",
+    }),
+  });
+  assert.equal(signupResponse.status, 201, await signupResponse.clone().text());
+  const signup = await signupResponse.json() as { token: string; user: { id: string } };
+  organizerToken = signup.token;
+  organizerUserId = signup.user.id;
+  createdUserIds.push(organizerUserId);
+
+  // Use the supported onboarding path to establish organizer ownership.
+  const exhibitionResponse = await fetch(`${baseUrl}/api/exhibitions`, {
+    method: "POST",
+    headers: auth(organizerToken),
+    body: JSON.stringify({
+      name: `Seat bootstrap ${ts}`,
+      status: "draft",
+      visibility: "public",
+      ticketTypes: [],
+      stalls: [],
+    }),
+  });
+  assert.equal(exhibitionResponse.status, 201, await exhibitionResponse.clone().text());
+  const exhibitionBody = await exhibitionResponse.json() as { exhibition: { id: string; organizerId: string } };
+  createdExhibitionIds.push(exhibitionBody.exhibition.id);
+  organizerId = exhibitionBody.exhibition.organizerId;
+  createdOrganizerIds.push(organizerId);
+
+  const eventResponse = await fetch(`${baseUrl}/api/events`, {
+    method: "POST",
+    headers: auth(organizerToken),
+    body: JSON.stringify({
+      eventType: "CONFERENCE",
+      title: `Seated show ${ts}`,
+      status: "DRAFT",
+      visibility: "public",
+      city: "Ahmedabad",
+      venue: "Test venue",
+    }),
+  });
+  assert.equal(eventResponse.status, 201, await eventResponse.clone().text());
+  const eventBody = await eventResponse.json() as { event: { id: string } };
+  eventId = eventBody.event.id;
+  createdEventIds.push(eventId);
+
+  await prisma.event.update({ where: { id: eventId }, data: { status: "PUBLISHED" } });
+  for (const moduleType of ["TICKETING", "CHECK_IN"] as const) {
+    await prisma.eventModuleEnablement.upsert({
+      where: { eventId_moduleType: { eventId, moduleType } },
+      create: { eventId, moduleType, enabled: true },
+      update: { enabled: true },
+    });
+  }
+
+  ticketTypeId = (await prisma.eventTicketType.create({
+    data: { eventId, name: "Stalls", capacity: 1, maxPerOrder: 4, price: 0, status: "ACTIVE" },
+  })).id;
+  plainTypeId = (await prisma.eventTicketType.create({
+    data: { eventId, name: "Standing", capacity: 50, maxPerOrder: 4, price: 0, status: "ACTIVE" },
+  })).id;
+  paidTypeId = (await prisma.eventTicketType.create({
+    data: { eventId, name: "Dress circle", capacity: 1, maxPerOrder: 4, price: 300, status: "ACTIVE" },
+  })).id;
+  for (const name of ["a", "b"]) {
+    const res = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `event-seats-${name}-${ts}` },
+      body: JSON.stringify({ email: `seat-visitor-${name}-${ts}@example.com`, password: "TestPassword123!", fullName: `Seat Visitor ${name}`, userType: "visitor" }),
+    });
+    const body = await res.json() as { token: string; user: { id: string } };
+    assert.equal(res.status, 201, JSON.stringify(body));
+    visitors.push({ token: body.token, id: body.user.id, name });
+    createdUserIds.push(body.user.id);
+  }
+});
+
+after(async () => {
+  try {
+    await prisma.eventSeat.deleteMany({ where: { eventId } });
+    await prisma.eventTicket.deleteMany({ where: { eventId } });
+    await prisma.eventTicketReservation.deleteMany({ where: { eventId } });
+    const orders = await prisma.eventTicketOrder.findMany({ where: { eventId }, select: { id: true, paymentId: true } });
+    if (orders.length) { await prisma.eventTicketOrder.deleteMany({ where: { id: { in: orders.map((o) => o.id) } } }); await prisma.payment.deleteMany({ where: { id: { in: orders.map((o) => o.paymentId) } } }); }
+    await prisma.eventTicketType.deleteMany({ where: { eventId } });
+    if (createdTicketIds.length) {
+      await prisma.eventTicketCheckIn.deleteMany({ where: { eventTicketId: { in: createdTicketIds } } });
+      await prisma.eventTicket.deleteMany({ where: { id: { in: createdTicketIds } } });
+    }
+    if (createdOrderIds.length) await prisma.eventTicketOrder.deleteMany({ where: { id: { in: createdOrderIds } } });
+    if (createdPaymentIds.length) {
+      await prisma.refund.deleteMany({ where: { paymentId: { in: createdPaymentIds } } });
+      await prisma.payment.deleteMany({ where: { id: { in: createdPaymentIds } } });
+    }
+    if (createdReservationIds.length) await prisma.eventTicketReservation.deleteMany({ where: { id: { in: createdReservationIds } } });
+    if (ticketTypeId) await prisma.eventTicketType.deleteMany({ where: { id: ticketTypeId } });
+    if (createdEventIds.length) await prisma.event.deleteMany({ where: { id: { in: createdEventIds } } });
+    if (createdExhibitionIds.length) await prisma.exhibition.deleteMany({ where: { id: { in: createdExhibitionIds } } });
+    if (createdOrganizerIds.length) await cleanupOrganizers(createdOrganizerIds);
+    if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  } finally {
+    await stop();
+  }
+});
+
+
+
+
+const owner = () => auth(organizerToken);
+const seatsOf = async (typeId: string) => (await prisma.eventSeat.findMany({ where: { eventTicketTypeId: typeId }, orderBy: [{ row: "asc" }, { position: "asc" }] }));
+const publicSeats = async () => (await (await fetch(`${baseUrl}/api/public/events/${eventId}/seats`)).json() as { seats: Array<{ id: string; state: string; ticketTypeId: string }> }).seats;
+
+function buy(visitor: { token: string; name: string }, lines: Array<{ eventTicketTypeId: string; quantity: number; seatIds?: string[] }>) {
+  return fetch(`${baseUrl}/api/event-ticket-orders/checkout`, {
+    method: "POST",
+    headers: { ...auth(visitor.token), "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ attendeeName: `Seat ${visitor.name}`, attendeeEmail: `seat-${visitor.name}-${ts}@example.com`, lines }),
+  });
+}
+
+test("an organizer lays out seats, which sets the capacity and shows on the public seat map", async () => {
+  const res = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, {
+    method: "POST", headers: owner(),
+    body: JSON.stringify({ section: "Stalls", rows: [{ row: "A", count: 4 }, { row: "B", count: 4 }], accessibleSeatsPerRow: 1 }),
+  });
+  assert.equal(res.status, 201, await res.clone().text());
+  assert.equal((await res.json() as { capacity: number }).capacity, 8);
+  assert.equal((await prisma.eventTicketType.findUniqueOrThrow({ where: { id: ticketTypeId } })).capacity, 8);
+  const seats = await seatsOf(ticketTypeId);
+  assert.equal(seats.length, 8);
+  assert.equal(seats.filter((seat) => seat.accessible).length, 2);
+  const map = await publicSeats();
+  assert.equal(map.filter((seat) => seat.state === "available").length, 8);
+  const tickets = await (await fetch(`${baseUrl}/api/public/events/${eventId}/tickets`)).json() as { ticketTypes: Array<{ id: string; seated: boolean }> };
+  assert.equal(tickets.ticketTypes.find((type) => type.id === ticketTypeId)?.seated, true);
+  assert.equal(tickets.ticketTypes.find((type) => type.id === plainTypeId)?.seated, false);
+});
+
+test("a seated ticket type needs exactly the right number of seats, and a plain one takes none", async () => {
+  const [a] = visitors;
+  const seats = await seatsOf(ticketTypeId);
+  const none = await buy(a, [{ eventTicketTypeId: ticketTypeId, quantity: 2 }]);
+  assert.equal(none.status, 409);
+  assert.equal(((await none.json()) as { error: { code: string } }).error.code, "SEATS_REQUIRED");
+  const short = await buy(a, [{ eventTicketTypeId: ticketTypeId, quantity: 2, seatIds: [seats[0].id] }]);
+  assert.equal(short.status, 409);
+  const plain = await buy(a, [{ eventTicketTypeId: plainTypeId, quantity: 1, seatIds: [seats[0].id] }]);
+  assert.equal(plain.status, 409);
+  assert.equal(((await plain.json()) as { error: { code: string } }).error.code, "SEATS_NOT_ALLOWED");
+  const twice = await buy(a, [{ eventTicketTypeId: ticketTypeId, quantity: 2, seatIds: [seats[0].id, seats[0].id] }]);
+  assert.equal(twice.status, 409);
+  assert.equal((await prisma.eventSeat.count({ where: { eventId, heldByReservationId: { not: null } } })), 0);
+});
+
+test("buying seats puts them on the tickets and takes them off the map", async () => {
+  const [a] = visitors;
+  const seats = await seatsOf(ticketTypeId);
+  const res = await buy(a, [{ eventTicketTypeId: ticketTypeId, quantity: 2, seatIds: [seats[0].id, seats[1].id] }]);
+  const body = await res.json() as { order?: { id: string; status: string } };
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(body.order?.status, "PAID");
+  const tickets = await prisma.eventTicket.findMany({ where: { eventTicketOrderId: body.order!.id }, orderBy: { seatLabel: "asc" } });
+  createdTicketIds.push(...tickets.map((ticket) => ticket.id));
+  assert.deepEqual(tickets.map((ticket) => ticket.seatLabel), ["Stalls, row A, seat 1", "Stalls, row A, seat 2"]);
+  const map = await publicSeats();
+  assert.equal(map.find((seat) => seat.id === seats[0].id)?.state, "taken");
+  assert.equal(map.filter((seat) => seat.state === "available").length, 6);
+  assert.equal((await prisma.eventSeat.findUniqueOrThrow({ where: { id: seats[0].id } })).heldByReservationId, null);
+  const mine = await (await fetch(`${baseUrl}/api/event-tickets/mine`, { headers: auth(a.token) })).json() as { tickets: Array<{ seatLabel: string | null }> };
+  assert.ok(mine.tickets.some((ticket) => ticket.seatLabel === "Stalls, row A, seat 1"));
+});
+
+test("a taken seat cannot be bought again and nothing is held for the failed try", async () => {
+  const [, b] = visitors;
+  const seats = await seatsOf(ticketTypeId);
+  const before = await prisma.eventTicketReservation.count({ where: { eventId } });
+  const res = await buy(b, [{ eventTicketTypeId: ticketTypeId, quantity: 2, seatIds: [seats[1].id, seats[2].id] }]);
+  assert.equal(res.status, 409);
+  assert.equal(((await res.json()) as { error: { code: string } }).error.code, "SEAT_TAKEN");
+  assert.equal(await prisma.eventTicketReservation.count({ where: { eventId } }), before, "the whole try is rolled back");
+  assert.equal((await prisma.eventSeat.findUniqueOrThrow({ where: { id: seats[2].id } })).heldByReservationId, null);
+});
+
+test("two visitors racing for the same seat: exactly one gets it", async () => {
+  const [a, b] = visitors;
+  const seats = await seatsOf(ticketTypeId);
+  const target = seats[5];
+  const [one, two] = await Promise.all([
+    buy(a, [{ eventTicketTypeId: ticketTypeId, quantity: 1, seatIds: [target.id] }]),
+    buy(b, [{ eventTicketTypeId: ticketTypeId, quantity: 1, seatIds: [target.id] }]),
+  ]);
+  assert.deepEqual([one.status, two.status].sort(), [201, 409]);
+  const live = await prisma.eventTicket.findMany({ where: { eventId, seatLabel: "Stalls, row B, seat 2" } });
+  assert.equal(live.length, 1);
+  createdTicketIds.push(...live.map((ticket) => ticket.id));
+});
+
+test("a cancelled ticket frees its seat for the next buyer", async () => {
+  const [, b] = visitors;
+  const seats = await seatsOf(ticketTypeId);
+  const ticket = await prisma.eventTicket.findFirstOrThrow({ where: { eventId, seatLabel: "Stalls, row A, seat 1" } });
+  await prisma.eventTicket.update({ where: { id: ticket.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+  assert.equal((await publicSeats()).find((seat) => seat.id === seats[0].id)?.state, "available");
+  const res = await buy(b, [{ eventTicketTypeId: ticketTypeId, quantity: 1, seatIds: [seats[0].id] }]);
+  assert.equal(res.status, 201, await res.clone().text());
+  const fresh = await prisma.eventTicket.findFirstOrThrow({ where: { eventId, status: "ACTIVE", seatLabel: "Stalls, row A, seat 1" } });
+  createdTicketIds.push(fresh.id);
+});
+
+test("a seat held by an unpaid order is unavailable until the hold runs out", async () => {
+  const [a, b] = visitors;
+  await fetch(`${baseUrl}/api/organizer/event-tickets/${paidTypeId}/seats/generate`, {
+    method: "POST", headers: owner(), body: JSON.stringify({ section: "Circle", rows: [{ row: "C", count: 3 }] }),
+  });
+  const seats = await seatsOf(paidTypeId);
+  const first = await buy(a, [{ eventTicketTypeId: paidTypeId, quantity: 1, seatIds: [seats[0].id] }]);
+  assert.equal(first.status, 201, await first.clone().text());
+  assert.equal((await publicSeats()).find((seat) => seat.id === seats[0].id)?.state, "taken");
+  const blocked = await buy(b, [{ eventTicketTypeId: paidTypeId, quantity: 1, seatIds: [seats[0].id] }]);
+  assert.equal(blocked.status, 409);
+  await prisma.eventTicketReservation.updateMany({ where: { eventId, eventTicketTypeId: paidTypeId, status: "ACTIVE" }, data: { expiresAt: new Date(Date.now() - 1000) } });
+  assert.equal((await publicSeats()).find((seat) => seat.id === seats[0].id)?.state, "available");
+  const later = await buy(b, [{ eventTicketTypeId: paidTypeId, quantity: 1, seatIds: [seats[0].id] }]);
+  assert.equal(later.status, 201, await later.clone().text());
+});
+
+test("the organizer can block a free seat but not a sold one, and layouts lock once sales start", async () => {
+  const seats = await seatsOf(ticketTypeId);
+  const sold = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/block`, { method: "POST", headers: owner(), body: JSON.stringify({ seatIds: [seats[1].id], blocked: true }) });
+  assert.equal(sold.status, 400);
+  const free = seats[7];
+  const ok = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/block`, { method: "POST", headers: owner(), body: JSON.stringify({ seatIds: [free.id], blocked: true }) });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  assert.equal((await publicSeats()).find((seat) => seat.id === free.id)?.state, "blocked");
+  const attempt = await buy(visitors[0], [{ eventTicketTypeId: ticketTypeId, quantity: 1, seatIds: [free.id] }]);
+  assert.equal(attempt.status, 409);
+  const regen = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Extra", rows: [{ row: "Z", count: 2 }] }) });
+  assert.equal(regen.status, 409);
+  const wipe = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats`, { method: "DELETE", headers: owner() });
+  assert.equal(wipe.status, 409);
+});
+
+test("another organizer cannot change the seat map", async () => {
+  const stranger = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `event-seats-x-${ts}` },
+    body: JSON.stringify({ email: `seat-stranger-${ts}@example.com`, password: "TestPassword123!", fullName: "Stranger", userType: "visitor" }),
+  });
+  const body = await stranger.json() as { token: string; user: { id: string } };
+  createdUserIds.push(body.user.id);
+  const res = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, { method: "POST", headers: auth(body.token), body: JSON.stringify({ section: "Hack", rows: [{ row: "Q", count: 1 }] }) });
+  assert.ok([401, 403, 404].includes(res.status), String(res.status));
+});
+
+test("a single-step reservation cannot sidestep seat choice", async () => {
+  const res = await fetch(`${baseUrl}/api/event-ticket-reservations`, {
+    method: "POST", headers: { ...auth(visitors[0].token), "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ eventTicketTypeId: ticketTypeId, quantity: 1, attendeeName: "X", attendeeEmail: `x-${ts}@example.com` }),
+  });
+  assert.equal(res.status, 409, await res.clone().text());
+});
