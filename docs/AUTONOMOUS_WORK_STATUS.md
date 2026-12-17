@@ -1,6 +1,6 @@
 # Autonomous work status
 
-Last updated: 2026-12-17. Read this first in a new session, then check `git status`, `git log origin/main` and open PRs, and resume from "Next steps".
+Last updated: 2026-12-17 (evening). Read this first in a new session, then check `git status`, `git log origin/main` and open PRs, and resume from "Next steps".
 
 ## Completed
 - Google tag on every page (#1425); online/hybrid event join link and its surfaces (#1426-#1428).
@@ -9,14 +9,15 @@ Last updated: 2026-12-17. Read this first in a new session, then check `git stat
 - SEO fixes: plain `/events` indexable and `/exhibitions` out of the sitemap (#1434); FAQPage markup on `/help`, `/organizers`, `/pricing` (PR with the reports).
 
 ## Current task
-Merge the PR carrying FAQ markup and the four docs once all 9 CI checks are green.
+None in progress. #1449 (KYC tab) and #1450 (free orders provider) merged once GitHub accepted the merge.
 
 ## Pending (in priority order)
-1. Remaining browser click-throughs: exhibitor KYC, stall booking, payment and invoice (needs an organizer login for the seeded Journey Expo, or a fresh organizer with an exhibition); organizer venue and floor plan; admin refunds and user management; paid ticket checkout. Done and passing: visitor free ticket to QR, capacity race, organizer sign-up to publish, check-in with duplicate refusal, admin cities CRUD.
-2. Full accessibility pass (contrast, keyboard, screen reader).
-3. Cookie consent for the Google tag (needs owner decision).
-4. Real 404 status for unknown URLs (needs web-server or pre-render change).
-5. After deploy: `seo:verify:production`, Search Console sitemap submission, Google tag "Test installation".
+1. Full accessibility pass (contrast, keyboard, screen reader). CI already runs keyboard and responsive smoke audits.
+2. Paid checkout and submitted refunds can only be exercised with a payment gateway in test mode; live Razorpay is deferred by the owner.
+3. After deploy: `seo:verify:production`, Search Console sitemap submission, Google tag "Test installation".
+4. Open P3: edit-event State field shows "Select state" because events store only the city (needs a schema decision).
+
+Done since the last update: browser click-throughs for exhibitor KYC, admin KYC review, stall reservation to the gateway hand-off, invoice and its isolation, floor plan editing, refund dialog. Cookie consent (#1439) and the real 404 status (#1441) were done by others.
 
 ## Files modified in this phase
 `src/pages/EventDiscovery.tsx`, `server/src/routes/sitemap.ts`, `scripts/verify-production-seo.mjs`, `src/lib/faqSchema.ts` (+test), `src/pages/HelpCenter.tsx`, `src/pages/Organizers.tsx`, `src/pages/Pricing.tsx`, `src/components/home/Rail.tsx`, `docs/*_REPORT.md`, this file.
