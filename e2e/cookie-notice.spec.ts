@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test("analytics stay off until the visitor allows them, and declining is remembered", async ({ page }) => {
   const tagRequests: string[] = [];
-  await page.route("**/googletagmanager.com/**", (route) => {
+  await page.route(/googletagmanager\.com/, (route) => {
     tagRequests.push(route.request().url());
     return route.fulfill({ status: 200, contentType: "text/javascript", body: "" });
   });
@@ -26,7 +26,7 @@ test("analytics stay off until the visitor allows them, and declining is remembe
 
 test("allowing analytics loads the tag, but never on a sign-in page", async ({ page }) => {
   const tagRequests: string[] = [];
-  await page.route("**/googletagmanager.com/**", (route) => {
+  await page.route(/googletagmanager\.com/, (route) => {
     tagRequests.push(route.request().url());
     return route.fulfill({ status: 200, contentType: "text/javascript", body: "" });
   });
