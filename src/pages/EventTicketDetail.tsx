@@ -125,6 +125,7 @@ export default function EventTicketDetail() {
           <StatusBadge status={badge.status} label={badge.label} />
         </div>
         <p className="relative mt-5 text-xs font-semibold uppercase tracking-wider text-on-brand/85">Entry pass · {t.ticketTypeName}</p>
+        {t.seatLabel && <p className="relative mt-1 text-sm font-semibold text-on-brand">Seat: {t.seatLabel}</p>}
         <h1 className="relative mt-1 max-w-[16rem] font-display text-2xl font-semibold leading-tight">{t.eventTitle}</h1>
       </div>
 

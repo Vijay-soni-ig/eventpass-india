@@ -95,4 +95,5 @@ export const TICKET_HOLD_ERRORS: Record<string, { status: number; message: strin
   VISIT_DATE_OUT_OF_RANGE: { status: 400, message: "Visit date must fall within the Exhibition dates" },
   SOLD_OUT: { status: 409, message: "Not enough tickets available" },
   MAX_PER_ATTENDEE: { status: 409, message: "Attendee ticket limit exceeded" },
+  SEATS_REQUIRED: { status: 409, message: "Choose your seats in the basket checkout for this ticket type" },
 };

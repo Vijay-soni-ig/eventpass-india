@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
+import { countSeatsOfType, expandSeatRows, MAX_SEATS_PER_EVENT, seatMapForEvent } from "../lib/eventSeats";
 import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
@@ -291,12 +292,14 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
       }
     }
 
+    // The capacity of a seated ticket type is its number of seats; the seat map sets it.
+    const seated = (await countSeatsOfType(tx, existing.id)) > 0;
     const updateData = {
       ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
       ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
       ...(parsed.data.price !== undefined ? { price: parsed.data.price } : {}),
       ...(parsed.data.currency !== undefined ? { currency: parsed.data.currency } : {}),
-      ...(parsed.data.capacity !== undefined ? { capacity: parsed.data.capacity } : {}),
+      ...(parsed.data.capacity !== undefined && !seated ? { capacity: parsed.data.capacity } : {}),
       ...(parsed.data.maxPerOrder !== undefined ? { maxPerOrder: parsed.data.maxPerOrder } : {}),
       ...(parsed.data.maxPerAttendee !== undefined ? { maxPerAttendee: parsed.data.maxPerAttendee } : {}),
       ...(parsed.data.saleStartsAt !== undefined ? { saleStartsAt: parsed.data.saleStartsAt ? new Date(parsed.data.saleStartsAt) : null } : {}),
@@ -342,6 +345,128 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
       });
       return res.json({ ticket: access.value.ticket });
   }
+});
+
+const generateSeatsSchema = z.object({
+  section: z.string().trim().min(1).max(40),
+  rows: z.array(z.object({
+    row: z.string().trim().min(1).max(8),
+    count: z.number().int().min(1).max(200),
+    startNumber: z.number().int().min(1).max(9999).optional(),
+  })).min(1).max(100),
+  /** How many seats at the start of each row are for wheelchair users and companions. */
+  accessibleSeatsPerRow: z.number().int().min(0).max(10).optional(),
+});
+
+/**
+ * Runs a seat-map change on one ticket type of a standalone event, under the same locks as ticket edits.
+ * Answers the request itself when the ticket or event cannot be changed, and then returns null.
+ */
+async function runSeatChange<T>(
+  req: import("express").Request,
+  res: import("express").Response,
+  work: (tx: Prisma.TransactionClient, ticket: { id: string; eventId: string; maxPerOrder: number }) => Promise<T>,
+): Promise<T | null> {
+  const id = String(req.params.id);
+  const scope = await prisma.eventTicketType.findUnique({ where: { id }, select: { eventId: true } });
+  if (!scope) { res.status(404).json({ error: "Ticket not found" }); return null; }
+  const access = await withTicketEventAccess(scope.eventId, req.user!, async (tx, event) => {
+    const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>('SELECT "id" FROM "event_ticket_types" WHERE "id" = $1 AND "eventId" = $2 FOR UPDATE', id, event.id);
+    if (locked.length === 0) return { kind: "ticket_not_found" } as const;
+    const ticket = await tx.eventTicketType.findUnique({ where: { id }, select: { id: true, eventId: true, maxPerOrder: true, status: true } });
+    if (!ticket || ticket.eventId !== event.id) return { kind: "ticket_not_found" } as const;
+    if (ticket.status === "ARCHIVED") return { kind: "archived" } as const;
+    if (CLOSED_EVENT_STATUSES.includes(event.status)) return { kind: "closed" } as const;
+    return { kind: "ok", value: await work(tx, ticket) } as const;
+  });
+  if (!access || access.kind === "event_not_found") { res.status(404).json({ error: "Ticket not found" }); return null; }
+  if (access.kind === "module_disabled") { res.status(409).json({ error: "Ticketing module is not enabled for this event" }); return null; }
+  const inner = access.value;
+  if (inner.kind === "ticket_not_found") { res.status(404).json({ error: "Ticket not found" }); return null; }
+  if (inner.kind === "archived") { res.status(409).json({ error: "Archived tickets cannot be edited" }); return null; }
+  if (inner.kind === "closed") { res.status(409).json({ error: CLOSED_EVENT_MESSAGE }); return null; }
+  return inner.value;
+}
+
+/** Capacity of a seated ticket type is its seats that are not blocked. */
+async function syncSeatCapacity(tx: Prisma.TransactionClient, ticketTypeId: string, maxPerOrder: number) {
+  const open = await tx.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId, blocked: false } });
+  if (open > 0) await tx.eventTicketType.update({ where: { id: ticketTypeId }, data: { capacity: open, maxPerOrder: Math.min(maxPerOrder, open) } });
+  return open;
+}
+
+router.get("/:id/seats", async (req, res) => {
+  const seats = await runSeatChange(req, res, async (tx, ticket) => {
+    const all = await seatMapForEvent(tx, ticket.eventId, new Date());
+    return all.filter((seat) => seat.ticketTypeId === ticket.id);
+  });
+  if (!seats) return;
+  return res.json({ seats });
+});
+
+router.post("/:id/seats/generate", eventTicketMutationRateLimit, async (req, res) => {
+  const parsed = generateSeatsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const result = await runSeatChange(req, res, async (tx, ticket) => {
+    // Seats are laid out before sales start. Adding them later would change what earlier buyers bought.
+    const everUsed = await tx.eventTicketReservation.count({ where: { eventTicketTypeId: ticket.id } });
+    if (everUsed > 0) return { kind: "sales_started" } as const;
+    const specs = parsed.data.rows;
+    const labels = specs.map((spec) => spec.row.toLowerCase());
+    if (new Set(labels).size !== labels.length) return { kind: "invalid", message: "Each row name can appear only once" } as const;
+    const seats = expandSeatRows(parsed.data.section, specs);
+    const existingCount = await tx.eventSeat.count({ where: { eventId: ticket.eventId } });
+    if (existingCount + seats.length > MAX_SEATS_PER_EVENT) return { kind: "invalid", message: `An event can have at most ${MAX_SEATS_PER_EVENT} seats` } as const;
+    const accessible = parsed.data.accessibleSeatsPerRow ?? 0;
+    try {
+      await tx.eventSeat.createMany({ data: seats.map((seat) => ({ ...seat, eventId: ticket.eventId, eventTicketTypeId: ticket.id, accessible: seat.position < accessible })) });
+    } catch (error) {
+      if ((error as { code?: string }).code === "P2002") return { kind: "invalid", message: "Some of these seats already exist in this section. Use a different section or row name." } as const;
+      throw error;
+    }
+    const open = await syncSeatCapacity(tx, ticket.id, ticket.maxPerOrder);
+    return { kind: "created", created: seats.length, open } as const;
+  });
+  if (!result) return;
+  if (result.kind === "sales_started") return res.status(409).json({ error: "Seats cannot be changed after tickets have been reserved or sold" });
+  if (result.kind === "invalid") return res.status(400).json({ error: result.message });
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicketType.seats_generated", entityType: "EventTicketType", entityId: req.params.id, metadata: { section: parsed.data.section, created: result.created, openSeats: result.open } });
+  return res.status(201).json({ created: result.created, capacity: result.open });
+});
+
+const blockSeatsSchema = z.object({ seatIds: z.array(z.string().uuid()).min(1).max(500), blocked: z.boolean() });
+
+router.post("/:id/seats/block", eventTicketMutationRateLimit, async (req, res) => {
+  const parsed = blockSeatsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const result = await runSeatChange(req, res, async (tx, ticket) => {
+    const now = new Date();
+    const map = await seatMapForEvent(tx, ticket.eventId, now);
+    const byId = new Map(map.filter((seat) => seat.ticketTypeId === ticket.id).map((seat) => [seat.id, seat]));
+    if (parsed.data.seatIds.some((id) => !byId.has(id))) return { kind: "invalid", message: "Seat not found" } as const;
+    // Only free seats can be taken off sale; a seat someone holds or owns stays theirs.
+    if (parsed.data.blocked && parsed.data.seatIds.some((id) => byId.get(id)!.state === "taken")) return { kind: "invalid", message: "A seat that is sold or held cannot be blocked" } as const;
+    await tx.eventSeat.updateMany({ where: { id: { in: parsed.data.seatIds }, eventTicketTypeId: ticket.id }, data: { blocked: parsed.data.blocked } });
+    const open = await syncSeatCapacity(tx, ticket.id, ticket.maxPerOrder);
+    return { kind: "updated", open } as const;
+  });
+  if (!result) return;
+  if (result.kind === "invalid") return res.status(400).json({ error: result.message });
+  await logAudit({ actorUserId: req.user!.id, action: parsed.data.blocked ? "eventTicketType.seats_blocked" : "eventTicketType.seats_unblocked", entityType: "EventTicketType", entityId: req.params.id, metadata: { count: parsed.data.seatIds.length, openSeats: result.open } });
+  return res.json({ capacity: result.open });
+});
+
+router.delete("/:id/seats", eventTicketMutationRateLimit, async (req, res) => {
+  const result = await runSeatChange(req, res, async (tx, ticket) => {
+    const everUsed = await tx.eventTicketReservation.count({ where: { eventTicketTypeId: ticket.id } });
+    if (everUsed > 0) return { kind: "sales_started" } as const;
+    const removed = await tx.eventSeat.deleteMany({ where: { eventTicketTypeId: ticket.id } });
+    return { kind: "removed", removed: removed.count } as const;
+  });
+  if (!result) return;
+  if (result.kind === "sales_started") return res.status(409).json({ error: "Seats cannot be removed after tickets have been reserved or sold" });
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicketType.seats_removed", entityType: "EventTicketType", entityId: req.params.id, metadata: { removed: result.removed } });
+  return res.json({ removed: result.removed });
 });
 
 router.delete("/:id", eventTicketMutationRateLimit, async (req, res) => {

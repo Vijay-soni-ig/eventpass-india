@@ -56,13 +56,13 @@ export type LoadedTicket = { status: string; input: TicketPdfInput; attendeeEmai
  * (the download route); the confirmation email passes none because it already holds the ticket id.
  */
 export async function loadTicketPdfInput(ticketId: string, userId?: string): Promise<LoadedTicket | null> {
-  const rows = await prisma.$queryRawUnsafe<Array<Row & { attendeeEmail: string }>>(
+  const rows = await prisma.$queryRawUnsafe<Array<Row & { attendeeEmail: string; seatLabel: string | null }>>(
     `SELECT t."id", t."ticket_code" AS "ticketCode", t."status", t."attendee_name" AS "attendeeName",
        t."attendee_email" AS "attendeeEmail", t."event_ticket_order_id" AS "orderId",
        e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
        e."endDate" AS "eventEndDate", e."startTime" AS "startTime", e."endTime" AS "endTime",
        e."venue" AS "venue", e."city" AS "city", e."refundPolicy" AS "refundPolicy",
-       tt."name" AS "ticketTypeName", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency",
+       tt."name" AS "ticketTypeName", t."seat_label" AS "seatLabel", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency",
        r."visitDate" AS "visitDate"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
       JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
@@ -76,7 +76,7 @@ export async function loadTicketPdfInput(ticketId: string, userId?: string): Pro
   const place = [row.venue, row.city].map((part) => part?.trim()).filter(Boolean).join(", ") || null;
   const input: TicketPdfInput = {
     eventTitle: row.eventTitle,
-    ticketTypeName: row.ticketTypeName,
+    ticketTypeName: row.seatLabel ? `${row.ticketTypeName} · ${row.seatLabel}` : row.ticketTypeName,
     dateText: row.visitDate ? formatDays(row.visitDate, row.visitDate) : formatDays(row.eventStartDate, row.eventEndDate),
     startTimeText: clockText(row.startTime),
     endTimeText: clockText(row.endTime),

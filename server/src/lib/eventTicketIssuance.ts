@@ -1,6 +1,8 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { logAudit } from "./audit";
+import { assignSeatsToTickets } from "./eventSeats";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -55,13 +57,14 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
   // One reservation per ticket type in the order. Each carries the attendee
   // identity entered during checkout and how many tickets of its type to issue.
   const reservations = await db.$queryRawUnsafe<Array<{
+    id: string;
     eventTicketTypeId: string;
     quantity: number;
     attendee_name: string;
     attendee_email: string;
     attendee_phone: string | null;
   }>>(
-    `SELECT r."eventTicketTypeId", r."quantity",
+    `SELECT r."id", r."eventTicketTypeId", r."quantity",
             r."attendeeName" AS "attendee_name",
             r."attendeeEmail" AS "attendee_email",
             r."attendeePhone" AS "attendee_phone"
@@ -86,8 +89,9 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
     );
   }
 
-  const tickets = [];
+  const tickets: Array<{ id: string; eventId: string; orderId: string; ticketTypeId: string; userId: string; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; ticketCode: string; qrPayload: string; status: string; seatLabel?: string }> = [];
   for (const reservation of reservations) {
+    const issuedHere: string[] = [];
     const missing = reservation.quantity - (issuedByType.get(reservation.eventTicketTypeId) ?? 0);
     // The reservation captures the attendee identity entered during checkout.
     // Do not replace it with the purchasing account's profile: one account may
@@ -124,6 +128,7 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
         qrTokenHash,
       );
 
+      issuedHere.push(id);
       tickets.push({
         id,
         eventId: order.eventId,
@@ -137,6 +142,15 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
         qrPayload,
         status: "ACTIVE",
       });
+    }
+    // A seated reservation puts each new ticket in one of the seats it held.
+    const seated = await assignSeatsToTickets(db as Prisma.TransactionClient, { reservationId: reservation.id, eventId: order.eventId, ticketTypeId: reservation.eventTicketTypeId, ticketIds: issuedHere, now: new Date() });
+    for (const { ticketId, label } of seated.assigned) {
+      const ticket = tickets.find((candidate) => candidate.id === ticketId);
+      if (ticket) ticket.seatLabel = label;
+    }
+    if (seated.withoutSeat.length > 0) {
+      await logAudit({ actorUserId: null, action: "eventTicket.seat_lost", entityType: "EventTicketOrder", entityId: order.id, metadata: { eventId: order.eventId, ticketIds: seated.withoutSeat } });
     }
   }
 

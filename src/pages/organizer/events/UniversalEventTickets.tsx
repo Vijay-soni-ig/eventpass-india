@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import EventTicketTypeDialog from "@/components/events/EventTicketTypeDialog";
+import SeatLayoutCard from "@/components/events/SeatLayoutCard";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import { useAuth } from "@/hooks/useAuth";
@@ -257,6 +258,7 @@ export default function UniversalEventTickets() {
         </div>
       )}
 
+      {ticketingEnabled && tickets.length > 0 && canEdit && <SeatLayoutCard eventId={event.id} tickets={tickets} />}
       {ticketingEnabled && tickets.length > 0 && <EventPromoCodes eventId={event.id} canEdit={canEdit} />}
       {ticketingEnabled && tickets.length > 0 && <EventCheckoutQuestions eventId={event.id} canEdit={canEdit} />}
 

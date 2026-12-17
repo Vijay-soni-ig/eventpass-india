@@ -453,6 +453,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
         attendeeEmail: true,
         status: true,
         checkedInAt: true,
+        seatLabel: true,
       },
     });
     const checkIn = await tx.eventTicketCheckIn.create({

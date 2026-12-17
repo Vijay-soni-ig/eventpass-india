@@ -1,3 +1,4 @@
+import { countSeatsOfType } from "../lib/eventSeats";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -143,6 +144,8 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
         parsed.data.quantity,
       );
       await assertStockAndAttendeeLimit(tx, ticket, req.user!.id, parsed.data.quantity, now);
+      // Seated ticket types are only sold through the basket checkout, where seats are chosen.
+      if (await countSeatsOfType(tx, ticket.id) > 0) throw new Error("SEATS_REQUIRED");
       return tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
     });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });

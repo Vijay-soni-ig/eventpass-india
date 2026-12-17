@@ -13,6 +13,7 @@ import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
+import { seatMapForEvent } from "../lib/eventSeats";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
 import { showsMadeWithBadge } from "../lib/entitlementService";
@@ -1641,6 +1642,25 @@ router.get("/events/:id/venue-maps", publicSearchRateLimit, async (req, res) => 
   });
 });
 
+router.get("/events/:id/seats", publicEventTicketsRateLimit, async (req, res) => {
+  const event = await prisma.event.findFirst({
+    where: {
+      id: req.params.id,
+      status: { in: [...PUBLIC_EVENT_STATUSES] },
+      visibility: "public",
+      archivedAt: null,
+      moduleEnablements: { some: { moduleType: "TICKETING", enabled: true } },
+    },
+    select: { id: true, startDate: true, endDate: true },
+  });
+  if (!event) return res.status(404).json({ error: "Event ticketing not found" });
+  const activeTypes = await prisma.eventTicketType.findMany({ where: { eventId: event.id, status: "ACTIVE", seats: { some: {} } }, select: { id: true } });
+  const activeIds = new Set(activeTypes.map((type) => type.id));
+  // Taken and held look the same to the public; nothing says who holds or owns a seat.
+  const seats = (await seatMapForEvent(prisma, event.id, new Date())).filter((seat) => activeIds.has(seat.ticketTypeId));
+  return res.json({ seats });
+});
+
 router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: {
@@ -1710,6 +1730,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
           maxPerOrder: true,
           maxPerAttendee: true,
           accessZones: true,
+          _count: { select: { seats: true } },
           saleStartsAt: true,
           saleEndsAt: true,
           sortOrder: true,
@@ -1812,8 +1833,11 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       eventTicketTypeId: ticket.id,
     }, now);
     const remaining = ticket.capacity - usage.totalConsumedQuantity;
+    const { _count, ...publicTicket } = ticket;
     return {
-      ...ticket,
+      ...publicTicket,
+      /** Sold by choosing a seat on the seat map. */
+      seated: _count.seats > 0,
       remaining: Math.max(0, remaining),
       soldOut: remaining <= 0,
     };

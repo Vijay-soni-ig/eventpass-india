@@ -46,6 +46,7 @@ interface ScanResult {
   attendeeEmail?: string | null;
   ticketCode?: string;
   ticketTypeName?: string | null;
+  seatLabel?: string | null;
   timestamp: Date;
   /** Exhibition ticket that may be let back in with an audited override. */
   overrideBooking?: ScannerTicketBooking;
@@ -174,6 +175,7 @@ export default function OrganizerScanner() {
           attendeeName: response.ticket.attendeeName,
           attendeeEmail: response.ticket.attendeeEmail,
           ticketCode: response.ticket.ticketCode,
+          seatLabel: response.ticket.seatLabel,
           message: "Ticket checked in successfully.",
           timestamp: new Date(),
         });
@@ -417,6 +419,7 @@ export default function OrganizerScanner() {
                         <p className="text-xs text-muted-foreground">Attendee</p>
                         <p className="font-medium">{lastResult.attendeeName}</p>
                         {lastResult.ticketTypeName && <p className="text-xs text-muted-foreground">{lastResult.ticketTypeName}</p>}
+                        {lastResult.seatLabel && <p className="text-sm font-semibold">Seat: {lastResult.seatLabel}</p>}
                       </div>
                     </div>
                   )}
