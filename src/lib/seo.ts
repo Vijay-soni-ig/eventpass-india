@@ -12,7 +12,7 @@ export interface SeoConfig {
 
 const SITE_URL = "https://exhibittix.com";
 const DEFAULT_OG_IMAGE = "/og-image.jpg";
-const DEFAULT_TITLE = "ExhibitTix | Events & Exhibitions in India";
+export const DEFAULT_TITLE = "ExhibitTix | Events & Exhibitions in India";
 const DEFAULT_DESCRIPTION =
   "ExhibitTix is a platform to discover events and exhibitions across India, book tickets and stalls, and run events.";
 
