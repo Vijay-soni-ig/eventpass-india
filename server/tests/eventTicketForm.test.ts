@@ -76,6 +76,7 @@ test("valid values convert to the API shape, with optional fields as null", () =
     capacity: 100,
     maxPerOrder: 5,
     maxPerAttendee: null,
+    lowStockPercent: 20,
     saleStartsAt: null,
     saleEndsAt: null,
     status: "ACTIVE",
