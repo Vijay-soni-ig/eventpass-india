@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Prisma, User } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
@@ -400,6 +401,8 @@ const generateSeatsSchema = z.object({
   })).min(1).max(100),
   /** How many seats at the start of each row are for wheelchair users and companions. */
   accessibleSeatsPerRow: z.number().int().min(0).max(10).optional(),
+  /** Keep a companion seat beside each wheelchair seat; the first rows' seats then come in pairs. */
+  companionSeats: z.boolean().optional(),
   /** Where and how the section is drawn on the hall map. Anything left out gets a sensible default. */
   layout: z.object({
     originX: z.number().finite().min(-2000).max(6000).optional(),
@@ -485,7 +488,33 @@ router.post("/:id/seats/generate", eventTicketMutationRateLimit, async (req, res
     if (existingCount + seats.length > MAX_SEATS_PER_EVENT) return { kind: "invalid", message: `An event can have at most ${MAX_SEATS_PER_EVENT} seats` } as const;
     const accessible = parsed.data.accessibleSeatsPerRow ?? 0;
     try {
-      await tx.eventSeat.createMany({ data: seats.map((seat) => ({ ...seat, eventId: ticket.eventId, eventTicketTypeId: ticket.id, accessible: seat.position < accessible })) });
+      if (parsed.data.companionSeats && accessible === 0) return { kind: "invalid", message: "Companion seats need at least one wheelchair seat per row" } as const;
+      const ids = seats.map(() => randomUUID());
+      // With companions, the first 2 x N seats of each row are pairs: a wheelchair seat, then its companion beside it.
+      const companionOf = new Map<number, number>();
+      if (parsed.data.companionSeats) {
+        const byRow = new Map<string, number[]>();
+        seats.forEach((seat, index) => byRow.set(seat.row, [...(byRow.get(seat.row) ?? []), index]));
+        for (const [rowName, indexes] of byRow) {
+          indexes.sort((a, b) => seats[a].position - seats[b].position);
+          if (indexes.length < accessible * 2) return { kind: "invalid", message: `Row ${rowName} needs at least ${accessible * 2} seats for ${accessible} wheelchair seat${accessible === 1 ? "" : "s"} with companions` } as const;
+          for (let pair = 0; pair < accessible; pair += 1) {
+            const chair = indexes[pair * 2];
+            const buddy = indexes[pair * 2 + 1];
+            if (seats[buddy].position - seats[chair].position !== 1) return { kind: "invalid", message: `Row ${rowName}: an aisle falls between a wheelchair seat and its companion. Move the aisle or use fewer pairs.` } as const;
+            companionOf.set(buddy, chair);
+          }
+        }
+      }
+      const chairs = new Set(companionOf.values());
+      const isChair = (index: number) => (parsed.data.companionSeats ? chairs.has(index) : seats[index].position < accessible);
+      await tx.eventSeat.createMany({
+        data: seats.map((seat, index) => ({
+          ...seat, id: ids[index], eventId: ticket.eventId, eventTicketTypeId: ticket.id,
+          accessible: isChair(index),
+          companionOfSeatId: companionOf.has(index) ? ids[companionOf.get(index)!] : null,
+        })),
+      });
     } catch (error) {
       if ((error as { code?: string }).code === "P2002") return { kind: "invalid", message: "Some of these seats already exist in this section. Use a different section or row name." } as const;
       throw error;

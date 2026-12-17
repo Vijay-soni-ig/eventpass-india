@@ -533,7 +533,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
             expiresAt,
           },
         });
-        if (seatIds.length > 0) await holdSeats(tx, { eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, now });
+        if (seatIds.length > 0) await holdSeats(tx, { eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId, now });
       }
       const fullOrder = await tx.eventTicketOrder.findUniqueOrThrow({
         where: { id: order.id },

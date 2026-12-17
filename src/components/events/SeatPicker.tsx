@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usePublicSeats } from "@/hooks/usePublicSeats";
-import { findSeatsTogether, groupSeats, placeSeats, seatAriaLabel, toggleSeat, type PlacedSeat } from "@/lib/seatMap";
+import { findSeatsTogether, groupSeats, placeSeats, seatAriaLabel, toggleSeatWithCompanion, type PlacedSeat } from "@/lib/seatMap";
 import SeatCanvas from "@/components/events/SeatCanvas";
 
 const LIST_STATE_CLASS = {
@@ -47,6 +47,12 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
     else { setNotice(""); onChange(ids); }
   };
 
+  const choose = (seatId: string) => {
+    const result = toggleSeatWithCompanion(typeSeats, selected, seatId, max);
+    setNotice(result.notice);
+    if (result.selected !== selected) onChange(result.selected);
+  };
+
   const seatClass = (seat: PlacedSeat) => {
     if (seat.ticketTypeId !== ticketTypeId) return "fill-muted/60 stroke-transparent";
     if (selected.includes(seat.id)) return "fill-primary stroke-primary";
@@ -87,7 +93,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
           seatLabel={(seat) => seatAriaLabel(seat, selected.includes(seat.id))}
           isDisabled={(seat) => seat.ticketTypeId !== ticketTypeId || (seat.state !== "available" && !selected.includes(seat.id))}
           isPressed={(seat) => selected.includes(seat.id)}
-          onSeatClick={(seat) => onChange(toggleSeat(selected, seat.id, max))}
+          onSeatClick={(seat) => choose(seat.id)}
         />
       ) : (
         sections.map((section) => (
@@ -108,7 +114,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
                           aria-label={seatAriaLabel(seat, isSelected)}
                           aria-pressed={isSelected}
                           disabled={unavailable && !isSelected}
-                          onClick={() => onChange(toggleSeat(selected, seat.id, max))}
+                          onClick={() => choose(seat.id)}
                           className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md border text-xs font-medium transition ${isSelected ? LIST_STATE_CLASS.selected : LIST_STATE_CLASS[seat.state]}`}
                         >
                           {seat.number}
@@ -129,6 +135,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
         <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-primary" aria-hidden="true" />Your choice</li>
         <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-muted" aria-hidden="true" />Taken</li>
         <li className="flex items-center gap-1.5"><Accessibility className="h-3.5 w-3.5" aria-hidden="true" />Wheelchair accessible</li>
+        {typeSeats.some((seat) => seat.companionOf) && <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-success" aria-hidden="true" />Companion seat, sold with the wheelchair seat beside it</li>}
       </ul>
     </div>
   );

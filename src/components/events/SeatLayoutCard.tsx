@@ -47,6 +47,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   const [section, setSection] = useState("Stalls");
   const [rowsText, setRowsText] = useState("A:10, B:10, C:10");
   const [accessible, setAccessible] = useState("1");
+  const [companions, setCompanions] = useState(false);
   const [seatGap, setSeatGap] = useState("36");
   const [rowGap, setRowGap] = useState("44");
   const [curve, setCurve] = useState("0");
@@ -84,6 +85,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
         section: section.trim(),
         rows: parsed.rows,
         accessibleSeatsPerRow: Number(accessible) || 0,
+        ...(companions ? { companionSeats: true } : {}),
         layout: { seatGap: num(seatGap, 36), rowGap: num(rowGap, 44), curve: num(curve, 0), aisleAfter },
       });
       toast.success(`${result.created} seats added. Capacity is now ${result.capacity}.`);
@@ -149,6 +151,10 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
         <div className="grid gap-1"><Label htmlFor="seat-rows" className="text-xs text-muted-foreground">Rows and seats (row:seats, comma separated)</Label><Input id="seat-rows" value={rowsText} onChange={(e) => setRowsText(e.target.value)} placeholder="A:10, B:10, C:12" /></div>
         <div className="grid gap-1"><Label htmlFor="seat-acc" className="text-xs text-muted-foreground">Accessible per row</Label><Input id="seat-acc" type="number" min={0} max={10} value={accessible} onChange={(e) => setAccessible(e.target.value)} /></div>
       </div>
+      <div className="flex items-start gap-2">
+        <input id="seat-companions" type="checkbox" className="mt-1 h-4 w-4" checked={companions} onChange={(e) => setCompanions(e.target.checked)} />
+        <Label htmlFor="seat-companions" className="text-sm font-normal">Keep a companion seat beside each wheelchair seat. Each row then starts with pairs (wheelchair seat, companion), and a companion seat is only sold with its wheelchair seat.</Label>
+      </div>
       <details className="rounded-md border p-3">
         <summary className="cursor-pointer text-sm font-medium">Shape of the section (optional)</summary>
         <div className="grid gap-3 pt-3 sm:grid-cols-4">
@@ -177,6 +183,8 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
           <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it. Click a free seat to take it off sale (a broken seat, the sound desk) and click again to put it back. Click a sold seat to see who has it.</p>
           <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
             {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm ${BAND_DOTS[bandIndex.get(ticket.id) ?? 0]}`} aria-hidden="true" />{ticket.name}</li>)}
+            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-full bg-info" aria-hidden="true" />Wheelchair seat</li>
+            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-full bg-success" aria-hidden="true" />Companion seat</li>
             <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-foreground/60" aria-hidden="true" />Sold or held</li>
             <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-destructive" aria-hidden="true" />Off sale</li>
           </ul>

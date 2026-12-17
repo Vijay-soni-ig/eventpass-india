@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitView, mapBounds, placeSeats, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, type MapSeat } from "./seatMap";
+import { fitView, mapBounds, placeSeats, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
 
 const seat = (over: Partial<MapSeat>): MapSeat => ({ id: "s", ticketTypeId: "t", section: "Stalls", row: "A", number: "1", position: 0, accessible: false, state: "available", ...over });
 
@@ -108,5 +108,52 @@ describe("view helpers", () => {
     const boxes = sectionBoxes(placed);
     expect(boxes).toHaveLength(1);
     expect(boxes[0]).toMatchObject({ minX: 84, maxX: 916 });
+  });
+});
+
+describe("wheelchair seats with companion seats", () => {
+  const seat = (id: string, position: number, extra: Partial<MapSeat> = {}): MapSeat => ({
+    id, ticketTypeId: "t", section: "S", row: "A", number: String(position + 1), position, accessible: false, state: "available", ...extra,
+  });
+  // Positions 0 and 1 are a wheelchair seat and its companion; 2 to 5 are plain seats.
+  const seats = [seat("chair", 0, { accessible: true }), seat("buddy", 1, { companionOf: "chair" }), seat("c", 2), seat("d", 3), seat("e", 4), seat("f", 5)];
+
+  it("takes the companion seat with the wheelchair seat when there is room", () => {
+    const result = toggleSeatWithCompanion(seats, [], "chair", 4);
+    expect(result.selected).toEqual(["chair", "buddy"]);
+    expect(result.notice).toMatch(/companion/i);
+  });
+
+  it("takes only the wheelchair seat, and says why, when the order has room for one", () => {
+    const result = toggleSeatWithCompanion(seats, [], "chair", 1);
+    expect(result.selected).toEqual(["chair"]);
+    expect(result.notice).toMatch(/one more seat/i);
+  });
+
+  it("does not offer a companion seat that is already taken", () => {
+    const taken = seats.map((s) => (s.id === "buddy" ? { ...s, state: "taken" as const } : s));
+    expect(toggleSeatWithCompanion(taken, [], "chair", 4)).toEqual({ selected: ["chair"], notice: "" });
+  });
+
+  it("refuses a companion seat on its own, and drops it when the wheelchair seat is dropped", () => {
+    const alone = toggleSeatWithCompanion(seats, [], "buddy", 4);
+    expect(alone.selected).toEqual([]);
+    expect(alone.notice).toMatch(/wheelchair seat first/i);
+    expect(toggleSeatWithCompanion(seats, ["chair", "buddy", "c"], "chair", 4).selected).toEqual(["c"]);
+    expect(toggleSeatWithCompanion(seats, ["chair", "buddy"], "buddy", 4).selected).toEqual(["chair"]);
+  });
+
+  it("keeps plain seats working as before", () => {
+    expect(toggleSeatWithCompanion(seats, [], "c", 2)).toEqual({ selected: ["c"], notice: "" });
+    expect(toggleSeatWithCompanion(seats, ["c", "d"], "e", 2)).toEqual({ selected: ["c", "d"], notice: "" });
+  });
+
+  it("never offers the reserved pair to a group looking for seats together", () => {
+    expect(findSeatsTogether(seats, 2)).toEqual(["c", "d"]);
+    expect(findSeatsTogether(seats, 5)).toEqual([]);
+  });
+
+  it("names the companion seat for a screen reader", () => {
+    expect(seatAriaLabel(seats[1], false)).toContain("companion seat");
   });
 });

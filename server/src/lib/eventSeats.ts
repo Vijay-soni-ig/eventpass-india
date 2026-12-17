@@ -23,6 +23,7 @@ export const SEAT_ERRORS: Record<string, string> = {
   SEATS_NOT_ALLOWED: "This ticket type does not have seat selection",
   SEAT_TAKEN: "One of the seats you chose was just taken. Please choose again.",
   SEAT_DUPLICATE: "The same seat was chosen twice",
+  SEAT_COMPANION_ONLY: "A companion seat is sold together with the wheelchair seat beside it. Choose both seats.",
 };
 
 export function seatLabel(seat: { section: string; row: string; number: string }) {
@@ -38,9 +39,34 @@ export async function countSeatsOfType(tx: Tx, ticketTypeId: string) {
  * Holds exactly these seats for a reservation. Every seat must belong to the ticket type and be free,
  * otherwise nothing is held and SEAT_TAKEN is thrown. The caller holds the Event row lock.
  */
-export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; now: Date }) {
+/**
+ * A companion seat sits beside a wheelchair seat and is kept for the person who needs it. It can be bought only
+ * together with that wheelchair seat, or by the buyer who already holds the wheelchair seat (a live ticket or an
+ * unexpired hold of their own). Anyone else gets SEAT_COMPANION_ONLY.
+ */
+export async function assertCompanionRule(tx: Tx, input: { seatIds: string[]; userId: string; now: Date }) {
+  const companions = await tx.eventSeat.findMany({
+    where: { id: { in: input.seatIds }, companionOfSeatId: { not: null } },
+    select: { companionOfSeatId: true },
+  });
+  for (const companion of companions) {
+    const partnerId = companion.companionOfSeatId!;
+    if (input.seatIds.includes(partnerId)) continue;
+    const partner = await tx.eventSeat.findUnique({ where: { id: partnerId }, select: { ticketId: true, heldByReservationId: true } });
+    const ownsTicket = partner?.ticketId
+      ? await tx.eventTicket.count({ where: { id: partner.ticketId, userId: input.userId, status: { in: ["ACTIVE", "USED"] } } })
+      : 0;
+    const holds = partner?.heldByReservationId
+      ? await tx.eventTicketReservation.count({ where: { id: partner.heldByReservationId, userId: input.userId, status: "ACTIVE", expiresAt: { gt: input.now } } })
+      : 0;
+    if (ownsTicket === 0 && holds === 0) throw new Error("SEAT_COMPANION_ONLY");
+  }
+}
+
+export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date }) {
   const ids = [...new Set(input.seatIds)];
   if (ids.length !== input.seatIds.length) throw new Error("SEAT_DUPLICATE");
+  await assertCompanionRule(tx, { seatIds: ids, userId: input.userId, now: input.now });
   const claimed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "event_seats" s
        SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now}
@@ -72,7 +98,7 @@ export async function assignSeatsToTickets(tx: Tx, input: { reservationId: strin
       UPDATE "event_seats" SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now}
        WHERE "id" IN (
          SELECT s."id" FROM "event_seats" s
-          WHERE s."eventId" = ${input.eventId} AND s."eventTicketTypeId" = ${input.ticketTypeId} AND ${freeSeatSql(input.now)}
+          WHERE s."eventId" = ${input.eventId} AND s."eventTicketTypeId" = ${input.ticketTypeId} AND s."companionOfSeatId" IS NULL AND ${freeSeatSql(input.now)}
           ORDER BY s."section", s."row", s."position" LIMIT ${shortBy} FOR UPDATE SKIP LOCKED)
    RETURNING "id"`;
     if (extra.length > 0) {
@@ -97,9 +123,9 @@ export type SeatState = "available" | "taken" | "blocked";
 export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string, now: Date) {
   const rows = await db.$queryRaw<Array<{
     id: string; eventTicketTypeId: string; section: string; row: string; number: string; position: number; x: number | null; y: number | null;
-    accessible: boolean; blocked: boolean; free: boolean;
+    accessible: boolean; blocked: boolean; free: boolean; companionOfSeatId: string | null;
   }>>`
-    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked",
+    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked", s."companionOfSeatId",
            (${freeSeatSql(now)}) AS "free"
       FROM "event_seats" s
      WHERE s."eventId" = ${eventId}
@@ -114,6 +140,7 @@ export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma,
     x: seat.x,
     y: seat.y,
     accessible: seat.accessible,
+    companionOf: seat.companionOfSeatId,
     state: (seat.blocked ? "blocked" : seat.free ? "available" : "taken") as SeatState,
   }));
 }

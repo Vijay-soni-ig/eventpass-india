@@ -727,6 +727,8 @@ const updateEventSchema = z
     seoDescription: z.string().trim().max(160),
     seoImageUrl: eventImageAddress.or(z.literal("")),
     refundPolicy: z.string(),
+    // Not mirrored from Exhibition, so it is editable on linked Events too. null removes the cutoff.
+    refundCutoffHours: z.number().int().min(0).max(720).nullable(),
     terms: z.string(),
     // Who pays the payment processing fee on NEW orders, separately for
     // visitor tickets and exhibitor stalls. Not mirrored from Exhibition, so

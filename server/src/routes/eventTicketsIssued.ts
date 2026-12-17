@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { refundWindowOf } from "../lib/refundWindow";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
@@ -46,7 +47,7 @@ router.get("/:id", async (req, res) => {
       t."checked_in_at" AS "checkedInAt", t."cancelled_at" AS "cancelledAt", t."refunded_at" AS "refundedAt",
       e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
       e."endDate" AS "eventEndDate", e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
-      e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy",
+      e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy", e."refundCutoffHours" AS "refundCutoffHours",
       e."startTime" AS "startTime", e."endTime" AS "endTime",
       e."attendanceMode"::text AS "attendanceMode", e."onlineJoinUrl" AS "onlineJoinUrl",
       tt."name" AS "ticketTypeName", tt."description" AS "ticketTypeDescription",
@@ -63,6 +64,15 @@ router.get("/:id", async (req, res) => {
   // The join link is for holders of a ticket that still counts; a cancelled or refunded one does not get it.
   const ticket = rows[0];
   if (ticket.status === "CANCELLED" || ticket.status === "REFUNDED") ticket.onlineJoinUrl = null;
+  // Where the organizer's refund cutoff stands, so the ticket screen can say it before the visitor asks.
+  const window = refundWindowOf({
+    startDate: ticket.eventStartDate as Date | null,
+    startTime: ticket.startTime as string | null,
+    timezone: ticket.timezone as string | null,
+    refundCutoffHours: ticket.refundCutoffHours as number | null,
+  });
+  ticket.refundClosesAt = window.closesAt;
+  ticket.refundWindowOpen = window.open;
   res.json({ ticket });
 });
 

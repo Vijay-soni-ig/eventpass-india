@@ -40,6 +40,8 @@ export interface GenerateSeatsInput {
   section: string;
   rows: Array<{ row: string; count: number }>;
   accessibleSeatsPerRow?: number;
+  /** Keep a companion seat beside each wheelchair seat. */
+  companionSeats?: boolean;
   layout?: { originX?: number; originY?: number; seatGap?: number; rowGap?: number; curve?: number; aisleAfter?: number[]; aisleWidth?: number };
 }
 

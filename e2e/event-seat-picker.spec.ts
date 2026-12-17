@@ -147,4 +147,70 @@ test.describe("Seat selling on the hall map", () => {
     await editor.getByRole("button", { name: "E2E Balcony, Balcony, row A, seat 3, off sale" }).click();
     await expect(page.getByText(/6 seats: 6 free, 0 sold or held, 0 off sale/)).toBeVisible();
   });
+  test("choosing a wheelchair seat takes its companion seat too, and a companion seat can't be chosen alone", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const organizer = await signup(request, "companion-org", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Companion ${Date.now()}`, city: "Ahmedabad", venue: "E2E Auditorium", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const eventId = (await created.json()).event.id as string;
+    const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId, name: "E2E Circle", price: 0, capacity: 8, maxPerOrder: 4 } });
+    expect(ticket.status(), await ticket.text()).toBe(201);
+    const ticketId = (await ticket.json()).ticket.id as string;
+    const seats = await request.post(`/api/organizer/event-tickets/${ticketId}/seats/generate`, {
+      headers, data: { section: "Circle", rows: [{ row: "A", count: 8 }], accessibleSeatsPerRow: 1, companionSeats: true },
+    });
+    expect(seats.status(), await seats.text()).toBe(201);
+    const publish = await request.post(`/api/events/${eventId}/publish`, { headers, data: {} });
+    expect(publish.status(), await publish.text()).toBe(200);
+
+    const visitor = await signup(request, "companion-visitor", "visitor");
+    await signIn(page, visitor.token);
+    await page.goto(`/event/${eventId}/tickets`);
+    const map = page.getByRole("group", { name: /Hall map/ });
+    await expect(map).toBeVisible();
+
+    // The companion seat on its own is refused with a reason.
+    await map.getByRole("button", { name: "Circle, row A, seat 2, companion seat, available" }).click();
+    await expect(page.getByText(/wheelchair seat first/i)).toBeVisible();
+    await expect(page.getByText(/0 chosen/)).toBeVisible();
+
+    // The wheelchair seat brings its companion along.
+    await map.getByRole("button", { name: "Circle, row A, seat 1, accessible, available" }).click();
+    await expect(page.getByText(/2 chosen/)).toBeVisible();
+    await expect(page.getByText(/also added the companion seat/i)).toBeVisible();
+
+    // "Seats side by side" never hands the reserved pair to an ordinary group.
+    await page.getByRole("button", { name: "Clear my seats" }).click();
+    await page.getByLabel("Seats side by side").fill("2");
+    await page.getByRole("button", { name: "Find best seats together" }).click();
+    await expect(page.getByText(/2 chosen/)).toBeVisible();
+    await expect(map.getByRole("button", { name: "Circle, row A, seat 1, accessible, available" })).toBeVisible();
+    await expect(map.getByRole("button", { name: /seat 3, selected|seat 4, selected|seat 5, selected|seat 6, selected|seat 7, selected|seat 8, selected/ })).toHaveCount(2);
+  });
+
+  test("an organizer sets a refund cutoff on the event and it is saved", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const organizer = await signup(request, "cutoff-org", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Cutoff ${Date.now()}`, city: "Ahmedabad", venue: "E2E Auditorium", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const eventId = (await created.json()).event.id as string;
+
+    await signIn(page, organizer.token);
+    await page.goto(`/organizer/events/${eventId}/edit`);
+    const field = page.getByLabel("Stop refund requests before the event (hours)");
+    await expect(field).toBeVisible();
+    await field.fill("48");
+    await page.getByRole("button", { name: /Save draft|Save changes/ }).first().click();
+    await expect.poll(async () => ((await (await request.get(`/api/events/${eventId}`, { headers })).json()).event.refundCutoffHours as number | null), { timeout: 15_000 }).toBe(48);
+    await page.goto(`/organizer/events/${eventId}/edit`);
+    await expect(page.getByLabel("Stop refund requests before the event (hours)")).toHaveValue("48");
+  });
 });

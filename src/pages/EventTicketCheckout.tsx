@@ -59,6 +59,8 @@ type TicketResponse = {
     venue: string | null;
     city: string | null;
     coverImageUrl: string | null;
+    /** Hours before the start after which refunds can no longer be requested; absent = no automatic cutoff. */
+    refundCutoffHours?: number | null;
   };
   ticketTypes: TicketType[];
   /** Extra questions the organizer asks every buyer. */
@@ -407,6 +409,7 @@ export default function EventTicketCheckout() {
             <CardHeader>
               <CardTitle className="text-2xl">{step === "details" ? "Your details" : step === "payment" ? "Payment" : "Get your tickets"}</CardTitle>
               <p className="text-sm text-muted-foreground">{data.event.title}</p>
+              {data.event.refundCutoffHours !== null && data.event.refundCutoffHours !== undefined && <p className="text-xs text-muted-foreground">{data.event.refundCutoffHours === 0 ? "Refund requests are accepted until the event starts." : `Refund requests close ${data.event.refundCutoffHours} hour${data.event.refundCutoffHours === 1 ? "" : "s"} before the event starts.`}</p>}
             </CardHeader>
             <CardContent className="space-y-5">
               {step === "select" && <>

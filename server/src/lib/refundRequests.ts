@@ -5,6 +5,7 @@ import { logAudit } from "./audit";
 import { exhibitorBusinessIdsWithPermission } from "./access";
 import { eventHasEnded } from "./eventLifecycle";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
+import { refundWindowClosedMessage, refundWindowOf } from "./refundWindow";
 
 /**
  * Refund requests: a visitor who can't attend asks to cancel one paid ticket, or an exhibitor who
@@ -43,6 +44,12 @@ function assertRefundablePayment(payment: { status: string; provider: string | n
   }
 }
 
+/** Refuses a new request once the organizer's cutoff has passed. The organizer can still refund by hand. */
+export function assertRefundWindowOpen(event: { startDate: Date | null; startTime: string | null; timezone: string | null; refundCutoffHours: number | null }, now: Date = new Date()) {
+  const window = refundWindowOf(event, now);
+  if (window.enforced && !window.open && window.closesAt) throw new RefundRequestError(409, refundWindowClosedMessage(window.closesAt, event.timezone));
+}
+
 export async function createRefundRequest(user: User, input: z.infer<typeof createRefundRequestSchema>): Promise<RefundRequest> {
   let paymentId: string;
   let organizerId: string;
@@ -60,6 +67,7 @@ export async function createRefundRequest(user: User, input: z.infer<typeof crea
     if (ticket.checkedInAt) throw new RefundRequestError(409, "A ticket that has been used can't be refunded");
     if (ticket.event.status === "CANCELLED") throw new RefundRequestError(409, "This event was cancelled; you are being refunded automatically");
     if (eventHasEnded(ticket.event)) throw new RefundRequestError(409, "This event has already ended");
+    assertRefundWindowOpen(ticket.event);
     assertRefundablePayment(ticket.eventTicketOrder.payment);
     paymentId = ticket.eventTicketOrder.paymentId;
     organizerId = ticket.event.organizerId;
@@ -77,6 +85,10 @@ export async function createRefundRequest(user: User, input: z.infer<typeof crea
     if (!participation) throw new RefundRequestError(404, "Participation not found");
     if (participation.exhibition.status === "cancelled") throw new RefundRequestError(409, "This event was cancelled; you are being refunded automatically");
     if (eventHasEnded(participation.exhibition)) throw new RefundRequestError(409, "This event has already ended");
+    if (participation.exhibition.eventId) {
+      const linked = await prisma.event.findUnique({ where: { id: participation.exhibition.eventId }, select: { startDate: true, startTime: true, timezone: true, refundCutoffHours: true } });
+      if (linked) assertRefundWindowOpen(linked);
+    }
     const booking = participation.stallBookings.find((row) => row.payment && REFUNDABLE_PAYMENT_STATUSES.has(row.payment.status));
     if (!booking?.payment) throw new RefundRequestError(409, "There is no paid stall to refund");
     assertRefundablePayment(booking.payment);

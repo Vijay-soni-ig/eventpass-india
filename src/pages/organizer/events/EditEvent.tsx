@@ -66,7 +66,7 @@ export default function EditEvent() {
     title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     status: "DRAFT" as EventStatus, coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
-    refundPolicy: "", terms: "",
+    refundPolicy: "", refundCutoffHours: "", terms: "",
     ticketProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
     stallProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
   });
@@ -96,6 +96,7 @@ export default function EditEvent() {
       seoDescription: event.seoDescription ?? "",
       seoImageUrl: event.seoImageUrl ?? "",
       refundPolicy: event.refundPolicy ?? "",
+      refundCutoffHours: event.refundCutoffHours === null || event.refundCutoffHours === undefined ? "" : String(event.refundCutoffHours),
       terms: event.terms ?? "",
       ticketProcessingFeePaidBy: event.ticketProcessingFeePaidBy ?? "organizer",
       stallProcessingFeePaidBy: event.stallProcessingFeePaidBy ?? "organizer",
@@ -113,7 +114,12 @@ export default function EditEvent() {
   // full readiness rules when it is published. Anything already published (or
   // being published) stays strictly validated.
   const draftMode = !linkedExhibition && event.status === "DRAFT" && form.status === "DRAFT";
-  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "status" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "status" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "refundCutoffHours" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
+  // Empty means no automatic cutoff; otherwise whole hours from 0 to 720 (30 days).
+  const cutoffText = form.refundCutoffHours.trim();
+  const refundCutoffHours = cutoffText === "" ? null : Number(cutoffText);
+  const cutoffInvalid = refundCutoffHours !== null && (!Number.isInteger(refundCutoffHours) || refundCutoffHours < 0 || refundCutoffHours > 720);
+  const cutoffChanged = !cutoffInvalid && refundCutoffHours !== (event.refundCutoffHours ?? null);
   const feeSettings = { ticketProcessingFeePaidBy: form.ticketProcessingFeePaidBy, stallProcessingFeePaidBy: form.stallProcessingFeePaidBy };
   const feeSettingsChanged =
     form.ticketProcessingFeePaidBy !== (event.ticketProcessingFeePaidBy ?? "organizer") ||
@@ -138,6 +144,10 @@ export default function EditEvent() {
       toast.error("End date cannot be before start date");
       return;
     }
+    if (cutoffInvalid) {
+      toast.error("Refund cutoff must be a whole number of hours from 0 to 720");
+      return;
+    }
 
     if (linkedExhibition) {
       if (form.status === "CANCELLED") {
@@ -148,8 +158,8 @@ export default function EditEvent() {
       try {
         // Fee settings live on the Event (they are not mirrored from the Exhibition), so they are saved there.
         // SEO details are Event-owned too (not mirrored from the Exhibition), so they are saved here as well.
-        if (feeSettingsChanged || seoChanged) {
-          await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
+        if (feeSettingsChanged || seoChanged || cutoffChanged) {
+          await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, refundCutoffHours, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
         }
         await updateExhibition.mutateAsync({
           id: linkedExhibition.id,
@@ -207,6 +217,7 @@ export default function EditEvent() {
         seoDescription: form.seoDescription.trim(),
         seoImageUrl: form.seoImageUrl.trim(),
         refundPolicy: form.refundPolicy.trim(),
+        refundCutoffHours,
         terms: form.terms.trim(),
         ...feeSettings,
       },
@@ -315,6 +326,11 @@ export default function EditEvent() {
           </div>
 
           <div id="field-refund" className="space-y-2 md:col-span-2"><Label htmlFor="event-refund-policy">Refund policy</Label><Textarea id="event-refund-policy" value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} rows={3} /></div>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="event-refund-cutoff">Stop refund requests before the event (hours)</Label>
+            <Input id="event-refund-cutoff" type="number" inputMode="numeric" min={0} max={720} step={1} className="max-w-40" placeholder="No cutoff" value={form.refundCutoffHours} onChange={(e) => set("refundCutoffHours", e.target.value)} aria-invalid={cutoffInvalid || undefined} aria-describedby="event-refund-cutoff-help" />
+            <p id="event-refund-cutoff-help" className={`text-xs ${cutoffInvalid ? "text-destructive" : "text-muted-foreground"}`}>{cutoffInvalid ? "Enter a whole number of hours from 0 to 720, or leave it empty." : "For example 48: visitors and exhibitors can't ask for a refund in the last 48 hours before the event starts. Leave empty to judge each request yourself. You can still refund anyone by hand."}</p>
+          </div>
           <div className="space-y-2 md:col-span-2"><Label htmlFor="event-terms">Terms</Label><Textarea id="event-terms" value={form.terms} onChange={(e) => set("terms", e.target.value)} rows={3} /></div>
         </div>
       </fieldset>

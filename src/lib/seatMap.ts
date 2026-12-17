@@ -10,6 +10,8 @@ export interface MapSeat {
   x?: number | null;
   y?: number | null;
   accessible: boolean;
+  /** Set on a companion seat: the id of the wheelchair seat it sits beside. */
+  companionOf?: string | null;
   state: "available" | "taken" | "blocked";
 }
 
@@ -40,7 +42,7 @@ export function toggleSeat(selected: string[], seatId: string, max: number): str
 /** What a screen reader hears for one seat. */
 export function seatAriaLabel(seat: MapSeat, selected: boolean): string {
   const status = selected ? "selected" : seat.state === "available" ? "available" : seat.state === "blocked" ? "not on sale" : "taken";
-  return `${seat.section}, row ${seat.row}, seat ${seat.number}${seat.accessible ? ", accessible" : ""}, ${status}`;
+  return `${seat.section}, row ${seat.row}, seat ${seat.number}${seat.accessible ? ", accessible" : ""}${seat.companionOf ? ", companion seat" : ""}, ${status}`;
 }
 
 /** "Row A seats 1, 2 and 3" style summary of chosen seats, in map order. */
@@ -72,7 +74,11 @@ export function parseRowSpecs(text: string): { rows: Array<{ row: string; count:
  */
 export function findSeatsTogether(seats: MapSeat[], count: number): string[] {
   if (count < 1) return [];
-  for (const section of groupSeats(seats)) {
+  // Wheelchair seats that come with a companion seat, and those companion seats, are kept for the people who need them.
+  const reserved = new Set<string>();
+  for (const seat of seats) if (seat.companionOf) { reserved.add(seat.id); reserved.add(seat.companionOf); }
+  const pool = seats.map((seat) => (reserved.has(seat.id) && seat.state === "available" ? { ...seat, state: "blocked" as const } : seat));
+  for (const section of groupSeats(pool)) {
     for (const row of section.rows) {
       const runs: MapSeat[][] = [];
       let run: MapSeat[] = [];
@@ -173,4 +179,30 @@ export function sectionBoxes(placed: PlacedSeat[]): SectionBox[] {
     else { box.minX = Math.min(box.minX, seat.px - 16); box.maxX = Math.max(box.maxX, seat.px + 16); box.minY = Math.min(box.minY, seat.py - 16); box.maxY = Math.max(box.maxY, seat.py + 16); }
   }
   return [...boxes.values()];
+}
+
+/**
+ * Adds or removes one seat, keeping wheelchair seats and their companion seats together. Choosing a wheelchair seat
+ * also takes the free companion seat beside it when there is room; taking the wheelchair seat off takes its companion
+ * off too; a companion seat can only be chosen once its wheelchair seat is. `notice` says what was done, if anything.
+ */
+export function toggleSeatWithCompanion(seats: MapSeat[], selected: string[], seatId: string, max: number): { selected: string[]; notice: string } {
+  const seat = seats.find((candidate) => candidate.id === seatId);
+  if (!seat) return { selected, notice: "" };
+  const companions = seats.filter((candidate) => candidate.companionOf === seat.id);
+  if (selected.includes(seatId)) {
+    const dropped = new Set([seatId, ...companions.map((companion) => companion.id)]);
+    return { selected: selected.filter((id) => !dropped.has(id)), notice: "" };
+  }
+  if (seat.companionOf && !selected.includes(seat.companionOf)) {
+    return { selected, notice: "A companion seat is sold with the wheelchair seat beside it. Choose the wheelchair seat first." };
+  }
+  if (selected.length >= max) return { selected, notice: "" };
+  const next = [...selected, seatId];
+  const free = companions.filter((companion) => companion.state === "available");
+  const room = max - next.length;
+  const added = free.slice(0, Math.max(room, 0));
+  if (free.length === 0) return { selected: next, notice: "" };
+  if (added.length < free.length) return { selected: next, notice: "There is a companion seat beside this wheelchair seat. Allow one more seat per order to add it." };
+  return { selected: [...next, ...added.map((companion) => companion.id)], notice: "We also added the companion seat beside it." };
 }
