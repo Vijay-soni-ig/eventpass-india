@@ -20,10 +20,12 @@ const checkInSchema = z.union([
   z.object({
     qrPayload: z.string().trim().min(10).max(4096),
     eventId: z.string().trim().min(1).max(128).optional(),
+    zone: z.string().trim().min(1).max(40).optional(),
   }),
   z.object({
     ticketId: z.string().trim().uuid(),
     eventId: z.string().trim().min(1).max(128),
+    zone: z.string().trim().min(1).max(40).optional(),
   }),
 ]);
 
@@ -33,6 +35,24 @@ const lookupSchema = z.object({
   eventId: z.string().trim().min(1).max(128),
   q: z.string().trim().min(2, "Type at least 2 characters").max(120),
 });
+
+type ZoneClient = Pick<typeof prisma, "eventTicketType">;
+
+/** Every zone name used by this event's ticket types, in the spelling first used. */
+async function eventZones(tx: ZoneClient, eventId: string): Promise<string[]> {
+  const types = await tx.eventTicketType.findMany({
+    where: { eventId, status: { not: "ARCHIVED" }, NOT: { accessZones: { isEmpty: true } } },
+    select: { accessZones: true },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  const zones: string[] = [];
+  for (const type of types) {
+    for (const zone of type.accessZones) {
+      if (!zones.some((known) => known.toLowerCase() === zone.toLowerCase())) zones.push(zone);
+    }
+  }
+  return zones;
+}
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
@@ -103,6 +123,15 @@ router.get("/lookup", async (req, res) => {
   if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
   if (result.kind === "module_disabled") return res.status(409).json({ error: "Check-in module is not enabled for this event" });
   return res.json({ tickets: result.tickets });
+});
+
+/** The zones tickets of this event are limited to (empty when every ticket works everywhere): the scanner's entrance list. */
+router.get("/zones", async (req, res) => {
+  const eventId = z.string().trim().min(1).max(128).safeParse(req.query.eventId);
+  if (!eventId.success) return res.status(400).json({ error: "A valid eventId is required" });
+  const result = await withLockedEventAccess(eventId.data, req.user!, "scanner:use", async (tx, event) => ({ zones: await eventZones(tx, event.id) }), true);
+  if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
+  return res.json(result);
 });
 
 router.get("/summary", async (req, res) => {
@@ -236,6 +265,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
   }
 
   const method: CheckInMethod = "ticketId" in parsed.data ? "MANUAL" : "QR";
+  const requestedZone = parsed.data.zone?.trim() || null;
   const ticket = "ticketId" in parsed.data
     ? await prisma.eventTicket
         .findFirst({ where: { id: parsed.data.ticketId, eventId: parsed.data.eventId }, select: { id: true, eventId: true } })
@@ -295,11 +325,23 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     );
     const current = rows[0];
     if (!current || current.event_id !== event.id) return { kind: "not_found" as const };
-    // A ticket for an event that runs several days is USED after its first entry (refunds, lead capture and
-    // reports all read USED as "attended"), but it may come back on each later day of the event: one entry per day.
+    // Zones: when some ticket types are limited to parts of the event (a concert hall and an expo ground, say),
+    // a scan must say which entrance it is, and the ticket's type must include it.
+    const knownZones = await eventZones(tx, event.id);
+    const usesZones = knownZones.length > 0;
+    let scanZone: string | null = null;
+    if (usesZones) {
+      if (!requestedZone) return { kind: "zone_required" as const, zones: knownZones };
+      scanZone = knownZones.find((known) => known.toLowerCase() === requestedZone.toLowerCase()) ?? null;
+      if (!scanZone) return { kind: "zone_unknown" as const, zones: knownZones };
+    }
+    // A ticket for an event that runs several days, or one with several zones, is USED after its first entry
+    // (refunds, lead capture and reports all read USED as "attended"), but it may come back: once per day, and
+    // once per zone each day.
     const multiDay = isMultiDayEvent(current.start_date, current.end_date);
     const nowForDay = new Date();
-    const returningVisitor = current.status === "USED" && multiDay && !isAfterLastDay(current.end_date, nowForDay, current.timezone);
+    const pastLastDay = current.end_date ? isAfterLastDay(current.end_date, nowForDay, current.timezone) : multiDay;
+    const returningVisitor = current.status === "USED" && (multiDay || usesZones) && !pastLastDay;
     if (current.status !== "ACTIVE" && !returningVisitor) {
       const last = await tx.eventTicketCheckIn.findFirst({
         where: { eventTicketId: current.id },
@@ -360,16 +402,33 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       return { kind: "event_unavailable" as const };
     }
 
+    if (usesZones && scanZone) {
+      const typeRow = await tx.eventTicket.findUnique({ where: { id: current.id }, select: { eventTicketType: { select: { accessZones: true } } } });
+      const allowed = typeRow?.eventTicketType.accessZones ?? [];
+      if (allowed.length > 0 && !allowed.some((zone) => zone.toLowerCase() === scanZone!.toLowerCase())) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: req.user!.id,
+            action: "EVENT_TICKET_CHECKIN_REJECTED_WRONG_ZONE",
+            entityType: "EventTicket",
+            entityId: current.id,
+            metadata: { eventId: current.event_id, zone: scanZone, allowed, method },
+          },
+        });
+        return { kind: "wrong_zone" as const, zone: scanZone, allowed };
+      }
+    }
+
     const now = nowForDay;
     if (returningVisitor) {
       const earlier = await tx.eventTicketCheckIn.findMany({
         where: { eventTicketId: current.id },
         orderBy: { scannedAt: "desc" },
-        take: 10,
-        select: { scannedAt: true },
+        take: 30,
+        select: { scannedAt: true, zone: true },
       });
       const today = localDay(now, current.timezone);
-      const seenToday = earlier.find((row) => localDay(row.scannedAt, current.timezone) === today);
+      const seenToday = earlier.find((row) => localDay(row.scannedAt, current.timezone) === today && (row.zone ?? null) === scanZone);
       if (seenToday) {
         await tx.auditLog.create({
           data: {
@@ -402,6 +461,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
         eventId: current.event_id,
         scannedByUserId: req.user!.id,
         method,
+        zone: scanZone,
         scannedAt: now,
       },
     });
@@ -416,6 +476,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           ticketCode: updated.ticketCode,
           checkInId: checkIn.id,
           method,
+          ...(scanZone ? { zone: scanZone } : {}),
         },
       },
     });
@@ -431,6 +492,15 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       status: result.status,
       lastCheckIn: result.last,
     });
+  }
+  if (result.kind === "zone_required") {
+    return res.status(400).json({ error: "Choose which entrance you are scanning at first.", code: "ZONE_REQUIRED", zones: result.zones });
+  }
+  if (result.kind === "zone_unknown") {
+    return res.status(400).json({ error: "That entrance is not one of this event's zones.", code: "ZONE_UNKNOWN", zones: result.zones });
+  }
+  if (result.kind === "wrong_zone") {
+    return res.status(409).json({ error: `This ticket does not include ${result.zone}. It works in: ${result.allowed.join(", ")}.`, code: "WRONG_ZONE", allowed: result.allowed });
   }
   if (result.kind === "already_today") {
     return res.status(409).json({

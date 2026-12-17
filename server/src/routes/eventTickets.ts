@@ -27,6 +27,12 @@ const ticketSchema = z.object({
   saleEndsAt: z.string().datetime().nullable().optional(),
   status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]).default("ACTIVE"),
   sortOrder: z.number().int().min(0).max(100000).default(0),
+  // Where the ticket works inside the event, e.g. "Concert hall" and "Expo ground". Empty means everywhere.
+  accessZones: z
+    .array(z.string().trim().min(1, "A zone name can't be empty").max(40, "A zone name can be at most 40 characters"))
+    .max(6, "At most 6 zones")
+    .default([])
+    .transform((zones) => zones.filter((zone, index) => zones.findIndex((other) => other.toLowerCase() === zone.toLowerCase()) === index)),
 });
 
 const listQuery = z.object({
@@ -187,6 +193,7 @@ router.post("/", eventTicketMutationRateLimit, async (req, res) => {
         saleEndsAt: parsed.data.saleEndsAt ? new Date(parsed.data.saleEndsAt) : null,
         status: parsed.data.status,
         sortOrder: parsed.data.sortOrder,
+        accessZones: parsed.data.accessZones,
       },
     });
     return { kind: "created", ticket } as const;
@@ -296,6 +303,7 @@ router.patch("/:id", eventTicketMutationRateLimit, async (req, res) => {
       ...(parsed.data.saleEndsAt !== undefined ? { saleEndsAt: parsed.data.saleEndsAt ? new Date(parsed.data.saleEndsAt) : null } : {}),
       ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
       ...(parsed.data.sortOrder !== undefined ? { sortOrder: parsed.data.sortOrder } : {}),
+      ...(req.body?.accessZones !== undefined ? { accessZones: parsed.data.accessZones } : {}),
     };
 
     const ticket = await tx.eventTicketType.update({ where: { id: existing.id }, data: updateData });

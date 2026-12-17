@@ -19,6 +19,8 @@ export interface OrganizerEventTicket {
   saleEndsAt: string | null;
   status: EventTicketStatus;
   sortOrder: number;
+  /** Where the ticket works inside the event; empty means everywhere. */
+  accessZones?: string[];
   sold: number;
   reserved: number;
   remaining: number;

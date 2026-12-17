@@ -12,6 +12,7 @@ import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
 import { OfflineIndicator } from "@/components/exhibitor/scanner/OfflineIndicator";
 import { useAllEvents } from "@/hooks/useEvents";
 import {
+  useEventCheckInZones,
   useEventTicketCheckInLookup,
   useUniversalEventTicketCheckIn,
   useUniversalEventTicketCheckInSummary,
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useLegacyTicketScan, type CheckInResult } from "@/hooks/useLegacyTicketScan";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import TicketZonesCard from "@/components/organizer/TicketZonesCard";
 import { scanResultTitle } from "@/lib/scanResult";
 import type { ScannerTicketBooking } from "@/types/exhibitor";
 
@@ -113,6 +115,20 @@ export default function OrganizerScanner() {
   const checkIn = useUniversalEventTicketCheckIn();
   const { data: summary } = useUniversalEventTicketCheckInSummary(selectedEventId);
   const lookup = useEventTicketCheckInLookup(selectedEventId, lookupQuery);
+  // When an event's tickets are limited to areas (a concert hall, an expo ground), each scan names its entrance.
+  const { data: zones = [] } = useEventCheckInZones(selectedEventId);
+  const [chosenZone, setChosenZone] = useState("");
+  const zoneKey = `etx-checkin-zone:${selectedEventId}`;
+  useEffect(() => {
+    let remembered = "";
+    try { remembered = localStorage.getItem(zoneKey) ?? ""; } catch { /* storage unavailable */ }
+    setChosenZone(remembered);
+  }, [zoneKey]);
+  const activeZone = zones.length === 0 ? undefined : zones.includes(chosenZone) ? chosenZone : zones[0];
+  const chooseZone = (zone: string) => {
+    setChosenZone(zone);
+    try { localStorage.setItem(zoneKey, zone); } catch { /* storage unavailable */ }
+  };
 
   // Open on the right event without asking: the link, this device's last one, or today's.
   useEffect(() => {
@@ -184,7 +200,7 @@ export default function OrganizerScanner() {
       const code = raw.trim();
       if (processing || !code || !selectedEventId) return;
       if (!isExhibitionTicketCode(code)) {
-        await processUniversal({ qrPayload: code, eventId: selectedEventId });
+        await processUniversal({ qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
         return;
       }
       if (!linkedExhibitionId) {
@@ -195,7 +211,7 @@ export default function OrganizerScanner() {
       }
       await legacy.processCheckIn(code, linkedExhibitionId);
     },
-    [legacy, linkedExhibitionId, processUniversal, processing, record, selectedEvent?.title, selectedEventId],
+    [activeZone, legacy, linkedExhibitionId, processUniversal, processing, record, selectedEvent?.title, selectedEventId],
   );
 
   const manualSubmit = () => {
@@ -210,7 +226,7 @@ export default function OrganizerScanner() {
     if (processing || !selectedEventId) return;
     // An exhibition's older booking is checked in by its QR code, exactly as if it had been scanned.
     if (ticket.source === "booking" && ticket.qrCode) await processScan(ticket.qrCode);
-    else await processUniversal({ ticketId: ticket.id, eventId: selectedEventId });
+    else await processUniversal({ ticketId: ticket.id, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
     void lookup.refetch();
   };
 
@@ -246,6 +262,16 @@ export default function OrganizerScanner() {
             ))}
           </SelectContent>
         </Select>
+        {zones.length > 0 && (
+          <div className="mt-4 grid gap-2 sm:max-w-xl">
+            <label htmlFor="checkin-zone" className="text-sm font-medium">Entrance you are scanning at</label>
+            <Select value={activeZone} onValueChange={chooseZone}>
+              <SelectTrigger id="checkin-zone" aria-label="Entrance"><SelectValue /></SelectTrigger>
+              <SelectContent>{zones.map((zone) => <SelectItem key={zone} value={zone}>{zone}</SelectItem>)}</SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Tickets that don't include this area are turned away. Each ticket gets in once a day per area.</p>
+          </div>
+        )}
         {isError && (
           <div className="mt-3 flex items-center gap-2 text-sm text-destructive">
             <XCircle className="h-4 w-4" />
@@ -263,6 +289,8 @@ export default function OrganizerScanner() {
           </p>
         )}
       </div>
+
+      {selectedEventId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
 
       {selectedEventId && summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Check-in summary">

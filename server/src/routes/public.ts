@@ -1709,6 +1709,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
           capacity: true,
           maxPerOrder: true,
           maxPerAttendee: true,
+          accessZones: true,
           saleStartsAt: true,
           saleEndsAt: true,
           sortOrder: true,

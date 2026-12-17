@@ -18,7 +18,7 @@ export interface UniversalCheckInResponse {
 }
 
 /** A scan sends the QR payload; checking someone in by hand sends the ticket id found with the lookup. */
-export type UniversalCheckInInput = { qrPayload: string; eventId?: string } | { ticketId: string; eventId: string };
+export type UniversalCheckInInput = { qrPayload: string; eventId?: string; zone?: string } | { ticketId: string; eventId: string; zone?: string };
 
 export function useUniversalEventTicketCheckIn() {
   const queryClient = useQueryClient();
@@ -83,5 +83,15 @@ export function useUniversalEventTicketCheckInSummary(eventId: string) {
     queryFn: () => api.get<UniversalCheckInSummary>(`/api/event-ticket-check-ins/summary?eventId=${encodeURIComponent(eventId)}`),
     enabled: Boolean(eventId),
     refetchInterval: 5000,
+  });
+}
+
+/** The zones this event's tickets are limited to (empty when every ticket works everywhere). */
+export function useEventCheckInZones(eventId: string) {
+  return useQuery({
+    queryKey: ["event-ticket-check-in-zones", eventId],
+    queryFn: () => api.get<{ zones: string[] }>(`/api/event-ticket-check-ins/zones?eventId=${encodeURIComponent(eventId)}`).then((r) => r.zones),
+    enabled: Boolean(eventId),
+    retry: false,
   });
 }

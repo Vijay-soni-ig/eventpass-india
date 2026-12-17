@@ -104,6 +104,8 @@ export interface TicketPayload {
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   status: "ACTIVE" | "INACTIVE";
+  /** Areas the ticket works in; left out by the ticket form, which then leaves them as they are. */
+  accessZones?: string[];
 }
 
 /** Converts valid form values to the API shape. Call only after validateTicketForm returned no errors. */

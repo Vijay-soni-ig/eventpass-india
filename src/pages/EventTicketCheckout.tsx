@@ -39,6 +39,8 @@ type TicketType = {
   capacity: number;
   maxPerOrder: number;
   maxPerAttendee: number | null;
+  /** Areas of the event the ticket works in; empty or missing means everywhere. */
+  accessZones?: string[];
   remaining: number;
   soldOut: boolean;
 };
@@ -388,7 +390,7 @@ export default function EventTicketCheckout() {
                     return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : ticket.soldOut ? "" : "hover:border-primary/50"} `}>
                       <button type="button" disabled={ticket.soldOut} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${ticket.soldOut ? "cursor-not-allowed opacity-60" : ""}`}>
                         <div className="flex items-start justify-between gap-4">
-                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
+                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
                           <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                         </div>
                         <span className="sr-only">{count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
