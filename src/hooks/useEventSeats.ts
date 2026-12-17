@@ -1,40 +1,73 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
-import type { MapSeat } from "@/lib/seatMap";
+import type { MapSeat, SeatLayout } from "@/lib/seatMap";
+import { DEFAULT_SEAT_LAYOUT } from "@/lib/seatMap";
 
-const seatsKey = (ticketTypeId: string) => ["event-seats", "organizer", ticketTypeId];
+export interface SeatHolder { seatId: string; ticketId: string; attendeeName: string; ticketCode: string; status: string }
+export interface SeatMapTicketType { id: string; name: string; price: number | string; currency: string }
+export interface OrganizerSeatMap { seats: MapSeat[]; holders: SeatHolder[]; layout: SeatLayout; ticketTypes: SeatMapTicketType[] }
 
-/** The seats of one ticket type as the organizer sees them (sold and held seats look "taken"). */
-export function useTicketTypeSeats(ticketTypeId: string, enabled = true) {
+const seatMapKey = (eventId: string) => ["event-seats", "organizer-map", eventId];
+
+/** Every seat of an event, who holds the taken ones, the stage and the ticket types (price bands). */
+export function useOrganizerSeatMap(eventId: string, enabled = true) {
   return useQuery({
-    queryKey: seatsKey(ticketTypeId),
-    queryFn: () => api.get<{ seats: MapSeat[] }>(`/api/organizer/event-tickets/${ticketTypeId}/seats`).then((r) => r.seats),
+    queryKey: seatMapKey(eventId),
+    queryFn: () => api.get<Partial<OrganizerSeatMap>>(`/api/organizer/event-tickets/seat-map?eventId=${eventId}`).then((r): OrganizerSeatMap => ({
+      seats: r.seats ?? [],
+      holders: r.holders ?? [],
+      layout: r.layout ?? DEFAULT_SEAT_LAYOUT,
+      ticketTypes: r.ticketTypes ?? [],
+    })),
     enabled,
     retry: false,
   });
 }
 
-function useSeatMutation<TInput, TResult>(eventId: string, ticketTypeId: string, run: (input: TInput) => Promise<TResult>) {
+function useSeatMutation<TInput, TResult>(eventId: string, run: (input: TInput) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
     onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: seatsKey(ticketTypeId) }),
+      queryClient.invalidateQueries({ queryKey: seatMapKey(eventId) }),
       queryClient.invalidateQueries({ queryKey: ["event-tickets", "organizer", eventId] }),
     ]),
   });
 }
 
-export function useGenerateSeats(eventId: string, ticketTypeId: string) {
-  return useSeatMutation(eventId, ticketTypeId, (input: { section: string; rows: Array<{ row: string; count: number }>; accessibleSeatsPerRow?: number }) =>
-    api.post<{ created: number; capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, input));
+export interface GenerateSeatsInput {
+  ticketTypeId: string;
+  section: string;
+  rows: Array<{ row: string; count: number }>;
+  accessibleSeatsPerRow?: number;
+  layout?: { originX?: number; originY?: number; seatGap?: number; rowGap?: number; curve?: number; aisleAfter?: number[]; aisleWidth?: number };
 }
 
-export function useBlockSeats(eventId: string, ticketTypeId: string) {
-  return useSeatMutation(eventId, ticketTypeId, (input: { seatIds: string[]; blocked: boolean }) =>
-    api.post<{ capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/block`, input));
+export function useGenerateSeats(eventId: string) {
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: GenerateSeatsInput) =>
+    api.post<{ created: number; capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, body));
 }
 
-export function useRemoveSeats(eventId: string, ticketTypeId: string) {
-  return useSeatMutation(eventId, ticketTypeId, () => api.delete<{ removed: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats`));
+export function useBlockSeats(eventId: string) {
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; seatIds: string[]; blocked: boolean }) =>
+    api.post<{ capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/block`, body));
+}
+
+export function useRemoveSeats(eventId: string) {
+  return useSeatMutation(eventId, (ticketTypeId: string) => api.delete<{ removed: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats`));
+}
+
+export function useMoveTicketSeat(eventId: string) {
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; ticketId: string; seatId: string }) =>
+    api.post<{ ticketId: string; seatLabel: string }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/move`, body));
+}
+
+export function useShiftSection(eventId: string) {
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; section: string; dx: number; dy: number }) =>
+    api.post<{ moved: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/shift`, body));
+}
+
+export function useSaveStage(eventId: string) {
+  return useSeatMutation(eventId, (layout: SeatLayout) =>
+    api.put<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-layout`, { eventId, ...layout }));
 }

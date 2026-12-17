@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
-import type { MapSeat } from "@/lib/seatMap";
+import { DEFAULT_SEAT_LAYOUT, type MapSeat, type SeatLayout } from "@/lib/seatMap";
 
 export const seatMapKey = (eventId: string) => ["public-event-seats", eventId];
 
 export function usePublicSeats(eventId: string | undefined) {
   return useQuery({
     queryKey: seatMapKey(eventId ?? ""),
-    queryFn: () => api.get<{ seats: MapSeat[] }>(`/api/public/events/${eventId}/seats`).then((r) => r.seats),
+    queryFn: () => api.get<{ seats: MapSeat[]; layout?: SeatLayout }>(`/api/public/events/${eventId}/seats`).then((r) => ({ seats: r.seats, layout: r.layout ?? DEFAULT_SEAT_LAYOUT })),
     enabled: !!eventId,
     // Seats are taken by other visitors while this one is choosing.
     refetchInterval: 20_000,

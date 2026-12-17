@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "NotificationType" ADD VALUE 'EVENT_SEAT_CHANGED';
+ALTER TYPE "NotificationType" ADD VALUE 'EVENT_SEAT_LOST';

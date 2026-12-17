@@ -13,7 +13,7 @@ import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
-import { seatMapForEvent } from "../lib/eventSeats";
+import { seatLayoutForEvent, seatMapForEvent } from "../lib/eventSeats";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
 import { showsMadeWithBadge } from "../lib/entitlementService";
@@ -1658,7 +1658,7 @@ router.get("/events/:id/seats", publicEventTicketsRateLimit, async (req, res) =>
   const activeIds = new Set(activeTypes.map((type) => type.id));
   // Taken and held look the same to the public; nothing says who holds or owns a seat.
   const seats = (await seatMapForEvent(prisma, event.id, new Date())).filter((seat) => activeIds.has(seat.ticketTypeId));
-  return res.json({ seats });
+  return res.json({ seats, layout: await seatLayoutForEvent(prisma, event.id) });
 });
 
 router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) => {

@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
+import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { assignSeatsToTickets } from "./eventSeats";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -151,6 +152,18 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
     }
     if (seated.withoutSeat.length > 0) {
       await logAudit({ actorUserId: null, action: "eventTicket.seat_lost", entityType: "EventTicketOrder", entityId: order.id, metadata: { eventId: order.eventId, ticketIds: seated.withoutSeat } });
+      // Tell the organizer's team, so they can give the buyer a seat from the seat map.
+      const event = await (db as Prisma.TransactionClient).event.findUnique({ where: { id: order.eventId }, select: { title: true, organizerId: true } });
+      if (event?.organizerId) {
+        await enqueueNotificationIntent({
+          eventKey: `event-seat-lost:${order.id}:${reservation.id}`,
+          idempotencyKey: `event-seat-lost:${order.id}:${reservation.id}`,
+          eventType: "EVENT_SEAT_LOST",
+          entityType: "EventTicketOrder",
+          entityId: order.id,
+          payload: { organizerId: event.organizerId, eventId: order.eventId, eventTitle: event.title, count: seated.withoutSeat.length, actionUrl: `/organizer/events/${order.eventId}/tickets` },
+        }, db as Prisma.TransactionClient);
+      }
     }
   }
 

@@ -63,7 +63,8 @@ export async function assignSeatsToTickets(tx: Tx, input: { reservationId: strin
     where: { heldByReservationId: input.reservationId, eventTicketTypeId: input.ticketTypeId },
     orderBy: [{ section: "asc" }, { row: "asc" }, { position: "asc" }],
   });
-  if (held.length === 0) return { assigned: [], withoutSeat: [] };
+  // A ticket type without seats has nothing to assign. A seated one whose hold was lost still gets a replacement seat.
+  if (held.length === 0 && (await countSeatsOfType(tx, input.ticketTypeId)) === 0) return { assigned: [], withoutSeat: [] };
   const seats = held.slice(0, input.ticketIds.length);
   const shortBy = input.ticketIds.length - seats.length;
   if (shortBy > 0) {
@@ -95,10 +96,10 @@ export type SeatState = "available" | "taken" | "blocked";
 /** Every seat of an event with whether it can be bought right now. Never says who holds or owns a seat. */
 export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string, now: Date) {
   const rows = await db.$queryRaw<Array<{
-    id: string; eventTicketTypeId: string; section: string; row: string; number: string; position: number;
+    id: string; eventTicketTypeId: string; section: string; row: string; number: string; position: number; x: number | null; y: number | null;
     accessible: boolean; blocked: boolean; free: boolean;
   }>>`
-    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."accessible", s."blocked",
+    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked",
            (${freeSeatSql(now)}) AS "free"
       FROM "event_seats" s
      WHERE s."eventId" = ${eventId}
@@ -110,6 +111,8 @@ export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma,
     row: seat.row,
     number: seat.number,
     position: seat.position,
+    x: seat.x,
+    y: seat.y,
     accessible: seat.accessible,
     state: (seat.blocked ? "blocked" : seat.free ? "available" : "taken") as SeatState,
   }));
@@ -117,12 +120,112 @@ export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma,
 
 export interface SeatRowSpec { row: string; count: number; startNumber?: number }
 
-/** Builds the seats of one section: each row has its label and how many seats, numbered from startNumber (default 1). */
-export function expandSeatRows(section: string, rows: SeatRowSpec[]) {
-  const seats: Array<{ section: string; row: string; number: string; position: number }> = [];
-  for (const spec of rows) {
+/** How a section is drawn on the hall map. Units are map units; a seat is about 28 units wide. */
+export interface SeatGeometry {
+  /** Middle of the first row. */
+  originX: number;
+  originY: number;
+  seatGap: number;
+  rowGap: number;
+  /** How far the ends of a row bend towards the stage, in map units (0 = straight). */
+  curve: number;
+  /** An aisle after this many seats from the left edge of each row. */
+  aisleAfter: number[];
+  aisleWidth: number;
+}
+
+export const DEFAULT_GEOMETRY = { seatGap: 36, rowGap: 44, curve: 0, aisleAfter: [] as number[], aisleWidth: 28 };
+export const DEFAULT_CANVAS_WIDTH = 1000;
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/**
+ * Builds the seats of one section with their place on the map: each row has its label and how many seats, numbered
+ * from startNumber (default 1), centred on originX, rows stacked downwards from originY. An aisle leaves a gap in the
+ * drawing and skips one `position` number, so a group is never "together" across an aisle.
+ */
+export function expandSeatRows(section: string, rows: SeatRowSpec[], geometry?: SeatGeometry) {
+  const seats: Array<{ section: string; row: string; number: string; position: number; x: number | null; y: number | null }> = [];
+  rows.forEach((spec, rowIndex) => {
     const start = spec.startNumber ?? 1;
-    for (let i = 0; i < spec.count; i += 1) seats.push({ section, row: spec.row, number: String(start + i), position: i });
-  }
+    const aisles = geometry ? [...new Set(geometry.aisleAfter.filter((after) => after > 0 && after < spec.count))].sort((a, b) => a - b) : [];
+    const width = geometry ? (spec.count - 1) * geometry.seatGap + aisles.length * geometry.aisleWidth : 0;
+    const half = Math.max(width / 2, 1);
+    for (let i = 0; i < spec.count; i += 1) {
+      const aislesBefore = aisles.filter((after) => after <= i).length;
+      let x: number | null = null;
+      let y: number | null = null;
+      if (geometry) {
+        x = geometry.originX - width / 2 + i * geometry.seatGap + aislesBefore * geometry.aisleWidth;
+        const offset = (x - geometry.originX) / half;
+        y = geometry.originY + rowIndex * geometry.rowGap - geometry.curve * offset * offset;
+      }
+      seats.push({ section, row: spec.row, number: String(start + i), position: i + aislesBefore, x: x === null ? null : round1(x), y: y === null ? null : round1(y) });
+    }
+  });
   return seats;
+}
+
+export interface SeatLayoutView { stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number }
+export const DEFAULT_LAYOUT: SeatLayoutView = { stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60 };
+
+export async function seatLayoutForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string): Promise<SeatLayoutView> {
+  const row = await db.eventSeatLayout.findUnique({ where: { eventId } });
+  return row ? { stageLabel: row.stageLabel, stageX: row.stageX, stageY: row.stageY, stageWidth: row.stageWidth, stageHeight: row.stageHeight } : DEFAULT_LAYOUT;
+}
+
+/** The first free y below everything already on the map, so a new section does not land on top of another. */
+export async function nextSectionOrigin(tx: Tx, eventId: string, layout: SeatLayoutView) {
+  const bottom = await tx.eventSeat.aggregate({ where: { eventId, y: { not: null } }, _max: { y: true } });
+  const stageBottom = layout.stageY + layout.stageHeight;
+  return { originX: DEFAULT_CANVAS_WIDTH / 2, originY: round1(Math.max(stageBottom + 80, (bottom._max.y ?? 0) + 90)) };
+}
+
+/** Who sits in which seat of a ticket type, for the organizer's seat map. Only live (ACTIVE or USED) tickets count. */
+export async function seatHoldersOfType(tx: Tx, ticketTypeId: string) {
+  return tx.$queryRaw<Array<{ seatId: string; ticketId: string; attendeeName: string; ticketCode: string; status: string }>>`
+    SELECT s."id" AS "seatId", t."id" AS "ticketId", t."attendee_name" AS "attendeeName", t."ticket_code" AS "ticketCode", t."status"::text AS "status"
+      FROM "event_seats" s JOIN "event_tickets" t ON t."id" = s."ticketId"
+     WHERE s."eventTicketTypeId" = ${ticketTypeId} AND t."status" IN ('ACTIVE','USED')`;
+}
+
+/** The same for every seat of an event, with the ticket type each seat belongs to. */
+export async function seatHoldersOfEvent(tx: Tx, eventId: string) {
+  return tx.$queryRaw<Array<{ seatId: string; ticketId: string; attendeeName: string; ticketCode: string; status: string }>>`
+    SELECT s."id" AS "seatId", t."id" AS "ticketId", t."attendee_name" AS "attendeeName", t."ticket_code" AS "ticketCode", t."status"::text AS "status"
+      FROM "event_seats" s JOIN "event_tickets" t ON t."id" = s."ticketId"
+     WHERE s."eventId" = ${eventId} AND t."status" IN ('ACTIVE','USED')`;
+}
+
+export class SeatMoveError extends Error {
+  constructor(readonly code: "TICKET_NOT_FOUND" | "TICKET_NOT_MOVABLE" | "SEAT_NOT_FOUND" | "SEAT_TAKEN" | "SAME_SEAT", message: string) {
+    super(message);
+  }
+}
+
+/**
+ * Moves one live ticket to another free seat of the same ticket type. The ticket, its QR code and its price stay
+ * the same; only the seat changes. A ticket already used at the door cannot be moved. The caller holds the Event lock.
+ */
+export async function moveTicketSeat(tx: Tx, input: { eventId: string; ticketTypeId: string; ticketId: string; seatId: string; now: Date }) {
+  const ticket = await tx.eventTicket.findFirst({
+    where: { id: input.ticketId, eventId: input.eventId, eventTicketTypeId: input.ticketTypeId },
+    select: { id: true, status: true, userId: true, attendeeName: true },
+  });
+  if (!ticket) throw new SeatMoveError("TICKET_NOT_FOUND", "Ticket not found for this ticket type");
+  if (ticket.status !== "ACTIVE") throw new SeatMoveError("TICKET_NOT_MOVABLE", "Only a ticket that has not been used, cancelled or refunded can change seat");
+  const current = await tx.eventSeat.findFirst({ where: { ticketId: ticket.id } });
+  if (current && current.id === input.seatId) throw new SeatMoveError("SAME_SEAT", "The ticket already has this seat");
+  const target = await tx.eventSeat.findFirst({ where: { id: input.seatId, eventId: input.eventId, eventTicketTypeId: input.ticketTypeId } });
+  if (!target) throw new SeatMoveError("SEAT_NOT_FOUND", "Seat not found for this ticket type");
+  const claimed = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE "event_seats" s SET "ticketId" = ${ticket.id}, "heldByReservationId" = NULL, "updatedAt" = ${input.now}
+     WHERE s."id" = ${target.id} AND ${freeSeatSql(input.now)}
+ RETURNING s."id"`;
+  if (claimed.length === 0) throw new SeatMoveError("SEAT_TAKEN", "That seat is taken, held or off sale");
+  // Free the seat the ticket left (only if it still points at this ticket).
+  if (current) await tx.eventSeat.updateMany({ where: { id: current.id, ticketId: ticket.id }, data: { ticketId: null } });
+  const label = seatLabel(target);
+  await tx.$executeRaw`UPDATE "event_tickets" SET "seat_label" = ${label}, "updated_at" = ${input.now} WHERE "id" = ${ticket.id}`;
+  return { ticketId: ticket.id, userId: ticket.userId, label, previous: current ? seatLabel(current) : null };
 }
