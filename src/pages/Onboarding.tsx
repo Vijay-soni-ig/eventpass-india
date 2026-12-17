@@ -94,6 +94,7 @@ function OrganizerOnboarding() {
     if(step===0){if(form.name.trim().length<2)e.name="Enter your organization name";if(!form.businessType)e.businessType="Select your business type";if(!form.country)e.country="Select your country";if(form.address.trim().length<5)e.address="Enter your full business address";if(form.city.trim().length<2)e.city="Enter a valid city";if(form.state.trim().length<2)e.state="Enter a valid state / province";}
     if(step===1){
       if(!form.description.trim()) e.description="Add a short organization description";
+      if(form.website.trim()&&!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(form.website.trim())) e.website="Enter a full web address, such as https://example.com";
     }
     if(step===3&&form.slug.trim().length<3)e.slug="Choose a page URL with at least 3 characters";
     setErrors(e); return Object.keys(e).length===0;
@@ -134,7 +135,7 @@ function OrganizerOnboarding() {
           </div>}
 
           {step===1 && <div className="space-y-6">
-            <div className="grid gap-5 sm:grid-cols-2"><div className="space-y-2 sm:col-span-2"><Label htmlFor="org-description">About your organization *</Label><Textarea id="org-description" value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))} rows={5} maxLength={2000} placeholder="Tell visitors what your organization does and what kind of events you host."/>{errors.description&&<p className="text-xs text-destructive">{errors.description}</p>}</div><div className="space-y-2 sm:col-span-2"><Label htmlFor="website">Website</Label><Input id="website" type="url" value={form.website} onChange={e=>setForm(f=>({...f,website:e.target.value}))} placeholder="https://example.com"/></div></div>
+            <div className="grid gap-5 sm:grid-cols-2"><div className="space-y-2 sm:col-span-2"><Label htmlFor="org-description">About your organization *</Label><Textarea id="org-description" value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))} rows={5} maxLength={2000} placeholder="Tell visitors what your organization does and what kind of events you host."/>{errors.description&&<p className="text-xs text-destructive">{errors.description}</p>}</div><div className="space-y-2 sm:col-span-2"><Label htmlFor="website">Website</Label><Input id="website" type="url" value={form.website} onChange={e=>setForm(f=>({...f,website:e.target.value}))} placeholder="https://example.com" aria-invalid={Boolean(errors.website)}/>{errors.website&&<p className="text-xs text-destructive">{errors.website}</p>}</div></div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
                 A website, logo and cover image are optional. Adding them helps visitors recognise your events, and you can add them later from your profile.
