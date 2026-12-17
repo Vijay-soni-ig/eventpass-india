@@ -46,16 +46,15 @@ function SeatsForType({ eventId, ticket }: { eventId: string; ticket: OrganizerE
     catch (err) { toast.error(errorText(err)); setConfirmRemove(false); }
   };
 
-  if (total === 0) {
-    return (
-      <div className="grid gap-3 sm:grid-cols-[1fr_2fr_6rem_auto] sm:items-end">
-        <div className="grid gap-1"><Label htmlFor={`seat-section-${ticket.id}`} className="text-xs text-muted-foreground">Section</Label><Input id={`seat-section-${ticket.id}`} value={section} onChange={(e) => setSection(e.target.value)} maxLength={40} /></div>
-        <div className="grid gap-1"><Label htmlFor={`seat-rows-${ticket.id}`} className="text-xs text-muted-foreground">Rows and seats (row:seats, comma separated)</Label><Input id={`seat-rows-${ticket.id}`} value={rowsText} onChange={(e) => setRowsText(e.target.value)} placeholder="A:10, B:10, C:12" /></div>
-        <div className="grid gap-1"><Label htmlFor={`seat-acc-${ticket.id}`} className="text-xs text-muted-foreground">Accessible per row</Label><Input id={`seat-acc-${ticket.id}`} type="number" min={0} max={10} value={accessible} onChange={(e) => setAccessible(e.target.value)} /></div>
-        <Button size="sm" onClick={create} disabled={generate.isPending}>{generate.isPending ? "Adding..." : "Add seats"}</Button>
-      </div>
-    );
-  }
+  const addForm = (
+    <div className="grid gap-3 sm:grid-cols-[1fr_2fr_6rem_auto] sm:items-end">
+      <div className="grid gap-1"><Label htmlFor={`seat-section-${ticket.id}`} className="text-xs text-muted-foreground">Section</Label><Input id={`seat-section-${ticket.id}`} value={section} onChange={(e) => setSection(e.target.value)} maxLength={40} /></div>
+      <div className="grid gap-1"><Label htmlFor={`seat-rows-${ticket.id}`} className="text-xs text-muted-foreground">Rows and seats (row:seats, comma separated)</Label><Input id={`seat-rows-${ticket.id}`} value={rowsText} onChange={(e) => setRowsText(e.target.value)} placeholder="A:10, B:10, C:12" /></div>
+      <div className="grid gap-1"><Label htmlFor={`seat-acc-${ticket.id}`} className="text-xs text-muted-foreground">Accessible per row</Label><Input id={`seat-acc-${ticket.id}`} type="number" min={0} max={10} value={accessible} onChange={(e) => setAccessible(e.target.value)} /></div>
+      <Button size="sm" onClick={create} disabled={generate.isPending}>{generate.isPending ? "Adding..." : "Add seats"}</Button>
+    </div>
+  );
+  if (total === 0) return addForm;
 
   const open = (seats ?? []).filter((seat) => seat.state === "available").length;
   const sold = (seats ?? []).filter((seat) => seat.state === "taken").length;
@@ -87,6 +86,10 @@ function SeatsForType({ eventId, ticket }: { eventId: string; ticket: OrganizerE
           </div>
         </div>
       ))}
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Add another section (for example an extra balcony)</summary>
+        <div className="pt-3">{addForm}</div>
+      </details>
       {sold === 0 && (confirmRemove
         ? <div className="flex flex-wrap items-center gap-2 text-sm"><span>Remove all {total} seats of this ticket?</span><Button size="sm" variant="destructive" onClick={removeAll} disabled={remove.isPending}>Remove seats</Button><Button size="sm" variant="outline" onClick={() => setConfirmRemove(false)}>Keep them</Button></div>
         : <Button size="sm" variant="outline" onClick={() => setConfirmRemove(true)}>Remove seats</Button>)}
@@ -105,7 +108,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
     <section className="rounded-xl border border-border bg-card p-5 space-y-4" aria-labelledby="seat-layout-title">
       <div>
         <h2 id="seat-layout-title" className="flex items-center gap-2 font-semibold"><Armchair className="h-4 w-4" aria-hidden="true" />Seat map</h2>
-        <p className="text-sm text-muted-foreground">Selling by seat? Add rows and seats to a ticket type. Each ticket type is its own price band, such as Stalls and Balcony. Do this before selling; seats are fixed once the first ticket is reserved.</p>
+        <p className="text-sm text-muted-foreground">Selling by seat? Add rows and seats to a ticket type. Each ticket type is its own price band, such as Stalls and Balcony. Seats that exist are never moved, and you can add new sections later. A ticket type that already sold without seats can't become seated; create a new one for that.</p>
       </div>
       <ul className="space-y-5">
         {active.map((ticket) => (

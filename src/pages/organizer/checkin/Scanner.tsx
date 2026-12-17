@@ -379,7 +379,7 @@ export default function OrganizerScanner() {
                         <div className="min-w-0">
                           <p className="truncate font-medium">{ticket.attendeeName}</p>
                           <p className="truncate text-xs text-muted-foreground">{ticket.attendeeEmail}</p>
-                          <p className="text-xs text-muted-foreground"><span className="font-mono">{ticket.ticketCode}</span> · {ticket.ticketTypeName}</p>
+                          <p className="text-xs text-muted-foreground"><span className="font-mono">{ticket.ticketCode}</span> · {ticket.ticketTypeName}{ticket.seatLabel ? ` · ${ticket.seatLabel}` : ""}</p>
                         </div>
                         {ticket.status === "ACTIVE" ? (
                           <Button size="sm" disabled={processing} onClick={() => void checkInFound(ticket)} aria-label={`Check in ${ticket.attendeeName}`}>

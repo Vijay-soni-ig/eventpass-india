@@ -8,6 +8,8 @@ export type VisitorRow = {
   exhibitionId: string | null;
   eventName: string;
   ticketTypeName: string | null;
+  /** The seat, for a ticket sold by seat. */
+  seatLabel?: string | null;
   name: string | null;
   email: string | null;
   phone: string | null;

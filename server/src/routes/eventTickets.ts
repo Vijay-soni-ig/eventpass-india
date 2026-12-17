@@ -408,9 +408,10 @@ router.post("/:id/seats/generate", eventTicketMutationRateLimit, async (req, res
   const parsed = generateSeatsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const result = await runSeatChange(req, res, async (tx, ticket) => {
-    // Seats are laid out before sales start. Adding them later would change what earlier buyers bought.
+    // A ticket type that already sold without seats cannot become seated. One that has seats can always get more
+    // (an extra balcony); seats that exist are never changed.
     const everUsed = await tx.eventTicketReservation.count({ where: { eventTicketTypeId: ticket.id } });
-    if (everUsed > 0) return { kind: "sales_started" } as const;
+    if (everUsed > 0 && (await countSeatsOfType(tx, ticket.id)) === 0) return { kind: "sales_started" } as const;
     const specs = parsed.data.rows;
     const labels = specs.map((spec) => spec.row.toLowerCase());
     if (new Set(labels).size !== labels.length) return { kind: "invalid", message: "Each row name can appear only once" } as const;
@@ -428,7 +429,7 @@ router.post("/:id/seats/generate", eventTicketMutationRateLimit, async (req, res
     return { kind: "created", created: seats.length, open } as const;
   });
   if (!result) return;
-  if (result.kind === "sales_started") return res.status(409).json({ error: "Seats cannot be changed after tickets have been reserved or sold" });
+  if (result.kind === "sales_started") return res.status(409).json({ error: "This ticket type already sold without seats, so it cannot become a seated one. Create a new seated ticket type instead." });
   if (result.kind === "invalid") return res.status(400).json({ error: result.message });
   await logAudit({ actorUserId: req.user!.id, action: "eventTicketType.seats_generated", entityType: "EventTicketType", entityId: req.params.id, metadata: { section: parsed.data.section, created: result.created, openSeats: result.open } });
   return res.status(201).json({ created: result.created, capacity: result.open });

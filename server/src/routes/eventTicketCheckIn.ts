@@ -71,10 +71,10 @@ router.get("/lookup", async (req, res) => {
     if (!checkInModule?.enabled) return { kind: "module_disabled" as const };
     const tickets = await tx.$queryRaw<Array<{
       id: string; ticketCode: string; attendeeName: string; attendeeEmail: string; status: string;
-      checkedInAt: Date | null; ticketTypeName: string;
+      checkedInAt: Date | null; ticketTypeName: string; seatLabel: string | null;
     }>>`
       SELECT t.id, t.ticket_code AS "ticketCode", t.attendee_name AS "attendeeName", t.attendee_email AS "attendeeEmail",
-             t.status::text AS status, t.checked_in_at AS "checkedInAt", tt.name AS "ticketTypeName"
+             t.status::text AS status, t.checked_in_at AS "checkedInAt", tt.name AS "ticketTypeName", t.seat_label AS "seatLabel"
         FROM event_tickets t
         JOIN event_ticket_types tt ON tt.id = t.event_ticket_type_id
        WHERE t.event_id = ${event.id}

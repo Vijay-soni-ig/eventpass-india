@@ -273,8 +273,17 @@ test("the organizer can block a free seat but not a sold one, and layouts lock o
   assert.equal((await publicSeats()).find((seat) => seat.id === free.id)?.state, "blocked");
   const attempt = await buy(visitors[0], [{ eventTicketTypeId: ticketTypeId, quantity: 1, seatIds: [free.id] }]);
   assert.equal(attempt.status, 409);
+  // More seats can be added after sales start (an extra balcony); the existing seats stay as they are.
+  const before = await prisma.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId } });
   const regen = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Extra", rows: [{ row: "Z", count: 2 }] }) });
-  assert.equal(regen.status, 409);
+  assert.equal(regen.status, 201, await regen.clone().text());
+  assert.equal(await prisma.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId } }), before + 2);
+  assert.equal((await prisma.eventTicketType.findUniqueOrThrow({ where: { id: ticketTypeId } })).capacity, before - 1 + 2, "capacity counts open seats, not the blocked one");
+  const clash = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Extra", rows: [{ row: "Z", count: 2 }] }) });
+  assert.equal(clash.status, 400, "the same section and row cannot be added twice");
+  // A ticket type that sold without seats cannot turn into a seated one.
+  const plain = await fetch(`${baseUrl}/api/organizer/event-tickets/${plainTypeId}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Late", rows: [{ row: "L", count: 2 }] }) });
+  assert.equal(plain.status, 201, "a plain type that never sold can still be given seats");
   const wipe = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats`, { method: "DELETE", headers: owner() });
   assert.equal(wipe.status, 409);
 });
@@ -296,4 +305,24 @@ test("a single-step reservation cannot sidestep seat choice", async () => {
     body: JSON.stringify({ eventTicketTypeId: ticketTypeId, quantity: 1, attendeeName: "X", attendeeEmail: `x-${ts}@example.com` }),
   });
   assert.equal(res.status, 409, await res.clone().text());
+});
+
+test("the scanner's manual lookup shows the seat", async () => {
+  const res = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${encodeURIComponent("Seat a")}`, { headers: owner() });
+  assert.equal(res.status, 200, await res.clone().text());
+  const body = await res.json() as { tickets: Array<{ seatLabel: string | null }> };
+  assert.ok(body.tickets.some((ticket) => ticket.seatLabel?.startsWith("Stalls, row")), JSON.stringify(body));
+});
+
+test("the seat reaches the confirmation email text and the organizer's attendee export", async () => {
+  const ticket = await prisma.eventTicket.findFirstOrThrow({ where: { eventId, status: "ACTIVE", seatLabel: { not: null } }, select: { seatLabel: true, eventTicketOrderId: true } });
+  const intent = await prisma.notificationIntent.findFirst({ where: { idempotency_key: `event-tickets-confirmed:${ticket.eventTicketOrderId}` } });
+  assert.ok(intent, "a confirmation was queued for the order");
+  const payload = intent.payload as { message?: string };
+  assert.match(payload.message ?? "", /Your seats?: /);
+  assert.ok(payload.message?.includes("Stalls, row"), payload.message);
+  const { buildVisitorsCsv } = await import("../src/lib/organizerVisitors");
+  const csv = await buildVisitorsCsv({ organizerIds: [organizerId], scope: { kind: "event", id: eventId }, view: "all" });
+  assert.match(csv.csv.split("\n")[0], /"?Seat"?/);
+  assert.ok(csv.csv.includes("Stalls, row A"), csv.csv.slice(0, 400));
 });
