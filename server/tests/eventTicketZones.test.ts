@@ -263,3 +263,16 @@ test("an organizer sets a ticket type's zones through the ticket API, and a long
   });
   assert.equal(tooMany.status, 400);
 });
+
+test("a one-day event with no end date does not let a used ticket back in on a later day", async () => {
+  await ensureTypes();
+  const ticket = await issueFreeTicket("one-day-no-end", passTypeId);
+  assert.equal((await scan(ticket.qrPayload, "Concert hall")).status, 200);
+  const original = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { startDate: true, endDate: true } });
+  try {
+    await prisma.event.update({ where: { id: eventId }, data: { startDate: new Date(Date.now() - 3 * 86_400_000), endDate: null } });
+    assert.equal((await scan(ticket.qrPayload, "Expo ground")).status, 409, "the event ended on its start day");
+  } finally {
+    await prisma.event.update({ where: { id: eventId }, data: original });
+  }
+});

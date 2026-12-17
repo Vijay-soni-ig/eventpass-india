@@ -24,6 +24,7 @@ export const SEAT_ERRORS: Record<string, string> = {
   SEAT_TAKEN: "One of the seats you chose was just taken. Please choose again.",
   SEAT_DUPLICATE: "The same seat was chosen twice",
   SEAT_COMPANION_ONLY: "A companion seat is sold together with the wheelchair seat beside it. Choose both seats.",
+  SEAT_HOLD_LIMIT: "You are already holding seats of this ticket type in another order. Finish or cancel that order before choosing more seats.",
 };
 
 export function seatLabel(seat: { section: string; row: string; number: string }) {
@@ -63,9 +64,18 @@ export async function assertCompanionRule(tx: Tx, input: { seatIds: string[]; us
   }
 }
 
-export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date }) {
+export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date; maxHeldPerUser: number }) {
   const ids = [...new Set(input.seatIds)];
   if (ids.length !== input.seatIds.length) throw new Error("SEAT_DUPLICATE");
+  // One account may not hoard seats by opening many unpaid orders: its unexpired holds of this type, counting
+  // these seats, stay within what one order may buy.
+  const [{ count: alreadyHeld }] = await tx.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS "count" FROM "event_seats" s
+      JOIN "event_ticket_reservations" r ON r."id" = s."heldByReservationId"
+     WHERE s."eventTicketTypeId" = ${input.ticketTypeId}
+       AND r."userId" = ${input.userId} AND r."id" <> ${input.reservationId}
+       AND r."status" = 'ACTIVE' AND r."expiresAt" > ${input.now}`;
+  if (alreadyHeld + ids.length > input.maxHeldPerUser) throw new Error("SEAT_HOLD_LIMIT");
   await assertCompanionRule(tx, { seatIds: ids, userId: input.userId, now: input.now });
   const claimed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "event_seats" s
@@ -85,6 +95,9 @@ export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: 
  */
 export async function assignSeatsToTickets(tx: Tx, input: { reservationId: string; eventId: string; ticketTypeId: string; ticketIds: string[]; now: Date }) {
   if (input.ticketIds.length === 0) return { assigned: [] as Array<{ ticketId: string; label: string }>, withoutSeat: [] as string[] };
+  // Lock the held seats before reading them. holdSeats claims a seat with an UPDATE that waits on this lock and
+  // then sees the seat taken, so no other buyer can take one of these seats between reading and assigning them.
+  await tx.$queryRaw`SELECT "id" FROM "event_seats" WHERE "heldByReservationId" = ${input.reservationId} FOR UPDATE`;
   const held = await tx.eventSeat.findMany({
     where: { heldByReservationId: input.reservationId, eventTicketTypeId: input.ticketTypeId },
     orderBy: [{ section: "asc" }, { row: "asc" }, { position: "asc" }],
@@ -110,7 +123,7 @@ export async function assignSeatsToTickets(tx: Tx, input: { reservationId: strin
   for (let i = 0; i < seats.length; i += 1) {
     const ticketId = input.ticketIds[i];
     const label = seatLabel(seats[i]);
-    await tx.eventSeat.update({ where: { id: seats[i].id }, data: { ticketId, heldByReservationId: null } });
+    await tx.eventSeat.update({ where: { id: seats[i].id, heldByReservationId: input.reservationId }, data: { ticketId, heldByReservationId: null } });
     await tx.$executeRaw`UPDATE "event_tickets" SET "seat_label" = ${label} WHERE "id" = ${ticketId}`;
     assigned.push({ ticketId, label });
   }
