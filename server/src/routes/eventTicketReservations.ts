@@ -1,4 +1,4 @@
-import { countSeatsOfType } from "../lib/eventSeats";
+import { countSeatsOfType, holdSeats, SEAT_ERRORS } from "../lib/eventSeats";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -25,6 +25,8 @@ const createSchema = z.object({
   quantity: z.number().int().positive().max(100),
   visitDate: visitDateSchema.optional(),
   registrationId: z.string().uuid().optional(),
+  /** The seats chosen, for a ticket type that sells by seat. Must match quantity. */
+  seatIds: z.array(z.string().uuid()).max(100).optional(),
 });
 
 async function validateEventRegistration(
@@ -62,7 +64,7 @@ async function validateEventRegistration(
 }
 
 function reservationMatchesRequest(
-  reservation: { eventTicketTypeId: string; eventRegistrationId: string | null; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; quantity: number; visitDate: Date | null },
+  reservation: { seats?: Array<{ id: string }>; eventTicketTypeId: string; eventRegistrationId: string | null; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; quantity: number; visitDate: Date | null },
   request: z.infer<typeof createSchema>,
 ) {
   return (
@@ -72,6 +74,7 @@ function reservationMatchesRequest(
     reservation.attendeeEmail === request.attendeeEmail.trim().toLowerCase() &&
     reservation.attendeePhone === (request.attendeePhone?.trim() || null) &&
     reservation.quantity === request.quantity &&
+    [...(reservation.seats ?? []).map((seat) => seat.id)].sort().join(",") === [...(request.seatIds ?? [])].sort().join(",") &&
     (reservation.visitDate?.toISOString().slice(0, 10) ?? null) === (request.visitDate ?? null)
   );
 }
@@ -98,7 +101,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const idempotencyKey = req.header("Idempotency-Key")?.trim().slice(0, 200) || null;
   if (idempotencyKey) {
-    const existing = await prisma.eventTicketReservation.findFirst({ where: { userId: req.user!.id, idempotencyKey }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
+    const existing = await prisma.eventTicketReservation.findFirst({ where: { userId: req.user!.id, idempotencyKey }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true, seats: { select: { id: true } } } });
     if (existing) {
       if (!reservationMatchesRequest(existing, parsed.data)) {
         return res.status(409).json({ error: "Idempotency key has already been used for a different reservation request" });
@@ -144,9 +147,14 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
         parsed.data.quantity,
       );
       await assertStockAndAttendeeLimit(tx, ticket, req.user!.id, parsed.data.quantity, now);
-      // Seated ticket types are only sold through the basket checkout, where seats are chosen.
-      if (await countSeatsOfType(tx, ticket.id) > 0) throw new Error("SEATS_REQUIRED");
-      return tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
+      // A seated ticket type needs exactly as many seats as tickets; a plain one takes none.
+      const seatIds = parsed.data.seatIds ?? [];
+      const seatCount = await countSeatsOfType(tx, ticket.id);
+      if (seatCount > 0 && seatIds.length !== parsed.data.quantity) throw new Error("SEATS_REQUIRED");
+      if (seatCount === 0 && seatIds.length > 0) throw new Error("SEATS_NOT_ALLOWED");
+      const created = await tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
+      if (seatIds.length > 0) await holdSeats(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, now });
+      return created;
     });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });
     return res.status(201).json({ reservation, expiresInSeconds: RESERVATION_TTL_MINUTES * 60 });
@@ -158,6 +166,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     const code = error instanceof Error ? error.message : "UNKNOWN";
     const errors: Record<string, { status: number; message: string }> = {
       ...TICKET_HOLD_ERRORS,
+      ...Object.fromEntries(Object.entries(SEAT_ERRORS).map(([code, message]) => [code, { status: 409, message }])),
       REGISTERED_ATTENDEE_QUANTITY: { status: 400, message: "A registered attendee ticket purchase must contain exactly one ticket" },
       REGISTRATION_NOT_FOUND: { status: 404, message: "Registration not found" },
       REGISTRATION_NOT_CONFIRMED: { status: 409, message: "Registration must be confirmed before purchasing a ticket" },
@@ -169,7 +178,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     if (idempotencyKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const winner = await prisma.eventTicketReservation.findFirst({
         where: { userId: req.user!.id, idempotencyKey },
-        include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true },
+        include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true, seats: { select: { id: true } } },
       });
       if (winner) {
         if (!reservationMatchesRequest(winner, parsed.data)) {

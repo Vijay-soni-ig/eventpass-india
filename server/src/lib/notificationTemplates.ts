@@ -390,6 +390,34 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_SEAT_CHANGED: {
+    key: "event-seat-changed",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const seat = stringValue(payload, "seatLabel", "a new seat");
+      return {
+        title: `Your seat for ${title} has changed`,
+        body: `The organizer moved your seat for ${title}. Your new seat: ${seat}. Your ticket and QR code are the same; the new seat is shown on your ticket.`,
+        actionUrl: stringValue(payload, "actionUrl", "/my-tickets"),
+      };
+    },
+  },
+  EVENT_SEAT_LOST: {
+    key: "event-seat-lost",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const count = stringValue(payload, "count", "1");
+      return {
+        title: `A paid ticket for ${title} has no seat`,
+        body: `${count} ticket${count === "1" ? " was" : "s were"} paid after the seat hold ran out and no free seat was left in that price band. The buyer has a valid ticket without a seat. Open the seat map to give them a seat.`,
+        actionUrl: stringValue(payload, "actionUrl", "/organizer/events"),
+      };
+    },
+  },
   EVENT_HELD_BY_ADMIN: {
     key: "event-held-by-admin",
     version: 1,

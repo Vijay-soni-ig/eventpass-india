@@ -152,8 +152,9 @@ export default function EventTicketCheckout() {
   };
   // Tapping a ticket type adds it to the order; the − button takes it out again.
   const setSeats = (ticket: TicketType, seatIds: string[]) => {
-    setSeatChoices((current) => ({ ...current, [ticket.id]: seatIds }));
-    setQuantities((current) => ({ ...current, [ticket.id]: seatIds.length }));
+    // A registered attendee buys one ticket of one type, so choosing a seat replaces any other choice.
+    setSeatChoices((current) => (registrationId ? { [ticket.id]: seatIds } : { ...current, [ticket.id]: seatIds }));
+    setQuantities((current) => (registrationId ? { [ticket.id]: seatIds.length } : { ...current, [ticket.id]: seatIds.length }));
   };
   const chooseTicket = (ticket: TicketType) => {
     if (ticket.seated) return;
@@ -235,7 +236,7 @@ export default function EventTicketCheckout() {
           ? { reservation: { id: activeReservationId } }
           : await api.post<{ reservation: { id: string; expiresAt: string }; expiresInSeconds: number }>(
               "/api/event-ticket-reservations",
-              { eventTicketTypeId: checkoutTicketTypeId(basketLines[0].ticket), attendeeName: attendee.name, attendeeEmail: attendee.email, attendeePhone: attendee.phone || undefined, quantity: 1, ...(linkedCheckoutEnabled ? { visitDate } : {}), registrationId },
+              { eventTicketTypeId: checkoutTicketTypeId(basketLines[0].ticket), attendeeName: attendee.name, attendeeEmail: attendee.email, attendeePhone: attendee.phone || undefined, quantity: 1, ...(basketLines[0].ticket.seated ? { seatIds: seatChoices[basketLines[0].ticket.id] ?? [] } : {}), ...(linkedCheckoutEnabled ? { visitDate } : {}), registrationId },
               { "Idempotency-Key": reservationKey.current },
             );
         if (!activeReservationId) setActiveReservationId(reservation.reservation.id);
@@ -422,7 +423,7 @@ export default function EventTicketCheckout() {
                         <span className="sr-only">{ticket.seated ? ", choose your seats below" : count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
                       </button>
                       {ticket.soldOut && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
-                      {ticket.seated && !ticket.soldOut && !registrationId && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
+                      {ticket.seated && !ticket.soldOut && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
                       {count > 0 && !registrationId && !ticket.seated && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                         <span className="text-xs text-muted-foreground">Maximum {max} per order</span>
                         <div className="flex items-center gap-3">

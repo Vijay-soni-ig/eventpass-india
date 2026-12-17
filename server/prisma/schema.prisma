@@ -944,6 +944,8 @@ enum NotificationType {
   EVENT_REVIEW_APPROVED
   EVENT_REVIEW_REJECTED
   EVENT_HOLD_RELEASED
+  EVENT_SEAT_CHANGED
+  EVENT_SEAT_LOST
 }
 
 model Notification {
@@ -2690,6 +2692,7 @@ model Event {
   @@index([startDate])
   @@map("events")
   seats EventSeat[]
+  seatLayout EventSeatLayout?
 }
 
 model VisitorPreference {
@@ -4276,8 +4279,11 @@ model EventSeat {
   section             String
   row                 String
   number              String
-  /// Left-to-right place in the row, for drawing the map.
+  /// Left-to-right place in the row. An aisle skips a number, so seats either side are not "together".
   position            Int
+  /// Where the seat sits on the hall map (units of the map canvas). Null for seats laid out before the map existed.
+  x                   Float?
+  y                   Float?
   accessible          Boolean                 @default(false)
   /// The organizer keeps this seat off sale (broken seat, sound desk, press).
   blocked             Boolean                 @default(false)
@@ -4295,4 +4301,20 @@ model EventSeat {
   @@index([heldByReservationId])
   @@index([ticketId])
   @@map("event_seats")
+}
+
+/// The stage (or screen) and canvas of one event's hall map. Optional; the map has defaults.
+model EventSeatLayout {
+  id            String   @id @default(uuid())
+  eventId       String   @unique
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stageLabel    String   @default("Stage")
+  stageX        Float    @default(350)
+  stageY        Float    @default(20)
+  stageWidth    Float    @default(300)
+  stageHeight   Float    @default(60)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("event_seat_layouts")
 }

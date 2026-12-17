@@ -4,117 +4,250 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import SeatCanvas from "@/components/events/SeatCanvas";
 import { ApiError } from "@/lib/apiClient";
-import { useBlockSeats, useGenerateSeats, useRemoveSeats, useTicketTypeSeats } from "@/hooks/useEventSeats";
-import { groupSeats, parseRowSpecs } from "@/lib/seatMap";
+import {
+  useBlockSeats, useGenerateSeats, useMoveTicketSeat, useOrganizerSeatMap, useRemoveSeats, useSaveStage, useShiftSection,
+} from "@/hooks/useEventSeats";
+import { parseRowSpecs, placeSeats, type PlacedSeat } from "@/lib/seatMap";
 import type { OrganizerEventTicket } from "@/hooks/useEventTickets";
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "We couldn't save that. Please try again.");
 
-function SeatsForType({ eventId, ticket }: { eventId: string; ticket: OrganizerEventTicket }) {
-  const { data: seats, isLoading, isError } = useTicketTypeSeats(ticket.id);
-  const generate = useGenerateSeats(eventId, ticket.id);
-  const block = useBlockSeats(eventId, ticket.id);
-  const remove = useRemoveSeats(eventId, ticket.id);
+/** One colour pair per ticket type (price band), cycling; only theme colours. */
+const BAND_CLASSES = [
+  "fill-primary/10 stroke-primary",
+  "fill-success/10 stroke-success",
+  "fill-warning/15 stroke-warning",
+  "fill-info/10 stroke-info",
+];
+const BAND_DOTS = ["bg-primary", "bg-success", "bg-warning", "bg-info"];
+
+const num = (value: string, fallback: number) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && value.trim() !== "" ? parsed : fallback;
+};
+
+/**
+ * For a theatre or auditorium: draw the hall. Add sections of rows to a ticket type (each type is its own price band),
+ * drag whole sections and the stage where they belong, take broken seats off sale, and move a buyer to another seat.
+ * Visitors then pick seats on this same map when they buy. Seats can be added at any time; existing seats never change.
+ */
+export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; tickets: OrganizerEventTicket[] }) {
+  const active = tickets.filter((ticket) => ticket.status !== "ARCHIVED");
+  const { data, isLoading, isError } = useOrganizerSeatMap(eventId, active.length > 0);
+  const generate = useGenerateSeats(eventId);
+  const block = useBlockSeats(eventId);
+  const remove = useRemoveSeats(eventId);
+  const move = useMoveTicketSeat(eventId);
+  const shift = useShiftSection(eventId);
+  const saveStage = useSaveStage(eventId);
+
+  const [ticketTypeId, setTicketTypeId] = useState("");
   const [section, setSection] = useState("Stalls");
   const [rowsText, setRowsText] = useState("A:10, B:10, C:10");
   const [accessible, setAccessible] = useState("1");
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const sections = useMemo(() => groupSeats(seats ?? []), [seats]);
+  const [seatGap, setSeatGap] = useState("36");
+  const [rowGap, setRowGap] = useState("44");
+  const [curve, setCurve] = useState("0");
+  const [aisleText, setAisleText] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [movingTicketId, setMovingTicketId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [stageLabel, setStageLabel] = useState<string | null>(null);
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading seats...</p>;
-  if (isError) return <p className="text-sm text-muted-foreground">Seats could not be loaded.</p>;
-  const total = seats?.length ?? 0;
+  const seats = data?.seats;
+  const layout = data?.layout;
+  const placed = useMemo(() => (seats && layout ? placeSeats(seats, layout) : []), [seats, layout]);
+  const holderBySeat = useMemo(() => new Map((data?.holders ?? []).map((holder) => [holder.seatId, holder])), [data?.holders]);
+  const bandIndex = useMemo(() => new Map(active.map((ticket, index) => [ticket.id, index % BAND_CLASSES.length])), [active]);
+
+  if (active.length === 0) return null;
+  const chosenType = ticketTypeId || active[0].id;
+  const total = placed.length;
+  const open = placed.filter((seat) => seat.state === "available").length;
+  const sold = placed.filter((seat) => seat.state === "taken").length;
+  const off = total - open - sold;
+  const selected = placed.find((seat) => seat.id === selectedId) ?? null;
+  const selectedHolder = selected ? holderBySeat.get(selected.id) : undefined;
+  const typeName = (id: string) => active.find((ticket) => ticket.id === id)?.name ?? "Ticket";
+  const busy = block.isPending || move.isPending || shift.isPending || saveStage.isPending;
 
   const create = async () => {
     const parsed = parseRowSpecs(rowsText);
     if (parsed.error) { toast.error(parsed.error); return; }
     if (!section.trim()) { toast.error("Name the section, for example Stalls or Balcony."); return; }
+    const aisleAfter = aisleText.split(",").map((part) => Number(part.trim())).filter((value) => Number.isInteger(value) && value > 0);
     try {
-      const result = await generate.mutateAsync({ section: section.trim(), rows: parsed.rows, accessibleSeatsPerRow: Number(accessible) || 0 });
+      const result = await generate.mutateAsync({
+        ticketTypeId: chosenType,
+        section: section.trim(),
+        rows: parsed.rows,
+        accessibleSeatsPerRow: Number(accessible) || 0,
+        layout: { seatGap: num(seatGap, 36), rowGap: num(rowGap, 44), curve: num(curve, 0), aisleAfter },
+      });
       toast.success(`${result.created} seats added. Capacity is now ${result.capacity}.`);
     } catch (err) { toast.error(errorText(err)); }
   };
 
-  const toggle = async (seatId: string, blocked: boolean) => {
-    try { await block.mutateAsync({ seatIds: [seatId], blocked }); }
+  const onSeatClick = async (seat: PlacedSeat) => {
+    if (movingTicketId) {
+      const holder = (data?.holders ?? []).find((candidate) => candidate.ticketId === movingTicketId);
+      const from = holder ? placed.find((candidate) => candidate.id === holder.seatId) : undefined;
+      if (!from || seat.ticketTypeId !== from.ticketTypeId) { toast.error("Pick a free seat of the same ticket type."); return; }
+      if (seat.state !== "available") { toast.error("That seat is not free."); return; }
+      try {
+        const result = await move.mutateAsync({ ticketTypeId: seat.ticketTypeId, ticketId: movingTicketId, seatId: seat.id });
+        toast.success(`Moved to ${result.seatLabel}. The buyer has been told.`);
+        setMovingTicketId(null); setSelectedId(null);
+      } catch (err) { toast.error(errorText(err)); }
+      return;
+    }
+    if (seat.state === "taken") { setSelectedId(seat.id); return; }
+    setSelectedId(seat.id);
+    try { await block.mutateAsync({ ticketTypeId: seat.ticketTypeId, seatIds: [seat.id], blocked: seat.state !== "blocked" }); }
     catch (err) { toast.error(errorText(err)); }
   };
 
-  const removeAll = async () => {
-    try { await remove.mutateAsync(undefined); setConfirmRemove(false); toast.success("Seats removed."); }
-    catch (err) { toast.error(errorText(err)); setConfirmRemove(false); }
+  const onSectionMoved = async (sectionName: string, typeId: string, dx: number, dy: number) => {
+    try {
+      const result = await shift.mutateAsync({ ticketTypeId: typeId, section: sectionName, dx, dy });
+      if (result.moved === 0) toast.info("This older section has no saved place on the map. Add a new section to place it.");
+    } catch (err) { toast.error(errorText(err)); }
+  };
+
+  const onStageMoved = async (x: number, y: number) => {
+    if (!layout) return;
+    try { await saveStage.mutateAsync({ ...layout, stageX: x, stageY: y }); }
+    catch (err) { toast.error(errorText(err)); }
+  };
+
+  const renameStage = async () => {
+    if (!layout || stageLabel === null) return;
+    const label = stageLabel.trim();
+    if (!label) { toast.error("Give the stage a name, for example Stage or Screen."); return; }
+    try { await saveStage.mutateAsync({ ...layout, stageLabel: label }); toast.success("Stage saved."); setStageLabel(null); }
+    catch (err) { toast.error(errorText(err)); }
+  };
+
+  const removeType = async (id: string) => {
+    try { await remove.mutateAsync(id); toast.success("Seats removed."); }
+    catch (err) { toast.error(errorText(err)); }
+    setConfirmRemove(null);
   };
 
   const addForm = (
-    <div className="grid gap-3 sm:grid-cols-[1fr_2fr_6rem_auto] sm:items-end">
-      <div className="grid gap-1"><Label htmlFor={`seat-section-${ticket.id}`} className="text-xs text-muted-foreground">Section</Label><Input id={`seat-section-${ticket.id}`} value={section} onChange={(e) => setSection(e.target.value)} maxLength={40} /></div>
-      <div className="grid gap-1"><Label htmlFor={`seat-rows-${ticket.id}`} className="text-xs text-muted-foreground">Rows and seats (row:seats, comma separated)</Label><Input id={`seat-rows-${ticket.id}`} value={rowsText} onChange={(e) => setRowsText(e.target.value)} placeholder="A:10, B:10, C:12" /></div>
-      <div className="grid gap-1"><Label htmlFor={`seat-acc-${ticket.id}`} className="text-xs text-muted-foreground">Accessible per row</Label><Input id={`seat-acc-${ticket.id}`} type="number" min={0} max={10} value={accessible} onChange={(e) => setAccessible(e.target.value)} /></div>
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_2fr_6rem] sm:items-end">
+        <div className="grid gap-1">
+          <Label htmlFor="seat-type" className="text-xs text-muted-foreground">Ticket type (price band)</Label>
+          <select id="seat-type" value={chosenType} onChange={(e) => setTicketTypeId(e.target.value)} className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+            {active.map((ticket) => <option key={ticket.id} value={ticket.id}>{ticket.name}</option>)}
+          </select>
+        </div>
+        <div className="grid gap-1"><Label htmlFor="seat-section" className="text-xs text-muted-foreground">Section</Label><Input id="seat-section" value={section} onChange={(e) => setSection(e.target.value)} maxLength={40} /></div>
+        <div className="grid gap-1"><Label htmlFor="seat-rows" className="text-xs text-muted-foreground">Rows and seats (row:seats, comma separated)</Label><Input id="seat-rows" value={rowsText} onChange={(e) => setRowsText(e.target.value)} placeholder="A:10, B:10, C:12" /></div>
+        <div className="grid gap-1"><Label htmlFor="seat-acc" className="text-xs text-muted-foreground">Accessible per row</Label><Input id="seat-acc" type="number" min={0} max={10} value={accessible} onChange={(e) => setAccessible(e.target.value)} /></div>
+      </div>
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Shape of the section (optional)</summary>
+        <div className="grid gap-3 pt-3 sm:grid-cols-4">
+          <div className="grid gap-1"><Label htmlFor="seat-gap" className="text-xs text-muted-foreground">Space between seats</Label><Input id="seat-gap" type="number" min={24} max={80} value={seatGap} onChange={(e) => setSeatGap(e.target.value)} /></div>
+          <div className="grid gap-1"><Label htmlFor="seat-rowgap" className="text-xs text-muted-foreground">Space between rows</Label><Input id="seat-rowgap" type="number" min={28} max={120} value={rowGap} onChange={(e) => setRowGap(e.target.value)} /></div>
+          <div className="grid gap-1"><Label htmlFor="seat-curve" className="text-xs text-muted-foreground">Curve toward the stage (0 = straight)</Label><Input id="seat-curve" type="number" min={0} max={240} value={curve} onChange={(e) => setCurve(e.target.value)} /></div>
+          <div className="grid gap-1"><Label htmlFor="seat-aisle" className="text-xs text-muted-foreground">Aisle after seat (for example 5, 15)</Label><Input id="seat-aisle" value={aisleText} onChange={(e) => setAisleText(e.target.value)} placeholder="none" /></div>
+        </div>
+      </details>
       <Button size="sm" onClick={create} disabled={generate.isPending}>{generate.isPending ? "Adding..." : "Add seats"}</Button>
     </div>
   );
-  if (total === 0) return addForm;
 
-  const open = (seats ?? []).filter((seat) => seat.state === "available").length;
-  const sold = (seats ?? []).filter((seat) => seat.state === "taken").length;
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {total - open - sold} off sale. Click a free seat to take it off sale (a broken seat, the sound desk) and click again to put it back.</p>
-      {sections.map((group) => (
-        <div key={group.section} className="space-y-1">
-          <p className="text-sm font-semibold">{group.section}</p>
-          <div className="overflow-x-auto pb-2">
-            <div className="inline-grid gap-1">
-              {group.rows.map((row) => (
-                <div key={row.row} className="flex items-center gap-1">
-                  <span className="w-8 shrink-0 text-xs text-muted-foreground" aria-hidden="true">{row.row}</span>
-                  {row.seats.map((seat) => (
-                    <button
-                      key={seat.id}
-                      type="button"
-                      disabled={seat.state === "taken" || block.isPending}
-                      aria-label={`${group.section}, row ${row.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}`}
-                      aria-pressed={seat.state === "blocked"}
-                      onClick={() => void toggle(seat.id, seat.state !== "blocked")}
-                      className={`h-9 w-9 shrink-0 rounded border text-xs ${seat.state === "available" ? "bg-background hover:border-primary" : seat.state === "blocked" ? "bg-destructive/10 text-destructive line-through" : "cursor-not-allowed bg-muted text-muted-foreground"}`}
-                    >{seat.number}</button>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ))}
-      <details className="rounded-md border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Add another section (for example an extra balcony)</summary>
-        <div className="pt-3">{addForm}</div>
-      </details>
-      {sold === 0 && (confirmRemove
-        ? <div className="flex flex-wrap items-center gap-2 text-sm"><span>Remove all {total} seats of this ticket?</span><Button size="sm" variant="destructive" onClick={removeAll} disabled={remove.isPending}>Remove seats</Button><Button size="sm" variant="outline" onClick={() => setConfirmRemove(false)}>Keep them</Button></div>
-        : <Button size="sm" variant="outline" onClick={() => setConfirmRemove(true)}>Remove seats</Button>)}
-    </div>
-  );
-}
-
-/**
- * For a theatre or auditorium: lay out the seats of a ticket type (rows and seat counts). Visitors then pick seats on
- * a map when they buy, and the ticket carries the seat. Seats can only be laid out before the first sale.
- */
-export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; tickets: OrganizerEventTicket[] }) {
-  const active = tickets.filter((ticket) => ticket.status !== "ARCHIVED");
-  if (active.length === 0) return null;
   return (
     <section className="rounded-xl border border-border bg-card p-5 space-y-4" aria-labelledby="seat-layout-title">
       <div>
         <h2 id="seat-layout-title" className="flex items-center gap-2 font-semibold"><Armchair className="h-4 w-4" aria-hidden="true" />Seat map</h2>
-        <p className="text-sm text-muted-foreground">Selling by seat? Add rows and seats to a ticket type. Each ticket type is its own price band, such as Stalls and Balcony. Seats that exist are never moved, and you can add new sections later. A ticket type that already sold without seats can't become seated; create a new one for that.</p>
+        <p className="text-sm text-muted-foreground">Selling by seat? Draw your hall here and visitors pick seats on this same map. Each ticket type is its own price band, such as Stalls and Balcony. You can add sections at any time; seats that exist are never renumbered. A ticket type that already sold without seats can't become seated; create a new one for that.</p>
       </div>
-      <ul className="space-y-5">
-        {active.map((ticket) => (
-          <li key={ticket.id} className="space-y-2"><p className="text-sm font-medium">{ticket.name}</p><SeatsForType eventId={eventId} ticket={ticket} /></li>
-        ))}
-      </ul>
+
+      {isLoading && <p className="text-sm text-muted-foreground">Loading seats...</p>}
+      {isError && <p className="text-sm text-muted-foreground">Seats could not be loaded.</p>}
+
+      {data && total > 0 && layout && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it. Click a free seat to take it off sale (a broken seat, the sound desk) and click again to put it back. Click a sold seat to see who has it.</p>
+          <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
+            {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm ${BAND_DOTS[bandIndex.get(ticket.id) ?? 0]}`} aria-hidden="true" />{ticket.name}</li>)}
+            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-foreground/60" aria-hidden="true" />Sold or held</li>
+            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-destructive" aria-hidden="true" />Off sale</li>
+          </ul>
+
+          {movingTicketId && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm" role="status">
+              <span>Click a free seat of the same ticket type to move this buyer there.</span>
+              <Button size="sm" variant="outline" onClick={() => setMovingTicketId(null)}>Cancel move</Button>
+            </div>
+          )}
+
+          <SeatCanvas
+            seats={placed}
+            layout={layout}
+            ariaLabel="Hall map editor"
+            seatClass={(seat) => {
+              if (seat.id === selectedId) return "fill-foreground/20 stroke-foreground";
+              if (seat.state === "taken") return "fill-foreground/60 stroke-foreground/60";
+              if (seat.state === "blocked") return "fill-destructive/20 stroke-destructive";
+              return BAND_CLASSES[bandIndex.get(seat.ticketTypeId) ?? 0];
+            }}
+            textClass={(seat) => (seat.state === "taken" ? "fill-background" : seat.state === "blocked" ? "fill-destructive" : "fill-foreground")}
+            seatLabel={(seat) => `${typeName(seat.ticketTypeId)}, ${seat.section}, row ${seat.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}`}
+            isPressed={(seat) => seat.state === "blocked"}
+            onSeatClick={(seat) => void onSeatClick(seat)}
+            editing={{ onSectionMoved: (name, typeId, dx, dy) => void onSectionMoved(name, typeId, dx, dy), onStageMoved: (x, y) => void onStageMoved(x, y) }}
+          />
+          {busy && <p className="text-xs text-muted-foreground" role="status">Saving...</p>}
+
+          {selected && selected.state === "taken" && !movingTicketId && (
+            <div className="rounded-md border p-3 text-sm space-y-2" role="status">
+              <p className="font-medium">{typeName(selected.ticketTypeId)}, {selected.section} row {selected.row} seat {selected.number}</p>
+              {selectedHolder ? (
+                <>
+                  <p>{selectedHolder.attendeeName} · ticket {selectedHolder.ticketCode}{selectedHolder.status === "USED" ? " · already used at the door" : ""}</p>
+                  {selectedHolder.status === "ACTIVE"
+                    ? <Button size="sm" variant="outline" onClick={() => setMovingTicketId(selectedHolder.ticketId)}>Move to another seat</Button>
+                    : <p className="text-muted-foreground">A ticket that has been used cannot change seat.</p>}
+                </>
+              ) : <p className="text-muted-foreground">A buyer is paying for this seat right now. It is held for a few minutes.</p>}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grid gap-1"><Label htmlFor="stage-label" className="text-xs text-muted-foreground">Stage name</Label><Input id="stage-label" className="w-48" value={stageLabel ?? layout.stageLabel} onChange={(e) => setStageLabel(e.target.value)} maxLength={40} /></div>
+            <Button size="sm" variant="outline" onClick={renameStage} disabled={stageLabel === null || saveStage.isPending}>Save stage name</Button>
+          </div>
+
+          <ul className="flex flex-wrap gap-2">
+            {active.filter((ticket) => placed.some((seat) => seat.ticketTypeId === ticket.id)).map((ticket) => {
+              const typeSold = placed.some((seat) => seat.ticketTypeId === ticket.id && seat.state === "taken");
+              if (typeSold) return null;
+              return (
+                <li key={ticket.id}>
+                  {confirmRemove === ticket.id
+                    ? <span className="flex flex-wrap items-center gap-2 text-sm">Remove all seats of {ticket.name}?<Button size="sm" variant="destructive" onClick={() => void removeType(ticket.id)} disabled={remove.isPending}>Remove seats</Button><Button size="sm" variant="outline" onClick={() => setConfirmRemove(null)}>Keep them</Button></span>
+                    : <Button size="sm" variant="outline" onClick={() => setConfirmRemove(ticket.id)}>Remove seats of {ticket.name}</Button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {data && total === 0 && addForm}
+      {data && total > 0 && (
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Add another section (for example an extra balcony)</summary>
+          <div className="pt-3">{addForm}</div>
+        </details>
+      )}
     </section>
   );
 }

@@ -6,6 +6,9 @@ export interface MapSeat {
   row: string;
   number: string;
   position: number;
+  /** Place on the hall map; missing for seats laid out before the map existed. */
+  x?: number | null;
+  y?: number | null;
   accessible: boolean;
   state: "available" | "taken" | "blocked";
 }
@@ -60,4 +63,114 @@ export function parseRowSpecs(text: string): { rows: Array<{ row: string; count:
     rows.push({ row: match[1], count });
   }
   return { rows, error: null };
+}
+
+/**
+ * Picks `count` seats side by side for a group. Looks for the nearest row to the front (rows are in map order, the
+ * first row is nearest the stage), an unbroken run of available seats with no gap in seat positions, and within a
+ * row the run closest to the middle. Returns an empty list when no row has a long enough run.
+ */
+export function findSeatsTogether(seats: MapSeat[], count: number): string[] {
+  if (count < 1) return [];
+  for (const section of groupSeats(seats)) {
+    for (const row of section.rows) {
+      const runs: MapSeat[][] = [];
+      let run: MapSeat[] = [];
+      for (const seat of row.seats) {
+        const connected = run.length > 0 && seat.position === run[run.length - 1].position + 1;
+        if (seat.state === "available") {
+          if (run.length > 0 && !connected) { runs.push(run); run = []; }
+          run.push(seat);
+        } else if (run.length > 0) { runs.push(run); run = []; }
+      }
+      if (run.length > 0) runs.push(run);
+      const middle = (row.seats.length - 1) / 2;
+      let best: { ids: string[]; distance: number } | null = null;
+      for (const candidate of runs) {
+        for (let start = 0; start + count <= candidate.length; start += 1) {
+          const slice = candidate.slice(start, start + count);
+          const centre = slice.reduce((sum, seat) => sum + row.seats.indexOf(seat), 0) / count;
+          const distance = Math.abs(centre - middle);
+          if (!best || distance < best.distance) best = { ids: slice.map((seat) => seat.id), distance };
+        }
+      }
+      if (best) return best.ids;
+    }
+  }
+  return [];
+}
+
+/** The stage (or screen) drawn at the front of the hall. */
+export interface SeatLayout { stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number }
+export const DEFAULT_SEAT_LAYOUT: SeatLayout = { stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60 };
+
+export interface PlacedSeat extends MapSeat { px: number; py: number }
+
+const FALLBACK_SEAT_GAP = 36;
+const FALLBACK_ROW_GAP = 44;
+
+/**
+ * Where each seat is drawn. Seats with a saved place keep it. Older seats without one are laid out as plain rows,
+ * one section under the other below the stage, so every seat can still be seen and chosen.
+ */
+export function placeSeats(seats: MapSeat[], layout: SeatLayout = DEFAULT_SEAT_LAYOUT): PlacedSeat[] {
+  const placed: PlacedSeat[] = [];
+  let top = layout.stageY + layout.stageHeight + 80;
+  for (const section of groupSeats(seats)) {
+    const missing = section.rows.some((row) => row.seats.some((seat) => seat.x == null || seat.y == null));
+    section.rows.forEach((row, rowIndex) => {
+      for (const seat of row.seats) {
+        if (seat.x != null && seat.y != null) placed.push({ ...seat, px: seat.x, py: seat.y });
+        else placed.push({ ...seat, px: 60 + seat.position * FALLBACK_SEAT_GAP, py: top + rowIndex * FALLBACK_ROW_GAP });
+      }
+    });
+    if (missing) top += section.rows.length * FALLBACK_ROW_GAP + 70;
+  }
+  return placed;
+}
+
+export interface Box { minX: number; minY: number; maxX: number; maxY: number }
+
+export function mapBounds(placed: PlacedSeat[], layout: SeatLayout = DEFAULT_SEAT_LAYOUT): Box {
+  const box: Box = { minX: layout.stageX, minY: layout.stageY, maxX: layout.stageX + layout.stageWidth, maxY: layout.stageY + layout.stageHeight };
+  for (const seat of placed) {
+    box.minX = Math.min(box.minX, seat.px - 16);
+    box.maxX = Math.max(box.maxX, seat.px + 16);
+    box.minY = Math.min(box.minY, seat.py - 40);
+    box.maxY = Math.max(box.maxY, seat.py + 16);
+  }
+  return box;
+}
+
+export interface ViewState { scale: number; tx: number; ty: number }
+export const MIN_SCALE = 0.15;
+export const MAX_SCALE = 4;
+
+/** The view that shows the whole map in a box of the given size, never zoomed in past 1.4 times. */
+export function fitView(box: Box, width: number, height: number, padding = 24): ViewState {
+  const w = Math.max(box.maxX - box.minX, 1);
+  const h = Math.max(box.maxY - box.minY, 1);
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min((width - padding * 2) / w, (height - padding * 2) / h, 1.4)));
+  return { scale, tx: (width - w * scale) / 2 - box.minX * scale, ty: (height - h * scale) / 2 - box.minY * scale };
+}
+
+/** Zooms by `factor` keeping the point (cx, cy) of the screen where it is. */
+export function zoomAt(view: ViewState, factor: number, cx: number, cy: number): ViewState {
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
+  const ratio = scale / view.scale;
+  return { scale, tx: cx - (cx - view.tx) * ratio, ty: cy - (cy - view.ty) * ratio };
+}
+
+export interface SectionBox extends Box { key: string; section: string; ticketTypeId: string }
+
+/** A box around each section (per ticket type), for its label and for dragging it as a whole. */
+export function sectionBoxes(placed: PlacedSeat[]): SectionBox[] {
+  const boxes = new Map<string, SectionBox>();
+  for (const seat of placed) {
+    const key = `${seat.ticketTypeId}|${seat.section}`;
+    const box = boxes.get(key);
+    if (!box) boxes.set(key, { key, section: seat.section, ticketTypeId: seat.ticketTypeId, minX: seat.px - 16, maxX: seat.px + 16, minY: seat.py - 16, maxY: seat.py + 16 });
+    else { box.minX = Math.min(box.minX, seat.px - 16); box.maxX = Math.max(box.maxX, seat.px + 16); box.minY = Math.min(box.minY, seat.py - 16); box.maxY = Math.max(box.maxY, seat.py + 16); }
+  }
+  return [...boxes.values()];
 }
