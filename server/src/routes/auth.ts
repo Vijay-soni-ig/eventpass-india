@@ -742,6 +742,21 @@ router.post("/change-email", requireAuth, authRateLimit, async (req, res) => {
     }
     throw error;
   }
+  // Anyone else signed in to this account (a stolen session, an old device) must not outlive an email change.
+  // The session making the change stays signed in.
+  let activeJti: string | null = null;
+  try {
+    activeJti = verifyToken((req.headers.authorization ?? "").slice(7).trim()).jti ?? null;
+  } catch {
+    activeJti = null;
+  }
+  if (activeJti) {
+    await prisma.$executeRaw`
+      UPDATE "auth_sessions"
+      SET "revoked_at" = COALESCE("revoked_at", CURRENT_TIMESTAMP)
+      WHERE "user_id" = ${checked.user.id} AND "jti" <> ${activeJti} AND "revoked_at" IS NULL
+    `;
+  }
   await logAudit({ actorUserId: checked.user.id, action: "auth.email_changed", entityType: "User", entityId: checked.user.id, metadata: { ip: requestIp(req) } });
   void sendEmailToAddress({
     to: oldEmail,
