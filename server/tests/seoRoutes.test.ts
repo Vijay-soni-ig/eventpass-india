@@ -81,6 +81,24 @@ test("/share/event/:id gives chat apps the event's own title, picture and detail
     assert.ok(html.includes("Pune"), "city is in the preview");
     assert.ok(!html.includes("<b>Summit</b>") && !html.includes("Hall <1>"), "event text is escaped");
     assert.ok(html.includes("&lt;b&gt;Summit&lt;/b&gt;"));
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+    assert.equal(ld.eventStatus, "https://schema.org/EventScheduled");
+    assert.equal(ld.eventAttendanceMode, "https://schema.org/OfflineEventAttendanceMode");
+    assert.equal(ld.offers, undefined, "no ticket types means no offers are invented");
+    await prisma.eventTicketType.createMany({ data: [
+      { eventId: live.id, name: "General", price: 499, currency: "INR", capacity: 100, status: "ACTIVE", sortOrder: 1 },
+      { eventId: live.id, name: "Old tier", price: 99, currency: "INR", capacity: 10, status: "ARCHIVED", sortOrder: 2 },
+      { eventId: live.id, name: "Ended sale", price: 199, currency: "INR", capacity: 10, status: "ACTIVE", sortOrder: 3, saleEndsAt: new Date("2020-01-01") },
+    ] });
+    const priced = await (await fetch(`${baseUrl}/share/event/${live.id}`)).text();
+    const pricedLd = JSON.parse(priced.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+    assert.deepEqual(pricedLd.offers.map((o: { name: string; price: string }) => [o.name, o.price]), [["General", "499.00"]], "only active, on-sale tickets become offers");
+    assert.ok(priced.includes("General: ₹499"), "visible ticket price text for readers that skip JSON-LD");
+    assert.ok(!priced.includes("Old tier") && !priced.includes("Ended sale"));
+    await prisma.event.update({ where: { id: live.id }, data: { attendanceMode: "ONLINE", onlineJoinUrl: "https://meet.example.com/secret-room" } });
+    const online = await (await fetch(`${baseUrl}/share/event/${live.id}`)).text();
+    assert.ok(online.includes("OnlineEventAttendanceMode"));
+    assert.ok(!online.includes("secret-room"), "the join link never appears on a public page");
     for (const e of [draft, hidden]) assert.equal((await fetch(`${baseUrl}/share/event/${e.id}`)).status, 404, `${e.title} must not be previewed`);
     assert.equal((await fetch(`${baseUrl}/share/event/not-an-id`)).status, 404);
   } finally {
