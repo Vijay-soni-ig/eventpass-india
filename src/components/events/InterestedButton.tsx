@@ -7,9 +7,9 @@ import { useEventInterestState, useToggleEventInterest } from "@/hooks/useEventI
 
 /**
  * "Interested": a one-tap signal that tells other visitors the event is worth a look. Signed-out visitors are sent
- * to sign in and come straight back. `compact` is the icon-and-word version for the phone's bottom bar.
+ * to sign in and come straight back.
  */
-export function InterestedButton({ eventId, returnTo, compact = false }: { eventId: string; returnTo: string; compact?: boolean }) {
+export function InterestedButton({ eventId, returnTo }: { eventId: string; returnTo: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state } = useEventInterestState(eventId, !!user);
@@ -31,15 +31,14 @@ export function InterestedButton({ eventId, returnTo, compact = false }: { event
     <Button
       type="button"
       variant={interested ? "secondary" : "outline"}
-      size={compact ? "lg" : "default"}
-      className={compact ? "shrink-0 gap-1.5 px-3" : "gap-2"}
+      className="gap-2"
       onClick={onClick}
       disabled={pending}
       aria-pressed={interested}
       aria-label={interested ? "Remove your interest in this event" : "I'm interested in this event"}
     >
       <Star className={`h-4 w-4 ${interested ? "fill-current text-warning" : ""}`} aria-hidden="true" />
-      {interested ? "Interested" : compact ? "Interested" : "I'm interested"}
+      {interested ? "Interested" : "I'm interested"}
     </Button>
   );
 }
