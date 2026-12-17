@@ -9,6 +9,8 @@ export interface TicketFormValues {
   capacity: string;
   maxPerOrder: string;
   maxPerAttendee: string;
+  /** Percent of capacity at or below which visitors see "Filling fast"; 0 turns it off. */
+  lowStockPercent: string;
   /** `YYYY-MM-DDTHH:mm` in the organizer's local time, as a datetime-local input produces it. */
   saleStartsAt: string;
   saleEndsAt: string;
@@ -33,6 +35,7 @@ export const EMPTY_TICKET_FORM: TicketFormValues = {
   capacity: "",
   maxPerOrder: "10",
   maxPerAttendee: "",
+  lowStockPercent: "20",
   saleStartsAt: "",
   saleEndsAt: "",
   available: true,
@@ -83,6 +86,9 @@ export function validateTicketForm(values: TicketFormValues, options: ValidateOp
     else if (!errors.capacity && capacityText && perAttendee > capacity) errors.maxPerAttendee = "This cannot be more than the capacity";
   }
 
+  const lowStockText = values.lowStockPercent.trim();
+  if (lowStockText && (!isWholeNumber(lowStockText) || Number(lowStockText) > 50)) errors.lowStockPercent = "Enter a whole number from 0 to 50";
+
   const start = values.saleStartsAt ? new Date(values.saleStartsAt).getTime() : null;
   const end = values.saleEndsAt ? new Date(values.saleEndsAt).getTime() : null;
   if (start !== null && Number.isNaN(start)) errors.saleStartsAt = "Enter a valid date and time";
@@ -101,6 +107,7 @@ export interface TicketPayload {
   capacity: number;
   maxPerOrder: number;
   maxPerAttendee: number | null;
+  lowStockPercent: number;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   status: "ACTIVE" | "INACTIVE";
@@ -117,6 +124,7 @@ export function toTicketPayload(values: TicketFormValues): TicketPayload {
     capacity: Number(values.capacity.trim()),
     maxPerOrder: Number(values.maxPerOrder.trim()),
     maxPerAttendee: values.maxPerAttendee.trim() ? Number(values.maxPerAttendee.trim()) : null,
+    lowStockPercent: values.lowStockPercent.trim() ? Number(values.lowStockPercent.trim()) : 20,
     saleStartsAt: values.saleStartsAt ? new Date(values.saleStartsAt).toISOString() : null,
     saleEndsAt: values.saleEndsAt ? new Date(values.saleEndsAt).toISOString() : null,
     status: values.available ? "ACTIVE" : "INACTIVE",
@@ -140,6 +148,7 @@ export interface TicketLike {
   capacity: number;
   maxPerOrder: number;
   maxPerAttendee: number | null;
+  lowStockPercent?: number;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   status: "ACTIVE" | "INACTIVE" | "ARCHIVED";
@@ -153,6 +162,7 @@ export function ticketToForm(ticket: TicketLike): TicketFormValues {
     capacity: String(ticket.capacity),
     maxPerOrder: String(ticket.maxPerOrder),
     maxPerAttendee: ticket.maxPerAttendee === null ? "" : String(ticket.maxPerAttendee),
+    lowStockPercent: String(ticket.lowStockPercent ?? 20),
     saleStartsAt: isoToLocalInput(ticket.saleStartsAt),
     saleEndsAt: isoToLocalInput(ticket.saleEndsAt),
     available: ticket.status === "ACTIVE",

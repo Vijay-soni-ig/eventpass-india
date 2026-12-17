@@ -106,8 +106,7 @@ test.describe("Seat selling on the hall map", () => {
       await expect(other.getByText(/0 chosen/)).toBeVisible();
 
       // Seats side by side: the best free pair is found for them.
-      await other.getByLabel("Seats side by side").fill("2");
-      await other.getByRole("button", { name: "Find best seats together" }).click();
+      await other.getByRole("button", { name: "2 seats", exact: true }).click();
       await expect(other.getByText(/2 chosen/)).toBeVisible();
     } finally {
       await context.close();
@@ -185,11 +184,76 @@ test.describe("Seat selling on the hall map", () => {
 
     // "Seats side by side" never hands the reserved pair to an ordinary group.
     await page.getByRole("button", { name: "Clear my seats" }).click();
-    await page.getByLabel("Seats side by side").fill("2");
-    await page.getByRole("button", { name: "Find best seats together" }).click();
+    await page.getByRole("button", { name: "2 seats", exact: true }).click();
     await expect(page.getByText(/2 chosen/)).toBeVisible();
     await expect(map.getByRole("button", { name: "Circle, row A, seat 1, accessible, available" })).toBeVisible();
     await expect(map.getByRole("button", { name: /seat 3, selected|seat 4, selected|seat 5, selected|seat 6, selected|seat 7, selected|seat 8, selected/ })).toHaveCount(2);
+  });
+
+  test("how many seats first, price on the section, Filling fast and the sticky pay bar on a phone", async ({ page, request, browser }, testInfo) => {
+    test.setTimeout(180_000);
+    const organizer = await signup(request, "bms-org", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Cinema Night ${Date.now()}`, city: "Ahmedabad", venue: "E2E Hall", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const eventId = (await created.json()).event.id as string;
+    const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId, name: "E2E Gold", price: 0, capacity: 6, maxPerOrder: 4, lowStockPercent: 50 } });
+    expect(ticket.status(), await ticket.text()).toBe(201);
+    const ticketBody = (await ticket.json()).ticket as { id: string; lowStockPercent: number };
+    expect(ticketBody.lowStockPercent).toBe(50);
+    const seats = await request.post(`/api/organizer/event-tickets/${ticketBody.id}/seats/generate`, { headers, data: { section: "Gold", rows: [{ row: "A", count: 6 }] } });
+    expect(seats.status(), await seats.text()).toBe(201);
+    expect((await request.post(`/api/events/${eventId}/publish`, { headers, data: {} })).status()).toBe(200);
+
+    // The organizer's threshold is validated on the server.
+    const tooHigh = await request.patch(`/api/organizer/event-tickets/${ticketBody.id}`, { headers, data: { lowStockPercent: 80 } });
+    expect(tooHigh.status()).toBe(400);
+
+    // Nothing is sold yet, so no Filling fast label.
+    const before = await (await request.get(`/api/public/events/${eventId}/tickets`)).json();
+    expect(before.ticketTypes[0].lowStock).toBe(false);
+
+    // First visitor: asks for 4 seats and the best four side by side are picked.
+    const first = await signup(request, "bms-one", "visitor");
+    await signIn(page, first.token);
+    await page.goto(`/event/${eventId}/tickets`);
+    await expect(page.getByText("E2E Gold · Free")).toBeVisible();
+    await page.getByRole("button", { name: "4 seats", exact: true }).click();
+    await expect(page.getByText(/4 chosen/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("Full name").fill("E2E Cinema Buyer");
+    await page.getByLabel("Email").fill(first.email);
+    await page.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
+    await expect(page.getByRole("heading", { name: /tickets? confirmed/i })).toBeVisible({ timeout: 30_000 });
+
+    // Two of six are left, which is under the organizer's 50 percent.
+    await expect.poll(async () => (await (await request.get(`/api/public/events/${eventId}/tickets`)).json()).ticketTypes[0].lowStock, { timeout: 10_000 }).toBe(true);
+
+    // Second visitor on a phone sees the label and the sticky bar with the total.
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: { width: 390, height: 844 } });
+    try {
+      const second = await signup(request, "bms-two", "visitor");
+      const phone = await context.newPage();
+      await signIn(phone, second.token);
+      await phone.goto(`/event/${eventId}/tickets`);
+      await expect(phone.getByText("Filling fast").first()).toBeVisible();
+      await phone.getByRole("button", { name: "2 seats", exact: true }).click();
+      // The two seats left are at opposite ends of the row, so no pair can be found and the visitor is told so.
+      await expect(phone.getByText(/No 2 seats side by side are free/)).toBeVisible();
+      await phone.getByRole("button", { name: "1 seat", exact: true }).click();
+      await expect(phone.getByText(/1 chosen/)).toBeVisible();
+      const bar = phone.getByRole("region", { name: "Your order" });
+      await expect(bar).toBeVisible();
+      await expect(bar.getByText("1 ticket", { exact: true })).toBeVisible();
+      await expect(bar.getByText("Free")).toBeVisible();
+      await bar.getByRole("button", { name: "Review order" }).click();
+      await expect(phone.getByRole("heading", { name: "Your details" })).toBeVisible();
+    } finally {
+      await context.close();
+    }
   });
 
   test("an organizer sets a refund cutoff on the event and it is saved", async ({ page, request }) => {
