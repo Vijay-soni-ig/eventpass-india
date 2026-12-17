@@ -206,6 +206,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
                         <rect x={seat.px - SEAT / 2} y={seat.py - SEAT / 2} width={SEAT} height={SEAT} rx={7} strokeWidth={1.5} className={`${seatClass(seat)} group-focus-visible:stroke-ring`} />
                         {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seat.number}</text>}
                         {seat.accessible && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-info stroke-background pointer-events-none" strokeWidth={1.5} />}
+                        {seat.companionOf && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-success stroke-background pointer-events-none" strokeWidth={1.5} />}
                       </g>
                     );
                   })}

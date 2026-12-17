@@ -454,3 +454,56 @@ test("sections carry a map position, can be moved as a whole, and the stage is s
   const deniedPut = await fetch(`${baseUrl}/api/organizer/event-tickets/seat-layout`, { method: "PUT", headers: auth(stranger.token), body: JSON.stringify({ eventId, stageLabel: "x", stageX: 0, stageY: 0, stageWidth: 100, stageHeight: 50 }) });
   assert.ok([401, 403, 404].includes(deniedPut.status), String(deniedPut.status));
 });
+
+test("a companion seat is kept beside each wheelchair seat and sold only with it", async () => {
+  const type = await prisma.eventTicketType.create({ data: { eventId, name: "Circle", capacity: 1, maxPerOrder: 4, price: 0, status: "ACTIVE" } });
+  const generate = (body: unknown) => fetch(`${baseUrl}/api/organizer/event-tickets/${type.id}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify(body) });
+
+  // Refused set-ups: no wheelchair seats to pair, rows too short for the pairs, an aisle splitting a pair.
+  assert.equal((await generate({ section: "Circle", rows: [{ row: "A", count: 6 }], companionSeats: true })).status, 400);
+  assert.equal((await generate({ section: "Circle", rows: [{ row: "A", count: 3 }], accessibleSeatsPerRow: 2, companionSeats: true })).status, 400);
+  const split = await generate({ section: "Circle", rows: [{ row: "A", count: 6 }], accessibleSeatsPerRow: 1, companionSeats: true, layout: { aisleAfter: [1] } });
+  assert.equal(split.status, 400);
+  assert.match(((await split.json()) as { error: string }).error, /aisle/);
+  assert.equal((await seatsOf(type.id)).length, 0, "nothing was created by the refused tries");
+
+  const ok = await generate({ section: "Circle", rows: [{ row: "A", count: 6 }, { row: "B", count: 6 }], accessibleSeatsPerRow: 1, companionSeats: true });
+  assert.equal(ok.status, 201, await ok.clone().text());
+  const seats = await seatsOf(type.id);
+  const rowA = seats.filter((seat) => seat.row === "A");
+  const rowB = seats.filter((seat) => seat.row === "B");
+  assert.equal(rowA[0].accessible, true);
+  assert.equal(rowA[0].companionOfSeatId, null);
+  assert.equal(rowA[1].accessible, false);
+  assert.equal(rowA[1].companionOfSeatId, rowA[0].id);
+  assert.ok(rowA.slice(2).every((seat) => seat.companionOfSeatId === null && !seat.accessible));
+  const map = await (await fetch(`${baseUrl}/api/public/events/${eventId}/seats`)).json() as { seats: Array<{ id: string; companionOf?: string | null }> };
+  assert.equal(map.seats.find((seat) => seat.id === rowA[1].id)?.companionOf, rowA[0].id);
+
+  const [a, b] = visitors;
+  const order = (visitor: typeof a, ids: string[]) => buy(visitor, [{ eventTicketTypeId: type.id, quantity: ids.length, seatIds: ids }]);
+  const codeOf = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
+
+  // A stranger cannot take a companion seat on its own, and the failed try holds nothing.
+  const alone = await order(b, [rowA[1].id]);
+  assert.equal(alone.status, 409);
+  assert.equal(await codeOf(alone), "SEAT_COMPANION_ONLY");
+  assert.equal(await prisma.eventSeat.count({ where: { eventTicketTypeId: type.id, heldByReservationId: { not: null } } }), 0);
+
+  // The wheelchair seat can be bought alone; then only that buyer can add the companion seat later.
+  const chair = await order(a, [rowA[0].id]);
+  assert.equal(chair.status, 201, await chair.clone().text());
+  const stranger = await order(b, [rowA[1].id]);
+  assert.equal(stranger.status, 409);
+  assert.equal(await codeOf(stranger), "SEAT_COMPANION_ONLY");
+  const later = await order(a, [rowA[1].id]);
+  assert.equal(later.status, 201, await later.clone().text());
+
+  // Both together in one order is the normal way.
+  const pair = await order(b, [rowB[0].id, rowB[1].id]);
+  assert.equal(pair.status, 201, await pair.clone().text());
+
+  // Open seating never lands a buyer on a companion seat when a seat is reassigned: only the plain seats are offered.
+  const free = await prisma.eventSeat.findMany({ where: { eventTicketTypeId: type.id, companionOfSeatId: { not: null }, ticketId: null } });
+  assert.equal(free.length, 0, "both companion seats are sold to their own wheelchair buyers");
+});

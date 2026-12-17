@@ -2620,6 +2620,8 @@ model Event {
   seoDescription              String?
   seoImageUrl                 String?
   refundPolicy                String?
+  // Hours before the event starts after which visitors and exhibitors can no longer ask for a refund. Null = no automatic cutoff.
+  refundCutoffHours           Int?
   terms                       String?
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.
@@ -4285,6 +4287,10 @@ model EventSeat {
   x                   Float?
   y                   Float?
   accessible          Boolean                 @default(false)
+  /// Set on a companion seat: the wheelchair seat it sits beside. It is only sold with that seat (or to the person who holds it).
+  companionOfSeatId   String?
+  companionOf         EventSeat?              @relation("SeatCompanion", fields: [companionOfSeatId], references: [id], onDelete: SetNull)
+  companions          EventSeat[]             @relation("SeatCompanion")
   /// The organizer keeps this seat off sale (broken seat, sound desk, press).
   blocked             Boolean                 @default(false)
   heldByReservationId String?
@@ -4300,6 +4306,7 @@ model EventSeat {
   @@index([eventId, section, row, position])
   @@index([heldByReservationId])
   @@index([ticketId])
+  @@index([companionOfSeatId])
   @@map("event_seats")
 }
 

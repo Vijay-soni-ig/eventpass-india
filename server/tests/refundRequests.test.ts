@@ -264,3 +264,41 @@ test("an exhibitor can ask for a refund on a paid stall, and approving frees the
   assert.equal(confirm.status, 200, await confirm.clone().text());
   assert.equal((await prisma.stall.findUniqueOrThrow({ where: { id: stallId } })).status, "available");
 });
+
+test("the organizer's refund cutoff stops new requests, shows on the ticket, and can be removed", async () => {
+  const { organizer, eventId, buyer } = await setupTicket("window");
+  const patch = (body: unknown) => fetch(`${baseUrl}/api/events/${eventId}`, { method: "PATCH", headers: auth(organizer.token), body: JSON.stringify(body) });
+
+  // Only whole hours from 0 to 720 are accepted, and only the organizer's own event can be changed.
+  assert.equal((await patch({ refundCutoffHours: 721 })).status, 400);
+  assert.equal((await patch({ refundCutoffHours: 1.5 })).status, 400);
+  const stranger = await newOrganizer("window-other");
+  assert.equal((await fetch(`${baseUrl}/api/events/${eventId}`, { method: "PATCH", headers: auth(stranger.token), body: JSON.stringify({ refundCutoffHours: 24 }) })).status, 404);
+  assert.equal((await patch({ refundCutoffHours: 48 })).status, 200);
+  assert.equal((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).refundCutoffHours, 48);
+
+  // The event is 10 days away, so a 48 hour cutoff is still open and the ticket says when it closes.
+  const startDate = new Date(Date.now() + 10 * 86_400_000);
+  startDate.setUTCHours(0, 0, 0, 0);
+  await prisma.event.update({ where: { id: eventId }, data: { startDate, endDate: startDate, startTime: "10:00", timezone: "Asia/Kolkata" } });
+  const open = await (await get(buyer.token, `/api/event-tickets/${buyer.ticket.id}`)).json() as { ticket: { refundCutoffHours: number; refundClosesAt: string; refundWindowOpen: boolean } };
+  assert.equal(open.ticket.refundCutoffHours, 48);
+  assert.equal(open.ticket.refundWindowOpen, true);
+  assert.equal(new Date(open.ticket.refundClosesAt).getTime(), startDate.getTime() + (10 * 60 - 330) * 60_000 - 48 * 3_600_000);
+  const tickets = await (await fetch(`${baseUrl}/api/public/events/${eventId}/tickets`)).json() as { event: { refundCutoffHours: number } };
+  assert.equal(tickets.event.refundCutoffHours, 48);
+
+  // A 480 hour (20 day) cutoff has already passed for an event 10 days away: the request is refused with the date.
+  assert.equal((await patch({ refundCutoffHours: 480 })).status, 200);
+  const refused = await post(buyer.token, "/api/refund-requests", { eventTicketId: buyer.ticket.id, reason: "I can no longer travel" });
+  assert.equal(refused.status, 409);
+  assert.match(((await refused.json()) as { error: string }).error, /Refund requests for this event closed on/);
+  assert.equal(await prisma.refundRequest.count({ where: { eventTicketId: buyer.ticket.id } }), 0, "nothing was created");
+  const closed = await (await get(buyer.token, `/api/event-tickets/${buyer.ticket.id}`)).json() as { ticket: { refundWindowOpen: boolean } };
+  assert.equal(closed.ticket.refundWindowOpen, false);
+
+  // Removing the cutoff goes back to the organizer judging each request.
+  assert.equal((await patch({ refundCutoffHours: null })).status, 200);
+  const allowed = await post(buyer.token, "/api/refund-requests", { eventTicketId: buyer.ticket.id, reason: "I can no longer travel" });
+  assert.equal(allowed.status, 201, await allowed.clone().text());
+});
