@@ -37,6 +37,8 @@ export type VisitorRow = {
   exhibitionId: string | null;
   eventName: string;
   ticketTypeName: string | null;
+  /** The seat, for a ticket sold by seat. */
+  seatLabel: string | null;
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -73,6 +75,7 @@ function visitorsSource(organizerIds: string[]) {
            ex.id AS "exhibitionId",
            COALESCE(ex.name, e.title) AS "eventName",
            tt.name AS "ticketTypeName",
+           t.seat_label AS "seatLabel",
            t.attendee_name AS name,
            t.attendee_email AS email,
            t.attendee_phone AS phone,
@@ -101,6 +104,7 @@ function visitorsSource(organizerIds: string[]) {
            x.id AS "exhibitionId",
            x.name AS "eventName",
            ty.name AS "ticketTypeName",
+           NULL::text AS "seatLabel",
            b."attendeeName" AS name,
            b."attendeeEmail" AS email,
            b."attendeePhone" AS phone,
@@ -195,7 +199,7 @@ const STATUS_LABEL: Record<VisitorStatus, string> = {
 };
 
 const UTF8_BOM = String.fromCharCode(0xfeff);
-const HEADER = ["Name", "Email", "Phone", "Event", "Ticket type", "Tickets", "Reference", "Status", "Checked in at", "Issued at"];
+const HEADER = ["Name", "Email", "Phone", "Event", "Ticket type", "Seat", "Tickets", "Reference", "Status", "Checked in at", "Issued at"];
 
 /** The filtered list as an Excel-friendly CSV (BOM, formula-injection-safe cells). */
 export async function buildVisitorsCsv(filters: VisitorFilters) {
@@ -206,6 +210,7 @@ export async function buildVisitorsCsv(filters: VisitorFilters) {
     row.phone ?? "",
     row.eventName,
     row.ticketTypeName ?? "",
+    row.seatLabel ?? "",
     row.quantity,
     row.reference,
     STATUS_LABEL[row.status],

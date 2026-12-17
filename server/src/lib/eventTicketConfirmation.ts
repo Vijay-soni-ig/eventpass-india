@@ -11,8 +11,8 @@ export const MAX_PDF_ATTACHMENTS = 10;
  * order, so a repeated webhook or retry never sends a second confirmation.
  */
 export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
-  const tickets = await tx.$queryRawUnsafe<Array<{ id: string; userId: string; eventId: string; eventTitle: string }>>(
-    `SELECT t."id", t."user_id" AS "userId", t."event_id" AS "eventId", e."title" AS "eventTitle"
+  const tickets = await tx.$queryRawUnsafe<Array<{ id: string; userId: string; eventId: string; eventTitle: string; seatLabel: string | null }>>(
+    `SELECT t."id", t."user_id" AS "userId", t."event_id" AS "eventId", e."title" AS "eventTitle", t."seat_label" AS "seatLabel"
        FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
       WHERE t."event_ticket_order_id" = $1
       ORDER BY t."created_at" ASC, t."id" ASC`,
@@ -21,6 +21,8 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
   if (tickets.length === 0) return;
   const { userId, eventId, eventTitle } = tickets[0];
   const many = tickets.length > 1;
+  const seats = tickets.map((ticket) => ticket.seatLabel).filter((label): label is string => Boolean(label));
+  const seatText = seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
   await enqueueNotificationIntent(
     {
       eventKey: `event-tickets-confirmed:${orderId}`,
@@ -34,7 +36,7 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
         eventTitle,
         ticketIds: tickets.map((ticket) => ticket.id).slice(0, MAX_PDF_ATTACHMENTS),
         title: `Your ${many ? "tickets" : "ticket"} for ${eventTitle} ${many ? "are" : "is"} confirmed`,
-        message: `Your ${many ? `${tickets.length} tickets` : "ticket"} for ${eventTitle} ${many ? "are" : "is"} confirmed. ` +
+        message: `Your ${many ? `${tickets.length} tickets` : "ticket"} for ${eventTitle} ${many ? "are" : "is"} confirmed.${seatText} ` +
           `${many ? "The PDF tickets are" : "The PDF ticket is"} attached to this email. Show the QR code at the entrance. You can also open ${many ? "them" : "it"} any time in My tickets.`,
         actionUrl: many ? "/my-tickets" : `/my-tickets/event/${tickets[0].id}`,
       },

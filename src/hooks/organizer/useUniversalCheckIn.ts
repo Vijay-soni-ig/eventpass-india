@@ -37,6 +37,7 @@ export interface CheckInLookupTicket {
   status: "ACTIVE" | "USED" | "CANCELLED" | "REFUNDED";
   checkedInAt: string | null;
   ticketTypeName: string;
+  seatLabel?: string | null;
   /** "booking": an exhibition's older ticket booking, checked in by its QR code like a scan. */
   source: "ticket" | "booking";
   qrCode: string | null;

@@ -115,6 +115,7 @@ export default function Attendees() {
                           {row.ticketTypeName ?? "Ticket"}
                           {row.quantity > 1 ? ` × ${row.quantity}` : ""}
                         </p>
+                        {row.seatLabel && <p className="text-sm">{row.seatLabel}</p>}
                         <p className="font-mono text-xs text-muted-foreground">{row.reference}</p>
                       </td>
                       <td className="p-4">
