@@ -507,3 +507,28 @@ test("a companion seat is kept beside each wheelchair seat and sold only with it
   const free = await prisma.eventSeat.findMany({ where: { eventTicketTypeId: type.id, companionOfSeatId: { not: null }, ticketId: null } });
   assert.equal(free.length, 0, "both companion seats are sold to their own wheelchair buyers");
 });
+
+test("one account cannot hoard seats by opening many unpaid orders", async () => {
+  const [a, b] = visitors;
+  const box = await prisma.eventTicketType.create({ data: { eventId, name: "Box", capacity: 1, maxPerOrder: 2, price: 500, status: "ACTIVE" } });
+  const gen = await fetch(`${baseUrl}/api/organizer/event-tickets/${box.id}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Box", rows: [{ row: "X", count: 6 }] }) });
+  assert.equal(gen.status, 201, await gen.clone().text());
+  const seats = await seatsOf(box.id);
+  const first = await buy(a, [{ eventTicketTypeId: box.id, quantity: 2, seatIds: [seats[0].id, seats[1].id] }]);
+  assert.equal(first.status, 201, await first.clone().text());
+  const more = await buy(a, [{ eventTicketTypeId: box.id, quantity: 1, seatIds: [seats[2].id] }]);
+  assert.equal(more.status, 409);
+  assert.equal((await more.json() as { error: { code: string } }).error.code, "SEAT_HOLD_LIMIT");
+  const twoStep = await fetch(`${baseUrl}/api/event-ticket-reservations`, {
+    method: "POST", headers: { ...auth(a.token), "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ eventTicketTypeId: box.id, quantity: 1, attendeeName: "Hoarder", attendeeEmail: `hoard-${ts}@example.com`, seatIds: [seats[3].id] }),
+  });
+  assert.equal(twoStep.status, 409, await twoStep.clone().text());
+  assert.equal(await prisma.eventSeat.count({ where: { eventTicketTypeId: box.id, heldByReservationId: { not: null } } }), 2, "nothing extra was held");
+  const other = await buy(b, [{ eventTicketTypeId: box.id, quantity: 1, seatIds: [seats[2].id] }]);
+  assert.equal(other.status, 201, "another buyer is not affected");
+  // Once the first hold runs out, the same account may choose seats again.
+  await prisma.eventTicketReservation.updateMany({ where: { eventTicketTypeId: box.id, userId: a.id, status: "ACTIVE" }, data: { expiresAt: new Date(Date.now() - 1000) } });
+  const again = await buy(a, [{ eventTicketTypeId: box.id, quantity: 2, seatIds: [seats[3].id, seats[4].id] }]);
+  assert.equal(again.status, 201, await again.clone().text());
+});

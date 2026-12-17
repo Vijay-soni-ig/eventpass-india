@@ -340,7 +340,9 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     // once per zone each day.
     const multiDay = isMultiDayEvent(current.start_date, current.end_date);
     const nowForDay = new Date();
-    const pastLastDay = current.end_date ? isAfterLastDay(current.end_date, nowForDay, current.timezone) : multiDay;
+    // An event without an end date ends on the day it starts.
+    const lastDay = current.end_date ?? current.start_date;
+    const pastLastDay = lastDay ? isAfterLastDay(lastDay, nowForDay, current.timezone) : multiDay;
     const returningVisitor = current.status === "USED" && (multiDay || usesZones) && !pastLastDay;
     if (current.status !== "ACTIVE" && !returningVisitor) {
       const last = await tx.eventTicketCheckIn.findFirst({

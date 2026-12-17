@@ -153,7 +153,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       if (seatCount > 0 && seatIds.length !== parsed.data.quantity) throw new Error("SEATS_REQUIRED");
       if (seatCount === 0 && seatIds.length > 0) throw new Error("SEATS_NOT_ALLOWED");
       const created = await tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
-      if (seatIds.length > 0) await holdSeats(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId: req.user!.id, now });
+      if (seatIds.length > 0) await holdSeats(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId: req.user!.id, now, maxHeldPerUser: ticket.maxPerOrder });
       return created;
     });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketReservation.created", entityType: "EventTicketReservation", entityId: reservation.id, metadata: { eventId: reservation.eventId, eventTicketTypeId: reservation.eventTicketTypeId, eventRegistrationId: reservation.eventRegistrationId, quantity: reservation.quantity, visitDate: reservation.visitDate, expiresAt: reservation.expiresAt } });
