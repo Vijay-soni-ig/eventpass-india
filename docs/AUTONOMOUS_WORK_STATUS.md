@@ -12,7 +12,7 @@ Last updated: 2026-12-17. Read this first in a new session, then check `git stat
 Merge the PR carrying FAQ markup and the four docs once all 9 CI checks are green.
 
 ## Pending (in priority order)
-1. Browser click-through of write journeys per role on seed data: visitor ticket purchase to check-in; exhibitor stall booking; organizer event, venue, floor plan, stall setup; admin refunds. Fix what breaks.
+1. Remaining browser click-throughs: exhibitor KYC, stall booking, payment and invoice (needs an organizer login for the seeded Journey Expo, or a fresh organizer with an exhibition); organizer venue and floor plan; admin refunds and user management; paid ticket checkout. Done and passing: visitor free ticket to QR, capacity race, organizer sign-up to publish, check-in with duplicate refusal, admin cities CRUD.
 2. Full accessibility pass (contrast, keyboard, screen reader).
 3. Cookie consent for the Google tag (needs owner decision).
 4. Real 404 status for unknown URLs (needs web-server or pre-render change).
