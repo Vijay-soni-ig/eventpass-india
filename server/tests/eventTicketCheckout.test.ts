@@ -167,6 +167,10 @@ test("a free basket is confirmed at once and its tickets are issued", async () =
   assert.equal(body.order.status, "PAID");
   assert.equal(body.checkout, null);
   assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrderId: body.order.id } }), 2);
+  // No gateway was involved: the payment is recorded as free, not under the configured gateway.
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: body.order.paymentId } });
+  assert.equal(payment.provider, "free");
+  assert.equal(payment.paymentAccountId, null);
 });
 
 test("a basket must name each type once, from one event, within the limits", async () => {
