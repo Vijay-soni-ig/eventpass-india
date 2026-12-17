@@ -6,7 +6,8 @@ import { readAnalyticsConsent, saveAnalyticsConsent } from "@/lib/analyticsConse
 /** Asks once whether anonymous usage analytics may run. Nothing loads until the visitor accepts; declining is as easy as accepting. */
 export function CookieNotice() {
   const [choice, setChoice] = useState(() => readAnalyticsConsent());
-  if (choice) return null;
+  // Automated browsers (end-to-end tests, crawlers driven by WebDriver) can't give consent and the banner would sit on top of their clicks.
+  if (choice || (typeof navigator !== "undefined" && navigator.webdriver)) return null;
 
   const decide = (value: "granted" | "denied") => {
     saveAnalyticsConsent(value);
