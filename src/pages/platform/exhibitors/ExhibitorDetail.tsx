@@ -1,6 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ShieldAlert, ShieldCheck, Store, DollarSign, Target, Users, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -145,8 +145,14 @@ function EditExhibitorDialog({
   );
 }
 
+const DETAIL_TABS = ["business", "kyc", "exhibitions", "payments", "leads", "activity"];
+
 export default function PlatformExhibitorDetail() {
   const { id } = useParams();
+  // "?tab=kyc" lets the KYC review queue open this page on the documents to review.
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const initialTab = requestedTab && DETAIL_TABS.includes(requestedTab) ? requestedTab : "business";
   const { data: exhibitor, isLoading, isError, refetch } = usePlatformExhibitor(id);
   const kycDocumentsQuery = usePlatformExhibitorKycDocuments(id);
   const reviewKycDocument = useReviewExhibitorKycDocument();
@@ -238,7 +244,7 @@ export default function PlatformExhibitorDetail() {
         </div>
       )}
 
-      <Tabs defaultValue="business" className="space-y-4">
+      <Tabs defaultValue={initialTab} className="space-y-4">
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="business">Business</TabsTrigger>
           <TabsTrigger value="kyc">KYC</TabsTrigger>
