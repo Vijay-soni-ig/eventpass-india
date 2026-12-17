@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { DEFAULT_TITLE } from "@/lib/seo";
+import { dashboardPageTitle } from "@/lib/dashboardTitle";
 import { DashboardSidebar, type NavItem } from "./DashboardSidebar";
 import { DashboardHeader } from "./DashboardHeader";
 import { MobileNavigation } from "./MobileNavigation";
@@ -31,6 +33,14 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  // Give each screen its own tab title. A page that sets its own title (its effect runs before this one) keeps it.
+  useEffect(() => {
+    if (document.title !== DEFAULT_TITLE) return;
+    const title = dashboardPageTitle(pathname, navItems, brandLabel);
+    if (title) document.title = title;
+  }, [pathname, navItems, brandLabel]);
 
   return (
     <div className="flex h-screen min-h-0 overflow-hidden bg-background">

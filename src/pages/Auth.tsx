@@ -62,7 +62,7 @@ const Auth = () => {
       <main className="flex-1 flex items-center justify-center py-12 px-4">
         <Card className="w-full max-w-md rounded-2xl shadow-md animate-fade-up">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl font-bold text-foreground">Welcome to ExhibitTix</CardTitle>
+            <CardTitle as="h1" className="text-2xl font-bold text-foreground">Welcome to ExhibitTix</CardTitle>
             <CardDescription className="text-muted-foreground">
               Sign in to book stalls, buy tickets and manage your events.
             </CardDescription>
