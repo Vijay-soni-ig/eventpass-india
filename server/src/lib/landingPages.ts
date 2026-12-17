@@ -1,3 +1,4 @@
+import { cityGuideFor } from "./cityGuides";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { slugifyCategoryName } from "./eventMapping";
@@ -157,6 +158,10 @@ export function landingCopy(input: { cityName: string | null; categoryName: stri
         : `Compare dates and ticket prices, see where each event is held and book online. Your ticket is delivered to your phone and your email.`,
   ];
 
+  // City pages (not city + category) also get a short, original note on where events are held.
+  const guide = !categoryName ? cityGuideFor(cityName) : null;
+  if (guide) intro.push(...guide.paragraphs);
+
   const faqs: LandingCopy["faqs"] = [
     {
       question: `How many ${subject} are coming up${place}?`,
@@ -173,6 +178,8 @@ export function landingCopy(input: { cityName: string | null; categoryName: stri
   if (categoryName && !cityName && topCities.length > 0) {
     faqs.push({ question: `Where can I find ${categoryName.toLowerCase()} events?`, answer: `Currently in ${joinNames(topCities)}, and more cities as organizers add events.` });
   }
+
+  if (guide && cityName) faqs.push({ question: `Where are events in ${cityName} usually held?`, answer: `Fairs, expos and conferences in ${cityName} are commonly held at ${joinNames(guide.venues)}. Check the venue line on each event, because venues vary.` });
 
   return {
     title,
