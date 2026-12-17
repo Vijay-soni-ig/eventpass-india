@@ -52,7 +52,7 @@ export default function PlatformKycReviewQueue() {
                {business.owner.fullName && <p className="text-xs text-muted-foreground">{business.owner.email}</p>}
                <p className="text-xs text-muted-foreground mt-1">{business.kycWorkflowStatus.replace(/_/g, " ")} · {business.documents.length} documents · {pending} awaiting review</p>
              </div>
-             <Button asChild size="sm" variant="outline"><Link to={`/platform/exhibitors/${business.id}`}>Review documents <ArrowRight className="w-3 h-3 ml-1" /></Link></Button>
+             <Button asChild size="sm" variant="outline"><Link to={`/platform/exhibitors/${business.id}?tab=kyc`}>Review documents <ArrowRight className="w-3 h-3 ml-1" /></Link></Button>
            </div>;
          })}
          <div className="flex items-center justify-between text-sm">
