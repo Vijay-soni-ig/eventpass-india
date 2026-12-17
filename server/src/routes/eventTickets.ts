@@ -427,19 +427,25 @@ async function runSeatChange<T>(
   req: import("express").Request,
   res: import("express").Response,
   work: (tx: Prisma.TransactionClient, ticket: { id: string; eventId: string; maxPerOrder: number }) => Promise<T>,
+  options: { readOnly?: boolean } = {},
 ): Promise<T | null> {
+  // Reading the seat list takes no locks and still works after the event ends or the ticket is archived,
+  // so the organizer can see who sat where.
+  const readOnly = options.readOnly === true;
   const id = String(req.params.id);
   const scope = await prisma.eventTicketType.findUnique({ where: { id }, select: { eventId: true } });
   if (!scope) { res.status(404).json({ error: "Ticket not found" }); return null; }
   const access = await withTicketEventAccess(scope.eventId, req.user!, async (tx, event) => {
-    const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>('SELECT "id" FROM "event_ticket_types" WHERE "id" = $1 AND "eventId" = $2 FOR UPDATE', id, event.id);
-    if (locked.length === 0) return { kind: "ticket_not_found" } as const;
+    if (!readOnly) {
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string }>>('SELECT "id" FROM "event_ticket_types" WHERE "id" = $1 AND "eventId" = $2 FOR UPDATE', id, event.id);
+      if (locked.length === 0) return { kind: "ticket_not_found" } as const;
+    }
     const ticket = await tx.eventTicketType.findUnique({ where: { id }, select: { id: true, eventId: true, maxPerOrder: true, status: true } });
     if (!ticket || ticket.eventId !== event.id) return { kind: "ticket_not_found" } as const;
-    if (ticket.status === "ARCHIVED") return { kind: "archived" } as const;
-    if (CLOSED_EVENT_STATUSES.includes(event.status)) return { kind: "closed" } as const;
+    if (!readOnly && ticket.status === "ARCHIVED") return { kind: "archived" } as const;
+    if (!readOnly && CLOSED_EVENT_STATUSES.includes(event.status)) return { kind: "closed" } as const;
     return { kind: "ok", value: await work(tx, ticket) } as const;
-  });
+  }, !readOnly);
   if (!access || access.kind === "event_not_found") { res.status(404).json({ error: "Ticket not found" }); return null; }
   if (access.kind === "module_disabled") { res.status(409).json({ error: "Ticketing module is not enabled for this event" }); return null; }
   const inner = access.value;
@@ -460,7 +466,7 @@ router.get("/:id/seats", async (req, res) => {
   const seats = await runSeatChange(req, res, async (tx, ticket) => {
     const all = await seatMapForEvent(tx, ticket.eventId, new Date());
     return { seats: all.filter((seat) => seat.ticketTypeId === ticket.id), holders: await seatHoldersOfType(tx, ticket.id) };
-  });
+  }, { readOnly: true });
   if (!seats) return;
   return res.json(seats);
 });

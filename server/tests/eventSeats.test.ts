@@ -532,3 +532,19 @@ test("one account cannot hoard seats by opening many unpaid orders", async () =>
   const again = await buy(a, [{ eventTicketTypeId: box.id, quantity: 2, seatIds: [seats[3].id, seats[4].id] }]);
   assert.equal(again.status, 201, await again.clone().text());
 });
+
+test("after the event ends the organizer can still read the seat list but not change it", async () => {
+  await prisma.event.update({ where: { id: eventId }, data: { status: "COMPLETED" } });
+  try {
+    const list = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats`, { headers: owner() });
+    assert.equal(list.status, 200, await list.clone().text());
+    const body = await list.json() as { seats: unknown[]; holders: unknown[] };
+    assert.ok(body.seats.length > 0 && body.holders.length > 0, "seats and who sat where are returned");
+    const change = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, { method: "POST", headers: owner(), body: JSON.stringify({ section: "Late", rows: [{ row: "L", count: 1 }] }) });
+    assert.equal(change.status, 409);
+    const stranger = await fetch(`${baseUrl}/api/organizer/event-tickets/${ticketTypeId}/seats`, { headers: auth(visitors[0].token) });
+    assert.notEqual(stranger.status, 200, "a visitor still cannot read it");
+  } finally {
+    await prisma.event.update({ where: { id: eventId }, data: { status: "PUBLISHED" } });
+  }
+});
