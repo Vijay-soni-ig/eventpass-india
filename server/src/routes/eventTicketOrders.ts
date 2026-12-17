@@ -19,6 +19,9 @@ import { cleanSourceTag } from "../lib/trafficSource";
 import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
+/** Provider recorded on a ₹0 payment: no gateway is involved. Refunds and event cancellation already skip it. */
+const FREE_PAYMENT_PROVIDER = "free";
+
 const router = Router();
 router.use(requireAuth);
 
@@ -279,7 +282,8 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         ? await resolvePromoCode(tx, { eventId: current.eventId, code: parsed.data.promoCode, userId: current.userId, subtotal, now: new Date() })
         : null;
       const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: promo?.discountAmount ?? 0 });
-      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: checkoutAccount.provider.name, paymentAccountId: checkoutAccount.paymentAccountId, status: "created" } });
+      const isFree = breakdown.totalAmount === 0;
+      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.provider.name, paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
         data: { eventId: current.eventId, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
@@ -478,16 +482,17 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       // No gateway takes a fee on money paid straight to the organizer.
       const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: promo?.discountAmount ?? 0 });
       // A code that takes the whole price off makes a free order: no gateway, no UPI step.
-      const becomesFree = subtotal > 0 && breakdown.totalAmount === 0;
+      // Free from the start or made free by a code: either way nothing is charged and no gateway is involved.
+      const isFree = breakdown.totalAmount === 0;
       const newPaymentId = randomUUID();
       const payment = await tx.payment.create({ data: {
         ...pricingBreakdownToPaymentData(breakdown),
         id: newPaymentId,
         currency,
-        provider: becomesFree ? getPaymentProvider().name : checkoutAccount.providerName,
-        paymentAccountId: becomesFree ? null : checkoutAccount.paymentAccountId,
+        provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.providerName,
+        paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId,
         status: "created",
-        ...(direct && !becomesFree ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
+        ...(direct && !isFree ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
       } });
       paymentId = payment.id;
       const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
@@ -514,7 +519,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         await tx.eventCheckoutAnswer.createMany({ data: checkoutAnswers.map((answer) => ({ orderId: order.id, ...answer })) });
       }
       // Every hold of the order shares one timer. Paying in a UPI app and copying the reference takes a little longer.
-      const expiresAt = new Date(now.getTime() + (direct && !becomesFree ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
+      const expiresAt = new Date(now.getTime() + (direct && !isFree ? DIRECT_PAYMENT_SUBMIT_MINUTES : RESERVATION_TTL_MINUTES) * 60_000);
       for (const { ticket, quantity, seatIds } of tickets) {
         const created = await tx.eventTicketReservation.create({
           data: {

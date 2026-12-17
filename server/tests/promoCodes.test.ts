@@ -162,6 +162,9 @@ test("a fixed code is capped at the subtotal and a 100% code makes a free paid o
   assert.equal(hugeBody.order.status, "PAID");
   const tickets = await prisma.eventTicket.count({ where: { eventTicketOrderId: hugeBody.order.id } });
   assert.equal(tickets, 2, "tickets are issued for a fully discounted order");
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: hugeBody.order.paymentId } });
+  assert.equal(payment.provider, "free", "a fully discounted order never reaches a gateway");
+  assert.equal(payment.paymentAccountId, null);
 });
 
 test("unknown, inactive, expired and not-yet-active codes are refused with a reason", async () => {
