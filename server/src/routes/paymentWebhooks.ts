@@ -259,7 +259,10 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
     return res.status(400).json({ error: "Payment account mismatch" });
   }
 
-  if (payment && event.providerPaymentId && payment.providerPaymentId && payment.providerPaymentId !== event.providerPaymentId) {
+  // One gateway order can have several payment attempts. After a failed attempt the buyer may retry in the same
+  // checkout, so a later attempt with a new payment id is accepted for a failed payment (the account, amount and
+  // currency checks still apply). Any other payment stays bound to the attempt it recorded.
+  if (payment && payment.status !== "failed" && event.providerPaymentId && payment.providerPaymentId && payment.providerPaymentId !== event.providerPaymentId) {
     return res.status(400).json({ error: "Payment identity mismatch" });
   }
 

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PaymentStatus } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getProviderForPayment } from "./paymentAccounts";
 import { sendOpsAlert } from "./opsAlert";
@@ -27,6 +27,9 @@ export interface StuckPayment {
   currency: string;
 }
 
+/** Not yet paid here. "failed" too: a retry in the same checkout can be captured after an earlier attempt failed. */
+const OPEN_STATUSES: PaymentStatus[] = ["created", "pending", "failed"];
+
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -35,7 +38,7 @@ function asObject(value: unknown): Record<string, unknown> {
 export async function findStuckPayments(now = Date.now()): Promise<StuckPayment[]> {
   const candidates = await prisma.payment.findMany({
     where: {
-      status: { in: ["created", "pending"] },
+      status: { in: OPEN_STATUSES },
       providerOrderId: { not: null },
       provider: { not: "mock" },
       createdAt: { lte: new Date(now - STUCK_AFTER_MS), gte: new Date(now - STUCK_GIVE_UP_MS) },
@@ -67,7 +70,7 @@ export async function runStuckPaymentCheck(now = Date.now()): Promise<number> {
   let flagged = 0;
   for (const item of found) {
     const payment = await prisma.payment.findUnique({ where: { id: item.paymentId }, select: { status: true, metadata: true } });
-    if (!payment || (payment.status !== "created" && payment.status !== "pending")) continue;
+    if (!payment || !OPEN_STATUSES.includes(payment.status)) continue;
     const metadata = asObject(payment.metadata);
     if (metadata.stuck) continue;
     await prisma.payment.update({
@@ -89,7 +92,7 @@ export async function runStuckPaymentCheck(now = Date.now()): Promise<number> {
 /** Payments flagged by the check that are still unconfirmed, for the admin dashboard. */
 export async function listFlaggedStuckPayments(): Promise<Array<{ id: string; createdAt: Date; amount: number }>> {
   const rows = await prisma.payment.findMany({
-    where: { status: { in: ["created", "pending"] }, metadata: { path: ["stuck"], not: Prisma.AnyNull } },
+    where: { status: { in: OPEN_STATUSES }, metadata: { path: ["stuck"], not: Prisma.AnyNull } },
     orderBy: { createdAt: "asc" },
     take: 50,
     select: { id: true, createdAt: true, amount: true },

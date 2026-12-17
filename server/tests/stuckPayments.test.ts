@@ -16,7 +16,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-async function openPayment(label: string, ageMinutes: number, status: "created" | "pending" | "paid" = "pending") {
+async function openPayment(label: string, ageMinutes: number, status: "created" | "pending" | "paid" | "failed" = "pending") {
   const payment = await prisma.payment.create({
     data: {
       amount: 500, currency: "INR", provider: "razorpay", providerOrderId: `order_stuck_${label}_${ts}`, status,
@@ -53,6 +53,28 @@ test("a captured payment still open here is flagged once; recent, uncaptured and
   assert.ok(!(await listFlaggedStuckPayments()).some((row) => row.id === recent.id || row.id === abandoned.id || row.id === paid.id));
 
   // Once the normal path confirms it, it leaves the list.
+  await prisma.payment.update({ where: { id: stuck.id }, data: { status: "paid" } });
+  assert.ok(!(await listFlaggedStuckPayments()).some((row) => row.id === stuck.id));
+});
+
+test("a payment marked failed here whose retry was captured at the gateway is flagged", async () => {
+  const retried = await openPayment("stuck-retry", 90, "failed");
+  const reallyFailed = await openPayment("dead", 90, "failed");
+  MockPaymentProvider.prototype.fetchOrderPayments = async function (orderId: string) {
+    if (orderId.startsWith("order_stuck_stuck-retry")) {
+      return [
+        { providerPaymentId: `pay_a_${orderId}`, providerOrderId: orderId, status: "failed", amount: 500, currency: "INR", raw: {} },
+        { providerPaymentId: `pay_b_${orderId}`, providerOrderId: orderId, status: "captured", amount: 500, currency: "INR", raw: {} },
+      ];
+    }
+    return [{ providerPaymentId: `pay_${orderId}`, providerOrderId: orderId, status: "failed", amount: 500, currency: "INR", raw: {} }];
+  };
+  const found = (await findStuckPayments()).filter((item) => ids.includes(item.paymentId));
+  assert.deepEqual(found.map((item) => item.paymentId), [retried.id]);
+  await runStuckPaymentCheck();
+  assert.ok((await listFlaggedStuckPayments()).some((row) => row.id === retried.id));
+  assert.ok(!(await listFlaggedStuckPayments()).some((row) => row.id === reallyFailed.id));
+  const stuck = retried;
   await prisma.payment.update({ where: { id: stuck.id }, data: { status: "paid" } });
   assert.ok(!(await listFlaggedStuckPayments()).some((row) => row.id === stuck.id));
 });
