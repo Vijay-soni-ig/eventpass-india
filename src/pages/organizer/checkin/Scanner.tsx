@@ -292,7 +292,8 @@ export default function OrganizerScanner() {
         )}
       </div>
 
-      {selectedEventId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
+      {/* Event ticket types (and their areas) exist only for events that are not an exhibition's own event. */}
+      {selectedEventId && !linkedExhibitionId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
 
       {selectedEventId && summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Check-in summary">
