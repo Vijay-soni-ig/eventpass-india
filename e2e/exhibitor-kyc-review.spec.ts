@@ -72,8 +72,9 @@ test("exhibitor submits KYC documents and Super Admin reviews and verifies them"
   await queueRow.getByRole("link", { name: "Review documents" }).click();
 
   await expect(adminPage.getByRole("heading", { name: "Unnamed business" })).toBeVisible();
-  await expect(adminPage.getByLabel("Business").getByText("KYC E2E Exhibitor", { exact: true })).toBeVisible();
-  await adminPage.getByRole("tab", { name: "KYC" }).click();
+  // The queue opens the exhibitor straight on the KYC tab, with the documents to review.
+  await expect(adminPage).toHaveURL(/\?tab=kyc$/);
+  await expect(adminPage.getByRole("tab", { name: "KYC" })).toHaveAttribute("aria-selected", "true");
   await adminPage.getByRole("button", { name: "Start review" }).click();
   await expect(adminPage.getByText(/under review/i).first()).toBeVisible();
   // Every submitted document is approved individually; KYC becomes verified once the last one is.
