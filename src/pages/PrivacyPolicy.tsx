@@ -66,7 +66,7 @@ const PrivacyPolicy = () => {
 
       <h2>5. Cookies and storage in your browser</h2>
       <p>
-        ExhibitTix does not use advertising or analytics cookies. To keep you signed in and remember choices, the Platform stores a sign-in
+        ExhibitTix does not use advertising cookies. With your permission only (the choice shown the first time you visit), we load Google Tag Manager to measure anonymous usage. It is never loaded on sign-in, password-reset, account, ticket-purchase or payment pages, and you can say no without losing anything. To change your mind, clear this site&apos;s data in your browser. To keep you signed in and remember choices, the Platform stores a sign-in
         token and a few preferences (for example your display currency) in your browser&apos;s local storage. Sign-in sessions expire after 8 hours.
         You can clear this in your browser, which signs you out. Third parties such as Razorpay&apos;s checkout may set their own cookies on their pages under their own policies.
       </p>

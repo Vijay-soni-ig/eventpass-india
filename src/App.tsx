@@ -1,6 +1,7 @@
 import { SourceCapture } from "@/components/SourceCapture";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
+import { CookieNotice } from "@/components/CookieNotice";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -176,6 +177,7 @@ const App = () => (
             <EmailVerificationBanner />
             <SourceCapture />
             <InstallPrompt />
+            <CookieNotice />
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
