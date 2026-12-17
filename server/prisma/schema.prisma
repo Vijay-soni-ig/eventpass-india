@@ -2750,6 +2750,8 @@ model EventTicketType {
   saleEndsAt         DateTime?
   status             EventTicketTypeStatus    @default(ACTIVE)
   sortOrder          Int                      @default(0)
+  /// Where this ticket works inside the event (for example "Concert hall", "Expo ground"). Empty = everywhere.
+  accessZones        String[]                 @default([])
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   reservations       EventTicketReservation[]
@@ -2950,6 +2952,8 @@ model EventTicketCheckIn {
   scannedByUserId String                   @map("scanned_by_user_id")
   scannedByUser   User                     @relation("EventTicketCheckInScanner", fields: [scannedByUserId], references: [id], onDelete: Restrict, map: "event_ticket_check_ins_scanner_fkey")
   method          EventTicketCheckInMethod @default(QR)
+  /// The entrance this scan was at, for events whose tickets are limited to zones. Null otherwise.
+  zone            String?
   scannedAt       DateTime                 @default(now()) @map("scanned_at")
   createdAt       DateTime                 @default(now()) @map("created_at")
 
