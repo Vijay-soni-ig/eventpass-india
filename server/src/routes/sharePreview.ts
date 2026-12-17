@@ -40,8 +40,10 @@ router.get("/share/event/:id", async (req, res) => {
         where: { id, status: "PUBLISHED", visibility: "public", archivedAt: null },
         select: {
           id: true, title: true, description: true, coverImageUrl: true, startDate: true, endDate: true,
-          venue: true, city: true, seoTitle: true, seoDescription: true, seoImageUrl: true,
+          venue: true, city: true, seoTitle: true, seoDescription: true, seoImageUrl: true, attendanceMode: true,
           organizer: { select: { name: true } },
+          // Only what a buyer can actually see and buy: active ticket types of this event.
+          ticketTypes: { where: { status: "ACTIVE" }, orderBy: { sortOrder: "asc" }, select: { name: true, price: true, currency: true, saleStartsAt: true, saleEndsAt: true }, take: 20 },
         },
       })
     : null;
@@ -58,6 +60,20 @@ router.get("/share/event/:id", async (req, res) => {
   const description = clip(found.seoDescription?.trim() || [facts, found.description ?? ""].filter(Boolean).join(". ") || `${found.title} on ExhibitTix.`, 200);
   const image = absoluteUrl(found.seoImageUrl || found.coverImageUrl);
 
+  const now = new Date();
+  const onSale = found.ticketTypes.filter((t) => (!t.saleStartsAt || t.saleStartsAt <= now) && (!t.saleEndsAt || t.saleEndsAt >= now));
+  const offers = onSale.map((t) => ({
+    "@type": "Offer",
+    name: t.name,
+    price: Number(t.price).toFixed(2),
+    priceCurrency: t.currency,
+    availability: "https://schema.org/InStock",
+    url,
+    ...(t.saleStartsAt ? { validFrom: t.saleStartsAt.toISOString() } : {}),
+  }));
+  const attendanceMode = { IN_PERSON: "Offline", ONLINE: "Online", HYBRID: "Mixed" }[found.attendanceMode] ?? "Offline";
+  // Online events have no street address; the join link is for ticket holders and is never put on a public page.
+  const placeLd = where && found.attendanceMode !== "ONLINE" ? { location: { "@type": "Place", name: found.venue ?? found.city, address: where } } : {};
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Event",
@@ -65,11 +81,16 @@ router.get("/share/event/:id", async (req, res) => {
     description,
     image: [image],
     url,
+    eventStatus: "https://schema.org/EventScheduled",
+    eventAttendanceMode: `https://schema.org/${attendanceMode}EventAttendanceMode`,
     ...(found.startDate ? { startDate: found.startDate.toISOString().slice(0, 10) } : {}),
     ...(found.endDate ? { endDate: found.endDate.toISOString().slice(0, 10) } : {}),
-    ...(where ? { location: { "@type": "Place", name: found.venue ?? found.city, address: where } } : {}),
+    ...placeLd,
+    ...(offers.length ? { offers } : {}),
     organizer: { "@type": "Organization", name: found.organizer.name },
   };
+  const priceText = (t: { name: string; price: unknown; currency: string }) =>
+    `${t.name}: ${Number(t.price) === 0 ? "Free" : `${t.currency === "INR" ? "₹" : `${t.currency} `}${Number(t.price).toLocaleString("en-IN")}`}`;
 
   const e = escapeXml;
   const html = `<!doctype html>
@@ -95,7 +116,9 @@ router.get("/share/event/:id", async (req, res) => {
 <body>
 <h1>${e(found.title)}</h1>
 ${facts ? `<p>${e(facts)}</p>` : ""}
+${found.description ? `<p>${e(clip(found.description, 1500))}</p>` : ""}
 <p>Organized by ${e(found.organizer.name)}</p>
+${onSale.length ? `<h2>Tickets</h2><ul>${onSale.map((t) => `<li>${e(priceText(t))}</li>`).join("")}</ul>` : ""}
 <p><a href="${e(url)}">View event and get tickets on ExhibitTix</a></p>
 </body>
 </html>
