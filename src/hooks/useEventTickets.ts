@@ -15,6 +15,7 @@ export interface OrganizerEventTicket {
   capacity: number;
   maxPerOrder: number;
   maxPerAttendee: number | null;
+  lowStockPercent?: number;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   status: EventTicketStatus;

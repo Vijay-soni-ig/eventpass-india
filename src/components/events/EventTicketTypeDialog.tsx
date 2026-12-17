@@ -25,13 +25,14 @@ const FIELD_IDS: Record<TicketFormField, string> = {
   capacity: "ticket-capacity",
   maxPerOrder: "ticket-max-per-order",
   maxPerAttendee: "ticket-max-per-attendee",
+  lowStockPercent: "ticket-low-stock",
   saleStartsAt: "ticket-sale-starts",
   saleEndsAt: "ticket-sale-ends",
   available: "ticket-available",
 };
 
 // The order the fields appear in, used to move focus to the first one with an error.
-const FIELD_ORDER: TicketFormField[] = ["name", "description", "price", "capacity", "maxPerOrder", "maxPerAttendee", "saleStartsAt", "saleEndsAt"];
+const FIELD_ORDER: TicketFormField[] = ["name", "description", "price", "capacity", "maxPerOrder", "maxPerAttendee", "lowStockPercent", "saleStartsAt", "saleEndsAt"];
 
 function Field({ field, label, required, hint, error, children }: { field: TicketFormField; label: string; required?: boolean; hint?: string; error?: string; children: ReactNode }) {
   const id = FIELD_IDS[field];
@@ -151,6 +152,9 @@ export default function EventTicketTypeDialog({ open, onOpenChange, eventId, tic
             </Field>
             <Field field="maxPerAttendee" label="Maximum per attendee" hint="Optional. Leave empty for no limit" error={errors.maxPerAttendee}>
               <Input {...describe("maxPerAttendee", true)} type="number" inputMode="numeric" min={1} max={TICKET_LIMITS.perOrderMax} step="1" value={values.maxPerAttendee} onChange={(e) => set("maxPerAttendee", e.target.value)} />
+            </Field>
+            <Field field="lowStockPercent" label="Show Filling fast at (%)" hint="Visitors see Filling fast when this percent of tickets or less is left. 0 turns it off" error={errors.lowStockPercent}>
+              <Input {...describe("lowStockPercent", true)} type="number" inputMode="numeric" min={0} max={50} step="1" value={values.lowStockPercent} onChange={(e) => set("lowStockPercent", e.target.value)} />
             </Field>
             <Field field="saleStartsAt" label="Sales start" hint="Optional. Leave empty to open now" error={errors.saleStartsAt}>
               <Input {...describe("saleStartsAt", true)} type="datetime-local" value={values.saleStartsAt} onChange={(e) => set("saleStartsAt", e.target.value)} />

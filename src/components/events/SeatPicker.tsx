@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Accessibility, List, Map as MapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { usePublicSeats } from "@/hooks/usePublicSeats";
 import { findSeatsTogether, groupSeats, placeSeats, seatAriaLabel, toggleSeatWithCompanion, type PlacedSeat } from "@/lib/seatMap";
 import SeatCanvas from "@/components/events/SeatCanvas";
+
+const MAX_QUICK_COUNT = 10;
 
 const LIST_STATE_CLASS = {
   available: "border-border bg-background hover:border-primary hover:bg-primary/10",
@@ -18,17 +18,21 @@ const LIST_STATE_CLASS = {
  * The seat map of one ticket type. The visitor taps seats on the hall map (zoom and drag for a big hall), or uses the
  * plain list. The server decides who gets a seat; the map only shows what is free right now.
  */
-export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected, max, onChange }: {
+export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLabel, lowStock, selected, max, onChange }: {
   eventId: string;
   ticketTypeId: string;
   ticketName: string;
+  /** The price of one seat in this section, for example "₹410" or "Free". */
+  priceLabel?: string;
+  /** The server says this section is nearly sold out. */
+  lowStock?: boolean;
   selected: string[];
   max: number;
   onChange: (seatIds: string[]) => void;
 }) {
   const { data, isLoading, isError, refetch } = usePublicSeats(eventId);
   const [mode, setMode] = useState<"map" | "list">("map");
-  const [together, setTogether] = useState(2);
+  const [want, setWant] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   const typeSeats = useMemo(() => (data?.seats ?? []).filter((seat) => seat.ticketTypeId === ticketTypeId), [data, ticketTypeId]);
   // The map shows the whole hall so the visitor sees where the stage and other sections are; only this type can be picked.
@@ -40,15 +44,24 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
   if (isError) return <p role="alert" className="px-4 pb-4 text-sm text-destructive">We couldn't load the seats. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></p>;
   if (sections.length === 0) return <p className="px-4 pb-4 text-sm text-muted-foreground">No seats are on sale right now.</p>;
 
-  const findTogether = () => {
-    const count = Math.max(1, Math.min(together, max));
+  const limit = want === null ? max : Math.min(want, max);
+  const countChoices = Array.from({ length: Math.min(max, MAX_QUICK_COUNT) }, (_, index) => index + 1);
+
+  // "How many seats?" first, like a cinema: the best free seats side by side are picked, and the visitor can still change them on the map.
+  const chooseCount = (count: number) => {
+    setWant(count);
     const ids = findSeatsTogether(typeSeats, count);
-    if (ids.length === 0) setNotice(`No ${count} seats side by side are free. Pick seats on the map instead.`);
-    else { setNotice(""); onChange(ids); }
+    if (ids.length === 0) {
+      setNotice(`No ${count} seat${count === 1 ? " is" : "s side by side are"} free. Pick seats on the map instead.`);
+      onChange([]);
+    } else {
+      setNotice("");
+      onChange(ids);
+    }
   };
 
   const choose = (seatId: string) => {
-    const result = toggleSeatWithCompanion(typeSeats, selected, seatId, max);
+    const result = toggleSeatWithCompanion(typeSeats, selected, seatId, limit);
     setNotice(result.notice);
     if (result.selected !== selected) onChange(result.selected);
   };
@@ -65,19 +78,27 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
   return (
     <div className="space-y-3 border-t px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Choose up to {max} seat{max === 1 ? "" : "s"} for {ticketName}. {selected.length} chosen, {available} free.</p>
+        <div className="space-y-1">
+          <p className="text-sm font-medium">{ticketName}{priceLabel ? ` · ${priceLabel}` : ""}{lowStock && available > 0 && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-ink">Filling fast</span>}</p>
+          <p className="text-sm text-muted-foreground">Choose up to {limit} seat{limit === 1 ? "" : "s"}. {selected.length} chosen, {available} free.</p>
+        </div>
         <Button type="button" size="sm" variant="outline" onClick={() => setMode(mode === "map" ? "list" : "map")}>
           {mode === "map" ? <><List className="mr-2 h-4 w-4" />Use a simple list</> : <><MapIcon className="mr-2 h-4 w-4" />Show the hall map</>}
         </Button>
       </div>
 
       {max > 1 && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="grid gap-1">
-            <Label htmlFor={`together-${ticketTypeId}`} className="text-xs text-muted-foreground">Seats side by side</Label>
-            <Input id={`together-${ticketTypeId}`} type="number" min={1} max={max} value={together} onChange={(event) => setTogether(Number(event.target.value) || 1)} className="w-20" />
+        <div className="space-y-2">
+          <div role="group" aria-label="How many seats?" className="space-y-1.5">
+            <p className="text-sm font-medium">How many seats?</p>
+            <div className="flex flex-wrap gap-1.5">
+              {countChoices.map((count) => (
+                <Button key={count} type="button" size="sm" variant={want === count ? "default" : "outline"} aria-pressed={want === count} aria-label={`${count} seat${count === 1 ? "" : "s"}`} onClick={() => chooseCount(count)} className="h-9 min-w-9 px-3">
+                  {count}
+                </Button>
+              ))}
+            </div>
           </div>
-          <Button type="button" size="sm" variant="secondary" onClick={findTogether}>Find best seats together</Button>
           {selected.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => { setNotice(""); onChange([]); }}>Clear my seats</Button>}
         </div>
       )}
@@ -98,7 +119,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, selected
       ) : (
         sections.map((section) => (
           <div key={section.section} role="group" aria-label={section.section} className="space-y-2">
-            <p className="text-sm font-semibold">{section.section}</p>
+            <p className="text-sm font-semibold">{section.section}{priceLabel ? ` · ${priceLabel}` : ""}</p>
             <div className="overflow-x-auto pb-2">
               <div className="inline-grid gap-1.5">
                 {section.rows.map((row) => (

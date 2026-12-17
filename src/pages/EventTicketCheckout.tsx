@@ -46,6 +46,8 @@ type TicketType = {
   accessZones?: string[];
   /** Sold by choosing seats on the seat map instead of a quantity. */
   seated?: boolean;
+  /** The server says most of this ticket is gone, so the card shows Filling fast. */
+  lowStock?: boolean;
   remaining: number;
   soldOut: boolean;
 };
@@ -420,13 +422,13 @@ export default function EventTicketCheckout() {
                     return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : ticket.soldOut ? "" : "hover:border-primary/50"} `}>
                       <button type="button" disabled={ticket.soldOut} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${ticket.soldOut ? "cursor-not-allowed opacity-60" : ""}`}>
                         <div className="flex items-start justify-between gap-4">
-                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}</p></div>
+                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}{ticket.lowStock && !ticket.soldOut && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}</p></div>
                           <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                         </div>
                         <span className="sr-only">{ticket.seated ? ", choose your seats below" : count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
                       </button>
                       {ticket.soldOut && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
-                      {ticket.seated && !ticket.soldOut && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
+                      {ticket.seated && !ticket.soldOut && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} priceLabel={Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`} lowStock={ticket.lowStock} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
                       {count > 0 && !registrationId && !ticket.seated && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                         <span className="text-xs text-muted-foreground">Maximum {max} per order</span>
                         <div className="flex items-center gap-3">
@@ -458,7 +460,20 @@ export default function EventTicketCheckout() {
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
                 {mobileTotal}
                 <Button className="w-full" size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || seatsMissing || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
+                {basketLines.length > 0 && <div className="h-20 lg:hidden" aria-hidden="true" />}
               </>}
+
+              {step === "select" && basketLines.length > 0 && (
+                <div role="region" aria-label="Your order" className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+                  <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
+                    <div className="min-w-0" aria-live="polite">
+                      <p className="text-xs text-muted-foreground">{totalQuantity} ticket{totalQuantity === 1 ? "" : "s"}{seatsMissing ? ", choose your seats" : ""}</p>
+                      <p className="text-lg font-bold">{pricingReady ? (total <= 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}</p>
+                    </div>
+                    <Button size="lg" onClick={beginCheckout} disabled={seatsMissing || checkoutUnavailable || !visitDateValid || !pricingReady}>{pricingReady && total <= 0 ? "Review order" : "Review and pay"}</Button>
+                  </div>
+                </div>
+              )}
 
               {step === "details" && <>
                 {user && <div className="flex items-center gap-3 rounded-lg bg-primary/5 border border-primary/10 p-4"><User className="h-5 w-5 text-primary"/><div><p className="font-medium">Signed in</p><p className="text-sm text-muted-foreground">{user.email}</p></div></div>}

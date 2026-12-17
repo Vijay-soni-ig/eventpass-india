@@ -2758,6 +2758,8 @@ model EventTicketType {
   sortOrder          Int                      @default(0)
   /// Where this ticket works inside the event (for example "Concert hall", "Expo ground"). Empty = everywhere.
   accessZones        String[]                 @default([])
+  /// Visitors see "Filling fast" when this share (percent) of the capacity or less is left. 0 never shows it.
+  lowStockPercent    Int                      @default(20)
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   reservations       EventTicketReservation[]

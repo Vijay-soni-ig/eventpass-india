@@ -1732,6 +1732,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
           maxPerOrder: true,
           maxPerAttendee: true,
           accessZones: true,
+          lowStockPercent: true,
           _count: { select: { seats: true } },
           saleStartsAt: true,
           saleEndsAt: true,
@@ -1836,9 +1837,11 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       eventTicketTypeId: ticket.id,
     }, now);
     const remaining = ticket.capacity - usage.totalConsumedQuantity;
-    const { _count, ...publicTicket } = ticket;
+    const { _count, lowStockPercent, ...publicTicket } = ticket;
     return {
       ...publicTicket,
+      /** The organizer's "Filling fast" rule, decided here so the label can't be faked in the browser. */
+      lowStock: remaining > 0 && lowStockPercent > 0 && remaining * 100 <= ticket.capacity * lowStockPercent,
       /** Sold by choosing a seat on the seat map. */
       seated: _count.seats > 0,
       remaining: Math.max(0, remaining),
