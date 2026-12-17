@@ -128,4 +128,24 @@ test("exhibitor payment history is limited to owner and admin roles", async () =
     });
     assert.equal(staffResponse.status, index === 0 ? 403 : 404, `staff must not read ${endpoint}`);
   }
+
+  // The refunded stall goes to another exhibitor, with the organizer's buyer details and a hold note on it.
+  // The first exhibitor's history must show neither, nor the organizer's settlement split or the gateway response.
+  const rival = await applyAsExhibitor(baseUrl, organizer.firstExhibitionId, "payment-visibility-rival", ts);
+  await prisma.stall.update({
+    where: { id: stall.body.stall.id },
+    data: { exhibitionExhibitorId: rival.participationId, buyerName: "Rival Traders", buyerEmail: `rival-${ts}@example.com`, heldForId: rival.participationId, holdNote: "Kept for Rival Traders" },
+  });
+  await prisma.payment.update({ where: { id: payment.body.payment.id }, data: { metadata: { gatewaySecretish: "raw provider response" } } });
+  for (const endpoint of endpoints) {
+    const response = await fetch(`${baseUrl}${endpoint}`, { headers: { Authorization: `Bearer ${owner.token}` } });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    for (const leaked of ["Rival Traders", `rival-${ts}@example.com`, rival.participationId, "raw provider response", "organizerAmount", "platformRevenueAmount", "gatewayFeeAmount", "paymentAccountId", "ownerId", "heldForId", "holdNote"]) {
+      assert.ok(!text.includes(leaked), `${endpoint} must not return ${leaked}`);
+    }
+    const body = JSON.parse(text) as { bookings: Array<{ stall: { code: string }; payment: { amount: string; status: string } }> };
+    assert.ok(body.bookings[0].stall.code, "the stall code is still shown");
+    assert.equal(body.bookings[0].payment.status, "refunded");
+  }
 });

@@ -1097,6 +1097,28 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   }
 });
 
+// What an exhibitor may see of its own stall bookings. The stall row is the live one: after a cancelled booking
+// it can belong to another exhibitor or carry the organizer's hold for one, so only its descriptive fields are
+// returned. The payment omits the organizer's settlement split and the raw gateway response.
+const EXHIBITOR_BOOKING_SELECT = {
+  id: true,
+  stallId: true,
+  exhibitionId: true,
+  buyerUserId: true,
+  buyerName: true,
+  buyerEmail: true,
+  amountPaid: true,
+  paymentStatus: true,
+  paymentId: true,
+  exhibitionExhibitorId: true,
+  discountAmount: true,
+  createdAt: true,
+  updatedAt: true,
+  payment: { select: { id: true, amount: true, baseAmount: true, currency: true, gateway: true, gatewayRefId: true, provider: true, status: true, refundedAmount: true, failureReason: true, createdAt: true, updatedAt: true } },
+  stall: { select: { id: true, code: true, stallType: true, size: true, zone: true, price: true } },
+  addOnItems: { select: { id: true, exhibitionAddOnId: true, name: true, description: true, unitPrice: true, quantity: true, lineTotal: true, createdAt: true } },
+} satisfies Prisma.StallBookingSelect;
+
 // -------- 9. Stall payments across ALL of the caller's own participations --------
 //
 // Phase 21B (P0-2 fix): the exhibitor "Sales" page previously read
@@ -1125,7 +1147,7 @@ router.get("/payments", async (req, res) => {
       return businessIds.length
         ? await tx.stallBooking.findMany({
             where: { exhibitionExhibitor: { exhibitorBusinessId: { in: businessIds } } },
-            include: { payment: true, stall: true, exhibition: true, addOnItems: true },
+            select: { ...EXHIBITOR_BOOKING_SELECT, exhibition: { select: { id: true, name: true, city: true, venue: true, startDate: true, endDate: true, status: true } } },
             orderBy: { createdAt: "desc" },
           })
         : [];
@@ -1164,7 +1186,7 @@ router.get("/:id/payments", async (req, res) => {
       if (!participation) return null;
       return tx.stallBooking.findMany({
         where: { exhibitionExhibitorId: participation.id },
-        include: { payment: true, stall: true, addOnItems: true },
+        select: EXHIBITOR_BOOKING_SELECT,
         orderBy: { createdAt: "desc" },
       });
     },
