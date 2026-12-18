@@ -143,7 +143,7 @@ app.use(express.json({ limit: "1mb" }));
 // Enforce the persisted platform maintenance switch for API traffic while keeping
 // health checks, authentication, and RBAC-protected platform administration available.
 app.use(enforcePlatformMaintenanceMode);
-if (!isS3Storage()) { app.use("/uploads/exhibitor-documents", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/participant-media-private", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads", express.static(path.join(__dirname, "..", "uploads"), { fallthrough: true, setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff") })); }
+if (!isS3Storage()) { app.use("/uploads/exhibitor-documents", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/participant-media-private", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/participant-documents", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads", express.static(path.join(__dirname, "..", "uploads"), { fallthrough: true, setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff") })); }
 app.use("/api/storage", storageRouter); app.get("/api/health", (_req, res) => res.json({ ok: true })); app.get("/api/health/ready", async (_req, res) => { try { await prisma.$queryRaw`SELECT 1`; const schemaChecks = await prisma.$queryRaw<Array<{ exhibitionHalls: number; floorPlanHallId: number; organizerOnboardingActivation: number; plansTable: number }>>`
       SELECT
         EXISTS (

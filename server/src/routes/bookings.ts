@@ -43,10 +43,15 @@ router.get("/tickets/:id/qr", async (req, res) => {
   res.json({ qrCode: booking.qrCode, qrImage });
 });
 
+// A buyer's own bookings: the exhibition without the organizer's internal user id, and only the descriptive
+// fields of the stall (the stall row is the live one, so after a cancelled booking it can belong to someone else).
+const BUYER_EXHIBITION = { omit: { ownerId: true } } as const;
+const BUYER_STALL = { select: { id: true, code: true, stallType: true, size: true, zone: true, price: true } } as const;
+
 router.get("/tickets/mine", async (req, res) => {
   const bookings = await prisma.ticketBooking.findMany({
     where: { buyerUserId: req.user!.id },
-    include: { exhibition: true, ticketType: true },
+    include: { exhibition: BUYER_EXHIBITION, ticketType: true },
     orderBy: { createdAt: "desc" },
   });
   res.json({ bookings });
@@ -63,7 +68,7 @@ router.get("/tickets/mine", async (req, res) => {
 router.get("/tickets/:id", async (req, res) => {
   const booking = await prisma.ticketBooking.findFirst({
     where: { id: req.params.id, buyerUserId: req.user!.id },
-    include: { exhibition: true, ticketType: true },
+    include: { exhibition: BUYER_EXHIBITION, ticketType: true },
   });
   if (!booking) return res.status(404).json({ error: "Booking not found" });
   res.json({ booking });
@@ -401,7 +406,7 @@ router.get("/ticket-types", requireOrganizerAccess, async (req, res) => {
 router.get("/stalls/mine", async (req, res) => {
   const bookings = await prisma.stallBooking.findMany({
     where: { buyerUserId: req.user!.id },
-    include: { exhibition: true, stall: true },
+    include: { exhibition: BUYER_EXHIBITION, stall: BUYER_STALL },
     orderBy: { createdAt: "desc" },
   });
   res.json({ bookings });
