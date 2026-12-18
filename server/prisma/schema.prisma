@@ -2681,6 +2681,8 @@ model Event {
 
   seriesMembership EventSeriesEvent?
   interests        EventInterest[]
+  seats            EventSeat[]
+  seatLayout       EventSeatLayout?
 
   @@index([organizerId])
   @@index([ownerId])
@@ -2693,8 +2695,6 @@ model Event {
   @@index([attendanceMode])
   @@index([startDate])
   @@map("events")
-  seats EventSeat[]
-  seatLayout EventSeatLayout?
 }
 
 model VisitorPreference {
@@ -2904,6 +2904,9 @@ model EventTicket {
   /// The seat this ticket sits in, as printed ("Stalls, row C, seat 12"). Null for tickets without a seat.
   seatLabel          String?               @map("seat_label")
   seats              EventSeat[]
+  /// The QR code of the old exhibition booking this ticket was converted from (first ticket of the group only),
+  /// so a QR emailed before the conversion still opens the door.
+  legacyQrCode       String?               @unique @map("legacy_qr_code")
 
   @@index([userId, status, createdAt])
   @@index([eventId, status])
@@ -3032,34 +3035,36 @@ model EventPromoCode {
 }
 
 model EventTicketOrder {
-  id             String                   @id @default(uuid())
-  promoCodeId    String?
-  promoCode      EventPromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
+  id                    String                   @id @default(uuid())
+  promoCodeId           String?
+  promoCode             EventPromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
   /// Money taken off by the promo code (subtotal stays the undiscounted price).
-  discountAmount Decimal                  @default(0) @db.Decimal(10, 2)
-  eventId        String
-  event          Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  discountAmount        Decimal                  @default(0) @db.Decimal(10, 2)
+  eventId               String
+  event                 Event                    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   /// One reservation per ticket type in this order.
-  reservations   EventTicketReservation[] @relation("EventTicketOrderReservations")
-  userId         String
-  user           User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  paymentId      String                   @unique
-  payment        Payment                  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  quantity       Int
+  reservations          EventTicketReservation[] @relation("EventTicketOrderReservations")
+  userId                String
+  user                  User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  paymentId             String                   @unique
+  payment               Payment                  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  quantity              Int
   /// Null when the order mixes ticket types; each reservation keeps its own unitPrice.
-  unitPrice      Decimal?                 @db.Decimal(10, 2)
-  subtotal       Decimal                  @db.Decimal(10, 2)
-  totalAmount    Decimal                  @db.Decimal(10, 2)
-  currency       String                   @default("INR")
-  status         EventTicketOrderStatus   @default(PAYMENT_PENDING)
-  idempotencyKey String?
+  unitPrice             Decimal?                 @db.Decimal(10, 2)
+  subtotal              Decimal                  @db.Decimal(10, 2)
+  totalAmount           Decimal                  @db.Decimal(10, 2)
+  currency              String                   @default("INR")
+  status                EventTicketOrderStatus   @default(PAYMENT_PENDING)
+  idempotencyKey        String?
   /// Where the buyer came from (utm_source / utm_campaign on the link they followed), cleaned to a-z 0-9 _ -.
-  source         String?                  @db.VarChar(40)
-  campaign       String?                  @db.VarChar(40)
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @updatedAt
-  tickets        EventTicket[]
-  answers        EventCheckoutAnswer[]
+  source                String?                  @db.VarChar(40)
+  campaign              String?                  @db.VarChar(40)
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  tickets               EventTicket[]
+  answers               EventCheckoutAnswer[]
+  /// The old exhibition booking (ticket_bookings) this order was converted from. See lib/legacyTicketConversion.ts.
+  legacyTicketBookingId String?                  @unique @map("legacy_ticket_booking_id")
 
   @@unique([userId, idempotencyKey])
   @@index([eventId, status, createdAt])
@@ -4270,7 +4275,6 @@ model UserRecoveryCode {
   @@map("user_recovery_codes")
 }
 
-
 /// One seat of a seated event (theatre, auditorium). Its ticket type is its price band. A seat is free when no
 /// live ticket sits in it and no unexpired reservation holds it; both are checked in one atomic UPDATE.
 model EventSeat {
@@ -4314,16 +4318,16 @@ model EventSeat {
 
 /// The stage (or screen) and canvas of one event's hall map. Optional; the map has defaults.
 model EventSeatLayout {
-  id            String   @id @default(uuid())
-  eventId       String   @unique
-  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  stageLabel    String   @default("Stage")
-  stageX        Float    @default(350)
-  stageY        Float    @default(20)
-  stageWidth    Float    @default(300)
-  stageHeight   Float    @default(60)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id          String   @id @default(uuid())
+  eventId     String   @unique
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stageLabel  String   @default("Stage")
+  stageX      Float    @default(350)
+  stageY      Float    @default(20)
+  stageWidth  Float    @default(300)
+  stageHeight Float    @default(60)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@map("event_seat_layouts")
 }

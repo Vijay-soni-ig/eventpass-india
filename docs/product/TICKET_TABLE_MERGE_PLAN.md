@@ -1,0 +1,54 @@
+# One ticket system: moving exhibition bookings onto Event checkout
+
+Status: planned 2026-12-19, owner approved starting it. Work happens as separate PRs, each with full CI.
+
+## Why
+Visitor tickets live in two places. Exhibition tickets bought before the Event checkout existed are rows in
+`ticket_bookings` (one row per order, one QR for the whole group). Every ticket since then is an
+`event_ticket_orders` order with one `event_tickets` row per person. Nothing writes `ticket_bookings` any more, but
+37 server files still read it next to the new tables, and about 48 files carry "legacy/UNION" code. Most "numbers
+don't match" bugs fixed in December (#1258, #1286, #1322-#1328, #1332, #1362) were a screen that forgot one side.
+
+Nothing is deployed, so the old table holds only seed and test rows (17 in the dev database, 3 of them groups of up
+to 4). No customer money record is being moved.
+
+## What a booking becomes
+For each `ticket_bookings` row on an exhibition with a linked Event:
+
+| Old | New |
+|---|---|
+| booking | one `event_ticket_orders` row on the linked Event, same buyer, amounts, status and created date |
+| booking's payment | the same `payments` row, linked to the order; a booking with no payment gets a provider `free` payment |
+| ticket type | its mirrored `event_ticket_types` row (`legacyTicketTypeId`), created if missing |
+| visit date | an `event_ticket_reservations` row (status CONVERTED) carrying the visit date and quantity |
+| quantity N | N `event_tickets`, each with its own code; status from payment and check-in (paid → ACTIVE/USED, refunded → REFUNDED, cancelled/failed → CANCELLED) |
+| booking `qrCode` | kept as `legacy_qr_code` on the group's first ticket, so a QR already emailed still opens the door and checks the whole group in |
+| `check_ins` rows | `event_ticket_check_ins` rows on that ticket (scanner unknown → the event owner, method MANUAL) |
+| `leads.ticketBookingId` | stays until leads are merged (separate step); also gets the new ticket id |
+
+Decisions:
+- A booking with no buyer account is matched to an account by attendee email; with no match it is reported and left
+  out (none exist outside test fixtures).
+- The conversion is a TypeScript script (`server/scripts/convertLegacyTicketBookings.ts`), because ticket QR
+  tokens are signed with the server secret and plain SQL cannot make them. It is idempotent (a booking already
+  converted is skipped by `event_ticket_orders.legacy_ticket_booking_id`), checks each booking before it commits (orders, tickets,
+  booked amount, checked-in tickets, door scans read back from the new rows must equal the booking) and prints the
+  totals before and after.
+- Unpaid and failed checkouts become orders without tickets, as in the Event checkout.
+- A checked-in group: every ticket is marked used, and each old door scan is copied onto every ticket of the group.
+
+## PRs
+Until step 2, screens still add old bookings to new tickets, so a converted booking would count twice. Step 1
+therefore ships the script without running it anywhere; step 2 switches the screens and starts running it together.
+
+1. Schema + script (done): `legacy_ticket_booking_id` on orders, `legacy_qr_code` on tickets,
+   `server/src/lib/legacyTicketConversion.ts`, `npm run tickets:convert-legacy [-- --dry-run | --undo]`,
+   `server/tests/legacyTicketConversion.test.ts` (free, paid group, refunded, unpaid, lost scanner, re-run, undo).
+2. Readers: every screen and export reads only the Event tables; the UNION/legacy code goes. CI and the e2e seed run
+   the script after seeding. Door check-in and the exhibitor scanner accept a `legacy_qr_code`. 36 server files (list: `grep -rl ticketBooking server/src`).
+3. Drop: test helpers stop creating old bookings, `ticket_bookings` and `check_ins` are dropped after the script has
+   run everywhere.
+4. Leads: `leads` and `event_leads` become one table the same way.
+
+Rollback: steps 1 and 2 leave `ticket_bookings` untouched, so reverting the code returns to the old behaviour. Step 3
+is the only one that removes data, and it waits until steps 1 and 2 have run on every environment.
