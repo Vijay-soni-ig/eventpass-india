@@ -1,0 +1,221 @@
+import { randomUUID } from "node:crypto";
+import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { pickPlace } from "./helpers/location";
+
+/**
+ * The whole journey with brand-new accounts and no seeded event, through the screens people use:
+ * an organizer signs up and onboards, creates and publishes; a visitor finds the event and books; an exhibitor
+ * applies and is approved; the visitor is checked in at the door and captured as a lead; the organizer's numbers agree.
+ * A second journey publishes a wizard-made exhibition from its Overview and books a ticket for it.
+ */
+
+const PASSWORD = "Journey#Pass2026";
+
+async function signUp(request: APIRequestContext, role: "organizer" | "visitor" | "exhibitor", label: string) {
+  const email = `journey-${role}-${label}@example.com`;
+  const res = await request.post("/api/auth/signup", {
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: `Journey ${role} ${label}`, userType: role },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  const body = (await res.json()) as { token: string };
+  return { email, token: body.token, name: `Journey ${role} ${label}` };
+}
+
+/** A browser page signed in as the given account. */
+async function pageAs(browser: Browser, token: string): Promise<Page> {
+  const context = await browser.newContext();
+  await context.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
+  return context.newPage();
+}
+
+/** The four onboarding steps, with only what they require (the "about your events" step is skipped). */
+async function onboard(page: Page, organization: string, place: { state: string; city: string }) {
+  await page.goto("/onboarding");
+  await page.getByLabel("Organization name *").fill(organization);
+  await page.getByLabel("Business type *").click();
+  await page.getByRole("option", { name: "LLP" }).click();
+  await page.getByLabel("Business address *").fill(`12 Main Road, ${place.city} 380009`);
+  await pickPlace(page, { country: "India", ...place });
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Organization branding" })).toBeVisible();
+  await page.getByLabel("About your organization *").fill("We run talks, workshops and trade shows.");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "About your events" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip this step" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Create your organizer page" })).toBeVisible();
+  await page.getByRole("button", { name: "Save organizer page" }).click();
+  await expect(page).toHaveURL(/\/organizer$/);
+}
+
+const isoDay = (daysAhead: number) => new Date(Date.now() + daysAhead * 86_400_000).toISOString().slice(0, 10);
+
+test.describe("Full journey with new accounts", () => {
+  test("conference: create → publish → book → apply → check in → lead → numbers agree", async ({ browser, request }) => {
+    test.setTimeout(240_000);
+    const run = randomUUID().slice(0, 8);
+    const title = `Journey Summit ${run}`;
+
+    // --- Organizer: onboard, create, tickets, modules, publish --------------------------------------------------
+    const organizer = await signUp(request, "organizer", run);
+    const org = await pageAs(browser, organizer.token);
+    await onboard(org, `Journey Live ${run}`, { state: "Gujarat", city: "Ahmedabad" });
+
+    await org.goto("/organizer/events/new");
+    await org.getByRole("button", { name: /^Conference/ }).click();
+    await org.locator("#event-title").fill(title);
+    await org.locator("#event-description").fill("A one-day summit: talks, workshops and an expo floor.");
+    await org.locator("#event-venue").fill("Journey Convention Hall");
+    await org.locator("#event-start-date").fill(isoDay(30));
+    await org.locator("#event-end-date").fill(isoDay(30));
+    await org.getByRole("button", { name: "Save draft" }).click();
+    await expect(org).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
+    const eventId = org.url().split("/").pop()!;
+
+    // A small free ticket: the per-order limit follows the capacity, so nothing has to be corrected by hand.
+    await org.goto(`/organizer/events/${eventId}/tickets`);
+    await org.getByRole("button", { name: "Add ticket type" }).first().click();
+    const dialog = org.getByRole("dialog");
+    await dialog.getByLabel("Ticket name").fill("Community pass");
+    await dialog.getByLabel("Price (INR)").fill("0");
+    await dialog.getByLabel("Capacity").fill("3");
+    await expect(dialog.getByLabel("Maximum per order")).toHaveValue("3");
+    await dialog.getByRole("button", { name: "Create ticket type" }).click();
+    await expect(org.getByRole("dialog")).toHaveCount(0);
+
+    // Check-in, exhibitors and leads are added from the module picker.
+    await org.goto(`/organizer/events/${eventId}/edit`);
+    for (const name of ["Check-in", "Exhibitors", "Leads"]) {
+      await org.getByText("Search and add modules").first().click();
+      const added = org.waitForResponse((r) => r.url().includes(`/api/events/${eventId}/modules`) && r.request().method() !== "GET");
+      await org.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
+      expect((await added).ok()).toBeTruthy();
+      await org.keyboard.press("Escape");
+    }
+
+    await org.goto(`/organizer/events/${eventId}`);
+    await org.getByRole("button", { name: "Publish", exact: true }).click();
+    const share = org.getByRole("dialog");
+    await expect(share.getByText("Your event is live")).toBeVisible();
+    // Exhibitors get a link to apply from, although this is not an exhibition.
+    await expect(share.getByText(`/exhibitor-dashboard/discover/${eventId}`)).toBeVisible();
+    await share.getByRole("button", { name: "Close" }).first().click();
+
+    // --- Visitor: find it, book the free pass -------------------------------------------------------------------
+    const visitor = await signUp(request, "visitor", run);
+    const vis = await pageAs(browser, visitor.token);
+    await vis.goto(`/events?q=${encodeURIComponent(title)}`);
+    await vis.locator(`a[href*="/event/${eventId}"]`).first().click();
+    await expect(vis).toHaveURL(new RegExp(`/event/${eventId}`));
+    // A new organizer's page is private, so the event page does not link to it.
+    await expect(vis.getByRole("link", { name: "View organizer" })).toHaveCount(0);
+    await vis.goto(`/event/${eventId}/tickets`);
+    await vis.getByRole("button", { name: /Community pass/ }).first().click();
+    await vis.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(vis.getByLabel("Full name")).toHaveValue(visitor.name);
+    await vis.getByRole("button", { name: /^Get free ticket/ }).click();
+    await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+    const mine = (await (await request.get("/api/event-tickets/mine", { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { tickets: Array<{ id: string; eventId: string; ticketCode: string }> };
+    const ticket = mine.tickets.find((t) => t.eventId === eventId)!;
+    expect(ticket, "the visitor holds a ticket for the new event").toBeTruthy();
+
+    // --- Exhibitor: apply from the event's exhibitor page; organizer approves -----------------------------------
+    const exhibitor = await signUp(request, "exhibitor", run);
+    const exh = await pageAs(browser, exhibitor.token);
+    await exh.goto(`/exhibitor-dashboard/discover/${eventId}`);
+    await exh.getByRole("button", { name: "Apply to Exhibit" }).click();
+    await expect(exh).toHaveURL(/\/exhibitor-dashboard\/event-applications/);
+    await expect(exh.getByText(title)).toBeVisible();
+
+    await org.goto(`/organizer/events/${eventId}/exhibitor-applications`);
+    await org.getByRole("button", { name: "Approve" }).click();
+    await expect(org.getByText("Confirmed", { exact: true }).last()).toBeVisible();
+
+    // --- Door: the organizer checks the visitor in by ticket code -----------------------------------------------
+    await org.goto("/organizer/checkin");
+    await expect(org.getByRole("combobox", { name: "Event" })).toContainText(title);
+    await org.getByRole("tab", { name: "Find a ticket" }).click();
+    const find = org.getByRole("tabpanel").locator("input").first();
+    await find.fill(ticket.ticketCode);
+    await find.press("Enter");
+    await org.getByRole("tabpanel").getByRole("button", { name: /Check in/ }).first().click();
+    await expect(org.getByRole("heading", { name: "Check-in Successful" })).toBeVisible();
+    // The counts above the scanner move with the scan.
+    await expect(org.getByLabel("Check-in summary")).toContainText("100%");
+
+    // --- Visitor still has a code to show at the stalls ---------------------------------------------------------
+    await vis.goto("/my-tickets");
+    await expect(vis.getByRole("tab", { name: /Upcoming/ })).toContainText("1");
+    await vis.getByRole("link", { name: `Show ticket for ${title}` }).click();
+    await expect(vis.locator("img[alt^='QR code for']")).toBeVisible();
+    const qr = (await (await request.get(`/api/event-tickets/${ticket.id}/qr`, { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { payload: string };
+    expect(qr.payload).toBeTruthy();
+
+    // --- Exhibitor scans the checked-in visitor --------------------------------------------------------------
+    await exh.goto("/exhibitor-dashboard/leads/capture");
+    await exh.getByRole("combobox", { name: "Event / Exhibition" }).click();
+    await exh.getByRole("option", { name: new RegExp(title) }).click();
+    await exh.getByRole("tab", { name: "Manual" }).click();
+    await exh.getByPlaceholder("Paste the ticket QR payload").fill(qr.payload);
+    await exh.getByRole("button", { name: "Capture Lead" }).click();
+    await expect(exh.getByText("Lead Captured", { exact: true })).toBeVisible({ timeout: 15_000 });
+
+    // --- The organizer's numbers agree -------------------------------------------------------------------------
+    const orgHeaders = { Authorization: `Bearer ${organizer.token}` };
+    const analytics = await (await request.get(`/api/organizer/event-analytics/${eventId}`, { headers: orgHeaders })).json();
+    expect(analytics.tickets.total).toBe(1);
+    expect(analytics.tickets.used).toBe(1);
+    expect(analytics.checkIns.total).toBe(1);
+    const leads = await (await request.get(`/api/event-leads?eventId=${eventId}`, { headers: orgHeaders })).json();
+    expect(leads.pagination.total).toBe(1);
+    await org.goto(`/organizer/events/${eventId}`);
+    await expect(org.getByText("of 1 tickets")).toBeVisible();
+  });
+
+  test("exhibition: wizard → publish from Overview → visitors can book", async ({ browser, request }) => {
+    test.setTimeout(180_000);
+    const run = randomUUID().slice(0, 8);
+    const name = `Journey Expo ${run}`;
+
+    const organizer = await signUp(request, "organizer", `expo-${run}`);
+    const org = await pageAs(browser, organizer.token);
+    await onboard(org, `Journey Expos ${run}`, { state: "Gujarat", city: "Surat" });
+
+    await org.goto("/organizer/events/new");
+    await org.getByRole("button", { name: /^Exhibition/ }).click();
+    await org.locator("#exhibition-name").fill(name);
+    await org.locator("#exhibition-category").click();
+    await org.getByRole("option").first().click();
+    await org.getByRole("button", { name: "Next" }).click();
+    await org.locator("#exhibition-venue").fill("Journey Exhibition Centre");
+    await org.locator("#exhibition-start-date").fill(isoDay(40));
+    await org.locator("#exhibition-end-date").fill(isoDay(42));
+    await org.getByRole("button", { name: "Next" }).click();
+    await org.locator("#ticket-price-0").fill("0");
+    await org.locator("#ticket-quantity-0").fill("100");
+    await org.getByRole("button", { name: "Next" }).click();
+    await org.locator("#stall-price-0").fill("15000");
+    await org.locator("#stall-quantity-0").fill("6");
+    await org.getByRole("button", { name: "Create exhibition" }).click();
+    await expect(org).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
+    const eventId = org.url().split("/").pop()!;
+
+    await org.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(org.getByRole("dialog").getByText("Your event is live")).toBeVisible();
+    await org.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+    // The exhibition itself is live, not only its event: its own screens offer Unpublish, not Publish.
+    const exhibitionId = ((await (await request.get(`/api/events/${eventId}`, { headers: { Authorization: `Bearer ${organizer.token}` } })).json()) as { event: { exhibition: { id: string } } }).event.exhibition.id;
+    await org.goto(`/organizer/exhibitions/${exhibitionId}/applications`);
+    await expect(org.getByRole("button", { name: "Unpublish" })).toBeVisible();
+    await expect(org.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+
+    const visitor = await signUp(request, "visitor", `expo-${run}`);
+    const vis = await pageAs(browser, visitor.token);
+    await vis.goto(`/event/${eventId}/tickets`);
+    await vis.getByRole("button", { name: /General Entry/ }).first().click();
+    await expect(vis.getByText("Online ticket booking is not available")).toHaveCount(0);
+    await vis.getByLabel("Visit date").fill(isoDay(41));
+    await vis.getByRole("button", { name: "Continue", exact: true }).click();
+    await vis.getByRole("button", { name: /^Get free ticket/ }).click();
+    await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+  });
+});
