@@ -170,7 +170,40 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
   return tickets;
 }
 
-export async function getEventTicketByQrPayload(qrPayload: string) {
+const TICKET_COLUMNS = `"id","event_id","event_ticket_order_id","event_ticket_type_id","user_id",
+            "attendee_name","attendee_email","attendee_phone","ticket_code","status",
+            "issued_at","checked_in_at","cancelled_at","refunded_at","qr_token_hash"`;
+
+const LEGACY_QR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An exhibition ticket QR from before the Event checkout: a bare random UUID, one per group, kept on the group's
+ * first ticket as `legacy_qr_code` when the booking was converted (lib/legacyTicketConversion.ts).
+ * For entry the group's QR admits its people one scan at a time: it resolves to the next ticket of the order that is
+ * not yet used (the first ticket while any is left), so a group of 3 gets in with 3 scans and a 4th says "already
+ * checked in". Anything else (lead capture, the ticket page) gets the first ticket, the booker's own.
+ */
+async function getEventTicketByLegacyQr(code: string, entry: boolean) {
+  const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown> & { id: string }>>(
+    entry
+      ? `SELECT ${TICKET_COLUMNS.replace(/"([a-z_]+)"/g, 't."$1"')}
+           FROM "event_tickets" alias
+           JOIN "event_tickets" t ON t."event_ticket_order_id" = alias."event_ticket_order_id"
+          WHERE alias."legacy_qr_code" = $1
+          ORDER BY (t."status" = 'ACTIVE') DESC, (t."id" = alias."id") DESC, t."created_at", t."id"
+          LIMIT 1`
+      : `SELECT ${TICKET_COLUMNS} FROM "event_tickets" WHERE "legacy_qr_code" = $1 LIMIT 1`,
+    code.toLowerCase(),
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * The ticket a scanned QR stands for: a signed `ETX1.` payload, or an old exhibition booking's UUID (see
+ * getEventTicketByLegacyQr; pass `entry` when the scan is to let someone in).
+ */
+export async function getEventTicketByQrPayload(qrPayload: string, options: { entry?: boolean } = {}) {
+  if (LEGACY_QR.test(qrPayload)) return getEventTicketByLegacyQr(qrPayload, options.entry ?? false);
   const parts = qrPayload.split(".");
   if (parts.length !== 3 || parts[0] !== "ETX1") return null;
   const [, ticketCode, rawToken] = parts;

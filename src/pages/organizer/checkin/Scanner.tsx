@@ -32,9 +32,12 @@ import type { ScannerTicketBooking } from "@/types/exhibitor";
  * One check-in scanner for every ticket an organizer issues. The scanned code
  * decides the pipeline, the person at the gate never has to:
  *  - "ETX1.…" signed payloads are event tickets -> /api/event-ticket-check-ins
- *  - a bare ticket id (UUID) is an exhibition ticket -> /api/bookings/tickets
- * Both pipelines are unchanged and server-validated: duplicate scans are
- * rejected and every check-in/override is audited on the server.
+ *  - a bare UUID is an older exhibition ticket. Converted ones (see
+ *    server/src/lib/legacyTicketConversion.ts) are event tickets too, so the
+ *    code goes to /api/event-ticket-check-ins first; only a booking that has
+ *    not been converted yet falls back to /api/bookings/tickets.
+ * Both pipelines are server-validated: duplicate scans are rejected and every
+ * check-in/override is audited on the server.
  */
 type ScanState = CheckInScanState;
 
@@ -165,7 +168,7 @@ export default function OrganizerScanner() {
   const processing = universalProcessing || legacy.isProcessing;
 
   const processUniversal = useCallback(
-    async (input: UniversalCheckInInput) => {
+    async (input: UniversalCheckInInput, onNotFound?: () => Promise<void>) => {
       setUniversalProcessing(true);
       try {
         const response = await checkIn.mutateAsync(input);
@@ -182,6 +185,11 @@ export default function OrganizerScanner() {
         toast.success("Check-in successful", { description: response.ticket.attendeeName });
       } catch (error) {
         const apiError = error instanceof ApiError ? error : null;
+        if (apiError?.status === 404 && onNotFound) {
+          setUniversalProcessing(false);
+          await onNotFound();
+          return;
+        }
         const duplicate = apiError?.status === 409 && apiError.message.toLowerCase().includes("already");
         const state: ScanState = duplicate ? "duplicate" : apiError ? "rejected" : "error";
         const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
@@ -201,17 +209,20 @@ export default function OrganizerScanner() {
     async (raw: string) => {
       const code = raw.trim();
       if (processing || !code || !selectedEventId) return;
+      const input = { qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) };
       if (!isExhibitionTicketCode(code)) {
-        await processUniversal({ qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
+        await processUniversal(input);
         return;
       }
-      if (!linkedExhibitionId) {
-        const message = `This is an exhibition ticket. ${selectedEvent?.title ?? "The selected event"} doesn't sell exhibition tickets.`;
-        record({ state: "rejected", title: "Check-in Rejected", message, timestamp: new Date() });
-        toast.error("Wrong event", { description: message });
-        return;
-      }
-      await legacy.processCheckIn(code, linkedExhibitionId);
+      await processUniversal(input, async () => {
+        if (!linkedExhibitionId) {
+          const message = `This code didn't match a ticket for ${selectedEvent?.title ?? "the selected event"}.`;
+          record({ state: "rejected", title: "Ticket Not Found", message, timestamp: new Date() });
+          toast.error("Ticket not found", { description: message });
+          return;
+        }
+        await legacy.processCheckIn(code, linkedExhibitionId);
+      });
     },
     [activeZone, legacy, linkedExhibitionId, processUniversal, processing, record, selectedEvent?.title, selectedEventId],
   );
