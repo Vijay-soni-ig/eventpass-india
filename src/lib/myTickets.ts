@@ -58,8 +58,8 @@ const day = (value: string | null) => (value ? value.slice(0, 10) : null);
 
 function bucketFor(status: MyTicketStatus, lastDay: string | null, today: string): MyTicketBucket {
   if (status === "cancelled" || status === "refunded" || status === "failed") return "cancelled";
-  if (status === "used") return "past";
-  // Dates are date-only; the event is past once its last day is before today.
+  // Dates are date-only; the event is past once its last day is before today. A checked-in ticket stays upcoming until
+  // then: it gets back in on later days of the event, and exhibitors scan it to capture leads.
   if (lastDay && lastDay < today) return "past";
   return "upcoming";
 }
@@ -130,9 +130,14 @@ export function mergeMyTickets(eventTickets: EventTicketRow[], bookings: TicketB
   });
 }
 
-/** A valid ticket for an event running today: the day its QR code is needed at the gate. */
+/** Whether the ticket's QR code is shown: a valid ticket, or a checked-in one while its event is still on. */
+export function ticketShowsQr(ticket: Pick<MyTicket, "status" | "bucket">): boolean {
+  return ticket.status === "active" || (ticket.status === "used" && ticket.bucket === "upcoming");
+}
+
+/** A ticket for an event running today, still showing its code: the day its QR code is needed at the gate and stalls. */
 export function isForToday(ticket: Pick<MyTicket, "status" | "date" | "lastDay">, today: string): boolean {
-  if (ticket.status !== "active" || !ticket.date) return false;
+  if ((ticket.status !== "active" && ticket.status !== "used") || !ticket.date) return false;
   return ticket.date <= today && (ticket.lastDay ?? ticket.date) >= today;
 }
 

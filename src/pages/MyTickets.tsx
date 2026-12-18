@@ -14,12 +14,12 @@ import { AccountPageHeading, VisitorAccountLayout } from "@/components/account/V
 import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
 import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
-import { MY_TICKET_BADGE, isForToday, mergeMyTickets, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
+import { MY_TICKET_BADGE, isForToday, mergeMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
   { key: "upcoming", label: "Upcoming", empty: "No upcoming tickets. Tickets you buy appear here with their QR codes." },
-  { key: "past", label: "Past", empty: "Tickets for events that have ended, or that you've checked in with, appear here." },
+  { key: "past", label: "Past", empty: "Tickets for events that have ended appear here." },
   { key: "cancelled", label: "Cancelled", empty: "Cancelled, refunded and failed orders appear here." },
 ];
 
@@ -47,7 +47,7 @@ function TicketQr({ ticket, large }: { ticket: MyTicket; large: boolean }) {
 
 function TicketRow({ ticket, today }: { ticket: MyTicket; today: boolean }) {
   const badge = MY_TICKET_BADGE[ticket.status];
-  const showQr = ticket.status === "active";
+  const showQr = ticketShowsQr(ticket);
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col sm:flex-row">

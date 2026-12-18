@@ -7,6 +7,7 @@ import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
+import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
@@ -221,21 +222,24 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
 });
 
 router.get("/:id/qr", async (req, res) => {
-  const rows = await prisma.$queryRawUnsafe<Array<{ id: string; ticketCode: string; status: string }>>(
-    `SELECT "id", "ticket_code" AS "ticketCode", "status" FROM "event_tickets"
-      WHERE "id" = $1 AND "user_id" = $2 LIMIT 1`,
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string; ticketCode: string; status: string; lastDay: Date | null; timezone: string }>>(
+    `SELECT t."id", t."ticket_code" AS "ticketCode", t."status",
+       COALESCE(r."visitDate", e."endDate", e."startDate") AS "lastDay", e."timezone" AS "timezone"
+      FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
+      LEFT JOIN "event_ticket_reservations" r ON r."orderId" = t."event_ticket_order_id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
+      WHERE t."id" = $1 AND t."user_id" = $2 LIMIT 1`,
     req.params.id,
     req.user!.id,
   );
   const ticket = rows[0];
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
-  if (ticket.status !== "ACTIVE") return res.status(409).json({ error: "This ticket does not have a usable QR code" });
+  if (!ticketShowsQr(ticket.status, ticket.lastDay, new Date(), ticket.timezone)) return res.status(409).json({ error: "This ticket does not have a usable QR code" });
   const payload = buildQrPayload(ticket.id, ticket.ticketCode);
   const qrImage = await QRCode.toDataURL(payload, { errorCorrectionLevel: "M", margin: 1, width: 512 });
   res.json({ ticketId: ticket.id, ticketCode: ticket.ticketCode, payload, qrImage });
 });
 
-// The ticket as a PDF for its owner. Only a usable (ACTIVE) ticket has one, the same rule as its QR code.
+// The ticket as a PDF for its owner, under the same rule as its QR code (lib/eventDays.ts ticketShowsQr).
 router.get("/:id/pdf", ticketPdfRateLimit, async (req, res) => {
   const result = await renderTicketPdfForId(req.params.id, req.user!.id);
   if (!result) return res.status(404).json({ error: "Ticket not found" });

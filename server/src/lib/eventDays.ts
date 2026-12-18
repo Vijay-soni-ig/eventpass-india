@@ -24,3 +24,14 @@ export function isAfterLastDay(endDate: Date | null, moment: Date, timezone: str
   if (!endDate) return true;
   return localDay(moment, timezone) > isoDay(endDate);
 }
+
+/**
+ * Whether a ticket's QR code (and PDF) can still be shown: an unused ticket, or one already checked in while its
+ * event, or its chosen visit day, is still running. A multi-day ticket comes back once a day, and exhibitors scan
+ * checked-in visitors to capture leads, so the code must not disappear at the first scan.
+ * `lastDay` is the visit date, else the event's end date, else its start date.
+ */
+export function ticketShowsQr(status: string, lastDay: Date | null, moment: Date, timezone: string): boolean {
+  if (status === "ACTIVE") return true;
+  return status === "USED" && !isAfterLastDay(lastDay, moment, timezone);
+}
