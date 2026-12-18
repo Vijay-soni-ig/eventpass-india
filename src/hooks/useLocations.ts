@@ -44,3 +44,17 @@ export function useCities(countryCode: string | undefined, stateCode: string | u
     ...FOREVER,
   });
 }
+
+/** The state(s) a city sits in, for a form that saved only the city. Empty when the city is not in the list. */
+export function useStatesOfCity(countryCode: string | undefined, city: string, enabled = true) {
+  const name = city.trim();
+  return useQuery({
+    queryKey: ["locations", "city-state", countryCode, name.toLowerCase()],
+    queryFn: () =>
+      api
+        .get<{ states: string[] }>(`/api/public/locations/countries/${countryCode}/city-state?city=${encodeURIComponent(name)}`)
+        .then((r) => r.states),
+    enabled: !!countryCode && !!name && enabled,
+    ...FOREVER,
+  });
+}

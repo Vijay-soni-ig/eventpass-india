@@ -71,4 +71,25 @@ router.get("/countries/:code/cities", publicReadRateLimit, async (req, res) => {
   return res.json({ cities });
 });
 
+// Which state(s) a saved city belongs to, so a form that stores only the city can show the state again.
+// Built once per country from the same data, then answered from memory.
+router.get("/countries/:code/city-state", publicReadRateLimit, async (req, res) => {
+  if (!COUNTRY_CODE.test(req.params.code)) return res.status(400).json({ error: "Invalid country code" });
+  const code = req.params.code.toUpperCase();
+  const city = typeof req.query.city === "string" ? req.query.city.trim().toLowerCase().slice(0, 120) : "";
+  if (!city) return res.status(400).json({ error: "city is required" });
+  const index = await remember<Record<string, string[]>>(`city-index:${code}`, async () => {
+    const map: Record<string, string[]> = {};
+    for (const state of await getStatesOfCountry(code)) {
+      for (const name of cityNames(await getCitiesOfState(code, state.iso2))) {
+        const key = name.toLowerCase();
+        (map[key] ??= []).push(state.name);
+      }
+    }
+    return map;
+  });
+  res.set("Cache-Control", `public, max-age=${DAY}`);
+  return res.json({ states: index[city] ?? [] });
+});
+
 export default router;
