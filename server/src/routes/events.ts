@@ -951,10 +951,20 @@ router.post("/:id/publish", eventMutationRateLimit, async (req, res) => {
     throw err;
   }
 
-  const event = await prisma.event.update({
-    where: { id: existing.id },
-    data: { status: "PUBLISHED", visibility: "public" },
-    include: { category: true, moduleEnablements: true, exhibition: { select: { id: true } } },
+  // An exhibition's sales, check-in and stall booking read the Exhibition's own status, so publishing its Event
+  // must make the Exhibition live too, or the page looks published while nothing can be bought. Same Event-first
+  // lock as the exhibition update route, so a publish cannot interleave with a checkout reading that status.
+  const linkedExhibitionId = existing.exhibition?.id ?? null;
+  const event = await prisma.$transaction(async (tx) => {
+    if (linkedExhibitionId) {
+      await tx.$queryRaw`SELECT /* event-publish-linked-exhibition */ "id" FROM "events" WHERE "id" = ${existing.id} FOR UPDATE`;
+      await tx.exhibition.update({ where: { id: linkedExhibitionId }, data: { status: "live", visibility: "public" } });
+    }
+    return tx.event.update({
+      where: { id: existing.id },
+      data: { status: "PUBLISHED", visibility: "public" },
+      include: { category: true, moduleEnablements: true, exhibition: { select: { id: true } } },
+    });
   });
 
   await logAudit({
