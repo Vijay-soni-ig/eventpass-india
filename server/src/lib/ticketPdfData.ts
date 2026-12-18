@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { ticketShowsQr } from "./eventDays";
 import { buildQrPayload } from "./eventTicketIssuance";
 import { renderEventTicketPdf, type TicketPdfInput } from "./ticketPdf";
 
@@ -49,19 +50,19 @@ function paidText(total: string | number, currency: string): string | null {
   return rupees ? `₹${formatted}` : `${currency} ${formatted}`;
 }
 
-export type LoadedTicket = { status: string; input: TicketPdfInput; attendeeEmail: string };
+export type LoadedTicket = { status: string; input: TicketPdfInput; attendeeEmail: string; lastDay: Date | null; timezone: string };
 
 /**
  * Reads what the ticket PDF shows. When `userId` is given the ticket must belong to that user
  * (the download route); the confirmation email passes none because it already holds the ticket id.
  */
 export async function loadTicketPdfInput(ticketId: string, userId?: string): Promise<LoadedTicket | null> {
-  const rows = await prisma.$queryRawUnsafe<Array<Row & { attendeeEmail: string; seatLabel: string | null }>>(
+  const rows = await prisma.$queryRawUnsafe<Array<Row & { attendeeEmail: string; seatLabel: string | null; timezone: string }>>(
     `SELECT t."id", t."ticket_code" AS "ticketCode", t."status", t."attendee_name" AS "attendeeName",
        t."attendee_email" AS "attendeeEmail", t."event_ticket_order_id" AS "orderId",
        e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
        e."endDate" AS "eventEndDate", e."startTime" AS "startTime", e."endTime" AS "endTime",
-       e."venue" AS "venue", e."city" AS "city", e."refundPolicy" AS "refundPolicy",
+       e."venue" AS "venue", e."city" AS "city", e."refundPolicy" AS "refundPolicy", e."timezone" AS "timezone",
        tt."name" AS "ticketTypeName", t."seat_label" AS "seatLabel", o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency",
        r."visitDate" AS "visitDate"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
@@ -90,13 +91,13 @@ export async function loadTicketPdfInput(ticketId: string, userId?: string): Pro
     description: row.eventDescription,
     mapsUrl: place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}` : null,
   };
-  return { status: row.status, input, attendeeEmail: row.attendeeEmail };
+  return { status: row.status, input, attendeeEmail: row.attendeeEmail, lastDay: row.visitDate ?? row.eventEndDate ?? row.eventStartDate, timezone: row.timezone };
 }
 
 export async function renderTicketPdfForId(ticketId: string, userId?: string): Promise<{ status: string; pdf: Buffer | null; fileName: string } | null> {
   const loaded = await loadTicketPdfInput(ticketId, userId);
   if (!loaded) return null;
-  if (loaded.status !== "ACTIVE") return { status: loaded.status, pdf: null, fileName: "" };
+  if (!ticketShowsQr(loaded.status, loaded.lastDay, new Date(), loaded.timezone)) return { status: loaded.status, pdf: null, fileName: "" };
   const safeTitle = loaded.input.eventTitle.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "event";
   return { status: loaded.status, pdf: await renderEventTicketPdf(loaded.input), fileName: `ticket-${safeTitle}-${loaded.input.ticketCode}.pdf` };
 }

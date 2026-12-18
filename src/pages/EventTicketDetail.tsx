@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { api, ApiError } from "@/lib/apiClient";
 import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
-import { MY_TICKET_BADGE, fromEventTicket, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
+import { MY_TICKET_BADGE, fromEventTicket, ticketShowsQr, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
 import { TicketHolderEditor } from "@/components/tickets/TicketHolderEditor";
 import { TicketTransferDialog } from "@/components/tickets/TicketTransferDialog";
@@ -58,7 +58,7 @@ export default function EventTicketDetail() {
   const [downloading, setDownloading] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
-  const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && data?.ticket.status === "ACTIVE", retry: false });
+  const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
   if (isError || !data?.ticket) return <><Header /><div className="container mx-auto max-w-2xl py-10"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
 
@@ -83,6 +83,8 @@ export default function EventTicketDetail() {
   const end = clock(t.endTime);
   const duration = hoursBetween(start, end);
   const isActive = t.status === "ACTIVE";
+  // A checked-in ticket keeps its code until the event is over: it gets back in on later days, and exhibitors scan it.
+  const showsQr = ticketShowsQr(row);
   const checkedInAt = t.checkedInAt ? new Date(t.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : null;
 
   const emailAgain = async () => {
@@ -156,14 +158,15 @@ export default function EventTicketDetail() {
 
       <div className="flex flex-col items-center px-6 pb-6 pt-6 text-center">
         <div className="relative">
-          <div className={"flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border-2 border-foreground bg-white p-2 " + (isActive ? "" : "opacity-50")}>
-            {!isActive ? <QrCode className="h-20 w-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="h-full w-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="flex flex-col items-center gap-3 px-4" role="alert"><p className="text-center text-sm text-muted-foreground">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
+          <div className={"flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border-2 border-foreground bg-white p-2 " + (showsQr ? "" : "opacity-50")}>
+            {!showsQr ? <QrCode className="h-20 w-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="h-full w-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="flex flex-col items-center gap-3 px-4" role="alert"><p className="text-center text-sm text-muted-foreground">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
           </div>
-          {t.status === "USED" && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><div className="-rotate-12 rounded-xl border-2 border-success-ink bg-card/95 px-4 py-2 text-success-ink"><p className="flex items-center gap-1.5 text-base font-bold uppercase tracking-wider"><CheckCircle2 className="h-5 w-5" aria-hidden="true" />Checked in</p>{checkedInAt && <p className="text-xs font-medium">{checkedInAt}</p>}</div></div>}
+          {t.status === "USED" && !showsQr && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><div className="-rotate-12 rounded-xl border-2 border-success-ink bg-card/95 px-4 py-2 text-success-ink"><p className="flex items-center gap-1.5 text-base font-bold uppercase tracking-wider"><CheckCircle2 className="h-5 w-5" aria-hidden="true" />Checked in</p>{checkedInAt && <p className="text-xs font-medium">{checkedInAt}</p>}</div></div>}
         </div>
         <p className="mt-3 font-mono text-base font-bold tracking-widest">{t.ticketCode}</p>
         {isActive && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
-        {t.status === "USED" && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
+        {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
+        {t.status === "USED" && !showsQr && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
         {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-1 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}
       </div>
     </article>
@@ -171,9 +174,9 @@ export default function EventTicketDetail() {
     <div className="mt-6 space-y-5">
       {isUpcoming && (
         <div className="flex flex-wrap gap-2 print:hidden">
-          {isActive && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
-          {isActive && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
-          {isActive && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
+          {showsQr && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
+          {showsQr && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
+          {showsQr && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
           {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
           {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}

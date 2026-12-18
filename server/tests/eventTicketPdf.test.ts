@@ -112,6 +112,33 @@ test("a cancelled ticket has no PDF", async () => {
   assert.equal(res.status, 409);
 });
 
+test("a checked-in ticket keeps its QR code and PDF until its event is over", async () => {
+  const buyer = await signup("checkedin", "visitor");
+  const { tickets, eventId, organizer } = await twoTicketOrder(buyer);
+  // The event runs today and tomorrow, so the ticket gets back in tomorrow and exhibitors scan it today.
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: new Date(Date.now() - 86_400_000), endDate: new Date(Date.now() + 86_400_000) } });
+  const qrBefore = await (await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/qr`, { headers: auth(buyer.token) })).json();
+  const checkIn = await fetch(`${baseUrl}/api/event-ticket-check-ins`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...auth(organizer.token) },
+    body: JSON.stringify({ qrPayload: qrBefore.payload, eventId }),
+  });
+  assert.equal(checkIn.status, 200, await checkIn.clone().text());
+
+  const qr = await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/qr`, { headers: auth(buyer.token) });
+  assert.equal(qr.status, 200, await qr.clone().text());
+  assert.equal((await qr.json()).payload, qrBefore.payload, "the same code, not a new one");
+  const pdf = await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/pdf`, { headers: auth(buyer.token) });
+  assert.equal(pdf.status, 200);
+
+  // Once the event's last day has passed, a used ticket has no code to show.
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: new Date(Date.now() - 3 * 86_400_000), endDate: new Date(Date.now() - 2 * 86_400_000) } });
+  const after = await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/qr`, { headers: auth(buyer.token) });
+  assert.equal(after.status, 409);
+  const pdfAfter = await fetch(`${baseUrl}/api/event-tickets/${tickets[0].id}/pdf`, { headers: auth(buyer.token) });
+  assert.equal(pdfAfter.status, 409);
+});
+
 test("the PDF carries the same QR the ticket page shows", async () => {
   const buyer = await signup("qr", "visitor");
   const { tickets } = await twoTicketOrder(buyer);
