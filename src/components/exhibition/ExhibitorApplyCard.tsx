@@ -1,4 +1,5 @@
-import { Building2 } from "lucide-react";
+import { Building2, CheckCircle2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -6,7 +7,16 @@ import type { ExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplica
 
 /** "Are you an exhibitor?" box on an event page: pick the business (when there are several) and apply to exhibit. */
 export function ExhibitorApplyCard({ application, id = "exhibitor-cta", className }: { application: ExhibitorApplication; id?: string; className?: string }) {
-  const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applyBlocked } = application;
+  const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applied, applyBlocked } = application;
+  if (applied) {
+    return (
+      <Card id={id} className={`scroll-mt-24 border-success/30 bg-success/10 p-4 ${className ?? ""}`} role="status">
+        <h4 className="mb-2 flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4 text-success-ink" aria-hidden="true" />Application sent</h4>
+        <p className="mb-3 text-sm text-muted-foreground">The organizer will review it. Once approved, you pick your stall from My bookings.</p>
+        <Link to="/exhibitor-dashboard/participations" className="text-sm font-medium text-primary hover:underline">Go to My bookings</Link>
+      </Card>
+    );
+  }
   return (
     <Card id={id} className={`scroll-mt-24 border-primary/20 bg-primary/5 p-4 ${className ?? ""}`}>
       <h4 className="mb-2 font-semibold">Are you an exhibitor?</h4>

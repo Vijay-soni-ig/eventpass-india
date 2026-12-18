@@ -41,7 +41,8 @@ export function PageHeader({
           {breadcrumb}
           {eyebrow && <p className="text-xs font-medium uppercase tracking-wider text-primary">{eyebrow}</p>}
           <h1 className={cn("font-display text-page-title text-foreground break-words", titleClassName)}>{title}</h1>
-          {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
+          {/* A div, not a p: descriptions often carry badges and other block elements. */}
+          {description && <div className="max-w-3xl text-sm text-muted-foreground">{description}</div>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{actions}</div>}

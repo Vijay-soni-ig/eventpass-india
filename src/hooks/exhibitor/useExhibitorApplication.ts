@@ -61,7 +61,7 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
       return;
     }
     applyToExhibition.mutate(exhibitionId, {
-      onSuccess: () => toast.success("Application submitted. Track its status from My Participations."),
+      onSuccess: () => toast.success("Application submitted. Track its status from My bookings."),
       onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to apply"),
     });
   };
@@ -71,6 +71,8 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
     canApply,
     apply,
     applying: applyToExhibition.isPending,
+    /** Applied from this page just now: the box shows that instead of asking again. */
+    applied: applyToExhibition.isSuccess,
     memberships,
     membershipsLoading: membershipsQuery.isLoading,
     membershipsError: membershipsQuery.isError,

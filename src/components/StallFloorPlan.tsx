@@ -148,7 +148,7 @@ const StallFloorPlan = ({ exhibitionTitle, stalls: unsortedStalls, onApply, canA
               <p className="text-sm text-muted-foreground mt-4">
                 {canApply === false
                   ? "Stalls are allocated to approved exhibitors through the application process."
-                  : "You already have an application for this exhibition — track its status from My Participations."}
+                  : "You already have an application for this exhibition — track its status from My bookings."}
               </p>
             )}
           </div>

@@ -25,7 +25,11 @@ export function useUniversalEventTicketCheckIn() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UniversalCheckInInput) => api.post<UniversalCheckInResponse>("/api/event-ticket-check-ins", input),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["event-ticket-check-in-lookup"] }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["event-ticket-check-in-lookup"] });
+      // The counts above the scanner update with the scan, not on the next 5-second poll.
+      void queryClient.invalidateQueries({ queryKey: ["universal-event-ticket-check-in-summary"] });
+    },
   });
 }
 

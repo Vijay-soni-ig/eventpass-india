@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCreateEventTicketType, useUpdateEventTicketType, type OrganizerEventTicket } from "@/hooks/useEventTickets";
 import {
   EMPTY_TICKET_FORM,
+  perOrderForCapacity,
   TICKET_LIMITS,
   ticketToForm,
   toTicketPayload,
@@ -63,6 +64,8 @@ export default function EventTicketTypeDialog({ open, onOpenChange, eventId, tic
   const [values, setValues] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
   const [errors, setErrors] = useState<TicketFormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  // Until the organizer types their own per-order limit, it follows the capacity (see perOrderForCapacity).
+  const [perOrderChosen, setPerOrderChosen] = useState(false);
   const pending = create.isPending || update.isPending;
   const editing = ticket !== null;
   const held = ticket ? ticket.sold + ticket.reserved : 0;
@@ -72,6 +75,7 @@ export default function EventTicketTypeDialog({ open, onOpenChange, eventId, tic
     setValues(ticket ? ticketToForm(ticket) : EMPTY_TICKET_FORM);
     setErrors({});
     setServerError(null);
+    setPerOrderChosen(ticket !== null);
   }, [open, ticket]);
 
   const set = <K extends TicketFormField>(key: K, value: TicketFormValues[K]) => {
@@ -145,10 +149,10 @@ export default function EventTicketTypeDialog({ open, onOpenChange, eventId, tic
               hint={editing && held > 0 ? `${ticket?.sold ?? 0} sold, ${ticket?.reserved ?? 0} held right now` : "How many tickets can be sold in total"}
               error={errors.capacity}
             >
-              <Input {...describe("capacity", true)} type="number" inputMode="numeric" min={1} step="1" value={values.capacity} aria-required="true" onChange={(e) => set("capacity", e.target.value)} />
+              <Input {...describe("capacity", true)} type="number" inputMode="numeric" min={1} step="1" value={values.capacity} aria-required="true" onChange={(e) => { const capacity = e.target.value; set("capacity", capacity); if (!perOrderChosen) set("maxPerOrder", perOrderForCapacity(capacity, values.maxPerOrder)); }} />
             </Field>
             <Field field="maxPerOrder" label="Maximum per order" required error={errors.maxPerOrder}>
-              <Input {...describe("maxPerOrder")} type="number" inputMode="numeric" min={1} max={TICKET_LIMITS.perOrderMax} step="1" value={values.maxPerOrder} aria-required="true" onChange={(e) => set("maxPerOrder", e.target.value)} />
+              <Input {...describe("maxPerOrder")} type="number" inputMode="numeric" min={1} max={TICKET_LIMITS.perOrderMax} step="1" value={values.maxPerOrder} aria-required="true" onChange={(e) => { setPerOrderChosen(true); set("maxPerOrder", e.target.value); }} />
             </Field>
             <Field field="maxPerAttendee" label="Maximum per attendee" hint="Optional. Leave empty for no limit" error={errors.maxPerAttendee}>
               <Input {...describe("maxPerAttendee", true)} type="number" inputMode="numeric" min={1} max={TICKET_LIMITS.perOrderMax} step="1" value={values.maxPerAttendee} onChange={(e) => set("maxPerAttendee", e.target.value)} />

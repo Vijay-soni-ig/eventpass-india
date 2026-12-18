@@ -1464,14 +1464,16 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       seoTitle: true,
       seoDescription: true,
       seoImageUrl: true,
-      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true, kycStatus: true } },
+      organizer: { select: { id: true, name: true, slug: true, logoUrl: true, description: true, website: true, city: true, state: true, country: true, publicEmail: true, publicPhone: true, kycStatus: true, publicProfileEnabled: true } },
       moduleEnablements: { where: { enabled: true }, select: { moduleType: true, config: true } },
       exhibition: { select: { id: true } },
     },
   });
 
   if (!event) return res.status(404).json({ error: "Event not found" });
-  const { kycStatus: organizerKyc, ...organizerPublic } = event.organizer;
+  const { kycStatus: organizerKyc, publicProfileEnabled: organizerPagePublic, ...organizerPublicFields } = event.organizer;
+  // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
+  const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
   const [interestedCount, followerCount, madeWithBadge] = await Promise.all([
     prisma.eventInterest.count({ where: { eventId: event.id } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
