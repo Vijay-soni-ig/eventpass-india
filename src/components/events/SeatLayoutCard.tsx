@@ -249,7 +249,12 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
         </div>
       )}
 
-      {data && total === 0 && addForm}
+      {data && total === 0 && (
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Set up seats (only if you sell by seat)</summary>
+          <div className="pt-3">{addForm}</div>
+        </details>
+      )}
       {data && total > 0 && (
         <details className="rounded-md border p-3">
           <summary className="cursor-pointer text-sm font-medium">Add another section (for example an extra balcony)</summary>

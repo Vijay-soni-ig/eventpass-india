@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDefaultCity } from "@/hooks/organizer/useDefaultCity";
 import { CityPicker } from "@/components/ui/city-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
@@ -37,6 +38,7 @@ export default function CreateEvent() {
   const [eventType, setEventType] = useState<Exclude<EventType, "EXHIBITION"> | null>(null);
   const [form, setForm] = useState({ title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null, startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private", coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "" });
 
+  useDefaultCity(form.city, (city) => setForm((f) => (f.city ? f : { ...f, city })));
   const categoryRequired = categoryCount !== null && categoryCount > 0;
   // Genres of the chosen category; the Genre field shows only when it has some.
   const genres = useOrganizerEventGenres(form.categoryId || undefined).data?.categories ?? [];
