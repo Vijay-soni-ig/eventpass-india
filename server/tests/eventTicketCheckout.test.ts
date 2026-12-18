@@ -183,3 +183,36 @@ test("a basket must name each type once, from one event, within the limits", asy
   const empty = await checkout(visitorAToken, { ...attendee, lines: [] });
   assert.equal(empty.status, 400);
 });
+
+test("a buyer's order responses do not carry the organizer's share or the raw gateway response", async () => {
+  const hidden = ["metadata", "organizerAmount", "platformRevenueAmount", "paymentAccountId", "pricingVersionId"];
+  const assertBuyerPayment = (payment: Record<string, unknown> | null | undefined, where: string) => {
+    assert.ok(payment, `${where}: payment is present`);
+    for (const field of hidden) assert.equal(field in payment, false, `${where}: payment.${field} must not be returned`);
+    assert.ok("amount" in payment && "status" in payment, `${where}: the buyer still sees amount and status`);
+  };
+  const key = crypto.randomUUID();
+  const basket = { ...attendee, lines: [{ eventTicketTypeId: adultId, quantity: 1 }] };
+  const created = await checkout(visitorBToken, basket, key);
+  const createdBody = await created.json();
+  assert.equal(created.status, 201, JSON.stringify(createdBody));
+  assertBuyerPayment(createdBody.payment, "checkout");
+  assertBuyerPayment(createdBody.order.payment, "checkout order");
+
+  const replay = await checkout(visitorBToken, basket, key);
+  const replayBody = await replay.json();
+  assert.equal(replay.status, 200, JSON.stringify(replayBody));
+  assertBuyerPayment(replayBody.payment, "replay");
+  assertBuyerPayment(replayBody.order.payment, "replay order");
+
+  const free = await checkout(visitorBToken, { ...attendee, lines: [{ eventTicketTypeId: freeId, quantity: 1 }] });
+  const freeBody = await free.json();
+  assert.equal(free.status, 201, JSON.stringify(freeBody));
+  assertBuyerPayment(freeBody.payment, "free checkout");
+
+  const mine = await fetch(`${baseUrl}/api/event-ticket-orders/mine`, { headers: { Authorization: `Bearer ${visitorBToken}` } });
+  const mineBody = await mine.json() as { orders: Array<{ id: string; payment: Record<string, unknown> | null }> };
+  assert.equal(mine.status, 200);
+  const listed = mineBody.orders.find((order) => order.id === createdBody.order.id);
+  assertBuyerPayment(listed?.payment, "my orders");
+});

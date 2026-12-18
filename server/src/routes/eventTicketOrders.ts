@@ -1,6 +1,7 @@
 import { CheckoutAnswerError, cleanAnswers, listCheckoutQuestions, submittedAnswersSchema } from "../lib/eventCheckoutQuestions";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
+import { buyerOrder, buyerPayment } from "../lib/buyerPayment";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
@@ -102,8 +103,8 @@ async function orderReplayResponse(existing: OrderForReplay): Promise<{ status: 
   }
 
   return { status: 200, body: {
-    order: existing,
-    payment: existing.payment,
+    order: buyerOrder(existing),
+    payment: buyerPayment(existing.payment),
     checkout,
     replayed: true,
   } };
@@ -298,14 +299,14 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       const result = await applyPaymentOutcome(created.payment.id, "paid", { providerPaymentId: `free_${created.payment.id}` });
       const payment = result.payment ?? created.payment;
       await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: parsed.data.reservationId, paymentId: payment.id, totalAmount: 0 } });
-      return res.status(201).json({ order: { ...created.order, status: "PAID" }, payment, checkout: null });
+      return res.status(201).json({ order: buyerOrder({ ...created.order, status: "PAID" }), payment: buyerPayment(payment), checkout: null });
     }
 
     const provider = checkoutAccount.provider;
     const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId: created.order.eventId, reservationId: reservation.id, eventTicketOrderId: created.order.id, userId: req.user!.id } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
     await logAudit({ actorUserId: req.user!.id, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { eventId: created.order.eventId, reservationId: parsed.data.reservationId, paymentId: payment.id, totalAmount: created.order.totalAmount } });
-    return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
+    return res.status(201).json({ order: buyerOrder(created.order), payment: buyerPayment(payment), checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name } });
   } catch (error) {
     if (error instanceof PromoCodeError) {
       return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
@@ -559,20 +560,20 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       const result = await applyPaymentOutcome(created.payment.id, "paid", { providerPaymentId: `free_${created.payment.id}` });
       const payment = result.payment ?? created.payment;
       await logAudit({ actorUserId: userId, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { ...auditMetadata, totalAmount: 0 } });
-      return res.status(201).json({ order: { ...created.order, status: "PAID" }, payment, checkout: null, expiresAt: created.expiresAt });
+      return res.status(201).json({ order: buyerOrder({ ...created.order, status: "PAID" }), payment: buyerPayment(payment), checkout: null, expiresAt: created.expiresAt });
     }
 
     if (direct && directSettings) {
       await logAudit({ actorUserId: userId, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { ...auditMetadata, totalAmount: created.order.totalAmount, paymentMethod: "direct" } });
       const checkout = await directCheckoutView({ settings: directSettings, paymentId: created.payment.id, amount: created.breakdown.totalAmount, currency: created.order.currency, note: directPaymentNote(created.order.id) });
-      return res.status(201).json({ order: created.order, payment: created.payment, checkout, expiresAt: created.expiresAt });
+      return res.status(201).json({ order: buyerOrder(created.order), payment: buyerPayment(created.payment), checkout, expiresAt: created.expiresAt });
     }
 
     const provider = checkoutAccount.provider!;
     const gatewayOrder = await provider.createOrder({ amount: created.breakdown.totalAmount, currency: created.order.currency, receipt: created.payment.id, notes: { eventId, eventTicketOrderId: created.order.id, userId } });
     const payment = await prisma.payment.update({ where: { id: created.payment.id }, data: { providerOrderId: gatewayOrder.providerOrderId, metadata: gatewayOrder.raw as Prisma.InputJsonValue } });
     await logAudit({ actorUserId: userId, action: "eventTicketOrder.created", entityType: "EventTicketOrder", entityId: created.order.id, metadata: { ...auditMetadata, totalAmount: created.order.totalAmount } });
-    return res.status(201).json({ order: created.order, payment, checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name }, expiresAt: created.expiresAt });
+    return res.status(201).json({ order: buyerOrder(created.order), payment: buyerPayment(payment), checkout: { providerOrderId: gatewayOrder.providerOrderId, publicKey: provider.publicKey, amount: created.breakdown.totalAmount, currency: created.order.currency, provider: provider.name }, expiresAt: created.expiresAt });
   } catch (error) {
     if (paymentId && await failCheckoutInitialization(paymentId, error)) {
       return res.status(502).json(CHECKOUT_INITIALIZATION_FAILED);
@@ -713,7 +714,7 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
     if (!result.replayed) {
       await logAudit({ actorUserId: userId, action: "payment.direct.reference_submitted", entityType: "Payment", entityId: scope.paymentId, metadata: { eventTicketOrderId: scope.id, eventId: result.order.eventId } });
     }
-    return res.json({ order: result.order, payment: result.order.payment, confirmBy: result.order.reservations[0]?.expiresAt ?? null });
+    return res.json({ order: buyerOrder(result.order), payment: buyerPayment(result.order.payment), confirmBy: result.order.reservations[0]?.expiresAt ?? null });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return res.status(409).json({ error: "This payment reference was already used for another order. Check the number in your UPI app.", code: "DIRECT_REFERENCE_USED" });
@@ -732,7 +733,7 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
 
 router.get("/mine", async (req, res) => {
   const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
-  res.json({ orders });
+  res.json({ orders: orders.map(buyerOrder) });
 });
 
 /**
