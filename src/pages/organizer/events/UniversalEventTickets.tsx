@@ -21,6 +21,7 @@ import { useArchiveEventTicketType, useEventTicketTypes, useUpdateEventTicketTyp
 import { ApiError } from "@/lib/apiClient";
 import { describeSaleWindow } from "@/lib/eventTicketForm";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import { GetPaidNotice } from "@/components/organizer/GetPaidNotice";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 
@@ -163,6 +164,8 @@ export default function UniversalEventTickets() {
         </>}
       />
       <UniversalEventWorkspaceNav eventId={event.id} />
+
+      <GetPaidNotice show={canManage && !closed && tickets.some((t) => Number(t.price) > 0)} />
 
       {closed && (
         <div role="status" className="flex gap-3 rounded-lg border bg-muted/50 p-4 text-sm">
