@@ -14,7 +14,6 @@ import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } fro
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
-import { InterestedButton } from "@/components/events/InterestedButton";
 import { FollowButton } from "@/components/organizer/FollowButton";
 import { followerCountLabel } from "@/lib/socialProof";
 import SeoHead from "@/components/SeoHead";
@@ -411,7 +410,6 @@ export default function EventDetail() {
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
           <div className="flex items-center gap-3">
-            <InterestedButton eventId={event.id} returnTo={canonicalPath} compact />
             {minTicket !== null && (
               <div className="shrink-0 leading-tight">
                 <p className="text-xs text-muted-foreground">From</p>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Calendar, Search, X } from "lucide-react";
+import { Calendar, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,8 @@ export default function EventDiscovery() {
   const when: "upcoming" | "past" = params.get("when") === "past" ? "past" : "upcoming";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [search, setSearch] = useState(q);
+  // On a phone the filters fold behind one button, so the first events show without scrolling past seven dropdowns.
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const landingLinks = usePublicLandingLinks().data;
   const categoriesQuery = usePublicEventCategories();
@@ -143,6 +145,7 @@ export default function EventDiscovery() {
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => Boolean(chip));
   const clearAll = () => { setSearch(""); setParams({}); };
+  const filterCount = [eventType, categoryId, genreId, attendance, formatId, languageId, city, dateFrom || dateTo, sort !== "soonest" ? sort : ""].filter(Boolean).length;
 
   return <div className="min-h-screen bg-background">
     <SeoHead
@@ -207,7 +210,19 @@ export default function EventDiscovery() {
         </Button>
       </form>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Filters">
+      <Button
+        type="button"
+        variant="outline"
+        className="mb-3 w-full sm:hidden"
+        aria-expanded={filtersOpen}
+        aria-controls="event-filters"
+        onClick={() => setFiltersOpen((open) => !open)}
+      >
+        <SlidersHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
+        {filtersOpen ? "Hide filters" : filterCount > 0 ? `Filters (${filterCount})` : "Filters"}
+      </Button>
+
+      <div id="event-filters" className={`mb-4 ${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center`} role="group" aria-label="Filters">
         <Select value={eventType || "ALL"} onValueChange={(value) => update("eventType", value === "ALL" ? "" : value)}>
           <SelectTrigger aria-label="Event type" className="min-h-10 sm:w-44"><SelectValue placeholder="All event types" /></SelectTrigger>
           <SelectContent>{EVENT_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "ALL" ? "All event types" : eventTypeLabel(type)}</SelectItem>)}</SelectContent>
