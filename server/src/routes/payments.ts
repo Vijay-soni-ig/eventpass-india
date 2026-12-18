@@ -8,6 +8,7 @@ import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
 import { getProviderForPayment } from "../lib/paymentAccounts";
 import { applyPaymentOutcome, recordWebhookEvent } from "../lib/paymentService";
 import { requestRefund } from "../lib/refundService";
+import { buyerPayment } from "../lib/buyerPayment";
 
 const router = Router();
 
@@ -29,7 +30,7 @@ async function loadOwnedPayment(paymentId: string, userId: string) {
 router.get("/:id", async (req, res) => {
   const payment = await loadOwnedPayment(req.params.id, req.user!.id);
   if (!payment) return res.status(404).json({ error: "Payment not found" });
-  res.json({ payment });
+  res.json({ payment: buyerPayment(payment) });
 });
 
 // -------- Checkout-callback verification (fast path) --------
@@ -103,7 +104,7 @@ router.post("/:id/verify", paymentVerifyRateLimit, async (req, res) => {
       requestedByUserId: payment.eventTicketOrder?.userId ?? req.user!.id,
     });
   }
-  res.json({ payment: result.payment ?? payment });
+  res.json({ payment: buyerPayment(result.payment ?? payment) });
 });
 
 // -------- Mock-gateway decision (test/dev only) --------
@@ -182,7 +183,7 @@ router.post("/:id/mock-complete", paymentVerifyRateLimit, async (req, res) => {
   }
 
   const updated = await prisma.payment.findUnique({ where: { id: payment.id } });
-  res.json({ payment: updated });
+  res.json({ payment: buyerPayment(updated) });
 });
 
 export default router;
