@@ -35,6 +35,8 @@ export default function UniversalLeadCapture() {
     email?: string | null;
     phone?: string | null;
     ticketCode?: string;
+    /** Why nothing was captured, kept on screen after the toast has gone. */
+    reason?: string;
   } | null>(null);
 
   const context = contexts.find((item) => item.contextId === contextId);
@@ -96,11 +98,10 @@ export default function UniversalLeadCapture() {
         toast.success("Lead captured successfully");
       }
     } catch (error) {
-      setResult({ status: "error" });
       const message = error instanceof Error ? error.message : "Could not capture this lead";
-      toast.error("Lead capture failed", {
-        description: error instanceof ApiError ? message : "Please verify the QR belongs to a checked-in visitor for this event.",
-      });
+      const reason = error instanceof ApiError ? message : "Please verify the QR belongs to a checked-in visitor for this event.";
+      setResult({ status: "error", reason });
+      toast.error("Lead capture failed", { description: reason });
     }
   };
 
@@ -115,7 +116,7 @@ export default function UniversalLeadCapture() {
     }
     const contact = { name: booking.attendeeName, email: booking.attendeeEmail, ticketCode: code };
     if (!booking.checkInStatus) {
-      setResult({ status: "error", ...contact });
+      setResult({ status: "error", ...contact, reason: "This visitor has not checked in at the entrance yet." });
       toast.error("Lead capture failed", { description: "This visitor has not checked in at the entrance yet." });
       return true;
     }
@@ -281,7 +282,7 @@ export default function UniversalLeadCapture() {
                     {result.status === "success" ? "Lead Captured" : result.status === "duplicate" ? "Lead Already Captured" : "Capture Failed"}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {result.status === "error" ? "No lead was created." : result.name || "Visitor"}
+                    {result.status === "error" ? `No lead was created.${result.reason ? ` ${result.reason}` : ""}` : result.name || "Visitor"}
                   </p>
                 </div>
               </div>

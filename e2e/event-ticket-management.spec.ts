@@ -89,6 +89,9 @@ test.describe("Universal Event ticket management", () => {
     await dialog.getByLabel("Ticket name").fill("Bad ticket");
     await dialog.getByLabel("Price (INR)").fill("10");
     await dialog.getByLabel("Capacity").fill("5");
+    // The per-order limit follows a small capacity until the organizer types their own.
+    await expect(dialog.getByLabel("Maximum per order")).toHaveValue("5");
+    await dialog.getByLabel("Maximum per order").fill("8");
     await dialog.getByRole("button", { name: "Create ticket type" }).click();
     await expect(dialog.getByText("This cannot be more than the capacity")).toBeVisible();
     expect(ticketWrites, "nothing was sent for invalid input").toBe(0);
@@ -122,7 +125,6 @@ test.describe("Universal Event ticket management", () => {
     const again = page.getByRole("dialog");
     await again.getByLabel("Ticket name").fill("e2e paid pass");
     await again.getByLabel("Price (INR)").fill("5");
-    // Capacity must stay at or above the default maximum per order (10), or the form stops it before the server sees it.
     await again.getByLabel("Capacity").fill("20");
     await again.getByRole("button", { name: "Create ticket type" }).click();
     await expect(again.getByText("A ticket type with this name already exists for this event")).toBeVisible();

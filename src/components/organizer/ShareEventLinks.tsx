@@ -11,6 +11,8 @@ import { SHARE_SOURCES, tagLink } from "@/lib/trafficSource";
 type Props = {
   eventId: string;
   exhibitionId?: string | null;
+  /** A non-exhibition event that takes exhibitors: businesses apply from the exhibitor dashboard. */
+  exhibitorsEnabled?: boolean;
   /** The event's name, used in the message a share sends. */
   title?: string;
   /** Controlled open state, e.g. to open the dialog right after publishing. */
@@ -22,7 +24,7 @@ type Props = {
 
 type Audience = "visitor" | "exhibitor";
 
-export default function ShareEventLinks({ eventId, exhibitionId, title, open: openProp, onOpenChange, justPublished = false }: Props) {
+export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabled = false, title, open: openProp, onOpenChange, justPublished = false }: Props) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean) => {
@@ -34,7 +36,9 @@ export default function ShareEventLinks({ eventId, exhibitionId, title, open: op
   // The organizer can tag the visitor link with where it is shared, so sales can be traced back to it.
   const [source, setSource] = useState<string>("");
   const visitorUrl = tagLink(`${origin}/event/${eventId}`, source || null);
-  const exhibitorUrl = exhibitionId ? `${origin}/exhibition/${exhibitionId}/exhibit` : null;
+  const exhibitorUrl = exhibitionId
+    ? `${origin}/exhibition/${exhibitionId}/exhibit`
+    : exhibitorsEnabled ? `${origin}/exhibitor-dashboard/discover/${eventId}` : null;
 
   const copy = async (kind: Audience, url: string) => {
     try {
@@ -113,11 +117,11 @@ export default function ShareEventLinks({ eventId, exhibitionId, title, open: op
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Building2 className="h-4 w-4" />Exhibitors</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">Exhibitor information, application and stall booking.</p>
+              <p className="text-sm text-muted-foreground">{exhibitionId ? "Exhibitor information, application and stall booking." : "Businesses sign in as an exhibitor and apply to exhibit."}</p>
               {exhibitorUrl ? (
                 linkActions("exhibitor", exhibitorUrl)
               ) : (
-                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This event does not have the Exhibition module enabled, so an exhibitor stall link is not available.</p>
+                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">This event does not take exhibitors. Turn on Exhibitors in Event settings to get a link businesses can apply from.</p>
               )}
             </CardContent>
           </Card>

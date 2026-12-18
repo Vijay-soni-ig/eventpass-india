@@ -336,6 +336,11 @@ const App = () => (
                 </Route>
 
                 <Route path="/auth" element={<Auth />} />
+                {/* Addresses people type from habit land on the sign-in page instead of a 404. */}
+                <Route path="/login" element={<Navigate to="/auth" replace />} />
+                <Route path="/signin" element={<Navigate to="/auth" replace />} />
+                <Route path="/signup" element={<Navigate to="/auth?tab=signup" replace />} />
+                <Route path="/register" element={<Navigate to="/auth?tab=signup" replace />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />

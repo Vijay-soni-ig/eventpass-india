@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_TICKET_FORM, ticketToForm, toTicketPayload, validateTicketForm, type TicketFormValues } from "./eventTicketForm";
+import { EMPTY_TICKET_FORM, perOrderForCapacity, ticketToForm, toTicketPayload, validateTicketForm, type TicketFormValues } from "./eventTicketForm";
 
 const valid: TicketFormValues = { ...EMPTY_TICKET_FORM, name: "Gold", price: "410", capacity: "100" };
 
@@ -22,5 +22,19 @@ describe("Filling fast threshold in the ticket form", () => {
     expect(toTicketPayload({ ...valid, lowStockPercent: "" }).lowStockPercent).toBe(20);
     const form = ticketToForm({ name: "Gold", description: null, price: "410", capacity: 100, maxPerOrder: 10, maxPerAttendee: null, lowStockPercent: 35, saleStartsAt: null, saleEndsAt: null, status: "ACTIVE" });
     expect(form.lowStockPercent).toBe("35");
+  });
+});
+
+describe("perOrderForCapacity", () => {
+  it("keeps the default per-order limit within a small capacity", () => {
+    expect(perOrderForCapacity("3", "10")).toBe("3");
+    expect(perOrderForCapacity("500", "3")).toBe("10");
+    expect(perOrderForCapacity("10", "10")).toBe("10");
+  });
+
+  it("leaves the limit alone while the capacity is not a usable number", () => {
+    expect(perOrderForCapacity("", "10")).toBe("10");
+    expect(perOrderForCapacity("0", "10")).toBe("10");
+    expect(perOrderForCapacity("2.5", "10")).toBe("10");
   });
 });

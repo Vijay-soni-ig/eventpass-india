@@ -28,12 +28,25 @@ export const TICKET_LIMITS = {
   perOrderMax: 100,
 } as const;
 
+/** The per-order limit a new ticket type starts with. */
+export const DEFAULT_MAX_PER_ORDER = 10;
+
+/**
+ * The per-order limit to show after the capacity changes, while the organizer has not set one themselves: the
+ * default, but never more than the capacity, so a 3-seat ticket is not refused for a limit nobody chose.
+ */
+export function perOrderForCapacity(capacityText: string, current: string): string {
+  const capacity = Number(capacityText.trim());
+  if (!/^\d+$/.test(capacityText.trim()) || capacity < 1) return current;
+  return String(Math.min(DEFAULT_MAX_PER_ORDER, capacity));
+}
+
 export const EMPTY_TICKET_FORM: TicketFormValues = {
   name: "",
   description: "",
   price: "",
   capacity: "",
-  maxPerOrder: "10",
+  maxPerOrder: String(DEFAULT_MAX_PER_ORDER),
   maxPerAttendee: "",
   lowStockPercent: "20",
   saleStartsAt: "",
