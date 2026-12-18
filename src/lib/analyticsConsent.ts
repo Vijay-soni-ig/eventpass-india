@@ -4,7 +4,22 @@ export type AnalyticsConsent = "granted" | "denied";
 declare global {
   interface Window {
     exhibittixLoadAnalytics?: () => void;
+    exhibittixAnalyticsBlockedPath?: (path: string) => boolean;
+    /** Set by public/analytics.js once the tag is on the page. */
+    __exhibittixTagLoaded?: boolean;
   }
+}
+
+/**
+ * Pages where the tag must never run: signing in, password resets, the account, tickets and payments.
+ * A tag manager can run any script its container is configured with. Same rule as public/analytics.js.
+ */
+export function isAnalyticsBlockedPath(path: string): boolean {
+  return /^\/(auth|forgot-password|reset-password|account|my-tickets)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
+}
+
+export function analyticsTagLoaded(): boolean {
+  return typeof window !== "undefined" && window.__exhibittixTagLoaded === true;
 }
 
 export function readAnalyticsConsent(): AnalyticsConsent | null {

@@ -1,13 +1,16 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { readAnalyticsConsent, saveAnalyticsConsent } from "@/lib/analyticsConsent";
+import { isAnalyticsBlockedPath, readAnalyticsConsent, saveAnalyticsConsent } from "@/lib/analyticsConsent";
 
 /** Asks once whether anonymous usage analytics may run. Nothing loads until the visitor accepts; declining is as easy as accepting. */
 export function CookieNotice() {
   const [choice, setChoice] = useState(() => readAnalyticsConsent());
+  const { pathname } = useLocation();
   // Automated browsers (end-to-end tests, crawlers driven by WebDriver) can't give consent and the banner would sit on top of their clicks.
   if (choice || (typeof navigator !== "undefined" && navigator.webdriver)) return null;
+  // Analytics never run on sign-in, ticket or payment pages, so don't ask there and cover the form; ask on the next page.
+  if (isAnalyticsBlockedPath(pathname)) return null;
 
   const decide = (value: "granted" | "denied") => {
     saveAnalyticsConsent(value);

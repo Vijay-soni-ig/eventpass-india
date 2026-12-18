@@ -3,9 +3,12 @@
 // people sign in, reset a password, buy a ticket or pay: a tag manager can run any script configured in its container.
 (function () {
   var KEY = "exhibittix-analytics-consent";
+  // Keep in step with isAnalyticsBlockedPath in src/lib/analyticsConsent.ts (a test compares them).
+  function blockedPath(path) {
+    return /^\/(auth|forgot-password|reset-password|account|my-tickets)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
+  }
   function sensitivePage() {
-    var path = window.location.pathname;
-    return /^\/(auth|forgot-password|reset-password|account)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
+    return blockedPath(window.location.pathname);
   }
   function load() {
     if (window.__exhibittixTagLoaded || sensitivePage()) return;
@@ -18,6 +21,7 @@
     document.head.appendChild(script);
   }
   window.exhibittixLoadAnalytics = load;
+  window.exhibittixAnalyticsBlockedPath = blockedPath;
   var stored = null;
   try { stored = window.localStorage.getItem(KEY); } catch (e) { stored = null; }
   if (stored === "granted") load();

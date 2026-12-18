@@ -2,6 +2,7 @@ import { SourceCapture } from "@/components/SourceCapture";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { CookieNotice } from "@/components/CookieNotice";
+import { AnalyticsRouteGuard } from "@/components/AnalyticsRouteGuard";
 import { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -178,6 +179,7 @@ const App = () => (
             <SourceCapture />
             <InstallPrompt />
             <CookieNotice />
+            <AnalyticsRouteGuard>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
@@ -349,6 +351,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </AnalyticsRouteGuard>
           </BrowserRouter>
           </ConfirmProvider>
         </TooltipProvider>

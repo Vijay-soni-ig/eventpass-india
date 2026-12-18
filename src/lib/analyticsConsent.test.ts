@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ANALYTICS_CONSENT_KEY, readAnalyticsConsent, saveAnalyticsConsent } from "./analyticsConsent";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { ANALYTICS_CONSENT_KEY, isAnalyticsBlockedPath, readAnalyticsConsent, saveAnalyticsConsent } from "./analyticsConsent";
 
 function installStorage() {
   const data = new Map<string, string>();
@@ -41,5 +43,23 @@ describe("analytics consent", () => {
     expect(loads).toBe(1);
     saveAnalyticsConsent(null);
     expect(readAnalyticsConsent()).toBeNull();
+  });
+});
+
+describe("pages where the analytics tag never runs", () => {
+  const blocked = ["/auth", "/forgot-password", "/reset-password", "/account/settings", "/my-tickets", "/my-tickets/orders/o1/invoice", "/event/e1/tickets", "/organizer/payments", "/platform/payments", "/exhibitor-dashboard/participations/p1/payments", "/organizer/events/e1/tickets", "/checkout"];
+  const allowed = ["/", "/events", "/event/e1", "/exhibition/x1", "/organizer", "/organizer/events", "/my-ticketsx", "/pricing", "/accounts"];
+
+  it("covers sign-in, account, ticket and payment pages only", () => {
+    for (const path of blocked) expect(isAnalyticsBlockedPath(path), path).toBe(true);
+    for (const path of allowed) expect(isAnalyticsBlockedPath(path), path).toBe(false);
+  });
+
+  it("public/analytics.js applies the same rule", () => {
+    const source = readFileSync(resolve(__dirname, "../../public/analytics.js"), "utf8");
+    const fakeWindow: { location: { pathname: string }; localStorage: { getItem: () => null }; exhibittixAnalyticsBlockedPath?: (path: string) => boolean } = { location: { pathname: "/" }, localStorage: { getItem: () => null } };
+    new Function("window", source)(fakeWindow);
+    const scriptRule = fakeWindow.exhibittixAnalyticsBlockedPath!;
+    for (const path of [...blocked, ...allowed]) expect(scriptRule(path), path).toBe(isAnalyticsBlockedPath(path));
   });
 });
