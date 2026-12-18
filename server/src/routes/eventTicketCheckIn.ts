@@ -78,8 +78,10 @@ router.get("/lookup", async (req, res) => {
         FROM event_tickets t
         JOIN event_ticket_types tt ON tt.id = t.event_ticket_type_id
        WHERE t.event_id = ${event.id}
-         AND (t.ticket_code ILIKE ${pattern} OR t.attendee_name ILIKE ${pattern} OR t.attendee_email ILIKE ${pattern})
-       ORDER BY (upper(t.ticket_code) = upper(${q})) DESC, t.attendee_name ASC
+         AND (t.ticket_code ILIKE ${pattern} OR t.attendee_name ILIKE ${pattern} OR t.attendee_email ILIKE ${pattern}
+              -- An old exhibition ticket showed the first 8 characters of its QR as its code.
+              OR upper(left(t.legacy_qr_code, 8)) = upper(${q}))
+       ORDER BY (upper(t.ticket_code) = upper(${q}) OR upper(left(t.legacy_qr_code, 8)) = upper(${q})) DESC, t.attendee_name ASC
        LIMIT 10
     `;
     // An exhibition's Event: its older ticket bookings go through the same gate. Their QR code is returned so the
@@ -270,7 +272,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     ? await prisma.eventTicket
         .findFirst({ where: { id: parsed.data.ticketId, eventId: parsed.data.eventId }, select: { id: true, eventId: true } })
         .then((found) => (found ? { id: found.id, event_id: found.eventId } : null))
-    : await getEventTicketByQrPayload(parsed.data.qrPayload);
+    : await getEventTicketByQrPayload(parsed.data.qrPayload, { entry: true });
   if (!ticket) return res.status(404).json({ error: method === "MANUAL" ? "Ticket not found" : "Invalid or unrecognized ticket QR code" });
 
   if (parsed.data.eventId && String(ticket.event_id) !== parsed.data.eventId) {

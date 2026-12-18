@@ -236,7 +236,7 @@ async function convertOne(
         attendeePhone: booking.attendeePhone,
         ticketCode,
         qrTokenHash,
-        legacyQrCode: index === 0 ? booking.qrCode : null,
+        legacyQrCode: index === 0 ? booking.qrCode.toLowerCase() : null,
         status: status === "REFUNDED" ? "REFUNDED" : used ? "USED" : "ACTIVE",
         issuedAt: booking.createdAt,
         checkedInAt,
