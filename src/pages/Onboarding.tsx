@@ -55,7 +55,7 @@ function OrganizerOnboarding() {
       address:organizer.address||"",city:organizer.city||"",state:organizer.state||"",description:organizer.description||"",
       website:organizer.website||"",brandPrimaryColor:organizer.brandPrimaryColor||"",brandSecondaryColor:organizer.brandSecondaryColor||"",
       discoverySources:organizer.onboardingProfile?.discoverySources||[],eventFrequency:organizer.onboardingProfile?.eventFrequency||"",
-      typicalEventSize:organizer.onboardingProfile?.typicalEventSize||"",slug:organizer.slug||"",
+      typicalEventSize:organizer.onboardingProfile?.typicalEventSize||"",slug:organizer.slug||slugify(organizer.name||""),
       publicEmail:organizer.publicEmail||"",publicPhone:organizer.publicPhone||"",publicProfileEnabled:organizer.publicProfileEnabled||false}));
   },[organizer]);
 
