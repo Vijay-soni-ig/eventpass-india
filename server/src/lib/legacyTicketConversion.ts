@@ -10,9 +10,11 @@ import { getActivePricingVersion } from "./pricingVersion";
  * one order + one reservation (visit date, quantity) + one ticket per person on the exhibition's linked event.
  * Door check-ins are copied, and the group's old QR stays valid as `legacy_qr_code` on its first ticket.
  *
- * Nothing here deletes or changes the old rows, so the conversion can be undone by deleting the orders that carry
- * `legacy_ticket_booking_id` (see `undoLegacyTicketConversion`). A booking already converted is skipped, so
- * running it twice is safe. Each booking converts in its own transaction and is checked before it commits.
+ * A converted booking is MOVED, not copied: its row, its door scans and the leads that pointed at it are kept whole
+ * in `legacy_ticket_booking_archive`, and the booking is deleted. That way no screen that still adds old bookings to
+ * new tickets can count it twice, and no payment belongs to both a booking and an order. `undoLegacyTicketConversion`
+ * puts every archived booking back exactly and removes what the conversion created. Each booking converts in its own
+ * transaction and is checked before it commits; running the conversion again only picks up bookings still left.
  */
 
 export type ConversionSkipReason = "no_linked_event" | "no_ticket_type" | "no_buyer_account" | "payment_in_use";
@@ -291,6 +293,7 @@ export async function convertLegacyTicketBookings(options: { dryRun?: boolean; e
         if (!sameTotals(expected, actual)) {
           throw new Error(`LEGACY_CONVERSION_MISMATCH:${id}:${JSON.stringify({ expected, actual })}`);
         }
+        await archiveBooking(tx, booking, result.orderId);
         addTotals(report.before, expected);
         addTotals(report.after, actual);
         report.converted += 1;
@@ -303,31 +306,67 @@ export async function convertLegacyTicketBookings(options: { dryRun?: boolean; e
   return report;
 }
 
-/** Removes everything a conversion created, leaving the old bookings as they always were. */
-export async function undoLegacyTicketConversion(options: { exhibitionId?: string } = {}) {
-  return prisma.$transaction(async (tx) => {
-    const orders = await tx.eventTicketOrder.findMany({
-      where: {
-        legacyTicketBookingId: options.exhibitionId
-          ? { in: (await tx.ticketBooking.findMany({ where: { exhibitionId: options.exhibitionId }, select: { id: true } })).map((b) => b.id) }
-          : { not: null },
+type ArchivedLead = { id: string; visitorName: string | null; visitorEmail: string | null; visitorPhone: string | null };
+
+/** Keeps the booking, its scans and its leads' contact fields whole, then deletes the booking (scans cascade). */
+async function archiveBooking(tx: Prisma.TransactionClient, booking: LegacyBooking, orderId: string) {
+  const { exhibition: _exhibition, buyerUser: _buyer, payment: _payment, checkIns, ...row } = booking;
+  const leads = await tx.lead.findMany({
+    where: { ticketBookingId: booking.id },
+    select: { id: true, visitorName: true, visitorEmail: true, visitorPhone: true },
+  });
+  // Leads lose their link to the booking; keep the visitor's contact on the lead itself so lists still show it.
+  for (const lead of leads) {
+    await tx.lead.update({
+      where: { id: lead.id },
+      data: {
+        visitorName: lead.visitorName ?? booking.attendeeName,
+        visitorEmail: lead.visitorEmail ?? booking.attendeeEmail,
+        visitorPhone: lead.visitorPhone ?? booking.attendeePhone,
       },
-      select: { id: true, paymentId: true, legacyTicketBookingId: true },
     });
-    if (orders.length === 0) return { orders: 0 };
-    const orderIds = orders.map((order) => order.id);
-    const bookings = await tx.ticketBooking.findMany({
-      where: { id: { in: orders.map((order) => order.legacyTicketBookingId!) } },
-      select: { paymentId: true },
-    });
-    const keptPayments = new Set(bookings.map((booking) => booking.paymentId).filter(Boolean));
-    await tx.eventTicketCheckIn.deleteMany({ where: { eventTicket: { eventTicketOrderId: { in: orderIds } } } });
-    await tx.eventTicket.deleteMany({ where: { eventTicketOrderId: { in: orderIds } } });
-    await tx.eventTicketReservation.deleteMany({ where: { orderId: { in: orderIds } } });
-    await tx.eventTicketOrder.deleteMany({ where: { id: { in: orderIds } } });
-    // Payments made only for the conversion (bookings that had none) go too; the old bookings' own payments stay.
-    const createdPayments = orders.map((order) => order.paymentId).filter((id) => !keptPayments.has(id));
-    if (createdPayments.length) await tx.payment.deleteMany({ where: { id: { in: createdPayments } } });
-    return { orders: orders.length };
-  }, { timeout: 60_000 });
+  }
+  await tx.legacyTicketBookingArchive.create({
+    data: {
+      id: booking.id,
+      orderId,
+      booking: JSON.parse(JSON.stringify(row)) as Prisma.InputJsonValue,
+      checkIns: JSON.parse(JSON.stringify(checkIns)) as Prisma.InputJsonValue,
+      leads: leads as unknown as Prisma.InputJsonValue,
+    },
+  });
+  await tx.ticketBooking.delete({ where: { id: booking.id } });
+}
+
+/** Puts archived bookings back exactly as they were and removes everything the conversion created for them. */
+export async function undoLegacyTicketConversion(options: { exhibitionId?: string } = {}) {
+  const archived = await prisma.legacyTicketBookingArchive.findMany({
+    where: options.exhibitionId ? { booking: { path: ["exhibitionId"], equals: options.exhibitionId } } : {},
+    orderBy: { archivedAt: "asc" },
+  });
+  for (const entry of archived) {
+    await prisma.$transaction(async (tx) => {
+      const booking = entry.booking as Prisma.TicketBookingUncheckedCreateInput;
+      const order = await tx.eventTicketOrder.findUnique({ where: { id: entry.orderId }, select: { id: true, paymentId: true } });
+      if (order) {
+        await tx.eventTicketCheckIn.deleteMany({ where: { eventTicket: { eventTicketOrderId: order.id } } });
+        await tx.eventTicket.deleteMany({ where: { eventTicketOrderId: order.id } });
+        await tx.eventTicketReservation.deleteMany({ where: { orderId: order.id } });
+        await tx.eventTicketOrder.delete({ where: { id: order.id } });
+        // A payment made only for the conversion (the booking had none) goes too; the booking's own payment stays.
+        if (order.paymentId !== booking.paymentId) await tx.payment.delete({ where: { id: order.paymentId } });
+      }
+      await tx.ticketBooking.create({ data: booking });
+      const scans = entry.checkIns as unknown as Prisma.CheckInCreateManyInput[];
+      if (scans.length) await tx.checkIn.createMany({ data: scans });
+      for (const lead of entry.leads as unknown as ArchivedLead[]) {
+        await tx.lead.updateMany({
+          where: { id: lead.id },
+          data: { ticketBookingId: entry.id, visitorName: lead.visitorName, visitorEmail: lead.visitorEmail, visitorPhone: lead.visitorPhone },
+        });
+      }
+      await tx.legacyTicketBookingArchive.delete({ where: { id: entry.id } });
+    }, { timeout: 60_000 });
+  }
+  return { orders: archived.length };
 }

@@ -3075,6 +3075,21 @@ model EventTicketOrder {
   @@map("event_ticket_orders")
 }
 
+/// An old exhibition booking (ticket_bookings) that was converted into an Event ticket order, kept whole with its
+/// door scans and the contact fields of the leads that pointed at it, so the conversion can be undone exactly.
+/// Written and read only by lib/legacyTicketConversion.ts.
+model LegacyTicketBookingArchive {
+  /// The old booking's id.
+  id         String   @id
+  orderId    String   @unique @map("order_id")
+  booking    Json
+  checkIns   Json     @map("check_ins")
+  leads      Json
+  archivedAt DateTime @default(now()) @map("archived_at")
+
+  @@map("legacy_ticket_booking_archive")
+}
+
 model EventRegistrationSettings {
   id               String   @id @default(uuid())
   eventId          String   @unique

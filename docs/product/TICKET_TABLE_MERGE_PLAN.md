@@ -24,7 +24,8 @@ For each `ticket_bookings` row on an exhibition with a linked Event:
 | quantity N | N `event_tickets`, each with its own code; status from payment and check-in (paid → ACTIVE/USED, refunded → REFUNDED, cancelled/failed → CANCELLED) |
 | booking `qrCode` | kept as `legacy_qr_code` on the group's first ticket, so a QR already emailed still opens the door and checks the whole group in |
 | `check_ins` rows | `event_ticket_check_ins` rows on that ticket (scanner unknown → the event owner, method MANUAL) |
-| `leads.ticketBookingId` | stays until leads are merged (separate step); also gets the new ticket id |
+| `leads.ticketBookingId` | cleared; the visitor's name, email and phone are copied onto the lead when it had none |
+| the booking itself | moved whole (row, door scans, leads' old contact fields) to `legacy_ticket_booking_archive`, then deleted |
 
 Decisions:
 - A booking with no buyer account is matched to an account by attendee email; with no match it is reported and left
@@ -37,9 +38,16 @@ Decisions:
 - Unpaid and failed checkouts become orders without tickets, as in the Event checkout.
 - A checked-in group: every ticket is marked used, and each old door scan is copied onto every ticket of the group.
 
+## Why move instead of copy
+Screens still add old bookings to new tickets. If a converted booking stayed in `ticket_bookings`, every such screen
+would count it twice, and its payment would belong to both a booking and an order (a cancelled event would refund
+it twice). Moving the booking to the archive means the old code paths simply stop seeing it, so the script can run
+before any screen is changed, and each later PR only deletes code that no longer has data.
+
+Undo (`--undo`) puts every archived row back byte-for-byte (checked with an md5 over all rows of `ticket_bookings`
+and `check_ins` before and after on a copy of a CI-seeded database) and removes what the conversion created.
+
 ## PRs
-Until step 2, screens still add old bookings to new tickets, so a converted booking would count twice. Step 1
-therefore ships the script without running it anywhere; step 2 switches the screens and starts running it together.
 
 1. Schema + script (done): `legacy_ticket_booking_id` on orders, `legacy_qr_code` on tickets,
    `server/src/lib/legacyTicketConversion.ts`, `npm run tickets:convert-legacy [-- --dry-run | --undo]`,
@@ -50,5 +58,5 @@ therefore ships the script without running it anywhere; step 2 switches the scre
    run everywhere.
 4. Leads: `leads` and `event_leads` become one table the same way.
 
-Rollback: steps 1 and 2 leave `ticket_bookings` untouched, so reverting the code returns to the old behaviour. Step 3
-is the only one that removes data, and it waits until steps 1 and 2 have run on every environment.
+Rollback: `npm run tickets:convert-legacy -- --undo` restores the old rows exactly until step 3 drops the archive.
+Step 3 is the only one that removes data, and it waits until the conversion has run on every environment.

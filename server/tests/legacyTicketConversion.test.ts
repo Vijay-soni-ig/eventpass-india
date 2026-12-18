@@ -144,11 +144,23 @@ test("old exhibition bookings become Event orders with one ticket per person, an
 
   const again = await convertLegacyTicketBookings({ exhibitionId });
   assert.equal(again.converted, 0);
-  assert.equal(again.alreadyConverted, 4, "running twice changes nothing");
+  assert.equal(again.examined, 0, "running twice changes nothing: converted bookings are no longer in the old table");
 
-  assert.equal(await prisma.ticketBooking.count({ where: { exhibitionId } }), 4, "the old bookings are untouched");
+  assert.equal(await prisma.ticketBooking.count({ where: { exhibitionId } }), 0, "converted bookings leave the old table, so nothing counts them twice");
+  assert.equal(await prisma.checkIn.count({ where: { ticketBookingId: group.booking.id } }), 0);
+  assert.equal(await prisma.legacyTicketBookingArchive.count({ where: { id: { in: [free.booking.id, group.booking.id, refunded.booking.id, unpaid.booking.id] } } }), 4);
+  assert.equal(await prisma.payment.count({ where: { id: group.payment.id, ticketBooking: { isNot: null } } }), 0, "the payment now belongs to the order alone");
+
   const undone = await undoLegacyTicketConversion({ exhibitionId });
   assert.equal(undone.orders, 4);
+  const restored = await prisma.ticketBooking.findUniqueOrThrow({ where: { id: group.booking.id }, include: { checkIns: true } });
+  assert.equal(restored.quantity, 3);
+  assert.equal(restored.checkInStatus, true);
+  assert.equal(restored.qrCode, group.booking.qrCode);
+  assert.equal(restored.paymentId, group.payment.id);
+  assert.equal(restored.checkIns.length, 1, "door scans come back with the booking");
+  assert.equal((await prisma.ticketBooking.findUniqueOrThrow({ where: { id: refunded.booking.id } })).buyerUserId, null, "restored exactly, not as converted");
+  assert.equal(await prisma.legacyTicketBookingArchive.count({ where: { orderId: { in: orders.map((order) => order.id) } } }), 0);
   assert.equal(await prisma.eventTicketOrder.count({ where: { eventId: exhibition.eventId! } }), 0);
   assert.equal(await prisma.eventTicket.count({ where: { eventId: exhibition.eventId! } }), 0);
   assert.equal(await prisma.payment.count({ where: { id: { in: [free.payment.id, group.payment.id, refunded.payment.id, unpaid.payment.id] } } }), 4, "the bookings' payments stay");
