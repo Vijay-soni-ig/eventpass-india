@@ -67,3 +67,12 @@ test("locations: bad codes are refused and unknown ones are simply empty", async
   assert.equal(unknown.status, 200);
   assert.deepEqual(((await unknown.json()) as { states: unknown[] }).states, []);
 });
+
+test("locations: a saved city is traced back to its state", async () => {
+  const find = async (city: string) => ((await (await get(`/countries/IN/city-state?city=${encodeURIComponent(city)}`)).json()) as { states: string[] }).states;
+  assert.ok((await find("Ahmedabad")).includes("Gujarat"));
+  assert.ok((await find("pune")).includes("Maharashtra"), "case does not matter");
+  assert.deepEqual(await find("Nowhereville"), []);
+  assert.equal((await get("/countries/IN/city-state")).status, 400);
+  assert.equal((await get("/countries/INDIA/city-state?city=Pune")).status, 400);
+});
