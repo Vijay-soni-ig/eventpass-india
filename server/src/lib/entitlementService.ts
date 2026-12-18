@@ -204,7 +204,7 @@ export async function assertCanCreateStandaloneEvent(tx: Prisma.TransactionClien
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "exhibition",
-      message: `Your ${plan.name} plan allows ${plan.eventLimit} active event${plan.eventLimit === 1 ? "" : "s"}.`,
+      message: `Your ${plan.name} plan allows ${plan.eventLimit} active event${plan.eventLimit === 1 ? "" : "s"}, and exhibitions and other events count together (drafts too). Finish or archive one, or upgrade your plan.`,
       currentUsage: active,
       limit: plan.eventLimit,
       plan: plan.name,
@@ -271,7 +271,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "exhibition",
-      message: `Your ${plan.name} plan allows ${plan.eventLimit} active exhibition${plan.eventLimit === 1 ? "" : "s"}.`,
+      message: `Your ${plan.name} plan allows ${plan.eventLimit} active event${plan.eventLimit === 1 ? "" : "s"}, and exhibitions and other events count together (drafts too). Finish or archive one, or upgrade your plan.`,
       currentUsage: activeCount,
       limit: plan.eventLimit,
       plan: plan.name,

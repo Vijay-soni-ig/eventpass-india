@@ -1,5 +1,6 @@
 import EventCategorySelector from "@/components/events/EventCategorySelector";
 import { useState } from "react";
+import { useDefaultCity } from "@/hooks/organizer/useDefaultCity";
 import { CityPicker } from "@/components/ui/city-picker";
 import { EventImageField } from "@/components/events/EventImageField";
 import { EventSeoSection } from "@/components/events/EventSeoSection";
@@ -56,6 +57,7 @@ export default function CreateExhibition() {
     tickets: [{ name: "General Entry", price: "", quantity: "", tax: "0" }],
     stallTypes: [{ name: "standard", size: "4x4m", price: "", quantity: "" }],
   });
+  useDefaultCity(formData.city, (city) => setFormData((f) => (f.city ? f : { ...f, city })));
 
   const validateStep = (step: number): boolean => {
     const next: FieldErrors = {};

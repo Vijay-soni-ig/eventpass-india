@@ -23,7 +23,8 @@ import { eventSummaryQueryKey, fetchEventCancellationPreview, fetchEventSummary,
 import EventCancellationStatus from "@/components/organizer/events/EventCancellationStatus";
 
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
-import { getEventChecklist } from "@/lib/publishChecklist";
+import { getEventChecklist, type ChecklistItem } from "@/lib/publishChecklist";
+import { useFloorPlans } from "@/hooks/organizer/useFloorPlanLayout";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 const MODULE_LABELS: Record<string, string> = {
   EXHIBITION: "Exhibition",
@@ -55,6 +56,9 @@ export default function UniversalEventOverview() {
   const canCancel = canUpdate && hasOrganizerPermission(user?.roles, "payment:manage");
   const { data: event, isLoading, isError, refetch } = useEvent(id);
   const modulesQuery = useEventModules(id);
+  // An exhibition also needs a floor plan before exhibitors can pick a stall on the map; the server does not require one.
+  const exhibitionId = event?.exhibition?.id;
+  const floorPlans = useFloorPlans(event && isDraft(event) ? exhibitionId : undefined);
 
   const publishEvent = usePublishEvent();
   // Opened right after a first publish, so the organizer can spread the word straight away.
@@ -115,6 +119,10 @@ export default function UniversalEventOverview() {
     });
   };
 
+  const checklistItems: ChecklistItem[] = event ? [
+    ...getEventChecklist(event),
+    ...(exhibitionId && floorPlans.data ? [{ key: "floor-plan", label: "Floor plan", done: floorPlans.data.length > 0, required: false, hint: "Lets exhibitors see and pick their stall on a map", to: `/organizer/exhibitions/${exhibitionId}/floor-plan` }] : []),
+  ] : [];
   if (isLoading) return <LoadingState label="Loading event..." />;
   if (isError || !event) {
     return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
@@ -164,7 +172,7 @@ export default function UniversalEventOverview() {
 
       <UniversalEventWorkspaceNav eventId={event.id} />
 
-      {isDraft(event) && !event.exhibition && <PublishChecklist items={getEventChecklist(event)} canEdit={canUpdate} />}
+      {isDraft(event) && <PublishChecklist items={checklistItems} canEdit={canUpdate} />}
 
       {event.status === "CANCELLED" && <EventCancellationStatus eventId={event.id} canRetry={canCancel} />}
 
