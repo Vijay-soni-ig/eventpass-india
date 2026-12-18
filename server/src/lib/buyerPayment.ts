@@ -17,6 +17,10 @@ export function buyerPayment<P extends Payment>(payment: P | null | undefined): 
   return visible as Omit<P, Hidden>;
 }
 
-export function buyerOrder<T extends { payment: Payment | null }>(order: T): Omit<T, "payment"> & { payment: Omit<Payment, Hidden> | null } {
+/** An order or booking with its payment trimmed for the buyer. Rows without a loaded payment pass through. */
+export function buyerOrder<T extends { payment: Payment | null }>(order: T): Omit<T, "payment"> & { payment: Omit<Payment, Hidden> | null };
+export function buyerOrder<T extends { payment?: Payment | null }>(order: T | null): (Omit<T, "payment"> & { payment?: Omit<Payment, Hidden> | null }) | null;
+export function buyerOrder<T extends { payment?: Payment | null }>(order: T | null) {
+  if (!order || !("payment" in order)) return order;
   return { ...order, payment: buyerPayment(order.payment) };
 }

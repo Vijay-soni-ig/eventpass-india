@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { MAX_WAITLIST_ENTRIES, joinStallWaitlist, leaveStallWaitlist, listStallWaitlist, processStallWaitlist } from "../lib/stallWaitlist";
+import { buyerOrder, buyerPayment } from "../lib/buyerPayment";
 import { canReserveDespiteHold } from "../lib/stallHolds";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -855,7 +856,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       return res.status(404).json({ error: "Participation not found" });
     }
     if (resume.kind === "paid") {
-      return res.status(200).json({ booking: resume.booking, payment: resume.payment, alreadyPaid: true });
+      return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(resume.payment), alreadyPaid: true });
     }
     if (resume.kind === "pending") {
       // Hand back the attempt's open provider order so the exhibitor can carry on paying.
@@ -863,9 +864,9 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       // being opened by a concurrent request has none yet, and the client asks to retry.
       if (resume.payment.providerOrderId) {
         const opened = await createProviderOrderForPayment({ paymentId: resume.payment.id });
-        return res.status(200).json({ booking: resume.booking, payment: opened.payment, order: opened.order });
+        return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(opened.payment), order: opened.order });
       }
-      return res.status(200).json({ booking: resume.booking, payment: resume.payment, order: null });
+      return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(resume.payment), order: null });
     }
     // Stale/failed/cancelled attempts fall through to the normal transition
     // and fresh-attempt claim below. Only the preflight's stale marker is
@@ -1067,7 +1068,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     });
     return res.status(409).json({
       error: "A payment attempt for this participation was already started. Please refresh and try again.",
-      booking: current,
+      booking: buyerOrder(current),
     });
   }
   // Only the request that successfully claimed payment_pending and
@@ -1078,7 +1079,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       paymentId: payment.id,
       notes: { exhibitionExhibitorId: participation.id, stallId: stall.id, buyerUserId: req.user!.id },
     });
-    res.status(201).json({ booking: result.booking, payment: opened.payment, order: opened.order });
+    res.status(201).json({ booking: result.booking, payment: buyerPayment(opened.payment), order: opened.order });
   } catch {
     const currentPayment = await prisma.payment.findUnique({ where: { id: payment.id } });
     if (currentPayment?.status === "failed") {

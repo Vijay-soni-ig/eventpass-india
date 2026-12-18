@@ -179,8 +179,20 @@ test("exhibitor stalls: the event's stall setting applies, independent of the ti
   const select = await fetch(`${baseUrl}/api/exhibitor/participations/${exhibitor.participationId}/stall`, { method: "POST", headers: auth(exhibitor.token), body: JSON.stringify({ stallId }) });
   assert.equal(select.status, 200, await select.clone().text());
   const pay = await fetch(`${baseUrl}/api/exhibitor/participations/${exhibitor.participationId}/payment`, { method: "POST", headers: auth(exhibitor.token), body: JSON.stringify({}) });
-  const payBody = await pay.json() as { payment: { id: string } };
+  const payBody = await pay.json() as { payment: Record<string, unknown> & { id: string } };
   assert.equal(pay.status, 201, JSON.stringify(payBody));
+  // The exhibitor sees the fees they pay, never the organizer's share or the raw gateway response.
+  const hidden = ["metadata", "organizerAmount", "platformRevenueAmount", "paymentAccountId", "pricingVersionId"];
+  for (const field of hidden) assert.equal(field in payBody.payment, false, `payment.${field} must not be returned`);
+  assert.equal(Number(payBody.payment.gatewayFeeAmount), 96.68);
+  const resume = await fetch(`${baseUrl}/api/exhibitor/participations/${exhibitor.participationId}/payment`, { method: "POST", headers: auth(exhibitor.token), body: JSON.stringify({}) });
+  const resumeBody = await resume.json() as { payment: Record<string, unknown> & { id: string }; booking: { payment: Record<string, unknown> } };
+  assert.equal(resume.status, 200, JSON.stringify(resumeBody));
+  assert.equal(resumeBody.payment.id, payBody.payment.id, "the open attempt is resumed");
+  for (const field of hidden) {
+    assert.equal(field in resumeBody.payment, false, `resumed payment.${field} must not be returned`);
+    assert.equal(field in resumeBody.booking.payment, false, `resumed booking.payment.${field} must not be returned`);
+  }
 
   const payment = await prisma.payment.findUniqueOrThrow({ where: { id: payBody.payment.id } });
   assert.equal(payment.processingFeePaidBy, "buyer");
