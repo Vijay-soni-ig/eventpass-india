@@ -234,3 +234,32 @@ test("invalid checkout signature cannot mark a legitimate payment failed", async
   const persisted = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
   assert.equal(persisted.status, "created", "invalid client proof must not mutate financial state");
 });
+
+test("a captured retry after a failed attempt on the same gateway order settles the payment", async () => {
+  const owner = await createVisitor("webhook-retry");
+  const { paymentId, providerOrderId } = await createPayment(owner, "webhook-retry");
+  const local = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  const provider = new MockPaymentProvider();
+  const deliver = (body: Record<string, unknown>) => {
+    const raw = JSON.stringify(body);
+    return fetch(`${baseUrl}/api/webhooks/payments/mock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Mock-Signature": provider.sign(raw) },
+      body: raw,
+    });
+  };
+  const failed = await deliver({ eventId: `payment.failed:first:${paymentId}`, eventType: "payment.failed", providerOrderId, providerPaymentId: `mock_pay_first_${paymentId}`, outcome: "failed" });
+  assert.equal(failed.status, 200, await failed.clone().text());
+  assert.equal((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).status, "failed");
+
+  const captured = await deliver({ eventId: `payment.captured:retry:${paymentId}`, eventType: "payment.captured", providerOrderId, providerPaymentId: `mock_pay_retry_${paymentId}`, amount: Number(local.amount), currency: local.currency, outcome: "paid" });
+  assert.equal(captured.status, 200, await captured.clone().text());
+  const settled = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  assert.equal(settled.status, "paid");
+  assert.equal(settled.providerPaymentId, `mock_pay_retry_${paymentId}`, "the captured attempt is the one recorded");
+
+  // Once paid, the payment stays bound to that attempt.
+  const other = await deliver({ eventId: `payment.captured:third:${paymentId}`, eventType: "payment.captured", providerOrderId, providerPaymentId: `mock_pay_third_${paymentId}`, amount: Number(local.amount), currency: local.currency, outcome: "paid" });
+  assert.equal(other.status, 400);
+  assert.equal((await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).providerPaymentId, `mock_pay_retry_${paymentId}`);
+});
