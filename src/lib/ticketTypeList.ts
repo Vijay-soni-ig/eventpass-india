@@ -58,6 +58,15 @@ const VIEW_OF_STATUS: Record<TicketTypeSaleStatus, Exclude<TicketTypeView, "all"
 export const ticketTypeEventValue = (row: Pick<OrganizerTicketTypeRow, "kind" | "eventId" | "exhibitionId">) =>
   row.kind === "exhibition" ? `exhibition:${row.exhibitionId}` : `event:${row.eventId}`;
 
+/** Where to add ticket types for the picked event filter value (`event:<id>` / `exhibition:<id>`); null for "all". */
+export function addTicketsPath(event: string): string | null {
+  const [kind, id] = event.split(":");
+  if (!id) return null;
+  if (kind === "event") return `/organizer/events/${id}/tickets`;
+  if (kind === "exhibition") return `/organizer/exhibitions/${id}/tickets`;
+  return null;
+}
+
 export function matchesTicketTypeFilters(row: OrganizerTicketTypeRow, filters: { event: string; search: string; view: TicketTypeView }) {
   if (filters.event !== "all" && ticketTypeEventValue(row) !== filters.event) return false;
   if (filters.view !== "all" && VIEW_OF_STATUS[row.status] !== filters.view) return false;

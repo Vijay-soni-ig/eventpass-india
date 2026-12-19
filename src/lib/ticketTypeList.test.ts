@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countTicketTypeViews, matchesTicketTypeFilters, ticketTypeEventValue, ticketTypeTotals, type OrganizerTicketTypeRow } from "./ticketTypeList";
+import { addTicketsPath, countTicketTypeViews, matchesTicketTypeFilters, ticketTypeEventValue, ticketTypeTotals, type OrganizerTicketTypeRow } from "./ticketTypeList";
 
 const row = (overrides: Partial<OrganizerTicketTypeRow>): OrganizerTicketTypeRow => ({
   key: "event:t1",
@@ -53,5 +53,13 @@ describe("ticketTypeTotals", () => {
   it("adds sold tickets and only the revenue that may be shown", () => {
     expect(ticketTypeTotals([row({}), row({ sold: 3, revenue: 450.5 })])).toEqual({ sold: 5, revenue: 2450.5 });
     expect(ticketTypeTotals([row({ revenue: null })])).toEqual({ sold: 2, revenue: null });
+  });
+});
+
+describe("addTicketsPath", () => {
+  it("opens the picked event's or exhibition's Tickets tab, and nothing for all events", () => {
+    expect(addTicketsPath("event:e1")).toBe("/organizer/events/e1/tickets");
+    expect(addTicketsPath("exhibition:x1")).toBe("/organizer/exhibitions/x1/tickets");
+    expect(addTicketsPath("all")).toBeNull();
   });
 });
