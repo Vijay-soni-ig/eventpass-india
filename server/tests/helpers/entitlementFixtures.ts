@@ -78,7 +78,7 @@ export async function bookFreeTicket(baseUrl: string, exhibitionId: string, tick
 }
 
 export async function cleanupOrphanFreePayments() {
-  const orphans = await prisma.payment.findMany({ where: { provider: "free", ticketBooking: { is: null }, stallBooking: { is: null }, createdAt: { lt: new Date(Date.now() - 30_000) } }, select: { id: true } });
+  const orphans = await prisma.payment.findMany({ where: { provider: "free", ticketBooking: { is: null }, stallBooking: { is: null }, eventTicketOrder: { is: null }, createdAt: { lt: new Date(Date.now() - 30_000) } }, select: { id: true } });
   if (orphans.length === 0) return;
   await prisma.payment.deleteMany({ where: { id: { in: orphans.map((o) => o.id) } } });
 }
