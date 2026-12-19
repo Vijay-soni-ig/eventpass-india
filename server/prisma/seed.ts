@@ -27,6 +27,8 @@
  */
 import { PrismaClient, Prisma } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { prisma as appPrisma } from "../src/lib/prisma";
 
 const prisma = new PrismaClient();
 
@@ -459,8 +461,11 @@ async function main() {
     { id: "seed-ticket-10", visitorIdx: 9, ticketTypeId: ticketTypeStandard.id, unitPrice: 499, paymentStatus: "refunded", paymentId: "seed-payment-ticket-10" },
   ];
 
-  const ticketBookings: Record<string, Awaited<ReturnType<typeof prisma.ticketBooking.upsert>>> = {};
-  for (const t of ticketDefs) {
+  // Visitor tickets are written the old way and then converted into Event ticket orders (lib/legacyTicketConversion.ts),
+  // so the seeded data is exactly what a converted database holds. A re-run finds them converted and leaves them alone.
+  const alreadyConverted = (await prisma.eventTicketOrder.count({ where: { legacyTicketBookingId: { in: ticketDefs.map((t) => t.id) } } })) > 0;
+  const ticketBookings: Record<string, { id: string }> = {};
+  for (const t of alreadyConverted ? [] : ticketDefs) {
     const provider = t.unitPrice === 0 ? "free" : "mock";
     await prisma.payment.upsert({
       where: { id: t.paymentId },
@@ -492,29 +497,31 @@ async function main() {
   // ---------------------------------------------------------------------
   // CHECK-INS — normal scans + one override (re-entry) example
   // ---------------------------------------------------------------------
-  await prisma.checkIn.upsert({
-    where: { id: "seed-checkin-ticket02" },
-    update: { ticketBookingId: ticketBookings["seed-ticket-02"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-    create: { id: "seed-checkin-ticket02", ticketBookingId: ticketBookings["seed-ticket-02"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-  });
-  await prisma.checkIn.upsert({
-    where: { id: "seed-checkin-ticket04-first" },
-    update: { ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-    create: { id: "seed-checkin-ticket04-first", ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-  });
-  await prisma.checkIn.upsert({
-    where: { id: "seed-checkin-ticket04-override" },
-    update: { ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Admin.id, method: "manual", isOverride: true },
-    create: { id: "seed-checkin-ticket04-override", ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Admin.id, method: "manual", isOverride: true },
-  });
-  await prisma.checkIn.upsert({
-    where: { id: "seed-checkin-ticket06" },
-    update: { ticketBookingId: ticketBookings["seed-ticket-06"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-    create: { id: "seed-checkin-ticket06", ticketBookingId: ticketBookings["seed-ticket-06"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
-  });
-  await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-02"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
-  await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-04"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
-  await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-06"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
+  if (!alreadyConverted) {
+    await prisma.checkIn.upsert({
+      where: { id: "seed-checkin-ticket02" },
+      update: { ticketBookingId: ticketBookings["seed-ticket-02"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+      create: { id: "seed-checkin-ticket02", ticketBookingId: ticketBookings["seed-ticket-02"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+    });
+    await prisma.checkIn.upsert({
+      where: { id: "seed-checkin-ticket04-first" },
+      update: { ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+      create: { id: "seed-checkin-ticket04-first", ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+    });
+    await prisma.checkIn.upsert({
+      where: { id: "seed-checkin-ticket04-override" },
+      update: { ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Admin.id, method: "manual", isOverride: true },
+      create: { id: "seed-checkin-ticket04-override", ticketBookingId: ticketBookings["seed-ticket-04"].id, scannedByUserId: org1Admin.id, method: "manual", isOverride: true },
+    });
+    await prisma.checkIn.upsert({
+      where: { id: "seed-checkin-ticket06" },
+      update: { ticketBookingId: ticketBookings["seed-ticket-06"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+      create: { id: "seed-checkin-ticket06", ticketBookingId: ticketBookings["seed-ticket-06"].id, scannedByUserId: org1Scanner.id, method: "qr", isOverride: false },
+    });
+    await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-02"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
+    await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-04"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
+    await prisma.ticketBooking.update({ where: { id: ticketBookings["seed-ticket-06"].id }, data: { checkInStatus: true, checkInTime: daysFrom(TODAY, 69) } });
+  }
 
   // -- A webhook-idempotency example: the event that (in the real flow)
   // would have driven ticket 02's payment to "paid". --
@@ -535,12 +542,12 @@ async function main() {
     },
     {
       id: "seed-lead-contacted", exhibitionExhibitorId: participationBiz1.id, status: "contacted", priority: "medium",
-      source: "qr_scan", ticketBookingId: ticketBookings["seed-ticket-02"].id,
+      source: "qr_scan", ticketBookingId: "seed-ticket-02",
       capturedByUserId: biz1Staff.id, assignedToUserId: biz1Admin.id, followUpDate: daysFrom(TODAY, 72), notes: "Initial call scheduled.",
     },
     {
       id: "seed-lead-interested", exhibitionExhibitorId: participationBiz1.id, status: "interested", priority: "high",
-      source: "qr_scan", ticketBookingId: ticketBookings["seed-ticket-03"].id,
+      source: "qr_scan", ticketBookingId: "seed-ticket-03",
       capturedByUserId: biz1Admin.id, assignedToUserId: biz1Owner.id, followUpDate: daysFrom(TODAY, 70), notes: "Requested a product demo.",
     },
     {
@@ -550,7 +557,7 @@ async function main() {
     },
     {
       id: "seed-lead-converted", exhibitionExhibitorId: participationBiz1.id, status: "converted", priority: "low",
-      source: "qr_scan", ticketBookingId: ticketBookings["seed-ticket-06"].id,
+      source: "qr_scan", ticketBookingId: "seed-ticket-06",
       capturedByUserId: biz1Staff.id, assignedToUserId: biz1Staff.id, followUpDate: null, notes: "Signed a 1-year distribution agreement.",
     },
     {
@@ -564,7 +571,7 @@ async function main() {
   for (const l of leadDefs) {
     const data = {
       exhibitionExhibitorId: l.exhibitionExhibitorId,
-      ticketBookingId: "ticketBookingId" in l ? l.ticketBookingId : null,
+      ticketBookingId: "ticketBookingId" in l && !alreadyConverted ? l.ticketBookingId : null,
       visitorName: "visitorName" in l ? l.visitorName : null,
       visitorEmail: "visitorEmail" in l ? l.visitorEmail : null,
       visitorPhone: "visitorPhone" in l ? l.visitorPhone : null,
@@ -576,11 +583,18 @@ async function main() {
       notes: l.notes,
       followUpDate: l.followUpDate,
     };
+    // Once converted, a scanned lead keeps the visitor's contact the conversion copied onto it.
+    const { ticketBookingId: _booking, visitorName: _name, visitorEmail: _email, visitorPhone: _phone, ...convertedData } = data;
     leads[l.id] = await prisma.lead.upsert({
       where: { id: l.id },
-      update: data,
+      update: alreadyConverted && "ticketBookingId" in l ? convertedData : data,
       create: { id: l.id, ...data },
     });
+  }
+
+  if (!alreadyConverted) {
+    const report = await convertLegacyTicketBookings({ exhibitionId: exhibition.id });
+    if (report.skipped.length > 0) throw new Error(`Seed tickets did not convert: ${JSON.stringify(report.skipped)}`);
   }
 
   // ---------------------------------------------------------------------
@@ -688,4 +702,5 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await appPrisma.$disconnect();
   });
