@@ -11,10 +11,9 @@ import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AccountPageHeading, VisitorAccountLayout } from "@/components/account/VisitorAccountLayout";
-import { useMyTicketBookings, useTicketQr } from "@/hooks/exhibitor/useBookings";
 import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
-import { MY_TICKET_BADGE, isForToday, mergeMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
+import { MY_TICKET_BADGE, isForToday, sortMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
@@ -28,16 +27,14 @@ function formatDay(value: string | null) {
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-/** The ticket's QR code, from whichever checkout issued it. Shares its cache with the ticket page. */
+/** The ticket's QR code. Shares its cache with the ticket page. */
 function TicketQr({ ticket, large }: { ticket: MyTicket; large: boolean }) {
-  const exhibitionQr = useTicketQr(ticket.source === "exhibition" ? ticket.id : undefined);
   const eventQr = useQuery({
     queryKey: ["event-ticket-qr", ticket.id],
     queryFn: () => api.get<{ qrImage: string; ticketCode: string }>("/api/event-tickets/" + ticket.id + "/qr"),
-    enabled: ticket.source === "event",
     retry: false,
   });
-  const image = ticket.source === "exhibition" ? exhibitionQr.data?.qrImage : eventQr.data?.qrImage;
+  const image = eventQr.data?.qrImage;
   if (!image) return <QrCode className="h-10 w-10 text-muted-foreground" aria-hidden="true" />;
   // On the day the code is scanned straight from this list, so it is named for screen readers then.
   return large
@@ -113,7 +110,6 @@ function TicketRowSkeleton() {
 
 export default function MyTickets() {
   const [tab, setTab] = useState<MyTicketBucket>("upcoming");
-  const bookingsQuery = useMyTicketBookings();
   const eventTicketsQuery = useQuery({
     queryKey: ["event-tickets", "mine"],
     queryFn: () => api.get<{ tickets: EventTicketRow[] }>("/api/event-tickets/mine").then((r) => r.tickets),
@@ -132,11 +128,10 @@ export default function MyTickets() {
 
   const today = todayInIndia();
   const tickets = useMemo(
-    () => mergeMyTickets(eventTicketsQuery.data ?? [], bookingsQuery.data ?? [], today),
-    [eventTicketsQuery.data, bookingsQuery.data, today],
+    () => sortMyTickets(eventTicketsQuery.data ?? [], today),
+    [eventTicketsQuery.data, today],
   );
-  const isLoading = bookingsQuery.isLoading || eventTicketsQuery.isLoading;
-  const isError = bookingsQuery.isError || eventTicketsQuery.isError;
+  const { isLoading, isError } = eventTicketsQuery;
 
   return (
     <VisitorAccountLayout>
@@ -150,7 +145,7 @@ export default function MyTickets() {
           <ErrorState
             title="Couldn't load your tickets"
             description="Your tickets are safe. Please try again."
-            onRetry={() => { void bookingsQuery.refetch(); void eventTicketsQuery.refetch(); }}
+            onRetry={() => { void eventTicketsQuery.refetch(); }}
           />
         ) : isLoading ? (
           <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <TicketRowSkeleton key={i} />)}</div>

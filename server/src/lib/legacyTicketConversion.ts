@@ -384,3 +384,22 @@ export async function undoLegacyTicketConversion(options: { exhibitionId?: strin
   }
   return { orders: archived.length };
 }
+
+/**
+ * Converts whatever old bookings are left when the API starts, so a deployment needs no manual step: the old ticket
+ * routes are gone, and a booking only reaches its holder, the door and the reports once it is an Event order.
+ * One API instance does it (a transaction-scoped advisory lock); the others skip. Returns null when there was nothing
+ * to do or another instance is on it.
+ */
+export async function convertRemainingLegacyTicketBookings(options: { exhibitionId?: string } = {}): Promise<ConversionReport | null> {
+  const where = options.exhibitionId ? { exhibitionId: options.exhibitionId } : {};
+  if ((await prisma.ticketBooking.count({ where })) === 0) return null;
+  return prisma.$transaction(
+    async (tx) => {
+      const [{ locked }] = await tx.$queryRaw<Array<{ locked: boolean }>>`SELECT pg_try_advisory_xact_lock(4120871) AS "locked"`;
+      if (!locked) return null;
+      return convertLegacyTicketBookings(options);
+    },
+    { maxWait: 10_000, timeout: 60 * 60_000 },
+  );
+}

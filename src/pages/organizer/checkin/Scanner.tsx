@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, BarChart3, CheckCircle2, Clock3, QrCode, Search, ShieldAlert, UserRound, XCircle } from "lucide-react";
+import { AlertCircle, BarChart3, CheckCircle2, Clock3, QrCode, Search, UserRound, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
-import { OfflineIndicator } from "@/components/exhibitor/scanner/OfflineIndicator";
+import { OnlineStatus } from "@/components/organizer/OnlineStatus";
 import { useAllEvents } from "@/hooks/useEvents";
 import {
   useEventCheckInZones,
@@ -21,23 +21,14 @@ import {
 import { CHECK_IN_EVENT_KEY, defaultCheckInEventId, scanResultTone, type CheckInScanState } from "@/lib/checkInEvent";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
-import { useLegacyTicketScan, type CheckInResult } from "@/hooks/useLegacyTicketScan";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import TicketZonesCard from "@/components/organizer/TicketZonesCard";
-import { scanResultTitle } from "@/lib/scanResult";
-import type { ScannerTicketBooking } from "@/types/exhibitor";
 
 /**
- * One check-in scanner for every ticket an organizer issues. The scanned code
- * decides the pipeline, the person at the gate never has to:
- *  - "ETX1.…" signed payloads are event tickets -> /api/event-ticket-check-ins
- *  - a bare UUID is an older exhibition ticket. Converted ones (see
- *    server/src/lib/legacyTicketConversion.ts) are event tickets too, so the
- *    code goes to /api/event-ticket-check-ins first; only a booking that has
- *    not been converted yet falls back to /api/bookings/tickets.
- * Both pipelines are server-validated: duplicate scans are rejected and every
- * check-in/override is audited on the server.
+ * One check-in scanner for every ticket an organizer issues: "ETX1.…" signed payloads, and the bare UUID on an
+ * older exhibition ticket (converted into an Event ticket, see server/src/lib/legacyTicketConversion.ts), both go to
+ * /api/event-ticket-check-ins. The server rejects duplicate scans and audits every check-in.
  */
 type ScanState = CheckInScanState;
 
@@ -51,12 +42,9 @@ interface ScanResult {
   ticketTypeName?: string | null;
   seatLabel?: string | null;
   timestamp: Date;
-  /** Exhibition ticket that may be let back in with an audited override. */
-  overrideBooking?: ScannerTicketBooking;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isExhibitionTicketCode = (code: string) => UUID.test(code);
 /** A whole scanned code pasted or typed in, rather than a search for a name or ticket code. */
 const isScannableCode = (value: string) => value.startsWith("ETX1.") || UUID.test(value);
 
@@ -74,34 +62,8 @@ function resultIcon(state: ScanState, size = "h-12 w-12") {
   return <XCircle className={`${size} text-destructive`} />;
 }
 
-function fromLegacy(result: CheckInResult): ScanResult {
-  const known = result.booking.id !== "unknown";
-  const state: ScanState =
-    result.status === "success" ? "success" : result.status === "duplicate" ? "duplicate" : result.status === "offline-queued" ? "queued" : "rejected";
-  const message =
-    result.reason ??
-    (state === "success"
-      ? "Ticket checked in successfully."
-      : state === "duplicate"
-        ? "This ticket has already been checked in"
-        : state === "queued"
-          ? "Saved on this device. Not checked in until the server confirms it after reconnecting."
-          : "This code didn't match a ticket for your events.");
-  return {
-    state,
-    title: state === "rejected" ? (known ? "Check-in Rejected" : "Ticket Not Found") : scanResultTitle(result.status, result.booking.id),
-    message,
-    attendeeName: known ? result.booking.attendeeName : null,
-    attendeeEmail: known ? result.booking.attendeeEmail : null,
-    ticketTypeName: result.booking.ticketType?.name ?? null,
-    timestamp: result.timestamp,
-    overrideBooking: state === "duplicate" && known ? result.booking : undefined,
-  };
-}
-
 export default function OrganizerScanner() {
   const { user } = useAuth();
-  const canOverride = hasOrganizerPermission(user?.roles, "checkin:override");
   const { data, isLoading, isError, refetch } = useAllEvents({ status: "PUBLISHED", archived: false });
   const publishedEvents = useMemo(() => data?.events ?? [], [data]);
   // Only events whose Check-in module is on can accept scans.
@@ -115,7 +77,7 @@ export default function OrganizerScanner() {
   const [lookupQuery, setLookupQuery] = useState("");
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
   const [recent, setRecent] = useState<ScanResult[]>([]);
-  const [universalProcessing, setUniversalProcessing] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const checkIn = useUniversalEventTicketCheckIn();
   const { data: summary } = useUniversalEventTicketCheckInSummary(selectedEventId);
   const lookup = useEventTicketCheckInLookup(selectedEventId, lookupQuery);
@@ -163,13 +125,10 @@ export default function OrganizerScanner() {
     setLastResult(result);
     setRecent((items) => [result, ...items].slice(0, 10));
   }, []);
-  const recordLegacy = useCallback((result: CheckInResult) => record(fromLegacy(result)), [record]);
-  const legacy = useLegacyTicketScan("organizer", recordLegacy);
-  const processing = universalProcessing || legacy.isProcessing;
 
   const processUniversal = useCallback(
-    async (input: UniversalCheckInInput, onNotFound?: () => Promise<void>) => {
-      setUniversalProcessing(true);
+    async (input: UniversalCheckInInput) => {
+      setProcessing(true);
       try {
         const response = await checkIn.mutateAsync(input);
         record({
@@ -185,11 +144,6 @@ export default function OrganizerScanner() {
         toast.success("Check-in successful", { description: response.ticket.attendeeName });
       } catch (error) {
         const apiError = error instanceof ApiError ? error : null;
-        if (apiError?.status === 404 && onNotFound) {
-          setUniversalProcessing(false);
-          await onNotFound();
-          return;
-        }
         const duplicate = apiError?.status === 409 && apiError.message.toLowerCase().includes("already");
         const state: ScanState = duplicate ? "duplicate" : apiError ? "rejected" : "error";
         const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
@@ -199,7 +153,7 @@ export default function OrganizerScanner() {
         record({ state, title: duplicate ? "Already Checked In" : "Check-in Rejected", message, timestamp: new Date() });
         toast.error(duplicate ? "Already checked in" : "Check-in rejected", { description: message });
       } finally {
-        setUniversalProcessing(false);
+        setProcessing(false);
       }
     },
     [checkIn, record],
@@ -209,22 +163,9 @@ export default function OrganizerScanner() {
     async (raw: string) => {
       const code = raw.trim();
       if (processing || !code || !selectedEventId) return;
-      const input = { qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) };
-      if (!isExhibitionTicketCode(code)) {
-        await processUniversal(input);
-        return;
-      }
-      await processUniversal(input, async () => {
-        if (!linkedExhibitionId) {
-          const message = `This code didn't match a ticket for ${selectedEvent?.title ?? "the selected event"}.`;
-          record({ state: "rejected", title: "Ticket Not Found", message, timestamp: new Date() });
-          toast.error("Ticket not found", { description: message });
-          return;
-        }
-        await legacy.processCheckIn(code, linkedExhibitionId);
-      });
+      await processUniversal({ qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
     },
-    [activeZone, legacy, linkedExhibitionId, processUniversal, processing, record, selectedEvent?.title, selectedEventId],
+    [activeZone, processUniversal, processing, selectedEventId],
   );
 
   const manualSubmit = () => {
@@ -235,11 +176,9 @@ export default function OrganizerScanner() {
     void processScan(value);
   };
 
-  const checkInFound = async (ticket: { id: string; source: "ticket" | "booking"; qrCode: string | null }) => {
+  const checkInFound = async (ticket: { id: string }) => {
     if (processing || !selectedEventId) return;
-    // An exhibition's older booking is checked in by its QR code, exactly as if it had been scanned.
-    if (ticket.source === "booking" && ticket.qrCode) await processScan(ticket.qrCode);
-    else await processUniversal({ ticketId: ticket.id, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
+    await processUniversal({ ticketId: ticket.id, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
     void lookup.refetch();
   };
 
@@ -252,7 +191,7 @@ export default function OrganizerScanner() {
         title="Check-in"
         description="Scan any ticket for your event at the entrance: event tickets and exhibition tickets work in the same scanner."
         actions={
-<OfflineIndicator />
+<OnlineStatus />
         }
       />
 
@@ -443,21 +382,6 @@ export default function OrganizerScanner() {
                   )}
                 </div>
               )}
-              {lastResult.overrideBooking && canOverride && (
-                <div className="mt-4 border-t border-border pt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full gap-2"
-                    disabled={legacy.overridingId === lastResult.overrideBooking.id}
-                    onClick={() => void legacy.handleForceReentry(lastResult.overrideBooking!)}
-                  >
-                    <ShieldAlert className="h-4 w-4" />
-                    {legacy.overridingId === lastResult.overrideBooking.id ? "Authorizing..." : "Authorize re-entry"}
-                  </Button>
-                  <p className="mt-2 text-center text-xs text-muted-foreground">Owner/admin only. Recorded as an explicit override, not a normal check-in.</p>
-                </div>
-              )}
               <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
                 <Clock3 className="h-3.5 w-3.5" />
                 {lastResult.timestamp.toLocaleTimeString()}
@@ -521,8 +445,8 @@ export default function OrganizerScanner() {
       </div>
 
       <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-muted-foreground">
-        <strong className="text-foreground">Operational note:</strong> Event tickets can only be checked in online. Exhibition tickets scanned offline are
-        saved on this device and count only once the server confirms them, so two scanners never both grant entry.
+        <strong className="text-foreground">Operational note:</strong> Tickets are checked in online only, so two scanners never both let the same
+        ticket in. If this device goes offline, keep people waiting until it reconnects.
       </div>
     </div>
   );

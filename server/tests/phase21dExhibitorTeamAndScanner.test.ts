@@ -2,9 +2,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
-import { signupUser, createTicketType, lookupTicketAsExhibitor, checkInAsExhibitor, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
+import { bootstrapOrganizer, applyAsExhibitor, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { signupUser, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -154,53 +153,4 @@ test("exhibitor staff cannot invite, change roles, or remove members (owner/admi
   });
   assert.ok(revocationAudit, "member revocation must be auditable");
   assert.equal((revocationAudit!.metadata as { previousUserId?: string }).previousUserId, staffSignup.userId);
-});
-
-// -------- P1 — Scanner: staff can scan, only owner/admin can override --------
-
-test("exhibitor staff can scan tickets but cannot authorize a duplicate-check-in override", async () => {
-  const org = await bootstrapOrganizer(baseUrl, "scanner-staff", ts);
-  organizerIds.push(org.organizerId);
-  const owner = await applyAsExhibitor(baseUrl, org.firstExhibitionId, "scanner-staff-owner", ts);
-  await approveParticipation(baseUrl, org.token, org.firstExhibitionId, owner.participationId);
-  await prisma.exhibitionExhibitor.update({ where: { id: owner.participationId }, data: { status: "confirmed" } });
-
-  const businessId = (await prisma.exhibitorBusiness.findFirstOrThrow({ where: { ownerId: owner.userId } })).id;
-  const staffEmail = `phase21d-scanner-staff-${ts}@example.com`;
-  const staffSignup = await signupUser(baseUrl, staffEmail, "Scanner Staff", "exhibitor");
-  extraUserIds.push(staffSignup.userId);
-  const member = await prisma.exhibitorMembership.create({
-    data: {
-      exhibitorBusinessId: businessId,
-      userId: staffSignup.userId,
-      invitedEmail: staffEmail,
-      role: "staff",
-      status: "active",
-    },
-  });
-  assert.equal(member.status, "active");
-
-  const ticketTypeId = await createTicketType(baseUrl, org.token, org.firstExhibitionId, 0);
-  const visitor = await signupUser(baseUrl, `phase21d-scanner-visitor-${ts}@example.com`, "Visitor", "visitor");
-  extraUserIds.push(visitor.userId);
-  const bookRes = await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: org.firstExhibitionId, ticketTypeId, attendeeName: "Visitor", attendeeEmail: `phase21d-scanner-visitor-${ts}@example.com` });
-
-  // Staff can look up and check in the ticket (scanner:use, granted to staff).
-  const lookup = await lookupTicketAsExhibitor(baseUrl, staffSignup.token, bookRes.booking.qrCode);
-  assert.equal(lookup.status, 200, JSON.stringify(lookup.body));
-  const checkIn = await checkInAsExhibitor(baseUrl, staffSignup.token, bookRes.booking.id);
-  assert.equal(checkIn.status, 200, JSON.stringify(checkIn.body));
-
-  // A duplicate check-in without force is rejected for everyone.
-  const duplicate = await checkInAsExhibitor(baseUrl, staffSignup.token, bookRes.booking.id);
-  assert.equal(duplicate.status, 409);
-
-  // Staff CANNOT force an override (checkin:override is owner/admin only).
-  const staffOverride = await checkInAsExhibitor(baseUrl, staffSignup.token, bookRes.booking.id, true);
-  assert.equal(staffOverride.status, 403, JSON.stringify(staffOverride.body));
-
-  // Owner CAN force the override.
-  const ownerOverride = await checkInAsExhibitor(baseUrl, owner.token, bookRes.booking.id, true);
-  assert.equal(ownerOverride.status, 200, JSON.stringify(ownerOverride.body));
-  assert.equal(ownerOverride.body.wasOverride, true);
 });

@@ -39,6 +39,18 @@ router.get("/mine", async (req, res) => {
   res.json({ tickets });
 });
 
+// An old exhibition ticket link (/my-tickets/<booking id>) still works: the booking was converted into an Event
+// ticket order (lib/legacyTicketConversion.ts), and this names the buyer's first ticket on it. Someone else's
+// booking id is indistinguishable from an unknown one.
+router.get("/from-booking/:bookingId", async (req, res) => {
+  const order = await prisma.eventTicketOrder.findFirst({
+    where: { legacyTicketBookingId: req.params.bookingId, userId: req.user!.id },
+    select: { id: true, tickets: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { id: true } } },
+  });
+  if (!order) return res.status(404).json({ error: "Ticket not found" });
+  res.json({ orderId: order.id, ticketId: order.tickets[0]?.id ?? null });
+});
+
 router.get("/:id", async (req, res) => {
   const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
     `SELECT t."id", t."event_id" AS "eventId", t."event_ticket_order_id" AS "orderId",

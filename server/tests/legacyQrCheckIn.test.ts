@@ -86,4 +86,14 @@ test("an old exhibition QR still opens the door after its booking is converted: 
     body: JSON.stringify({ qrPayload: "00000000-0000-4000-8000-000000000000", eventId }),
   });
   assert.equal(unknown.status, 404, "a UUID that is no ticket is not found");
+
+  // An old /my-tickets/<booking id> link opens the booker's ticket; for anyone else the booking does not exist.
+  const fromLink = await fetch(`${baseUrl}/api/event-tickets/from-booking/${booking.id}`, { headers: { Authorization: `Bearer ${visitor.token}` } });
+  const link = await fromLink.json();
+  assert.equal(fromLink.status, 200, JSON.stringify(link));
+  assert.ok(tickets.some((ticket) => ticket.id === link.ticketId), "the link opens a ticket of the converted order");
+  const stranger = await signupUser(baseUrl, `legacy-qr-stranger-${ts}@example.com`, "Someone Else", "visitor");
+  visitorUserIds.push(stranger.userId);
+  const strangerLink = await fetch(`${baseUrl}/api/event-tickets/from-booking/${booking.id}`, { headers: { Authorization: `Bearer ${stranger.token}` } });
+  assert.equal(strangerLink.status, 404);
 });

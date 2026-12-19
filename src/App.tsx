@@ -72,7 +72,6 @@ const CreateExhibition = lazy(() => import("./pages/exhibitor/exhibitions/Create
 const Sales = lazy(() => import("./pages/exhibitor/sales/Sales"));
 const Tickets = lazy(() => import("./pages/exhibitor/tickets/Tickets"));
 const Stalls = lazy(() => import("./pages/exhibitor/stalls/Stalls"));
-const Scanner = lazy(() => import("./pages/exhibitor/scanner/Scanner"));
 const Analytics = lazy(() => import("./pages/exhibitor/analytics/Analytics"));
 const ExhibitorSettings = lazy(() => import("./pages/exhibitor/settings/Settings"));
 const CustomerSupport = lazy(() => import("./pages/shared/CustomerSupport"));
@@ -253,7 +252,7 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/tickets" element={<Tickets />} />
                   <Route path="/exhibitor-dashboard/stalls" element={<Stalls />} />
                   <Route path="/exhibitor-dashboard/attendees" element={<Navigate to="/exhibitor-dashboard/leads" replace />} />
-                  <Route path="/exhibitor-dashboard/scanner" element={<Scanner />} />
+                  <Route path="/exhibitor-dashboard/scanner" element={<Navigate to="/exhibitor-dashboard/leads/capture" replace />} />
                   <Route path="/exhibitor-dashboard/analytics" element={<Analytics />} />
                   <Route path="/exhibitor-dashboard/settings" element={<ExhibitorSettings />} />
                   <Route path="/exhibitor-dashboard/support" element={<CustomerSupport workspaceType="exhibitor" />} />

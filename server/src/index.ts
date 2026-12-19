@@ -6,8 +6,8 @@ import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
 import { closeExpiredDirectTicketPayments } from "./lib/directPayments";
-import { expireStaleLegacyTicketBookings } from "./lib/legacyTicketBookingExpiry";
 import { endLapsedPlans } from "./lib/planExpiry";
+import { convertRemainingLegacyTicketBookings } from "./lib/legacyTicketConversion";
 import { expireUnpaidBanners } from "./lib/bannerSlots";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
@@ -29,6 +29,23 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 4000;
 const server = app.listen(PORT, () => {
   console.log(`API server listening on port ${PORT}`);
 });
+
+// Old exhibition bookings left from before the one ticket system become Event ticket orders (undo:
+// `npm run tickets:convert-legacy -- --undo`). Runs in the background so the API is ready meanwhile.
+void convertRemainingLegacyTicketBookings()
+  .then((report) => {
+    if (!report) return;
+    console.log(JSON.stringify({
+      event: "legacy_ticket_bookings_converted",
+      converted: report.converted,
+      alreadyConverted: report.alreadyConverted,
+      skipped: report.skipped,
+      totalsMatch: JSON.stringify(report.before) === JSON.stringify(report.after),
+    }));
+  })
+  .catch((error) => {
+    console.error(JSON.stringify({ event: "legacy_ticket_booking_conversion_failed", error: error instanceof Error ? error.message : String(error) }));
+  });
 
 let shuttingDown = false;
 
@@ -57,14 +74,6 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
       const directClosed = await closeExpiredDirectTicketPayments({ batchSize: Math.min(batchSize, 1000) });
       if (directClosed > 0) {
         console.log(JSON.stringify({ event: "direct_payment_expiry", closedCount: directClosed }));
-      }
-      // Abandoned legacy exhibition checkouts (unpaid TicketBooking rows).
-      const legacy = await expireStaleLegacyTicketBookings({ batchSize });
-      if (legacy.expiredCount > 0) {
-        console.log(JSON.stringify({
-          event: "legacy_ticket_booking_hold_expiry",
-          expiredCount: legacy.expiredCount,
-        }));
       }
       // Paid plans whose 12-month period is over go back to Free (or another live purchase).
       const plans = await endLapsedPlans({ batchSize });

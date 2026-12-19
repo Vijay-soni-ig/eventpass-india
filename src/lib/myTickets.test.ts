@@ -1,35 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { isForToday, mergeMyTickets, ticketShowsQr, type EventTicketRow } from "./myTickets";
-import type { TicketBooking } from "@/types/exhibitor";
+import { isForToday, sortMyTickets, ticketShowsQr, type EventTicketRow } from "./myTickets";
 
 const today = "2026-12-02";
 const eventTicket = (over: Partial<EventTicketRow>): EventTicketRow => ({
   id: "t1", eventId: "e1", orderId: "o1", eventTitle: "Conf", eventStartDate: "2026-12-10T00:00:00.000Z", eventEndDate: "2026-12-11T00:00:00.000Z",
   visitDate: null, venue: "Hall", city: "Pune", coverImageUrl: null, ticketTypeName: "GA", ticketCode: "ABC", status: "ACTIVE", attendeeName: "A", ...over,
 });
-const booking = (over: Partial<TicketBooking>): TicketBooking => ({
-  id: "b1aaaaaa-0000", exhibitionId: "x1", ticketTypeId: null, buyerUserId: null, attendeeName: null, attendeeEmail: null, attendeePhone: null,
-  quantity: 2, unitPrice: 0, amountPaid: 0, paymentStatus: "paid", qrCode: "q", checkInStatus: false, checkInTime: null, visitDate: "2026-12-05", createdAt: "",
-  ...over,
-} as TicketBooking);
-
-describe("mergeMyTickets", () => {
-  it("puts both ticket sources into one list, next event first", () => {
-    const list = mergeMyTickets([eventTicket({})], [booking({})], today);
-    expect(list.map((t) => [t.source, t.bucket])).toEqual([["exhibition", "upcoming"], ["event", "upcoming"]]);
-    expect(list[0].href).toBe("/my-tickets/b1aaaaaa-0000");
+describe("sortMyTickets", () => {
+  it("lists the next event first and links each ticket to its page", () => {
+    const list = sortMyTickets([eventTicket({}), eventTicket({ id: "t2", visitDate: "2026-12-05" })], today);
+    expect(list.map((t) => [t.id, t.bucket])).toEqual([["t2", "upcoming"], ["t1", "upcoming"]]);
     expect(list[1].href).toBe("/my-tickets/event/t1");
   });
 
   it("files checked-in, date-passed, cancelled and refunded tickets correctly", () => {
-    const list = mergeMyTickets(
+    const list = sortMyTickets(
       [
         eventTicket({ id: "used", status: "USED" }),
         eventTicket({ id: "usedOld", status: "USED", eventStartDate: "2026-11-01T00:00:00.000Z", eventEndDate: "2026-11-02T00:00:00.000Z" }),
         eventTicket({ id: "old", eventStartDate: "2026-11-01T00:00:00.000Z", eventEndDate: "2026-11-02T00:00:00.000Z" }),
         eventTicket({ id: "refunded", status: "REFUNDED" }),
+        eventTicket({ id: "cancelled", status: "CANCELLED" }),
       ],
-      [booking({ id: "cancelled", paymentStatus: "cancelled" }), booking({ id: "checked", checkInStatus: true }), booking({ id: "pending", paymentStatus: "pending" })],
       today,
     );
     const bucket = Object.fromEntries(list.map((t) => [t.id, `${t.bucket}/${t.status}`]));
@@ -39,13 +31,11 @@ describe("mergeMyTickets", () => {
       old: "past/active",
       refunded: "cancelled/refunded",
       cancelled: "cancelled/cancelled",
-      checked: "upcoming/used",
-      pending: "upcoming/pending",
     });
   });
 
   it("keeps a multi-day event upcoming until its last day has passed", () => {
-    const [t] = mergeMyTickets([eventTicket({ eventStartDate: "2026-12-01T00:00:00.000Z", eventEndDate: "2026-12-02T00:00:00.000Z" })], [], today);
+    const [t] = sortMyTickets([eventTicket({ eventStartDate: "2026-12-01T00:00:00.000Z", eventEndDate: "2026-12-02T00:00:00.000Z" })], today);
     expect(t.bucket).toBe("upcoming");
   });
 });
@@ -64,12 +54,11 @@ describe("isForToday", () => {
 
 describe("ticketShowsQr", () => {
   it("keeps a checked-in ticket's code until its event is over", () => {
-    const [running, over] = mergeMyTickets(
+    const [running, over] = sortMyTickets(
       [
         eventTicket({ id: "running", status: "USED", eventStartDate: "2026-12-01T00:00:00.000Z", eventEndDate: "2026-12-03T00:00:00.000Z" }),
         eventTicket({ id: "over", status: "USED", eventStartDate: "2026-11-01T00:00:00.000Z", eventEndDate: "2026-11-02T00:00:00.000Z" }),
       ],
-      [],
       today,
     );
     expect(ticketShowsQr(running)).toBe(true);

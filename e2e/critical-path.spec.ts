@@ -1,6 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { markExhibitorKycVerified } from "./helpers/kyc";
-import { seedLegacyBooking } from "./helpers/legacyBooking";
 
 const ORGANIZER_EMAIL = `e2e-critical-organizer-${Date.now()}@example.com`;
 const PASSWORD = "DevPassword123!";
@@ -149,23 +148,33 @@ test.describe("P0 critical business lifecycle", () => {
     const confirmed = participationRows.find((item: { id: string }) => item.id === participation.id);
     expect(confirmed?.status).toBe("confirmed");
 
-    // 8. Visitor signup and a paid ticket booking. Tickets are bought through the Event checkout now (covered by
-    // linked-exhibition-real-lifecycle.spec.ts); this lifecycle checks that a booking made before that move still
-    // pays, scans, checks in, becomes a lead and shows up in analytics, so it is seeded as a legacy booking.
+    // 8. Visitor signup and a paid ticket from the exhibition's Event ticket checkout.
     const visitor = await signup(request, VISITOR_EMAIL, "visitor");
-    const ticketBooking = seedLegacyBooking({
-      buyerUserId: visitor.user.id,
-      exhibitionId,
-      ticketTypeId: ticketType.id,
-      attendeeName: "E2E Critical Visitor",
-      attendeeEmail: VISITOR_EMAIL,
-      quantity: 1,
+    const publicTicket = publicTicketsPayload.ticketTypes.find((item: { id: string }) => item.id === ticketType.id) as { eventTicketTypeId?: string };
+    expect(publicTicket.eventTicketTypeId, "the exhibition ticket type must be sold as an Event ticket type").toBeTruthy();
+    const reservationResponse = await request.post("/api/event-ticket-reservations", {
+      headers: { ...auth(visitor.token), "Idempotency-Key": `critical-reservation-${Date.now()}` },
+      data: {
+        eventTicketTypeId: publicTicket.eventTicketTypeId,
+        attendeeName: "E2E Critical Visitor",
+        attendeeEmail: VISITOR_EMAIL,
+        quantity: 1,
+        visitDate: "2027-06-01",
+      },
     });
-    expect(ticketBooking.booking.paymentStatus).toBe("created");
+    expect(reservationResponse.status(), `ticket reservation failed: ${await reservationResponse.text()}`).toBe(201);
+    const reservation = (await reservationResponse.json()).reservation as { id: string };
+    const orderResponse = await request.post("/api/event-ticket-orders", {
+      headers: auth(visitor.token),
+      data: { reservationId: reservation.id },
+    });
+    expect(orderResponse.status(), `ticket order failed: ${await orderResponse.text()}`).toBe(201);
+    const ticketOrder = await orderResponse.json() as { order: { id: string; status: string }; payment: { id: string; status: string } };
+    expect(ticketOrder.order.status).toBe("PAYMENT_PENDING");
 
     // 9. Complete visitor payment through the same provider pipeline.
     const ticketCompleteResponse = await request.post(
-      `/api/payments/${ticketBooking.payment.id}/mock-complete`,
+      `/api/payments/${ticketOrder.payment.id}/mock-complete`,
       {
         headers: { ...auth(visitor.token), "Content-Type": "application/json" },
         data: { outcome: "success" },
@@ -174,72 +183,68 @@ test.describe("P0 critical business lifecycle", () => {
     expect(ticketCompleteResponse.ok(), `ticket payment completion failed: ${await ticketCompleteResponse.text()}`).toBeTruthy();
     expect((await ticketCompleteResponse.json()).payment.status).toBe("paid");
 
-    const ticketResponse = await request.get(
-      `/api/bookings/tickets/${ticketBooking.booking.id}`,
-      { headers: auth(visitor.token) },
-    );
-    expect(ticketResponse.ok()).toBeTruthy();
-    expect((await ticketResponse.json()).booking.paymentStatus).toBe("paid");
+    const mineResponse = await request.get("/api/event-tickets/mine", { headers: auth(visitor.token) });
+    expect(mineResponse.ok(), await mineResponse.text()).toBeTruthy();
+    const visitorTicket = (await mineResponse.json()).tickets.find((item: { orderId: string }) => item.orderId === ticketOrder.order.id) as { id: string; status: string };
+    expect(visitorTicket?.status).toBe("ACTIVE");
 
-    // 10. QR retrieval verifies ownership and the persisted QR code.
-    const qrResponse = await request.get(
-      `/api/bookings/tickets/${ticketBooking.booking.id}/qr`,
-      { headers: auth(visitor.token) },
-    );
-    expect(qrResponse.ok()).toBeTruthy();
+    // 10. QR retrieval verifies ownership and returns the signed payload.
+    const qrResponse = await request.get(`/api/event-tickets/${visitorTicket.id}/qr`, { headers: auth(visitor.token) });
+    expect(qrResponse.ok(), await qrResponse.text()).toBeTruthy();
     const qr = await qrResponse.json();
-    expect(qr.qrCode).toBeTruthy();
+    expect(qr.payload).toBeTruthy();
     expect(qr.qrImage).toMatch(/^data:image\/png;base64,/);
 
     // 11. Organizer scans/checks in the paid ticket.
-    const checkInResponse = await request.patch(
-      `/api/bookings/tickets/${ticketBooking.booking.id}/check-in`,
-      {
-        headers: { ...auth(organizer.token), "Content-Type": "application/json" },
-        data: {},
-      },
-    );
-    expect(checkInResponse.ok(), `check-in failed: ${await checkInResponse.text()}`).toBeTruthy();
-    expect((await checkInResponse.json()).booking.checkInStatus).toBe(true);
+    const checkInResponse = await request.post("/api/event-ticket-check-ins", {
+      headers: { ...auth(organizer.token), "Content-Type": "application/json" },
+      data: { qrPayload: qr.payload, eventId },
+    });
+    expect(checkInResponse.status(), `check-in failed: ${await checkInResponse.text()}`).toBe(200);
+    expect((await checkInResponse.json()).ticket.status).toBe("USED");
 
     // Duplicate check-in must remain rejected.
-    const duplicateCheckIn = await request.patch(
-      `/api/bookings/tickets/${ticketBooking.booking.id}/check-in`,
-      {
-        headers: { ...auth(organizer.token), "Content-Type": "application/json" },
-        data: {},
-      },
-    );
+    const duplicateCheckIn = await request.post("/api/event-ticket-check-ins", {
+      headers: { ...auth(organizer.token), "Content-Type": "application/json" },
+      data: { qrPayload: qr.payload, eventId },
+    });
     expect(duplicateCheckIn.status()).toBe(409);
 
-    // 12. Exhibitor captures the checked-in visitor as a lead.
-    const leadResponse = await request.post("/api/leads", {
+    // 12. Exhibitor captures the checked-in visitor as a lead, from the same QR code.
+    const contextsResponse = await request.get("/api/event-leads/capture-contexts", { headers: auth(exhibitor.token) });
+    expect(contextsResponse.ok(), await contextsResponse.text()).toBeTruthy();
+    const captureContext = (await contextsResponse.json()).contexts.find(
+      (context: { exhibitionExhibitorId: string | null }) => context.exhibitionExhibitorId === participation.id,
+    ) as { eventId: string; exhibitorBusinessId: string; exhibitionExhibitorId: string };
+    expect(captureContext, "the confirmed exhibitor must be able to capture leads at this exhibition").toBeTruthy();
+    expect(captureContext.eventId).toBe(eventId);
+    const resolveResponse = await request.post("/api/event-leads/capture-contexts/resolve-qr", {
+      headers: { ...auth(exhibitor.token), "Content-Type": "application/json" },
+      data: { eventId, exhibitorBusinessId: captureContext.exhibitorBusinessId, exhibitionExhibitorId: participation.id, qrPayload: qr.payload },
+    });
+    expect(resolveResponse.ok(), `lead QR resolve failed: ${await resolveResponse.text()}`).toBeTruthy();
+    expect((await resolveResponse.json()).ticket.id).toBe(visitorTicket.id);
+    const leadResponse = await request.post("/api/event-leads/from-ticket", {
       headers: { ...auth(exhibitor.token), "Content-Type": "application/json" },
       data: {
+        eventId,
+        ticketId: visitorTicket.id,
+        exhibitorBusinessId: captureContext.exhibitorBusinessId,
         exhibitionExhibitorId: participation.id,
-        ticketBookingId: ticketBooking.booking.id,
-        source: "qr_scan",
-        priority: "high",
+        priority: "HIGH",
         notes: "P0 critical lifecycle lead",
       },
     });
     expect(leadResponse.status(), `lead capture failed: ${await leadResponse.text()}`).toBe(201);
-    const lead = (await leadResponse.json()).lead;
-    expect(lead.ticketBookingId).toBe(ticketBooking.booking.id);
-
-    // 13. Verify analytics reflect the lead.
-    const exhibitorAnalytics = await request.get("/api/leads/analytics", {
+    const exhibitorLeads = await request.get(`/api/event-leads?eventId=${eventId}&exhibitorBusinessId=${captureContext.exhibitorBusinessId}`, {
       headers: auth(exhibitor.token),
     });
-    expect(exhibitorAnalytics.ok(), `exhibitor analytics failed: ${await exhibitorAnalytics.text()}`).toBeTruthy();
-    const analytics = await exhibitorAnalytics.json();
-    // GET /api/leads/analytics returns aggregate counts scoped to this exhibitor's
-    // businesses (not per-exhibition identifiers). This exhibitor is brand new and
-    // captured exactly one lead, so the aggregates must reconcile to that one lead.
-    expect(analytics.totalLeads).toBe(1);
-    expect(analytics.newLeads).toBe(1);
-    expect(analytics.visitorsInteractedWith).toBe(1);
+    expect(exhibitorLeads.ok(), await exhibitorLeads.text()).toBeTruthy();
+    const leadsPayload = await exhibitorLeads.json();
+    expect(leadsPayload.pagination.total).toBe(1);
+    expect(leadsPayload.leads[0].ticketId).toBe(visitorTicket.id);
 
+    // 13. Verify the exhibition analytics reflect the paid, checked-in ticket and the stall.
     const organizerAnalytics = await request.get(
       `/api/organizer/analytics/exhibitions/${exhibitionId}`,
       { headers: auth(organizer.token) },
@@ -257,7 +262,7 @@ test.describe("P0 critical business lifecycle", () => {
       revenue: { ticket: number; stall: number; total: number } | null;
     };
     // Reconcile the newly-created Exhibition's analytics with the exact paid,
-    // checked-in, stall and lead records from this lifecycle (not merely HTTP 200).
+    // checked-in and stall records from this lifecycle (not merely HTTP 200).
     expect(organizerMetrics.visitorsOverTime.reduce((sum, row) => sum + row.count, 0)).toBe(1);
     expect(organizerMetrics.checkInsOverTime.reduce((sum, row) => sum + row.count, 0)).toBe(1);
     expect(organizerMetrics.peakEntryPeriods.reduce((sum, row) => sum + row.count, 0)).toBe(1);
@@ -268,12 +273,6 @@ test.describe("P0 critical business lifecycle", () => {
     expect(organizerMetrics.stallOccupancy.total).toBe(1);
     expect(organizerMetrics.stallOccupancy.sold + organizerMetrics.stallOccupancy.reserved).toBe(1);
     expect(organizerMetrics.exhibitorsCount).toBe(1);
-    expect(organizerMetrics.leads).toEqual({ total: 1, byStatus: { new: 1 } });
-    expect(organizerMetrics.leadsPerExhibitor).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ exhibitionExhibitorId: participation.id, leadCount: 1 }),
-      ]),
-    );
     expect(organizerMetrics.revenue).toEqual({ ticket: 499, stall: 4000, total: 4499 });
   });
 });
