@@ -4,7 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 // Phase 23.1 — POST /api/payments/:id/verify is rate limited per user
 // (see middleware/rateLimit.ts paymentVerifyRateLimit). This proves the limiter
@@ -16,6 +16,7 @@ let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
+const orderIds: string[] = [];
 
 let org: Awaited<ReturnType<typeof bootstrapOrganizer>>;
 let exhibitionId: string;
@@ -40,32 +41,37 @@ before(async () => {
 });
 
 after(async () => {
-  await prisma.ticketBooking.deleteMany({ where: { exhibitionId } });
-  await prisma.auditLog.deleteMany({ where: { entityId: { in: organizerIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    await prisma.auditLog.deleteMany({ where: { entityId: { in: organizerIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 test("payment verification endpoint is rate-limited per user, keeping a single legitimate verify call unaffected", async () => {
   const visitor = await signupUser(baseUrl, `phase23f-verify-${ts}@example.com`, "Verify Booker", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  // A real (paid, priced) booking so /api/payments/:id/verify has a real
-  // owned payment to target for the "single call" half of this test.
-  const booking = await createLegacyTicketBooking({
+  // A real priced ticket order awaiting payment, so /api/payments/:id/verify has a
+  // real owned payment to target for the "single call" half of this test.
+  const ticketOrder = await createExhibitionTicketOrder({
     buyerUserId: visitor.userId, exhibitionId, ticketTypeId, attendeeName: "Verify Booker",
     attendeeEmail: visitor.userId + "@example.com", quantity: 1,
   });
-  const paymentId = booking.payment.id;
+  orderIds.push(ticketOrder.order.id);
+  const paymentId = ticketOrder.payment.id;
+  const providerOrderId = ticketOrder.payment.providerOrderId ?? "order_x";
 
   // A single real verify attempt with a garbage signature must fail
   // signature verification (400), never be blocked by the limiter.
   const single = await fetch(`${baseUrl}/api/payments/${paymentId}/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-    body: JSON.stringify({ providerOrderId: booking.order?.providerOrderId ?? "order_x", providerPaymentId: "pay_x", signature: "not-a-real-signature" }),
+    body: JSON.stringify({ providerOrderId, providerPaymentId: "pay_x", signature: "not-a-real-signature" }),
   });
   assert.notEqual(single.status, 429);
 
@@ -74,7 +80,7 @@ test("payment verification endpoint is rate-limited per user, keeping a single l
     const res = await fetch(`${baseUrl}/api/payments/${paymentId}/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitor.token}` },
-      body: JSON.stringify({ providerOrderId: booking.order?.providerOrderId ?? "order_x", providerPaymentId: "pay_x", signature: "not-a-real-signature" }),
+      body: JSON.stringify({ providerOrderId, providerPaymentId: "pay_x", signature: "not-a-real-signature" }),
     });
     results.push(res.status);
   }

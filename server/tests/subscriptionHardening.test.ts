@@ -3,30 +3,35 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { cleanupOrganizers } from "./helpers/entitlementFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders, ticketsOfOrder } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const createdUserIds: string[] = [];
 const createdOrganizerIds: string[] = [];
+const createdOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  // cleanupOrganizers handles ticketBookings/stallBookings/payments/refunds/
-  // exhibitions/memberships/organizer for everything scoped to these
-  // organizer ids (see helpers/entitlementFixtures.ts) — reused here rather
-  // than re-deriving the same deletion order.
-  await cleanupOrganizers(createdOrganizerIds);
-  if (createdOrganizerIds.length) {
-    await prisma.auditLog.deleteMany({ where: { entityType: "Organizer", entityId: { in: createdOrganizerIds } } });
+  try {
+    await deleteExhibitionTicketOrders(createdOrderIds);
+    // cleanupOrganizers handles stallBookings/payments/refunds/
+    // exhibitions/memberships/organizer for everything scoped to these
+    // organizer ids (see helpers/entitlementFixtures.ts) — reused here rather
+    // than re-deriving the same deletion order.
+    await cleanupOrganizers(createdOrganizerIds);
+    if (createdOrganizerIds.length) {
+      await prisma.auditLog.deleteMany({ where: { entityType: "Organizer", entityId: { in: createdOrganizerIds } } });
+    }
+    if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  } finally {
+    await stop();
+    await prisma.$disconnect();
   }
-  if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await stop();
-  await prisma.$disconnect();
 });
 
 async function login(email: string, password = "DevPassword123!") {
@@ -190,7 +195,7 @@ test("a plan downgrade never touches existing Refund records", async () => {
     body: JSON.stringify({ name: "Paid", price: 500, quantity: 100 }),
   }).then((r) => r.json());
 
-  const booking = await createLegacyTicketBooking({
+  const booking = await createExhibitionTicketOrder({
     buyerUserId: visitorSignup.user.id,
     exhibitionId,
     ticketTypeId: ticketType.ticket.id,
@@ -198,11 +203,13 @@ test("a plan downgrade never touches existing Refund records", async () => {
     attendeeEmail: visitorEmail,
     quantity: 1,
   });
-  await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {
+  createdOrderIds.push(booking.order.id);
+  const settled = await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorSignup.token}` },
     body: JSON.stringify({ outcome: "success" }),
   });
+  assert.equal(settled.status, 200, await settled.clone().text());
 
   const refundRes = await fetch(`${baseUrl}/api/organizer/payments/${booking.payment.id}/refund`, {
     method: "POST",
@@ -218,6 +225,9 @@ test("a plan downgrade never touches existing Refund records", async () => {
   const refundBefore = await prisma.refund.findUniqueOrThrow({ where: { id: refundRes.refund.id } });
   assert.equal(refundBefore.status, "SUCCEEDED");
   assert.equal(Number(refundBefore.amount), 500);
+  const orderBefore = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: booking.order.id } });
+  assert.equal(orderBefore.status, "REFUNDED");
+  const ticketsBefore = await ticketsOfOrder(booking.order.id);
 
   // Downgrade to Starter — well within limits here, just verifying the refund is untouched.
   const downgraded = await changePlanAction(adminToken, organizerId, "plan-starter");
@@ -225,6 +235,8 @@ test("a plan downgrade never touches existing Refund records", async () => {
 
   const refundAfter = await prisma.refund.findUniqueOrThrow({ where: { id: refundRes.refund.id } });
   assert.deepEqual(refundBefore, refundAfter, "the Refund row must be byte-for-byte identical after an unrelated plan change");
+  assert.deepEqual(await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: booking.order.id } }), orderBefore, "the refunded order is untouched");
+  assert.deepEqual(await ticketsOfOrder(booking.order.id), ticketsBefore, "its refunded tickets are untouched");
 
   void userId;
 });

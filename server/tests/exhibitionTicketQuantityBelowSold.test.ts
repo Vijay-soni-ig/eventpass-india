@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const organizerIds: string[] = [];
+const orderIds: string[] = [];
 const ts = Date.now();
 
 before(async () => {
@@ -15,16 +16,20 @@ before(async () => {
 });
 
 after(async () => {
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 test("an exhibition ticket type's quantity can't go below what is already sold", async () => {
   const { token, organizerId, firstExhibitionId, userId } = await bootstrapOrganizer(baseUrl, "ticket-qty-sold", ts);
   organizerIds.push(organizerId);
   const ticketType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: firstExhibitionId } });
-  await createLegacyTicketBooking({
+  const { order, tickets } = await createExhibitionTicketOrder({
     buyerUserId: userId,
     exhibitionId: firstExhibitionId,
     ticketTypeId: ticketType.id,
@@ -32,6 +37,8 @@ test("an exhibition ticket type's quantity can't go below what is already sold",
     attendeeEmail: `ticket-qty-${ts}@example.com`,
     quantity: 3,
   });
+  orderIds.push(order.id);
+  assert.equal(tickets.length, 3, "a free order is issued at once");
 
   const put = (body: unknown, id = ticketType.id) =>
     fetch(`${baseUrl}/api/exhibitions/${firstExhibitionId}/tickets/${id}`, {

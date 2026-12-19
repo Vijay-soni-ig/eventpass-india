@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { MockPaymentProvider } from "../src/lib/payments/mock";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const userIds: string[] = [];
-const bookingIds: string[] = [];
+const orderIds: string[] = [];
 
 type Visitor = { userId: string; token: string; email: string };
 
@@ -27,7 +27,7 @@ async function createVisitor(label: string): Promise<Visitor> {
 }
 
 async function createPayment(visitor: Visitor, label: string) {
-  const { booking, payment } = await createLegacyTicketBooking({
+  const { order, payment } = await createExhibitionTicketOrder({
     buyerUserId: visitor.userId,
     exhibitionId: "seed-exhibition-1",
     ticketTypeId: "seed-tickettype-standard",
@@ -35,8 +35,8 @@ async function createPayment(visitor: Visitor, label: string) {
     attendeeEmail: visitor.email,
     quantity: 1,
   });
-  bookingIds.push(booking.id);
-  assert.ok(payment.id, "ticket booking must create a payment");
+  orderIds.push(order.id);
+  assert.ok(payment.id, "a ticket order must have a payment");
   return { paymentId: payment.id, providerOrderId: payment.providerOrderId as string };
 }
 
@@ -45,17 +45,12 @@ before(async () => {
 });
 
 after(async () => {
-  const payments = bookingIds.length
-    ? await prisma.ticketBooking.findMany({ where: { id: { in: bookingIds } }, select: { paymentId: true } })
-    : [];
-  const paymentIds = payments.map((p) => p.paymentId).filter((id): id is string => !!id);
-  if (bookingIds.length) await prisma.ticketBooking.deleteMany({ where: { id: { in: bookingIds } } });
-  if (paymentIds.length) {
-    await prisma.refund.deleteMany({ where: { paymentId: { in: paymentIds } } });
-    await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  } finally {
+    await stop();
   }
-  if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await stop();
 });
 
 test("GET /api/payments/:id — payment owner can read their payment", async () => {

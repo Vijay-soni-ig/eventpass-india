@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, createStall } from "./helpers/entitlementFixtures";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -10,6 +12,18 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const eventIds: string[] = [];
 const userIds: string[] = [];
+const convertedOrderIds: string[] = [];
+
+/** Older exhibition bookings as they exist now: written in the old shape, then converted into ticket orders. */
+async function convertExhibitionBookings(exhibitionId: string) {
+  const report = await convertLegacyTicketBookings({ exhibitionId });
+  assert.equal(report.skipped.length, 0, JSON.stringify(report.skipped));
+  const orders = await prisma.eventTicketOrder.findMany({
+    where: { legacyTicketBookingId: { not: null }, event: { exhibition: { is: { id: exhibitionId } } } },
+    select: { id: true },
+  });
+  convertedOrderIds.push(...orders.map((o) => o.id));
+}
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
@@ -17,6 +31,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
     const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { paymentId: true } });
     await prisma.eventTicket.deleteMany({ where: { eventId: { in: eventIds } } });
     await prisma.eventTicketReservation.deleteMany({ where: { eventId: { in: eventIds } } });
@@ -56,7 +71,7 @@ async function newPayment(amount: number, status: "paid" | "pending" | "partiall
   });
 }
 
-/** A conference order (one ticket used), two older exhibition bookings and a stall booking. */
+/** A conference order (one ticket used), two older exhibition bookings (converted to ticket orders) and a stall booking. */
 async function organizerWithPayments(label: string) {
   const organizer = await bootstrapOrganizer(baseUrl, `payov-${label}`, ts);
   organizerIds.push(organizer.organizerId);
@@ -89,13 +104,15 @@ async function organizerWithPayments(label: string) {
   });
 
   const exhibitionId = organizer.firstExhibitionId;
+  const exhibitionTicketType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId }, select: { id: true } });
   const bookingPayment = await newPayment(300, "partially_refunded", 100);
   await prisma.ticketBooking.createMany({
     data: [
-      { exhibitionId, attendeeName: `Walk-in ${label}`, attendeeEmail: `walkin-${label}-${ts}@example.com`, amountPaid: 300, paymentStatus: "partially_refunded", paymentId: bookingPayment.id, createdAt: new Date("2026-12-02T10:00:00Z") },
-      { exhibitionId, attendeeName: `Unpaid ${label}`, attendeeEmail: `unpaid-${label}-${ts}@example.com`, amountPaid: 0, paymentStatus: "pending", createdAt: new Date("2026-12-01T10:00:00Z") },
+      { exhibitionId, ticketTypeId: exhibitionTicketType.id, buyerUserId: buyer.id, attendeeName: `Walk-in ${label}`, attendeeEmail: `walkin-${label}-${ts}@example.com`, unitPrice: 300, amountPaid: 300, paymentStatus: "partially_refunded", paymentId: bookingPayment.id, createdAt: new Date("2026-12-02T10:00:00Z") },
+      { exhibitionId, ticketTypeId: exhibitionTicketType.id, buyerUserId: buyer.id, attendeeName: `Unpaid ${label}`, attendeeEmail: `unpaid-${label}-${ts}@example.com`, amountPaid: 0, paymentStatus: "pending", createdAt: new Date("2026-12-01T10:00:00Z") },
     ],
   });
+  await convertExhibitionBookings(exhibitionId);
 
   const stall = await createStall(baseUrl, organizer.token, exhibitionId, 4000);
   assert.equal(stall.status, 201, JSON.stringify(stall.body));
@@ -103,7 +120,7 @@ async function organizerWithPayments(label: string) {
   await prisma.stallBooking.create({
     data: { stallId: stall.body.stall?.id ?? stall.body.id, exhibitionId, amountPaid: 4000, paymentStatus: "paid", paymentId: stallPayment.id, createdAt: new Date("2026-12-04T10:00:00Z") },
   });
-  return { organizer, eventId, exhibitionId };
+  return { organizer, eventId, exhibitionId, buyerId: buyer.id, ticketTypeId: exhibitionTicketType.id };
 }
 
 test("lists ticket orders, older bookings and stalls together, newest first, with counts and money", async () => {
@@ -114,9 +131,17 @@ test("lists ticket orders, older bookings and stalls together, newest first, wit
   assert.deepEqual(body.counts, { all: 4, paid: 2, refunded: 1, not_completed: 1 });
   assert.deepEqual(body.totals, { received: 5300, refunded: 100, net: 5200 });
   assert.equal(body.total, 4);
-  assert.deepEqual(body.payments.map((p) => p.type), ["stall", "order", "ticket", "ticket"]);
+  // The older exhibition bookings are ticket orders now, listed under their exhibition.
+  assert.deepEqual(body.payments.map((p) => p.type), ["stall", "order", "order", "order"]);
+  const walkIn = body.payments.find((p) => p.who === "Walk-in mix")!;
+  assert.equal(walkIn.eventKey, `exhibition:${exhibitionId}`);
+  assert.equal(walkIn.status, "partially_refunded");
+  assert.equal(Number(walkIn.amount), 300);
+  assert.equal(walkIn.canRefund, true);
+  assert.equal(walkIn.allowPartialRefund, false, "an order is refunded whole tickets at a time");
+  assert.equal(body.payments.find((p) => p.who === "Unpaid mix")!.status, "pending");
 
-  const order = body.payments.find((p) => p.type === "order")!;
+  const order = body.payments.find((p) => p.eventKey === `event:${eventId}`)!;
   assert.equal(order.who, "Asha mix");
   assert.equal(order.what, "Delegate × 2");
   assert.equal(order.eventKey, `event:${eventId}`);
@@ -137,16 +162,17 @@ test("lists ticket orders, older bookings and stalls together, newest first, wit
   assert.equal(refunded.body.counts.all, 4);
 
   const searched = await getOverview(organizer.token, "?search=asha");
-  assert.deepEqual(searched.body.payments.map((p) => p.type), ["order"]);
+  assert.deepEqual(searched.body.payments.map((p) => p.who), ["Asha mix"]);
   const wildcard = await getOverview(organizer.token, "?search=%25");
   assert.equal(wildcard.body.total, 0, "a % in the search is matched literally");
 });
 
 test("pages on the server and clamps a page past the end", async () => {
-  const { organizer, exhibitionId } = await organizerWithPayments("paging");
+  const { organizer, exhibitionId, buyerId, ticketTypeId } = await organizerWithPayments("paging");
   await prisma.ticketBooking.createMany({
-    data: Array.from({ length: 26 }, (_, i) => ({ exhibitionId, attendeeName: `Extra ${i}`, attendeeEmail: `extra-${i}-${ts}@example.com`, paymentStatus: "pending" as const, createdAt: new Date(Date.UTC(2026, 10, 1, 0, i)) })),
+    data: Array.from({ length: 26 }, (_, i) => ({ exhibitionId, ticketTypeId, buyerUserId: buyerId, attendeeName: `Extra ${i}`, attendeeEmail: `extra-${i}-${ts}@example.com`, paymentStatus: "pending" as const, createdAt: new Date(Date.UTC(2026, 10, 1, 0, i)) })),
   });
+  await convertExhibitionBookings(exhibitionId);
   const first = await getOverview(organizer.token);
   assert.equal(first.body.total, 30);
   assert.equal(first.body.pageSize, 25);
@@ -161,7 +187,7 @@ test("pages on the server and clamps a page past the end", async () => {
 
 test("exports the filtered list as CSV and keeps formulas inert", async () => {
   const { organizer } = await organizerWithPayments("csv");
-  await prisma.ticketBooking.updateMany({ where: { attendeeName: "Walk-in csv" }, data: { attendeeName: "=HYPERLINK(\"x\")" } });
+  await prisma.eventTicketReservation.updateMany({ where: { attendeeName: "Walk-in csv" }, data: { attendeeName: "=HYPERLINK(\"x\")" } });
   const res = await fetch(`${baseUrl}/api/organizer/payments/overview/export?view=refunded`, { headers: { Authorization: `Bearer ${organizer.token}` } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/csv/);

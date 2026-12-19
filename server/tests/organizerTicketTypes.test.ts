@@ -4,6 +4,8 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { saleStatus } from "../src/lib/organizerTicketTypes";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -11,6 +13,7 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const eventIds: string[] = [];
 const userIds: string[] = [];
+const convertedOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
@@ -18,6 +21,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
     const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { paymentId: true } });
     await prisma.eventTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
     await prisma.eventTicketReservation.deleteMany({ where: { eventId: { in: eventIds } } });
@@ -112,13 +116,16 @@ test("lists conference and exhibition ticket types with sold, held and revenue",
     data: { eventId, eventTicketTypeId: student.id, userId: buyer.id, attendeeName: "Cart", attendeeEmail: `cart-${ts}@example.com`, quantity: 1, unitPrice: 500, currency: "INR", status: "ACTIVE", expiresAt: new Date(Date.now() + 600_000) },
   });
 
-  // The exhibition's own type: one older booking plus one order on its mirror.
+  // The exhibition's own type: one older booking (converted to a ticket order, as it is today) plus one order on its mirror.
   const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: owner.firstExhibitionId } });
   await prisma.ticketType.update({ where: { id: legacyType.id }, data: { quantity: 100, price: 200 } });
   const mirror = await prisma.eventTicketType.update({ where: { legacyTicketTypeId: legacyType.id }, data: { capacity: 100, price: 200, status: "ACTIVE" } });
   eventIds.push(mirror.eventId);
-  await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, quantity: 2, amountPaid: 400, paymentStatus: "paid" } });
-  await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, quantity: 1, amountPaid: 0, paymentStatus: "pending" } });
+  await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, quantity: 2, unitPrice: 200, amountPaid: 400, paymentStatus: "paid" } });
+  await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, quantity: 1, unitPrice: 200, amountPaid: 0, paymentStatus: "pending" } });
+  const report = await convertLegacyTicketBookings({ exhibitionId: owner.firstExhibitionId });
+  assert.equal(report.converted, 2, JSON.stringify(report));
+  convertedOrderIds.push(...(await prisma.eventTicketOrder.findMany({ where: { eventId: mirror.eventId, legacyTicketBookingId: { not: null } }, select: { id: true } })).map((o) => o.id));
   await paidOrder({ eventId: mirror.eventId, userId: buyer.id, lines: [{ typeId: mirror.id, quantity: 3, unitPrice: 200 }], total: 600 });
 
   const { status, body } = await getTypes(owner.token);
@@ -142,7 +149,7 @@ test("lists conference and exhibition ticket types with sold, held and revenue",
   assert.equal(byKey.get(`event:${hidden.id}`)?.status, "off");
 
   const x = byKey.get(`exhibition:${legacyType.id}`)!;
-  assert.equal(x.sold, 5, "2 older + 3 through the checkout; the unpaid booking does not count");
+  assert.equal(x.sold, 5, "2 converted older + 3 through the checkout; the unpaid one does not count");
   assert.equal(x.revenue, 1000);
   assert.equal(x.managePath, `/organizer/exhibitions/${owner.firstExhibitionId}/tickets`);
   assert.ok(!body.ticketTypes.some((row) => row.key === `event:${mirror.id}`), "the exhibition's mirror type is not listed twice");

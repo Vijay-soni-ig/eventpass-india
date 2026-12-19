@@ -5,6 +5,7 @@ import { startTestServer } from "./helpers/testServer";
 import { linkNewEventToExhibition } from "../src/lib/eventMapping";
 import { calculatePricing } from "../src/lib/pricingEngine";
 import { pricingBreakdownToPaymentData } from "../src/lib/paymentService";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 // Fixture dates are relative so the events are never "ended" by the calendar.
 const isoDayFromNow = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -440,7 +441,7 @@ test("linked Exhibition Event reservations require the visit date, and two visit
 });
 
 
-test("linked Exhibition availability and Event reservations enforce the combined legacy/Event inventory union", async () => {
+test("linked Exhibition availability and Event reservations enforce one inventory over converted older bookings and Event reservations", async () => {
   const { token: organizerToken } = await signupExhibitor("unified-inventory");
   const { status, body } = await createExhibition(organizerToken, {
     name: "Unified Inventory " + ts,
@@ -473,9 +474,10 @@ test("linked Exhibition availability and Event reservations enforce the combined
   const visitorId = visitorBody.user.id as string;
   const visitorToken = visitorBody.token as string;
 
-  // Legacy semantics: failed/cancelled/refunded rows release stock (a
-  // cancelled attempt is an abandoned checkout; a late capture is refunded);
-  // created/pending/partially-refunded/paid rows still consume it.
+  // Older bookings, converted into Event ticket orders. Failed/cancelled/refunded
+  // ones release stock (a cancelled attempt is an abandoned checkout; a late
+  // capture is refunded); paid/partially-refunded ones consume it as PAID orders,
+  // and created/pending ones still being paid consume it while their hold is live.
   for (const booking of [
     { quantity: 2, paymentStatus: "paid" as const },
     { quantity: 1, paymentStatus: "created" as const },
@@ -497,6 +499,18 @@ test("linked Exhibition availability and Event reservations enforce the combined
       },
     });
   }
+  const conversion = await convertLegacyTicketBookings({ exhibitionId });
+  assert.equal(conversion.converted, 7, JSON.stringify(conversion.skipped));
+  // The conversion expires unpaid holds (it sees abandoned checkouts); these two are still being paid.
+  const pendingOrders = await prisma.eventTicketOrder.findMany({
+    where: { eventId, legacyTicketBookingId: { not: null }, status: "PAYMENT_PENDING" },
+    select: { id: true },
+  });
+  assert.equal(pendingOrders.length, 2);
+  await prisma.eventTicketReservation.updateMany({
+    where: { orderId: { in: pendingOrders.map((order) => order.id) } },
+    data: { status: "ACTIVE", expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+  });
 
   const pricing = await calculatePricing(0);
   const createEventReservation = async (params: {
@@ -569,7 +583,7 @@ test("linked Exhibition availability and Event reservations enforce the combined
   await createEventReservation({ label: "paid-active-dedup", quantity: 10, status: "ACTIVE", expiresAt: future, orderStatus: "PAID" });
 
   // The legacy Exhibition detail endpoint is still a public ticket surface.
-  // It must expose the same combined legacy/Event inventory as the canonical Event endpoint.
+  // It must expose the same inventory as the canonical Event endpoint.
   const exhibitionDetailResponse = await fetch(baseUrl + "/api/public/exhibitions/" + exhibitionId);
   const exhibitionDetailBody = await exhibitionDetailResponse.json();
   assert.equal(exhibitionDetailResponse.status, 200, JSON.stringify(exhibitionDetailBody));
@@ -582,8 +596,8 @@ test("linked Exhibition availability and Event reservations enforce the combined
   const publicBody = await publicResponse.json();
   assert.equal(publicResponse.status, 200, JSON.stringify(publicBody));
   assert.equal(publicBody.ticketTypes.length, 1);
-  // Legacy consuming quantity 5 + active/pending Event reservations 3
-  // + PAID Event orders 13 = 21 consumed from a capacity of 30.
+  // Converted older orders 5 (3 paid + 2 pending with a live hold) + active/pending
+  // Event reservations 3 + PAID Event orders 13 = 21 consumed from a capacity of 30.
   assert.equal(publicBody.ticketTypes[0].remaining, 9);
   assert.equal(publicBody.ticketTypes[0].soldOut, false);
 
@@ -602,7 +616,7 @@ test("linked Exhibition availability and Event reservations enforce the combined
   const overCapacityBody = await overCapacity.json();
   assert.equal(overCapacity.status, 409, JSON.stringify(overCapacityBody));
   assert.equal(await prisma.eventTicketReservation.count({ where: { eventTicketTypeId: eventTicketType.id } }), reservationsBefore,
-    "an Event reservation must not exceed the combined legacy/Event remaining inventory");
+    "an Event reservation must not exceed the remaining inventory");
 });
 
 test("linked Exhibition checkout uses the Universal Event order/payment/ticket lifecycle", async () => {

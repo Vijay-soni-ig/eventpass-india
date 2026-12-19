@@ -5,6 +5,8 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
 import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 // The platform's Exhibitions pages read only older ticket bookings: Event checkout sales (how visitors buy now) were
 // missing from tickets sold, revenue and the visitor list, and an admin's ticket-type edit never reached the checkout.
@@ -14,20 +16,25 @@ let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const cleanup: { tickets: string[]; orders: string[]; reservations: string[]; payments: string[] } = { tickets: [], orders: [], reservations: [], payments: [] };
+const convertedOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  await prisma.eventTicket.deleteMany({ where: { id: { in: cleanup.tickets } } });
-  await prisma.eventTicketReservation.deleteMany({ where: { id: { in: cleanup.reservations } } });
-  await prisma.eventTicketOrder.deleteMany({ where: { id: { in: cleanup.orders } } });
-  await prisma.payment.deleteMany({ where: { id: { in: cleanup.payments } } });
-  await cleanupOrganizers(organizerIds);
-  await cleanupOrphanFreePayments();
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
+    await prisma.eventTicket.deleteMany({ where: { id: { in: cleanup.tickets } } });
+    await prisma.eventTicketReservation.deleteMany({ where: { id: { in: cleanup.reservations } } });
+    await prisma.eventTicketOrder.deleteMany({ where: { id: { in: cleanup.orders } } });
+    await prisma.payment.deleteMany({ where: { id: { in: cleanup.payments } } });
+    await cleanupOrganizers(organizerIds);
+    await cleanupOrphanFreePayments();
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 async function login(email: string) {
@@ -58,6 +65,12 @@ test("platform exhibition pages count Event checkout sales and an admin edit rea
   });
   await prisma.ticketBooking.update({ where: { id: older.booking.id }, data: { paymentStatus: "paid", amountPaid: 100 } });
   await prisma.payment.update({ where: { id: older.booking.paymentId! }, data: { status: "paid" } });
+  // Converted the way every older booking is: an Event ticket order on the exhibition's event.
+  const conversion = await convertLegacyTicketBookings({ bookingId: older.booking.id });
+  assert.equal(conversion.converted, 1, JSON.stringify(conversion.skipped));
+  const olderOrder = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { legacyTicketBookingId: older.booking.id } });
+  convertedOrderIds.push(olderOrder.id);
+  assert.equal(olderOrder.status, "PAID");
 
   // One Event checkout order: 2 tickets for ₹500, one refunded singly for ₹200.
   const eventType = await prisma.eventTicketType.findUniqueOrThrow({ where: { legacyTicketTypeId: legacyType.id } });

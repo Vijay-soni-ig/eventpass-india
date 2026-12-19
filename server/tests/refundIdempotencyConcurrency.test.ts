@@ -2,32 +2,26 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders, ticketsOfOrder } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const createdUserIds: string[] = [];
-const createdTicketBookingIds: string[] = [];
+const createdOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  const paymentIds = createdTicketBookingIds.length
-    ? (await prisma.ticketBooking.findMany({ where: { id: { in: createdTicketBookingIds } }, select: { paymentId: true } }))
-        .map((b) => b.paymentId)
-        .filter((id): id is string => !!id)
-    : [];
-  if (createdTicketBookingIds.length) await prisma.ticketBooking.deleteMany({ where: { id: { in: createdTicketBookingIds } } });
-  if (paymentIds.length) {
-    await prisma.refund.deleteMany({ where: { paymentId: { in: paymentIds } } });
-    await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+  try {
+    await deleteExhibitionTicketOrders(createdOrderIds);
+    if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  } finally {
+    await stop();
+    await prisma.$disconnect();
   }
-  if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await stop();
-  await prisma.$disconnect();
 });
 
 async function login(email: string, password = "DevPassword123!") {
@@ -40,7 +34,7 @@ async function login(email: string, password = "DevPassword123!") {
   return r.token as string;
 }
 
-async function createPaidTicket(ticketTypeId: string, label: string) {
+async function createPaidTicket(ticketTypeId: string, label: string, quantity = 1) {
   const email = `phase19b-${label}-${ts}@example.com`;
   const signup = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
@@ -49,23 +43,24 @@ async function createPaidTicket(ticketTypeId: string, label: string) {
   }).then((r) => r.json());
   createdUserIds.push(signup.user.id);
 
-  const booking = await createLegacyTicketBooking({
+  const { order, payment } = await createExhibitionTicketOrder({
     buyerUserId: signup.user.id,
     exhibitionId: "seed-exhibition-1",
     ticketTypeId,
     attendeeName: `Phase19B ${label}`,
     attendeeEmail: email,
-    quantity: 1,
+    quantity,
   });
-  createdTicketBookingIds.push(booking.booking.id);
+  createdOrderIds.push(order.id);
 
-  await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {
+  const settled = await fetch(`${baseUrl}/api/payments/${payment.id}/mock-complete`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` },
     body: JSON.stringify({ outcome: "success" }),
-  }).then((r) => r.json());
+  });
+  assert.equal(settled.status, 200, await settled.clone().text());
 
-  return booking.payment.id as string;
+  return { paymentId: payment.id as string, orderId: order.id, tickets: await ticketsOfOrder(order.id) };
 }
 
 async function refund(organizerToken: string, paymentId: string, body: Record<string, unknown>) {
@@ -80,17 +75,19 @@ async function refund(organizerToken: string, paymentId: string, body: Record<st
 // Test 8 — idempotency.
 test("repeating a refund request with the same idempotency key returns the same refund, never a second one", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  const paymentId = await createPaidTicket("seed-tickettype-standard", "idem-ticket");
+  // One ticket of a two-ticket order: a partial refund, so a second refund row would still fit the payment.
+  const { paymentId, tickets } = await createPaidTicket("seed-tickettype-standard", "idem-ticket", 2);
   const idempotencyKey = `idem-key-${ts}`;
+  const body = { eventTicketId: tickets[0].id, reason: "CUSTOMER_REQUEST", idempotencyKey };
 
-  const first = await refund(organizerToken, paymentId, { amount: 200, reason: "CUSTOMER_REQUEST", idempotencyKey });
+  const first = await refund(organizerToken, paymentId, body);
   assert.equal(first.status, 201, JSON.stringify(first.body));
 
-  const second = await refund(organizerToken, paymentId, { amount: 200, reason: "CUSTOMER_REQUEST", idempotencyKey });
+  const second = await refund(organizerToken, paymentId, body);
   assert.equal(second.status, 201, JSON.stringify(second.body));
   assert.equal(second.body.refund.id, first.body.refund.id, "a repeated request with the same idempotency key must return the SAME refund row");
 
-  const third = await refund(organizerToken, paymentId, { amount: 200, reason: "CUSTOMER_REQUEST", idempotencyKey });
+  const third = await refund(organizerToken, paymentId, body);
   assert.equal(third.body.refund.id, first.body.refund.id);
 
   const refundRows = await prisma.refund.findMany({ where: { paymentId } });
@@ -100,20 +97,20 @@ test("repeating a refund request with the same idempotency key returns the same 
 // Test 9 — concurrent refund protection.
 test("two concurrent refund requests against the same payment cannot together over-refund it", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  // VIP ticket, ₹1999. Two concurrent requests each ask for ₹1200 — together
-  // ₹2400, more than the payment. At most one may fully succeed at ₹1200;
+  // VIP ticket, ₹1999. Two concurrent requests each ask for the whole order —
+  // together ₹3998, more than the payment. Exactly one may be accepted;
   // the invariant under test is simply: successful refund total <= 1999.
-  const paymentId = await createPaidTicket("seed-tickettype-vip", "concurrency-ticket");
+  const { paymentId } = await createPaidTicket("seed-tickettype-vip", "concurrency-ticket");
 
   const [a, b] = await Promise.all([
-    refund(organizerToken, paymentId, { amount: 1200, reason: "CUSTOMER_REQUEST", idempotencyKey: `concurrency-a-${ts}` }),
-    refund(organizerToken, paymentId, { amount: 1200, reason: "CUSTOMER_REQUEST", idempotencyKey: `concurrency-b-${ts}` }),
+    refund(organizerToken, paymentId, { reason: "CUSTOMER_REQUEST", idempotencyKey: `concurrency-a-${ts}` }),
+    refund(organizerToken, paymentId, { reason: "CUSTOMER_REQUEST", idempotencyKey: `concurrency-b-${ts}` }),
   ]);
 
   const results = [a, b];
   const accepted = results.filter((r) => r.status === 201);
   const rejected = results.filter((r) => r.status !== 201);
-  assert.equal(accepted.length, 1, `exactly one of the two concurrent ₹1200 requests against a ₹1999 payment must be accepted; got ${JSON.stringify(results.map((r) => r.status))}`);
+  assert.equal(accepted.length, 1, `exactly one of the two concurrent whole-order requests against a ₹1999 payment must be accepted; got ${JSON.stringify(results.map((r) => r.status))}`);
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].body.code, "EXCEEDS_REMAINING", JSON.stringify(rejected[0].body));
 
@@ -130,4 +127,31 @@ test("two concurrent refund requests against the same payment cannot together ov
     Number(successfulRefunds._sum.amount ?? 0) <= Number(payment.amount),
     `successful refund total (${successfulRefunds._sum.amount}) must never exceed the original payment (${payment.amount})`
   );
+});
+
+test("two concurrent refunds of the same ticket cannot both be accepted", async () => {
+  const organizerToken = await login("org1.owner@eventpass.test");
+  // Two VIP tickets, ₹3998. Both requests target the same ticket with different keys,
+  // so the payment alone has room for both: only the per-ticket check under the lock stops the second.
+  const { paymentId, orderId, tickets } = await createPaidTicket("seed-tickettype-vip", "concurrency-same-ticket", 2);
+
+  const results = await Promise.all([
+    refund(organizerToken, paymentId, { eventTicketId: tickets[0].id, reason: "CUSTOMER_REQUEST", idempotencyKey: `same-ticket-a-${ts}` }),
+    refund(organizerToken, paymentId, { eventTicketId: tickets[0].id, reason: "CUSTOMER_REQUEST", idempotencyKey: `same-ticket-b-${ts}` }),
+  ]);
+  const accepted = results.filter((r) => r.status === 201);
+  const rejected = results.filter((r) => r.status !== 201);
+  assert.equal(accepted.length, 1, JSON.stringify(results));
+  assert.equal(rejected[0].body.code, "EXCEEDS_REMAINING", JSON.stringify(rejected[0].body));
+
+  await fetch(`${baseUrl}/api/organizer/payments/${paymentId}/refunds/${accepted[0].body.refund.id}/mock-complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${organizerToken}` },
+    body: JSON.stringify({ outcome: "success" }),
+  });
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  assert.equal(Number(payment.refundedAmount), 1999, "exactly one ticket's share went back");
+  assert.equal(payment.status, "partially_refunded");
+  const statuses = (await ticketsOfOrder(orderId)).map((t) => t.status).sort();
+  assert.deepEqual(statuses, ["ACTIVE", "REFUNDED"]);
 });

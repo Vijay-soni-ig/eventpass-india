@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, createExhibition, setSubscription } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
@@ -20,6 +20,7 @@ let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
+const orderIds: string[] = [];
 
 let org: Awaited<ReturnType<typeof bootstrapOrganizer>>;
 
@@ -36,10 +37,14 @@ before(async () => {
 });
 
 after(async () => {
-  await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 test("publish readiness: creating an exhibition directly as live with no dates/venue/city is rejected", async () => {
@@ -134,7 +139,8 @@ test("live event editing: shrinking the date range to strand an existing ticket 
 
   const visitor = await signupUser(baseUrl, `phase235-strand-${ts}@example.com`, "Strand Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
-  await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Strand Visitor", attendeeEmail: visitor.userId + "@example.com", visitDate: "2027-08-08" });
+  const { order } = await createExhibitionTicketOrder({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Strand Visitor", attendeeEmail: visitor.userId + "@example.com", visitDate: "2027-08-08" });
+  orderIds.push(order.id);
 
   // Shrinking endDate to before the booking's visitDate (2027-08-08) must be rejected.
   const shrink = await fetch(`${baseUrl}/api/exhibitions/${id}`, {
@@ -156,7 +162,7 @@ test("live event editing: shrinking the date range to strand an existing ticket 
   assert.equal(safeChange.status, 200, JSON.stringify(await safeChange.json()));
 });
 
-test("ticket type deletion: a ticket type with existing bookings cannot be deleted", async () => {
+test("ticket type deletion: a ticket type with existing ticket orders cannot be deleted", async () => {
   const created = await createExhibition(baseUrl, org.token, "Ticket Delete Guard Test");
   const id = created.body.exhibition.id;
   const ticket = await fetch(`${baseUrl}/api/exhibitions/${id}/tickets`, {
@@ -167,7 +173,8 @@ test("ticket type deletion: a ticket type with existing bookings cannot be delet
 
   const visitor = await signupUser(baseUrl, `phase235-delguard-${ts}@example.com`, "Del Guard Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
-  await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Del Guard Visitor", attendeeEmail: visitor.userId + "@example.com" });
+  const { order } = await createExhibitionTicketOrder({ buyerUserId: visitor.userId, exhibitionId: id, ticketTypeId: ticket.ticket.id, attendeeName: "Del Guard Visitor", attendeeEmail: visitor.userId + "@example.com" });
+  orderIds.push(order.id);
 
   const del = await fetch(`${baseUrl}/api/exhibitions/${id}/tickets/${ticket.ticket.id}`, {
     method: "DELETE",

@@ -611,11 +611,20 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
     // ticket for a date the event no longer covers). Only queried when a
     // date is actually changing, since that's the only way this can happen.
     if ((startDate || endDate) && (finalStartDate || finalEndDate)) {
+      // Event checkout orders (and converted old bookings) keep the visit date on their reservation.
+      const heldVisitDates = (range: { lt: Date } | { gt: Date }) =>
+        existing.eventId
+          ? prisma.eventTicketReservation.count({
+              where: { eventId: existing.eventId, visitDate: { not: null, ...range }, order: { is: { status: { in: ["PAID", "PAYMENT_PENDING"] } } } },
+            })
+          : Promise.resolve(0);
       const strandedBeforeStart = finalStartDate
-        ? await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, lt: finalStartDate } } })
+        ? (await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, lt: finalStartDate } } }))
+          + (await heldVisitDates({ lt: finalStartDate }))
         : 0;
       const strandedAfterEnd = finalEndDate
-        ? await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, gt: finalEndDate } } })
+        ? (await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, gt: finalEndDate } } }))
+          + (await heldVisitDates({ gt: finalEndDate }))
         : 0;
       if (strandedBeforeStart > 0 || strandedAfterEnd > 0) {
         return res.status(409).json({

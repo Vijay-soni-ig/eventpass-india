@@ -4,34 +4,33 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, createExhibition, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 import { signupUser } from "./helpers/phase21bFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
+const orderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  await prisma.ticketBooking.deleteMany({ where: { exhibition: { organizerId: { in: organizerIds } } } });
-  const payments = await prisma.payment.findMany({
-    where: {
-      OR: [
-        { ticketBooking: { exhibition: { organizerId: { in: organizerIds } } } },
-        { stallBooking: { exhibition: { organizerId: { in: organizerIds } } } },
-      ],
-    },
-    select: { id: true },
-  });
-  if (payments.length) await prisma.payment.deleteMany({ where: { id: { in: payments.map((p) => p.id) } } });
-  if (visitorUserIds.length) await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    const payments = await prisma.payment.findMany({
+      where: { stallBooking: { exhibition: { organizerId: { in: organizerIds } } } },
+      select: { id: true },
+    });
+    if (payments.length) await prisma.payment.deleteMany({ where: { id: { in: payments.map((p) => p.id) } } });
+    if (visitorUserIds.length) await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 test("organizer payment reads and refund mutations remain tenant-scoped", async () => {
@@ -59,7 +58,7 @@ test("organizer payment reads and refund mutations remain tenant-scoped", async 
   const visitor = await signupUser(baseUrl, visitorEmail, "A1 Payment Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  const { payment: bookedPayment } = await createLegacyTicketBooking({
+  const { order, payment: bookedPayment } = await createExhibitionTicketOrder({
     buyerUserId: visitor.userId,
     exhibitionId,
     ticketTypeId,
@@ -67,7 +66,18 @@ test("organizer payment reads and refund mutations remain tenant-scoped", async 
     attendeeEmail: visitorEmail,
     quantity: 1,
   });
+  orderIds.push(order.id);
   const paymentId = bookedPayment.id;
+
+  // Control: the owning organizer does see this order's payment.
+  const ownDetail = await fetch(baseUrl + "/api/organizer/payments/" + paymentId, {
+    headers: { Authorization: "Bearer " + owner.token },
+  });
+  assert.equal(ownDetail.status, 200);
+  const ownList = await fetch(baseUrl + "/api/organizer/payments?exhibitionId=" + exhibitionId, {
+    headers: { Authorization: "Bearer " + owner.token },
+  }).then((r) => r.json());
+  assert.ok(ownList.eventTicketOrders.some((o: { paymentId: string }) => o.paymentId === paymentId));
 
   const detail = await fetch(baseUrl + "/api/organizer/payments/" + paymentId, {
     headers: { Authorization: "Bearer " + other.token },
@@ -86,6 +96,7 @@ test("organizer payment reads and refund mutations remain tenant-scoped", async 
   const listBody = await list.json();
   assert.equal(listBody.ticketBookings.some((booking: { paymentId: string | null }) => booking.paymentId === paymentId), false);
   assert.equal(listBody.bookings.some((booking: { paymentId: string | null }) => booking.paymentId === paymentId), false);
+  assert.equal(listBody.eventTicketOrders.some((o: { paymentId: string }) => o.paymentId === paymentId), false);
 
   const refund = await fetch(baseUrl + "/api/organizer/payments/" + paymentId + "/refund", {
     method: "POST",

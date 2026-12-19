@@ -4,6 +4,8 @@ import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 // "Ticket holders" reached only people whose ticket had not been scanned yet: once someone checked in, they stopped
 // getting updates (a multi-day event, a change of venue mid-event). An exhibition's older ticket buyers were never
@@ -15,6 +17,7 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const userIds: string[] = [];
 const campaignIds: string[] = [];
+const convertedOrderIds: string[] = [];
 const cleanup: { tickets: string[]; orders: string[]; reservations: string[]; payments: string[] } = { tickets: [], orders: [], reservations: [], payments: [] };
 
 before(async () => {
@@ -30,6 +33,7 @@ after(async () => {
       if (intentIds.length) await prisma.notificationIntent.deleteMany({ where: { id: { in: intentIds } } });
       await prisma.$executeRaw`DELETE FROM whatsapp_campaigns WHERE id = ${id}::uuid`;
     }
+    await deleteExhibitionTicketOrders(convertedOrderIds);
     await prisma.eventTicket.deleteMany({ where: { id: { in: cleanup.tickets } } });
     await prisma.eventTicketReservation.deleteMany({ where: { id: { in: cleanup.reservations } } });
     await prisma.eventTicketOrder.deleteMany({ where: { id: { in: cleanup.orders } } });
@@ -79,6 +83,12 @@ test("ticket holders include people already checked in and an exhibition's older
 
   await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: people[1].id, quantity: 1, unitPrice: 0, amountPaid: 0, paymentStatus: "paid" } });
   await prisma.ticketBooking.create({ data: { exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: people[2].id, quantity: 1, unitPrice: 0, amountPaid: 0, paymentStatus: "refunded" } });
+  // Older bookings are converted into Event ticket orders on the exhibition's event (one paid, one refunded).
+  const conversion = await convertLegacyTicketBookings({ exhibitionId: owner.firstExhibitionId });
+  assert.equal(conversion.converted, 2, JSON.stringify(conversion.skipped));
+  const converted = await prisma.eventTicketOrder.findMany({ where: { eventId, legacyTicketBookingId: { not: null } }, select: { id: true, status: true } });
+  convertedOrderIds.push(...converted.map((o) => o.id));
+  assert.deepEqual(converted.map((o) => o.status).sort(), ["PAID", "REFUNDED"]);
 
   const preview = await fetch(`${baseUrl}/api/organizer/whatsapp-campaigns/audience?eventId=${eventId}&audience=TICKET_HOLDERS`, auth(owner.token));
   assert.deepEqual(await preview.json(), { audience: "TICKET_HOLDERS", total: 2, optedIn: 2 }, "the checked-in holder and the older booking; not the refund");

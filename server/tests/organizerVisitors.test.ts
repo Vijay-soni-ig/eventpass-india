@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -10,6 +12,7 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const eventIds: string[] = [];
 const userIds: string[] = [];
+const convertedOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
@@ -17,6 +20,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
     const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { paymentId: true } });
     await prisma.eventTicket.deleteMany({ where: { eventId: { in: eventIds } } });
     await prisma.eventTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
@@ -47,7 +51,8 @@ const getVisitors = async (token: string, query = "") => {
   return { status: res.status, body: (await res.json()) as VisitorsResponse };
 };
 
-/** An organizer with a conference that sold new event tickets and an exhibition with older bookings. */
+/** An organizer with a conference that sold new event tickets and an exhibition with older bookings, converted into
+ *  Event ticket orders on the exhibition's linked event the way every older booking is. */
 async function organizerWithVisitors(label: string, ticketCount = 3) {
   const organizer = await bootstrapOrganizer(baseUrl, `visitors-${label}`, ts);
   organizerIds.push(organizer.organizerId);
@@ -85,25 +90,30 @@ async function organizerWithVisitors(label: string, ticketCount = 3) {
   });
 
   const exhibitionId = organizer.firstExhibitionId;
+  const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId }, select: { id: true } });
   await prisma.ticketBooking.createMany({
     data: [
-      { exhibitionId, attendeeName: `Walk-in ${label}`, attendeeEmail: `walkin-${label}-${ts}@example.com`, paymentStatus: "paid", checkInStatus: true, checkInTime: new Date() },
-      { exhibitionId, attendeeName: `Unpaid ${label}`, attendeeEmail: `unpaid-${label}-${ts}@example.com`, paymentStatus: "pending" },
+      { exhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, attendeeName: `Walk-in ${label}`, attendeeEmail: `walkin-${label}-${ts}@example.com`, paymentStatus: "paid", checkInStatus: true, checkInTime: new Date() },
+      { exhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, attendeeName: `Unpaid ${label}`, attendeeEmail: `unpaid-${label}-${ts}@example.com`, paymentStatus: "pending" },
     ],
   });
+  const conversion = await convertLegacyTicketBookings({ exhibitionId });
+  assert.equal(conversion.converted, 2, JSON.stringify(conversion.skipped));
+  const converted = await prisma.eventTicketOrder.findMany({ where: { event: { exhibition: { id: exhibitionId } }, legacyTicketBookingId: { not: null } }, select: { id: true } });
+  convertedOrderIds.push(...converted.map((o) => o.id));
   return { organizer, eventId: event.id, exhibitionId };
 }
 
-test("lists new event tickets and older exhibition bookings together, with tile counts", async () => {
+test("lists conference tickets and converted exhibition bookings together, with tile counts", async () => {
   const { organizer, eventId, exhibitionId } = await organizerWithVisitors("mix");
   const { status, body } = await getVisitors(organizer.token);
   assert.equal(status, 200, JSON.stringify(body));
 
-  // 3 tickets + 1 paid booking; the unpaid booking is not a visitor.
+  // 3 tickets + 1 paid converted booking; the unpaid one (an order awaiting payment, no ticket) is not a visitor.
   assert.deepEqual(body.counts, { all: 4, checked_in: 2, not_checked_in: 1, cancelled: 1 });
   assert.equal(body.total, 4);
-  assert.equal(body.visitors.filter((v) => v.source === "ticket").length, 3);
-  assert.ok(body.visitors.some((v) => v.source === "booking" && v.name === "Walk-in mix" && v.status === "checked_in"));
+  assert.equal(body.visitors.filter((v) => v.source === "ticket").length, 4);
+  assert.ok(body.visitors.some((v) => v.source === "ticket" && v.name === "Walk-in mix" && v.status === "checked_in"));
   assert.ok(!body.visitors.some((v) => v.name === "Unpaid mix"));
   assert.ok(body.visitors.some((v) => v.ticketTypeName === "Delegate" && v.status === "refunded"));
 
@@ -155,6 +165,8 @@ test("never shows another organizer's visitors", async () => {
   assert.ok(!all.body.events.some((e) => e.value === `event:${eventId}` || e.value === `exhibition:${exhibitionId}`));
   const pointed = await getVisitors(mine.token, `?event=event:${eventId}`);
   assert.equal(pointed.body.total, 0);
+  const pointedExhibition = await getVisitors(mine.token, `?event=exhibition:${exhibitionId}`);
+  assert.equal(pointedExhibition.body.total, 0, "their converted exhibition tickets stay theirs");
   const exported = await fetch(`${baseUrl}/api/bookings/visitors/export?event=event:${eventId}`, { headers: { Authorization: `Bearer ${mine.token}` } });
   assert.equal(exported.status, 200);
   assert.equal((await exported.text()).trim().split("\n").length, 1, "only the header row");
