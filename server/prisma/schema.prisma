@@ -206,6 +206,12 @@ model Organizer {
   whatsAppCampaigns     WhatsAppCampaign[]
   paymentAccount        OrganizerPaymentAccount?
   directPaymentSettings OrganizerDirectPaymentSettings?
+  /// How this organizer is paid for tickets and stalls. See docs/product/MANAGED_PAYMENTS_PLAN.md.
+  paymentCollectionMode PaymentCollectionMode           @default(OWN_GATEWAY)
+  payoutAccount         OrganizerPayoutAccount?
+  ledgerEntries         OrganizerLedgerEntry[]
+  payouts               OrganizerPayout[]
+  collectedPayments     Payment[]                       @relation("PaymentCollectedFor")
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")
@@ -946,6 +952,8 @@ enum NotificationType {
   EVENT_HOLD_RELEASED
   EVENT_SEAT_CHANGED
   EVENT_SEAT_LOST
+  PAYOUT_PAID
+  PAYOUT_DECLINED
 }
 
 model Notification {
@@ -1987,6 +1995,10 @@ model Payment {
   /// The organizer's own gateway account this payment was opened on. Null = the platform's account.
   paymentAccountId       String?
   paymentAccount         OrganizerPaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: Restrict)
+  /// Set when the platform collected this money on an organizer's behalf (managed payments): it is credited to
+  /// that organizer's ledger. Null for the organizer's own gateway and for the platform's own sales (plans, banners).
+  collectedForOrganizerId String?
+  collectedForOrganizer  Organizer?               @relation("PaymentCollectedFor", fields: [collectedForOrganizerId], references: [id], onDelete: Restrict)
   pricingVersionId       String
   pricingVersion         PricingVersion           @relation(fields: [pricingVersionId], references: [id], onDelete: Restrict)
   refundedAmount         Decimal                  @default(0) @db.Decimal(10, 2)
@@ -2008,6 +2020,7 @@ model Payment {
   @@index([providerOrderId])
   @@index([pricingVersionId])
   @@index([paymentAccountId])
+  @@index([collectedForOrganizerId])
   @@map("payments")
 }
 
@@ -2329,6 +2342,12 @@ model PlatformSettings {
   maintenanceMessage         String?
   /// New organizers' first event is checked by a super admin before it can go live.
   requireEventReview         Boolean  @default(false)
+  /// Master switch for managed payments: when on, an organizer may choose to have the platform collect and pay out.
+  managedPaymentsEnabled     Boolean  @default(false)
+  /// Days after an event ends before its sales can be paid out.
+  payoutHoldDays             Int      @default(3)
+  /// Smallest payout an organizer can request, in rupees.
+  minimumPayoutAmount        Decimal  @default(500) @db.Decimal(12, 2)
   updatedAt                  DateTime @updatedAt
   updatedByUserId            String?
 
@@ -4359,4 +4378,92 @@ model EventSeatLayout {
   updatedAt   DateTime @updatedAt
 
   @@map("event_seat_layouts")
+}
+
+enum PaymentCollectionMode {
+  /// The organizer's own Razorpay account or direct UPI collects the money.
+  OWN_GATEWAY
+  /// The platform collects, keeps a ledger of what it owes, and pays the organizer out.
+  PLATFORM_MANAGED
+}
+
+enum LedgerEntryType {
+  SALE
+  REFUND
+  PAYOUT
+  PAYOUT_REVERSAL
+  ADJUSTMENT
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PAID
+  REJECTED
+  CANCELLED
+}
+
+/// What the platform owes an organizer. Append-only: rows are never updated or deleted, and a balance is
+/// always the sum of entries, never a stored number. Positive = the platform owes more, negative = less.
+model OrganizerLedgerEntry {
+  id             String          @id @default(uuid())
+  organizerId    String
+  organizer      Organizer       @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  type           LedgerEntryType
+  amount         Decimal         @db.Decimal(12, 2)
+  currency       String          @default("INR")
+  /// From this moment the entry counts as available; before it, as pending.
+  availableAt    DateTime
+  paymentId      String?
+  refundId       String?
+  payoutId       String?
+  eventId        String?
+  note           String?         @db.VarChar(300)
+  /// One entry per business fact (a payment, a refund, a payout), so replays cannot post twice.
+  idempotencyKey String          @unique
+  createdAt      DateTime        @default(now())
+
+  @@index([organizerId, availableAt])
+  @@index([paymentId])
+  @@map("organizer_ledger_entries")
+}
+
+model OrganizerPayout {
+  id                 String       @id @default(uuid())
+  organizerId        String
+  organizer          Organizer    @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  amount             Decimal      @db.Decimal(12, 2)
+  currency           String       @default("INR")
+  status             PayoutStatus @default(REQUESTED)
+  /// Masked copy of the bank account at request time, so a later edit cannot change where this payout went.
+  destination        Json
+  /// The account number at request time, encrypted, so the platform pays the account that was shown even if it is edited later. Never returned to organizers.
+  accountNumberEncrypted String
+  requestedByUserId  String?
+  requestedAt        DateTime     @default(now())
+  processedByUserId  String?
+  processedAt        DateTime?
+  /// The bank's reference (UTR) the admin enters when the transfer is made.
+  bankReference      String?      @db.VarChar(100)
+  rejectionReason    String?      @db.VarChar(300)
+
+  @@index([organizerId, status])
+  @@index([status, requestedAt])
+  @@map("organizer_payouts")
+}
+
+/// Where an organizer's payouts go. The account number is encrypted (see lib/paymentAccounts.ts) and never returned in full.
+model OrganizerPayoutAccount {
+  id                     String    @id @default(uuid())
+  organizerId            String    @unique
+  organizer              Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  accountHolderName      String    @db.VarChar(120)
+  accountNumberEncrypted String
+  accountNumberLast4     String    @db.VarChar(4)
+  ifsc                   String    @db.VarChar(11)
+  bankName               String?   @db.VarChar(100)
+  updatedByUserId        String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@map("organizer_payout_accounts")
 }

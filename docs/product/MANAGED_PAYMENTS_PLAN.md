@@ -1,0 +1,114 @@
+# Managed payments: ExhibitTix collects, then pays the organizer
+
+Status: built (2026-12-20), switched off by default. Sections 1 to 9 are the plan; section 10 is how to run it. Owner decision: small organizers have no Razorpay account, so ExhibitTix must be able to collect the money and pay it out later. Legal, GST and tax reporting are not part of this plan.
+
+## 1. What the organizer sees
+
+Settings > Payments offers three ways to get paid. The organizer picks one:
+
+| Option | Who holds the money | Exists today |
+|---|---|---|
+| My own Razorpay account | The organizer's Razorpay | Yes |
+| Direct UPI to me | Nobody; the buyer pays the organizer | Yes |
+| **ExhibitTix collects and pays me** | ExhibitTix, until payout | **New** |
+
+With the new option an organizer can sell paid tickets and stalls straight away. They add their bank account when they want their first payout.
+
+## 2. How the money moves
+
+1. A buyer pays. The payment opens on the **platform's** Razorpay account (`Payment.paymentAccountId` is null, which the code already treats as "the platform's account").
+2. The pricing engine already splits each payment: `organizerAmount` (the organizer's share) and `platformRevenueAmount` (our commission). Nothing in it changes.
+3. When the payment becomes `paid`, one **ledger entry** credits the organizer `organizerAmount`. It is *pending* until its release date.
+4. **Release date** = the event's end date + a hold period (default 3 days, set by the platform admin). The hold protects buyers: if an event is cancelled or refunded before it happens, the money is still here.
+5. Once released, the amount is *available*. The organizer can request a payout of any amount up to their available balance, above a minimum (default ₹500).
+6. The platform admin sees the request, pays it from the company bank account, and records the bank reference (UTR). The ledger records the payout. The organizer is notified.
+7. Refunds: a refund of a platform-collected payment debits the organizer's ledger by the organizer's share of the refund. If the money has already been paid out, the balance goes negative and the next sales settle it.
+
+Money is only ever described by the ledger. The organizer's balance is never a stored number that can drift; it is the sum of ledger entries.
+
+## 3. Data model
+
+New tables (all amounts `Decimal(12,2)`, INR):
+
+- **`organizer_ledger_entries`** (append-only). Columns: `id`, `organizerId`, `type` (`SALE`, `REFUND`, `PAYOUT`, `PAYOUT_REVERSAL`, `ADJUSTMENT`), `amount` (signed), `availableAt`, `paymentId?`, `refundId?`, `payoutId?`, `eventId?`, `note?`, `idempotencyKey` (unique), `createdAt`. Rows are never updated or deleted.
+- **`organizer_payouts`**. Columns: `id`, `organizerId`, `amount`, `status` (`REQUESTED`, `PAID`, `REJECTED`, `CANCELLED`), `destination` (JSON snapshot of the bank account at request time, masked), `requestedByUserId`, `requestedAt`, `processedByUserId?`, `processedAt?`, `bankReference?`, `rejectionReason?`.
+- **`organizer_payout_accounts`**. One per organizer: account holder name, bank account number (encrypted with the existing `encryptSecret`), IFSC, bank name, optional UPI id, `status`, timestamps. The full number is never returned by any API, only the last four digits.
+- **`Organizer.paymentCollectionMode`**: `OWN_GATEWAY` (default) or `PLATFORM_MANAGED`.
+- **`PlatformSettings`**: `managedPaymentsEnabled` (master switch, default off), `payoutHoldDays` (default 3), `minimumPayoutAmount` (default 500).
+
+Balances are derived:
+- *available* = sum of entries with `availableAt <= now`
+- *pending* = sum of entries with `availableAt > now`
+- *paid out* = sum of payout entries (shown as a positive total)
+
+A payout request writes a negative `PAYOUT` entry at once, so the same money cannot be requested twice. A rejection or cancellation writes a `PAYOUT_REVERSAL`.
+
+## 4. Rules that keep it correct
+
+- **Only platform-collected payments post to the ledger.** Payments on an organizer's own gateway never do.
+- **Idempotent.** One `SALE` entry per payment and one `REFUND` entry per refund, enforced by a unique key. Replayed webhooks cannot double-credit.
+- **Posted in the same transaction** as the payment's state change (`applyPaymentOutcome`) and the refund finalizer, so a payment is never `paid` without its credit.
+- **Payout requests lock the organizer row**, re-read the available balance, and write the debit in one transaction. Two quick clicks cannot over-draw.
+- **Mode changes affect new payments only.** A payment keeps the account it was opened on; its refund goes back through that same account.
+- **Selling needs no bank details.** Paying out does.
+- **Master switch off = today's behaviour.** Nothing changes for anyone until `managedPaymentsEnabled` is turned on.
+- **Authorization.** Organizers need `payment:manage` to set the mode, bank account or request a payout, and `payment:view` to see balances. Only platform admins can mark payouts paid or rejected.
+
+## 5. Screens
+
+**Organizer**
+- Settings > Payments: the three options as cards, with the bank-account form for the managed one.
+- Payments > **Payouts** tab: balance cards (Available, Pending release with the date, Paid out), "Request payout", payout history with status and bank reference, and a ledger statement with CSV download.
+
+**Platform admin**
+- **Payouts** queue: requests oldest first, with the organizer, amount and masked bank details, plus "Mark paid" (asks for the bank reference) and "Reject" (asks for a reason). CSV export of the queue for a bank bulk upload.
+- **Balances** overview: what ExhibitTix owes each organizer, and in total (pending, available), so finance can check it against the bank.
+- Settings: master switch, hold days, minimum payout.
+
+## 6. Payout "rails" (how the money actually leaves)
+
+Phase 1 is **manual**: the admin pays by bank transfer and records the reference. It needs no outside account and works on day one.
+
+The code keeps a small `PayoutRail` interface so an automatic rail can be added later without touching the ledger: RazorpayX Payouts (pay to bank or UPI from a RazorpayX account) or Razorpay Route (split at payment time, which needs each organizer to complete Razorpay's own verification). These are optional upgrades, not required for launch.
+
+## 7. Build phases (each is its own PR)
+
+1. **Ledger foundation.** Schema, ledger service, posting on `paid` and on refunds, balance queries, tests. No UI. Behind the master switch.
+2. **Collection mode and bank account.** `paymentCollectionMode`, the checkout gate change, the three-option Settings card, bank-account form with encryption.
+3. **Organizer Payouts tab.** Balances, request payout, history, statement CSV.
+4. **Platform admin.** Payout queue, mark paid / reject, balances overview, settings, CSV export.
+5. **Notifications and end-to-end.** Email and in-app message when a payout is requested, paid or rejected; a browser journey from sale to payout; documentation.
+
+## 8. Decisions made (change any of these before phase 4 if you disagree)
+
+- Hold period: 3 days after the event ends. Events with no end date use their start date.
+- Minimum payout: ₹500.
+- Payouts are requested by the organizer, not automatic. An automatic weekly payout can be added later on the same tables.
+- A payout is for the whole requested amount, paid in one transfer.
+- Commission and processing-fee rules stay exactly as the pricing engine computes them today.
+
+## 9. Not in scope
+
+GST/TDS invoices and reports, automatic bank payouts, organizer bank-account verification by penny-drop, and multi-currency.
+
+## 10. Running it
+
+**Before turning it on**
+- The platform's own Razorpay keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) must be live. Managed sales are charged to that account, so the money lands in the company bank account, not the organizer's.
+- Decide the hold (default 3 days after the event ends) and the smallest payout (default ₹500) in Platform > Payouts > Payout rules.
+- Turn on "Let organizers choose ExhibitTix collects and pays me" on the same page. Until then nothing changes for anyone.
+
+**Each payout, as the platform admin** (Platform > Payouts)
+1. Open "Payout requests". Each row shows the organizer, the amount and the masked account.
+2. "Bank details" shows the full account number (this is written to the audit log), or use "Export waiting requests" for a CSV to upload to the bank.
+3. Make the transfer from the company bank account.
+4. "Mark as paid" and type the bank reference (UTR). The organizer is told by in-app message and email.
+5. If something is wrong with the account, "Decline" with a reason. The money goes back to the organizer's balance and they are told why.
+
+**Checking the books**
+"What we owe organizers" on the same page is the total the platform owes: ready to pay out, held until events end, and requested. It should equal the part of the company bank balance that belongs to organizers. Every number comes from the ledger (`organizer_ledger_entries`), and each organizer can download their own statement.
+
+**Rules worth knowing**
+- A refund takes the organizer's share back out of their balance. If the money was already paid out, the balance goes below zero and later sales settle it.
+- Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
+- A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.

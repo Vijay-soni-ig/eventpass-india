@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Building2,
   Landmark,
+  Banknote,
   Calendar,
   Tags,
   Languages,
@@ -48,6 +49,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Cities", icon: MapPinned, path: "/platform/cities", section: "Events & content" },
 
   { label: "Payments", icon: CreditCard, path: "/platform/payments", section: "Money & plans" },
+  { label: "Payouts", icon: Banknote, path: "/platform/payouts", section: "Money & plans" },
   { label: "Plan purchases", icon: Receipt, path: "/platform/purchases", section: "Money & plans" },
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions", section: "Money & plans" },
   { label: "Plans", icon: Layers, path: "/platform/plans", section: "Money & plans" },

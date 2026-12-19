@@ -445,6 +445,34 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  PAYOUT_PAID: {
+    key: "payout-paid",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const amount = stringValue(payload, "amount", "");
+      const reference = stringValue(payload, "bankReference", "");
+      return {
+        title: "Your payout has been paid",
+        body: `We have sent ${amount ? `₹${amount}` : "your payout"} to your bank account.${reference ? ` Bank reference: ${reference}.` : ""} Banks can take a few hours to show it.`,
+        actionUrl: "/organizer/payments",
+      };
+    },
+  },
+  PAYOUT_DECLINED: {
+    key: "payout-declined",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const amount = stringValue(payload, "amount", "");
+      const reason = stringValue(payload, "reason", "");
+      return {
+        title: "Your payout request was declined",
+        body: `${amount ? `₹${amount} is` : "The money is"} back in your available balance.${reason ? ` Reason: ${reason.slice(0, 300)}` : ""} You can fix the problem and request it again.`,
+        actionUrl: "/organizer/payments",
+      };
+    },
+  },
   REFUND_REQUEST_DECIDED: {
     key: "refund-request-decided",
     version: 1,

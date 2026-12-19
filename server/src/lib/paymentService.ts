@@ -11,6 +11,7 @@ import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhib
 import { applyPlanPurchaseOutcome } from "./planPurchaseSettlement";
 import { applyAddOnOutcome } from "./addOnSettlement";
 import { applyBannerPaymentOutcome } from "./bannerSettlement";
+import { postSaleCredit } from "./organizerLedger";
 
 /**
  * Creates a Payment row in "created" status and asks the configured
@@ -41,15 +42,16 @@ export async function createPaymentRecord(params: {
   const currency = params.currency ?? "INR";
   const breakdown = await calculatePricing(params.baseAmount, { processingFeePaidBy: params.processingFeePaidBy, discountAmount: params.discountAmount ?? 0 });
   // A free order never reaches a gateway, so it never needs a connected account.
-  const { provider, paymentAccountId } = breakdown.totalAmount > 0
+  const { provider, paymentAccountId, collectedForOrganizerId } = breakdown.totalAmount > 0
     ? await resolveCheckoutAccount(params.organizerId)
-    : { provider: getPaymentProvider(), paymentAccountId: null };
+    : { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: null };
   const payment = await prisma.payment.create({
     data: {
       ...pricingBreakdownToPaymentData(breakdown),
       currency,
       provider: provider.name,
       paymentAccountId,
+      collectedForOrganizerId,
       status: "created",
     },
   });
@@ -186,6 +188,8 @@ async function applyPaymentOutcomeInner(
         where: { id: payment.id },
         data: { status: "paid", providerPaymentId: details.providerPaymentId ?? payment.providerPaymentId },
       });
+      // The money did arrive, so the organizer is credited; the compensation refund then takes it back out.
+      await postSaleCredit(tx, payment.id);
       return {
         applied: true as const,
         payment: capturedPayment,
@@ -249,6 +253,9 @@ async function applyPaymentOutcomeInner(
         failureReason: nextStatus === "failed" ? (details.failureReason ?? null) : payment.failureReason,
       },
     });
+
+    // Managed payments: the organizer's share is credited in the same transaction that marks the payment paid.
+    if (nextStatus === "paid") await postSaleCredit(tx, payment.id);
 
     if (payment.eventTicketOrder) {
       const order = payment.eventTicketOrder;

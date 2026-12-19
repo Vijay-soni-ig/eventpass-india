@@ -7,6 +7,7 @@ import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimi
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { gatewayRefusal } from "../lib/paymentAccounts";
+import { isManagedCollection } from "../lib/organizerLedger";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
@@ -126,7 +127,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     // account. Same rule as checkout (resolveCheckoutAccount).
     if (Number(ticketTypeSnapshot.price) > 0) {
       const account = await prisma.organizerPaymentAccount.findUnique({ where: { organizerId: ticketTypeSnapshot.event.organizerId }, select: { status: true, mode: true } });
-      const refusal = gatewayRefusal(account);
+      const refusal = (await isManagedCollection(ticketTypeSnapshot.event.organizerId)) ? null : gatewayRefusal(account);
       if (refusal) {
         return res.status(409).json({ error: "Paid tickets for this event aren't on sale yet: the organizer hasn't finished setting up payments.", code: refusal.code });
       }

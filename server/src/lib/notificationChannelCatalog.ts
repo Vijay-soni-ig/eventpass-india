@@ -71,6 +71,8 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EVENT_HELD_BY_ADMIN", audience: "organizer", label: "Event put on hold", description: "The ExhibitTix team took your event off sale for review", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_HOLD_RELEASED", audience: "organizer", label: "Event hold lifted", description: "The review is finished and your event is back", recipientChannels: IN_APP_EMAIL },
   { eventType: "PAYMENT_DISPUTE_OPENED", audience: "organizer", label: "Payment disputes", description: "A customer's bank disputes a payment (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "PAYOUT_PAID", audience: "organizer", label: "Payout paid", description: "A payout you asked for has been sent to your bank account", recipientChannels: IN_APP_EMAIL },
+  { eventType: "PAYOUT_DECLINED", audience: "organizer", label: "Payout declined", description: "A payout request was declined and the money is back in your balance", recipientChannels: IN_APP_EMAIL },
   { eventType: "REFUND_REQUEST_DECIDED", audience: "attendee", label: "Refund request answered", description: "The organizer approves or declines your refund request", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", audience: "exhibitor", label: "Date or venue changed", description: "An event you exhibit at changes its date or venue", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CANCELLED_EXHIBITOR", audience: "exhibitor", label: "Event cancelled", description: "An event you exhibit at is cancelled", recipientChannels: IN_APP_EMAIL },

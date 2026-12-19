@@ -7,6 +7,7 @@ import { logAudit } from "./audit";
 import { applyPlanPurchaseRefund } from "./planPurchaseSettlement";
 import { applyAddOnRefund } from "./addOnSettlement";
 import { applyBannerRefund } from "./bannerSettlement";
+import { postRefundDebit } from "./organizerLedger";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
 
@@ -398,6 +399,8 @@ export async function finalizeRefundSuccess(
       where: { id: refundId },
       data: { status: "SUCCEEDED", completedAt: new Date(), providerRefundId: providerRefundId ?? currentRefund.providerRefundId },
     });
+    // Managed payments: the organizer's share of this refund leaves the ledger in the same transaction.
+    await postRefundDebit(tx, refundId);
 
     const stallBooking = await tx.stallBooking.findUnique({ where: { paymentId: payment.id } });
     if (stallBooking) {
