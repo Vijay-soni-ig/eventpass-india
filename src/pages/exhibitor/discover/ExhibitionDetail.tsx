@@ -26,7 +26,7 @@ import { BusinessNameField } from "@/components/exhibitor/BusinessNameField";
 const participationLabels: Record<string, string> = {
   applied: "Application submitted", approved: "Approved — stall selection available", rejected: "Application not accepted",
   stall_pending: "Stall selection pending", stall_reserved: "Stall reserved", payment_pending: "Payment pending",
-  confirmed: "Participation confirmed", cancelled: "Participation cancelled",
+  confirmed: "Booking confirmed", cancelled: "Booking cancelled",
 };
 
 export default function ExhibitorExhibitionDetail() {
