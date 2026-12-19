@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { getActivePricingVersion } from "../src/lib/pricingVersion";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 
 // Cleanup bookkeeping — precise, only what this file creates/mutates.
-let ticketBookingId: string | undefined;
+let ticketOrderId: string | undefined;
 let ticketPaymentId: string | undefined;
 let stallBookingId: string | undefined;
 let stallPaymentId: string | undefined;
@@ -21,26 +21,27 @@ before(async () => {
 });
 
 after(async () => {
-  if (ticketBookingId) await prisma.ticketBooking.deleteMany({ where: { id: ticketBookingId } });
-  if (ticketPaymentId) await prisma.payment.deleteMany({ where: { id: ticketPaymentId } });
-  if (visitorUserId) await prisma.user.deleteMany({ where: { id: visitorUserId } });
+  try {
+    if (ticketOrderId) await deleteExhibitionTicketOrders([ticketOrderId]);
+    if (visitorUserId) await prisma.user.deleteMany({ where: { id: visitorUserId } });
 
-  // Revert the seed stall/participation back to their original state
-  // (biz3 seeded as "applied", seed-stall-a05 seeded as "available") —
-  // same revert pattern used throughout this project's live test history.
-  if (stallBookingId) {
-    await prisma.stallBooking.deleteMany({ where: { id: stallBookingId } });
+    // Revert the seed stall/participation back to their original state
+    // (biz3 seeded as "applied", seed-stall-a05 seeded as "available") —
+    // same revert pattern used throughout this project's live test history.
+    if (stallBookingId) {
+      await prisma.stallBooking.deleteMany({ where: { id: stallBookingId } });
+    }
+    if (stallPaymentId) {
+      await prisma.payment.deleteMany({ where: { id: stallPaymentId } });
+    }
+    await prisma.stall.updateMany({ where: { id: "seed-stall-a05" }, data: { status: "available", exhibitionExhibitorId: null } });
+    await prisma.exhibitionExhibitor.updateMany({ where: { id: "seed-participation-biz3" }, data: { status: "applied", boothNumber: null } });
+    // Restore the seeded KYC state (biz3 is seeded as KYC-pending).
+    await prisma.exhibitorBusiness.updateMany({ where: { id: "seed-exhibitor-biz-3" }, data: { kycWorkflowStatus: "pending", kycStatus: "pending" } });
+  } finally {
+    await stop();
+    await prisma.$disconnect();
   }
-  if (stallPaymentId) {
-    await prisma.payment.deleteMany({ where: { id: stallPaymentId } });
-  }
-  await prisma.stall.updateMany({ where: { id: "seed-stall-a05" }, data: { status: "available", exhibitionExhibitorId: null } });
-  await prisma.exhibitionExhibitor.updateMany({ where: { id: "seed-participation-biz3" }, data: { status: "applied", boothNumber: null } });
-  // Restore the seeded KYC state (biz3 is seeded as KYC-pending).
-  await prisma.exhibitorBusiness.updateMany({ where: { id: "seed-exhibitor-biz-3" }, data: { kycWorkflowStatus: "pending", kycStatus: "pending" } });
-
-  await stop();
-  await prisma.$disconnect();
 });
 
 async function login(email: string, password = "DevPassword123!") {
@@ -54,7 +55,7 @@ async function login(email: string, password = "DevPassword123!") {
 }
 
 // Test 10 — ticket and stall flows use the same pricing engine.
-test("a ticket booking and a stall payment both created under the same active PricingVersion, via the same shared engine", async () => {
+test("an exhibition ticket order and a stall payment both created under the same active PricingVersion, via the same shared engine", async () => {
   const activeVersion = await getActivePricingVersion();
 
   // --- Ticket side ---
@@ -66,7 +67,7 @@ test("a ticket booking and a stall payment both created under the same active Pr
   }).then((r) => r.json());
   visitorUserId = signup.user.id;
 
-  const ticketResp = await createLegacyTicketBooking({
+  const ticketResp = await createExhibitionTicketOrder({
     buyerUserId: signup.user.id,
     exhibitionId: "seed-exhibition-1",
     ticketTypeId: "seed-tickettype-vip",
@@ -74,8 +75,9 @@ test("a ticket booking and a stall payment both created under the same active Pr
     attendeeEmail: visitorEmail,
     quantity: 1,
   });
-  ticketBookingId = ticketResp.booking.id;
+  ticketOrderId = ticketResp.order.id;
   ticketPaymentId = ticketResp.payment.id;
+  assert.equal(ticketResp.order.status, "PAYMENT_PENDING", "a priced ticket waits on its payment");
 
   // --- Stall side (biz3: applied -> approved -> select stall -> pay) ---
   const organizerToken = await login("org1.owner@eventpass.test");

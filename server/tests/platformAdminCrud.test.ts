@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { getActivePricingVersion } from "../src/lib/pricingVersion";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -10,6 +12,7 @@ const ts = Date.now();
 const createdUserIds: string[] = [];
 const createdOrganizerIds: string[] = [];
 const createdExhibitorBusinessIds: string[] = [];
+const convertedOrderIds: string[] = [];
 
 let adminToken: string;
 // Shared exhibition fixture: 1 ticket type + 4 stalls (S1..S4), used across
@@ -47,24 +50,28 @@ before(async () => {
 });
 
 after(async () => {
-  if (createdOrganizerIds.length) {
-    await prisma.stall.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
-    await prisma.checkIn.deleteMany({ where: { ticketBooking: { exhibition: { organizerId: { in: createdOrganizerIds } } } } });
-    await prisma.ticketBooking.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
-    await prisma.exhibitionExhibitor.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
-    await prisma.ticketType.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
-    await prisma.subscription.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
-    await prisma.exhibition.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
-    await prisma.organizerMembership.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
-    await prisma.organizer.deleteMany({ where: { id: { in: createdOrganizerIds } } });
+  try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
+    if (createdOrganizerIds.length) {
+      await prisma.stall.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
+      await prisma.checkIn.deleteMany({ where: { ticketBooking: { exhibition: { organizerId: { in: createdOrganizerIds } } } } });
+      await prisma.ticketBooking.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
+      await prisma.exhibitionExhibitor.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
+      await prisma.ticketType.deleteMany({ where: { exhibition: { organizerId: { in: createdOrganizerIds } } } });
+      await prisma.subscription.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
+      await prisma.exhibition.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
+      await prisma.organizerMembership.deleteMany({ where: { organizerId: { in: createdOrganizerIds } } });
+      await prisma.organizer.deleteMany({ where: { id: { in: createdOrganizerIds } } });
+    }
+    if (createdExhibitorBusinessIds.length) {
+      await prisma.exhibitorMembership.deleteMany({ where: { exhibitorBusinessId: { in: createdExhibitorBusinessIds } } });
+      await prisma.exhibitorBusiness.deleteMany({ where: { id: { in: createdExhibitorBusinessIds } } });
+    }
+    if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  } finally {
+    await stop();
+    await prisma.$disconnect();
   }
-  if (createdExhibitorBusinessIds.length) {
-    await prisma.exhibitorMembership.deleteMany({ where: { exhibitorBusinessId: { in: createdExhibitorBusinessIds } } });
-    await prisma.exhibitorBusiness.deleteMany({ where: { id: { in: createdExhibitorBusinessIds } } });
-  }
-  if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await stop();
-  await prisma.$disconnect();
 });
 
 async function login(email: string, password = "DevPassword123!") {
@@ -332,11 +339,22 @@ test("admin can assign a stall to an approved exhibitor participation, and a dup
   assert.equal(assignRejected.status, 400, JSON.stringify(assignRejected.body));
 });
 
+/** Writes an older booking in the given state and converts it into an Event ticket order, as every older booking is. */
+async function convertedBooking(data: Parameters<typeof prisma.ticketBooking.create>[0]["data"], scans = 0) {
+  const booking = await prisma.ticketBooking.create({ data });
+  for (let i = 0; i < scans; i++) await prisma.checkIn.create({ data: { ticketBookingId: booking.id, method: "manual" } });
+  const report = await convertLegacyTicketBookings({ bookingId: booking.id });
+  assert.equal(report.converted, 1, JSON.stringify(report.skipped));
+  const order = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { legacyTicketBookingId: booking.id } });
+  convertedOrderIds.push(order.id);
+  return order;
+}
+
 test("admin ticket capacity edit allows a safe reduction but rejects dropping below tickets already sold", async () => {
+  const buyer = await prisma.user.create({ data: { email: `pac-capacity-buyer-${ts}@example.com`, passwordHash: "unused", fullName: "PAC Capacity Buyer", userType: "visitor" } });
+  createdUserIds.push(buyer.id);
   for (let i = 0; i < 3; i++) {
-    await prisma.ticketBooking.create({
-      data: { exhibitionId: shared.exhibitionId, ticketTypeId: shared.ticketTypeId, quantity: 1, unitPrice: 100, amountPaid: 100, paymentStatus: "paid" },
-    });
+    await convertedBooking({ exhibitionId: shared.exhibitionId, ticketTypeId: shared.ticketTypeId, buyerUserId: buyer.id, quantity: 1, unitPrice: 100, amountPaid: 100, paymentStatus: "paid" });
   }
 
   const tooLow = await adminPatch(`/api/platform/exhibitions/${shared.exhibitionId}/tickets/${shared.ticketTypeId}`, { quantity: 2 });
@@ -401,19 +419,19 @@ test("visitor detail/tickets/payments/checkins reflect real data, and suspension
       pricingVersionId: pricingVersion.id,
     },
   });
-  const booking = await prisma.ticketBooking.create({
-    data: {
-      exhibitionId: shared.exhibitionId,
-      ticketTypeId: shared.ticketTypeId,
-      buyerUserId: sharedVisitorUserId,
-      quantity: 1,
-      unitPrice: 250,
-      amountPaid: 250,
-      paymentStatus: "paid",
-      paymentId: payment.id,
-    },
-  });
-  await prisma.checkIn.create({ data: { ticketBookingId: booking.id, method: "manual" } });
+  // One paid ticket scanned once at the door, as an Event ticket order (converted from an older booking).
+  const order = await convertedBooking({
+    exhibitionId: shared.exhibitionId,
+    ticketTypeId: shared.ticketTypeId,
+    buyerUserId: sharedVisitorUserId,
+    quantity: 1,
+    unitPrice: 250,
+    amountPaid: 250,
+    paymentStatus: "paid",
+    paymentId: payment.id,
+    checkInStatus: true,
+  }, 1);
+  assert.equal(order.paymentId, payment.id);
 
   const detail = await adminGet(`/api/platform/visitors/${sharedVisitorUserId}`);
   assert.equal(detail.status, 200, JSON.stringify(detail.body));

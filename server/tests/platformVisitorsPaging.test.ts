@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, login } from "./helpers/entitlementFixtures";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 // The platform Visitors list used to return only the newest 200 buyers, with no paging, so older visitors could not
 // be reached or searched. It now pages on the server and reports the total.
@@ -18,15 +20,21 @@ before(async () => {
 });
 
 after(async () => {
-  await cleanupOrganizers(organizerIds);
-  await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-  await stop();
-  await prisma.$disconnect();
+  try {
+    const orders = await prisma.eventTicketOrder.findMany({ where: { userId: { in: userIds } }, select: { id: true } });
+    await deleteExhibitionTicketOrders(orders.map((o) => o.id));
+    await cleanupOrganizers(organizerIds);
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 test("visitors are paged with a total, searchable by name, email or phone, and a page past the end is clamped", async () => {
   const org = await bootstrapOrganizer(baseUrl, "visitor-paging", ts);
   organizerIds.push(org.organizerId);
+  const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: org.firstExhibitionId }, select: { id: true } });
   for (let i = 0; i < 30; i += 1) {
     const user = await prisma.user.create({
       data: {
@@ -39,8 +47,11 @@ test("visitors are paged with a total, searchable by name, email or phone, and a
       },
     });
     userIds.push(user.id);
-    await prisma.ticketBooking.create({ data: { exhibitionId: org.firstExhibitionId, buyerUserId: user.id, attendeeName: user.fullName, attendeeEmail: user.email, paymentStatus: "paid" } });
+    // An older booking, converted into an Event ticket order below the way every older booking is.
+    await prisma.ticketBooking.create({ data: { exhibitionId: org.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: user.id, attendeeName: user.fullName, attendeeEmail: user.email, paymentStatus: "paid" } });
   }
+  const conversion = await convertLegacyTicketBookings({ exhibitionId: org.firstExhibitionId });
+  assert.equal(conversion.converted, 30, JSON.stringify(conversion.skipped));
   const token = await login(baseUrl, "platform.admin@eventpass.test");
   const get = async (query: string) => {
     const res = await fetch(`${baseUrl}/api/platform/visitors${query}`, { headers: { Authorization: `Bearer ${token}` } });

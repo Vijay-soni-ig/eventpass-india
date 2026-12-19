@@ -4,11 +4,14 @@ import { prisma } from "../src/lib/prisma";
 import { getExhibitionAnalytics } from "../src/lib/analyticsService";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
+const orderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
@@ -16,6 +19,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await deleteExhibitionTicketOrders(orderIds);
     await cleanupOrganizers(organizerIds);
   } finally {
     await stop();
@@ -70,8 +74,14 @@ test("exhibition analytics applies the selected date range to ticket sales and r
       ...booking,
       exhibitionId: owner.firstExhibitionId,
       ticketTypeId: ticketType.id,
+      buyerUserId: owner.userId,
     })),
   });
+  // Bookings like these are now converted into Event ticket orders (keeping their creation time).
+  const report = await convertLegacyTicketBookings({ exhibitionId: owner.firstExhibitionId });
+  assert.equal(report.converted, bookings.length, JSON.stringify(report.skipped));
+  const orders = await prisma.eventTicketOrder.findMany({ where: { legacyTicketBookingId: { not: null }, event: { exhibition: { is: { id: owner.firstExhibitionId } } } }, select: { id: true } });
+  orderIds.push(...orders.map((o) => o.id));
 
   const analytics = await getExhibitionAnalytics(owner.firstExhibitionId, {
     from: new Date("2026-10-10T00:00:00.000Z"),

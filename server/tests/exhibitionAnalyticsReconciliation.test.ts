@@ -4,6 +4,8 @@ import { prisma } from "../src/lib/prisma";
 import { getExhibitionAnalytics, getOrganizerDashboard } from "../src/lib/analyticsService";
 import { startTestServer } from "./helpers/testServer";
 import { applyAsExhibitor, bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -16,6 +18,7 @@ const linkedEventOrderIds: string[] = [];
 const linkedEventPaymentIds: string[] = [];
 const linkedEventTicketIds: string[] = [];
 const linkedEventCheckInIds: string[] = [];
+const convertedOrderIds: string[] = [];
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const dayMs = 24 * 60 * 60 * 1000;
@@ -49,6 +52,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
     await prisma.eventTicketCheckIn.deleteMany({ where: { id: { in: linkedEventCheckInIds } } });
     await prisma.eventTicket.deleteMany({ where: { id: { in: linkedEventTicketIds } } });
     await prisma.eventTicketOrder.deleteMany({ where: { id: { in: linkedEventOrderIds } } });
@@ -84,10 +88,13 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
         ticketTypeId: ticketType.id,
         attendeeName: "Reconciliation Visitor A",
         attendeeEmail: `analytics-reconcile-a-${ts}@example.com`,
+        buyerUserId: organizer.userId,
         quantity: 2,
         unitPrice: 200,
         amountPaid: 400,
         paymentStatus: "paid",
+        checkInStatus: true,
+        checkInTime: checkInDateA,
         createdAt: analyticsDateA,
       },
       {
@@ -95,10 +102,13 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
         ticketTypeId: ticketType.id,
         attendeeName: "Reconciliation Visitor B",
         attendeeEmail: `analytics-reconcile-b-${ts}@example.com`,
+        buyerUserId: organizer.userId,
         quantity: 1,
         unitPrice: 200,
         amountPaid: 200,
         paymentStatus: "paid",
+        checkInStatus: true,
+        checkInTime: checkInDateB,
         createdAt: analyticsDateB,
       },
     ],
@@ -119,8 +129,8 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   });
 
   // Linked Exhibition checkout writes EventTicketOrder/EventTicket/EventTicketCheckIn
-  // records, not TicketBooking/CheckIn rows. Reconcile both sources against the
-  // same Exhibition and legacy TicketType mapping.
+  // records, and the older bookings above are converted into the same records (below).
+  // Reconcile them against the same Exhibition and legacy TicketType mapping.
   const exhibitionLink = await prisma.exhibition.findUniqueOrThrow({
     where: { id: exhibitionId },
     select: { eventId: true },
@@ -240,6 +250,16 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     });
   }
 
+  // The older bookings become Event ticket orders: one ticket per person, each with the group's door scan.
+  const conversion = await convertLegacyTicketBookings({ exhibitionId });
+  assert.equal(conversion.converted, 2, JSON.stringify(conversion.skipped));
+  const convertedOrders = await prisma.eventTicketOrder.findMany({
+    where: { legacyTicketBookingId: { in: paidBookings.map((booking) => booking.id) } },
+    select: { id: true },
+  });
+  assert.equal(convertedOrders.length, 2);
+  convertedOrderIds.push(...convertedOrders.map((order) => order.id));
+
   const exhibitor = await applyAsExhibitor(baseUrl, exhibitionId, "exhibition-analytics-reconciliation-exhibitor", ts);
   await prisma.exhibitionExhibitor.update({
     where: { id: exhibitor.participationId },
@@ -291,14 +311,10 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     includeLeads: true,
   });
 
-  // Visitors-over-time counts paid booking rows, while ticket sales sum booking
+  // Visitors-over-time counts paid orders, while ticket sales sum order
   // quantities. Keep these distinct so an analytics regression cannot conflate
-  // bookings with attendees.
+  // orders with attendees.
   assert.equal(sum(analytics.visitorsOverTime.map((row) => row.count)), paidBookings.length + 1);
-  const sourceCheckInRecords = await prisma.checkIn.findMany({
-    where: { ticketBooking: { exhibitionId, paymentStatus: "paid" } },
-    select: { scannedAt: true },
-  });
   const sourceEventCheckIns = await prisma.eventTicketCheckIn.findMany({
     where: { eventId: linkedEventId },
     select: { scannedAt: true },
@@ -306,40 +322,32 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   assert.deepEqual(
     analytics.visitorsOverTime,
     groupCountsByDate([...paidBookings.map((booking) => booking.createdAt), analyticsDateB]),
-    "visitor daily buckets must combine legacy paid bookings and linked Event paid orders",
+    "visitor daily buckets must count converted and checkout paid orders",
   );
   assert.deepEqual(
     analytics.checkInsOverTime,
-    groupCountsByDate([...sourceCheckInRecords, ...sourceEventCheckIns].map((record) => record.scannedAt)),
-    "check-in daily buckets must combine legacy and linked Event scan timestamps",
+    groupCountsByDate(sourceEventCheckIns.map((record) => record.scannedAt)),
+    "check-in daily buckets must count every Event scan timestamp",
   );
   assert.deepEqual(
     analytics.peakEntryPeriods,
-    groupCountsByHour([...sourceCheckInRecords, ...sourceEventCheckIns].map((record) => record.scannedAt.getUTCHours())),
-    "peak-entry hour buckets must combine legacy and linked Event scan timestamps",
+    groupCountsByHour(sourceEventCheckIns.map((record) => record.scannedAt.getUTCHours())),
+    "peak-entry hour buckets must count every Event scan timestamp",
   );
-  assert.equal(sourceCheckInRecords.length, 2);
-  assert.equal(sourceEventCheckIns.length, 1);
+  // Booking A (2 people) had one group scan; converted, each of its 2 tickets carries that scan.
+  assert.equal(sourceEventCheckIns.length, 4);
   assert.deepEqual(analytics.visitorsOverTime, [
     { date: analyticsDateA.toISOString().slice(0, 10), count: 1 },
     { date: analyticsDateB.toISOString().slice(0, 10), count: 2 },
   ]);
   assert.deepEqual(analytics.checkInsOverTime, [
-    { date: checkInDateA.toISOString().slice(0, 10), count: 1 },
+    { date: checkInDateA.toISOString().slice(0, 10), count: 2 },
     { date: checkInDateB.toISOString().slice(0, 10), count: 1 },
     { date: linkedCheckInAt.toISOString().slice(0, 10), count: 1 },
   ]);
-  assert.deepEqual(analytics.peakEntryPeriods, [{ hour: 11, count: 1 }, { hour: 17, count: 2 }]);
+  assert.deepEqual(analytics.peakEntryPeriods, [{ hour: 11, count: 2 }, { hour: 17, count: 2 }]);
 
-  const sourceTicketType = await prisma.ticketType.findUniqueOrThrow({
-    where: { id: ticketType.id },
-    select: {
-      id: true,
-      name: true,
-      quantity: true,
-      bookings: { where: { paymentStatus: "paid" }, select: { quantity: true, amountPaid: true } },
-    },
-  });
+  const sourceTicketType = { id: ticketType.id, name: ticketType.name, quantity: ticketType.quantity, bookings: paidBookings };
   const ticketSale = analytics.ticketSales.find((row) => row.ticketTypeId === ticketType.id);
   assert.ok(ticketSale, "analytics must include the created ticket type");
   assert.deepEqual(ticketSale, {
@@ -349,8 +357,8 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     sold: sum(sourceTicketType.bookings.map((booking) => booking.quantity)) + 2,
     revenue: sum(sourceTicketType.bookings.map((booking) => Number(booking.amountPaid))) + 400,
   });
-  assert.equal(ticketSale.sold, 5, "ticket sales must include legacy bookings and linked Event order quantity");
-  assert.equal(ticketSale.revenue, 1000, "ticket revenue must include legacy booking amounts and linked Event order totals");
+  assert.equal(ticketSale.sold, 5, "ticket sales must include converted bookings and linked Event order quantity");
+  assert.equal(ticketSale.revenue, 1000, "ticket revenue must include converted booking amounts and linked Event order totals");
 
   // Regression: non-finance roles may see ticket sales volume but must not
   // receive ticket-type revenue through the breakdown when includeRevenue=false.
@@ -415,17 +423,11 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   assert.deepEqual(analytics.leadsPerExhibitor, [{ exhibitionExhibitorId: participationId, name: businessName, leadCount: 4 }]);
   assert.deepEqual(analytics.topExhibitors, expectedLeadsPerExhibitor.slice(0, 5));
 
-  const [ticketRevenue, stallRevenue] = await Promise.all([
-    prisma.ticketBooking.aggregate({
-      where: { exhibitionId, paymentStatus: "paid" },
-      _sum: { amountPaid: true },
-    }),
-    prisma.stallBooking.aggregate({
-      where: { exhibitionId, paymentStatus: "paid" },
-      _sum: { amountPaid: true },
-    }),
-  ]);
-  const expectedTicketRevenue = Number(ticketRevenue._sum.amountPaid ?? 0) + 400;
+  const stallRevenue = await prisma.stallBooking.aggregate({
+    where: { exhibitionId, paymentStatus: "paid" },
+    _sum: { amountPaid: true },
+  });
+  const expectedTicketRevenue = sum(paidBookings.map((booking) => Number(booking.amountPaid))) + 400;
   const expectedStallRevenue = Number(stallRevenue._sum.amountPaid ?? 0);
   assert.deepEqual(analytics.revenue, {
     ticket: expectedTicketRevenue,
@@ -439,8 +441,9 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     leadOrganizerIds: [],
   });
   assert.equal(organizerDashboard.totalVisitors, 3, "organizer dashboard must include linked Event paid orders");
-  assert.equal(organizerDashboard.totalCheckIns, 3, "organizer dashboard must include linked Event check-in records");
-  assert.equal(organizerDashboard.attendanceRate, 1);
+  // Scans are counted per ticket (booking A's 2 people each carry its scan) while visitors are counted per order.
+  assert.equal(organizerDashboard.totalCheckIns, 4, "organizer dashboard must include linked Event check-in records");
+  assert.equal(organizerDashboard.attendanceRate, 1, "every order had someone at the door: attendance is a share of orders, never above 100%");
   assert.equal(organizerDashboard.ticketRevenue, 1000, "organizer dashboard ticket revenue must include linked Event orders");
   assert.equal(organizerDashboard.totalRevenue, 3500);
 

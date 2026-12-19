@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import type { EventTicketOrderStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { freshTicketQr } from "./eventTicketIssuance";
-import { syncLegacyTicketTypeToEventTicketType } from "./eventMapping";
+import { linkNewEventToExhibition, syncLegacyTicketTypeToEventTicketType } from "./eventMapping";
 import { getActivePricingVersion } from "./pricingVersion";
 
 /**
@@ -17,13 +17,15 @@ import { getActivePricingVersion } from "./pricingVersion";
  * transaction and is checked before it commits; running the conversion again only picks up bookings still left.
  */
 
-export type ConversionSkipReason = "no_linked_event" | "no_ticket_type" | "no_buyer_account" | "payment_in_use";
+export type ConversionSkipReason = "no_ticket_type" | "no_buyer_account" | "payment_in_use";
 
 export type ConversionReport = {
   dryRun: boolean;
   examined: number;
   converted: number;
   alreadyConverted: number;
+  /** Exhibitions that had no Event yet and were given one (as the event backfill does) so their bookings could move. */
+  linkedExhibitions: string[];
   skipped: Array<{ bookingId: string; reason: ConversionSkipReason }>;
   /** Totals over the bookings converted (or, in a dry run, that would be converted). */
   before: ConversionTotals;
@@ -138,13 +140,21 @@ async function convertOne(
   tx: Prisma.TransactionClient,
   booking: LegacyBooking,
   pricingVersionId: string,
-): Promise<{ orderId: string } | { skip: ConversionSkipReason }> {
-  const eventId = booking.exhibition.eventId;
-  if (!eventId) return { skip: "no_linked_event" };
+): Promise<{ orderId: string; linkedExhibition: boolean } | { skip: ConversionSkipReason }> {
   if (!booking.ticketTypeId) return { skip: "no_ticket_type" };
   const buyer = await findBuyer(tx, booking);
   if (!buyer) return { skip: "no_buyer_account" };
   if (booking.payment?.eventTicketOrder) return { skip: "payment_in_use" };
+  let eventId = booking.exhibition.eventId;
+  let linkedExhibition = false;
+  if (!eventId) {
+    // An exhibition from before every exhibition had an Event: link it exactly as the event backfill does.
+    // Undo leaves this link in place; it is what the app does for every exhibition anyway.
+    const exhibition = await tx.exhibition.findUniqueOrThrow({ where: { id: booking.exhibition.id } });
+    await linkNewEventToExhibition(tx, exhibition);
+    eventId = (await tx.exhibition.findUniqueOrThrow({ where: { id: exhibition.id }, select: { eventId: true } })).eventId!;
+    linkedExhibition = true;
+  }
 
   await syncLegacyTicketTypeToEventTicketType(tx, eventId, booking.ticketTypeId);
   const ticketType = await tx.eventTicketType.findUnique({ where: { legacyTicketTypeId: booking.ticketTypeId }, select: { id: true } });
@@ -212,7 +222,7 @@ async function convertOne(
     },
   });
 
-  if (!issuesTickets(status)) return { orderId: order.id };
+  if (!issuesTickets(status)) return { orderId: order.id, linkedExhibition };
 
   // The old system checked a whole group in with one scan, so every ticket of a checked-in group is used.
   const used = status === "PAID" && booking.checkInStatus;
@@ -259,16 +269,19 @@ async function convertOne(
       });
     }
   }
-  return { orderId: order.id };
+  return { orderId: order.id, linkedExhibition };
 }
 
-export async function convertLegacyTicketBookings(options: { dryRun?: boolean; exhibitionId?: string } = {}): Promise<ConversionReport> {
+export async function convertLegacyTicketBookings(options: { dryRun?: boolean; exhibitionId?: string; bookingId?: string } = {}): Promise<ConversionReport> {
   const dryRun = options.dryRun ?? false;
-  const report: ConversionReport = { dryRun, examined: 0, converted: 0, alreadyConverted: 0, skipped: [], before: emptyTotals(), after: emptyTotals() };
+  const report: ConversionReport = { dryRun, examined: 0, converted: 0, alreadyConverted: 0, linkedExhibitions: [], skipped: [], before: emptyTotals(), after: emptyTotals() };
   const pricingVersionId = (await getActivePricingVersion()).id;
 
   const bookingIds = await prisma.ticketBooking.findMany({
-    where: options.exhibitionId ? { exhibitionId: options.exhibitionId } : {},
+    where: {
+      ...(options.exhibitionId ? { exhibitionId: options.exhibitionId } : {}),
+      ...(options.bookingId ? { id: options.bookingId } : {}),
+    },
     orderBy: { createdAt: "asc" },
     select: { id: true },
   });
@@ -294,6 +307,7 @@ export async function convertLegacyTicketBookings(options: { dryRun?: boolean; e
           throw new Error(`LEGACY_CONVERSION_MISMATCH:${id}:${JSON.stringify({ expected, actual })}`);
         }
         await archiveBooking(tx, booking, result.orderId);
+        if (result.linkedExhibition && !report.linkedExhibitions.includes(booking.exhibition.id)) report.linkedExhibitions.push(booking.exhibition.id);
         addTotals(report.before, expected);
         addTotals(report.after, actual);
         report.converted += 1;

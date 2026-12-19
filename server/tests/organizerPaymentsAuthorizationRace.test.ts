@@ -13,7 +13,7 @@ import {
 } from "./helpers/entitlementFixtures";
 import { signupUser, selectStall, initiatePayment } from "./helpers/phase21bFixtures";
 import { holdOrganizerMembershipChange, waitForBlockedOrganizerAccess } from "./helpers/organizerLockRace";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -21,6 +21,7 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
 const paymentIds: string[] = [];
+const orderIds: string[] = [];
 
 before(async () => {
   process.env.NODE_ENV = "test";
@@ -28,16 +29,19 @@ before(async () => {
 });
 
 after(async () => {
-  await prisma.ticketBooking.deleteMany({ where: { exhibition: { organizerId: { in: organizerIds } } } });
-  if (paymentIds.length) {
-    await prisma.refund.deleteMany({ where: { paymentId: { in: paymentIds } } });
-    await prisma.auditLog.deleteMany({ where: { entityType: "Payment", entityId: { in: paymentIds } } });
-    await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    if (paymentIds.length) {
+      await prisma.refund.deleteMany({ where: { paymentId: { in: paymentIds } } });
+      await prisma.auditLog.deleteMany({ where: { entityType: "Payment", entityId: { in: paymentIds } } });
+      await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+    }
+    if (visitorUserIds.length) await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
   }
-  if (visitorUserIds.length) await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
 });
 
 async function createVisitorPaymentFixture(label: string) {
@@ -66,7 +70,7 @@ async function createVisitorPaymentFixture(label: string) {
   const visitor = await signupUser(baseUrl, email, "Organizer Payment Race Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  const { payment: bookedPayment } = await createLegacyTicketBooking({
+  const { order, payment: bookedPayment } = await createExhibitionTicketOrder({
     buyerUserId: visitor.userId,
     exhibitionId,
     ticketTypeId,
@@ -74,8 +78,16 @@ async function createVisitorPaymentFixture(label: string) {
     attendeeEmail: email,
     quantity: 1,
   });
+  orderIds.push(order.id);
   const paymentId = bookedPayment.id;
-  paymentIds.push(paymentId);
+
+  // Control: before any membership change, finance staff do see this order's payment.
+  const visible = await fetch(baseUrl + "/api/organizer/payments?exhibitionId=" + exhibitionId, {
+    headers: { Authorization: "Bearer " + finance.token },
+  });
+  assert.equal(visible.status, 200);
+  const visibleBody = await visible.json() as { eventTicketOrders: Array<{ paymentId: string }> };
+  assert.ok(visibleBody.eventTicketOrders.some((o) => o.paymentId === paymentId), "the fixture order must be visible before the race");
   return { owner, finance, membership, exhibitionId, paymentId };
 }
 
@@ -181,9 +193,11 @@ test("payment list revalidates payment:view after an organizer role downgrade", 
   const body = await response.json() as {
     bookings: Array<{ paymentId: string | null }>;
     ticketBookings: Array<{ paymentId: string | null }>;
+    eventTicketOrders: Array<{ paymentId: string }>;
   };
   assert.equal(body.bookings.some((booking) => booking.paymentId === fixture.paymentId), false);
   assert.equal(body.ticketBookings.some((booking) => booking.paymentId === fixture.paymentId), false);
+  assert.equal(body.eventTicketOrders.some((order) => order.paymentId === fixture.paymentId), false);
 });
 
 test("payment detail and refund history independently revalidate payment:view after membership revocation", async () => {

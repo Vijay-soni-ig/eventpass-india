@@ -4,32 +4,40 @@ import crypto from "node:crypto";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, cleanupOrphanFreePayments } from "./helpers/entitlementFixtures";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 // The check-in screen's tiles counted only Event checkout tickets, so an exhibition's older bookings (which the same
-// scanner checks in) were missing, and the rate counted refunded tickets as no-shows.
+// scanner checks in) were missing, and the rate counted refunded tickets as no-shows. Those bookings are now converted
+// into Event ticket orders; this checks the converted tickets are counted and found like any other.
 
 let baseUrl: string;
 let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const cleanup: { tickets: string[]; orders: string[]; reservations: string[]; payments: string[] } = { tickets: [], orders: [], reservations: [], payments: [] };
+const convertedOrderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  await prisma.eventTicket.deleteMany({ where: { id: { in: cleanup.tickets } } });
-  await prisma.eventTicketReservation.deleteMany({ where: { id: { in: cleanup.reservations } } });
-  await prisma.eventTicketOrder.deleteMany({ where: { id: { in: cleanup.orders } } });
-  await prisma.payment.deleteMany({ where: { id: { in: cleanup.payments } } });
-  await cleanupOrganizers(organizerIds);
-  await cleanupOrphanFreePayments();
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(convertedOrderIds);
+    await prisma.eventTicket.deleteMany({ where: { id: { in: cleanup.tickets } } });
+    await prisma.eventTicketReservation.deleteMany({ where: { id: { in: cleanup.reservations } } });
+    await prisma.eventTicketOrder.deleteMany({ where: { id: { in: cleanup.orders } } });
+    await prisma.payment.deleteMany({ where: { id: { in: cleanup.payments } } });
+    await cleanupOrganizers(organizerIds);
+    await cleanupOrphanFreePayments();
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
-test("the check-in summary counts an exhibition's older bookings and leaves refunds out of the rate", async () => {
+test("the check-in summary counts an exhibition's converted older bookings and leaves refunds out of the rate", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "checkin-summary-exh", ts);
   organizerIds.push(owner.organizerId);
   const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: owner.firstExhibitionId }, select: { eventId: true } });
@@ -41,18 +49,26 @@ test("the check-in summary counts an exhibition's older bookings and leaves refu
   });
   const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: owner.firstExhibitionId } });
 
-  // Older bookings: one checked in, one not yet, one refunded.
+  // Older bookings, converted into Event ticket orders: one checked in, one not yet, one refunded.
   const booking = (data: Partial<{ paymentStatus: "paid" | "refunded"; checkInStatus: boolean; name: string }>) =>
     prisma.ticketBooking.create({
       data: {
-        exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, quantity: 1, unitPrice: 0, amountPaid: 0,
+        exhibitionId: owner.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: owner.userId, quantity: 1, unitPrice: 0, amountPaid: 0,
         paymentStatus: data.paymentStatus ?? "paid", checkInStatus: data.checkInStatus ?? false, attendeeName: data.name ?? "Older",
       },
     });
+  const convert = async (bookingId: string) => {
+    await convertLegacyTicketBookings({ bookingId });
+    const converted = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { legacyTicketBookingId: bookingId } });
+    convertedOrderIds.push(converted.id);
+    return converted;
+  };
   const arrived = await booking({ checkInStatus: true, name: "Older Arrived" });
   await prisma.checkIn.create({ data: { ticketBookingId: arrived.id, method: "qr" } });
-  await booking({ name: "Older Waiting" });
-  await booking({ paymentStatus: "refunded", name: "Older Refunded" });
+  await convert(arrived.id);
+  const waiting = await booking({ name: "Older Waiting" });
+  await convert(waiting.id);
+  await convert((await booking({ paymentStatus: "refunded", name: "Older Refunded" })).id);
 
   // Event checkout: one ticket used, one refunded.
   const eventType = await prisma.eventTicketType.findUniqueOrThrow({ where: { legacyTicketTypeId: legacyType.id } });
@@ -85,15 +101,17 @@ test("the check-in summary counts an exhibition's older bookings and leaves refu
   assert.equal(body.counts.checkInRate, 66.67, "2 of 3 valid tickets; refunded ones are not no-shows");
   assert.ok(body.recentScans.some((scan: { eventTicket: { attendeeName: string } }) => scan.eventTicket.attendeeName === "Older Arrived"), "older check-ins show in recent scans");
 
-  // "Find a ticket" finds an older booking too, with the QR code the scanner checks it in by.
+  // "Find a ticket" finds a converted booking as an event ticket, by name and by its old 8-character reference.
   const lookup = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${encodeURIComponent("Older Waiting")}`, { headers: { Authorization: `Bearer ${owner.token}` } });
   const found = await lookup.json();
   assert.equal(lookup.status, 200, JSON.stringify(found));
   const row = found.tickets.find((t: { attendeeName: string }) => t.attendeeName === "Older Waiting");
-  assert.ok(row, "the older booking is found by name");
-  assert.equal(row.source, "booking");
+  assert.ok(row, "the converted booking is found by name");
+  assert.equal(row.source, "ticket");
   assert.equal(row.status, "ACTIVE");
-  assert.ok(row.qrCode, "with its QR code");
-  const byReference = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${row.ticketCode}`, { headers: { Authorization: `Bearer ${owner.token}` } }).then((r) => r.json());
-  assert.ok(byReference.tickets.some((t: { id: string }) => t.id === row.id), "and by its 8-character reference");
+  const byCode = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${row.ticketCode}`, { headers: { Authorization: `Bearer ${owner.token}` } }).then((r) => r.json());
+  assert.ok(byCode.tickets.some((t: { id: string }) => t.id === row.id), "and by its ticket code");
+  const oldReference = waiting.qrCode.slice(0, 8).toUpperCase();
+  const byReference = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${oldReference}`, { headers: { Authorization: `Bearer ${owner.token}` } }).then((r) => r.json());
+  assert.ok(byReference.tickets.some((t: { id: string }) => t.id === row.id), "and by the 8-character reference its old QR showed");
 });

@@ -166,7 +166,7 @@ test("old exhibition bookings become Event orders with one ticket per person, an
   assert.equal(await prisma.payment.count({ where: { id: { in: [free.payment.id, group.payment.id, refunded.payment.id, unpaid.payment.id] } } }), 4, "the bookings' payments stay");
 });
 
-test("a booking on an exhibition without an event, or with no account to own it, is reported and left alone", async () => {
+test("a booking with no account to own it is reported and left alone", async () => {
   const report = await convertLegacyTicketBookings({ exhibitionId, dryRun: true });
   assert.deepEqual(report.skipped, []);
   const orphan = await prisma.ticketBooking.findFirstOrThrow({ where: { exhibitionId }, orderBy: { createdAt: "asc" } });

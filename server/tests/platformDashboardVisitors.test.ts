@@ -4,6 +4,8 @@ import { prisma } from "../src/lib/prisma";
 import { getPlatformDashboard } from "../src/lib/analyticsService";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 // The platform dashboard's Visitors KPI and the visitor columns of its top tables counted buyers from the older
 // ticket bookings only, whatever their payment status. Buyers from the Event checkout were missing, and unpaid
@@ -21,10 +23,8 @@ before(async () => {
 
 after(async () => {
   try {
-    const orders = await prisma.eventTicketOrder.findMany({ where: { userId: { in: userIds } }, select: { id: true, paymentId: true } });
-    await prisma.eventTicket.deleteMany({ where: { eventTicketOrderId: { in: orders.map((o) => o.id) } } });
-    await prisma.eventTicketOrder.deleteMany({ where: { id: { in: orders.map((o) => o.id) } } });
-    await prisma.payment.deleteMany({ where: { id: { in: orders.map((o) => o.paymentId) } } });
+    const orders = await prisma.eventTicketOrder.findMany({ where: { userId: { in: userIds } }, select: { id: true } });
+    await deleteExhibitionTicketOrders(orders.map((o) => o.id));
     await cleanupOrganizers(organizerIds);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   } finally {
@@ -53,9 +53,13 @@ test("dashboard visitors count buyers from both checkouts, paid only, in the per
   const checkoutPaid = await make("checkout-paid");
   const both = await make("both");
   const checkoutPending = await make("checkout-pending");
+  // Older bookings, converted into Event ticket orders the way every older booking is.
+  const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId: org.firstExhibitionId }, select: { id: true } });
   for (const [user, paymentStatus] of [[legacyPaid, "paid"], [legacyUnpaid, "pending"], [both, "paid"]] as const) {
-    await prisma.ticketBooking.create({ data: { exhibitionId: org.firstExhibitionId, buyerUserId: user.id, attendeeEmail: user.email, paymentStatus, createdAt: when } });
+    await prisma.ticketBooking.create({ data: { exhibitionId: org.firstExhibitionId, ticketTypeId: legacyType.id, buyerUserId: user.id, attendeeEmail: user.email, paymentStatus, createdAt: when } });
   }
+  const conversion = await convertLegacyTicketBookings({ exhibitionId: org.firstExhibitionId });
+  assert.equal(conversion.converted, 3, JSON.stringify(conversion.skipped));
   for (const [user, status] of [[checkoutPaid, "PAID"], [both, "PAID"], [checkoutPending, "PAYMENT_PENDING"]] as const) {
     const payment = await prisma.payment.create({ data: { amount: 100, baseAmount: 100, organizerAmount: 100, currency: "INR", provider: "mock", status: status === "PAID" ? "paid" : "pending", pricingVersion: { connect: { id: pricingVersion.id } }, createdAt: when } });
     await prisma.eventTicketOrder.create({ data: { eventId: event.id, userId: user.id, paymentId: payment.id, quantity: 1, subtotal: 100, totalAmount: 100, currency: "INR", status, createdAt: when } });

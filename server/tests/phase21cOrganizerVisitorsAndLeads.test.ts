@@ -4,6 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 import { createTicketType, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
 
 let baseUrl: string;
@@ -11,17 +12,22 @@ let stop: () => Promise<void>;
 const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
+const orderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  await cleanupOrphanPayments();
-  await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    await cleanupOrphanPayments();
+    await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 async function bookFreeTicket(baseUrl: string, exhibitionId: string, ticketTypeId: string, label: string) {
@@ -37,7 +43,74 @@ async function bookFreeTicket(baseUrl: string, exhibitionId: string, ticketTypeI
   return { status: 201, body: { booking: created.booking } };
 }
 
+async function signUpVisitor(label: string) {
+  const email = `phase21c-visitor-${label}-${ts}@example.com`;
+  const signup = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "testpass123", fullName: `Visitor ${label}`, userType: "visitor" }),
+  }).then((r) => r.json());
+  visitorUserIds.push(signup.user.id);
+  return { userId: signup.user.id as string, email };
+}
+
+/** A free exhibition ticket as visitors hold it now: an Event ticket order on the exhibition's event. */
+async function orderFreeTicket(exhibitionId: string, ticketTypeId: string, label: string) {
+  const visitor = await signUpVisitor(label);
+  const created = await createExhibitionTicketOrder({ buyerUserId: visitor.userId, exhibitionId, ticketTypeId, attendeeName: `Visitor ${label}`, attendeeEmail: visitor.email });
+  orderIds.push(created.order.id);
+  assert.equal(created.order.status, "PAID");
+  assert.equal(created.tickets.length, 1);
+  return created;
+}
+
 // -------- P1-1: Organizer Visitors --------
+
+type VisitorRow = { id: string; name: string | null; email: string | null };
+
+test("GET /api/bookings/visitors returns only the caller's own organizer's exhibition ticket holders", async () => {
+  const orgA = await bootstrapOrganizer(baseUrl, "visitors-new-a", ts);
+  organizerIds.push(orgA.organizerId);
+  const orgB = await bootstrapOrganizer(baseUrl, "visitors-new-b", ts);
+  organizerIds.push(orgB.organizerId);
+
+  const ticketA = await createTicketType(baseUrl, orgA.token, orgA.firstExhibitionId, 0);
+  const ticketB = await createTicketType(baseUrl, orgB.token, orgB.firstExhibitionId, 0);
+  const orderA = await orderFreeTicket(orgA.firstExhibitionId, ticketA, "new-org-a");
+  const orderB = await orderFreeTicket(orgB.firstExhibitionId, ticketB, "new-org-b");
+
+  const list = async (token: string, query = "") => {
+    const res = await fetch(`${baseUrl}/api/bookings/visitors${query}`, { headers: { Authorization: `Bearer ${token}` } });
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    return body as { total: number; visitors: VisitorRow[] };
+  };
+  const idsA = (await list(orgA.token)).visitors.map((v) => v.id);
+  assert.ok(idsA.includes(orderA.tickets[0].id), "org A must see its own visitor");
+  assert.ok(!idsA.includes(orderB.tickets[0].id), "org A must NOT see org B's visitor");
+  const idsB = (await list(orgB.token)).visitors.map((v) => v.id);
+  assert.ok(idsB.includes(orderB.tickets[0].id), "org B must see its own visitor");
+  assert.ok(!idsB.includes(orderA.tickets[0].id), "org B must NOT see org A's visitor");
+
+  // Pointing at the other organizer's exhibition returns nothing.
+  const pointed = await list(orgA.token, `?event=exhibition:${orgB.firstExhibitionId}`);
+  assert.equal(pointed.total, 0);
+});
+
+test("a pure exhibitor account cannot read organizer visitors from GET /api/bookings/visitors", async () => {
+  const org = await bootstrapOrganizer(baseUrl, "visitors-new-exhibitor-block", ts);
+  organizerIds.push(org.organizerId);
+  const ticket = await createTicketType(baseUrl, org.token, org.firstExhibitionId, 0);
+  await orderFreeTicket(org.firstExhibitionId, ticket, "new-exhibitor-block");
+  const { token: exhibitorToken } = await applyAsExhibitor(baseUrl, org.firstExhibitionId, "visitors-new-pure-exhibitor", ts);
+
+  const res = await fetch(`${baseUrl}/api/bookings/visitors`, { headers: { Authorization: `Bearer ${exhibitorToken}` } });
+  const body = await res.json();
+  assert.equal(res.status, 403, JSON.stringify(body));
+  assert.ok(!body.visitors, "a pure exhibitor must never get another organizer's visitors");
+});
+
+// Old endpoint (GET /api/bookings/tickets serves only old bookings and is being retired): kept on the old fixture.
 
 test("GET /api/bookings/tickets (organizer visitors data source) returns only the caller's own organizer's visitors", async () => {
   const orgA = await bootstrapOrganizer(baseUrl, "visitors-a", ts);

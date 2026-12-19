@@ -4,7 +4,7 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { signupUser, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -12,22 +12,27 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
 const exhibitorUserIds: string[] = [];
+const orderIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
 });
 
 after(async () => {
-  await cleanupOrphanPayments();
-  const businesses = await prisma.exhibitorBusiness.findMany({ where: { ownerId: { in: exhibitorUserIds } }, select: { id: true } });
-  const businessIds = businesses.map((b) => b.id);
-  await prisma.document.deleteMany({ where: { exhibitorBusinessId: { in: businessIds } } });
-  await prisma.exhibitorMembership.deleteMany({ where: { exhibitorBusinessId: { in: businessIds } } });
-  await prisma.exhibitorBusiness.deleteMany({ where: { id: { in: businessIds } } });
-  await prisma.user.deleteMany({ where: { id: { in: [...visitorUserIds, ...exhibitorUserIds] } } });
-  await cleanupOrganizers(organizerIds);
-  await stop();
-  await prisma.$disconnect();
+  try {
+    await deleteExhibitionTicketOrders(orderIds);
+    await cleanupOrphanPayments();
+    const businesses = await prisma.exhibitorBusiness.findMany({ where: { ownerId: { in: exhibitorUserIds } }, select: { id: true } });
+    const businessIds = businesses.map((b) => b.id);
+    await prisma.document.deleteMany({ where: { exhibitorBusinessId: { in: businessIds } } });
+    await prisma.exhibitorMembership.deleteMany({ where: { exhibitorBusinessId: { in: businessIds } } });
+    await prisma.exhibitorBusiness.deleteMany({ where: { id: { in: businessIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: [...visitorUserIds, ...exhibitorUserIds] } } });
+    await cleanupOrganizers(organizerIds);
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 async function createLimitedTicketType(baseUrl: string, organizerToken: string, exhibitionId: string, quantity: number) {
@@ -45,7 +50,9 @@ async function bookTicket(baseUrl: string, exhibitionId: string, ticketTypeId: s
   const email = `phase21c-stock-${label}-${ts}@example.com`;
   const { userId } = await signupUser(baseUrl, email, `Stock ${label}`, "visitor");
   visitorUserIds.push(userId);
-  return createLegacyTicketBooking({ buyerUserId: userId, exhibitionId, ticketTypeId, attendeeName: `Stock ${label}`, attendeeEmail: email, quantity });
+  const created = await createExhibitionTicketOrder({ buyerUserId: userId, exhibitionId, ticketTypeId, attendeeName: `Stock ${label}`, attendeeEmail: email, quantity });
+  orderIds.push(created.order.id);
+  return created;
 }
 
 async function publicRemaining(baseUrl: string, exhibitionId: string, ticketTypeId: string) {
@@ -57,20 +64,22 @@ async function publicRemaining(baseUrl: string, exhibitionId: string, ticketType
 
 // -------- P2-3: Sold Out / remaining stall inventory (ticket-type stock enforcement) --------
 
-test("a refunded booking's quantity is released back to remaining stock", async () => {
+test("a refunded ticket order's quantity is released back to remaining stock", async () => {
   const org = await bootstrapOrganizer(baseUrl, "stock-refund-release", ts);
   organizerIds.push(org.organizerId);
   const ticketTypeId = await createLimitedTicketType(baseUrl, org.token, org.firstExhibitionId, 1);
 
-  const { booking } = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-1", 1);
-  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 0, "the legacy booking holds the last seat");
+  const { order } = await bookTicket(baseUrl, org.firstExhibitionId, ticketTypeId, "refund-release-1", 1);
+  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 0, "the ticket order holds the last seat");
 
-  // Simulate the booking's payment being refunded (frees the seat) -
-  // directly flipping paymentStatus, mirroring what applyPaymentOutcome
-  // would do on a real refund, without touching refund architecture itself.
-  await prisma.ticketBooking.update({ where: { id: booking.id }, data: { paymentStatus: "refunded" } });
+  // Simulate the order being refunded (frees the seat) - directly writing what
+  // finalizeRefundSuccess writes on a full refund (a free ticket cannot go
+  // through the gateway refund path).
+  await prisma.eventTicketOrder.update({ where: { id: order.id }, data: { status: "REFUNDED" } });
+  await prisma.eventTicket.updateMany({ where: { eventTicketOrderId: order.id }, data: { status: "REFUNDED", refundedAt: new Date() } });
+  await prisma.payment.update({ where: { id: order.paymentId }, data: { status: "refunded" } });
 
-  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 1, "a refunded booking must release its seat back to remaining stock");
+  assert.equal(await publicRemaining(baseUrl, org.firstExhibitionId, ticketTypeId), 1, "a refunded order must release its seat back to remaining stock");
 });
 
 test("the public exhibition detail endpoint reports real remaining stock, not the raw total allotment", async () => {

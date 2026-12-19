@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
+import { createExhibitionTicketOrder, deleteExhibitionTicketOrders, ticketsOfOrder } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -11,7 +11,7 @@ const ts = Date.now();
 
 // Cleanup bookkeeping.
 const createdUserIds: string[] = [];
-const createdTicketBookingIds: string[] = [];
+const createdOrderIds: string[] = [];
 const createdStallBookingIds: string[] = [];
 let stallParticipationId: string | undefined;
 let exhibitorBusinessUserId: string | undefined;
@@ -21,17 +21,19 @@ before(async () => {
 });
 
 after(async () => {
+  try {
   // Resolve payment ids BEFORE deleting the bookings that point to them —
   // the relation-based lookup below only works while those bookings still
   // exist.
   const paymentIds = (
     await prisma.payment.findMany({
-      where: { OR: [{ ticketBooking: { id: { in: createdTicketBookingIds } } }, { stallBooking: { id: { in: createdStallBookingIds } } }] },
+      where: { OR: [{ eventTicketOrder: { id: { in: createdOrderIds } } }, { stallBooking: { id: { in: createdStallBookingIds } } }] },
       select: { id: true },
     })
   ).map((p) => p.id);
+  if (paymentIds.length) await prisma.auditLog.deleteMany({ where: { entityType: "Payment", entityId: { in: paymentIds } } });
+  await deleteExhibitionTicketOrders(createdOrderIds);
 
-  if (createdTicketBookingIds.length) await prisma.ticketBooking.deleteMany({ where: { id: { in: createdTicketBookingIds } } });
   if (createdStallBookingIds.length) await prisma.stallBooking.deleteMany({ where: { id: { in: createdStallBookingIds } } });
   if (stallParticipationId) {
     await prisma.stall.updateMany({ where: { exhibitionExhibitorId: stallParticipationId }, data: { status: "available", exhibitionExhibitorId: null } });
@@ -50,8 +52,10 @@ after(async () => {
     await prisma.exhibitorBusiness.deleteMany({ where: { ownerId: exhibitorBusinessUserId } });
   }
   if (createdUserIds.length) await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-  await stop();
-  await prisma.$disconnect();
+  } finally {
+    await stop();
+    await prisma.$disconnect();
+  }
 });
 
 async function login(email: string, password = "DevPassword123!") {
@@ -64,7 +68,7 @@ async function login(email: string, password = "DevPassword123!") {
   return r.token as string;
 }
 
-async function createPaidTicket(ticketTypeId: string, label: string) {
+async function createPaidTicket(ticketTypeId: string, label: string, quantity = 1) {
   const email = `phase19b-${label}-${ts}@example.com`;
   const signup = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
@@ -73,24 +77,27 @@ async function createPaidTicket(ticketTypeId: string, label: string) {
   }).then((r) => r.json());
   createdUserIds.push(signup.user.id);
 
-  const booking = await createLegacyTicketBooking({
+  const { order, payment } = await createExhibitionTicketOrder({
     buyerUserId: signup.user.id,
     exhibitionId: "seed-exhibition-1",
     ticketTypeId,
     attendeeName: `Phase19B ${label}`,
     attendeeEmail: email,
-    quantity: 1,
+    quantity,
   });
-  createdTicketBookingIds.push(booking.booking.id);
+  createdOrderIds.push(order.id);
 
-  await fetch(`${baseUrl}/api/payments/${booking.payment.id}/mock-complete`, {
+  const settled = await fetch(`${baseUrl}/api/payments/${payment.id}/mock-complete`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${signup.token}` },
     body: JSON.stringify({ outcome: "success" }),
-  }).then((r) => r.json());
+  });
+  assert.equal(settled.status, 200, await settled.clone().text());
 
-  const paidPayment = await prisma.payment.findUniqueOrThrow({ where: { id: booking.payment.id } });
-  return { bookingId: booking.booking.id, paymentId: booking.payment.id, payment: paidPayment };
+  const paidPayment = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+  const tickets = await ticketsOfOrder(order.id);
+  assert.equal(tickets.length, quantity, "settling the order must issue one ticket per person");
+  return { orderId: order.id, paymentId: payment.id, payment: paidPayment, tickets };
 }
 
 /** Fresh exhibitor business + a paid stall payment, isolated from every other test file's fixtures (own stall, own participation). */
@@ -165,7 +172,7 @@ async function mockCompleteRefund(organizerToken: string, paymentId: string, ref
 // Test 1 (full ticket refund) + Test 16 (original amount preserved) + Test 17 (pricing version preserved) + Test 15 (audit) + Test 19 (status transitions).
 test("full ticket refund: payment moves paid -> refunded, original amount/pricingVersion untouched, audit record written", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  const { paymentId, payment: original } = await createPaidTicket("seed-tickettype-standard", "full-ticket");
+  const { orderId, paymentId, payment: original } = await createPaidTicket("seed-tickettype-standard", "full-ticket");
   assert.equal(original.status, "paid");
   assert.equal(Number(original.amount), 499);
 
@@ -189,33 +196,50 @@ test("full ticket refund: payment moves paid -> refunded, original amount/pricin
   const auditRows = await prisma.auditLog.findMany({ where: { entityType: "Payment", entityId: paymentId }, orderBy: { createdAt: "asc" } });
   assert.ok(auditRows.some((r) => r.action === "refund.requested"), "expected a refund.requested audit row");
   assert.ok(auditRows.some((r) => r.action === "refund.succeeded"), "expected a refund.succeeded audit row");
+
+  // The ticket order and its tickets follow the payment.
+  const order = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: orderId } });
+  assert.equal(order.status, "REFUNDED");
+  const tickets = await ticketsOfOrder(orderId);
+  assert.ok(tickets.length > 0 && tickets.every((t) => t.status === "REFUNDED"), "every ticket of a fully refunded order is refunded");
 });
 
 // Test 2 (partial ticket refund) + Test 7 (reconciliation) + Test 6 (multiple refunds) + Test 18 (refund history).
+// An Event ticket order is refunded whole tickets at a time: a two-ticket order is refunded one ticket, then the other.
 test("partial ticket refund: reconciles to the remaining refundable amount, then a second partial refund completes it, history is accurate", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  const { paymentId } = await createPaidTicket("seed-tickettype-vip", "partial-ticket");
+  const { orderId, paymentId, tickets } = await createPaidTicket("seed-tickettype-vip", "partial-ticket", 2);
 
-  const first = await refund(organizerToken, paymentId, { amount: 999, reason: "CUSTOMER_REQUEST", idempotencyKey: `partial-ticket-1-${ts}` });
+  const slice = await refund(organizerToken, paymentId, { amount: 999, reason: "CUSTOMER_REQUEST", idempotencyKey: `partial-ticket-0-${ts}` });
+  assert.equal(slice.status, 400, "a slice of an order that is not whole tickets must be rejected");
+  assert.equal(slice.body.code, "INVALID_AMOUNT");
+
+  const first = await refund(organizerToken, paymentId, { eventTicketId: tickets[0].id, reason: "CUSTOMER_REQUEST", idempotencyKey: `partial-ticket-1-${ts}` });
   assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.equal(Number(first.body.refund.amount), 1999, "one ticket is refunded at its share of the order");
   await mockCompleteRefund(organizerToken, paymentId, first.body.refund.id, "success");
 
   const afterFirst = await fetch(`${baseUrl}/api/organizer/payments/${paymentId}`, { headers: { Authorization: `Bearer ${organizerToken}` } }).then((r) => r.json());
   assert.equal(afterFirst.payment.status, "partially_refunded");
-  assert.equal(Number(afterFirst.payment.refundedAmount), 999);
-  assert.equal(afterFirst.totals.refundableAmount, 1000, `1999 - 999 = 1000, got ${JSON.stringify(afterFirst.totals)}`);
+  assert.equal(Number(afterFirst.payment.refundedAmount), 1999);
+  assert.equal(afterFirst.totals.refundableAmount, 1999, `3998 - 1999 = 1999, got ${JSON.stringify(afterFirst.totals)}`);
   assert.equal(afterFirst.refunds.length, 1);
+  const midTickets = await ticketsOfOrder(orderId);
+  assert.deepEqual(midTickets.map((t) => t.status).sort(), ["ACTIVE", "REFUNDED"], "only the refunded ticket stops working");
+  assert.equal((await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: orderId } })).status, "PAID");
 
-  // Second partial refund for the remaining amount (omit `amount` -> server fills in the full remainder).
+  // Second refund for the remaining amount (omit `amount` -> server fills in the full remainder).
   const second = await refund(organizerToken, paymentId, { reason: "ADMINISTRATIVE", idempotencyKey: `partial-ticket-2-${ts}` });
   assert.equal(second.status, 201, JSON.stringify(second.body));
   await mockCompleteRefund(organizerToken, paymentId, second.body.refund.id, "success");
 
   const afterSecond = await fetch(`${baseUrl}/api/organizer/payments/${paymentId}`, { headers: { Authorization: `Bearer ${organizerToken}` } }).then((r) => r.json());
   assert.equal(afterSecond.payment.status, "refunded");
-  assert.equal(Number(afterSecond.payment.refundedAmount), 1999);
+  assert.equal(Number(afterSecond.payment.refundedAmount), 3998);
   assert.equal(afterSecond.totals.refundableAmount, 0);
   assert.equal(afterSecond.refunds.length, 2);
+  assert.equal((await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: orderId } })).status, "REFUNDED");
+  assert.ok((await ticketsOfOrder(orderId)).every((t) => t.status === "REFUNDED"));
   // Breakdown reconciliation: baseAmount + fee + tax - discount == amount (Phase 19A invariant), independent of refunds.
   assert.equal(
     Number(afterSecond.payment.baseAmount) + Number(afterSecond.payment.platformFeeAmount) + Number(afterSecond.payment.taxAmount) - Number(afterSecond.payment.discountAmount),
@@ -223,12 +247,12 @@ test("partial ticket refund: reconciles to the remaining refundable amount, then
   );
 });
 
-test("checked-in legacy exhibition tickets cannot be refunded", async () => {
+test("checked-in exhibition tickets cannot be refunded", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  const { bookingId, paymentId } = await createPaidTicket("seed-tickettype-standard", "checked-in-refund-block");
-  await prisma.ticketBooking.update({
-    where: { id: bookingId },
-    data: { checkInStatus: true, checkInTime: new Date() },
+  const { orderId, paymentId } = await createPaidTicket("seed-tickettype-standard", "checked-in-refund-block");
+  await prisma.eventTicket.updateMany({
+    where: { eventTicketOrderId: orderId },
+    data: { status: "USED", checkedInAt: new Date() },
   });
 
   const response = await refund(organizerToken, paymentId, {
@@ -237,7 +261,7 @@ test("checked-in legacy exhibition tickets cannot be refunded", async () => {
   });
   assert.equal(response.status, 400, JSON.stringify(response.body));
   assert.equal(response.body.code, "PAYMENT_NOT_REFUNDABLE");
-  assert.match(response.body.error, /checked-in ticket cannot be refunded/i);
+  assert.match(response.body.error, /checked-in (event )?ticket cannot be refunded/i);
 
   const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
   assert.equal(payment.status, "paid");
@@ -250,9 +274,14 @@ test("refund amount validation: cannot exceed the original amount or the remaini
   const organizerToken = await login("org1.owner@eventpass.test");
   const { paymentId } = await createPaidTicket("seed-tickettype-standard", "validation-ticket");
 
+  // A ticket order is refunded whole: any amount other than what is left is rejected, more or less.
   const tooMuch = await refund(organizerToken, paymentId, { amount: 500, reason: "CUSTOMER_REQUEST", idempotencyKey: `validation-1-${ts}` });
   assert.equal(tooMuch.status, 400, JSON.stringify(tooMuch.body));
-  assert.equal(tooMuch.body.code, "EXCEEDS_REMAINING");
+  assert.equal(tooMuch.body.code, "INVALID_AMOUNT");
+
+  const slice = await refund(organizerToken, paymentId, { amount: 100, reason: "CUSTOMER_REQUEST", idempotencyKey: `validation-1b-${ts}` });
+  assert.equal(slice.status, 400, JSON.stringify(slice.body));
+  assert.equal(slice.body.code, "INVALID_AMOUNT");
 
   const zero = await refund(organizerToken, paymentId, { amount: 0, reason: "CUSTOMER_REQUEST", idempotencyKey: `validation-2-${ts}` });
   assert.equal(zero.status, 400, "amount 0 must be rejected by request validation");
@@ -304,7 +333,6 @@ test("refund webhook rejects a signed provider payload when the refund amount do
   const { paymentId, payment: paidPayment } = await createPaidTicket("seed-tickettype-standard", "webhook-amount-mismatch");
 
   const initiated = await refund(organizerToken, paymentId, {
-    amount: 100,
     reason: "ADMINISTRATIVE",
     idempotencyKey: `webhook-amount-mismatch-${ts}`,
   });
@@ -347,9 +375,9 @@ test("refund webhook rejects a signed provider payload when the refund amount do
 
 test("a replayed processed refund webhook retries finalization when its event is already recorded", async () => {
   const organizerToken = await login("org1.owner@eventpass.test");
-  const { paymentId, payment: paidPayment } = await createPaidTicket("seed-tickettype-standard", "webhook-replay-recovery");
+  const { paymentId, payment: paidPayment, tickets } = await createPaidTicket("seed-tickettype-standard", "webhook-replay-recovery", 2);
   const initiated = await refund(organizerToken, paymentId, {
-    amount: 100,
+    eventTicketId: tickets[0].id,
     reason: "ADMINISTRATIVE",
     idempotencyKey: "webhook-replay-recovery-" + ts,
   });

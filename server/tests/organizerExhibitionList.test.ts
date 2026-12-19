@@ -4,6 +4,8 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { applyAsExhibitor, bootstrapOrganizer, cleanupOrganizers, createExhibition, setSubscription } from "./helpers/entitlementFixtures";
 import { missingBeforeLive } from "../src/lib/organizerExhibitionList";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -18,10 +20,9 @@ before(async () => {
 
 after(async () => {
   try {
-    const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { paymentId: true } });
-    await prisma.eventTicketOrder.deleteMany({ where: { eventId: { in: eventIds } } });
+    const orders = await prisma.eventTicketOrder.findMany({ where: { eventId: { in: eventIds } }, select: { id: true } });
+    await deleteExhibitionTicketOrders(orders.map((o) => o.id));
     await prisma.eventTicketReservation.deleteMany({ where: { eventId: { in: eventIds } } });
-    await prisma.payment.deleteMany({ where: { id: { in: orders.map((o) => o.paymentId) } } });
     await prisma.organizerMembership.deleteMany({ where: { userId: { in: userIds } } });
     await cleanupOrganizers(organizerIds);
     await prisma.eventTicketType.deleteMany({ where: { eventId: { in: eventIds } } });
@@ -66,7 +67,7 @@ async function payment(amount: number, refunded = 0) {
   });
 }
 
-test("lists each exhibition with tickets from both checkouts, stalls, exhibitors and net revenue", async () => {
+test("lists each exhibition with tickets from converted older bookings and the event checkout, stalls, exhibitors and net revenue", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "exhibition-list-owner", ts);
   organizerIds.push(owner.organizerId);
   await setSubscription(owner.organizerId, "growth", "active");
@@ -76,11 +77,13 @@ test("lists each exhibition with tickets from both checkouts, stalls, exhibitors
   const buyer = await prisma.user.create({ data: { email: `exhibition-list-buyer-${ts}@example.com`, passwordHash: "unused", fullName: "Buyer", userType: "visitor" } });
   userIds.push(buyer.id);
 
-  // Older checkout: 2 paid tickets for 400; an unpaid booking does not count.
+  // Older checkout, converted into Event ticket orders: 2 paid tickets for 400; an unpaid booking does not count.
   const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId } });
   const legacyPayment = await payment(400);
-  await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, quantity: 2, amountPaid: 400, paymentStatus: "paid", paymentId: legacyPayment.id } });
-  await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, quantity: 1, amountPaid: 0, paymentStatus: "pending" } });
+  await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, quantity: 2, unitPrice: 200, amountPaid: 400, paymentStatus: "paid", paymentId: legacyPayment.id } });
+  await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, buyerUserId: buyer.id, quantity: 1, amountPaid: 0, paymentStatus: "pending" } });
+  const conversion = await convertLegacyTicketBookings({ exhibitionId });
+  assert.equal(conversion.converted, 2, JSON.stringify(conversion.skipped));
 
   // Linked event checkout: 3 tickets for 600, 200 of it refunded.
   const mirror = await prisma.eventTicketType.findUniqueOrThrow({ where: { legacyTicketTypeId: legacyType.id } });
@@ -122,7 +125,7 @@ test("lists each exhibition with tickets from both checkouts, stalls, exhibitors
   assert.equal(body.counts.archived, 0);
 
   const live = body.exhibitions.find((row) => row.id === exhibitionId)!;
-  assert.equal(live.ticketsSold, 5, "2 older + 3 through the event checkout");
+  assert.equal(live.ticketsSold, 5, "2 converted older + 3 through the event checkout");
   assert.equal(live.revenue, 5800, "400 + (600 − 200 refunded) + 5000 for the stall");
   assert.deepEqual(live.stalls, { total: 3, booked: 1, reserved: 1 });
   assert.deepEqual(live.exhibitors, { confirmed: 0, toReview: 1 });
@@ -166,14 +169,16 @@ test("an exhibition with sales is archived, not deleted, and can be restored", a
   const { eventId } = await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId } });
   eventIds.push(eventId!);
   const legacyType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId } });
-  await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, quantity: 1, amountPaid: 100, paymentStatus: "paid" } });
+  const booking = await prisma.ticketBooking.create({ data: { exhibitionId, ticketTypeId: legacyType.id, buyerUserId: owner.userId, quantity: 1, unitPrice: 100, amountPaid: 100, paymentStatus: "paid" } });
+  await convertLegacyTicketBookings({ bookingId: booking.id });
+  const order = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { legacyTicketBookingId: booking.id } });
 
   const refused = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}`, { method: "DELETE", headers: { Authorization: `Bearer ${owner.token}` } });
   assert.equal(refused.status, 409);
   const reason = await refused.json();
   assert.deepEqual(reason.blockers, ["ticket orders"]);
   assert.equal(reason.canArchive, true);
-  assert.equal(await prisma.ticketBooking.count({ where: { exhibitionId } }), 1, "the booking is still there");
+  assert.equal(await prisma.eventTicketOrder.count({ where: { id: order.id } }), 1, "the order is still there");
 
   assert.equal((await post(owner.token, `${exhibitionId}/archive`)).status, 204);
   const afterArchive = await list(owner.token);

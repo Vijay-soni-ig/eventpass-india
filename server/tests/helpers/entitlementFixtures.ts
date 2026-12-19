@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prisma } from "../../src/lib/prisma";
+import { deleteExhibitionTicketOrders } from "./exhibitionTicketOrder";
 import { createLegacyTicketBooking } from "./legacyTicketBooking";
 
 const TEST_PASSWORD = "TestPassword123!";
@@ -77,13 +78,17 @@ export async function bookFreeTicket(baseUrl: string, exhibitionId: string, tick
 }
 
 export async function cleanupOrphanFreePayments() {
-  const orphans = await prisma.payment.findMany({ where: { provider: "free", ticketBooking: { is: null }, stallBooking: { is: null }, createdAt: { lt: new Date(Date.now() - 30_000) } }, select: { id: true } });
+  const orphans = await prisma.payment.findMany({ where: { provider: "free", ticketBooking: { is: null }, stallBooking: { is: null }, eventTicketOrder: { is: null }, createdAt: { lt: new Date(Date.now() - 30_000) } }, select: { id: true } });
   if (orphans.length === 0) return;
   await prisma.payment.deleteMany({ where: { id: { in: orphans.map((o) => o.id) } } });
 }
 
 export async function cleanupOrganizers(organizerIds: string[]) {
   if (organizerIds.length === 0) return;
+  // Ticket orders on the organizers' events (Event checkout, and converted exhibition bookings) hold their buyers
+  // and payments with restrict foreign keys, so they go first.
+  const eventOrders = await prisma.eventTicketOrder.findMany({ where: { event: { organizerId: { in: organizerIds } } }, select: { id: true } });
+  await deleteExhibitionTicketOrders(eventOrders.map((order) => order.id));
   const exhibitions = await prisma.exhibition.findMany({ where: { organizerId: { in: organizerIds } }, select: { id: true } });
   const exhibitionIds = exhibitions.map((e) => e.id);
   const ticketBookings = await prisma.ticketBooking.findMany({ where: { exhibitionId: { in: exhibitionIds } }, select: { id: true, paymentId: true, buyerUserId: true } });

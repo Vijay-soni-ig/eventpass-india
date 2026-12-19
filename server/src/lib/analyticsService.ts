@@ -173,7 +173,7 @@ export async function getOrganizerDashboard(
     .map((event) => event.id);
   const linkedEventMetrics = linkedEventIds.length > 0
     ? await (async () => {
-        const [visitorRows, checkInRows, revenueRows] = await Promise.all([
+        const [visitorRows, checkInRows, revenueRows, attendedRows] = await Promise.all([
           prisma.$queryRaw<Array<{ count: bigint | number }>>`
             SELECT COUNT(DISTINCT o.id)::int AS count
             FROM event_ticket_orders o
@@ -218,21 +218,36 @@ export async function getOrganizerDashboard(
                 ${dateRangeClause('o."createdAt"', { from: opts.from, to: opts.to })}
               `
             : Promise.resolve([{ total: 0 }]),
+          // Visitors are counted per order, so attendance is the orders with anyone checked in (a group of 3 who
+          // all came is one attended order, not 3 of 1).
+          prisma.$queryRaw<Array<{ count: bigint | number }>>`
+            SELECT COUNT(DISTINCT o.id)::int AS count
+            FROM event_tickets t
+            JOIN event_ticket_orders o ON o.id = t."event_ticket_order_id" AND o."eventId" = t."event_id" AND o.status = 'PAID'
+            JOIN event_ticket_types ett ON ett.id = t."event_ticket_type_id" AND ett."eventId" = t."event_id"
+            JOIN ticket_types tt ON tt.id = ett."legacyTicketTypeId"
+            JOIN exhibitions ex ON ex."eventId" = t."event_id" AND ex.id = tt."exhibitionId"
+            JOIN payments p ON p.id = o."paymentId" AND p.status IN ('paid', 'partially_refunded')
+            WHERE t."event_id" IN (${Prisma.join(linkedEventIds)})
+              AND t.status = 'USED'
+            ${dateRangeClause('o."createdAt"', { from: opts.from, to: opts.to })}
+          `,
         ]);
         return {
           visitors: Number(visitorRows[0]?.count ?? 0),
           checkIns: Number(checkInRows[0]?.count ?? 0),
+          attendedVisitors: Number(attendedRows[0]?.count ?? 0),
           ticketRevenue: includeRevenue ? Number(revenueRows[0]?.total ?? 0) : 0,
         };
       })()
-    : { visitors: 0, checkIns: 0, ticketRevenue: 0 };
+    : { visitors: 0, checkIns: 0, attendedVisitors: 0, ticketRevenue: 0 };
 
   const totalVisitors = legacyTotalVisitors + linkedEventMetrics.visitors;
   const totalCheckIns = legacyTotalCheckIns + linkedEventMetrics.checkIns;
   const activeExhibitions = activeEventExhibitions + activeLegacyExhibitions;
   const totalStalls = stallStats.reduce((sum, s) => sum + s._count._all, 0);
   const occupiedStalls = stallStats.filter((s) => s.status === "sold" || s.status === "reserved").reduce((sum, s) => sum + s._count._all, 0);
-  const attendanceRate = totalVisitors > 0 ? totalCheckIns / totalVisitors : 0;
+  const attendanceRate = totalVisitors > 0 ? Math.min(1, (legacyTotalCheckIns + linkedEventMetrics.attendedVisitors) / totalVisitors) : 0;
 
   const ticketRevenue = includeRevenue
     ? Number(ticketRevenueAgg?._sum.amountPaid ?? 0) + linkedEventMetrics.ticketRevenue
