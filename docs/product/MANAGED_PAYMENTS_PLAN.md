@@ -1,6 +1,6 @@
 # Managed payments: ExhibitTix collects, then pays the organizer
 
-Status: plan (2026-12-20). Owner decision: small organizers have no Razorpay account, so ExhibitTix must be able to collect the money and pay it out later. Legal, GST and tax reporting are not part of this plan.
+Status: built (2026-12-20), switched off by default. Sections 1 to 9 are the plan; section 10 is how to run it. Owner decision: small organizers have no Razorpay account, so ExhibitTix must be able to collect the money and pay it out later. Legal, GST and tax reporting are not part of this plan.
 
 ## 1. What the organizer sees
 
@@ -90,3 +90,25 @@ The code keeps a small `PayoutRail` interface so an automatic rail can be added 
 ## 9. Not in scope
 
 GST/TDS invoices and reports, automatic bank payouts, organizer bank-account verification by penny-drop, and multi-currency.
+
+## 10. Running it
+
+**Before turning it on**
+- The platform's own Razorpay keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) must be live. Managed sales are charged to that account, so the money lands in the company bank account, not the organizer's.
+- Decide the hold (default 3 days after the event ends) and the smallest payout (default ₹500) in Platform > Payouts > Payout rules.
+- Turn on "Let organizers choose ExhibitTix collects and pays me" on the same page. Until then nothing changes for anyone.
+
+**Each payout, as the platform admin** (Platform > Payouts)
+1. Open "Payout requests". Each row shows the organizer, the amount and the masked account.
+2. "Bank details" shows the full account number (this is written to the audit log), or use "Export waiting requests" for a CSV to upload to the bank.
+3. Make the transfer from the company bank account.
+4. "Mark as paid" and type the bank reference (UTR). The organizer is told by in-app message and email.
+5. If something is wrong with the account, "Decline" with a reason. The money goes back to the organizer's balance and they are told why.
+
+**Checking the books**
+"What we owe organizers" on the same page is the total the platform owes: ready to pay out, held until events end, and requested. It should equal the part of the company bank balance that belongs to organizers. Every number comes from the ledger (`organizer_ledger_entries`), and each organizer can download their own statement.
+
+**Rules worth knowing**
+- A refund takes the organizer's share back out of their balance. If the money was already paid out, the balance goes below zero and later sales settle it.
+- Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
+- A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.
