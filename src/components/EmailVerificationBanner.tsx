@@ -1,15 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { MailCheck } from "lucide-react";
+import { MailCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth, type AppUser } from "@/hooks/useAuth";
 import { api, ApiError } from "@/lib/apiClient";
 
+const DISMISS_KEY = "exhibittix-email-reminder-dismissed";
+
 /**
  * Asks people who signed up with a password to confirm their email, so ticket, refund and event
  * notices reach a real inbox. It is only a reminder: nothing is blocked while it shows.
+ *
+ * It can be dismissed for the rest of the visit. It publishes its height as `--app-banner-h` so the
+ * full-height dashboard can shrink by the same amount: without that the page was taller than the
+ * window and a second scrollbar appeared beside the dashboard's own.
  */
 export function EmailVerificationBanner() {
   const { user, replaceUser } = useAuth();
@@ -18,8 +24,44 @@ export function EmailVerificationBanner() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(DISMISS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
-  if (!user || user.emailVerified !== false || pathname.startsWith("/auth")) return null;
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = !dismissed && !!user && user.emailVerified === false && !pathname.startsWith("/auth");
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = ref.current;
+    if (!visible || !el) {
+      root.style.removeProperty("--app-banner-h");
+      return;
+    }
+    const publish = () => root.style.setProperty("--app-banner-h", `${el.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--app-banner-h");
+    };
+  }, [visible, step, error]);
+
+  if (dismissed || !user || user.emailVerified !== false || pathname.startsWith("/auth")) return null;
+
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      /* private mode: dismissing still works for this page view */
+    }
+    setDismissed(true);
+  };
 
   const send = async () => {
     setBusy(true);
@@ -51,18 +93,16 @@ export function EmailVerificationBanner() {
   };
 
   return (
-    <div role="region" aria-label="Account reminder" className="border-b bg-muted/60 px-4 py-2 text-sm">
+    <div ref={ref} role="region" aria-label="Account reminder" className="relative border-b bg-muted/60 px-4 py-2 pr-10 text-sm">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
         <MailCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <p className="flex-1 min-w-[12rem]">
-          Confirm your email so we can reach you about tickets and bookings.
-        </p>
+        <p className="min-w-[12rem] flex-1">Confirm your email so we can reach you about tickets and bookings.</p>
         {step === "idle" ? (
           <Button size="sm" variant="outline" onClick={send} disabled={busy}>
             Send confirmation code
           </Button>
         ) : (
-          <form onSubmit={confirm} className="flex items-center gap-2">
+          <form onSubmit={confirm} className="flex flex-wrap items-center gap-2">
             <label htmlFor="email-verify-code" className="sr-only">6-digit code</label>
             <Input
               id="email-verify-code"
@@ -84,6 +124,14 @@ export function EmailVerificationBanner() {
         )}
         {error && <p role="alert" className="w-full text-destructive">{error}</p>}
       </div>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss this reminder"
+        className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }
