@@ -96,7 +96,7 @@ test.describe("Exhibitor core screens", () => {
     await login(page);
     await page.goto("/exhibitor-dashboard/scanner");
     await expect.poll(() => new URL(page.url()).pathname).toBe("/exhibitor-dashboard/leads/capture");
-    await expect(page.getByRole("heading", { name: "Capture visitor lead" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Scan visitors" })).toBeVisible({ timeout: 15_000 });
   });
 
 });

@@ -188,11 +188,11 @@ test.describe("Cross-persona exhibition lifecycle", () => {
       // successful check-in. Exercise the actual capture UI, not only the API.
       await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), exhibitorToken);
       await page.goto("/exhibitor-dashboard/leads/capture");
-      await expect(page.getByRole("heading", { name: "Capture visitor lead" })).toBeVisible();
-      await page.getByRole("combobox", { name: "Event / Exhibition" }).click();
+      await expect(page.getByRole("heading", { name: "Scan visitors" })).toBeVisible();
+      await page.getByRole("combobox", { name: "Where you're exhibiting" }).click();
       await page.getByText(title, { exact: false }).click();
-      await page.getByRole("tab", { name: "Manual" }).click();
-      await page.getByPlaceholder("Paste the ticket QR payload").fill(qr.payload);
+      await page.getByRole("tab", { name: "Paste code" }).click();
+      await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(qr.payload);
       const captureResponses: string[] = [];
       page.on("response", async (response) => {
         if (response.url().includes("/api/event-leads/") && response.request().method() === "POST") {
@@ -201,15 +201,15 @@ test.describe("Cross-persona exhibition lifecycle", () => {
           captureResponses.push(`${response.status()} ${response.url()} ${body}`);
         }
       });
-      await page.getByRole("button", { name: "Capture Lead" }).click();
-      await expect(page.getByText("Lead Captured", { exact: true })).toBeVisible({ timeout: 15000 }).catch(() => {
+      await page.getByRole("button", { name: "Add visitor" }).click();
+      await expect(page.getByText("Visitor added", { exact: true })).toBeVisible({ timeout: 15000 }).catch(() => {
         throw new Error(`Standalone Event lead capture failed. Responses: ${captureResponses.join(" | ")}`);
       });
 
       // Repeating the same capture must be idempotent and must not create a second CRM row.
-      await page.getByPlaceholder("Paste the ticket QR payload").fill(qr.payload);
-      await page.getByRole("button", { name: "Capture Lead" }).click();
-      await expect(page.getByText("Lead Already Captured", { exact: true })).toBeVisible({ timeout: 15000 });
+      await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(qr.payload);
+      await page.getByRole("button", { name: "Add visitor" }).click();
+      await expect(page.getByText("Already in your leads", { exact: true })).toBeVisible({ timeout: 15000 });
 
       const exhibitorLeadsResponse = await request.get(
         `/api/event-leads?eventId=${created.id}&exhibitorBusinessId=${participation.exhibitorBusinessId}`,

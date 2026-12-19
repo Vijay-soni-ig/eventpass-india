@@ -154,12 +154,12 @@ test.describe("Full journey with new accounts", () => {
 
     // --- Exhibitor scans the checked-in visitor --------------------------------------------------------------
     await exh.goto("/exhibitor-dashboard/leads/capture");
-    await exh.getByRole("combobox", { name: "Event / Exhibition" }).click();
+    await exh.getByRole("combobox", { name: "Where you're exhibiting" }).click();
     await exh.getByRole("option", { name: new RegExp(title) }).click();
-    await exh.getByRole("tab", { name: "Manual" }).click();
-    await exh.getByPlaceholder("Paste the ticket QR payload").fill(qr.payload);
-    await exh.getByRole("button", { name: "Capture Lead" }).click();
-    await expect(exh.getByText("Lead Captured", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await exh.getByRole("tab", { name: "Paste code" }).click();
+    await exh.getByPlaceholder("Paste the text from the ticket's QR code").fill(qr.payload);
+    await exh.getByRole("button", { name: "Add visitor" }).click();
+    await expect(exh.getByText("Visitor added", { exact: true })).toBeVisible({ timeout: 15_000 });
 
     // --- The organizer's numbers agree -------------------------------------------------------------------------
     const orgHeaders = { Authorization: `Bearer ${organizer.token}` };
