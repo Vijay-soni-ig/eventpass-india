@@ -1172,16 +1172,21 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
     }
   }
 
-  const duplicate = data.ticketId || data.registrationId
+  // One visitor, one lead per exhibitor per event: besides the ticket and
+  // registration, a repeat email or phone is the same person typed in again.
+  const identityMatches = [
+    ...(data.ticketId ? [{ ticketId: data.ticketId }] : []),
+    ...(data.registrationId ? [{ registrationId: data.registrationId }] : []),
+    ...(data.visitorEmail ? [{ visitorEmail: { equals: data.visitorEmail, mode: "insensitive" as const } }] : []),
+    ...(data.visitorPhone ? [{ visitorPhone: data.visitorPhone }] : []),
+  ];
+  const duplicate = identityMatches.length
     ? await prisma.eventLead.findFirst({
-        where: {
-          eventId: data.eventId,
-          exhibitorBusinessId: leadBusinessId,
-          OR: [{ ticketId: data.ticketId ?? undefined }, { registrationId: data.registrationId ?? undefined }],
-        },
+        where: { eventId: data.eventId, exhibitorBusinessId: leadBusinessId ?? null, OR: identityMatches },
+        select: { id: true },
       })
     : null;
-  if (duplicate) return res.status(409).json({ error: "A lead already exists for this visitor/source", leadId: duplicate.id });
+  if (duplicate) return res.status(409).json({ error: "This visitor is already in your leads for this event", leadId: duplicate.id });
 
   const lead = await prisma.$transaction(async (tx) => {
     if (leadBusinessId) {
@@ -1308,16 +1313,9 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
       ]);
       if (!businessAssignee && !organizerAssignee) return null;
     }
-    const duplicateInTransaction = data.ticketId || data.registrationId
+    const duplicateInTransaction = identityMatches.length
       ? await tx.eventLead.findFirst({
-          where: {
-            eventId: data.eventId,
-            exhibitorBusinessId: leadBusinessId,
-            OR: [
-              ...(data.ticketId ? [{ ticketId: data.ticketId }] : []),
-              ...(data.registrationId ? [{ registrationId: data.registrationId }] : []),
-            ],
-          },
+          where: { eventId: data.eventId, exhibitorBusinessId: leadBusinessId ?? null, OR: identityMatches },
           select: { id: true },
         })
       : null;
