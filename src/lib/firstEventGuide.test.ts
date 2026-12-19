@@ -23,3 +23,16 @@ describe("eventWorkspacePath", () => {
     expect(eventWorkspacePath({ id: "e1", exhibition: null })).toBe("/organizer/events/e1");
   });
 });
+
+describe("payments step", () => {
+  const base = { firstEvent: null, hasPublished: false, hasVenue: false };
+  it("is left out when it is not known whether payments are set up", () => {
+    expect(getFirstEventGuide(base).some((step) => step.key === "payments")).toBe(false);
+  });
+  it("is an optional step before publishing, done once a way to be paid exists", () => {
+    const todo = getFirstEventGuide({ ...base, hasPaymentRoute: false });
+    expect(todo.map((step) => step.key)).toEqual(["profile", "venue", "create", "payments", "publish"]);
+    expect(todo.find((step) => step.key === "payments")).toMatchObject({ done: false, optional: true, to: "/organizer/settings" });
+    expect(getFirstEventGuide({ ...base, hasPaymentRoute: true }).find((step) => step.key === "payments")?.done).toBe(true);
+  });
+});

@@ -19,9 +19,12 @@ import {
   Star,
   LifeBuoy,
 } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
 import { useAuth } from "@/hooks/useAuth";
+import { useEvents } from "@/hooks/useEvents";
+import { filterNavForEventKinds } from "@/lib/organizerNav";
 import { filterNavByPermission, hasOrganizerPermission } from "@/lib/permissions";
 
 const HOME_PATH = "/organizer";
@@ -37,8 +40,8 @@ export const organizerNavItems: NavItem[] = [
   { label: "Tickets", icon: Ticket, path: "/organizer/tickets", permission: "ticketType:manage", section: "Audience" },
   { label: "Check-in", icon: QrCode, path: "/organizer/checkin", permission: "scanner:use", section: "Audience" },
   { label: "Leads", icon: Target, path: "/organizer/leads", permission: "lead:view", section: "Audience" },
-  { label: "Marketing", icon: Megaphone, path: "/organizer/marketing", permission: "whatsappCampaign:view", section: "Audience" },
-  { label: "Feature your event", icon: Star, path: "/organizer/promotions", permission: "event:update", section: "Audience" },
+  { label: "Marketing", icon: Megaphone, path: "/organizer/marketing", permission: "whatsappCampaign:view", section: "Promote" },
+  { label: "Feature your event", icon: Star, path: "/organizer/promotions", permission: "event:update", section: "Promote" },
   { label: "Payments", icon: CreditCard, path: "/organizer/payments", permission: "payment:view", section: "Business" },
   { label: "Event analytics", icon: BarChart3, path: "/organizer/event-analytics", permission: "event:view", section: "Business" },
   { label: "Team", icon: UsersRound, path: "/organizer/team", permission: "organizerMember:view", section: "Workspace" },
@@ -63,7 +66,11 @@ export function DashboardLayout() {
   const workspaceName = user?.roles?.organizer[0]?.name || user?.fullName || "Organizer";
   const hasPermission = (permission: Parameters<typeof hasOrganizerPermission>[1]) =>
     hasOrganizerPermission(user?.roles, permission);
-  const navItems = filterNavByPermission(organizerNavItems, hasPermission);
+  const { pathname } = useLocation();
+  // Stalls and Exhibitors only matter to an organizer who runs an exhibition.
+  const exhibitions = useEvents({ eventType: "EXHIBITION", archived: false, page: 1, limit: 1 }, hasPermission("event:view"));
+  const hasExhibition = exhibitions.data ? exhibitions.data.total > 0 : undefined;
+  const navItems = filterNavForEventKinds(filterNavByPermission(organizerNavItems, hasPermission), hasExhibition, pathname);
   const mobileNavItems = filterNavByPermission(allMobileNavItems, hasPermission);
 
   return (
