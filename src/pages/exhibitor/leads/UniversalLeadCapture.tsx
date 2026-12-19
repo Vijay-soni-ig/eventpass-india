@@ -43,7 +43,7 @@ export default function UniversalLeadCapture() {
 
   const capture = async (qrPayload: string) => {
     if (!context) {
-      toast.error("Select your event and exhibitor business before scanning");
+      toast.error("Pick where you're exhibiting before scanning");
       return;
     }
     if (!qrPayload.trim()) return;
@@ -76,7 +76,7 @@ export default function UniversalLeadCapture() {
           phone: resolved.ticket.attendeePhone,
           ticketCode: resolved.ticket.ticketCode,
         });
-        toast.info("Lead already captured", { description: "This visitor is already in your lead list for this event." });
+        toast.info("This visitor is already in your leads", { description: "You've already added them at this event." });
       } else {
         setResult({
           status: "success",
@@ -85,13 +85,13 @@ export default function UniversalLeadCapture() {
           phone: resolved.ticket.attendeePhone,
           ticketCode: resolved.ticket.ticketCode,
         });
-        toast.success("Lead captured successfully");
+        toast.success("Visitor added to your leads");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not capture this lead";
-      const reason = error instanceof ApiError ? message : "Please verify the QR belongs to a checked-in visitor for this event.";
+      const message = error instanceof Error ? error.message : "Couldn't add this visitor";
+      const reason = error instanceof ApiError ? message : "Check that this is the visitor's ticket for this event and that they have entered the event.";
       setResult({ status: "error", reason });
-      toast.error("Lead capture failed", { description: reason });
+      toast.error("Couldn't add this visitor", { description: reason });
     }
   };
 
@@ -101,17 +101,17 @@ export default function UniversalLeadCapture() {
     setManualCode("");
   };
 
-  if (isLoading) return <LoadingState label="Loading lead capture events..." />;
-  if (isError) return <ErrorState description="Couldn't load your confirmed event and exhibition participations." onRetry={() => refetch()} />;
+  if (isLoading) return <LoadingState label="Loading your events..." />;
+  if (isError) return <ErrorState description="Couldn't load the events you're exhibiting at." onRetry={() => refetch()} />;
 
   if (contexts.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Capture visitor lead" />
+        <PageHeader title="Scan visitors" />
         <EmptyState
           icon={Users}
-          title="No lead capture events"
-          description="Leads are captured at events where your booking is confirmed and lead capture is on. Finish any pending booking to start."
+          title="Nowhere to scan visitors yet"
+          description="You can scan visitors at events where your booking is confirmed. Finish a pending booking to start."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button asChild><Link to="/exhibitor-dashboard/participations">View my bookings</Link></Button>
@@ -125,16 +125,16 @@ export default function UniversalLeadCapture() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Capture visitor lead" description="Scan a checked-in visitor's universal ticket and attribute the lead to your confirmed event or exhibition participation." />
+      <PageHeader title="Scan visitors" description="Scan a visitor's ticket to add them to your leads." />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_.9fr] gap-6">
         <div className="space-y-6">
           <div className="bg-card border border-border rounded-xl p-6 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="lead-capture-event">Event / Exhibition</Label>
+              <Label htmlFor="lead-capture-event">Where you're exhibiting</Label>
               <Select value={contextId} onValueChange={(value) => { setContextId(value); setStallId(""); setResult(null); }}>
                 <SelectTrigger id="lead-capture-event">
-                  <SelectValue placeholder="Select event" />
+                  <SelectValue placeholder="Pick an event" />
                 </SelectTrigger>
                 <SelectContent>
                   {contexts.map((item) => (
@@ -152,8 +152,8 @@ export default function UniversalLeadCapture() {
                   <MapPin className="w-5 h-5 mt-0.5 text-primary" />
                   <div>
                     <p className="font-medium">{context.business.companyName ?? "Your business"}</p>
-                    <p className="text-sm text-muted-foreground">{context.exhibitionName ?? "Standalone Event"} · {context.eventTitle}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Only checked-in tickets for this event can become leads.</p>
+                    <p className="text-sm text-muted-foreground">{context.exhibitionName && context.exhibitionName !== context.eventTitle ? `${context.exhibitionName} · ` : ""}{context.eventTitle}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Visitors need to have entered the event before you can scan them.</p>
                   </div>
                 </div>
 
@@ -176,9 +176,9 @@ export default function UniversalLeadCapture() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Lead priority</Label>
+                    <Label>Priority</Label>
                     <Select value={priority} onValueChange={(value) => setPriority(value as typeof priority)}>
-                      <SelectTrigger aria-label="Lead priority"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="LOW">Low</SelectItem>
                         <SelectItem value="MEDIUM">Medium</SelectItem>
@@ -188,7 +188,7 @@ export default function UniversalLeadCapture() {
                   </div>
                   <div className="space-y-2">
                     <Label>Notes</Label>
-                    <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional visitor interest..." rows={3} />
+                    <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What were they interested in? (optional)" rows={3} />
                   </div>
                 </div>
               </>
@@ -199,7 +199,7 @@ export default function UniversalLeadCapture() {
             <Tabs defaultValue="camera" className="space-y-4">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="camera"><QrCode className="w-4 h-4 mr-2 inline" />Camera</TabsTrigger>
-                <TabsTrigger value="manual"><Keyboard className="w-4 h-4 mr-2 inline" />Manual</TabsTrigger>
+                <TabsTrigger value="manual"><Keyboard className="w-4 h-4 mr-2 inline" />Paste code</TabsTrigger>
               </TabsList>
 
               <TabsContent value="camera">
@@ -214,13 +214,13 @@ export default function UniversalLeadCapture() {
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleManual()}
-                  placeholder="Paste the ticket QR payload"
+                  placeholder="Paste the text from the ticket's QR code"
                   disabled={!context || resolveTicket.isPending || captureLead.isPending}
                 />
                 <Button className="w-full" onClick={handleManual} disabled={!context || !manualCode.trim() || resolveTicket.isPending || captureLead.isPending}>
-                  {resolveTicket.isPending || captureLead.isPending ? "Capturing..." : "Capture Lead"}
+                  {resolveTicket.isPending || captureLead.isPending ? "Adding..." : "Add visitor"}
                 </Button>
-                <p className="text-xs text-muted-foreground">Manual entry accepts the same QR payload produced by ExhibitTix tickets.</p>
+                <p className="text-xs text-muted-foreground">Use this when the camera can't read a ticket.</p>
               </TabsContent>
             </Tabs>
           </div>
@@ -233,10 +233,10 @@ export default function UniversalLeadCapture() {
                 {result.status === "success" ? <CheckCircle2 className="w-10 h-10 text-success-ink" /> : <AlertCircle className="w-10 h-10 text-warning-ink" />}
                 <div>
                   <p className="font-semibold text-lg">
-                    {result.status === "success" ? "Lead Captured" : result.status === "duplicate" ? "Lead Already Captured" : "Capture Failed"}
+                    {result.status === "success" ? "Visitor added" : result.status === "duplicate" ? "Already in your leads" : "Couldn't add this visitor"}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {result.status === "error" ? `No lead was created.${result.reason ? ` ${result.reason}` : ""}` : result.name || "Visitor"}
+                    {result.status === "error" ? `Nothing was added.${result.reason ? ` ${result.reason}` : ""}` : result.name || "Visitor"}
                   </p>
                 </div>
               </div>
@@ -251,18 +251,17 @@ export default function UniversalLeadCapture() {
           ) : (
             <div className="bg-card border border-border rounded-xl p-8 text-center">
               <QrCode className="w-14 h-14 mx-auto mb-4 text-muted-foreground/40" />
-              <p className="font-medium">Ready to capture</p>
-              <p className="text-sm text-muted-foreground mt-1">Select your event and scan a visitor after event check-in.</p>
+              <p className="font-medium">Ready to scan</p>
+              <p className="text-sm text-muted-foreground mt-1">Point the camera at a visitor's ticket.</p>
             </div>
           )}
 
           <div className="bg-card border border-border rounded-xl p-5">
-            <p className="font-medium">Important</p>
+            <p className="font-medium">Good to know</p>
             <ul className="mt-3 space-y-2 text-sm text-muted-foreground list-disc pl-5">
-              <li>Lead capture does not perform event check-in.</li>
-              <li>The visitor must already be checked in.</li>
-              <li>Repeated scans are idempotent and won't create duplicate leads.</li>
-              <li>The lead is attributed to your confirmed exhibitor participation.</li>
+              <li>Scanning here doesn't check visitors into the event.</li>
+              <li>Visitors need to have entered the event first.</li>
+              <li>Scanning the same visitor twice won't add them twice.</li>
             </ul>
           </div>
         </div>
