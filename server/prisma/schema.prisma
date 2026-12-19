@@ -952,6 +952,8 @@ enum NotificationType {
   EVENT_HOLD_RELEASED
   EVENT_SEAT_CHANGED
   EVENT_SEAT_LOST
+  PAYOUT_PAID
+  PAYOUT_DECLINED
 }
 
 model Notification {

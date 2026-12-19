@@ -102,12 +102,16 @@ test("platform payouts: mark paid needs a reference, once; reject needs a reason
   assert.equal((await call(adminToken, `/${paid.payout.id}/reject`, { method: "POST", body: JSON.stringify({ reason: "too late" }) })).status, 409);
   assert.equal((await getOrganizerBalance(paid.organizer.id)).paidOut, 600);
   assert.ok(await prisma.auditLog.findFirst({ where: { action: "payout.paid", entityId: paid.payout.id } }));
+  const paidNotice = await prisma.$queryRaw<Array<{ event_type: string }>>`SELECT event_type FROM notification_intents WHERE idempotency_key = ${`payout:${paid.payout.id}:PAYOUT_PAID`}`;
+  assert.equal(paidNotice[0]?.event_type, "PAYOUT_PAID");
 
   const rejected = await organizerWithOpenPayout("rejected");
   assert.equal((await call(adminToken, `/${rejected.payout.id}/reject`, { method: "POST", body: JSON.stringify({ reason: "" }) })).status, 400);
   const res = await call(adminToken, `/${rejected.payout.id}/reject`, { method: "POST", body: JSON.stringify({ reason: "Bank details do not match" }) });
   assert.equal(res.status, 200);
   assert.equal((await getOrganizerBalance(rejected.organizer.id)).available, 900);
+  const declinedNotice = await prisma.$queryRaw<Array<{ payload: { reason?: string } }>>`SELECT payload FROM notification_intents WHERE idempotency_key = ${`payout:${rejected.payout.id}:PAYOUT_DECLINED`}`;
+  assert.equal(declinedNotice[0]?.payload.reason, "Bank details do not match");
   assert.equal((await call(adminToken, "/missing-payout/mark-paid", { method: "POST", body: JSON.stringify({ bankReference: "UTR123456" }) })).status, 404);
 });
 

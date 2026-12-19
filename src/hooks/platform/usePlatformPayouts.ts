@@ -1,0 +1,76 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/apiClient";
+import type { PayoutStatus } from "@/hooks/organizer/useOrganizerPayouts";
+
+export interface PlatformPayoutSettings {
+  managedPaymentsEnabled: boolean;
+  payoutHoldDays: number;
+  minimumPayoutAmount: number;
+}
+
+export interface PlatformPayoutRow {
+  id: string;
+  organizerId: string;
+  organizerName: string;
+  amount: number;
+  status: PayoutStatus;
+  destination: { accountHolderName: string; accountNumberMasked: string; ifsc: string; bankName: string | null };
+  requestedAt: string;
+  processedAt: string | null;
+  bankReference: string | null;
+  rejectionReason: string | null;
+}
+
+export interface PlatformBalances {
+  organizers: Array<{ organizerId: string; organizerName: string; available: number; pending: number; requested: number }>;
+  totals: { available: number; pending: number; requested: number };
+}
+
+const KEY = ["platform-payouts"];
+
+export function usePlatformPayouts(status: PayoutStatus) {
+  return useQuery({
+    queryKey: [...KEY, "list", status],
+    queryFn: () => api.get<{ settings: PlatformPayoutSettings; payouts: PlatformPayoutRow[] }>(`/api/platform/payouts?status=${status}`),
+  });
+}
+
+export function usePlatformBalances() {
+  return useQuery({
+    queryKey: [...KEY, "balances"],
+    queryFn: () => api.get<PlatformBalances>("/api/platform/payouts/balances"),
+  });
+}
+
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: KEY });
+}
+
+export function useMarkPayoutPaid() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, bankReference }: { id: string; bankReference: string }) => api.post(`/api/platform/payouts/${id}/mark-paid`, { bankReference }),
+    onSuccess: refresh,
+  });
+}
+
+export function useRejectPayout() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.post(`/api/platform/payouts/${id}/reject`, { reason }),
+    onSuccess: refresh,
+  });
+}
+
+export function useSavePayoutSettings() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (settings: Partial<PlatformPayoutSettings>) => api.put<{ settings: PlatformPayoutSettings }>("/api/platform/payouts/settings", settings),
+    onSuccess: refresh,
+  });
+}
+
+export function fetchPayoutBankDetails(id: string) {
+  return api.get<{ destination: { accountHolderName: string; accountNumber: string; ifsc: string; bankName: string | null } }>(`/api/platform/payouts/${id}/details`);
+}

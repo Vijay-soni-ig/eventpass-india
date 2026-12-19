@@ -15,6 +15,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { NotificationChannelSettings } from "@/components/notifications/NotificationChannelSettings";
 import { PaymentAccountCard } from "@/components/organizer/PaymentAccountCard";
 import { DirectPaymentCard } from "@/components/organizer/DirectPaymentCard";
+import { ManagedPaymentsCard } from "@/components/organizer/ManagedPaymentsCard";
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -256,6 +257,8 @@ export default function OrganizerSettings() {
           </CardContent>
         </Card>
       </div>
+
+      <ManagedPaymentsCard />
 
       <PaymentAccountCard />
 

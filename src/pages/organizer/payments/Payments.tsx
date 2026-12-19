@@ -23,6 +23,7 @@ import { RefundDialog } from "@/components/organizer/payments/RefundDialog";
 import { DirectPaymentsAwaiting } from "@/components/organizer/payments/DirectPaymentsAwaiting";
 import { PaymentDisputesAwaiting } from "@/components/organizer/payments/PaymentDisputesAwaiting";
 import { RefundRequestsAwaiting } from "@/components/organizer/payments/RefundRequestsAwaiting";
+import { PayoutsPanel } from "@/components/organizer/PayoutsPanel";
 
 /**
  * Every payment taken for the organizer's events: ticket orders, older
@@ -94,6 +95,8 @@ export default function OrganizerPayments() {
           </Button>
         }
       />
+
+      <PayoutsPanel />
 
       <DirectPaymentsAwaiting canManage={canManage} />
       <PaymentDisputesAwaiting />

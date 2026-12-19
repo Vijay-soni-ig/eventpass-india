@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { decryptSecret } from "../lib/paymentAccounts";
+import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout } from "../lib/organizerLedger";
 
 /**
@@ -30,6 +31,19 @@ const STATUS_CODES: Record<LedgerError["code"], number> = {
 function ledgerFailure(res: import("express").Response, error: unknown) {
   if (error instanceof LedgerError) return res.status(STATUS_CODES[error.code]).json({ error: error.message, code: error.code });
   throw error;
+}
+
+/** Tells the organizer's payment managers. A failed notice must never undo the payout, so errors are only logged. */
+async function notifyOrganizer(eventType: "PAYOUT_PAID" | "PAYOUT_DECLINED", payoutId: string, actorUserId: string, payload: Record<string, string>) {
+  await enqueueNotificationIntent({
+    eventKey: `payout:${payoutId}:${eventType}`,
+    idempotencyKey: `payout:${payoutId}:${eventType}`,
+    eventType,
+    entityType: "OrganizerPayout",
+    entityId: payoutId,
+    payload,
+    actorUserId,
+  }).catch((error) => console.error(JSON.stringify({ event: "payout_notice_error", message: String(error) })));
 }
 
 const statusSchema = z.enum(["REQUESTED", "PAID", "REJECTED", "CANCELLED"]);
@@ -134,6 +148,7 @@ router.post("/:id/mark-paid", platformAdminMutationRateLimit, async (req, res) =
   try {
     const payout = await markPayoutPaid({ payoutId: req.params.id, adminUserId: req.user!.id, bankReference: parsed.data.bankReference });
     await logAudit({ actorUserId: req.user!.id, action: "payout.paid", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), bankReference: payout.bankReference } });
+    await notifyOrganizer("PAYOUT_PAID", payout.id, req.user!.id, { organizerId: payout.organizerId, amount: Number(payout.amount).toFixed(2), bankReference: payout.bankReference ?? "" });
     res.json({ payout: { id: payout.id, status: payout.status, bankReference: payout.bankReference, processedAt: payout.processedAt } });
   } catch (error) {
     return ledgerFailure(res, error);
@@ -148,6 +163,7 @@ router.post("/:id/reject", platformAdminMutationRateLimit, async (req, res) => {
   try {
     const payout = await rejectPayout({ payoutId: req.params.id, adminUserId: req.user!.id, reason: parsed.data.reason });
     await logAudit({ actorUserId: req.user!.id, action: "payout.rejected", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), reason: parsed.data.reason } });
+    await notifyOrganizer("PAYOUT_DECLINED", payout.id, req.user!.id, { organizerId: payout.organizerId, amount: Number(payout.amount).toFixed(2), reason: parsed.data.reason });
     res.json({ payout: { id: payout.id, status: payout.status, rejectionReason: payout.rejectionReason, processedAt: payout.processedAt } });
   } catch (error) {
     return ledgerFailure(res, error);
