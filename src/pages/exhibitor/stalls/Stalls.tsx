@@ -113,7 +113,7 @@ export default function Stalls() {
       { key: "type", label: "Type" },
       { key: "size", label: "Size" },
       { key: "price", label: "Price" },
-      { key: "participation", label: "Participation" },
+      { key: "participation", label: "Booking" },
       { key: "status", label: "Status" },
     ]);
     downloadCsv("exhibittix-stalls.csv", csv);
@@ -225,7 +225,7 @@ export default function Stalls() {
                   <th className="text-left p-4 text-sm font-medium">Type</th>
                   <th className="text-left p-4 text-sm font-medium">Size</th>
                   <th className="text-left p-4 text-sm font-medium">Price</th>
-                  <th className="text-left p-4 text-sm font-medium">Participation</th>
+                  <th className="text-left p-4 text-sm font-medium">Booking</th>
                   <th className="text-left p-4 text-sm font-medium">Status</th>
                 </tr>
               </thead>
