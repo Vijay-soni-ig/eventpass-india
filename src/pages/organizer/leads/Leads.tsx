@@ -19,9 +19,8 @@ import { pageBounds, visitorEventFromParams } from "@/lib/visitorList";
 import { LEAD_VIEWS, leadDetailPath, leadQuery, leadStatusBadge, leadStatusLabel, type LeadView } from "@/lib/leadList";
 
 /**
- * Every lead exhibitors captured at the organizer's events: leads from
- * exhibitions and from event lead capture, in one list. Read-only here;
- * exhibitors manage their own leads.
+ * Every lead exhibitors captured at the organizer's events and exhibitions,
+ * in one list. Read-only here; exhibitors manage their own leads.
  */
 export default function OrganizerLeads() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -166,7 +165,7 @@ export default function OrganizerLeads() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {data.leads.map((lead) => (
-                      <tr key={`${lead.source}-${lead.id}`} className="hover:bg-secondary/30">
+                      <tr key={lead.id} className="hover:bg-secondary/30">
                         <td className="p-4">
                           <Link to={leadDetailPath(lead)} className="font-medium text-primary hover:underline">
                             {lead.name || "Unnamed visitor"}

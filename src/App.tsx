@@ -66,7 +66,7 @@ const PlanInvoicePage = lazy(() => import("./pages/PlanInvoicePage"));
 const StallInvoicePage = lazy(() => import("./pages/exhibitor/participations/StallInvoicePage"));
 const Documents = lazy(() => import("./pages/exhibitor/documents/Documents"));
 const Leads = lazy(() => import("./pages/exhibitor/leads/Leads"));
-const LeadDetail = lazy(() => import("./pages/exhibitor/leads/LeadDetail"));
+const EventLeadDetail = lazy(() => import("./pages/exhibitor/leads/EventLeadDetail"));
 const UniversalLeadCapture = lazy(() => import("./pages/exhibitor/leads/UniversalLeadCapture"));
 const CreateExhibition = lazy(() => import("./pages/exhibitor/exhibitions/CreateExhibition"));
 const Sales = lazy(() => import("./pages/exhibitor/sales/Sales"));
@@ -243,7 +243,8 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/kyc" element={<ExhibitorKycVerification />} />
                   <Route path="/exhibitor-dashboard/documents" element={<Documents />} />
                   <Route path="/exhibitor-dashboard/leads" element={<Leads />} />
-                  <Route path="/exhibitor-dashboard/leads/:id" element={<LeadDetail />} />
+                  {/* Leads open as event-<id>; an older lead link (no prefix) lands on the list. */}
+                  <Route path="/exhibitor-dashboard/leads/:id" element={<EventLeadDetail />} />
                   <Route path="/exhibitor-dashboard/leads/capture" element={<UniversalLeadCapture />} />
                   {/* Both listed the same things as My bookings and Leads; old links land there. */}
                   <Route path="/exhibitor-dashboard/exhibitions" element={<Navigate to="/exhibitor-dashboard/participations" replace />} />
@@ -290,8 +291,9 @@ const App = () => (
                   <Route path="/organizer/checkin" element={<OrganizerScanner />} />
                   <Route path="/organizer/leads" element={<OrganizerLeads />} />
                   <Route path="/organizer/leads/analytics" element={<OrganizerLeadAnalytics />} />
-                  <Route path="/organizer/leads/:id" element={<OrganizerLeadDetail />} />
-                  <Route path="/organizer/leads/event/:id" element={<OrganizerLeadDetail kind="event" />} />
+                  {/* Leads open at /event/:id; older links to a lead by its old id land on the list. */}
+                  <Route path="/organizer/leads/:id" element={<Navigate to="/organizer/leads" replace />} />
+                  <Route path="/organizer/leads/event/:id" element={<OrganizerLeadDetail />} />
                   <Route path="/organizer/marketing" element={<OrganizerMarketing />} />
                   <Route path="/organizer/payments" element={<OrganizerPayments />} />
                   <Route path="/organizer/analytics" element={<Navigate to="/organizer/event-analytics" replace />} />

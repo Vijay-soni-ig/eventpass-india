@@ -34,7 +34,7 @@ test.describe("Exhibitor Analytics", () => {
     let analyticsRequests = 0;
     let allowRecovery = false;
 
-    await page.route("**/api/leads/analytics**", async (route) => {
+    await page.route("**/api/event-leads/analytics**", async (route) => {
       analyticsRequests += 1;
       if (!allowRecovery) {
         await route.fulfill({

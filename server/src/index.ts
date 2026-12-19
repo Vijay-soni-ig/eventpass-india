@@ -8,6 +8,7 @@ import { expireEventTicketReservations } from "./lib/eventTicketReservationExpir
 import { closeExpiredDirectTicketPayments } from "./lib/directPayments";
 import { endLapsedPlans } from "./lib/planExpiry";
 import { convertRemainingLegacyTicketBookings } from "./lib/legacyTicketConversion";
+import { convertRemainingLegacyLeads } from "./lib/legacyLeadConversion";
 import { expireUnpaidBanners } from "./lib/bannerSlots";
 import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
@@ -32,6 +33,7 @@ const server = app.listen(PORT, () => {
 
 // Old exhibition bookings left from before the one ticket system become Event ticket orders (undo:
 // `npm run tickets:convert-legacy -- --undo`). Runs in the background so the API is ready meanwhile.
+// Old exhibition leads then move into Event leads (after the tickets, so a lead finds its converted ticket).
 void convertRemainingLegacyTicketBookings()
   .then((report) => {
     if (!report) return;
@@ -45,6 +47,20 @@ void convertRemainingLegacyTicketBookings()
   })
   .catch((error) => {
     console.error(JSON.stringify({ event: "legacy_ticket_booking_conversion_failed", error: error instanceof Error ? error.message : String(error) }));
+  })
+  .then(() => convertRemainingLegacyLeads())
+  .then((report) => {
+    if (!report) return;
+    console.log(JSON.stringify({
+      event: "legacy_leads_converted",
+      examined: report.examined,
+      converted: report.converted,
+      merged: report.merged,
+      linkedExhibitions: report.linkedExhibitions.length,
+    }));
+  })
+  .catch((error) => {
+    console.error(JSON.stringify({ event: "legacy_leads_conversion_failed", error: error instanceof Error ? error.message : String(error) }));
   });
 
 let shuttingDown = false;

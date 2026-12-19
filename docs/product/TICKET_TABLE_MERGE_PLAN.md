@@ -60,10 +60,17 @@ and `check_ins` before and after on a copy of a CI-seeded database) and removes 
    - The old ticket routes go: `/api/bookings/tickets*`, `/api/exhibitor/scanner*`, the unpaid-booking expiry job, the
      exhibitor door scanner page (its menu entry opens visitor lead capture), the offline scan queue and the old ticket
      page (an old `/my-tickets/<booking id>` link opens the converted ticket through
-     `GET /api/event-tickets/from-booking/:id`).
+     `GET /api/event-tickets/from-booking/:id`). Leftover bookings convert when the API starts (done, #1475).
+   - Payments, refunds, analytics, dashboards, visitors, check-in lookup, messages and exports read Event tables only
+     (done, #1476).
 3. Drop: test helpers stop creating old bookings, `ticket_bookings` and `check_ins` are dropped after the script has
    run everywhere.
-4. Leads: `leads` and `event_leads` become one table the same way.
+4. Leads: `leads` and `event_leads` become one table the same way (done). `server/src/lib/legacyLeadConversion.ts`
+   moves each old lead into `event_leads` (an existing Event lead for the same visitor ticket absorbs it: notes become an
+   interaction, the follow-up date a follow-up task) and archives it whole in `legacy_lead_archive`; the API runs it
+   at start after the ticket conversion. `/api/leads` and the organizer's old-lead routes are gone; exhibitor and
+   organizer screens, analytics and dashboards read Event leads only. `undoLegacyLeadConversion` puts them back exactly.
+   Step 3 then also drops `leads` and the archive tables.
 
 Rollback: `npm run tickets:convert-legacy -- --undo` restores the old rows exactly until step 3 drops the archive.
 Step 3 is the only one that removes data, and it waits until the conversion has run on every environment.

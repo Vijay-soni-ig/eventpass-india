@@ -3078,6 +3078,20 @@ model EventTicketOrder {
 /// An old exhibition booking (ticket_bookings) that was converted into an Event ticket order, kept whole with its
 /// door scans and the contact fields of the leads that pointed at it, so the conversion can be undone exactly.
 /// Written and read only by lib/legacyTicketConversion.ts.
+/// An old exhibition lead (`leads`) after it became an Event lead (lib/legacyLeadConversion.ts). Kept so the move can
+/// be undone exactly; `createdEventLead` is false when the visitor already had an Event lead for that exhibitor.
+model LegacyLeadArchive {
+  /// The old lead's id.
+  id               String   @id
+  eventLeadId      String   @map("event_lead_id")
+  createdEventLead Boolean  @map("created_event_lead")
+  lead             Json
+  archivedAt       DateTime @default(now()) @map("archived_at")
+
+  @@index([eventLeadId])
+  @@map("legacy_lead_archive")
+}
+
 model LegacyTicketBookingArchive {
   /// The old booking's id.
   id         String   @id

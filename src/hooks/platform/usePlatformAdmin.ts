@@ -786,10 +786,20 @@ export function usePlatformExhibitorPayments(id: string | undefined) {
   });
 }
 
+/** A lead an exhibitor captured; status is lower-cased, and the exhibition (or event) name sits under exhibitionExhibitor. */
+export interface PlatformExhibitorLead {
+  id: string;
+  visitorName: string | null;
+  visitorEmail: string | null;
+  status: string;
+  capturedAt: string;
+  exhibitionExhibitor: { exhibition: { id: string; name: string } };
+}
+
 export function usePlatformExhibitorLeads(id: string | undefined) {
   return useQuery({
     queryKey: ["platform-exhibitor-leads", id],
-    queryFn: () => api.get<{ leads: unknown[] }>(`/api/platform/exhibitors/${id}/leads`).then((r) => r.leads),
+    queryFn: () => api.get<{ leads: PlatformExhibitorLead[] }>(`/api/platform/exhibitors/${id}/leads`).then((r) => r.leads),
     enabled: !!id,
   });
 }

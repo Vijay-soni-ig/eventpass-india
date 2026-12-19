@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { leadDetailPath, leadQuery, leadStatusBadge, leadStatusLabel } from "./leadList";
 
 describe("leadList", () => {
-  it("colours lead statuses from both lead systems", () => {
+  it("colours lead statuses", () => {
     expect(leadStatusBadge("new")).toBe("open");
     expect(leadStatusBadge("qualified")).toBe("in_progress");
     expect(leadStatusBadge("converted")).toBe("approved");
@@ -10,9 +10,8 @@ describe("leadList", () => {
     expect(leadStatusLabel("negotiation")).toBe("Negotiation");
   });
 
-  it("opens the right detail page for each kind of lead", () => {
-    expect(leadDetailPath({ source: "event_lead", id: "a" })).toBe("/organizer/leads/event/a");
-    expect(leadDetailPath({ source: "exhibition_lead", id: "b" })).toBe("/organizer/leads/b");
+  it("opens a lead's detail page", () => {
+    expect(leadDetailPath({ id: "a" })).toBe("/organizer/leads/event/a");
   });
 
   it("only sends what narrows the list", () => {

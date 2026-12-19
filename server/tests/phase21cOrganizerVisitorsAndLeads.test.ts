@@ -5,6 +5,7 @@ import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 import { createTicketType, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
+import { convertLegacyLeads } from "../src/lib/legacyLeadConversion";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -12,6 +13,7 @@ const ts = Date.now();
 const organizerIds: string[] = [];
 const visitorUserIds: string[] = [];
 const orderIds: string[] = [];
+const eventLeadIds: string[] = [];
 
 before(async () => {
   ({ baseUrl, stop } = await startTestServer());
@@ -19,6 +21,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await prisma.legacyLeadArchive.deleteMany({ where: { eventLeadId: { in: eventLeadIds } } });
     await deleteExhibitionTicketOrders(orderIds);
     await cleanupOrphanPayments();
     await prisma.user.deleteMany({ where: { id: { in: visitorUserIds } } });
@@ -97,6 +100,8 @@ test("a pure exhibitor account cannot read organizer visitors from GET /api/book
 });
 
 // -------- P1-2: Organizer Leads --------
+// Leads live in Event leads; an exhibition's lead is on its linked event. It is captured the old way here and
+// converted, as an exhibition lead from before the move would be.
 
 async function setUpConfirmedExhibitorWithLead(label: string) {
   const org = await bootstrapOrganizer(baseUrl, label, ts);
@@ -105,37 +110,39 @@ async function setUpConfirmedExhibitorWithLead(label: string) {
   await approveParticipation(baseUrl, org.token, org.firstExhibitionId, participationId);
   await prisma.exhibitionExhibitor.update({ where: { id: participationId }, data: { status: "confirmed" } });
 
-  const captureRes = await fetch(`${baseUrl}/api/leads`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${exhibitorToken}` },
-    body: JSON.stringify({ exhibitionExhibitorId: participationId, visitorName: `Lead ${label}`, visitorEmail: `lead-${label}-${ts}@example.com`, source: "manual" }),
-  });
-  const captureBody = await captureRes.json();
-  assert.equal(captureRes.status, 201, JSON.stringify(captureBody));
+  const email = `lead-${label}-${ts}@example.com`;
+  await prisma.lead.create({ data: { exhibitionExhibitorId: participationId, visitorName: `Lead ${label}`, visitorEmail: email, source: "manual" } });
+  const report = await convertLegacyLeads({ exhibitionId: org.firstExhibitionId });
+  assert.equal(report.converted, 1);
+  const lead = await prisma.eventLead.findFirstOrThrow({ where: { exhibitionExhibitorId: participationId, visitorEmail: email }, select: { id: true } });
+  eventLeadIds.push(lead.id);
 
-  return { organizer: org, exhibitorToken, participationId, leadId: captureBody.lead.id as string };
+  return { organizer: org, exhibitorToken, participationId, leadId: lead.id };
 }
 
-test("organizer A cannot see organizer B's leads via GET /api/organizer/leads", async () => {
+test("organizer A cannot see organizer B's leads via GET /api/organizer/leads/overview", async () => {
   const a = await setUpConfirmedExhibitorWithLead("leads-a");
   const b = await setUpConfirmedExhibitorWithLead("leads-b");
 
-  const resA = await fetch(`${baseUrl}/api/organizer/leads`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
+  const resA = await fetch(`${baseUrl}/api/organizer/leads/overview`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
   const bodyA = await resA.json();
   assert.equal(resA.status, 200, JSON.stringify(bodyA));
   const idsA = bodyA.leads.map((l: { id: string }) => l.id);
   assert.ok(idsA.includes(a.leadId), "organizer A must see its own tenant's lead");
   assert.ok(!idsA.includes(b.leadId), "organizer A must NOT see organizer B's lead");
+  const own = bodyA.leads.find((l: { id: string }) => l.id === a.leadId);
+  assert.equal(own.source, "event_lead");
+  assert.equal(own.exhibitionId, a.organizer.firstExhibitionId, "an exhibition's lead belongs to that exhibition");
 });
 
 test("organizer A cannot read organizer B's lead detail by id (IDOR), and A's own lead detail includes full context", async () => {
   const a = await setUpConfirmedExhibitorWithLead("leads-idor-a");
   const b = await setUpConfirmedExhibitorWithLead("leads-idor-b");
 
-  const crossTenant = await fetch(`${baseUrl}/api/organizer/leads/${b.leadId}`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
+  const crossTenant = await fetch(`${baseUrl}/api/organizer/leads/event/${b.leadId}`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
   assert.equal(crossTenant.status, 404, "a cross-tenant lead id must 404, not leak data or 403");
 
-  const ownTenant = await fetch(`${baseUrl}/api/organizer/leads/${a.leadId}`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
+  const ownTenant = await fetch(`${baseUrl}/api/organizer/leads/event/${a.leadId}`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
   const ownBody = await ownTenant.json();
   assert.equal(ownTenant.status, 200, JSON.stringify(ownBody));
   assert.ok(ownBody.lead.exhibitionExhibitor.exhibition.name, "lead detail must include exhibition context");
@@ -144,13 +151,13 @@ test("organizer A cannot read organizer B's lead detail by id (IDOR), and A's ow
 
 test("organizer A cannot export organizer B's leads", async () => {
   const a = await setUpConfirmedExhibitorWithLead("leads-export-a");
-  const b = await setUpConfirmedExhibitorWithLead("leads-export-b");
+  await setUpConfirmedExhibitorWithLead("leads-export-b");
 
-  const res = await fetch(`${baseUrl}/api/organizer/leads/export`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
+  const res = await fetch(`${baseUrl}/api/organizer/leads/overview/export`, { headers: { Authorization: `Bearer ${a.organizer.token}` } });
   assert.equal(res.status, 200);
   const csv = await res.text();
-  assert.ok(!csv.includes(`lead-${"leads-export-b"}-${ts}@example.com`), "exported CSV must never contain another organizer's lead data");
-  void b;
+  assert.ok(csv.includes(`lead-leads-export-a-${ts}@example.com`), "the organizer's own lead is exported");
+  assert.ok(!csv.includes(`lead-leads-export-b-${ts}@example.com`), "exported CSV must never contain another organizer's lead data");
 });
 
 test("a pure exhibitor account cannot access the organizer leads endpoint", async () => {
@@ -158,7 +165,16 @@ test("a pure exhibitor account cannot access the organizer leads endpoint", asyn
   organizerIds.push(org.organizerId);
   const { token: exhibitorToken } = await applyAsExhibitor(baseUrl, org.firstExhibitionId, "leads-pure-exhibitor", ts);
 
-  const res = await fetch(`${baseUrl}/api/organizer/leads`, { headers: { Authorization: `Bearer ${exhibitorToken}` } });
+  const res = await fetch(`${baseUrl}/api/organizer/leads/overview`, { headers: { Authorization: `Bearer ${exhibitorToken}` } });
   const body = await res.json();
   assert.equal(res.status, 403, JSON.stringify(body));
+});
+
+test("the old organizer lead routes are gone", async () => {
+  const org = await bootstrapOrganizer(baseUrl, "leads-removed-routes", ts);
+  organizerIds.push(org.organizerId);
+  const headers = { Authorization: `Bearer ${org.token}` };
+  assert.equal((await fetch(`${baseUrl}/api/leads`, { headers })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/organizer/leads`, { headers })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/organizer/leads/export`, { headers })).status, 404);
 });

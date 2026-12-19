@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Mail, Phone, MessageSquare, Plus, User, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,17 @@ import { formatDateTime } from "@/lib/dateFormat";
 const statuses: EventLeadStatus[] = ["NEW", "CONTACTED", "INTERESTED", "QUALIFIED", "NEGOTIATION", "CONVERTED", "LOST"];
 const priorities: EventLeadPriority[] = ["LOW", "MEDIUM", "HIGH"];
 
-export default function EventLeadDetail({ leadId }: { leadId: string }) {
+/**
+ * /exhibitor-dashboard/leads/event-:id. Any other id is a link to a lead from before every lead moved to one list;
+ * those leads now have new ids, so such a link opens the list instead.
+ */
+export default function EventLeadDetailRoute() {
+  const { id } = useParams();
+  if (!id?.startsWith("event-")) return <Navigate to="/exhibitor-dashboard/leads" replace />;
+  return <EventLeadDetail leadId={id.slice("event-".length)} />;
+}
+
+function EventLeadDetail({ leadId }: { leadId: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: lead, isLoading, isError, refetch } = useEventLead(leadId);

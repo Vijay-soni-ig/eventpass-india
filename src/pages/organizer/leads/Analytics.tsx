@@ -141,7 +141,7 @@ export default function OrganizerLeadAnalytics() {
         <h3 className="font-semibold mb-4">By status</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {(["new", "contacted", "interested", "qualified", "negotiation", "converted", "lost"] as const)
-            // Qualified exists only for leads from event lead capture; show it when there are any.
+            // Qualified is rarely used; show it only when there are any.
             .filter((status) => status !== "qualified" || (data.byStatus.qualified ?? 0) > 0)
             .map((status) => (
               <div key={status} className="rounded-lg border border-border p-3 text-center">

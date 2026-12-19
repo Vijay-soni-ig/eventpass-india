@@ -4,8 +4,8 @@ import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, cleanupOrganizers } from "./helpers/entitlementFixtures";
 
-// Lead analytics counted only exhibition leads: leads from event lead capture (standalone events, and the badge
-// scanner at exhibitions) were missing, so analytics disagreed with the Leads list.
+// Lead analytics must count the same leads as the Leads list: every Event lead, an exhibition's (on its linked
+// event) and a standalone event's alike.
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -28,10 +28,15 @@ test("lead analytics counts the same leads as the Leads list and filters by even
   const owner = await bootstrapOrganizer(baseUrl, "lead-analytics-all", ts);
   organizerIds.push(owner.organizerId);
 
-  // An exhibition lead (converted).
+  // An exhibition lead (converted): an Event lead on the exhibition's linked event.
   const exhibitor = await applyAsExhibitor(baseUrl, owner.firstExhibitionId, "lead-analytics-x", ts);
   const participation = await prisma.exhibitionExhibitor.update({ where: { id: exhibitor.participationId }, data: { status: "confirmed" } });
-  await prisma.lead.create({ data: { exhibitionExhibitorId: participation.id, visitorName: "Exhibition Lead", status: "converted", capturedByUserId: exhibitor.userId } });
+  const { eventId: exhibitionEventId } = await prisma.exhibition.findUniqueOrThrow({ where: { id: owner.firstExhibitionId }, select: { eventId: true } });
+  assert.ok(exhibitionEventId, "the exhibition has its linked event");
+  const exhibitionLead = await prisma.eventLead.create({
+    data: { eventId: exhibitionEventId, exhibitorBusinessId: participation.exhibitorBusinessId, exhibitionExhibitorId: participation.id, visitorName: "Exhibition Lead", status: "CONVERTED", capturedByUserId: exhibitor.userId },
+  });
+  eventLeadIds.push(exhibitionLead.id);
 
   // A standalone conference with two event leads (one qualified, one lost) and an archived one that must not count.
   const created = await fetch(`${baseUrl}/api/events`, {

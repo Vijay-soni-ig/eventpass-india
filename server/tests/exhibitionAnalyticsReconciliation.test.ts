@@ -5,6 +5,7 @@ import { getExhibitionAnalytics, getOrganizerDashboard } from "../src/lib/analyt
 import { startTestServer } from "./helpers/testServer";
 import { applyAsExhibitor, bootstrapOrganizer, cleanupOrganizers } from "./helpers/entitlementFixtures";
 import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { convertLegacyLeads } from "../src/lib/legacyLeadConversion";
 import { deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 
 let baseUrl: string;
@@ -19,6 +20,7 @@ const linkedEventPaymentIds: string[] = [];
 const linkedEventTicketIds: string[] = [];
 const linkedEventCheckInIds: string[] = [];
 const convertedOrderIds: string[] = [];
+const convertedLeadIds: string[] = [];
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const dayMs = 24 * 60 * 60 * 1000;
@@ -52,6 +54,7 @@ before(async () => {
 
 after(async () => {
   try {
+    await prisma.legacyLeadArchive.deleteMany({ where: { eventLeadId: { in: convertedLeadIds } } });
     await deleteExhibitionTicketOrders(convertedOrderIds);
     await prisma.eventTicketCheckIn.deleteMany({ where: { id: { in: linkedEventCheckInIds } } });
     await prisma.eventTicket.deleteMany({ where: { id: { in: linkedEventTicketIds } } });
@@ -268,7 +271,7 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   const participationId = exhibitor.participationId;
   const business = await prisma.exhibitionExhibitor.findUniqueOrThrow({
     where: { id: participationId },
-    select: { business: { select: { companyName: true } } },
+    select: { exhibitorBusinessId: true, business: { select: { companyName: true } } },
   });
   const businessName = business.business.companyName ?? "Unnamed business";
 
@@ -304,6 +307,18 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     ],
   });
   assert.equal(createdLeads.count, 4);
+  // Exhibition leads live in Event leads on the linked event: the old rows are converted there.
+  const leadConversion = await convertLegacyLeads({ exhibitionId });
+  assert.equal(leadConversion.converted, 4);
+  convertedLeadIds.push(...(await prisma.eventLead.findMany({ where: { eventId: linkedEventId }, select: { id: true } })).map((l) => l.id));
+  // A lead captured through the Event scanner names only the business; it still belongs to its participation.
+  // An archived lead is not counted.
+  await prisma.eventLead.createMany({
+    data: [
+      { eventId: linkedEventId, exhibitorBusinessId: business.exhibitorBusinessId, visitorName: "Scanner Lead", status: "QUALIFIED" },
+      { eventId: linkedEventId, exhibitorBusinessId: business.exhibitorBusinessId, visitorName: "Archived Lead", status: "ARCHIVED", archivedAt: new Date() },
+    ],
+  });
 
 
   const analytics = await getExhibitionAnalytics(exhibitionId, {
@@ -392,35 +407,27 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   assert.equal(analytics.exhibitorsCount, sourceConfirmedExhibitors);
   assert.equal(analytics.exhibitorsCount, 1);
 
-  const leadGroups = await prisma.lead.groupBy({
+  const liveLeads = { eventId: linkedEventId, archivedAt: null, status: { not: "ARCHIVED" as const } };
+  const leadGroups = await prisma.eventLead.groupBy({
     by: ["status"],
-    where: { exhibitionExhibitor: { exhibitionId } },
+    where: liveLeads,
     _count: { _all: true },
   });
   const expectedLeadByStatus: Record<string, number> = {};
-  for (const row of leadGroups) expectedLeadByStatus[row.status] = row._count._all;
-  const sourceLeadCount = await prisma.lead.count({ where: { exhibitionExhibitor: { exhibitionId } } });
+  for (const row of leadGroups) expectedLeadByStatus[row.status.toLowerCase()] = row._count._all;
+  const sourceLeadCount = await prisma.eventLead.count({ where: liveLeads });
   assert.deepEqual(analytics.leads, {
     total: sourceLeadCount,
     byStatus: expectedLeadByStatus,
   });
   assert.deepEqual(analytics.leads, {
-    total: 4,
-    byStatus: { new: 1, contacted: 1, converted: 1, lost: 1 },
+    total: 5,
+    byStatus: { new: 1, contacted: 1, qualified: 1, converted: 1, lost: 1 },
   });
 
-  const leadGroupsByExhibitor = await prisma.lead.groupBy({
-    by: ["exhibitionExhibitorId"],
-    where: { exhibitionExhibitor: { exhibitionId } },
-    _count: { _all: true },
-  });
-  const expectedLeadsPerExhibitor = leadGroupsByExhibitor.map((row) => ({
-    exhibitionExhibitorId: row.exhibitionExhibitorId,
-    name: businessName,
-    leadCount: row._count._all,
-  }));
+  const expectedLeadsPerExhibitor = [{ exhibitionExhibitorId: participationId, name: businessName, leadCount: sourceLeadCount }];
   assert.deepEqual(analytics.leadsPerExhibitor, expectedLeadsPerExhibitor);
-  assert.deepEqual(analytics.leadsPerExhibitor, [{ exhibitionExhibitorId: participationId, name: businessName, leadCount: 4 }]);
+  assert.deepEqual(analytics.leadsPerExhibitor, [{ exhibitionExhibitorId: participationId, name: businessName, leadCount: 5 }]);
   assert.deepEqual(analytics.topExhibitors, expectedLeadsPerExhibitor.slice(0, 5));
 
   const stallRevenue = await prisma.stallBooking.aggregate({

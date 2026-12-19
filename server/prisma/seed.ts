@@ -28,6 +28,7 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
+import { convertLegacyLeads } from "../src/lib/legacyLeadConversion";
 import { prisma as appPrisma } from "../src/lib/prisma";
 
 const prisma = new PrismaClient();
@@ -567,8 +568,9 @@ async function main() {
     },
   ] as const;
 
-  const leads: Record<string, Awaited<ReturnType<typeof prisma.lead.upsert>>> = {};
-  for (const l of leadDefs) {
+  // Leads, too, are written the old way and then moved into Event leads (lib/legacyLeadConversion.ts).
+  const leadsConverted = (await prisma.legacyLeadArchive.count({ where: { id: { in: leadDefs.map((l) => l.id) } } })) > 0;
+  for (const l of leadsConverted ? [] : leadDefs) {
     const data = {
       exhibitionExhibitorId: l.exhibitionExhibitorId,
       ticketBookingId: "ticketBookingId" in l && !alreadyConverted ? l.ticketBookingId : null,
@@ -585,7 +587,7 @@ async function main() {
     };
     // Once converted, a scanned lead keeps the visitor's contact the conversion copied onto it.
     const { ticketBookingId: _booking, visitorName: _name, visitorEmail: _email, visitorPhone: _phone, ...convertedData } = data;
-    leads[l.id] = await prisma.lead.upsert({
+    await prisma.lead.upsert({
       where: { id: l.id },
       update: alreadyConverted && "ticketBookingId" in l ? convertedData : data,
       create: { id: l.id, ...data },
@@ -596,6 +598,7 @@ async function main() {
     const report = await convertLegacyTicketBookings({ exhibitionId: exhibition.id });
     if (report.skipped.length > 0) throw new Error(`Seed tickets did not convert: ${JSON.stringify(report.skipped)}`);
   }
+  if (!leadsConverted) await convertLegacyLeads({ exhibitionId: exhibition.id });
 
   // ---------------------------------------------------------------------
   // ADDITIONAL PUBLIC EXHIBITIONS (UI-02) — seed-exhibition-1 was the only
@@ -672,9 +675,9 @@ async function main() {
   // AUDIT LOGS — a few realistic entries matching real action strings
   // ---------------------------------------------------------------------
   const auditDefs = [
-    { id: "seed-audit-lead-captured", actorUserId: biz1Staff.id, action: "lead.captured", entityType: "Lead", entityId: leads["seed-lead-new"].id, metadata: { exhibitionExhibitorId: participationBiz1.id, source: "manual" } },
-    { id: "seed-audit-lead-assigned", actorUserId: biz1Admin.id, action: "lead.assigned", entityType: "Lead", entityId: leads["seed-lead-contacted"].id, metadata: { assignedToUserId: biz1Admin.id } },
-    { id: "seed-audit-lead-status", actorUserId: biz1Staff.id, action: "lead.status_changed", entityType: "Lead", entityId: leads["seed-lead-converted"].id, metadata: { from: "interested", to: "converted" } },
+    { id: "seed-audit-lead-captured", actorUserId: biz1Staff.id, action: "lead.captured", entityType: "Lead", entityId: "seed-lead-new", metadata: { exhibitionExhibitorId: participationBiz1.id, source: "manual" } },
+    { id: "seed-audit-lead-assigned", actorUserId: biz1Admin.id, action: "lead.assigned", entityType: "Lead", entityId: "seed-lead-contacted", metadata: { assignedToUserId: biz1Admin.id } },
+    { id: "seed-audit-lead-status", actorUserId: biz1Staff.id, action: "lead.status_changed", entityType: "Lead", entityId: "seed-lead-converted", metadata: { from: "interested", to: "converted" } },
   ];
   for (const a of auditDefs) {
     await prisma.auditLog.upsert({
