@@ -30,12 +30,12 @@ export default function PaymentHistory() {
   );
   const { data: bookings = [], isLoading, isError, refetch } = usePaymentHistory(id, { enabled: canViewFinancials });
 
-  if (participationsLoading) return <LoadingState label="Verifying participation access..." />;
+  if (participationsLoading) return <LoadingState label="Loading your booking..." />;
   if (participationsError) {
-    return <ErrorState description="Couldn't verify participation access." onRetry={() => refetchParticipations()} />;
+    return <ErrorState description="Couldn't load this booking." onRetry={() => refetchParticipations()} />;
   }
   if (!participation) {
-    return <EmptyState title="Participation not found" description="This participation isn't available for your exhibitor businesses." />;
+    return <EmptyState title="Booking not found" description="This booking isn't available for your exhibitor businesses." />;
   }
   if (!canViewFinancials) {
     return <EmptyState title="Financial access restricted" description="Only exhibitor owners and admins of this business can view stall payment history." />;
@@ -56,7 +56,7 @@ export default function PaymentHistory() {
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>
-        <PageHeader title="Payment history" description="Stall payments for this participation" />
+        <PageHeader title="Payment history" description="Stall payments for this booking" />
       </div>
 
       {bookings.length === 0 ? (

@@ -20,7 +20,7 @@ test.describe("Exhibitor Analytics", () => {
     await page.goto("/exhibitor-dashboard/analytics");
 
     await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Leads and confirmed participation across your exhibitions and events")).toBeVisible();
+    await expect(page.getByText("Leads and confirmed bookings across your exhibitions and events")).toBeVisible();
 
     // The seeded account can legitimately have data or no analytics yet.
     const totalLeads = page.getByText("Total leads", { exact: true });

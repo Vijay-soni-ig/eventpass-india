@@ -54,7 +54,7 @@ const statusCopy: Record<Participation["status"], string> = {
   rejected: "Your application was not accepted",
   stall_pending: "Select a stall to continue",
   stall_reserved: "Stall reserved — proceed to payment",
-  payment_pending: "Payment is pending — continue to the booking review and payment checkout to confirm your participation.",
+  payment_pending: "Payment is due. Continue to checkout to confirm your booking.",
   confirmed: "Confirmed",
   cancelled: "Cancelled",
 };
@@ -293,7 +293,7 @@ export default function MyParticipations() {
       initiatePayment.mutate({ id, addOns, promoCode }, {
         onSuccess: ({ booking, payment, order, alreadyPaid }) => {
           if (alreadyPaid) {
-            toast.success("This participation has already been paid for.");
+            toast.success("This booking is already paid.");
             closeWizard();
             resolve({ ok: true });
             return;
@@ -347,7 +347,7 @@ export default function MyParticipations() {
   }, [continueBooking, isLoading, businessQuery.isLoading, participations]);
 
   const handlePaymentSettled = (status: Payment["status"]) => {
-    if (status === "paid") toast.success("Payment verified — your participation is now confirmed.");
+    if (status === "paid") toast.success("Payment received. Your booking is confirmed.");
     else toast.error("Payment failed. No charge was confirmed — you can try again.");
     const paidParticipationId = status === "paid" ? payingParticipationId.current : null;
     payingParticipationId.current = null;
@@ -365,7 +365,7 @@ export default function MyParticipations() {
     if (!cancelId) return;
     cancelParticipation.mutate(cancelId, {
       onSuccess: () => {
-        toast.success("Participation cancelled");
+        toast.success("Booking cancelled");
         setCancelId(null);
       },
       onError: (err) => {
@@ -573,14 +573,14 @@ export default function MyParticipations() {
       <AlertDialog open={!!cancelId} onOpenChange={(open) => !open && setCancelId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this participation?</AlertDialogTitle>
+            <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>
             <AlertDialogDescription>
               If you had a stall reserved, it will be released back to the available pool. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancel}>Cancel Participation</AlertDialogAction>
+            <AlertDialogAction onClick={handleCancel}>Cancel booking</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

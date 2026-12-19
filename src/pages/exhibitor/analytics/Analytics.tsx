@@ -14,7 +14,7 @@ import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { formatShortDate } from "@/lib/dateFormat";
 
 const PAGE_TITLE = "Analytics";
-const PAGE_DESCRIPTION = "Leads and confirmed participation across your exhibitions and events";
+const PAGE_DESCRIPTION = "Leads and confirmed bookings across your exhibitions and events";
 
 type ConfirmedRow = { key: string; name: string; kind: "Exhibition" | "Event"; city: string | null; startDate: string | null; stall: string };
 
@@ -39,7 +39,7 @@ export default function Analytics() {
         <EmptyState
           icon={TrendingUp}
           title="Select a business to view analytics"
-          description="Choose an active business from the selector above to load its lead and participation analytics. Analytics are kept separate for each business."
+          description="Choose an active business from the selector above to load its lead and booking analytics. Analytics are kept separate for each business."
         />
       </div>
     );
