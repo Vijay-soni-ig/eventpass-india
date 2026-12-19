@@ -18,8 +18,6 @@ before(async () => {
 after(async () => {
   try {
     await prisma.eventLead.deleteMany({ where: { eventId: { in: eventIds } } });
-    const exhibitions = await prisma.exhibition.findMany({ where: { organizerId: { in: organizerIds } }, select: { id: true } });
-    await prisma.lead.deleteMany({ where: { exhibitionExhibitor: { exhibitionId: { in: exhibitions.map((x) => x.id) } } } });
     await prisma.organizerMembership.deleteMany({ where: { userId: { in: userIds } } });
     await cleanupOrganizers(organizerIds);
     await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
@@ -46,10 +44,13 @@ const overview = async (token: string, query = "") => {
 async function setup(label: string) {
   const owner = await bootstrapOrganizer(baseUrl, `leads-${label}`, ts);
   organizerIds.push(owner.organizerId);
-  // An exhibitor at the exhibition captured a lead the older way.
+  // An exhibitor at the exhibition captured a lead: an Event lead on the exhibition's linked event.
   const exhibitor = await applyAsExhibitor(baseUrl, owner.firstExhibitionId, `leads-exhibitor-${label}`, ts);
-  await prisma.lead.create({
-    data: { exhibitionExhibitorId: exhibitor.participationId, visitorName: `Booth Visitor ${label}`, visitorEmail: `booth-${label}-${ts}@example.com`, status: "contacted" },
+  const { eventId: exhibitionEventId } = await prisma.exhibition.findUniqueOrThrow({ where: { id: owner.firstExhibitionId }, select: { eventId: true } });
+  assert.ok(exhibitionEventId, "the exhibition has its linked event");
+  const participation = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: exhibitor.participationId }, select: { exhibitorBusinessId: true } });
+  await prisma.eventLead.create({
+    data: { eventId: exhibitionEventId, exhibitorBusinessId: participation.exhibitorBusinessId, exhibitionExhibitorId: exhibitor.participationId, visitorName: `Booth Visitor ${label}`, visitorEmail: `booth-${label}-${ts}@example.com`, status: "CONTACTED" },
   });
   // A conference's exhibitor captured leads through event lead capture.
   const created = await fetch(`${baseUrl}/api/events`, {
@@ -59,23 +60,22 @@ async function setup(label: string) {
   }).then((r) => r.json());
   const eventId = created.event.id as string;
   eventIds.push(eventId);
-  const business = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: exhibitor.participationId }, select: { exhibitorBusinessId: true } });
   const fresh = await prisma.eventLead.create({
-    data: { eventId, exhibitorBusinessId: business.exhibitorBusinessId, visitorName: `Conf Visitor ${label}`, visitorEmail: `conf-${label}-${ts}@example.com`, companyName: "=CMD()", status: "NEW", priority: "HIGH" },
+    data: { eventId, exhibitorBusinessId: participation.exhibitorBusinessId, visitorName: `Conf Visitor ${label}`, visitorEmail: `conf-${label}-${ts}@example.com`, companyName: "=CMD()", status: "NEW", priority: "HIGH" },
   });
   await prisma.eventLead.create({ data: { eventId, visitorName: `Converted ${label}`, status: "CONVERTED" } });
   await prisma.eventLead.create({ data: { eventId, visitorName: `Archived ${label}`, status: "ARCHIVED", archivedAt: new Date() } });
   return { owner, eventId, freshLeadId: fresh.id };
 }
 
-test("lists exhibition leads and event leads together, with tiles, filters and paging", async () => {
+test("lists exhibition and conference leads together, with tiles, filters and paging", async () => {
   const { owner, eventId } = await setup("mix");
   const { status, body } = await overview(owner.token);
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body.counts, { all: 3, new: 1, in_progress: 1, converted: 1, lost: 0 }, "archived leads are left out");
   assert.equal(body.pageSize, 25);
   const booth = body.leads.find((lead) => lead.name === "Booth Visitor mix");
-  assert.equal(booth?.source, "exhibition_lead");
+  assert.equal(booth?.source, "event_lead", "every lead is an Event lead now");
   assert.equal(booth?.status, "contacted");
   assert.ok(booth?.exhibitorName !== undefined);
   const conf = body.leads.find((lead) => lead.name === "Conf Visitor mix");

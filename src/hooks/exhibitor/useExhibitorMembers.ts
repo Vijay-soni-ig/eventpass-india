@@ -49,7 +49,7 @@ export function useExhibitorMembers(exhibitorBusinessId: string | undefined, ena
 }
 
 // Phase 21D: this file previously exposed only the read-only lookup above
-// (used by LeadDetail.tsx's "assign to" dropdown). The exhibitor Team page
+// (used by EventLeadDetail.tsx's "assign to" dropdown). The exhibitor Team page
 // (TeamRoles.tsx) was wired to an entirely different, legacy V1
 // TeamMember/`/api/team-members` system instead of this real, tenant-
 // isolated ExhibitorMembership one — these mutations complete this hook so

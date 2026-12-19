@@ -55,7 +55,6 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/organizer/payment-account | Organizer-owned Razorpay account: view with payment:view, change owner-only (paymentAccount:manage); organizer id checked against caller membership; secrets write-only and encrypted |
 | /api/payments | Authenticated buyer payment ownership |
 | /api/documents | Exhibitor-business private documents |
-| /api/leads | Exhibitor lead ownership |
 | /api/organizer/leads | Organizer lead ownership |
 | /api/event-leads/capture-contexts | Event/exhibitor participation ownership |
 | /api/event-leads | Exhibitor lead ownership |

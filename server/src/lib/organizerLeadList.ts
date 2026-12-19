@@ -6,11 +6,10 @@ import type { VisitorScope } from "./organizerVisitors";
 /**
  * The organizer's Leads list: every lead exhibitors captured at their events.
  *
- * Two sources feed it. Exhibitors at exhibitions capture `leads` through
- * /api/leads (tied to their exhibition participation); event lead capture
- * writes `event_leads` through /api/event-leads. Both are read through one
- * UNION so the list can be filtered, counted and paged in the database. An
- * event lead on an exhibition's linked event belongs to that exhibition.
+ * Every lead lives in `event_leads` (written through /api/event-leads; old
+ * exhibition leads were moved there by lib/legacyLeadConversion.ts), read in
+ * one query so the list can be filtered, counted and paged in the database.
+ * An event lead on an exhibition's linked event belongs to that exhibition.
  */
 
 export const LEAD_PAGE_SIZE = 25;
@@ -28,7 +27,8 @@ export type LeadFilters = {
 
 export type OrganizerLeadRow = {
   id: string;
-  source: "exhibition_lead" | "event_lead";
+  /** Always "event_lead" now; kept so existing clients keep reading the same shape. */
+  source: "event_lead";
   eventId: string | null;
   exhibitionId: string | null;
   eventName: string;
@@ -47,29 +47,6 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${ch
 function leadsSource(organizerIds: string[]) {
   const organizers = Prisma.join(organizerIds);
   return Prisma.sql`
-    SELECT l.id,
-           'exhibition_lead'::text AS source,
-           x."eventId" AS "eventId",
-           x.id AS "exhibitionId",
-           x.name AS "eventName",
-           b."companyName" AS "exhibitorName",
-           b.id AS "exhibitorBusinessId",
-           COALESCE(l."visitorName", tb."attendeeName") AS name,
-           COALESCE(l."visitorEmail", tb."attendeeEmail") AS email,
-           COALESCE(l."visitorPhone", tb."attendeePhone") AS phone,
-           NULL::text AS company,
-           l.status::text AS status,
-           l.priority::text AS priority,
-           l."capturedAt" AS "capturedAt"
-      FROM leads l
-      JOIN exhibition_exhibitors ee ON ee.id = l."exhibitionExhibitorId"
-      JOIN exhibitions x ON x.id = ee."exhibitionId"
-      JOIN exhibitor_businesses b ON b.id = ee."exhibitorBusinessId"
-      LEFT JOIN ticket_bookings tb ON tb.id = l."ticketBookingId"
-      LEFT JOIN events xe ON xe.id = x."eventId"
-     WHERE x."organizerId" IN (${organizers})
-       AND (x."eventId" IS NULL OR xe."archivedAt" IS NULL)
-    UNION ALL
     SELECT l.id,
            'event_lead'::text AS source,
            e.id AS "eventId",
@@ -184,7 +161,7 @@ export type LeadAnalyticsResult = {
 };
 
 /**
- * Lead analytics over the same leads the list shows: exhibition leads and event lead capture, without archived
+ * Lead analytics over the same leads the list shows (Event leads, exhibitions' included), without archived
  * events or leads. Days are counted in India time, where the events run.
  */
 export async function leadAnalytics(filters: Omit<LeadFilters, "view" | "search">): Promise<LeadAnalyticsResult> {

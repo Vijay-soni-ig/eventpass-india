@@ -4,6 +4,9 @@ import { prisma } from "./prisma";
 import { exhibitionSalesOf, exhibitionSalesTotals } from "./platformExhibitionSales";
 import { organizerSalesTotals, salesOf } from "./platformSalesTotals";
 
+/** Event leads that count: not archived (an exhibitor's "delete" archives a lead). */
+const LIVE_EVENT_LEAD = { archivedAt: null, status: { not: "ARCHIVED" } } satisfies Prisma.EventLeadWhereInput;
+
 // ----------------------------------------------------------------------------
 // Reusable analytics queries. Every number here comes from a real aggregate
 // query against the actual tables — nothing is fabricated, and an
@@ -138,9 +141,9 @@ export async function getOrganizerDashboard(
         })
       : null,
     includeLeads
-      ? prisma.lead.groupBy({
+      ? prisma.eventLead.groupBy({
           by: ["status"],
-          where: { exhibitionExhibitor: { exhibition: leadExhibitionScope }, ...(bookingCreatedAt ? { capturedAt: bookingCreatedAt } : {}) },
+          where: { ...LIVE_EVENT_LEAD, event: { exhibition: leadExhibitionScope }, ...(bookingCreatedAt ? { capturedAt: bookingCreatedAt } : {}) },
           _count: { _all: true },
         })
       : null,
@@ -241,8 +244,8 @@ export async function getOrganizerDashboard(
   let leadConversionRate: number | null = null;
   if (includeLeads && leadStats) {
     totalLeads = leadStats.reduce((sum, s) => sum + s._count._all, 0);
-    convertedLeads = leadStats.find((s) => s.status === "converted")?._count._all ?? 0;
-    const lost = leadStats.find((s) => s.status === "lost")?._count._all ?? 0;
+    convertedLeads = leadStats.find((s) => s.status === "CONVERTED")?._count._all ?? 0;
+    const lost = leadStats.find((s) => s.status === "LOST")?._count._all ?? 0;
     const closed = convertedLeads + lost;
     leadConversionRate = closed > 0 ? convertedLeads / closed : 0;
   }
@@ -404,11 +407,20 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
     opts.includeRevenue
       ? prisma.stallBooking.aggregate({ where: { exhibitionId, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) }, _sum: { amountPaid: true } })
       : null,
+    // Leads are Event leads on the exhibition's linked event (an exhibition without one has none).
     opts.includeLeads
-      ? prisma.lead.groupBy({ by: ["status"], where: { exhibitionExhibitor: { exhibitionId }, ...(leadCapturedAt ? { capturedAt: leadCapturedAt } : {}) }, _count: { _all: true } })
+      ? linkedEventId
+        ? prisma.eventLead.groupBy({ by: ["status"], where: { ...LIVE_EVENT_LEAD, eventId: linkedEventId, ...(leadCapturedAt ? { capturedAt: leadCapturedAt } : {}) }, _count: { _all: true } })
+        : Promise.resolve([])
       : null,
     opts.includeLeads
-      ? prisma.lead.groupBy({ by: ["exhibitionExhibitorId"], where: { exhibitionExhibitor: { exhibitionId }, ...(leadCapturedAt ? { capturedAt: leadCapturedAt } : {}) }, _count: { _all: true } })
+      ? linkedEventId
+        ? prisma.eventLead.groupBy({
+            by: ["exhibitionExhibitorId", "exhibitorBusinessId"],
+            where: { ...LIVE_EVENT_LEAD, eventId: linkedEventId, ...(leadCapturedAt ? { capturedAt: leadCapturedAt } : {}) },
+            _count: { _all: true },
+          })
+        : Promise.resolve([])
       : null,
   ]);
 
@@ -442,21 +454,35 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
   let topExhibitors: { exhibitionExhibitorId: string; name: string; leadCount: number }[] | null = null;
   if (opts.includeLeads && leadsByStatus && leadsPerExhibitor) {
     const byStatus: Record<string, number> = {};
-    for (const row of leadsByStatus) byStatus[row.status] = row._count._all;
+    // Lowercase keys, as the exhibition lead statuses were before leads moved to Event leads.
+    for (const row of leadsByStatus) byStatus[row.status.toLowerCase()] = row._count._all;
     const total = leadsByStatus.reduce((sum, r) => sum + r._count._all, 0);
     leads = { total, byStatus };
 
-    const ranked = [...leadsPerExhibitor].sort((a, b) => b._count._all - a._count._all);
+    // An Event lead names its exhibition participation, or (captured through the Event scanner) only the
+    // exhibitor business, whose participation in this exhibition it then belongs to.
     const participations = await prisma.exhibitionExhibitor.findMany({
-      where: { id: { in: ranked.map((r) => r.exhibitionExhibitorId) } },
-      select: { id: true, business: { select: { companyName: true } } },
+      where: { exhibitionId },
+      select: { id: true, exhibitorBusinessId: true, business: { select: { companyName: true } } },
     });
+    const participationIds = new Set(participations.map((p) => p.id));
+    const participationByBusiness = new Map(participations.map((p) => [p.exhibitorBusinessId, p.id]));
     const nameById = new Map(participations.map((p) => [p.id, p.business.companyName ?? "Unnamed business"]));
-    leadsBreakdown = ranked.map((r) => ({
-      exhibitionExhibitorId: r.exhibitionExhibitorId,
-      name: nameById.get(r.exhibitionExhibitorId) ?? "Unnamed business",
-      leadCount: r._count._all,
-    }));
+    const countByParticipation = new Map<string, number>();
+    for (const row of leadsPerExhibitor) {
+      const participationId = row.exhibitionExhibitorId && participationIds.has(row.exhibitionExhibitorId)
+        ? row.exhibitionExhibitorId
+        : row.exhibitorBusinessId ? participationByBusiness.get(row.exhibitorBusinessId) : undefined;
+      if (!participationId) continue;
+      countByParticipation.set(participationId, (countByParticipation.get(participationId) ?? 0) + row._count._all);
+    }
+    leadsBreakdown = [...countByParticipation.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([exhibitionExhibitorId, leadCount]) => ({
+        exhibitionExhibitorId,
+        name: nameById.get(exhibitionExhibitorId) ?? "Unnamed business",
+        leadCount,
+      }));
     topExhibitors = leadsBreakdown.slice(0, 5);
   }
 
@@ -1040,54 +1066,5 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
       actorEmail: r.actorUser?.email ?? null,
       createdAt: r.createdAt,
     })),
-  };
-}
-
-// -------- Exhibitor-side analytics (their own leads only) --------
-
-export async function getExhibitorAnalytics(
-  exhibitorBusinessId: string,
-  range?: DateRange,
-  db: Pick<Prisma.TransactionClient, "lead"> = prisma,
-) {
-  const where: Prisma.LeadWhereInput = {
-    exhibitionExhibitor: { exhibitorBusinessId },
-    ...(range?.from || range?.to
-      ? { capturedAt: { ...(range.from ? { gte: range.from } : {}), ...(range.to ? { lte: range.to } : {}) } }
-      : {}),
-  };
-
-  const [byStatus, followUpsDue, leads] = await Promise.all([
-    db.lead.groupBy({ by: ["status"], where, _count: { _all: true } }),
-    db.lead.count({
-      where: { ...where, followUpDate: { lte: new Date() }, status: { notIn: ["converted", "lost"] } },
-    }),
-    db.lead.findMany({ where, select: { id: true, ticketBookingId: true, visitorEmail: true, visitorPhone: true } }),
-  ]);
-
-  const total = byStatus.reduce((sum, r) => sum + r._count._all, 0);
-  const newLeads = byStatus.find((r) => r.status === "new")?._count._all ?? 0;
-  const contactedLeads = byStatus.find((r) => r.status === "contacted")?._count._all ?? 0;
-  const convertedLeads = byStatus.find((r) => r.status === "converted")?._count._all ?? 0;
-  const lostLeads = byStatus.find((r) => r.status === "lost")?._count._all ?? 0;
-  const closed = convertedLeads + lostLeads;
-  const conversionRate = closed > 0 ? convertedLeads / closed : 0;
-
-  // A visitor is identified by their ticket booking when scanned, or by
-  // email/phone for a manually-captured lead with no ticket-holder account
-  // — de-duplicated so the same visitor met twice isn't double-counted. A
-  // lead with none of those (shouldn't happen — capture requires at least
-  // one) falls back to its own id rather than colliding with others.
-  const visitorKeys = new Set(leads.map((l) => l.ticketBookingId ?? l.visitorEmail ?? l.visitorPhone ?? l.id));
-
-  return {
-    totalLeads: total,
-    newLeads,
-    contactedLeads,
-    convertedLeads,
-    lostLeads,
-    conversionRate,
-    followUpsDue,
-    visitorsInteractedWith: visitorKeys.size,
   };
 }

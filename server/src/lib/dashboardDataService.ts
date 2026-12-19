@@ -205,14 +205,18 @@ async function resolveOrganizerWidget(
       return { widgetId: definition.id, visualization: definition.visualization, status: total ? "READY" : "NO_DATA", metrics: { ORGANIZER_STALL_OCCUPANCY: metric(pct(occupied, total), "PERCENT", occupied, total) } };
     }
     case "ORGANIZER_LEAD_CONVERSION": {
-      const where: Prisma.LeadWhereInput = {
-        exhibitionExhibitor: { exhibition: { organizerId: ownerId, ...(filters.eventId ? { eventId: filters.eventId } : {}) } },
+      // Every lead captured at the organizer's events (an exhibition's leads are on its linked event).
+      const where: Prisma.EventLeadWhereInput = {
+        archivedAt: null,
+        status: { not: "ARCHIVED" },
+        event: { organizerId: ownerId },
+        ...(filters.eventId ? { eventId: filters.eventId } : {}),
+        ...(filters.exhibitorBusinessId ? { exhibitorBusinessId: filters.exhibitorBusinessId } : {}),
         capturedAt: { gte: filters.from, lte: filters.to },
-        ...(filters.exhibitorBusinessId ? { exhibitionExhibitor: { exhibitorBusinessId: filters.exhibitorBusinessId, exhibition: { organizerId: ownerId, ...(filters.eventId ? { eventId: filters.eventId } : {}) } } } : {}),
       };
-      const grouped = await prisma.lead.groupBy({ by: ["status"], where, _count: { _all: true } });
-      const converted = grouped.find((row) => row.status === "converted")?._count._all ?? 0;
-      const lost = grouped.find((row) => row.status === "lost")?._count._all ?? 0;
+      const grouped = await prisma.eventLead.groupBy({ by: ["status"], where, _count: { _all: true } });
+      const converted = grouped.find((row) => row.status === "CONVERTED")?._count._all ?? 0;
+      const lost = grouped.find((row) => row.status === "LOST")?._count._all ?? 0;
       return { widgetId: definition.id, visualization: definition.visualization, status: converted + lost ? "READY" : "NO_DATA", metrics: { ORGANIZER_LEAD_CONVERSION_RATE: metric(pct(converted, converted + lost), "PERCENT", converted, converted + lost) } };
     }
     default:
@@ -286,19 +290,22 @@ async function resolveExhibitorWidget(
   ownerId: string,
   filters: DashboardDataFilters,
 ): Promise<ResolvedWidget> {
-  const where: Prisma.LeadWhereInput = {
-    exhibitionExhibitor: {
-      exhibitorBusinessId: ownerId,
-      ...(filters.eventId ? { exhibition: { eventId: filters.eventId } } : {}),
-    },
+  const where: Prisma.EventLeadWhereInput = {
+    archivedAt: null,
+    status: { not: "ARCHIVED" },
+    exhibitorBusinessId: ownerId,
+    ...(filters.eventId ? { eventId: filters.eventId } : {}),
     capturedAt: { gte: filters.from, lte: filters.to },
   };
   const [grouped, followups] = await Promise.all([
-    prisma.lead.groupBy({ by: ["status"], where, _count: { _all: true } }),
-    prisma.lead.count({ where: { ...where, followUpDate: { lte: new Date() }, status: { notIn: ["converted", "lost"] } } }),
+    prisma.eventLead.groupBy({ by: ["status"], where, _count: { _all: true } }),
+    // Open follow-ups that are due, on leads still being worked.
+    prisma.eventLeadFollowUp.count({
+      where: { status: "OPEN", dueAt: { lte: new Date() }, lead: { ...where, status: { notIn: ["CONVERTED", "LOST", "ARCHIVED"] } } },
+    }),
   ]);
-  const converted = grouped.find((row) => row.status === "converted")?._count._all ?? 0;
-  const lost = grouped.find((row) => row.status === "lost")?._count._all ?? 0;
+  const converted = grouped.find((row) => row.status === "CONVERTED")?._count._all ?? 0;
+  const lost = grouped.find((row) => row.status === "LOST")?._count._all ?? 0;
   const total = grouped.reduce((sum, row) => sum + row._count._all, 0);
 
   if (definition.id === "EXHIBITOR_LEAD_KPI") return { widgetId: definition.id, visualization: definition.visualization, status: total ? "READY" : "NO_DATA", metrics: { EXHIBITOR_LEAD_COUNT: metric(total, "COUNT") } };

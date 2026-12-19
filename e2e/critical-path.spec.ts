@@ -244,7 +244,7 @@ test.describe("P0 critical business lifecycle", () => {
     expect(leadsPayload.pagination.total).toBe(1);
     expect(leadsPayload.leads[0].ticketId).toBe(visitorTicket.id);
 
-    // 13. Verify the exhibition analytics reflect the paid, checked-in ticket and the stall.
+    // 13. Verify the exhibition analytics reflect the paid, checked-in ticket, the stall and the lead.
     const organizerAnalytics = await request.get(
       `/api/organizer/analytics/exhibitions/${exhibitionId}`,
       { headers: auth(organizer.token) },
@@ -273,6 +273,13 @@ test.describe("P0 critical business lifecycle", () => {
     expect(organizerMetrics.stallOccupancy.total).toBe(1);
     expect(organizerMetrics.stallOccupancy.sold + organizerMetrics.stallOccupancy.reserved).toBe(1);
     expect(organizerMetrics.exhibitorsCount).toBe(1);
+    // The lead the exhibitor captured from the visitor's ticket counts in the exhibition's analytics.
+    expect(organizerMetrics.leads).toEqual({ total: 1, byStatus: { new: 1 } });
+    expect(organizerMetrics.leadsPerExhibitor).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ exhibitionExhibitorId: participation.id, leadCount: 1 }),
+      ]),
+    );
     expect(organizerMetrics.revenue).toEqual({ ticket: 499, stall: 4000, total: 4499 });
   });
 });

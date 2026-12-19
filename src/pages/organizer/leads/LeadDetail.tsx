@@ -8,13 +8,11 @@ import { useOrganizerLead } from "@/hooks/organizer/useOrganizerLeads";
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
 import { formatDateTime } from "@/lib/dateFormat";
 
-// Read-only for the organizer — an organizer can see and audit an
-// exhibitor's lead, but managing it (status/priority/notes/assignment)
-// remains an exhibitor-only action via /api/leads, preserving the existing
-// exhibitor lead-ownership model untouched.
-export default function OrganizerLeadDetail({ kind = "exhibition" }: { kind?: "exhibition" | "event" }) {
+// Read-only for the organizer: an organizer can see an exhibitor's lead, but managing it
+// (status/priority/notes/assignment) stays with the exhibitor, via /api/event-leads.
+export default function OrganizerLeadDetail() {
   const { id } = useParams();
-  const { data: lead, isLoading, isError, refetch } = useOrganizerLead(id, kind);
+  const { data: lead, isLoading, isError, refetch } = useOrganizerLead(id);
 
   if (isLoading) return <LoadingState label="Loading lead..." />;
   if (isError || !lead) {
@@ -27,9 +25,9 @@ export default function OrganizerLeadDetail({ kind = "exhibition" }: { kind?: "e
     );
   }
 
-  const name = lead.visitorName ?? lead.ticketBooking?.attendeeName ?? "Unknown visitor";
-  const email = lead.visitorEmail ?? lead.ticketBooking?.attendeeEmail;
-  const phone = lead.visitorPhone ?? lead.ticketBooking?.attendeePhone;
+  const name = lead.visitorName || "Unknown visitor";
+  const email = lead.visitorEmail;
+  const phone = lead.visitorPhone;
 
   return (
     <div className="space-y-6">

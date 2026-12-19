@@ -55,14 +55,6 @@ interface PaymentRow {
   createdAt: string;
   stallBooking: { exhibition: { name: string } } | null;
 }
-interface LeadRow {
-  id: string;
-  visitorName: string | null;
-  visitorEmail: string | null;
-  status: string;
-  capturedAt: string;
-  exhibitionExhibitor: { exhibition: { name: string } };
-}
 
 function EditExhibitorDialog({
   exhibitor,
@@ -165,7 +157,7 @@ export default function PlatformExhibitorDetail() {
 
   const { data: participations = [] } = usePlatformExhibitorExhibitions(id) as { data: ParticipationRow[] | undefined };
   const { data: payments = [] } = usePlatformExhibitorPayments(id) as { data: PaymentRow[] | undefined };
-  const { data: leads = [] } = usePlatformExhibitorLeads(id) as { data: LeadRow[] | undefined };
+  const { data: leads = [] } = usePlatformExhibitorLeads(id);
   const { data: auditLogs = [] } = usePlatformExhibitorAudit(id);
 
   if (isLoading) return <LoadingState label="Loading exhibitor..." />;

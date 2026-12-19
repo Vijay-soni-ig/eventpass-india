@@ -1,8 +1,8 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Filter, Download, Plus, Target, Mail, Phone, Calendar, Users, Clock, TrendingUp, QrCode } from "lucide-react";
+import { Search, Filter, Download, Plus, Target, Mail, Phone, Users, Clock, TrendingUp, QrCode } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,63 +15,56 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
-import {
-  useLeads,
-  useCaptureLead,
-  useExhibitorLeadAnalytics,
-  exportLeads,
-  type LeadFilters,
-  type LeadStatus,
-  type LeadPriority,
-} from "@/hooks/exhibitor/useLeads";
-import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { getActiveExhibitorBusinessId } from "@/lib/apiClient";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
-import { combineLeadAnalytics } from "@/lib/leadAnalytics";
-import { useEventLeads, useEventLeadAnalytics, useEventLeadFollowUps, useUpdateEventLeadFollowUp, exportEventLeads } from "@/hooks/exhibitor/useEventLeads";
+import { useEventLeads, useEventLeadAnalytics, useEventLeadFollowUps, useUpdateEventLeadFollowUp, useCreateEventLead, exportEventLeads } from "@/hooks/exhibitor/useEventLeads";
+import { useLeadCaptureContexts } from "@/hooks/exhibitor/useEventLeadCapture";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 
-const statusOptions: LeadStatus[] = ["new", "contacted", "interested", "negotiation", "converted", "lost"];
-const priorityOptions: LeadPriority[] = ["low", "medium", "high"];
+const statusOptions = ["new", "contacted", "interested", "qualified", "negotiation", "converted", "lost"];
+const priorityOptions = ["low", "medium", "high"];
 
 function AddLeadDialog({ onClose, businessId }: { onClose: () => void; businessId: string | undefined }) {
-  // Only the selected business's exhibitions: a lead belongs to the business that met the visitor.
-  const { data: participations = [] } = useParticipations({ businessId });
-  const confirmed = participations.filter((p) => p.status === "confirmed");
-  const captureLead = useCaptureLead();
+  // Only the selected business's exhibitions and events: a lead belongs to the business that met the visitor.
+  const { data: contexts = [], isLoading: contextsLoading } = useLeadCaptureContexts();
+  const options = contexts.filter((context) => !businessId || context.exhibitorBusinessId === businessId);
+  const createLead = useCreateEventLead();
 
-  const [exhibitionExhibitorId, setExhibitionExhibitorId] = useState("");
+  const [contextId, setContextId] = useState("");
   const [visitorName, setVisitorName] = useState("");
   const [visitorEmail, setVisitorEmail] = useState("");
   const [visitorPhone, setVisitorPhone] = useState("");
   const [notes, setNotes] = useState("");
 
   const handleSubmit = () => {
-    if (!exhibitionExhibitorId) {
-      toast.error("Select which exhibition this lead is for");
+    const context = options.find((option) => option.contextId === contextId);
+    if (!context) {
+      toast.error("Select where you met this visitor");
       return;
     }
-    if (!visitorName && !visitorEmail && !visitorPhone) {
-      toast.error("Enter at least one contact detail");
+    if (!visitorName.trim()) {
+      toast.error("Enter the visitor's name");
       return;
     }
-    captureLead.mutate(
+    createLead.mutate(
       {
-        exhibitionExhibitorId,
-        visitorName: visitorName || undefined,
-        visitorEmail: visitorEmail || undefined,
-        visitorPhone: visitorPhone || undefined,
-        notes: notes || undefined,
-        source: "manual",
+        eventId: context.eventId,
+        exhibitorBusinessId: context.exhibitorBusinessId,
+        exhibitionExhibitorId: context.exhibitionExhibitorId ?? undefined,
+        eventExhibitorParticipationId: context.eventExhibitorParticipationId ?? undefined,
+        visitorName: visitorName.trim(),
+        visitorEmail: visitorEmail.trim() || undefined,
+        visitorPhone: visitorPhone.trim() || undefined,
+        notes: notes.trim() || undefined,
       },
       {
         onSuccess: () => {
-          toast.success("Lead added");
+          toast.success("Visitor added");
           onClose();
         },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to add lead"),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Could not add this visitor"),
       }
     );
   };
@@ -80,26 +73,26 @@ function AddLeadDialog({ onClose, businessId }: { onClose: () => void; businessI
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add lead</DialogTitle>
+          <DialogTitle>Add a visitor you met</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
           <div className="space-y-2">
-            <Label>Exhibition</Label>
-            <Select value={exhibitionExhibitorId} onValueChange={setExhibitionExhibitorId}>
-              <SelectTrigger aria-label="Select exhibition">
-                <SelectValue placeholder="Select exhibition" />
+            <Label>Exhibition or event</Label>
+            <Select value={contextId} onValueChange={setContextId}>
+              <SelectTrigger aria-label="Select exhibition or event">
+                <SelectValue placeholder="Select exhibition or event" />
               </SelectTrigger>
               <SelectContent>
-                {confirmed.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.exhibition?.name ?? "Exhibition"}
+                {options.map((option) => (
+                  <SelectItem key={option.contextId} value={option.contextId}>
+                    {option.exhibitionName ?? option.eventTitle}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            {confirmed.length === 0 && (
+            {!contextsLoading && options.length === 0 && (
               <p className="text-xs text-muted-foreground">
-                You need a confirmed participation before capturing leads.
+                You can add visitors once your place at an exhibition or event is confirmed.
               </p>
             )}
           </div>
@@ -125,8 +118,8 @@ function AddLeadDialog({ onClose, businessId }: { onClose: () => void; businessI
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={handleSubmit} disabled={captureLead.isPending || confirmed.length === 0}>
-              {captureLead.isPending ? "Adding..." : "Add Lead"}
+            <Button onClick={handleSubmit} disabled={createLead.isPending || options.length === 0}>
+              {createLead.isPending ? "Adding..." : "Add visitor"}
             </Button>
           </div>
         </div>
@@ -141,40 +134,32 @@ export default function Leads() {
   const businessQuery = useBusiness();
   const businessId = businessQuery.data?.id ?? getActiveExhibitorBusinessId() ?? undefined;
   const canCapture = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:capture");
+  // Adding a visitor by hand is a change to the lead list, so it needs the same right as editing a lead.
+  const canAdd = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:manage");
   const canExport = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:export");
+  const canViewLeads = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:view");
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
   const [priority, setPriority] = useState<string>("all");
   const [page, setPage] = useState(1);
-  const [eventPage, setEventPage] = useState(1);
   const pageSize = 25;
   const [showAdd, setShowAdd] = useState(false);
-  const [leadSource, setLeadSource] = useState<"exhibition" | "event">("exhibition");
-  const [leadSourceTouched, setLeadSourceTouched] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [isExportingEvents, setIsExportingEvents] = useState(false);
   const [followUpDue, setFollowUpDue] = useState<"OVERDUE" | "TODAY" | "UPCOMING" | "ALL">("ALL");
   const [followUpsAssignedToMe, setFollowUpsAssignedToMe] = useState(false);
   const [followUpSearch, setFollowUpSearch] = useState("");
   const [followUpPage, setFollowUpPage] = useState(1);
 
-  const filters: LeadFilters = {
+  const listFilters = {
     search: search || undefined,
-    status: status !== "all" ? (status as LeadStatus) : undefined,
-    priority: priority !== "all" ? (priority as LeadPriority) : undefined,
+    status: status === "all" ? undefined : status.toUpperCase(),
+    priority: priority === "all" ? undefined : priority.toUpperCase(),
   };
-  const { data, isLoading, isError, refetch } = useLeads(filters, page, pageSize);
+  const { data, isLoading, isError, refetch } = useEventLeads(listFilters, page, pageSize);
   const leads = data?.leads ?? [];
   const pagination = data?.pagination;
-  const { data: analytics } = useExhibitorLeadAnalytics();
-  const eventStatus = status === "all" ? undefined : status.toUpperCase();
-  const eventPriority = priority === "all" ? undefined : priority.toUpperCase();
-  const { data: eventLeadData, isLoading: eventLeadsLoading, isError: eventLeadsError, refetch: refetchEventLeads } = useEventLeads({ search: search || undefined, status: eventStatus, priority: eventPriority }, eventPage, pageSize);
-  const eventLeads = eventLeadData?.leads ?? [];
-  const eventPagination = eventLeadData?.pagination;
-  const { data: eventAnalytics } = useEventLeadAnalytics();
-  const canViewLeads = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:view");
+  const { data: analytics } = useEventLeadAnalytics();
   const { data: followUpData, isLoading: followUpsLoading, isError: followUpsError, refetch: refetchFollowUps } = useEventLeadFollowUps(
     { due: followUpDue, assignedToMe: followUpsAssignedToMe, search: followUpSearch || undefined },
     followUpPage,
@@ -184,29 +169,11 @@ export default function Leads() {
   const updateFollowUp = useUpdateEventLeadFollowUp();
   const followUps = followUpData?.followUps ?? [];
   const followUpPagination = followUpData?.pagination;
-  // Land on whichever list actually has leads, until the user picks a tab themselves.
-  useEffect(() => {
-    if (leadSourceTouched || isLoading || eventLeadsLoading || isError) return;
-    if (leads.length === 0 && eventLeads.length > 0) setLeadSource("event");
-  }, [leadSourceTouched, isLoading, eventLeadsLoading, isError, leads.length, eventLeads.length]);
-
-  const combinedAnalytics = combineLeadAnalytics(analytics, eventAnalytics);
-
-  const handleEventExport = async () => {
-    setIsExportingEvents(true);
-    try {
-      await exportEventLeads({ search: search || undefined, status: eventStatus, priority: eventPriority });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Event lead export failed");
-    } finally {
-      setIsExportingEvents(false);
-    }
-  };
 
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      await exportLeads(filters);
+      await exportEventLeads(listFilters);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Export failed");
     } finally {
@@ -217,7 +184,7 @@ export default function Leads() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Leads" description="Visitors who showed interest at your exhibition or event"
+        title="Leads" description="Visitors you met at your exhibitions and events"
         actions={
           <>
           {canCapture && (
@@ -234,22 +201,22 @@ export default function Leads() {
               {isExporting ? "Exporting..." : "Export"}
             </Button>
           )}
-          {canCapture && (
+          {canAdd && (
             <Button onClick={() => setShowAdd(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              Add lead
+              Add visitor
             </Button>
           )}
           </>
         }
       />
 
-      {combinedAnalytics && (
+      {analytics && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard title="Total Leads" value={combinedAnalytics.totalLeads} icon={Target} />
-          <StatCard title="Conversion Rate" value={`${Math.round(combinedAnalytics.conversionRate * 100)}%`} icon={TrendingUp} />
-          <StatCard title="Follow-ups Due" value={combinedAnalytics.followUpsDue} icon={Clock} />
-          <StatCard title="Visitors Met" value={combinedAnalytics.visitorsInteractedWith} icon={Users} />
+          <StatCard title="Total Leads" value={analytics.totalLeads} icon={Target} />
+          <StatCard title="Conversion Rate" value={`${Math.round(analytics.conversionRate * 100)}%`} icon={TrendingUp} />
+          <StatCard title="Follow-ups Due" value={analytics.followUpsDue} icon={Clock} />
+          <StatCard title="Visitors Met" value={analytics.visitorsInteractedWith} icon={Users} />
         </div>
       )}
 
@@ -261,10 +228,10 @@ export default function Leads() {
             placeholder="Search by name, email, or phone..."
             className="pl-9"
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); setEventPage(1); }}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
         </div>
-        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); setEventPage(1); }}>
+        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Status">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Status" />
@@ -278,7 +245,7 @@ export default function Leads() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={priority} onValueChange={(value) => { setPriority(value); setPage(1); setEventPage(1); }}>
+        <Select value={priority} onValueChange={(value) => { setPriority(value); setPage(1); }}>
           <SelectTrigger className="w-full sm:w-36" aria-label="Priority">
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
@@ -293,21 +260,6 @@ export default function Leads() {
         </Select>
       </div>
 
-      <div role="tablist" aria-label="Lead source" className="flex gap-1 border-b">
-        {([["exhibition", "Exhibition leads"], ["event", "Event leads"]] as const).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={leadSource === key}
-            onClick={() => { setLeadSourceTouched(true); setLeadSource(key); }}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${leadSource === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {leadSource === "exhibition" && (<>
       {isLoading ? (
         <LoadingState label="Loading leads..." />
       ) : isError ? (
@@ -315,13 +267,13 @@ export default function Leads() {
       ) : leads.length === 0 ? (
         <EmptyState
           icon={Target}
-          title="No leads yet"
-          description="Leads you capture at your stall will show up here."
+          title={search || status !== "all" || priority !== "all" ? "No leads match these filters" : "No leads yet"}
+          description="Visitors you scan or add at your stall will show up here."
           action={
-            canCapture ? (
+            canAdd ? (
               <Button onClick={() => setShowAdd(true)}>
                 <Plus className="w-4 h-4 mr-2" />
-                Add lead
+                Add visitor
               </Button>
             ) : undefined
           }
@@ -332,55 +284,45 @@ export default function Leads() {
             <thead className="bg-secondary/50">
               <tr>
                 <th className="text-left p-4 text-sm font-medium">Visitor</th>
-                <th className="text-left p-4 text-sm font-medium">Exhibition</th>
+                <th className="text-left p-4 text-sm font-medium">Exhibition or event</th>
                 <th className="text-left p-4 text-sm font-medium">Status</th>
                 <th className="text-left p-4 text-sm font-medium">Priority</th>
                 <th className="text-left p-4 text-sm font-medium">Assigned To</th>
-                <th className="text-left p-4 text-sm font-medium">Follow-up</th>
+                <th className="text-left p-4 text-sm font-medium">Next Follow-up</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {leads.map((lead) => (
-                <tr key={lead.id} className="hover:bg-secondary/30">
-                  <td className="p-4">
-                    <Link to={`/exhibitor-dashboard/leads/${lead.id}`} className="font-medium hover:text-primary">
-                      {lead.visitorName ?? lead.ticketBooking?.attendeeName ?? "Unknown"}
-                    </Link>
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                      {(lead.visitorEmail ?? lead.ticketBooking?.attendeeEmail) && (
-                        <span className="flex items-center gap-1">
-                          <Mail className="w-3 h-3" />
-                          {lead.visitorEmail ?? lead.ticketBooking?.attendeeEmail}
-                        </span>
-                      )}
-                      {(lead.visitorPhone ?? lead.ticketBooking?.attendeePhone) && (
-                        <span className="flex items-center gap-1">
-                          <Phone className="w-3 h-3" />
-                          {lead.visitorPhone ?? lead.ticketBooking?.attendeePhone}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4 text-muted-foreground">{lead.exhibitionExhibitor.exhibition.name}</td>
-                  <td className="p-4">
-                    <StatusBadge status={lead.status} />
-                  </td>
-                  <td className="p-4 capitalize">{lead.priority}</td>
-                  <td className="p-4 text-muted-foreground">
-                    {lead.assignedToUser?.fullName ?? lead.assignedToUser?.email ?? "Unassigned"}
-                  </td>
-                  <td className="p-4 text-muted-foreground">
-                    {lead.followUpDate ? (
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5" />
-                        {formatShortDate(lead.followUpDate)}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {leads.map((lead) => {
+                const nextFollowUp = lead.followUps.find((item) => item.status === "OPEN");
+                return (
+                  <tr key={lead.id} className="hover:bg-secondary/30">
+                    <td className="p-4">
+                      <Link to={`/exhibitor-dashboard/leads/event-${lead.id}`} className="font-medium hover:text-primary">
+                        {lead.visitorName || "Unknown visitor"}
+                      </Link>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                        {lead.visitorEmail && (
+                          <span className="flex items-center gap-1">
+                            <Mail className="w-3 h-3" />
+                            {lead.visitorEmail}
+                          </span>
+                        )}
+                        {lead.visitorPhone && (
+                          <span className="flex items-center gap-1">
+                            <Phone className="w-3 h-3" />
+                            {lead.visitorPhone}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-4 text-sm text-muted-foreground">{lead.event.title}{lead.stall ? ` · Stall ${lead.stall.code}` : ""}</td>
+                    <td className="p-4"><StatusBadge status={lead.status.toLowerCase()} /></td>
+                    <td className="p-4 text-sm capitalize">{lead.priority.toLowerCase()}</td>
+                    <td className="p-4 text-sm text-muted-foreground">{lead.assignedToUser?.fullName ?? lead.assignedToUser?.email ?? "Unassigned"}</td>
+                    <td className="p-4 text-sm text-muted-foreground">{nextFollowUp ? formatShortDate(nextFollowUp.dueAt) : "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </StackTable>
         </div>
@@ -403,67 +345,13 @@ export default function Leads() {
           </div>
         </div>
       )}
-      </>)}
-
-      {leadSource === "event" && (<>
-      <section className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold">Event leads</h2>
-            <p className="text-sm text-muted-foreground">Ticket-captured visitors are available here with CRM follow-up and pipeline management.</p>
-          </div>
-          {canExport && <Button variant="outline" onClick={handleEventExport} disabled={isExportingEvents || eventLeads.length === 0}><Download className="mr-2 h-4 w-4" />{isExportingEvents ? "Exporting..." : "Export event leads"}</Button>}
-        </div>
-        {eventLeadsLoading ? <LoadingState label="Loading event leads..." /> : eventLeadsError ? (
-          <ErrorState description="Couldn't load event leads." onRetry={() => refetchEventLeads()} />
-        ) : eventLeads.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No event leads match these filters.</div>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <StackTable className="w-full">
-              <thead className="bg-secondary/50"><tr>
-                <th className="p-4 text-left text-sm font-medium">Visitor</th>
-                <th className="p-4 text-left text-sm font-medium">Event</th>
-                <th className="p-4 text-left text-sm font-medium">Status</th>
-                <th className="p-4 text-left text-sm font-medium">Priority</th>
-                <th className="p-4 text-left text-sm font-medium">Assigned To</th>
-                <th className="p-4 text-left text-sm font-medium">Next Follow-up</th>
-              </tr></thead>
-              <tbody className="divide-y divide-border">
-                {eventLeads.map((lead) => {
-                  const nextFollowUp = lead.followUps.find((item) => item.status === "OPEN");
-                  return <tr key={lead.id} className="hover:bg-secondary/30">
-                    <td className="p-4">
-                      <Link to={"/exhibitor-dashboard/leads/event-" + lead.id} className="font-medium hover:text-primary">{lead.visitorName || "Unknown visitor"}</Link>
-                      <div className="mt-0.5 text-xs text-muted-foreground">{lead.visitorEmail || lead.visitorPhone || lead.source.replace(/_/g, " ")}</div>
-                    </td>
-                    <td className="p-4 text-sm text-muted-foreground">{lead.event.title}{lead.stall ? " · " + lead.stall.code : ""}</td>
-                    <td className="p-4"><StatusBadge status={lead.status.toLowerCase()} /></td>
-                    <td className="p-4 text-sm">{lead.priority.toLowerCase()}</td>
-                    <td className="p-4 text-sm text-muted-foreground">{lead.assignedToUser?.fullName ?? lead.assignedToUser?.email ?? "Unassigned"}</td>
-                    <td className="p-4 text-sm text-muted-foreground">{nextFollowUp ? formatShortDate(nextFollowUp.dueAt) : "—"}</td>
-                  </tr>;
-                })}
-              </tbody>
-            </StackTable>
-          </div>
-        )}
-        {eventPagination && eventPagination.total > 0 && <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-          <p>Showing {(eventPagination.page - 1) * eventPagination.pageSize + 1}–{Math.min(eventPagination.page * eventPagination.pageSize, eventPagination.total)} of {eventPagination.total} event leads</p>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEventPage((current) => Math.max(1, current - 1))} disabled={eventPage <= 1}>Previous</Button>
-            <span>Page {eventPagination.page} of {Math.max(1, eventPagination.totalPages)}</span>
-            <Button variant="outline" size="sm" onClick={() => setEventPage((current) => Math.min(eventPagination.totalPages, current + 1))} disabled={eventPage >= eventPagination.totalPages}>Next</Button>
-          </div>
-        </div>}
-      </section>
 
       {canViewLeads && (
         <section className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold">Follow-up work queue</h2>
-              <p className="text-sm text-muted-foreground">Track overdue, due-today, and upcoming exhibitor follow-ups across your events.</p>
+              <p className="text-sm text-muted-foreground">Visitors to get back to: overdue, due today and coming up.</p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Select value={followUpDue} onValueChange={(value) => { setFollowUpDue(value as typeof followUpDue); setFollowUpPage(1); }}>
@@ -542,7 +430,6 @@ export default function Leads() {
           )}
         </section>
       )}
-      </>)}
 
       {showAdd && <AddLeadDialog onClose={() => setShowAdd(false)} businessId={businessId} />}
     </div>

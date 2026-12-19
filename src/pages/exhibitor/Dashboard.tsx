@@ -9,7 +9,7 @@ import { usePublicEvents } from "@/hooks/usePublicEvents";
 import { StatCard } from "@/components/ui/stat-card";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { useParticipations, useMyStallPayments } from "@/hooks/exhibitor/useParticipations";
-import { useExhibitorLeadAnalytics } from "@/hooks/exhibitor/useLeads";
+import { useEventLeadAnalytics } from "@/hooks/exhibitor/useEventLeads";
 import { LoadingState } from "@/components/ui/loading-state";
 import { getExhibitorProfileCompletion, formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { useAuth } from "@/hooks/useAuth";
@@ -40,7 +40,7 @@ export default function Dashboard() {
   const onboardingQuery = useOnboarding();
   const participationsQuery = useParticipations({ enabled: businessReady, businessId });
   const paymentsQuery = useMyStallPayments({ enabled: businessReady && canViewFinancials, businessId });
-  const analyticsQuery = useExhibitorLeadAnalytics({
+  const analyticsQuery = useEventLeadAnalytics({
     enabled: !!businessQuery.data?.id && !businessQuery.isSelectionRequired,
     businessId: businessQuery.data?.id,
   });

@@ -6,12 +6,11 @@ import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useExhibitorLeadAnalytics } from "@/hooks/exhibitor/useLeads";
 import { useEventLeadAnalytics } from "@/hooks/exhibitor/useEventLeads";
 import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useMyEventParticipations } from "@/hooks/exhibitor/useEventExhibitorParticipations";
-import { ApiError, getActiveExhibitorBusinessId } from "@/lib/apiClient";
-import { combineLeadAnalytics } from "@/lib/leadAnalytics";
+import { getActiveExhibitorBusinessId } from "@/lib/apiClient";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { formatShortDate } from "@/lib/dateFormat";
 
 const PAGE_TITLE = "Analytics";
@@ -24,16 +23,16 @@ function dates(startDate: string | null): string {
 }
 
 export default function Analytics() {
-  const analytics = useExhibitorLeadAnalytics();
-  const eventAnalytics = useEventLeadAnalytics();
+  const businessQuery = useBusiness();
+  const analytics = useEventLeadAnalytics({ enabled: !businessQuery.isLoading && !businessQuery.isSelectionRequired });
   const participations = useParticipations();
   const eventParticipations = useMyEventParticipations();
 
-  if (analytics.isLoading || eventAnalytics.isLoading || participations.isLoading || eventParticipations.isLoading) {
+  if (businessQuery.isLoading || analytics.isLoading || participations.isLoading || eventParticipations.isLoading) {
     return <LoadingState label="Loading analytics..." />;
   }
 
-  if (analytics.error instanceof ApiError && analytics.error.status === 400 && analytics.error.message === "Select an active exhibitor business") {
+  if (businessQuery.isSelectionRequired) {
     return (
       <div className="space-y-6">
         <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
@@ -46,14 +45,12 @@ export default function Analytics() {
     );
   }
 
-  // Standalone-event figures are extra: if they fail, the exhibition figures still show (as on the Leads page).
   if (analytics.isError || participations.isError) {
     return (
       <ErrorState
         description="Could not load your analytics. Please try again."
         onRetry={() => {
           void analytics.refetch();
-          void eventAnalytics.refetch();
           void participations.refetch();
           void eventParticipations.refetch();
         }}
@@ -61,8 +58,8 @@ export default function Analytics() {
     );
   }
 
-  // Leads from exhibitions and from standalone events, as the Leads page counts them.
-  const data = combineLeadAnalytics(analytics.data, eventAnalytics.data)!;
+  // One count for every lead: exhibitions and events alike, as on the Leads page.
+  const data = analytics.data!;
   const businessId = getActiveExhibitorBusinessId();
   const confirmed: ConfirmedRow[] = [
     ...(participations.data ?? [])

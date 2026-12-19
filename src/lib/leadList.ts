@@ -4,7 +4,7 @@ export type LeadView = "all" | "new" | "in_progress" | "converted" | "lost";
 
 export type OrganizerLeadRow = {
   id: string;
-  source: "exhibition_lead" | "event_lead";
+  source: "event_lead";
   eventId: string | null;
   exhibitionId: string | null;
   eventName: string;
@@ -35,7 +35,7 @@ export const LEAD_VIEWS: { value: LeadView; label: string; tone: string }[] = [
   { value: "lost", label: "Lost", tone: "text-muted-foreground" },
 ];
 
-/** Badge colour key for a lead status (both lead systems, lower-cased). */
+/** Badge colour key for a lead status (lower-cased). */
 export function leadStatusBadge(status: string): string {
   if (status === "converted") return "approved";
   if (status === "lost") return "closed";
@@ -45,9 +45,8 @@ export function leadStatusBadge(status: string): string {
 
 export const leadStatusLabel = (status: string) => status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, " ");
 
-/** Where a lead's detail page is: exhibition leads and event leads come from different tables. */
-export const leadDetailPath = (row: Pick<OrganizerLeadRow, "source" | "id">) =>
-  row.source === "event_lead" ? `/organizer/leads/event/${row.id}` : `/organizer/leads/${row.id}`;
+/** Where a lead's detail page is. */
+export const leadDetailPath = (row: Pick<OrganizerLeadRow, "id">) => `/organizer/leads/event/${row.id}`;
 
 export function leadQuery(filters: { event: string; view: LeadView; search: string; page?: number }): string {
   const query = new URLSearchParams();

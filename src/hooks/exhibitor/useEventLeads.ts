@@ -113,11 +113,34 @@ export function useEventLead(id?: string) {
   });
 }
 
-export function useEventLeadAnalytics() {
-  const businessId = getActiveExhibitorBusinessId();
+/** Lead totals for one business (the selected one unless given). Counts every lead: exhibitions and events alike. */
+export function useEventLeadAnalytics(options: { enabled?: boolean; businessId?: string } = {}) {
+  const businessId = options.businessId ?? getActiveExhibitorBusinessId();
   return useQuery({
     queryKey: ["event-leads", "analytics", businessId],
     queryFn: () => api.get<EventLeadAnalytics>("/api/event-leads/analytics" + (businessId ? "?exhibitorBusinessId=" + encodeURIComponent(businessId) : "")),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** Adds a visitor met at the stall by hand (no ticket scanned). */
+export function useCreateEventLead() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      eventId: string;
+      exhibitorBusinessId: string;
+      exhibitionExhibitorId?: string;
+      eventExhibitorParticipationId?: string;
+      visitorName: string;
+      visitorEmail?: string;
+      visitorPhone?: string;
+      notes?: string;
+    }) => api.post<{ lead: EventLead }>("/api/event-leads", { ...data, source: "MANUAL" }).then((r) => r.lead),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["event-leads"] });
+      client.invalidateQueries({ queryKey: ["event-lead-follow-ups"] });
+    },
   });
 }
 
@@ -128,7 +151,6 @@ export function useUpdateEventLead() {
       api.patch<{ lead: EventLead }>(`/api/event-leads/${id}`, data).then((r) => r.lead),
     onSuccess: (_data, variables) => {
       client.invalidateQueries({ queryKey: ["event-leads"] });
-      client.invalidateQueries({ queryKey: ["exhibitor-lead-analytics"] });
       client.invalidateQueries({ queryKey: ["event-leads", "detail", variables.id] });
     },
   });

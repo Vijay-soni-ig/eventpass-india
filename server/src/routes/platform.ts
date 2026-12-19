@@ -1419,13 +1419,23 @@ router.get("/exhibitors/:id/leads", async (req, res) => {
   const exhibitor = await prisma.exhibitorBusiness.findUnique({ where: { id: req.params.id } });
   if (!exhibitor) return res.status(404).json({ error: "Exhibitor not found" });
 
-  const leads = await prisma.lead.findMany({
-    where: { exhibitionExhibitor: { exhibitorBusinessId: exhibitor.id } },
-    include: { exhibitionExhibitor: { select: { exhibition: { select: { name: true } } } } },
+  const leads = await prisma.eventLead.findMany({
+    where: { exhibitorBusinessId: exhibitor.id, archivedAt: null, status: { not: "ARCHIVED" } },
+    include: { event: { select: { id: true, title: true, exhibition: { select: { id: true, name: true } } } } },
     orderBy: { createdAt: "desc" },
     take: 300,
   });
-  res.json({ leads });
+  // Same row shape as before leads moved to Event leads: lowercase status/priority and the exhibition (or
+  // event) name under exhibitionExhibitor.
+  res.json({
+    leads: leads.map(({ event, ...lead }) => ({
+      ...lead,
+      status: lead.status.toLowerCase(),
+      priority: lead.priority.toLowerCase(),
+      source: lead.source.toLowerCase(),
+      exhibitionExhibitor: { exhibition: { id: event.exhibition?.id ?? event.id, name: event.exhibition?.name ?? event.title } },
+    })),
+  });
 });
 
 router.get("/exhibitors/:id/audit", async (req, res) => {

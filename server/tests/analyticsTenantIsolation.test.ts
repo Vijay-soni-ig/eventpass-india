@@ -265,8 +265,10 @@ test("organizer dashboard scopes linked Event revenue and leads to each membersh
       where: { id: exhibitor.participationId },
       data: { status: "confirmed" },
     });
-    await prisma.lead.create({
+    await prisma.eventLead.create({
       data: {
+        eventId,
+        exhibitorBusinessId: participation.exhibitorBusinessId,
         exhibitionExhibitorId: participation.id,
         visitorName: "Permission Scope Lead",
         visitorEmail: `permission-lead-${ts}@example.com`,

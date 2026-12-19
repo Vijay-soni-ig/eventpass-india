@@ -14,50 +14,58 @@ async function login(page: Page, email: string) {
   return payload.token as string;
 }
 
+/** A visitor added by hand for the owner's business at a confirmed exhibition with an Event behind it. */
+async function createManualLead(page: Page, auth: Record<string, string>, data: { visitorName: string; visitorEmail: string; visitorPhone?: string; notes?: string }) {
+  const participationsResponse = await page.request.get("/api/exhibitor/participations", { headers: auth });
+  expect(participationsResponse.status(), await participationsResponse.text()).toBe(200);
+  const participationsPayload = await participationsResponse.json();
+  const participation = participationsPayload.participations.find(
+    (item: { status: string; exhibition?: { eventId?: string } }) => item.status === "confirmed" && item.exhibition?.eventId,
+  );
+  expect(participation, "seeded exhibitor should have a confirmed Event-linked participation").toBeTruthy();
+
+  const createdResponse = await page.request.post("/api/event-leads", {
+    headers: auth,
+    data: {
+      eventId: participation.exhibition.eventId,
+      exhibitorBusinessId: participation.exhibitorBusinessId,
+      exhibitionExhibitorId: participation.id,
+      source: "MANUAL",
+      priority: "MEDIUM",
+      ...data,
+    },
+  });
+  expect(createdResponse.status(), `lead creation failed: ${await createdResponse.text()}`).toBe(201);
+  const leadId = (await createdResponse.json()).lead.id as string;
+  expect(leadId).toBeTruthy();
+  return leadId;
+}
+
 test.describe("Exhibitor lead management actions", () => {
-  test("updates lead pipeline and follow-up fields, persists them, and isolates other businesses", async ({ page }) => {
+  test("updates lead status, priority and notes, persists them, and isolates other businesses", async ({ page }) => {
     const ownerToken = await login(page, OWNER_EMAIL);
     const auth = { Authorization: `Bearer ${ownerToken}` };
 
-    const participationsResponse = await page.request.get("/api/exhibitor/participations", { headers: auth });
-    expect(participationsResponse.status(), await participationsResponse.text()).toBe(200);
-    const participationsPayload = await participationsResponse.json();
-    const participation = participationsPayload.participations.find(
-      (item: { status: string }) => item.status === "confirmed",
-    );
-    expect(participation, "seeded exhibitor should have a confirmed participation").toBeTruthy();
-
     const suffix = Date.now();
-    const createdResponse = await page.request.post("/api/leads", {
-      headers: auth,
-      data: {
-        exhibitionExhibitorId: participation.id,
-        visitorName: `E2E Lead ${suffix}`,
-        visitorEmail: `e2e-lead-${suffix}@example.com`,
-        visitorPhone: "+91 90000 12345",
-        notes: "Initial E2E note",
-        source: "manual",
-        priority: "medium",
-      },
+    const leadId = await createManualLead(page, auth, {
+      visitorName: `E2E Lead ${suffix}`,
+      visitorEmail: `e2e-lead-${suffix}@example.com`,
+      visitorPhone: "+91 90000 12345",
+      notes: "Initial E2E note",
     });
-    expect(createdResponse.status(), `lead creation failed: ${await createdResponse.text()}`).toBe(201);
-    const createdPayload = await createdResponse.json();
-    const leadId = createdPayload.lead.id as string;
-    expect(leadId).toBeTruthy();
 
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), ownerToken);
-    await page.goto(`/exhibitor-dashboard/leads/${leadId}`);
+    await page.goto(`/exhibitor-dashboard/leads/event-${leadId}`);
     await expect(page.getByRole("heading", { name: `E2E Lead ${suffix}` })).toBeVisible();
 
-    const comboboxes = page.getByRole("combobox");
-    await comboboxes.nth(0).click();
-    await page.getByRole("option", { name: "contacted", exact: true }).click();
+    await page.getByRole("combobox", { name: "Lead status" }).click();
+    await page.getByRole("option", { name: "CONTACTED", exact: true }).click();
     await expect(page.getByText("Status updated")).toBeVisible();
     await page.waitForLoadState("networkidle");
 
     // Hold the priority mutation's detail refetch until after the user has
-    // edited the form. This deterministically exercises the background-refetch
-    // race that previously reset the follow-up date and notes to stale values.
+    // edited the notes. This exercises the background-refetch race that would
+    // otherwise reset unsaved notes to stale values.
     let releaseDetailRefetch: () => void = () => {};
     let signalDetailRefetch: () => void = () => {};
     const detailRefetchStarted = new Promise<void>((resolve) => {
@@ -67,7 +75,7 @@ test.describe("Exhibitor lead management actions", () => {
       releaseDetailRefetch = resolve;
     });
     let heldDetailRefetch = false;
-    await page.route(`**/api/leads/${leadId}`, async (route) => {
+    await page.route(new RegExp(`/api/event-leads/${leadId}(?:\\?.*)?$`), async (route) => {
       if (route.request().method() !== "GET" || heldDetailRefetch) {
         await route.continue();
         return;
@@ -79,74 +87,56 @@ test.describe("Exhibitor lead management actions", () => {
       await route.fulfill({ response });
     });
 
-    const followUpInput = page.locator('input[type="date"]');
-    const notesInput = page.locator("textarea");
+    const notesInput = page.getByPlaceholder("Record requirements and next steps...");
     try {
-      await page.getByRole("combobox").nth(1).click();
-      await page.getByRole("option", { name: "high", exact: true }).click();
+      await page.getByRole("combobox", { name: "Lead priority" }).click();
+      await page.getByRole("option", { name: "HIGH", exact: true }).click();
       await expect(page.getByText("Priority updated")).toBeVisible();
       await detailRefetchStarted;
 
-      await followUpInput.fill("2026-11-12");
       await notesInput.fill("Requested a detailed product catalogue; follow up next week.");
     } finally {
       releaseDetailRefetch();
     }
 
-    await expect(followUpInput).toHaveValue("2026-11-12");
     await expect(notesInput).toHaveValue("Requested a detailed product catalogue; follow up next week.");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save notes", exact: true }).click();
+    await expect(page.getByText("Notes saved", { exact: true })).toBeVisible();
 
-    const persistedResponse = await page.request.get(`/api/leads/${leadId}`, { headers: auth });
+    const persistedResponse = await page.request.get(`/api/event-leads/${leadId}`, { headers: auth });
     expect(persistedResponse.status(), await persistedResponse.text()).toBe(200);
     const persisted = (await persistedResponse.json()).lead;
-    expect(persisted.status).toBe("contacted");
-    expect(persisted.priority).toBe("high");
+    expect(persisted.status).toBe("CONTACTED");
+    expect(persisted.priority).toBe("HIGH");
     expect(persisted.notes).toBe("Requested a detailed product catalogue; follow up next week.");
-    expect(new Date(persisted.followUpDate).toISOString().slice(0, 10)).toBe("2026-11-12");
 
     const otherToken = await login(page, OTHER_BUSINESS_EMAIL);
-    const crossBusinessUpdate = await page.request.patch(`/api/leads/${leadId}`, {
+    const crossBusinessUpdate = await page.request.patch(`/api/event-leads/${leadId}`, {
       headers: { Authorization: `Bearer ${otherToken}` },
-      data: { status: "converted" },
+      data: { status: "CONVERTED" },
     });
     expect(crossBusinessUpdate.status()).toBe(404);
 
-    const afterDeniedUpdate = await page.request.get(`/api/leads/${leadId}`, { headers: auth });
+    const afterDeniedUpdate = await page.request.get(`/api/event-leads/${leadId}`, { headers: auth });
     expect(afterDeniedUpdate.status()).toBe(200);
-    expect((await afterDeniedUpdate.json()).lead.status).toBe("contacted");
+    expect((await afterDeniedUpdate.json()).lead.status).toBe("CONTACTED");
+
+    await page.request.delete(`/api/event-leads/${leadId}`, { headers: auth });
   });
-  
+
   test("lead notes save failure is visible and preserves unsaved changes", async ({ page }) => {
     const ownerToken = await login(page, OWNER_EMAIL);
     const auth = { Authorization: `Bearer ${ownerToken}` };
 
-    const participationsResponse = await page.request.get("/api/exhibitor/participations", { headers: auth });
-    expect(participationsResponse.status(), await participationsResponse.text()).toBe(200);
-    const participationsPayload = await participationsResponse.json();
-    const participation = participationsPayload.participations.find(
-      (item: { status: string }) => item.status === "confirmed",
-    );
-    expect(participation, "seeded exhibitor should have a confirmed participation").toBeTruthy();
-
     const suffix = Date.now();
-    const createdResponse = await page.request.post("/api/leads", {
-      headers: auth,
-      data: {
-        exhibitionExhibitorId: participation.id,
-        visitorName: `E2E Lead Save Failure ${suffix}`,
-        visitorEmail: `e2e-lead-save-failure-${suffix}@example.com`,
-        notes: "Original note",
-        source: "manual",
-        priority: "medium",
-      },
+    const leadId = await createManualLead(page, auth, {
+      visitorName: `E2E Lead Save Failure ${suffix}`,
+      visitorEmail: `e2e-lead-save-failure-${suffix}@example.com`,
+      notes: "Original note",
     });
-    expect(createdResponse.status(), await createdResponse.text()).toBe(201);
-    const leadId = (await createdResponse.json()).lead.id as string;
 
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), ownerToken);
-    await page.route(`**/api/leads/${leadId}`, async (route) => {
+    await page.route(new RegExp(`/api/event-leads/${leadId}(?:\\?.*)?$`), async (route) => {
       if (route.request().method() !== "PATCH") return route.continue();
       await route.fulfill({
         status: 500,
@@ -155,15 +145,18 @@ test.describe("Exhibitor lead management actions", () => {
       });
     });
 
-    await page.goto(`/exhibitor-dashboard/leads/${leadId}`);
+    await page.goto(`/exhibitor-dashboard/leads/event-${leadId}`);
     await expect(page.getByRole("heading", { name: `E2E Lead Save Failure ${suffix}` })).toBeVisible();
-    await page.locator("textarea").fill("Unsaved note that must be preserved");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const notesInput = page.getByPlaceholder("Record requirements and next steps...");
+    await notesInput.fill("Unsaved note that must be preserved");
+    await page.getByRole("button", { name: "Save notes", exact: true }).click();
 
     await expect(page.getByText("Injected lead save failure")).toBeVisible();
-    await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
-    await expect(page.locator("textarea")).toHaveValue("Unsaved note that must be preserved");
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+    await expect(page.getByText("Notes saved", { exact: true })).toHaveCount(0);
+    await expect(notesInput).toHaveValue("Unsaved note that must be preserved");
+    await expect(page.getByRole("button", { name: "Save notes", exact: true })).toBeEnabled();
+
+    await page.request.delete(`/api/event-leads/${leadId}`, { headers: auth });
   });
 
 
@@ -172,7 +165,7 @@ test.describe("Exhibitor lead management actions", () => {
     await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
     let requests = 0;
     let allowRecovery = false;
-    await page.route(/\/api\/leads(?:\?.*)?$/, async (route) => {
+    await page.route(/\/api\/event-leads(?:\?.*)?$/, async (route) => {
       requests += 1;
       if (!allowRecovery) {
         await route.fulfill({
@@ -275,7 +268,6 @@ test.describe("Exhibitor lead management actions", () => {
 
     await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), ownerToken);
     await page.goto("/exhibitor-dashboard/leads");
-    await page.getByRole("tab", { name: "Event leads" }).click();
     await expect(page.getByRole("heading", { name: "Follow-up work queue" })).toBeVisible();
     await expect(page.getByRole("link", { name: `Follow-up Queue E2E ${suffix}`, exact: true }).last()).toBeVisible();
     const selects = page.getByRole("combobox");
