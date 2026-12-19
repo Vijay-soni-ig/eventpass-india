@@ -109,23 +109,23 @@ function OrganizerOnboarding() {
       ...(step===3?{slug:form.slug.trim().toLowerCase(),publicEmail:form.publicEmail.trim(),publicPhone:form.publicPhone.trim(),publicProfileEnabled:form.publicProfileEnabled}:{}),
     },{
       onSuccess:()=>{toast.success(step===3?"Organizer page saved":"Step saved");if(step<3)go(step+1);else void refetch();},
-      onError:e=>toast.error(e instanceof Error?e.message:"Failed to save your setup"),
+      onError:e=>toast.error(e instanceof Error?e.message:"Couldn't save. Please try again."),
     });
   };
   const skipInsights = () => updateProfile.mutate({insightsSkipped:true},{
     onSuccess:()=>{toast.success("You can add these details later");go(3);},
-    onError:e=>toast.error(e instanceof Error?e.message:"Failed to skip this step"),
+    onError:e=>toast.error(e instanceof Error?e.message:"Couldn't skip this step. Please try again."),
   });
   const toggleSource = (v:string) => setForm(f=>({...f,discoverySources:f.discoverySources.includes(v)?f.discoverySources.filter(x=>x!==v):[...f.discoverySources,v]}));
 
   return <div className="min-h-screen bg-background"><main className="mx-auto min-h-screen max-w-7xl px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
     <div className="mb-5 flex items-center justify-between"><Link to="/" className="text-sm text-muted-foreground">ExhibitTix</Link><Button variant="ghost" size="sm" onClick={()=>refetch()} disabled={isFetching} className="gap-2"><RefreshCw className="h-4 w-4"/>Refresh</Button></div>
     <Card className="min-h-[calc(100vh-7rem)] overflow-hidden border-0 shadow-sm lg:grid lg:grid-cols-[44%_56%]">
-      <aside className="relative hidden overflow-hidden bg-muted lg:block"><img src="/onboarding/organizer-onboarding.svg" alt="ExhibitTix organizer setup" className="absolute inset-0 h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/><div className="absolute bottom-0 p-8 text-white xl:p-10"><p className="text-sm text-white/80">ExhibitTix organizer setup</p><h1 className="mt-2 max-w-lg text-3xl font-semibold">Build your organizer presence before your first event.</h1><p className="mt-3 max-w-lg text-sm text-white/80">Set up your organization, brand, and organizer page first. Event creation comes after onboarding.</p></div></aside>
+      <aside className="relative hidden overflow-hidden bg-muted lg:block"><img src="/onboarding/organizer-onboarding.svg" alt="ExhibitTix organizer setup" className="absolute inset-0 h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/><div className="absolute bottom-0 p-8 text-white xl:p-10"><p className="text-sm text-white/80">ExhibitTix organizer setup</p><h1 className="mt-2 max-w-lg text-3xl font-semibold">Set up your organizer page.</h1><p className="mt-3 max-w-lg text-sm text-white/80">Four short steps. You can create your first event right after.</p></div></aside>
       <section className="flex min-w-0 flex-col bg-card">
         <div className="border-b px-5 py-5 sm:px-8 lg:px-10"><div className="mb-4 flex items-center justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Step {step+1} of {STEPS.length}</p><h2 className="mt-1 text-xl font-semibold sm:text-2xl">{STEPS[step][1]}</h2></div><span className="text-sm text-muted-foreground">{progress}%</span></div><Progress value={progress}/><div className="mt-4 grid grid-cols-4 gap-2">{STEPS.map((s,i)=><button key={s[0]} type="button" onClick={()=>go(i)}><div className={i<=step?"h-1 rounded-full bg-primary":"h-1 rounded-full bg-muted"}/><p className={i===step?"mt-2 hidden text-xs font-medium sm:block":"mt-2 hidden text-xs text-muted-foreground sm:block"}>{i+1}. {s[2]}</p></button>)}</div></div>
         <div className="flex-1 px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
-          <p className="mb-7 text-sm text-muted-foreground">{step===0?"Start with the information your organizer account needs.":step===1?"Make your organization recognizable and ready to present professionally.":step===2?"Help ExhibitTix understand how you organize events.":"Create the public identity visitors will see when they discover your organization."}</p>
+          <p className="mb-7 text-sm text-muted-foreground">{step===0?"Start with the information your organizer account needs.":step===1?"Add a logo and a cover picture so visitors recognise you.":step===2?"A few questions so we can help you better.":"The page visitors see when they find your events."}</p>
 
           {step===0 && <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2"><Label htmlFor="org-name">Organization name *</Label><Input id="org-name" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))}/>{errors.name&&<p className="text-xs text-destructive">{errors.name}</p>}</div>
@@ -149,16 +149,16 @@ function OrganizerOnboarding() {
 
           {step===2 && <div className="space-y-7">
             <div><Label>How did you discover ExhibitTix?</Label><p className="mt-1 text-xs text-muted-foreground">Select all that apply.</p><div className="mt-3 flex flex-wrap gap-2">{SOURCES.map(([v,l])=><button key={v} type="button" onClick={()=>toggleSource(v)} className={pill(form.discoverySources.includes(v))}>{l}</button>)}</div></div>
-            <div><Label>How many events do you host in a year normally?</Label><div className="mt-3 flex flex-wrap gap-2">{FREQUENCIES.map(([v,l])=><button key={v} type="button" onClick={()=>setForm(f=>({...f,eventFrequency:v}))} className={pill(form.eventFrequency===v)}>{l}</button>)}</div></div>
-            <div><Label>On average, how large are your events?</Label><div className="mt-3 flex flex-wrap gap-2">{SIZES.map(([v,l])=><button key={v} type="button" onClick={()=>setForm(f=>({...f,typicalEventSize:v}))} className={pill(form.typicalEventSize===v)}>{l}</button>)}</div></div>
-            <div className="rounded-xl border bg-muted/30 p-4 text-sm text-muted-foreground">This information is private to ExhibitTix and helps improve recommendations and support. You can skip it and add it later.</div>
+            <div><Label>How many events do you run in a year?</Label><div className="mt-3 flex flex-wrap gap-2">{FREQUENCIES.map(([v,l])=><button key={v} type="button" onClick={()=>setForm(f=>({...f,eventFrequency:v}))} className={pill(form.eventFrequency===v)}>{l}</button>)}</div></div>
+            <div><Label>How big are your events, usually?</Label><div className="mt-3 flex flex-wrap gap-2">{SIZES.map(([v,l])=><button key={v} type="button" onClick={()=>setForm(f=>({...f,typicalEventSize:v}))} className={pill(form.typicalEventSize===v)}>{l}</button>)}</div></div>
+            <div className="rounded-xl border bg-muted/30 p-4 text-sm text-muted-foreground">Only we see these answers. You can skip them.</div>
           </div>}
 
           {step===3 && <div className="space-y-6">
             <div className="rounded-xl border bg-muted/20 p-4"><div className="flex items-start gap-3"><Globe2 className="mt-0.5 h-5 w-5 text-primary"/><div><p className="font-medium">Your organizer page</p><p className="mt-1 text-sm text-muted-foreground">A home for your organization, contact details, and future events.</p></div></div></div>
             <div className="grid gap-5 sm:grid-cols-2"><div className="space-y-2 sm:col-span-2"><Label htmlFor="organizer-slug">Organizer page URL *</Label><div className="flex items-center gap-2"><span className="hidden text-sm text-muted-foreground sm:inline">/organizers/</span><Input id="organizer-slug" value={form.slug} onChange={e=>setForm(f=>({...f,slug:slugify(e.target.value)}))} onBlur={()=>!form.slug&&setForm(f=>({...f,slug:slugify(f.name)}))} placeholder={slugify(form.name)||"your-organization"}/></div>{pageUrl&&<p className="text-xs text-muted-foreground">Your page: {pageUrl}</p>}{errors.slug&&<p className="text-xs text-destructive">{errors.slug}</p>}</div><div className="space-y-2"><Label htmlFor="public-email">Public email</Label><Input id="public-email" type="email" value={form.publicEmail} onChange={e=>setForm(f=>({...f,publicEmail:e.target.value}))} placeholder="hello@example.com"/></div><div className="space-y-2"><Label htmlFor="public-phone">Public phone</Label><Input id="public-phone" value={form.publicPhone} onChange={e=>setForm(f=>({...f,publicPhone:e.target.value}))} placeholder="+91 ..."/></div></div>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"><input type="checkbox" checked={form.publicProfileEnabled} onChange={e=>setForm(f=>({...f,publicProfileEnabled:e.target.checked}))} className="mt-1 h-4 w-4"/><span><span className="block text-sm font-medium">Make my organizer page public now</span><span className="mt-1 block text-xs text-muted-foreground">Optional. You can publish it later.</span></span></label>
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"><p className="font-medium">After this step</p><p className="mt-1 text-muted-foreground">You enter the organizer dashboard. Creating an event becomes your next action there — it is not required to finish onboarding.</p></div>
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"><p className="font-medium">After this step</p><p className="mt-1 text-muted-foreground">You go to your dashboard, where you can create your first event.</p></div>
           </div>}
         </div>
 
