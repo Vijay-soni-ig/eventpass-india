@@ -213,3 +213,20 @@ test("an organizer never sees another organizer's payments, and bad filters are 
   const visitor = await fetch(`${baseUrl}/api/organizer/payments/overview`);
   assert.equal(visitor.status, 401);
 });
+
+test("a free order shows its short order number, not the internal free_ marker", async () => {
+  const { organizer, eventId, buyerId } = await organizerWithPayments("free");
+  const payment = await newPayment(0, "paid");
+  await prisma.payment.update({ where: { id: payment.id }, data: { providerPaymentId: `free_${payment.id}` } });
+  const order = await prisma.eventTicketOrder.create({
+    data: { eventId, userId: buyerId, paymentId: payment.id, quantity: 1, subtotal: 0, totalAmount: 0, currency: "INR", status: "PAID", createdAt: new Date("2026-12-05T10:00:00Z") },
+  });
+  const { body } = await getOverview(organizer.token);
+  const row = body.payments.find((p) => p.key === `order-${order.id}`) as (Overview["payments"][number] & { reference: string }) | undefined;
+  assert.ok(row, JSON.stringify(body.payments));
+  assert.equal(row.reference, order.id.slice(0, 8).toUpperCase());
+  assert.equal(Number(row.amount), 0);
+
+  const byNumber = await getOverview(organizer.token, `?search=${order.id.slice(0, 8)}`);
+  assert.deepEqual(byNumber.body.payments.map((p) => p.key), [`order-${order.id}`], "the shown number is searchable");
+});

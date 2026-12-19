@@ -186,7 +186,7 @@ export default function OrganizerPayments() {
                           {showEventColumn && <td className="p-4 text-muted-foreground">{row.eventName}</td>}
                           <td className="p-4">{row.what}</td>
                           <td className="p-4 text-right whitespace-nowrap">
-                            {formatCurrency(Number(row.amount))}
+                            {Number(row.amount) > 0 ? formatCurrency(Number(row.amount)) : "Free"}
                             {refunded > 0 && <p className="text-xs text-muted-foreground">{formatCurrency(refunded)} refunded</p>}
                           </td>
                           <td className="p-4">
@@ -197,7 +197,7 @@ export default function OrganizerPayments() {
                               <Button size="sm" variant="outline" onClick={() => setRefundTarget({ paymentId: row.paymentId!, allowPartialRefund: row.allowPartialRefund })}>
                                 Refund
                               </Button>
-                            ) : canManage && !row.canRefund && (row.status === "paid" || row.status === "partially_refunded") ? (
+                            ) : canManage && !row.canRefund && Number(row.amount) > 0 && (row.status === "paid" || row.status === "partially_refunded") ? (
                               <span className="text-xs text-muted-foreground">Some tickets used · refund others from Visitors</span>
                             ) : null}
                           </td>
