@@ -4,10 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
+import { BusinessNameField } from "@/components/exhibitor/BusinessNameField";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 /** "Are you an exhibitor?" box on an event page: pick the business (when there are several) and apply to exhibit. */
 export function ExhibitorApplyCard({ application, id = "exhibitor-cta", className }: { application: ExhibitorApplication; id?: string; className?: string }) {
-  const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applied, applyBlocked } = application;
+  const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applied, applyBlocked, askForName, businessName, setBusinessName, nameError } = application;
   if (applied) {
     return (
       <Card id={id} className={`scroll-mt-24 border-success/30 bg-success/10 p-4 ${className ?? ""}`} role="status">
@@ -33,7 +35,7 @@ export function ExhibitorApplyCard({ application, id = "exhibitor-cta", classNam
             <SelectContent>
               {memberships.map((membership) => (
                 <SelectItem key={membership.exhibitorBusinessId} value={membership.exhibitorBusinessId}>
-                  {membership.business.companyName || "Unnamed business"}
+                  {businessDisplayName(membership.business.companyName)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -45,7 +47,12 @@ export function ExhibitorApplyCard({ application, id = "exhibitor-cta", classNam
           Could not load your businesses. Refresh and try again.
         </p>
       )}
-      <Button variant="outline" className="w-full gap-2" onClick={apply} disabled={applyBlocked}>
+      {askForName && (
+        <div className="mb-3">
+          <BusinessNameField id={`${id}-business-name`} value={businessName} onChange={setBusinessName} error={nameError} />
+        </div>
+      )}
+      <Button variant="outline" className="w-full gap-2" onClick={() => void apply()} disabled={applyBlocked}>
         <Building2 className="h-4 w-4" aria-hidden="true" />
         {applying ? "Applying..." : "Apply to Exhibit"}
       </Button>

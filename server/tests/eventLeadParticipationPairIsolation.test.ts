@@ -46,6 +46,7 @@ async function signup(label: string) {
       password: "TestPassword123!",
       fullName: `Event Lead Pair ${label}`,
       userType: "exhibitor",
+      companyName: `Event Lead Pair ${label} Exhibits`,
     }),
   });
   const body = await response.json();

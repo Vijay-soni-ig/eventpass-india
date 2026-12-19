@@ -63,6 +63,7 @@ test("ticket lead capture uses attendee details re-read inside the authorized wr
     "ticket-lead-exhibitor-" + ts + "@example.com",
     "Ticket Lead Exhibitor",
     "exhibitor",
+    "Ticket Lead Exhibits",
   );
   const application = await fetch(baseUrl + "/api/exhibitor/participations", {
     method: "POST",

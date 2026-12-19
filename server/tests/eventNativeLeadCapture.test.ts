@@ -55,6 +55,7 @@ async function signup(label: string, userType: "exhibitor" | "visitor" = "exhibi
       password: "TestPassword123!",
       fullName: `Event Native Lead ${label}`,
       userType,
+      ...(userType === "exhibitor" ? { companyName: `Event Native Lead ${label} Exhibits` } : {}),
     }),
   });
   const body = await response.json();

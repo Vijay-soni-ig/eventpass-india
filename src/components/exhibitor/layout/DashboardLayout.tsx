@@ -25,6 +25,7 @@ import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getActiveExhibitorBusinessId, setActiveExhibitorBusinessId } from "@/lib/apiClient";
 import { filterNavByPermission, hasExhibitorPermission, hasExhibitorPermissionForBusiness } from "@/lib/permissions";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 const HOME_PATH = "/exhibitor-dashboard";
 
@@ -129,7 +130,7 @@ export function DashboardLayout() {
               <SelectContent>
                 {memberships.map((membership) => (
                   <SelectItem key={membership.exhibitorBusinessId} value={membership.exhibitorBusinessId}>
-                    {membership.business.companyName || "Unnamed business"}
+                    {businessDisplayName(membership.business.companyName)}
                   </SelectItem>
                 ))}
               </SelectContent>

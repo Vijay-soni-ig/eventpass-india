@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { useOrganizerLead } from "@/hooks/organizer/useOrganizerLeads";
 import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb";
 import { formatDateTime } from "@/lib/dateFormat";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 // Read-only for the organizer: an organizer can see an exhibitor's lead, but managing it
 // (status/priority/notes/assignment) stays with the exhibitor, via /api/event-leads.
@@ -74,7 +75,7 @@ export default function OrganizerLeadDetail() {
           </div>
           <div className="flex items-center gap-3 text-sm">
             <Building2 className="w-4 h-4 text-muted-foreground" />
-            <span>{lead.exhibitionExhibitor.business.companyName ?? "Unnamed business"}</span>
+            <span>{businessDisplayName(lead.exhibitionExhibitor.business.companyName)}</span>
           </div>
           <div className="flex items-center gap-3 text-sm">
             <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary capitalize">{lead.status}</span>

@@ -5,6 +5,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useApplyToExhibition } from "@/hooks/exhibitor/useParticipations";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getActiveExhibitorBusinessId, setActiveExhibitorBusinessId } from "@/lib/apiClient";
+import { useUpdateBusiness } from "@/hooks/exhibitor/useBusiness";
+import { businessNameError, isBusinessNameRequiredError, needsBusinessName } from "@/lib/exhibitorBusinessName";
 
 /**
  * Applying to exhibit at an exhibition from its public page: who may apply, which of their businesses applies, and
@@ -14,6 +16,10 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const applyToExhibition = useApplyToExhibition();
+  const updateBusiness = useUpdateBusiness();
+  const [businessName, setBusinessNameValue] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [serverAskedForName, setServerAskedForName] = useState(false);
   const membershipsQuery = useMyExhibitorBusinesses({
     enabled: !!user && (user.userType === "exhibitor" || (user.roles?.exhibitor.length ?? 0) > 0),
   });
@@ -40,12 +46,23 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
   // Anyone signed up on the exhibitor side may apply; a brand-new account with no business yet gets one on submit.
   const canApply = !user || user.userType === "exhibitor" || (user.roles?.exhibitor.length ?? 0) > 0;
 
+  // A business applies under its name. A new account (no business yet) or an unnamed business is asked for it first.
+  const selectedMembership = memberships.find((m) => m.exhibitorBusinessId === selectedBusinessId);
+  const askForName =
+    !!user &&
+    membershipsQuery.isSuccess &&
+    (serverAskedForName || memberships.length === 0 || (!!selectedMembership && needsBusinessName(selectedMembership.business.companyName)));
+  const setBusinessName = (value: string) => {
+    setBusinessNameValue(value);
+    if (nameError) setNameError(null);
+  };
+
   const selectBusiness = (businessId: string) => {
     setActiveExhibitorBusinessId(businessId);
     setSelectedBusinessId(businessId);
   };
 
-  const apply = () => {
+  const apply = async () => {
     if (!user) {
       toast.error("Please sign in as an exhibitor to apply");
       navigate("/auth");
@@ -60,9 +77,32 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
       toast.error("Your exhibitor businesses could not be loaded. Please try again.");
       return;
     }
+    if (askForName) {
+      const problem = businessNameError(businessName);
+      setNameError(problem);
+      if (problem) {
+        // Apply can also be pressed from a stall on the floor plan, away from the name field.
+        toast.error("Add your business name in the “Are you an exhibitor?” box first.");
+        return;
+      }
+      try {
+        await updateBusiness.mutateAsync({ companyName: businessName.trim() });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not save your business name.");
+        return;
+      }
+      setServerAskedForName(false);
+    }
     applyToExhibition.mutate(exhibitionId, {
       onSuccess: () => toast.success("Application submitted. Track its status from My bookings."),
-      onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to apply"),
+      onError: (err) => {
+        if (isBusinessNameRequiredError(err)) {
+          setServerAskedForName(true);
+          toast.error("Add your business name, then apply again.");
+          return;
+        }
+        toast.error(err instanceof Error ? err.message : "Failed to apply");
+      },
     });
   };
 
@@ -70,7 +110,12 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
     user,
     canApply,
     apply,
-    applying: applyToExhibition.isPending,
+    applying: applyToExhibition.isPending || updateBusiness.isPending,
+    /** The business has no name yet: the box asks for it, and applying saves it first. */
+    askForName,
+    businessName,
+    setBusinessName,
+    nameError,
     /** Applied from this page just now: the box shows that instead of asking again. */
     applied: applyToExhibition.isSuccess,
     memberships,
@@ -81,6 +126,7 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
     /** The apply button must wait for the business list and a choice when there are several. */
     applyBlocked:
       applyToExhibition.isPending ||
+      updateBusiness.isPending ||
       (!!user && membershipsQuery.isLoading) ||
       (!!user && membershipsQuery.isError) ||
       (memberships.length > 1 && !selectedBusinessId),

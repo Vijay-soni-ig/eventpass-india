@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, MapPin, Building2, Store, Globe, Mail, Phone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,9 @@ import { useApplyToEvent, useMyEventParticipations } from "@/hooks/exhibitor/use
 import { parseTerms } from "@/lib/eventTerms";
 import { formatDateRange } from "@/lib/dateRange";
 import { formatPlace } from "@/lib/place";
+import { useBusiness, useUpdateBusiness } from "@/hooks/exhibitor/useBusiness";
+import { businessNameError, isBusinessNameRequiredError, needsBusinessName } from "@/lib/exhibitorBusinessName";
+import { BusinessNameField } from "@/components/exhibitor/BusinessNameField";
 
 const participationLabels: Record<string, string> = {
   applied: "Application submitted", approved: "Approved — stall selection available", rejected: "Application not accepted",
@@ -44,6 +48,12 @@ export default function ExhibitorExhibitionDetail() {
   const eventApplications = useMyEventParticipations();
   const applyLegacy = useApplyToExhibition();
   const applyEvent = useApplyToEvent();
+  // A business applies under its name: one still without a name is asked for it here, before the application goes in.
+  const businessQuery = useBusiness();
+  const updateBusiness = useUpdateBusiness();
+  const [businessName, setBusinessName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [serverAskedForName, setServerAskedForName] = useState(false);
 
   if (eventQuery.isLoading) return <div className="w-full space-y-4"><Skeleton className="h-48 w-full rounded-2xl" /><Skeleton className="h-8 w-2/3" /><Skeleton className="h-24 w-full" /></div>;
   if (eventQuery.isError || !eventQuery.data) return <ErrorState title="Event unavailable" description="This event could not be loaded. It may have been unpublished or removed." onRetry={() => void eventQuery.refetch()} />;
@@ -62,7 +72,9 @@ export default function ExhibitorExhibitionDetail() {
     : undefined;
   const existing = existingLegacy ?? existingEvent;
   const canApply = standalone ? canManageEvent : canManageLegacy;
-  const busy = applyLegacy.isPending || applyEvent.isPending;
+  const busy = applyLegacy.isPending || applyEvent.isPending || updateBusiness.isPending;
+  const businessKnown = businessQuery.isSuccess && !businessQuery.isSelectionRequired;
+  const askForName = canApply && !existing && (serverAskedForName || (businessKnown && needsBusinessName(businessQuery.data?.companyName)));
   const statusPath = standalone ? "/exhibitor-dashboard/event-applications" : "/exhibitor-dashboard/participations";
   const status = existingEvent?.status ?? existingLegacy?.status;
   const readyForStall = status === "approved" || status === "stall_pending";
@@ -76,12 +88,32 @@ export default function ExhibitorExhibitionDetail() {
   const sellsStalls = (stallSummary?.total ?? 0) > 0;
   const priceLabel = (from: number, to: number) => (from === to ? formatExhibitorCurrency(from) : `${formatExhibitorCurrency(from)} – ${formatExhibitorCurrency(to)}`);
 
-  const handleApply = () => {
+  const onNameRequired = (error: unknown) => {
+    if (!isBusinessNameRequiredError(error)) return false;
+    setServerAskedForName(true);
+    toast.error("Add your business name, then apply again.");
+    return true;
+  };
+
+  const handleApply = async () => {
     if (!canApply) { toast.error("Your business role does not allow submitting exhibitor applications. Ask a business owner or administrator."); return; }
+    if (askForName) {
+      const problem = businessNameError(businessName);
+      setNameError(problem);
+      if (problem) return;
+      try {
+        await updateBusiness.mutateAsync({ companyName: businessName.trim() });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not save your business name.");
+        return;
+      }
+      setServerAskedForName(false);
+    }
     if (standalone) {
       applyEvent.mutate({ eventId: event.id }, {
         onSuccess: () => { toast.success("Event application submitted."); navigate("/exhibitor-dashboard/event-applications"); },
         onError: (error) => {
+          if (onNameRequired(error)) return;
           if (error instanceof ApiError && error.status === 409) { toast.info("An application already exists. Check Event Applications for its status."); navigate("/exhibitor-dashboard/event-applications"); return; }
           toast.error(error instanceof Error ? error.message : "Could not submit the event application.");
         },
@@ -92,6 +124,7 @@ export default function ExhibitorExhibitionDetail() {
     applyLegacy.mutate(linkedExhibitionId, {
       onSuccess: (participation) => { toast.success(participation.status === "approved" ? "You are approved. Pick your stall now." : "Application submitted successfully."); navigate("/exhibitor-dashboard/participations"); },
       onError: (error) => {
+        if (onNameRequired(error)) return;
         if (error instanceof ApiError && error.status === 409) { toast.info("Your business has already applied. Check My bookings for its status."); navigate("/exhibitor-dashboard/participations"); return; }
         toast.error(error instanceof Error ? error.message : "Could not submit the application.");
       },
@@ -101,7 +134,7 @@ export default function ExhibitorExhibitionDetail() {
   // One primary action for the sticky bar and the header, chosen from the application state.
   const primaryAction = existing
     ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : "View application status"}</Link></Button>
-    : <Button className="h-12 flex-1" onClick={handleApply} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : "Apply to Exhibit"}</Button>;
+    : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : "Apply to Exhibit"}</Button>;
 
   return (
     <div className="w-full space-y-5 pb-24 lg:pb-0">
@@ -119,6 +152,11 @@ export default function ExhibitorExhibitionDetail() {
             {(event.venue || event.city) && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{formatPlace(event.venue, event.city)}</p>}
             <p className="flex items-center gap-2"><Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by {organizer.name}</p>
           </div>
+          {askForName && (
+            <div className="lg:max-w-md">
+              <BusinessNameField id="apply-business-name" value={businessName} onChange={(value) => { setBusinessName(value); if (nameError) setNameError(null); }} error={nameError} />
+            </div>
+          )}
           <div className="hidden gap-3 lg:flex lg:max-w-md">
             {primaryAction}
             <Button asChild variant="outline" className="h-12"><Link to={statusPath}>{standalone ? "Event applications" : "My bookings"}</Link></Button>

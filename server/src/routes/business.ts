@@ -160,7 +160,8 @@ const optionalIndiaIdentifier = (max: number, pattern: RegExp, label: string) =>
   }).optional();
 
 const upsertSchema = z.object({
-  companyName: optionalTrimmedText(160),
+  // Optional in a partial update, but never cleared: organizers see this name on applications.
+  companyName: z.string().trim().min(2, "Business name must be at least 2 characters").max(160).optional(),
   businessType: optionalTrimmedText(80),
   address: optionalTrimmedText(1000),
   // GSTIN is optional. When given it must be well-formed AND carry a correct check character.

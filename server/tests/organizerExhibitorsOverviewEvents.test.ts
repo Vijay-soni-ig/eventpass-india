@@ -43,7 +43,7 @@ async function exhibitorAccount(label: string) {
   const res = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Test-Rate-Limit-Key": `eov-${label}-${ts}` },
-    body: JSON.stringify({ email: `eov-${label}-${ts}@example.com`, password: "TestPassword123!", fullName: `EOV ${label}`, userType: "exhibitor" }),
+    body: JSON.stringify({ email: `eov-${label}-${ts}@example.com`, password: "TestPassword123!", fullName: `EOV ${label}`, userType: "exhibitor", companyName: `EOV ${label} Exhibits` }),
   });
   const body = await res.json();
   assert.equal(res.status, 201, JSON.stringify(body));

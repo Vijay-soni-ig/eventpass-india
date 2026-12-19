@@ -9,7 +9,7 @@ import type { Permission } from "../lib/permissions";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
 import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatformAdmin } from "../lib/access";
-import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
+import { BUSINESS_NAME_REQUIRED, exhibitorBusinessHasName, resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { createPaymentRecord, createProviderOrderForPayment, applyPaymentOutcome } from "../lib/paymentService";
 import { PROMO_MESSAGES, PromoCodeError, resolvePromoCode } from "../lib/promoCodes";
@@ -235,6 +235,8 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
     where: { exhibitionId_exhibitorBusinessId: { exhibitionId: exhibition.id, exhibitorBusinessId: businessId } },
   });
   if (existing) return res.status(409).json({ error: "You have already applied to this exhibition" });
+  // Organizers see the business name on the application: a business still without one names itself first.
+  if (!(await exhibitorBusinessHasName(businessId))) return res.status(422).json(BUSINESS_NAME_REQUIRED);
 
   try {
     const participation = await prisma.$transaction(async (tx) => {
