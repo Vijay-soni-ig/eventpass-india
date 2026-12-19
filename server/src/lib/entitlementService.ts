@@ -121,23 +121,6 @@ function assertSubscriptionEligible(subscription: Subscription, planName: string
 // transitions into this set: exhibitions.ts's application-review PATCH.
 const CONSUMING_EXHIBITOR_STATUSES = ["approved", "stall_pending", "stall_reserved", "payment_pending", "confirmed"] as const;
 
-// Visitor: a ticket booking consumes a "registration slot" unless it never
-// completed (payment "failed") or was fully refunded (which, per Phase
-// 19B, also revokes check-in eligibility — the same "no longer a valid
-// attendee" semantics this entitlement count mirrors). A booking that's
-// merely "created" (payment not yet completed) still counts, deliberately
-// — this is a registration-capacity limit, not a "cash collected" metric,
-// and letting an unpaid-but-pending registration slip through uncounted
-// would make the limit trivially bypassable by abandoning checkout.
-// Exported (Phase 21C) so routes/bookings.ts's per-ticket-type remaining-
-// stock check (a different capacity concept — inventory, not the
-// organizer-wide visitor limit above) uses the exact same "what counts as
-// consumed" status list rather than a second, potentially-drifting copy.
-// "cancelled" is an abandoned checkout released when an abandoned checkout expired (before the conversion to Event tickets)
-// (or a cancelled payment attempt): it holds nothing, and a late capture for
-// it is refunded rather than reviving the booking.
-export const NON_CONSUMING_TICKET_STATUSES = ["failed", "cancelled", "refunded"] as const;
-
 // Active exhibition: everything except "completed" and "cancelled" counts —
 // draft/live/paused all represent an exhibition the organizer is still
 // actively running or preparing, occupying one of the plan's exhibition
@@ -363,59 +346,26 @@ export async function assertCanAddExhibitor(tx: Prisma.TransactionClient, organi
 }
 
 /**
- * Visitor slots an organizer has used: older ticket bookings, plus Event ticket orders still pending or paid on
- * Exhibition-linked Events, plus unexpired holds not yet in an order. One number, used both to enforce the plan's
- * visitor limit (whichever checkout sells the ticket) and to show usage, so the plan screen never says "40 of 100"
- * to an organizer who is already being stopped at 100. Standalone events were never capped and are not counted.
+ * Visitor slots an organizer has used: Event ticket orders still pending or paid on Exhibition-linked Events, plus
+ * unexpired holds not yet in an order. One number, used both to enforce the plan's visitor limit and to show usage,
+ * so the plan screen never says "40 of 100" to an organizer who is already being stopped at 100. Standalone events were never capped and are not counted.
  */
 export async function countVisitorUsage(db: Prisma.TransactionClient | typeof prisma, organizerId: string, now: Date = new Date()): Promise<number> {
   const linkedEvents = { organizerId, exhibition: { isNot: null } };
-  const [legacy, orders, holds] = await Promise.all([
-    db.ticketBooking.count({
-      where: { exhibition: { organizerId }, paymentStatus: { notIn: [...NON_CONSUMING_TICKET_STATUSES] } },
-    }),
+  const [orders, holds] = await Promise.all([
     db.eventTicketOrder.count({ where: { event: linkedEvents, status: { in: ["PAYMENT_PENDING", "PAID"] } } }),
     // A hold that already belongs to an order is counted with that order: one purchase counts once,
     // however many ticket types it covers.
     db.eventTicketReservation.count({ where: { event: linkedEvents, status: "ACTIVE", expiresAt: { gt: now }, orderId: null } }),
   ]);
-  return legacy + orders + holds;
+  return orders + holds;
 }
 
 /**
- * Called from routes/bookings.ts immediately before reserving a new
- * TicketBooking row (inside the same locked transaction — see that
- * route's own comment for why payment/gateway creation happens afterward,
- * outside the lock). Scope: organizer-wide, across every exhibition the
- * organizer runs — see docs/PHASE_20C's Section 9 for why (Phase 20A's own
- * plan table presents this as a single flat number per plan, the same way
- * eventLimit inherently is, not "per exhibition").
- */
-export async function assertCanRegisterVisitor(tx: Prisma.TransactionClient, organizerId: string): Promise<void> {
-  const { subscription, plan } = await loadEntitlementContext(tx, organizerId);
-  assertSubscriptionEligible(subscription, plan.name);
-  if (plan.visitorLimit === null) return;
-
-  const count = await countVisitorUsage(tx, organizerId);
-  if (count >= plan.visitorLimit) {
-    throw new EntitlementError({
-      code: "PLAN_LIMIT_EXCEEDED",
-      resource: "visitor",
-      message: `Your ${plan.name} plan allows ${plan.visitorLimit.toLocaleString("en-IN")} visitor registrations.`,
-      currentUsage: count,
-      limit: plan.visitorLimit,
-      plan: plan.name,
-      action: "upgrade",
-    });
-  }
-}
-
-/**
- * The same organizer-wide visitor limit and subscription check as assertCanRegisterVisitor, for tickets sold through
- * the Event checkout (an Exhibition's Event). Called from POST /api/event-ticket-reservations inside the organizer
- * lock, before the hold is created. Counts everything that already holds a visitor slot: legacy ticket bookings plus
- * Event ticket orders still pending or paid plus unexpired reservations, so the cap is one number whichever checkout
- * sold the ticket. Only Exhibition-linked Events count and are checked (standalone events were never capped).
+ * The organizer-wide visitor limit and subscription check for tickets sold through the Event checkout (an
+ * Exhibition's Event). Called from POST /api/event-ticket-reservations inside the organizer lock, before the hold is
+ * created. Counts everything that already holds a visitor slot: Event ticket orders still pending or paid plus
+ * unexpired reservations. Only Exhibition-linked Events count and are checked (standalone events were never capped).
  */
 export async function assertCanReserveExhibitionEventTicket(tx: Prisma.TransactionClient, organizerId: string, now: Date = new Date()): Promise<void> {
   const { subscription, plan } = await loadEntitlementContext(tx, organizerId);

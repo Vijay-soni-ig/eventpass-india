@@ -69,7 +69,7 @@ test("a signed-in person can download their own data", async () => {
   const data = await r.json();
   assert.equal(data.user.email, email);
   assert.equal(data.user.passwordHash, undefined, "the password hash is never exported");
-  assert.ok(Array.isArray(data.ticketBookings));
+  assert.ok(Array.isArray(data.eventTicketOrders));
   assert.deepEqual(
     data.eventRegistrations.map((row: { id: string }) => row.id).sort(),
     [linkedRegistrationId, guestRegistrationId].sort(),

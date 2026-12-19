@@ -3,7 +3,7 @@ export type VisitorStatus = "active" | "checked_in" | "cancelled" | "refunded";
 
 export type VisitorRow = {
   id: string;
-  source: "ticket" | "booking";
+  source: "ticket";
   eventId: string | null;
   exhibitionId: string | null;
   eventName: string;
@@ -80,7 +80,7 @@ export function attendanceRate(counts: VisitorCounts): number | null {
 }
 
 /** Where the event's own page is: the event overview, or the exhibition workspace. */
-export function visitorEventPath(row: Pick<VisitorRow, "source" | "eventId" | "exhibitionId">): string | null {
+export function visitorEventPath(row: Pick<VisitorRow, "eventId" | "exhibitionId">): string | null {
   if (row.exhibitionId) return `/organizer/exhibitions/${row.exhibitionId}`;
   if (row.eventId) return `/organizer/events/${row.eventId}`;
   return null;

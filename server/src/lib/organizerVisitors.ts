@@ -5,12 +5,9 @@ import { escapeCsvCell } from "./csv";
 /**
  * The organizer's Visitors list: every ticket holder across their events.
  *
- * Two sources feed it. Tickets bought through the event checkout live in
- * `event_tickets` (one row per ticket, with its own holder); an exhibition sells
- * them on its linked event, so those rows carry the exhibition too. Exhibitions that
- * sold tickets before that checkout existed keep their `ticket_bookings`
- * (one row per booking, possibly for several people). Both are read through
- * one UNION so the list can be filtered, counted and paged in the database.
+ * Tickets live in `event_tickets` (one row per ticket, with its own holder); an
+ * exhibition sells them on its linked event, so those rows carry the exhibition
+ * too. The list is filtered, counted and paged in the database.
  */
 
 export const VISITOR_PAGE_SIZE = 25;
@@ -20,7 +17,7 @@ export const VISITOR_VIEWS = ["all", "checked_in", "not_checked_in", "cancelled"
 export type VisitorView = (typeof VISITOR_VIEWS)[number];
 export type VisitorStatus = "active" | "checked_in" | "cancelled" | "refunded";
 
-/** Which event the list is narrowed to: an event (new tickets) or an exhibition (older bookings). */
+/** Which event the list is narrowed to: an event, or an exhibition (through its linked event). */
 export type VisitorScope = { kind: "event"; id: string } | { kind: "exhibition"; id: string } | null;
 
 export type VisitorFilters = {
@@ -32,7 +29,7 @@ export type VisitorFilters = {
 
 export type VisitorRow = {
   id: string;
-  source: "ticket" | "booking";
+  source: "ticket";
   eventId: string | null;
   exhibitionId: string | null;
   eventName: string;
@@ -97,34 +94,6 @@ function visitorsSource(organizerIds: string[]) {
       LEFT JOIN exhibitions ex ON ex."eventId" = e.id
      WHERE e."organizerId" IN (${organizers})
        AND e."archivedAt" IS NULL
-    UNION ALL
-    SELECT b.id,
-           'booking'::text AS source,
-           x."eventId" AS "eventId",
-           x.id AS "exhibitionId",
-           x.name AS "eventName",
-           ty.name AS "ticketTypeName",
-           NULL::text AS "seatLabel",
-           b."attendeeName" AS name,
-           b."attendeeEmail" AS email,
-           b."attendeePhone" AS phone,
-           upper(left(b."qrCode", 8)) AS reference,
-           b.quantity AS quantity,
-           CASE
-             WHEN b."paymentStatus" = 'refunded' THEN 'refunded'
-             WHEN b."checkInStatus" THEN 'checked_in'
-             ELSE 'active'
-           END AS status,
-           b."checkInTime" AS "checkedInAt",
-           b."createdAt" AS "issuedAt",
-           b."paymentId" AS "paymentId"
-      FROM ticket_bookings b
-      JOIN exhibitions x ON x.id = b."exhibitionId"
-      LEFT JOIN events xe ON xe.id = x."eventId"
-      LEFT JOIN ticket_types ty ON ty.id = b."ticketTypeId"
-     WHERE x."organizerId" IN (${organizers})
-       AND (x."eventId" IS NULL OR xe."archivedAt" IS NULL)
-       AND b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')
   `;
 }
 

@@ -7,7 +7,7 @@ import { bootstrapOrganizer, setSubscription, cleanupOrganizers } from "./helper
 import {
   assertCanCreateExhibition,
   assertCanAddExhibitor,
-  assertCanRegisterVisitor,
+  assertCanReserveExhibitionEventTicket,
   assertCanCreateStall,
   assertCanInviteTeamMember,
   getOrganizerEntitlement,
@@ -102,7 +102,7 @@ test("entitlement checks reject outright for cancelled and expired subscriptions
 
   await setSubscription(organizerId, "growth", "expired");
   await assert.rejects(() => withTx((tx) => assertCanCreateStall(tx, organizerId, 1)), (err: unknown) => err instanceof EntitlementError && err.details.code === "SUBSCRIPTION_NOT_ELIGIBLE");
-  await assert.rejects(() => withTx((tx) => assertCanRegisterVisitor(tx, organizerId)), (err: unknown) => err instanceof EntitlementError && err.details.code === "SUBSCRIPTION_NOT_ELIGIBLE");
+  await assert.rejects(() => withTx((tx) => assertCanReserveExhibitionEventTicket(tx, organizerId)), (err: unknown) => err instanceof EntitlementError && err.details.code === "SUBSCRIPTION_NOT_ELIGIBLE");
 });
 
 test("a missing Subscription row throws loudly rather than granting unlimited access", async () => {

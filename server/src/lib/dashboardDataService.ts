@@ -155,8 +155,8 @@ async function resolveOrganizerWidget(
     }
     case "ORGANIZER_REVENUE_KPI": {
       // Gross = money collected, including amounts refunded later (refunds are reported separately).
-      // Stall bookings and legacy ticket bookings belong to the organizer's exhibitions whether or not
-      // the exhibition is linked to an Event, so they must not be limited to unlinked exhibitions.
+      // Stall bookings belong to the organizer's exhibitions whether or not the exhibition is linked to
+      // an Event, so they must not be limited to unlinked exhibitions.
       const exhibitionWhere: Prisma.ExhibitionWhereInput = {
         organizerId: ownerId,
         ...(filters.eventId ? { eventId: filters.eventId } : {}),
@@ -164,17 +164,11 @@ async function resolveOrganizerWidget(
       const exhibitions = await prisma.exhibition.findMany({ where: exhibitionWhere, select: { id: true } });
       const exhibitionIds = exhibitions.map((row) => row.id);
       const collectedStatuses: Array<"paid" | "refunded" | "partially_refunded"> = ["paid", "refunded", "partially_refunded"];
-      const [canonicalTicket, legacyTicket, stall] = await Promise.all([
+      const [ticket, stall] = await Promise.all([
         prisma.eventTicketOrder.aggregate({
           where: { event: eventWhere, status: { in: ["PAID", "REFUNDED"] }, createdAt: { gte: filters.from, lte: filters.to } },
           _sum: { totalAmount: true },
         }),
-        exhibitionIds.length
-          ? prisma.ticketBooking.aggregate({
-              where: { exhibitionId: { in: exhibitionIds }, paymentStatus: { in: collectedStatuses }, createdAt: { gte: filters.from, lte: filters.to } },
-              _sum: { amountPaid: true },
-            })
-          : Promise.resolve({ _sum: { amountPaid: null } }),
         exhibitionIds.length
           ? prisma.stallBooking.aggregate({
               where: { exhibitionId: { in: exhibitionIds }, paymentStatus: { in: collectedStatuses }, createdAt: { gte: filters.from, lte: filters.to } },
@@ -182,30 +176,18 @@ async function resolveOrganizerWidget(
             })
           : Promise.resolve({ _sum: { amountPaid: null } }),
       ]);
-      const value = Number(canonicalTicket._sum.totalAmount ?? 0) + Number(legacyTicket._sum.amountPaid ?? 0) + Number(stall._sum.amountPaid ?? 0);
+      const value = Number(ticket._sum.totalAmount ?? 0) + Number(stall._sum.amountPaid ?? 0);
       return { widgetId: definition.id, visualization: definition.visualization, status: value ? "READY" : "NO_DATA", metrics: { ORGANIZER_REVENUE_GROSS: metric(value, "CURRENCY") } };
     }
     case "ORGANIZER_ATTENDANCE_KPI": {
-      const legacyExhibitions = filters.eventId
-        ? []
-        : await prisma.exhibition.findMany({ where: { organizerId: ownerId, eventId: null }, select: { id: true } });
-      const legacyIds = legacyExhibitions.map((row) => row.id);
-      const [issuedCanonical, checkedCanonical, issuedLegacy, checkedLegacy] = await Promise.all([
+      const [issued, checkedIn] = await Promise.all([
         prisma.eventTicket.count({
           where: { event: eventWhere, status: { notIn: ["CANCELLED", "REFUNDED"] }, createdAt: { gte: filters.from, lte: filters.to } },
         }),
         prisma.eventTicket.count({
           where: { event: eventWhere, status: "USED", checkedInAt: { gte: filters.from, lte: filters.to } },
         }),
-        legacyIds.length
-          ? prisma.ticketBooking.count({ where: { exhibitionId: { in: legacyIds }, paymentStatus: "paid", createdAt: { gte: filters.from, lte: filters.to } } })
-          : Promise.resolve(0),
-        legacyIds.length
-          ? prisma.checkIn.count({ where: { ticketBooking: { exhibitionId: { in: legacyIds } }, scannedAt: { gte: filters.from, lte: filters.to } } })
-          : Promise.resolve(0),
       ]);
-      const issued = issuedCanonical + issuedLegacy;
-      const checkedIn = checkedCanonical + checkedLegacy;
       return { widgetId: definition.id, visualization: definition.visualization, status: issued ? "READY" : "NO_DATA", metrics: { ORGANIZER_ATTENDANCE_RATE: metric(pct(checkedIn, issued), "PERCENT", checkedIn, issued) } };
     }
     case "ORGANIZER_STALL_OCCUPANCY": {

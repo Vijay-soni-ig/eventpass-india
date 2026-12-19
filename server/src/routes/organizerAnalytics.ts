@@ -103,7 +103,6 @@ router.get("/attention", async (req, res) => {
             status: "FAILED",
             payment: {
               OR: [
-                { ticketBooking: { exhibition: { organizerId: { in: paymentIds } } } },
                 { eventTicketOrder: { event: { organizerId: { in: paymentIds } } } },
                 { stallBooking: { exhibition: { organizerId: { in: paymentIds } } } },
               ],

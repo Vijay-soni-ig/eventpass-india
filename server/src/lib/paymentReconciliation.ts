@@ -30,7 +30,7 @@ export interface PaymentReconciliationReport {
 /**
  * Internal financial-integrity reconciliation. This intentionally does not
  * pretend to reconcile against a gateway's remote ledger; it reconciles the
- * local Payment, EventTicketOrder, TicketBooking, StallBooking and Refund
+ * local Payment, EventTicketOrder, StallBooking and Refund
  * state machines so operational mismatches are surfaced before they become
  * customer-facing or accounting problems.
  */
@@ -50,7 +50,6 @@ export async function reconcilePayments(params: {
     take: limit,
     include: {
       eventTicketOrder: { select: { id: true, status: true, totalAmount: true } },
-      ticketBooking: { select: { id: true, paymentStatus: true } },
       stallBooking: { select: { id: true, paymentStatus: true } },
       refunds: { select: { id: true, amount: true, status: true, providerRefundId: true } },
     },
@@ -99,16 +98,6 @@ export async function reconcilePayments(params: {
           message: `Payment is ${payment.status} while EventTicketOrder is ${eventOrder.status}; expected ${expectedOrderStatus}.`,
         });
       }
-    }
-
-    if (payment.ticketBooking && payment.ticketBooking.paymentStatus !== payment.status) {
-      findings.push({
-        code: "LEGACY_TICKET_PAYMENT_STATUS_MISMATCH",
-        severity: "CRITICAL",
-        paymentId,
-        orderId: null,
-        message: `Payment is ${payment.status} while TicketBooking is ${payment.ticketBooking.paymentStatus}.`,
-      });
     }
 
     if (payment.stallBooking && payment.stallBooking.paymentStatus !== payment.status) {

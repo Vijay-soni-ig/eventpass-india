@@ -6,6 +6,7 @@ import { bootstrapOrganizer, bookFreeTicket, cleanupOrganizers } from "./helpers
 import { describeSchedule, scheduleChanged } from "../src/lib/eventScheduleChange";
 import { renderNotificationTemplate } from "../src/lib/notificationTemplates";
 import { runDispatcherTick } from "../src/lib/notificationDispatcher";
+import { convertLegacyTicketBookings } from "../src/lib/legacyTicketConversion";
 
 /**
  * When a published event moves, ticket holders, registrants and exhibitors must be told, not only
@@ -141,6 +142,8 @@ test("moving a live exhibition tells ticket holders", async () => {
   const ticketType = await prisma.ticketType.findFirstOrThrow({ where: { exhibitionId } });
   const visitor = await bookFreeTicket(baseUrl, exhibitionId, ticketType.id, "schedule", ts);
   userIds.push(visitor.userId);
+  // The ticket as it exists today: an Event ticket order on the exhibition's Event.
+  assert.equal((await convertLegacyTicketBookings({ bookingId: visitor.body.booking.id })).converted, 1);
 
   const nextMonth = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
   const res = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${organizer.token}` }, body: JSON.stringify({ startDate: nextMonth, endDate: nextMonth }) });

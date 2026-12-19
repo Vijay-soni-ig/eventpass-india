@@ -87,7 +87,7 @@ export interface EventSummary {
   paidOrders: number;
   /** Null when the member has no payment:view permission. */
   money: { grossPaid: number; refundedAmount: number; net: number } | null;
-  exhibition: { confirmedStallBookings: number; paidVisitorTickets: number } | null;
+  exhibition: { confirmedStallBookings: number } | null;
 }
 
 export const eventSummaryQueryKey = (id: string | undefined) => ["event", id, "summary"] as const;

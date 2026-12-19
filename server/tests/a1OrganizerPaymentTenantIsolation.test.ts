@@ -94,7 +94,7 @@ test("organizer payment reads and refund mutations remain tenant-scoped", async 
   });
   assert.equal(list.status, 200);
   const listBody = await list.json();
-  assert.equal(listBody.ticketBookings.some((booking: { paymentId: string | null }) => booking.paymentId === paymentId), false);
+  assert.equal("ticketBookings" in listBody, false);
   assert.equal(listBody.bookings.some((booking: { paymentId: string | null }) => booking.paymentId === paymentId), false);
   assert.equal(listBody.eventTicketOrders.some((o: { paymentId: string }) => o.paymentId === paymentId), false);
 

@@ -35,10 +35,10 @@ import {
   usePlatformVisitorAudit,
 } from "@/hooks/platform/usePlatformAdmin";
 
-/** A purchase: an Event checkout order or an older exhibition booking. */
+/** A purchase: an Event checkout order. */
 interface PurchaseRow {
   id: string;
-  source: "booking" | "order";
+  source: "order";
   eventName: string;
   exhibitionId: string | null;
   ticketTypes: string;
@@ -171,7 +171,7 @@ export default function PlatformVisitorDetail() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {tickets.map((t) => (
-                    <tr key={`${t.source}-${t.id}`}>
+                    <tr key={t.id}>
                       <td className="p-3 text-sm font-medium">
                         {t.exhibitionId ? (
                           <Link to={`/platform/exhibitions/${t.exhibitionId}`} className="hover:text-primary">

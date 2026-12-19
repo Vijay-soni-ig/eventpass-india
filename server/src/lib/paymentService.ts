@@ -167,7 +167,7 @@ async function applyPaymentOutcomeInner(
     await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
-      include: { ticketBooking: true, eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, addOnPurchase: true, homepageBanner: true },
+      include: { eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, addOnPurchase: true, homepageBanner: true },
     });
     if (!payment) return { applied: false as const, reason: "PAYMENT_NOT_FOUND" as const };
 
@@ -241,17 +241,6 @@ async function applyPaymentOutcomeInner(
       }
     }
 
-    // A cancelled exhibition sells nothing. Its open ticket holds and stall
-    // holds are released when it is cancelled (lib/eventCancellation.ts); a
-    // legacy exhibition ticket has no hold, so check the exhibition itself.
-    if (payment.ticketBooking && nextStatus === "paid" && !requiresRefund) {
-      const exhibition = await tx.exhibition.findUnique({ where: { id: payment.ticketBooking.exhibitionId }, select: { status: true } });
-      if (exhibition?.status === "cancelled") {
-        requiresRefund = true;
-        refundReason = "Payment was captured after the exhibition was cancelled";
-      }
-    }
-
     const updatedPayment = await tx.payment.update({
       where: { id: payment.id },
       data: {
@@ -295,13 +284,6 @@ async function applyPaymentOutcomeInner(
 
     if (payment.homepageBanner) {
       await applyBannerPaymentOutcome(tx, payment.homepageBanner, nextStatus, payment.id);
-    }
-
-    if (payment.ticketBooking) {
-      await tx.ticketBooking.update({
-        where: { id: payment.ticketBooking.id },
-        data: { paymentStatus: nextStatus === "cancelled" ? "cancelled" : nextStatus },
-      });
     }
 
     if (payment.stallBooking) {

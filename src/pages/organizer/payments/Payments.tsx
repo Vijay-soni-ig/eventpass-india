@@ -198,7 +198,7 @@ export default function OrganizerPayments() {
                                 Refund
                               </Button>
                             ) : canManage && !row.canRefund && (row.status === "paid" || row.status === "partially_refunded") ? (
-                              <span className="text-xs text-muted-foreground">{row.type === "order" ? "Some tickets used · refund others from Visitors" : "Checked in"}</span>
+                              <span className="text-xs text-muted-foreground">Some tickets used · refund others from Visitors</span>
                             ) : null}
                           </td>
                         </tr>

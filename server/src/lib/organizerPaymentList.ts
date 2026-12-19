@@ -3,10 +3,9 @@ import type { VisitorScope } from "./organizerVisitors";
 import { escapeCsvCell } from "./csv";
 
 /**
- * The organizer's Payments list, filtered, counted, totalled and paged in the database. Three kinds of payment:
- * Event checkout orders (every event type, and the Event behind each exhibition), an exhibition's older ticket
- * bookings, and stall bookings. Before this the page downloaded every payment the organizer ever took and paged it
- * in the browser.
+ * The organizer's Payments list, filtered, counted, totalled and paged in the database. Two kinds of payment:
+ * Event checkout orders (every event type, and the Event behind each exhibition) and stall bookings. Before this
+ * the page downloaded every payment the organizer ever took and paged it in the browser.
  */
 
 export const PAYMENT_PAGE_SIZE = 25;
@@ -18,7 +17,7 @@ export type PaymentFilters = { organizerIds: string[]; scope: VisitorScope; sear
 
 export type OrganizerPaymentRow = {
   key: string;
-  type: "order" | "ticket" | "stall";
+  type: "order" | "stall";
   paymentId: string | null;
   who: string;
   eventKey: string;
@@ -67,19 +66,6 @@ function paymentsSource(organizerIds: string[]) {
          WHERE r."orderId" = o.id AND r.quantity > 0
       ) lines ON TRUE
      WHERE e."organizerId" IN (${organizers})
-    UNION ALL
-    SELECT 'ticket-' || b.id, 'ticket', p.id,
-           COALESCE(b."attendeeName", b."attendeeEmail", '—'),
-           'exhibition:' || x.id, x.name, COALESCE(ty.name, 'Ticket'),
-           COALESCE(p.amount, b."amountPaid")::numeric, COALESCE(p."refundedAmount", 0)::numeric,
-           COALESCE(p.status::text, b."paymentStatus"::text), b."createdAt",
-           COALESCE(p."providerPaymentId", p."providerOrderId", upper(left(COALESCE(p.id, b.id), 8))),
-           TRUE, NOT b."checkInStatus"
-      FROM ticket_bookings b
-      JOIN exhibitions x ON x.id = b."exhibitionId"
-      LEFT JOIN ticket_types ty ON ty.id = b."ticketTypeId"
-      LEFT JOIN payments p ON p.id = b."paymentId"
-     WHERE x."organizerId" IN (${organizers})
     UNION ALL
     SELECT 'stall-' || sb.id, 'stall', p.id,
            COALESCE(biz."companyName", '—'),
@@ -164,7 +150,7 @@ export async function listPayments(db: Queryable, filters: PaymentFilters, optio
   return rows.map((row) => ({ ...row, amount: Number(row.amount), refundedAmount: Number(row.refundedAmount) }));
 }
 
-const TYPE_LABEL: Record<OrganizerPaymentRow["type"], string> = { order: "Ticket order", ticket: "Exhibition ticket", stall: "Stall" };
+const TYPE_LABEL: Record<OrganizerPaymentRow["type"], string> = { order: "Ticket order", stall: "Stall" };
 const STATUS_LABEL: Record<string, string> = {
   paid: "Paid",
   partially_refunded: "Part refunded",

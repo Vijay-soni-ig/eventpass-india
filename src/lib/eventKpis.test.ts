@@ -22,17 +22,9 @@ describe("eventKpis", () => {
   });
 
   it("hides money from members without payment access and adds stalls for exhibitions", () => {
-    const tiles = eventKpis({ ...base, money: null, exhibition: { confirmedStallBookings: 4, paidVisitorTickets: 0 } });
+    const tiles = eventKpis({ ...base, money: null, exhibition: { confirmedStallBookings: 4 } });
     expect(tiles.some((t) => t.key === "sales")).toBe(false);
     expect(tiles.find((t) => t.key === "stalls")?.value).toBe("4");
-  });
-});
-
-describe("eventKpis for exhibitions", () => {
-  it("counts tickets sold at the exhibition checkout as sold", () => {
-    const tiles = eventKpis({ ...base, tickets: { sold: 0, active: 0, used: 0, cancelled: 0, refunded: 0 }, exhibition: { confirmedStallBookings: 1, paidVisitorTickets: 3 } });
-    expect(tiles[0].value).toBe("3");
-    expect(tiles[2].hint).toBe("of 3 tickets");
   });
 });
 

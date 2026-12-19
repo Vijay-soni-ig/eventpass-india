@@ -33,12 +33,11 @@ export async function organizerIdForPayment(paymentId: string): Promise<string |
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
     select: {
-      ticketBooking: { select: { exhibition: { select: { organizerId: true } } } },
       eventTicketOrder: { select: { event: { select: { organizerId: true } } } },
       stallBooking: { select: { exhibition: { select: { organizerId: true } } } },
     },
   });
-  return payment?.ticketBooking?.exhibition.organizerId ?? payment?.eventTicketOrder?.event.organizerId ?? payment?.stallBooking?.exhibition.organizerId ?? null;
+  return payment?.eventTicketOrder?.event.organizerId ?? payment?.stallBooking?.exhibition.organizerId ?? null;
 }
 
 /** Records one dispute event. Safe to call again with the same or an older event. */
@@ -112,7 +111,6 @@ export async function listOrganizerDisputes(organizerIds: string[]) {
       OR: [
         { payment: { eventTicketOrder: { event: { organizerId: { in: organizerIds } } } } },
         { payment: { stallBooking: { exhibition: { organizerId: { in: organizerIds } } } } },
-        { payment: { ticketBooking: { exhibition: { organizerId: { in: organizerIds } } } } },
       ],
     },
     orderBy: [{ respondBy: "asc" }, { createdAt: "desc" }],
@@ -123,7 +121,6 @@ export async function listOrganizerDisputes(organizerIds: string[]) {
           id: true, amount: true, currency: true,
           eventTicketOrder: { select: { event: { select: { title: true } } } },
           stallBooking: { select: { exhibition: { select: { name: true } } } },
-          ticketBooking: { select: { exhibition: { select: { name: true } } } },
         },
       },
     },
@@ -138,6 +135,6 @@ export async function listOrganizerDisputes(organizerIds: string[]) {
     createdAt: row.createdAt,
     amount: row.amount ?? row.payment.amount,
     currency: row.currency ?? row.payment.currency,
-    title: row.payment.eventTicketOrder?.event.title ?? row.payment.stallBooking?.exhibition.name ?? row.payment.ticketBooking?.exhibition.name ?? "",
+    title: row.payment.eventTicketOrder?.event.title ?? row.payment.stallBooking?.exhibition.name ?? "",
   }));
 }

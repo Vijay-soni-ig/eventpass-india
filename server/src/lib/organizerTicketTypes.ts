@@ -8,8 +8,7 @@ import { prisma } from "./prisma";
  * Conferences and other events keep their types as `event_ticket_types`.
  * Exhibitions keep theirs as `ticket_types`; each is mirrored onto the
  * exhibition's linked event (`legacyTicketTypeId`), which is what the checkout
- * sells. An exhibition type therefore counts its older bookings plus the
- * orders on its mirror.
+ * sells. An exhibition type therefore counts the orders on its mirror.
  *
  * Revenue is what buyers paid (after promo discounts) minus refunds — the same
  * figure the event overview and analytics show as net ticket revenue. A mixed
@@ -46,7 +45,6 @@ type Sales = { sold: number; held: number; revenue: number };
 const NO_SALES: Sales = { sold: 0, held: 0, revenue: 0 };
 
 type EventSalesRow = { id: string; sold: bigint | number; held: bigint | number; gross: Prisma.Decimal | number | string; refunded: Prisma.Decimal | number | string };
-type LegacySalesRow = { id: string; sold: bigint | number; gross: Prisma.Decimal | number | string; refunded: Prisma.Decimal | number | string };
 
 export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<string, Sales>> {
   if (typeIds.length === 0) return new Map();
@@ -86,21 +84,6 @@ export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<
     held: Number(row.held),
     revenue: Number(row.gross) - Number(row.refunded),
   }]));
-}
-
-export async function legacyTypeSales(typeIds: string[]): Promise<Map<string, Sales>> {
-  if (typeIds.length === 0) return new Map();
-  const rows = await prisma.$queryRaw<LegacySalesRow[]>`
-    SELECT b."ticketTypeId" AS id,
-           COALESCE(SUM(b.quantity) FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded')), 0)::bigint AS sold,
-           COALESCE(SUM(b."amountPaid") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric AS gross,
-           COALESCE(SUM(p."refundedAmount") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric AS refunded
-      FROM ticket_bookings b
-      LEFT JOIN payments p ON p.id = b."paymentId"
-     WHERE b."ticketTypeId" IN (${Prisma.join(typeIds)})
-     GROUP BY b."ticketTypeId"
-  `;
-  return new Map(rows.map((row) => [row.id, { sold: Number(row.sold), held: 0, revenue: Number(row.gross) - Number(row.refunded) }]));
 }
 
 export function saleStatus(input: {
@@ -147,10 +130,7 @@ export async function listOrganizerTicketTypes(organizerIds: string[], moneyOrga
   ]);
 
   const mirrorIds = exhibitionTypes.flatMap((type) => (type.eventTicketType ? [type.eventTicketType.id] : []));
-  const [eventSales, legacySales] = await Promise.all([
-    eventTypeSales([...eventTypes.map((type) => type.id), ...mirrorIds], now),
-    legacyTypeSales(exhibitionTypes.map((type) => type.id)),
-  ]);
+  const eventSales = await eventTypeSales([...eventTypes.map((type) => type.id), ...mirrorIds], now);
 
   const rows: OrganizerTicketTypeRow[] = [];
   for (const type of eventTypes) {
@@ -188,10 +168,9 @@ export async function listOrganizerTicketTypes(organizerIds: string[], moneyOrga
 
   for (const type of exhibitionTypes) {
     const mirror = type.eventTicketType;
-    const legacy = legacySales.get(type.id) ?? NO_SALES;
-    const modern = (mirror && eventSales.get(mirror.id)) || NO_SALES;
-    const sold = legacy.sold + modern.sold;
-    const held = modern.held;
+    const sales = (mirror && eventSales.get(mirror.id)) || NO_SALES;
+    const sold = sales.sold;
+    const held = sales.held;
     const exhibitionClosed = type.exhibition.status === "completed" || type.exhibition.status === "cancelled"
       || type.exhibition.event?.status === "CANCELLED" || type.exhibition.event?.status === "COMPLETED";
     rows.push({
@@ -208,7 +187,7 @@ export async function listOrganizerTicketTypes(organizerIds: string[], moneyOrga
       sold,
       held,
       remaining: Math.max(0, type.quantity - sold - held),
-      revenue: showMoney.has(type.exhibition.organizerId) ? round2(legacy.revenue + modern.revenue) : null,
+      revenue: showMoney.has(type.exhibition.organizerId) ? round2(sales.revenue) : null,
       status: saleStatus({
         off: !type.visible || (mirror ? mirror.status !== "ACTIVE" : false),
         closed: exhibitionClosed,
@@ -227,12 +206,10 @@ export async function listOrganizerTicketTypes(organizerIds: string[], moneyOrga
   return rows;
 }
 
-/** Tickets sold for one exhibition ticket type: its older bookings plus paid orders on its event mirror, less refunds. */
+/** Tickets sold for one exhibition ticket type: paid orders on its event mirror, less refunds. */
 export async function exhibitionTicketTypeSold(ticketTypeId: string, now = new Date()): Promise<number> {
   const mirror = await prisma.eventTicketType.findUnique({ where: { legacyTicketTypeId: ticketTypeId }, select: { id: true } });
-  const [legacy, modern] = await Promise.all([
-    legacyTypeSales([ticketTypeId]),
-    mirror ? eventTypeSales([mirror.id], now) : Promise.resolve(new Map<string, Sales>()),
-  ]);
-  return (legacy.get(ticketTypeId)?.sold ?? 0) + (mirror ? (modern.get(mirror.id)?.sold ?? 0) : 0);
+  if (!mirror) return 0;
+  const sales = await eventTypeSales([mirror.id], now);
+  return sales.get(mirror.id)?.sold ?? 0;
 }

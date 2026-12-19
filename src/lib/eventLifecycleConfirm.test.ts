@@ -8,7 +8,7 @@ const summary = (overrides: Partial<EventSummary> = {}): EventSummary => ({
   checkIns: 12,
   paidOrders: 150,
   money: { grossPaid: 190000, refundedAmount: 6000, net: 184000 },
-  exhibition: { confirmedStallBookings: 14, paidVisitorTickets: 0 },
+  exhibition: { confirmedStallBookings: 14 },
   ...overrides,
 });
 

@@ -52,10 +52,10 @@ interface ParticipationRow {
   status: string;
   business: { id: string; companyName: string | null; kycStatus: string };
 }
-/** One ticket holder, from the Event checkout or an older booking (the organizer Visitors list's row). */
+/** One ticket holder (the organizer Visitors list's row). */
 interface VisitorRow {
   id: string;
-  source: "ticket" | "booking";
+  source: "ticket";
   name: string | null;
   email: string | null;
   ticketTypeName: string | null;
@@ -463,7 +463,7 @@ export default function PlatformExhibitionDetail() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {visitors.map((v) => (
-                    <tr key={`${v.source}-${v.id}`}>
+                    <tr key={v.id}>
                       <td className="p-3 text-sm">
                         <p className="font-medium">{v.name || "Name not given"}</p>
                         {v.email && <p className="text-xs text-muted-foreground break-all">{v.email}</p>}

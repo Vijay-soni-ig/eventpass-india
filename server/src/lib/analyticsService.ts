@@ -117,9 +117,6 @@ export async function getOrganizerDashboard(
     confirmedExhibitors,
     totalExhibitorsAllStatuses,
     stallStats,
-    legacyTotalVisitors,
-    legacyTotalCheckIns,
-    ticketRevenueAgg,
     stallRevenueAgg,
     leadStats,
     linkedEvents,
@@ -134,20 +131,6 @@ export async function getOrganizerDashboard(
       where: { exhibition: exhibitionScope },
       _count: { _all: true },
     }),
-    prisma.ticketBooking.count({
-      where: { exhibition: exhibitionScope, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) },
-    }),
-    prisma.checkIn.count({
-      where: {
-        ticketBooking: { exhibition: exhibitionScope, ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) },
-      },
-    }),
-    includeRevenue
-      ? prisma.ticketBooking.aggregate({
-          where: { exhibition: revenueExhibitionScope, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) },
-          _sum: { amountPaid: true },
-        })
-      : null,
     includeRevenue
       ? prisma.stallBooking.aggregate({
           where: { exhibition: revenueExhibitionScope, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) },
@@ -242,16 +225,14 @@ export async function getOrganizerDashboard(
       })()
     : { visitors: 0, checkIns: 0, attendedVisitors: 0, ticketRevenue: 0 };
 
-  const totalVisitors = legacyTotalVisitors + linkedEventMetrics.visitors;
-  const totalCheckIns = legacyTotalCheckIns + linkedEventMetrics.checkIns;
+  const totalVisitors = linkedEventMetrics.visitors;
+  const totalCheckIns = linkedEventMetrics.checkIns;
   const activeExhibitions = activeEventExhibitions + activeLegacyExhibitions;
   const totalStalls = stallStats.reduce((sum, s) => sum + s._count._all, 0);
   const occupiedStalls = stallStats.filter((s) => s.status === "sold" || s.status === "reserved").reduce((sum, s) => sum + s._count._all, 0);
-  const attendanceRate = totalVisitors > 0 ? Math.min(1, (legacyTotalCheckIns + linkedEventMetrics.attendedVisitors) / totalVisitors) : 0;
+  const attendanceRate = totalVisitors > 0 ? Math.min(1, linkedEventMetrics.attendedVisitors / totalVisitors) : 0;
 
-  const ticketRevenue = includeRevenue
-    ? Number(ticketRevenueAgg?._sum.amountPaid ?? 0) + linkedEventMetrics.ticketRevenue
-    : null;
+  const ticketRevenue = includeRevenue ? linkedEventMetrics.ticketRevenue : null;
   const stallRevenue = includeRevenue ? Number(stallRevenueAgg?._sum.amountPaid ?? 0) : null;
   const totalRevenue = includeRevenue ? (ticketRevenue ?? 0) + (stallRevenue ?? 0) : null;
 
@@ -291,42 +272,6 @@ interface DaySeriesRow {
   day: Date;
   count: bigint | number;
 }
-
-async function daySeries(table: "ticket_bookings", exhibitionId: string, range?: DateRange) {
-  const rows = await prisma.$queryRaw<DaySeriesRow[]>`
-    SELECT date_trunc('day', "createdAt")::date AS day, COUNT(*)::int AS count
-    FROM ${Prisma.raw(table)}
-    WHERE "exhibitionId" = ${exhibitionId} AND "paymentStatus" = 'paid'
-    ${dateRangeClause('"createdAt"', range)}
-    GROUP BY day ORDER BY day
-  `;
-  return rows.map((r) => ({ date: r.day.toISOString().slice(0, 10), count: Number(r.count) }));
-}
-
-async function checkInDaySeries(exhibitionId: string, range?: DateRange) {
-  const rows = await prisma.$queryRaw<DaySeriesRow[]>`
-    SELECT date_trunc('day', ci."scannedAt")::date AS day, COUNT(*)::int AS count
-    FROM check_ins ci
-    JOIN ticket_bookings tb ON tb.id = ci."ticketBookingId"
-    WHERE tb."exhibitionId" = ${exhibitionId}
-    ${dateRangeClause('ci."scannedAt"', range)}
-    GROUP BY day ORDER BY day
-  `;
-  return rows.map((r) => ({ date: r.day.toISOString().slice(0, 10), count: Number(r.count) }));
-}
-
-async function peakEntryHours(exhibitionId: string, range?: DateRange) {
-  const rows = await prisma.$queryRaw<{ hour: number; count: bigint | number }[]>`
-    SELECT EXTRACT(HOUR FROM ci."scannedAt")::int AS hour, COUNT(*)::int AS count
-    FROM check_ins ci
-    JOIN ticket_bookings tb ON tb.id = ci."ticketBookingId"
-    WHERE tb."exhibitionId" = ${exhibitionId}
-    ${dateRangeClause('ci."scannedAt"', range)}
-    GROUP BY hour ORDER BY hour
-  `;
-  return rows.map((r) => ({ hour: Number(r.hour), count: Number(r.count) }));
-}
-
 
 async function linkedEventOrderDaySeries(eventId: string, exhibitionId: string, range?: DateRange) {
   const rows = await prisma.$queryRaw<DaySeriesRow[]>`
@@ -421,22 +366,6 @@ async function linkedEventTicketSales(
   `;
 }
 
-function mergeDaySeries(...series: Array<Array<{ date: string; count: number }>>) {
-  const totals = new Map<string, number>();
-  for (const rows of series) {
-    for (const row of rows) totals.set(row.date, (totals.get(row.date) ?? 0) + row.count);
-  }
-  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, count]) => ({ date, count }));
-}
-
-function mergeHourSeries(...series: Array<Array<{ hour: number; count: number }>>) {
-  const totals = new Map<number, number>();
-  for (const rows of series) {
-    for (const row of rows) totals.set(row.hour, (totals.get(row.hour) ?? 0) + row.count);
-  }
-  return [...totals.entries()].sort(([a], [b]) => a - b).map(([hour, count]) => ({ hour, count }));
-}
-
 export interface ExhibitionAnalyticsOptions extends DateRange {
   includeRevenue: boolean;
   includeLeads: boolean;
@@ -451,43 +380,27 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
   const linkedEventId = exhibitionLink?.eventId ?? null;
 
   const [
-    legacyVisitorsOverTime,
-    eventVisitorsOverTime,
-    legacyCheckInsOverTime,
-    eventCheckInsOverTime,
-    legacyPeakEntryPeriods,
-    eventPeakEntryPeriods,
+    visitorsOverTime,
+    checkInsOverTime,
+    peakEntryPeriods,
     ticketTypeSales,
     eventTicketSales,
     stallStats,
     exhibitorsCount,
-    ticketRevenueAgg,
     stallRevenueAgg,
     leadsByStatus,
     leadsPerExhibitor,
   ] = await Promise.all([
-    daySeries("ticket_bookings", exhibitionId, range),
     linkedEventId ? linkedEventOrderDaySeries(linkedEventId, exhibitionId, range) : Promise.resolve([]),
-    checkInDaySeries(exhibitionId, range),
     linkedEventId ? linkedEventCheckInDaySeries(linkedEventId, exhibitionId, range) : Promise.resolve([]),
-    peakEntryHours(exhibitionId, range),
     linkedEventId ? linkedEventPeakEntryHours(linkedEventId, exhibitionId, range) : Promise.resolve([]),
     prisma.ticketType.findMany({
       where: { exhibitionId },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        quantity: true,
-        bookings: { where: { paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) }, select: { quantity: true, amountPaid: true } },
-      },
+      select: { id: true, name: true, quantity: true },
     }),
     linkedEventId ? linkedEventTicketSales(linkedEventId, exhibitionId, range, opts.includeRevenue) : Promise.resolve([]),
     prisma.stall.groupBy({ by: ["status"], where: { exhibitionId }, _count: { _all: true } }),
     prisma.exhibitionExhibitor.count({ where: { exhibitionId, status: "confirmed" } }),
-    opts.includeRevenue
-      ? prisma.ticketBooking.aggregate({ where: { exhibitionId, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) }, _sum: { amountPaid: true } })
-      : null,
     opts.includeRevenue
       ? prisma.stallBooking.aggregate({ where: { exhibitionId, paymentStatus: "paid", ...(bookingCreatedAt ? { createdAt: bookingCreatedAt } : {}) }, _sum: { amountPaid: true } })
       : null,
@@ -499,9 +412,6 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
       : null,
   ]);
 
-  const visitorsOverTime = mergeDaySeries(legacyVisitorsOverTime, eventVisitorsOverTime);
-  const checkInsOverTime = mergeDaySeries(legacyCheckInsOverTime, eventCheckInsOverTime);
-  const peakEntryPeriods = mergeHourSeries(legacyPeakEntryPeriods, eventPeakEntryPeriods);
   const eventSalesByTicketType = new Map(eventTicketSales.map((row) => [row.ticketTypeId, row]));
   const ticketSales = ticketTypeSales.map((t) => {
     const eventSales = eventSalesByTicketType.get(t.id);
@@ -509,11 +419,9 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
       ticketTypeId: t.id,
       name: t.name,
       capacity: t.quantity,
-      sold: t.bookings.reduce((sum, b) => sum + b.quantity, 0) + Number(eventSales?.sold ?? 0),
+      sold: Number(eventSales?.sold ?? 0),
       // Financial fields must honor the caller's payment:view permission.
-      revenue: opts.includeRevenue
-        ? t.bookings.reduce((sum, b) => sum + Number(b.amountPaid), 0) + Number(eventSales?.revenue ?? 0)
-        : null,
+      revenue: opts.includeRevenue ? Number(eventSales?.revenue ?? 0) : null,
     };
   });
 
@@ -552,11 +460,8 @@ export async function getExhibitionAnalytics(exhibitionId: string, opts: Exhibit
     topExhibitors = leadsBreakdown.slice(0, 5);
   }
 
-  const eventTicketRevenue = opts.includeRevenue
-    ? eventTicketSales.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0)
-    : 0;
   const ticketRevenue = opts.includeRevenue
-    ? Number(ticketRevenueAgg?._sum.amountPaid ?? 0) + eventTicketRevenue
+    ? eventTicketSales.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0)
     : null;
   const stallRevenue = opts.includeRevenue ? Number(stallRevenueAgg?._sum.amountPaid ?? 0) : null;
 
@@ -673,17 +578,17 @@ function previousRange(from: Date, to: Date): { from: Date; to: Date } {
   return { from: new Date(from.getTime() - spanMs), to: new Date(from.getTime()) };
 }
 
-// Every revenue query below (the time series, top exhibitions, top
-// organizers) is built on this SAME "paid revenue by exhibition" union —
-// Payment rows with status='paid', reached via TicketBooking.paymentId or
-// StallBooking.paymentId — so every widget on the dashboard agrees on what
-// "revenue" means. See Payment's own schema comment for why this table
-// (not the legacy TicketBooking/StallBooking.amountPaid fields) is the
+// Top exhibitions and top organizers share this "paid revenue by exhibition"
+// union — paid Payment rows of the exhibition's Event ticket orders (its
+// linked event) and of its stall bookings — so both widgets agree on what
+// "revenue" means. Payment, not the bookings' amountPaid fields, is the
 // source of truth here.
 const PAID_REVENUE_BY_EXHIBITION_CTE = Prisma.sql`
   paid AS (
-    SELECT tb."exhibitionId" AS exhibition_id, p.amount, p."createdAt"
-    FROM payments p JOIN ticket_bookings tb ON tb."paymentId" = p.id
+    SELECT e.id AS exhibition_id, p.amount, p."createdAt"
+    FROM payments p
+    JOIN event_ticket_orders o ON o."paymentId" = p.id
+    JOIN exhibitions e ON e."eventId" = o."eventId"
     WHERE p.status = 'paid'
     UNION ALL
     SELECT sb."exhibitionId" AS exhibition_id, p.amount, p."createdAt"
@@ -727,19 +632,11 @@ interface RevenueSeriesRow {
 
 const EXHIBITION_STATUSES = ["draft", "live", "paused", "completed", "cancelled"] as const;
 
-/**
- * People who bought tickets in a period, through either checkout (older bookings paid or part-refunded, Event
- * orders paid). The same rule as the organizer and exhibition sales totals.
- */
+/** People who bought tickets (a paid Event order) in a period. */
 async function countBuyersInPeriod(from: Date, to: Date): Promise<number> {
   const rows = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
-    SELECT COUNT(*) AS count FROM (
-      SELECT "buyerUserId" AS user_id FROM ticket_bookings
-       WHERE "buyerUserId" IS NOT NULL AND "paymentStatus" IN ('paid', 'partially_refunded') AND "createdAt" BETWEEN ${from} AND ${to}
-      UNION
-      SELECT "userId" FROM event_ticket_orders
-       WHERE status = 'PAID' AND "createdAt" BETWEEN ${from} AND ${to}
-    ) buyers
+    SELECT COUNT(DISTINCT "userId") AS count FROM event_ticket_orders
+     WHERE status = 'PAID' AND "createdAt" BETWEEN ${from} AND ${to}
   `);
   return Number(rows[0]?.count ?? 0);
 }
@@ -862,9 +759,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
         FROM exhibition_exhibitors GROUP BY "exhibitionId"
       ),
       visitor_counts AS (
-        SELECT "exhibitionId", COUNT(DISTINCT "buyerUserId")::int AS visitors
-        FROM ticket_bookings WHERE "paymentStatus" = 'paid' AND "buyerUserId" IS NOT NULL
-        GROUP BY "exhibitionId"
+        SELECT x.id AS "exhibitionId", COUNT(DISTINCT o."userId")::int AS visitors
+        FROM event_ticket_orders o JOIN exhibitions x ON x."eventId" = o."eventId"
+        WHERE o.status = 'PAID'
+        GROUP BY x.id
       )
       SELECT e.id,
         COALESCE(ev.title, e.name) AS name,
@@ -897,9 +795,9 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
         GROUP BY e."organizerId"
       ),
       visitor_counts AS (
-        SELECT e."organizerId" AS organizer_id, COUNT(DISTINCT tb."buyerUserId")::int AS visitors
-        FROM ticket_bookings tb JOIN exhibitions e ON e.id = tb."exhibitionId"
-        WHERE tb."paymentStatus" = 'paid' AND tb."buyerUserId" IS NOT NULL
+        SELECT e."organizerId" AS organizer_id, COUNT(DISTINCT o."userId")::int AS visitors
+        FROM event_ticket_orders o JOIN exhibitions e ON e."eventId" = o."eventId"
+        WHERE o.status = 'PAID'
         GROUP BY e."organizerId"
       )
       SELECT o.id, o.name, o.suspended,

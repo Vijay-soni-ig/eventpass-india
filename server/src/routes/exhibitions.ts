@@ -208,7 +208,7 @@ router.get("/", async (req, res) => {
             },
           },
           event: { select: { id: true } },
-          _count: { select: { ticketBookings: true, stallBookings: true } },
+          _count: { select: { stallBookings: true } },
         },
         orderBy: { createdAt: "desc" },
       })
@@ -605,27 +605,19 @@ router.put("/:id", exhibitionMutationRateLimit, async (req, res) => {
   try {
     assertValidDateOrder(finalStartDate, finalEndDate);
 
-    // Phase 23.5 — a date change on an exhibition that already has real
-    // ticket bookings must not strand an existing booking's chosen visitDate
-    // outside the new [startDate, endDate] window (a visitor holding a
-    // ticket for a date the event no longer covers). Only queried when a
-    // date is actually changing, since that's the only way this can happen.
+    // A date change must not strand a ticket's chosen visit date outside the
+    // new [startDate, endDate] window (a visitor holding a ticket for a date
+    // the event no longer covers). Orders keep the visit date on their
+    // reservation. Only queried when a date is actually changing.
     if ((startDate || endDate) && (finalStartDate || finalEndDate)) {
-      // Event checkout orders (and converted old bookings) keep the visit date on their reservation.
       const heldVisitDates = (range: { lt: Date } | { gt: Date }) =>
         existing.eventId
           ? prisma.eventTicketReservation.count({
               where: { eventId: existing.eventId, visitDate: { not: null, ...range }, order: { is: { status: { in: ["PAID", "PAYMENT_PENDING"] } } } },
             })
           : Promise.resolve(0);
-      const strandedBeforeStart = finalStartDate
-        ? (await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, lt: finalStartDate } } }))
-          + (await heldVisitDates({ lt: finalStartDate }))
-        : 0;
-      const strandedAfterEnd = finalEndDate
-        ? (await prisma.ticketBooking.count({ where: { exhibitionId: existing.id, visitDate: { not: null, gt: finalEndDate } } }))
-          + (await heldVisitDates({ gt: finalEndDate }))
-        : 0;
+      const strandedBeforeStart = finalStartDate ? await heldVisitDates({ lt: finalStartDate }) : 0;
+      const strandedAfterEnd = finalEndDate ? await heldVisitDates({ gt: finalEndDate }) : 0;
       if (strandedBeforeStart > 0 || strandedAfterEnd > 0) {
         return res.status(409).json({
           error: "This date change would leave one or more existing ticket bookings' visit dates outside the new event dates. Adjust the range or contact affected visitors first.",
@@ -1088,21 +1080,14 @@ router.delete("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req,
   const existing = await loadWithPermission(req.params.id, req.user, "ticketType:manage");
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });
 
-  // Phase 23.5 — TicketBooking.ticketTypeId is onDelete: SetNull, so deleting
-  // a ticket type that already has real bookings against it wouldn't crash,
-  // it would silently orphan those bookings' ticket-type reference (a
-  // visitor's paid booking would start showing "no ticket type"). Blocked
-  // with a clear error instead — an organizer fixing a typo should edit the
-  // ticket type in place (PUT), not delete and recreate it.
+  // A ticket type with reservations or issued tickets on its Event ticket type
+  // is not deleted; the organizer edits it in place (PUT) or hides it instead.
   try {
     await prisma.$transaction(async (tx) => {
       if (existing.eventId) {
         await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${existing.eventId} FOR UPDATE`;
       }
       await tx.$queryRaw`SELECT "id" FROM "ticket_types" WHERE "id" = ${req.params.ticketId} AND "exhibitionId" = ${existing.id} FOR UPDATE`;
-
-      const bookingCount = await tx.ticketBooking.count({ where: { ticketTypeId: req.params.ticketId } });
-      if (bookingCount > 0) throw new Error("LEGACY_TICKET_TYPE_HAS_BOOKINGS");
 
       const mapped = await tx.eventTicketType.findUnique({
         where: { legacyTicketTypeId: req.params.ticketId },
@@ -1127,9 +1112,6 @@ router.delete("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req,
       }
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "LEGACY_TICKET_TYPE_HAS_BOOKINGS") {
-      return res.status(409).json({ error: "Cannot delete a ticket type that already has bookings against it. Edit it instead, or hide it by setting visible to false." });
-    }
     if (error instanceof Error && error.message === "EVENT_TICKET_TYPE_HAS_ORDERS") {
       return res.status(409).json({ error: "Cannot delete a ticket type that has Event reservations or issued tickets. Edit it instead, or hide it by setting visible to false." });
     }

@@ -2,9 +2,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 /**
- * Each exhibition's sales for the platform admin: tickets through its Event checkout plus older ticket bookings, and
- * stall bookings. Money is what buyers paid less refunds; tickets refunded one by one are no longer sold; visitors
- * are distinct buyers across both checkouts. The organizer's own Exhibitions list counts the same way.
+ * Each exhibition's sales for the platform admin: tickets through its Event checkout, and stall bookings. Money is
+ * what buyers paid less refunds; tickets refunded one by one are no longer sold; visitors are distinct buyers. The
+ * organizer's own Exhibitions list counts the same way.
  */
 export interface ExhibitionSales {
   ticketsSold: number;
@@ -31,18 +31,10 @@ export async function exhibitionSalesTotals(exhibitionIds: string[]): Promise<Ma
       SELECT x.id AS exhibition_id, x."eventId" AS event_id FROM exhibitions x WHERE x.id IN (${ids})
     ),
     ticket_parts AS (
-      SELECT b."exhibitionId" AS exhibition_id,
-             COALESCE(SUM(b.quantity) FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded')), 0) AS sold,
-             COALESCE(SUM(b."amountPaid") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0)
-               - COALESCE(SUM(p."refundedAmount") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0) AS revenue
-      FROM ticket_bookings b JOIN requested r ON r.exhibition_id = b."exhibitionId"
-      LEFT JOIN payments p ON p.id = b."paymentId"
-      GROUP BY b."exhibitionId"
-      UNION ALL
-      SELECT r.exhibition_id, 0,
+      SELECT r.exhibition_id AS exhibition_id, 0::bigint AS sold,
              COALESCE(SUM(o."totalAmount" - p."refundedAmount") FILTER (
                WHERE o.status IN ('PAID', 'REFUNDED') AND p.status IN ('paid', 'partially_refunded', 'refunded')
-             ), 0)
+             ), 0) AS revenue
       FROM event_ticket_orders o JOIN requested r ON r.event_id = o."eventId"
       JOIN payments p ON p.id = o."paymentId"
       GROUP BY r.exhibition_id
@@ -58,15 +50,10 @@ export async function exhibitionSalesTotals(exhibitionIds: string[]): Promise<Ma
       FROM ticket_parts GROUP BY exhibition_id
     ),
     visitors AS (
-      SELECT exhibition_id, COUNT(DISTINCT user_id)::bigint AS visitors FROM (
-        SELECT b."exhibitionId" AS exhibition_id, b."buyerUserId" AS user_id
-        FROM ticket_bookings b JOIN requested r ON r.exhibition_id = b."exhibitionId"
-        WHERE b."paymentStatus" IN ('paid', 'partially_refunded') AND b."buyerUserId" IS NOT NULL
-        UNION ALL
-        SELECT r.exhibition_id, o."userId"
-        FROM event_ticket_orders o JOIN requested r ON r.event_id = o."eventId"
-        WHERE o.status = 'PAID'
-      ) u GROUP BY exhibition_id
+      SELECT r.exhibition_id, COUNT(DISTINCT o."userId")::bigint AS visitors
+      FROM event_ticket_orders o JOIN requested r ON r.event_id = o."eventId"
+      WHERE o.status = 'PAID'
+      GROUP BY r.exhibition_id
     ),
     stalls AS (
       SELECT sb."exhibitionId" AS exhibition_id,

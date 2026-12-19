@@ -171,7 +171,7 @@ export interface Exhibition {
   updatedAt: string;
   ticketTypes?: TicketType[];
   stalls?: Stall[];
-  _count?: { ticketBookings: number; stallBookings: number };
+  _count?: { stallBookings: number };
   // Phase 25 — organizer-managed Exhibition Details content. Only present on
   // GET /api/public/exhibitions/:id (already filtered server-side to
   // active:true rows only, ordered by sortOrder — see routes/public.ts).
