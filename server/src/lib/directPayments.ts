@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 import { applyPaymentOutcome } from "./paymentService";
 import { logAudit } from "./audit";
 import { generateQrDataUrl } from "./qrcode";
-import { PaymentAccountError, resolveCheckoutAccount } from "./paymentAccounts";
+import { paidOrderOptions } from "./paymentAccounts";
 
 /**
  * "Pay the organizer directly" (UPI or bank transfer).
@@ -71,14 +71,7 @@ export async function findEnabledDirectSettings(
  * and/or straight to the organizer's UPI with the organizer confirming.
  */
 export async function checkoutPaymentOptions(organizerId: string): Promise<{ gateway: boolean; direct: boolean }> {
-  let gateway = true;
-  try {
-    await resolveCheckoutAccount(organizerId);
-  } catch (error) {
-    if (!(error instanceof PaymentAccountError)) throw error;
-    gateway = false;
-  }
-  return { gateway, direct: Boolean(await findEnabledDirectSettings(organizerId)) };
+  return paidOrderOptions(organizerId);
 }
 
 /** A standard UPI payment link: any UPI app opens it with the payee and amount filled in. */

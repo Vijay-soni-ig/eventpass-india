@@ -10,6 +10,7 @@ import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import SocialShareKit from "@/components/organizer/SocialShareKit";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 import { getExhibitionChecklist } from "@/lib/publishChecklist";
+import { useCanTakePaidOrders } from "@/hooks/useCanTakePaidOrders";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 /**
@@ -39,6 +40,7 @@ function ExhibitionOnlyOverview() {
 
   const stalls = exhibition.stalls ?? [];
   const ticketTypes = exhibition.ticketTypes ?? [];
+  const canTakePaidOrders = useCanTakePaidOrders(exhibition.organizerId, exhibition.status === "draft" && ticketTypes.some((ticket) => Number(ticket.price) > 0));
   const stallsOccupied = stalls.filter((s) => s.status === "sold").length;
 
   const links = [
@@ -52,7 +54,7 @@ function ExhibitionOnlyOverview() {
 
   return (
     <div className="space-y-6">
-      {exhibition.status === "draft" && <PublishChecklist noun="exhibition" items={getExhibitionChecklist(exhibition)} canEdit={canEdit} />}
+      {exhibition.status === "draft" && <PublishChecklist noun="exhibition" items={getExhibitionChecklist(exhibition, canTakePaidOrders)} canEdit={canEdit} />}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {canViewBookings ? (

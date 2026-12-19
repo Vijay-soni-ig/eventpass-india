@@ -16,6 +16,7 @@ import { getExchangeRates } from "../lib/exchangeRates";
 import { seatLayoutForEvent, seatMapForEvent } from "../lib/eventSeats";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
+import { canTakePaidOrders } from "../lib/paymentAccounts";
 import { showsMadeWithBadge } from "../lib/entitlementService";
 
 const router = Router();
@@ -1823,7 +1824,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       legacyExhibitionId: event.exhibition.id,
       linkedEventCheckoutEnabled,
       checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
-      paymentOptions: await checkoutPaymentOptions(event.organizerId),
+      ...(await paymentFields(event.organizerId)),
     });
   }
 
@@ -1871,8 +1872,19 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     legacyExhibitionId: null,
     linkedEventCheckoutEnabled: false,
     checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
-    paymentOptions: await checkoutPaymentOptions(event.organizerId),
+    ...(await paymentFields(event.organizerId)),
   });
 });
+
+/**
+ * How buyers can pay this organizer, and whether paid tickets can be bought at all. With no
+ * connected account and no direct UPI (in production), paid ticket types are shown as not on
+ * sale yet instead of letting the buyer reach a payment step that refuses them. Free tickets
+ * are unaffected.
+ */
+async function paymentFields(organizerId: string) {
+  const paymentOptions = await checkoutPaymentOptions(organizerId);
+  return { paymentOptions, paidTicketsOnSale: canTakePaidOrders(paymentOptions) };
+}
 
 export default router;

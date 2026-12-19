@@ -89,25 +89,84 @@ function platformCollectionAllowed(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.ALLOW_PLATFORM_COLLECTION === "true";
 }
 
+type AccountGateFields = Pick<OrganizerPaymentAccount, "status" | "mode"> | null;
+
+/**
+ * The one rule for whether a NEW gateway payment can be opened for an
+ * organizer, given their saved account (or none). Returns why not, or null
+ * when it can. resolveCheckoutAccount and every "can this organizer sell paid
+ * tickets" check use this, so the two can never disagree.
+ *
+ * Connected account -> yes, unless it is a test-mode account in production.
+ * No connected account -> the platform's own gateway collects, but only
+ * outside production (or when platform collection is explicitly allowed).
+ */
+export function gatewayRefusal(account: AccountGateFields): PaymentAccountError | null {
+  if (account && account.status === "connected") {
+    if (account.mode === "test" && process.env.NODE_ENV === "production" && process.env.ALLOW_TEST_MODE_PAYMENTS !== "true") {
+      return new PaymentAccountError("PAYMENT_ACCOUNT_TEST_MODE_IN_PRODUCTION", "The organizer's payment account is in test mode and cannot take real payments.");
+    }
+    return null;
+  }
+  if (!platformCollectionAllowed()) {
+    return new PaymentAccountError("PAYMENT_ACCOUNT_NOT_CONNECTED", "The organizer has not connected a payment account yet, so paid orders are not available.");
+  }
+  return null;
+}
+
 /**
  * Decides which account a NEW payment for this organizer is opened on.
  * Connected account -> that account. Otherwise the platform provider, but
  * only outside production (or when platform collection is explicitly
  * allowed); in production an organizer must connect their own account
- * before taking paid orders.
+ * before taking paid orders. See gatewayRefusal for the rule.
  */
 export async function resolveCheckoutAccount(organizerId: string): Promise<{ provider: PaymentProvider; paymentAccountId: string | null }> {
   const account = await prisma.organizerPaymentAccount.findUnique({ where: { organizerId } });
+  const refusal = gatewayRefusal(account);
+  if (refusal) throw refusal;
   if (account && account.status === "connected") {
-    if (account.mode === "test" && process.env.NODE_ENV === "production" && process.env.ALLOW_TEST_MODE_PAYMENTS !== "true") {
-      throw new PaymentAccountError("PAYMENT_ACCOUNT_TEST_MODE_IN_PRODUCTION", "The organizer's payment account is in test mode and cannot take real payments.");
-    }
     return { provider: providerForAccount(account), paymentAccountId: account.id };
   }
-  if (!platformCollectionAllowed()) {
-    throw new PaymentAccountError("PAYMENT_ACCOUNT_NOT_CONNECTED", "The organizer has not connected a payment account yet, so paid orders are not available.");
-  }
   return { provider: getPaymentProvider(), paymentAccountId: null };
+}
+
+/** How buyers can pay one organizer for a paid order: through the gateway, and/or straight to the organizer's UPI. */
+export interface PaidOrderOptions {
+  gateway: boolean;
+  direct: boolean;
+}
+
+/** True when a buyer has at least one way to pay for a paid order. */
+export function canTakePaidOrders(options: PaidOrderOptions): boolean {
+  return options.gateway || options.direct;
+}
+
+/** Same as paidOrderOptions for one organizer, from rows already loaded. */
+export function paidOrderOptionsFrom(account: AccountGateFields, direct: { enabled: boolean } | null): PaidOrderOptions {
+  return { gateway: gatewayRefusal(account) === null, direct: Boolean(direct?.enabled) };
+}
+
+/** Payment options for several organizers at once (two queries, whatever the count). */
+export async function paidOrderOptionsByOrganizer(organizerIds: string[]): Promise<Map<string, PaidOrderOptions>> {
+  const ids = [...new Set(organizerIds)];
+  const [accounts, directSettings] = ids.length === 0 ? [[], []] : await Promise.all([
+    prisma.organizerPaymentAccount.findMany({ where: { organizerId: { in: ids } }, select: { organizerId: true, status: true, mode: true } }),
+    prisma.organizerDirectPaymentSettings.findMany({ where: { organizerId: { in: ids } }, select: { organizerId: true, enabled: true } }),
+  ]);
+  return new Map(ids.map((id) => [
+    id,
+    paidOrderOptionsFrom(accounts.find((a) => a.organizerId === id) ?? null, directSettings.find((d) => d.organizerId === id) ?? null),
+  ]));
+}
+
+export async function paidOrderOptions(organizerId: string): Promise<PaidOrderOptions> {
+  return (await paidOrderOptionsByOrganizer([organizerId])).get(organizerId)!;
+}
+
+/** Whether a buyer can pay this organizer for a paid ticket at all (gateway or direct UPI). */
+export async function organizerCanTakePaidOrders(organizerId: string): Promise<boolean> {
+  return canTakePaidOrders(await paidOrderOptions(organizerId));
 }
 
 const accountProviderCache = new Map<string, { updatedAt: number; provider: PaymentProvider }>();

@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
+import { useFieldFromHash } from "@/hooks/useFieldFromHash";
 
 interface PaymentAccountView {
   id: string;
@@ -47,11 +48,14 @@ export function PaymentAccountCard() {
     retry: false,
   });
 
+  // A checklist link ("Payment account connected") lands here: #field-payment-account.
+  useFieldFromHash(!query.isLoading);
+
   // Team members without money permissions get a 403: show nothing rather than an error.
   if (query.isError && /permission/i.test(errorMessage(query.error, ""))) return null;
 
   return (
-    <Card>
+    <Card id="field-payment-account">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />

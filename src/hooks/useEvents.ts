@@ -14,7 +14,9 @@ export type EventModule =
 export type ProcessingFeePayer = "organizer" | "buyer";
 
 export interface EventRecord {
-  id: string; title: string; description?: string | null; eventType: EventType; status: EventStatus;
+  id: string; title: string;
+  /** The organizer that owns it (organizer API only). */
+  organizerId?: string; description?: string | null; eventType: EventType; status: EventStatus;
   visibility: "public" | "private"; startDate?: string | null; endDate?: string | null; startTime?: string | null; endTime?: string | null; timezone?: string | null;
   genreId?: string | null;
   languages?: { id: string; name: string }[];

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 import { getExhibitionChecklist, summarizeChecklist } from "@/lib/publishChecklist";
 import type { Exhibition } from "@/types/exhibitor";
+import { useCanTakePaidOrders } from "@/hooks/useCanTakePaidOrders";
 
 interface PublishDialogProps {
   open: boolean;
@@ -22,7 +23,8 @@ interface PublishDialogProps {
 }
 
 export function PublishDialog({ open, onOpenChange, exhibition, mode, pending, onConfirm }: PublishDialogProps) {
-  const items = getExhibitionChecklist(exhibition);
+  const canTakePaidOrders = useCanTakePaidOrders(exhibition.organizerId, open && mode === "publish" && (exhibition.ticketTypes ?? []).some((ticket) => Number(ticket.price) > 0));
+  const items = getExhibitionChecklist(exhibition, canTakePaidOrders);
   const { missingRequired } = summarizeChecklist(items);
   const publishing = mode === "publish";
   // The server refuses to publish without these, so the button waits for them too.

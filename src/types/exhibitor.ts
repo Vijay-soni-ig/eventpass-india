@@ -149,6 +149,8 @@ export interface Stall {
 export interface Exhibition {
   id: string;
   eventId: string | null;
+  /** The organizer that owns it (organizer API only). */
+  organizerId?: string;
   /** True only when both server-side linked-Exhibition checkout guards are enabled and all visible ticket mappings exist. */
   linkedEventCheckoutEnabled?: boolean;
   /** Organizer opt-in: KYC-verified exhibitors are approved automatically when they apply. Off by default. */

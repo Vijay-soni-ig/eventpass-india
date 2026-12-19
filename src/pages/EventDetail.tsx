@@ -132,7 +132,12 @@ export default function EventDetail() {
   }, {});
   const availableTickets = ticketsQuery.data?.ticketTypes.filter(ticket => !ticket.soldOut) ?? [];
   const ticketPreview = availableTickets.slice(0, 3);
-  const minTicket = ticketPreview.length ? Math.min(...ticketPreview.map(ticket => Number(ticket.price))) : null;
+  // Until the organizer can be paid, paid tickets are listed but not on sale; free ones still are.
+  const paidNotOnSale = ticketsQuery.data?.paidTicketsOnSale === false;
+  const notOnSale = (ticket: { price: number | string }) => paidNotOnSale && Number(ticket.price) > 0;
+  const buyableTickets = availableTickets.filter(ticket => !notOnSale(ticket));
+  const minTicket = buyableTickets.length ? Math.min(...buyableTickets.map(ticket => Number(ticket.price))) : null;
+  const minTicketCurrency = buyableTickets[0]?.currency ?? "INR";
   const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
@@ -246,7 +251,7 @@ export default function EventDetail() {
               <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
               {showEventTickets && !ended && (
                 <div className="hidden shrink-0 items-center gap-4 rounded-xl border bg-muted/40 px-4 py-3 lg:flex" data-testid="event-first-screen-cta">
-                  {minTicket !== null && <div><p className="text-xs text-muted-foreground">Tickets from</p><p className="font-display text-xl font-semibold">{ticketPrice(minTicket, ticketPreview[0].currency)}</p></div>}
+                  {minTicket !== null && <div><p className="text-xs text-muted-foreground">Tickets from</p><p className="font-display text-xl font-semibold">{ticketPrice(minTicket, minTicketCurrency)}</p></div>}
                   <Button asChild className="gap-2"><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />Get tickets</Link></Button>
                 </div>
               )}
@@ -291,8 +296,8 @@ export default function EventDetail() {
               <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
-                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</span></div><p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p></div>)}</div>
-                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, ticketPreview[0].currency)}</span>{ticketPreview[0].currency === "INR" && <ApproxPrice inr={minTicket} />}.</p>}
+                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</span></div>{notOnSale(ticket) ? <p className="mt-3 text-xs text-muted-foreground">Paid tickets aren't on sale yet</p> : <p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p>}</div>)}</div>
+                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, minTicketCurrency)}</span>{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}.</p>}
                 </>}
               </CardContent>
             </Card>}
@@ -360,14 +365,14 @@ export default function EventDetail() {
             {showEventTickets && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
                 <p className="text-xs text-muted-foreground">Tickets from</p>
-                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, ticketPreview[0].currency)}{ticketPreview[0].currency === "INR" && <ApproxPrice inr={minTicket} />}</p>
+                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</p>
               </div>
             )}
             <ul className="space-y-1.5 text-sm text-muted-foreground">
               <li className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}</li>
               <li className="flex gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</li>
             </ul>
-            {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
+            {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
             {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
             <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
@@ -413,13 +418,13 @@ export default function EventDetail() {
             {minTicket !== null && (
               <div className="shrink-0 leading-tight">
                 <p className="text-xs text-muted-foreground">From</p>
-                <p className="font-display text-lg font-semibold">{ticketPrice(minTicket, ticketPreview[0].currency)}</p>
+                <p className="font-display text-lg font-semibold">{ticketPrice(minTicket, minTicketCurrency)}</p>
               </div>
             )}
             <Button className="flex-1 gap-2" size="lg" asChild>
               <Link to={`/event/${event.id}/tickets`}>
                 <Ticket className="w-4 h-4" />
-                {availableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
+                {buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
               </Link>
             </Button>
           </div>

@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
+import { gatewayRefusal } from "../lib/paymentAccounts";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
@@ -117,9 +118,19 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
     // TICKETING toggle cannot commit between the availability check and hold.
     const ticketTypeSnapshot = await prisma.eventTicketType.findUnique({
       where: { id: parsed.data.eventTicketTypeId },
-      select: { eventId: true, event: { select: { organizerId: true, exhibition: { select: { id: true } } } } },
+      select: { eventId: true, price: true, event: { select: { organizerId: true, exhibition: { select: { id: true } } } } },
     });
     if (!ticketTypeSnapshot) throw new Error("TICKET_NOT_FOUND");
+    // A paid ticket held here is paid through the organizer's gateway (POST /api/event-ticket-orders). When that
+    // can't take the payment, refuse now instead of holding stock the buyer can never pay for. Free tickets need no
+    // account. Same rule as checkout (resolveCheckoutAccount).
+    if (Number(ticketTypeSnapshot.price) > 0) {
+      const account = await prisma.organizerPaymentAccount.findUnique({ where: { organizerId: ticketTypeSnapshot.event.organizerId }, select: { status: true, mode: true } });
+      const refusal = gatewayRefusal(account);
+      if (refusal) {
+        return res.status(409).json({ error: "Paid tickets for this event aren't on sale yet: the organizer hasn't finished setting up payments.", code: refusal.code });
+      }
+    }
     // An Exhibition's tickets count against the organizer's plan (visitor limit, subscription status), as they did
     // before checkout moved to Events. Same lock order as every other entitlement writer: organizer, then event.
     const planLimitOrganizer = ticketTypeSnapshot.event.exhibition ? ticketTypeSnapshot.event.organizerId : null;

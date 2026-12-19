@@ -73,7 +73,14 @@ type TicketResponse = {
   ended?: boolean;
   /** How a buyer can pay this organizer: their gateway, and/or straight to the organizer's UPI. */
   paymentOptions?: { gateway: boolean; direct: boolean };
+  /** False while the organizer has no way to be paid: paid ticket types are shown but can't be chosen. Free ones still can. */
+  paidTicketsOnSale?: boolean;
 };
+
+/** The ticket types a visitor can put in the basket right now: paid ones only once the organizer can be paid. */
+function buyableTypes<T extends { price: number | string }>(response: { ticketTypes: T[]; paidTicketsOnSale?: boolean }): T[] {
+  return response.paidTicketsOnSale === false ? response.ticketTypes.filter((type) => Number(type.price) === 0) : response.ticketTypes;
+}
 type CheckoutStep = "select" | "details" | "payment" | "confirmed";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -123,7 +130,7 @@ export default function EventTicketCheckout() {
         setData(response);
         setLegacyExhibitionId(response.legacyExhibitionId ?? null);
         // A seated ticket type is only added by choosing seats, never from a link.
-        setQuantities(initialBasket(response.ticketTypes.filter((type) => !type.seated), {
+        setQuantities(initialBasket(buyableTypes(response).filter((type) => !type.seated), {
           // A registered attendee's purchase is one ticket.
           basket: registrationId ? {} : basketFromParam(requestedBasketParam),
           ticketId: requestedTicketId,
@@ -201,7 +208,7 @@ export default function EventTicketCheckout() {
     if (!id) return;
     const response = await api.get<TicketResponse>(`/api/public/events/${id}/tickets`);
     setData(response);
-    setQuantities((current) => clampBasket(current, response.ticketTypes));
+    setQuantities((current) => clampBasket(current, buyableTypes(response)));
   };
 
   const beginCheckout = () => {
@@ -419,17 +426,20 @@ export default function EventTicketCheckout() {
                   {data.ticketTypes.map((ticket) => {
                     const count = quantities[ticket.id] ?? 0;
                     const max = maxFor(ticket);
-                    return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : ticket.soldOut ? "" : "hover:border-primary/50"} `}>
-                      <button type="button" disabled={ticket.soldOut} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${ticket.soldOut ? "cursor-not-allowed opacity-60" : ""}`}>
+                    // A paid type the organizer can't be paid for yet: shown, but nothing to choose or count.
+                    const notOnSale = data.paidTicketsOnSale === false && Number(ticket.price) > 0;
+                    const unavailable = ticket.soldOut || notOnSale;
+                    return <div key={ticket.id} className={`rounded-xl border transition ${count > 0 ? "border-primary ring-2 ring-primary/20" : unavailable ? "" : "hover:border-primary/50"} `}>
+                      <button type="button" disabled={unavailable} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${unavailable ? "cursor-not-allowed opacity-60" : ""}`}>
                         <div className="flex items-start justify-between gap-4">
-                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}{ticket.lowStock && !ticket.soldOut && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}</p></div>
+                          <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{notOnSale ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}{ticket.lowStock && !unavailable && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}</p></div>
                           <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
                         </div>
-                        <span className="sr-only">{ticket.seated ? ", choose your seats below" : count > 0 ? `, ${count} in your order` : ticket.soldOut ? "" : ", add to your order"}</span>
+                        <span className="sr-only">{unavailable ? "" : ticket.seated ? ", choose your seats below" : count > 0 ? `, ${count} in your order` : ", add to your order"}</span>
                       </button>
-                      {ticket.soldOut && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
-                      {ticket.seated && !ticket.soldOut && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} priceLabel={Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`} lowStock={ticket.lowStock} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
-                      {count > 0 && !registrationId && !ticket.seated && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                      {ticket.soldOut && !notOnSale && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${id}/tickets`} />}
+                      {ticket.seated && !unavailable && data && <SeatPicker eventId={data.event.id} ticketTypeId={ticket.id} ticketName={ticket.name} priceLabel={Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`} lowStock={ticket.lowStock} selected={seatChoices[ticket.id] ?? []} max={max} onChange={(seatIds) => setSeats(ticket, seatIds)} />}
+                      {count > 0 && !notOnSale && !registrationId && !ticket.seated && <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                         <span className="text-xs text-muted-foreground">Maximum {max} per order</span>
                         <div className="flex items-center gap-3">
                           {/* The ticket type is in the description, not the name, so "the button named Adult" stays the card itself. */}

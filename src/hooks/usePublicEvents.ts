@@ -76,6 +76,8 @@ export interface PublicEventTicketsResponse {
   linkedEventCheckoutEnabled?: boolean;
   /** True once the event is over: no tickets are on sale and the list is empty. */
   ended?: boolean;
+  /** False while the organizer has no way to be paid: paid ticket types are listed but not on sale. Free ones are. */
+  paidTicketsOnSale?: boolean;
 }
 function queryString(params: PublicEventParams) {
   const q = new URLSearchParams();
