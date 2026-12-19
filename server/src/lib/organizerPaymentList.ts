@@ -50,7 +50,9 @@ function paymentsSource(organizerIds: string[]) {
            COALESCE(p."refundedAmount", 0)::numeric AS "refundedAmount",
            COALESCE(p.status::text, lower(o.status::text)) AS status,
            o."createdAt" AS "createdAt",
-           COALESCE(p."providerPaymentId", p."providerOrderId", upper(left(COALESCE(p.id, o.id), 8))) AS reference,
+           -- A free order's payment carries an internal free_<id> marker, not a provider reference: show the order's short number.
+           CASE WHEN left(p."providerPaymentId", 5) = 'free_' THEN upper(left(o.id, 8))
+                ELSE COALESCE(p."providerPaymentId", p."providerOrderId", upper(left(COALESCE(p.id, o.id), 8))) END AS reference,
            FALSE AS "allowPartialRefund",
            NOT EXISTS (SELECT 1 FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.status = 'USED') AS "canRefund"
       FROM event_ticket_orders o
