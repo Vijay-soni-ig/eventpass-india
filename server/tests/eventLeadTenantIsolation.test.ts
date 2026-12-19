@@ -501,6 +501,30 @@ test("event lead creation validates visitor account type and prevents identity m
 });
 
 
+test("typing the same visitor's email or phone twice does not create a second lead", async () => {
+  const organizer = await signup("manual-duplicate-organizer", "organizer");
+  const { eventId } = await createSharedEvent(organizer.token);
+  const headers = { "Content-Type": "application/json", Authorization: "Bearer " + organizer.token };
+  const create = (body: Record<string, unknown>) => fetch(baseUrl + "/api/event-leads", {
+    method: "POST", headers, body: JSON.stringify({ eventId, source: "MANUAL", ...body }),
+  });
+
+  const first = await create({ visitorName: "Asha Rao", visitorEmail: "Asha.Rao@Example.com", visitorPhone: "+919800000001" });
+  assert.equal(first.status, 201, await first.clone().text());
+
+  const sameEmail = await create({ visitorName: "Asha R", visitorEmail: "asha.rao@example.com" });
+  assert.equal(sameEmail.status, 409);
+  assert.match((await sameEmail.json()).error, /already in your leads/i);
+
+  const samePhone = await create({ visitorName: "Asha again", visitorPhone: "+919800000001" });
+  assert.equal(samePhone.status, 409);
+
+  const someoneElse = await create({ visitorName: "Ravi Menon", visitorEmail: "ravi@example.com", visitorPhone: "+919800000002" });
+  assert.equal(someoneElse.status, 201, await someoneElse.clone().text());
+  assert.equal(await prisma.eventLead.count({ where: { eventId } }), 2);
+  await prisma.eventLead.deleteMany({ where: { eventId } });
+});
+
 test("exhibitor staff can view leads but cannot access lead management routes", async () => {
   const owner = await signup("staff-boundary-owner");
   const staff = await signup("staff-boundary-staff");
