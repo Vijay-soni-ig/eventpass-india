@@ -33,12 +33,12 @@ test.describe("Universal exhibitor lead capture", () => {
     const token = await login(page, BIZ1_EMAIL);
     await page.goto("/exhibitor-dashboard/leads/capture");
 
-    await expect(page.getByRole("heading", { name: "Capture visitor lead" })).toBeVisible();
-    await page.getByRole("combobox", { name: "Event / Exhibition" }).click();
+    await expect(page.getByRole("heading", { name: "Scan visitors" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Where you're exhibiting" }).click();
     await page.getByText("E2E Lead Capture Expo 2026").click();
 
-    await page.getByRole("tab", { name: "Manual" }).click();
-    await page.getByPlaceholder("Paste the ticket QR payload").fill(USED_QR);
+    await page.getByRole("tab", { name: "Paste code" }).click();
+    await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(USED_QR);
     const captureResponses: string[] = [];
     page.on("response", async (response) => {
       if (response.url().includes("/api/event-leads/") && response.request().method() === "POST") {
@@ -47,15 +47,15 @@ test.describe("Universal exhibitor lead capture", () => {
         captureResponses.push(`${response.status()} ${response.url()} ${body}`);
       }
     });
-    await page.getByRole("button", { name: "Capture Lead" }).click();
+    await page.getByRole("button", { name: "Add visitor" }).click();
 
-    await expect(page.getByText("Lead Captured", { exact: true })).toBeVisible({ timeout: 15000 }).catch(async () => {
+    await expect(page.getByText("Visitor added", { exact: true })).toBeVisible({ timeout: 15000 }).catch(async () => {
       throw new Error(`Lead capture did not succeed. Responses: ${captureResponses.join(" | ")}`);
     });
 
-    await page.getByPlaceholder("Paste the ticket QR payload").fill(USED_QR);
-    await page.getByRole("button", { name: "Capture Lead" }).click();
-    await expect(page.getByText("Lead Already Captured", { exact: true })).toBeVisible({ timeout: 15000 });
+    await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(USED_QR);
+    await page.getByRole("button", { name: "Add visitor" }).click();
+    await expect(page.getByText("Already in your leads", { exact: true })).toBeVisible({ timeout: 15000 });
 
     const leads = await getLeads(page, token);
     expect(leads.ok()).toBeTruthy();
@@ -66,13 +66,13 @@ test.describe("Universal exhibitor lead capture", () => {
   test("rejects a valid but not checked-in ticket", async ({ page }) => {
     const token = await login(page, BIZ1_EMAIL);
     await page.goto("/exhibitor-dashboard/leads/capture");
-    await page.getByRole("combobox", { name: "Event / Exhibition" }).click();
+    await page.getByRole("combobox", { name: "Where you're exhibiting" }).click();
     await page.getByText("E2E Lead Capture Expo 2026").click();
-    await page.getByRole("tab", { name: "Manual" }).click();
-    await page.getByPlaceholder("Paste the ticket QR payload").fill(ACTIVE_QR);
-    await page.getByRole("button", { name: "Capture Lead" }).click();
+    await page.getByRole("tab", { name: "Paste code" }).click();
+    await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(ACTIVE_QR);
+    await page.getByRole("button", { name: "Add visitor" }).click();
 
-    await expect(page.getByText("Capture Failed", { exact: true })).toBeVisible();
+    await expect(page.getByText("Couldn't add this visitor", { exact: true }).first()).toBeVisible();
     const leads = await getLeads(page, token);
     expect(leads.ok()).toBeTruthy();
     expect((await leads.json()).leads.filter((lead: { ticketId: string }) => lead.ticketId === "e2e-lead-ticket-active-001")).toHaveLength(0);
@@ -81,7 +81,7 @@ test.describe("Universal exhibitor lead capture", () => {
   test("does not expose capture contexts to an exhibitor without confirmed participation", async ({ page }) => {
     await login(page, BIZ2_EMAIL);
     await page.goto("/exhibitor-dashboard/leads/capture");
-    await expect(page.getByText("No lead capture events")).toBeVisible();
+    await expect(page.getByText("Nowhere to scan visitors yet")).toBeVisible();
   });
 
   test("rejects a wrong-event QR at the authoritative resolver", async ({ page }) => {
