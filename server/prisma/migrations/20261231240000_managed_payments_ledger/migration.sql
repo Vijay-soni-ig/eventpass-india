@@ -44,6 +44,7 @@ CREATE TABLE "organizer_payouts" (
   "currency" TEXT NOT NULL DEFAULT 'INR',
   "status" "PayoutStatus" NOT NULL DEFAULT 'REQUESTED',
   "destination" JSONB NOT NULL,
+  "accountNumberEncrypted" TEXT NOT NULL,
   "requestedByUserId" TEXT,
   "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "processedByUserId" TEXT,

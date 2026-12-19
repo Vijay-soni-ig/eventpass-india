@@ -196,6 +196,12 @@ export async function getOrganizerBalance(organizerId: string, db: Db = prisma, 
   };
 }
 
+/** A payout as an organizer may see it: never the stored account number. */
+export function publicPayout<T extends { amount: Prisma.Decimal | number; accountNumberEncrypted?: unknown }>(payout: T) {
+  const { accountNumberEncrypted: _hidden, ...rest } = payout;
+  return { ...rest, amount: Number(payout.amount) };
+}
+
 export function maskedDestination(account: { accountHolderName: string; accountNumberLast4: string; ifsc: string; bankName: string | null }) {
   return {
     accountHolderName: account.accountHolderName,
@@ -231,6 +237,7 @@ export async function requestPayout(params: { organizerId: string; userId: strin
         amount,
         status: "REQUESTED",
         destination: maskedDestination(organizer.payoutAccount),
+        accountNumberEncrypted: organizer.payoutAccount.accountNumberEncrypted,
         requestedByUserId: params.userId,
       },
     });

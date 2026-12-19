@@ -24,6 +24,7 @@ import exhibitorKycReviewRouter from "./platformExhibitorKyc";
 import platformPlanPurchasesRouter from "./platformPlanPurchases";
 import platformReportsRouter from "./platformReports";
 import platformPricingRouter from "./platformPricing";
+import platformPayoutsRouter from "./platformPayouts";
 import platformPlansRouter from "./platformPlans";
 
 const router = Router();
@@ -45,6 +46,7 @@ router.use("/exhibitions", exhibitionModerationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
 router.use("/reports", platformReportsRouter);
 router.use("/pricing-versions", platformPricingRouter);
+router.use("/payouts", platformPayoutsRouter);
 router.use("/plan-catalogue", platformPlansRouter);
 
 const dashboardQuerySchema = z.object({

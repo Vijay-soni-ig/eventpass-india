@@ -1,0 +1,164 @@
+import { Router } from "express";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "../lib/prisma";
+import { logAudit } from "../lib/audit";
+import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
+import { decryptSecret } from "../lib/paymentAccounts";
+import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout } from "../lib/organizerLedger";
+
+/**
+ * Platform admin: managed payments (docs/product/MANAGED_PAYMENTS_PLAN.md). Mounted under /api/platform at
+ * /payouts, so requireAuth + requirePlatformAdmin come from the parent router.
+ *
+ * The queue shows masked bank details. The full account number only leaves the server in the CSV export and the
+ * per-payout "details" call, and each of those writes an audit entry: paying someone means seeing their account.
+ */
+const router = Router();
+
+const STATUS_CODES: Record<LedgerError["code"], number> = {
+  MANAGED_PAYMENTS_OFF: 409,
+  NOT_MANAGED: 409,
+  NO_PAYOUT_ACCOUNT: 409,
+  BELOW_MINIMUM: 400,
+  INSUFFICIENT_BALANCE: 400,
+  INVALID_AMOUNT: 400,
+  PAYOUT_NOT_FOUND: 404,
+  PAYOUT_NOT_OPEN: 409,
+};
+
+function ledgerFailure(res: import("express").Response, error: unknown) {
+  if (error instanceof LedgerError) return res.status(STATUS_CODES[error.code]).json({ error: error.message, code: error.code });
+  throw error;
+}
+
+const statusSchema = z.enum(["REQUESTED", "PAID", "REJECTED", "CANCELLED"]);
+
+router.get("/", async (req, res) => {
+  const parsed = statusSchema.optional().safeParse(req.query.status);
+  if (!parsed.success) return res.status(400).json({ error: "Unknown status" });
+  const payouts = await prisma.organizerPayout.findMany({
+    where: parsed.data ? { status: parsed.data } : {},
+    orderBy: { requestedAt: parsed.data === "REQUESTED" || !parsed.data ? "asc" : "desc" },
+    take: 200,
+    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+  });
+  const settings = await getPayoutSettings();
+  res.json({
+    settings,
+    payouts: payouts.map(({ organizer, amount, ...rest }) => ({ ...rest, organizerName: organizer.name, amount: Number(amount) })),
+  });
+});
+
+/** What the platform owes each organizer, and in total: the number finance checks against the bank. */
+router.get("/balances", async (_req, res) => {
+  const now = new Date();
+  const [rows, requested] = await Promise.all([
+    prisma.$queryRaw<Array<{ organizerId: string; available: Prisma.Decimal; pending: Prisma.Decimal }>>`
+      SELECT "organizerId",
+             COALESCE(SUM("amount") FILTER (WHERE "availableAt" <= ${now}), 0) AS available,
+             COALESCE(SUM("amount") FILTER (WHERE "availableAt" > ${now}), 0) AS pending
+      FROM "organizer_ledger_entries" GROUP BY "organizerId"`,
+    prisma.organizerPayout.groupBy({ by: ["organizerId"], where: { status: "REQUESTED" }, _sum: { amount: true } }),
+  ]);
+  const names = await prisma.organizer.findMany({ where: { id: { in: rows.map((r) => r.organizerId) } }, select: { id: true, name: true } });
+  const nameOf = new Map(names.map((n) => [n.id, n.name]));
+  const requestedOf = new Map(requested.map((r) => [r.organizerId, Number(r._sum.amount ?? 0)]));
+  const organizers = rows
+    .map((r) => ({ organizerId: r.organizerId, organizerName: nameOf.get(r.organizerId) ?? "", available: Number(r.available), pending: Number(r.pending), requested: requestedOf.get(r.organizerId) ?? 0 }))
+    .sort((a, b) => b.available + b.pending - (a.available + a.pending));
+  const totals = organizers.reduce((t, o) => ({ available: t.available + o.available, pending: t.pending + o.pending, requested: t.requested + o.requested }), { available: 0, pending: 0, requested: 0 });
+  res.json({
+    organizers,
+    totals: { available: Math.round(totals.available * 100) / 100, pending: Math.round(totals.pending * 100) / 100, requested: Math.round(totals.requested * 100) / 100 },
+  });
+});
+
+const settingsSchema = z.object({
+  managedPaymentsEnabled: z.boolean().optional(),
+  payoutHoldDays: z.number().int().min(0).max(90).optional(),
+  minimumPayoutAmount: z.number().min(1).max(1_000_000).optional(),
+}).strict();
+
+router.put("/settings", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = settingsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const before = await getPayoutSettings();
+  const data = { ...parsed.data, updatedByUserId: req.user!.id };
+  await prisma.platformSettings.upsert({ where: { id: "singleton" }, update: data, create: { id: "singleton", ...data } });
+  const after = await getPayoutSettings();
+  await logAudit({ actorUserId: req.user!.id, action: "payout.settings_changed", entityType: "PlatformSettings", entityId: "singleton", metadata: { before, after } });
+  res.json({ settings: after });
+});
+
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Open requests with full bank details, for a bank's bulk-transfer upload. Audited. */
+router.get("/export.csv", async (req, res) => {
+  const payouts = await prisma.organizerPayout.findMany({
+    where: { status: "REQUESTED" },
+    orderBy: { requestedAt: "asc" },
+    select: { id: true, amount: true, destination: true, accountNumberEncrypted: true, requestedAt: true, organizer: { select: { name: true } } },
+  });
+  const header = ["Payout id", "Organizer", "Amount (INR)", "Account holder", "Account number", "IFSC", "Bank", "Requested"];
+  const lines = payouts.map((p) => {
+    const destination = p.destination as { accountHolderName?: string; ifsc?: string; bankName?: string | null };
+    return [p.id, p.organizer.name, Number(p.amount).toFixed(2), destination.accountHolderName, decryptSecret(p.accountNumberEncrypted), destination.ifsc, destination.bankName, p.requestedAt.toISOString()].map(csvCell).join(",");
+  });
+  await logAudit({ actorUserId: req.user!.id, action: "payout.export_downloaded", entityType: "OrganizerPayout", entityId: "bulk", metadata: { count: payouts.length } });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="payouts-to-pay.csv"');
+  res.send([header.map(csvCell).join(","), ...lines].join("\r\n"));
+});
+
+/** The full account number for one open payout, so the admin can make the transfer. Audited. */
+router.get("/:id/details", async (req, res) => {
+  const payout = await prisma.organizerPayout.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, status: true, destination: true, accountNumberEncrypted: true },
+  });
+  if (!payout) return res.status(404).json({ error: "Payout not found" });
+  await logAudit({ actorUserId: req.user!.id, action: "payout.bank_details_viewed", entityType: "OrganizerPayout", entityId: payout.id, metadata: {} });
+  res.json({ destination: { ...(payout.destination as object), accountNumber: decryptSecret(payout.accountNumberEncrypted) } });
+});
+
+const paidSchema = z.object({ bankReference: z.string().trim().min(3, "Enter the bank reference (UTR) for this transfer").max(100) }).strict();
+
+router.post("/:id/mark-paid", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = paidSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    const payout = await markPayoutPaid({ payoutId: req.params.id, adminUserId: req.user!.id, bankReference: parsed.data.bankReference });
+    await logAudit({ actorUserId: req.user!.id, action: "payout.paid", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), bankReference: payout.bankReference } });
+    res.json({ payout: { id: payout.id, status: payout.status, bankReference: payout.bankReference, processedAt: payout.processedAt } });
+  } catch (error) {
+    return ledgerFailure(res, error);
+  }
+});
+
+const rejectSchema = z.object({ reason: z.string().trim().min(3, "Tell the organizer why").max(300) }).strict();
+
+router.post("/:id/reject", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = rejectSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    const payout = await rejectPayout({ payoutId: req.params.id, adminUserId: req.user!.id, reason: parsed.data.reason });
+    await logAudit({ actorUserId: req.user!.id, action: "payout.rejected", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), reason: parsed.data.reason } });
+    res.json({ payout: { id: payout.id, status: payout.status, rejectionReason: payout.rejectionReason, processedAt: payout.processedAt } });
+  } catch (error) {
+    return ledgerFailure(res, error);
+  }
+});
+
+/** One organizer's balance, for the admin's organizer view. */
+router.get("/organizers/:organizerId/balance", async (req, res) => {
+  const exists = await prisma.organizer.findUnique({ where: { id: req.params.organizerId }, select: { id: true } });
+  if (!exists) return res.status(404).json({ error: "Organizer not found" });
+  res.json({ balance: await getOrganizerBalance(req.params.organizerId) });
+});
+
+export default router;

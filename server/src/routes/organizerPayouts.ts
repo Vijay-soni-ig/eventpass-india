@@ -6,7 +6,7 @@ import { financialMutationRateLimit } from "../middleware/rateLimit";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { encryptSecret } from "../lib/paymentAccounts";
-import { LedgerError, cancelPayout, getOrganizerBalance, getPayoutSettings, requestPayout } from "../lib/organizerLedger";
+import { LedgerError, cancelPayout, getOrganizerBalance, getPayoutSettings, publicPayout, requestPayout } from "../lib/organizerLedger";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -153,7 +153,7 @@ router.post("/:organizerId/request", financialMutationRateLimit, async (req, res
   try {
     const payout = await requestPayout({ organizerId, userId: req.user!.id, amount: parsed.data.amount });
     await logAudit({ actorUserId: req.user!.id, action: "payout.requested", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId, amount: Number(payout.amount) } });
-    res.status(201).json({ payout: { ...payout, amount: Number(payout.amount) } });
+    res.status(201).json({ payout: publicPayout(payout) });
   } catch (error) {
     return sendLedgerError(res, error);
   }
@@ -165,7 +165,7 @@ router.post("/:organizerId/:payoutId/cancel", financialMutationRateLimit, async 
   try {
     const payout = await cancelPayout({ payoutId, organizerId, userId: req.user!.id });
     await logAudit({ actorUserId: req.user!.id, action: "payout.cancelled", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId } });
-    res.json({ payout: { ...payout, amount: Number(payout.amount) } });
+    res.json({ payout: publicPayout(payout) });
   } catch (error) {
     return sendLedgerError(res, error);
   }

@@ -4434,6 +4434,8 @@ model OrganizerPayout {
   status             PayoutStatus @default(REQUESTED)
   /// Masked copy of the bank account at request time, so a later edit cannot change where this payout went.
   destination        Json
+  /// The account number at request time, encrypted, so the platform pays the account that was shown even if it is edited later. Never returned to organizers.
+  accountNumberEncrypted String
   requestedByUserId  String?
   requestedAt        DateTime     @default(now())
   processedByUserId  String?
