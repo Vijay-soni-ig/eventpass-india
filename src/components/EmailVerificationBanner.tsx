@@ -127,7 +127,7 @@ export function EmailVerificationBanner() {
       <button
         type="button"
         onClick={dismiss}
-        aria-label="Dismiss email reminder"
+        aria-label="Dismiss this reminder"
         className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <X className="h-4 w-4" aria-hidden="true" />
