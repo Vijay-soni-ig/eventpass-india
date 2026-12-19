@@ -2,7 +2,7 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Ticket, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Ticket, Search, Download, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { visitorEventFromParams } from "@/lib/visitorList";
 import {
   SALE_STATUS,
+  addTicketsPath,
   TICKET_TYPE_VIEWS,
   countTicketTypeViews,
   formatMoney,
@@ -39,6 +40,7 @@ export default function Tickets() {
   useEffect(() => setPage(1), [event, search, view]);
 
   const rows = useMemo(() => data?.ticketTypes ?? [], [data]);
+  const addPath = addTicketsPath(event);
   const eventRows = useMemo(() => rows.filter((row) => event === "all" || ticketTypeEventValue(row) === event), [rows, event]);
   const filteredRows = useMemo(
     () => eventRows.filter((row) => matchesTicketTypeFilters(row, { event: "all", search, view })),
@@ -93,10 +95,20 @@ export default function Tickets() {
         title="Tickets"
         description="Ticket types and sales across all your events and exhibitions"
         actions={
-          <Button variant="outline" onClick={handleExport} disabled={filteredRows.length === 0} title={filteredRows.length === 0 ? "No ticket types to export" : "Export the ticket types in this list"}>
-            <Download className="w-4 h-4 mr-2" />
-            Export
-          </Button>
+          <>
+            <Button variant="outline" onClick={handleExport} disabled={filteredRows.length === 0} title={filteredRows.length === 0 ? "No ticket types to export" : "Export the ticket types in this list"}>
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+            {addPath && (
+              <Button asChild>
+                <Link to={addPath}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add tickets
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -157,7 +169,18 @@ export default function Tickets() {
             <EmptyState
               icon={Ticket}
               title={rows.length === 0 ? "No ticket types yet" : "No ticket types match your filters"}
-              description={rows.length === 0 ? "Add ticket types from an event's Tickets tab." : undefined}
+              description={
+                addPath ? "Add the tickets visitors can book for this event."
+                  : (data.events ?? []).length === 0 ? "Create an event first, then add its tickets."
+                  : rows.length === 0 ? "Pick an event above to add its tickets." : undefined
+              }
+              action={
+                addPath ? (
+                  <Button asChild><Link to={addPath}><Plus className="w-4 h-4 mr-2" />Add tickets</Link></Button>
+                ) : (data.events ?? []).length === 0 ? (
+                  <Button asChild><Link to="/organizer/events/new"><Plus className="w-4 h-4 mr-2" />Create an event</Link></Button>
+                ) : undefined
+              }
             />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden">
