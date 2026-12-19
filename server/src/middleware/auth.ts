@@ -102,10 +102,6 @@ export async function requireExhibitorBusinessAccess(req: Request, res: Response
     return next();
   }
 
-  if (req.user!.userType === "exhibitor" && req.baseUrl === "/api/exhibitor/scanner") {
-    return next();
-  }
-
   return res.status(403).json({ error: "Exhibitor access required" });
 }
 

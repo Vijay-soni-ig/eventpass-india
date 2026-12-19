@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, createExhibition, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
@@ -85,36 +84,7 @@ test("exhibition floor-plan and booking organizer boundaries reject cross-tenant
   const visitor = await signupUser(baseUrl, visitorEmail, "A1 Booking Visitor", "visitor");
   visitorUserIds.push(visitor.userId);
 
-  // Old exhibition booking endpoints (/api/bookings/tickets list, lookup, check-in) serve only old bookings and are
-  // being retired; they keep an old booking here. The same boundary on tickets as visitors hold them now follows.
-  const legacyBooking = await createLegacyTicketBooking({ buyerUserId: visitor.userId, exhibitionId, ticketTypeId, attendeeName: "A1 Booking Visitor", attendeeEmail: visitorEmail });
-  const bookingId = legacyBooking.booking.id;
-  const qrCode = legacyBooking.booking.qrCode as string;
-
-  const bookingList = await fetch(baseUrl + "/api/bookings/tickets?exhibitionId=" + exhibitionId, {
-    headers: { Authorization: "Bearer " + other.token },
-  });
-  assert.equal(bookingList.status, 200);
-  const bookingListBody = await bookingList.json();
-  assert.equal(bookingListBody.bookings.some((item: { id: string }) => item.id === bookingId), false);
-
-  const bookingLookup = await fetch(baseUrl + "/api/bookings/tickets/lookup/" + qrCode, {
-    headers: { Authorization: "Bearer " + other.token },
-  });
-  assert.equal(bookingLookup.status, 404);
-
-  const bookingCheckIn = await fetch(baseUrl + "/api/bookings/tickets/" + bookingId + "/check-in", {
-    method: "PATCH",
-    headers: { Authorization: "Bearer " + other.token, "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  assert.equal(bookingCheckIn.status, 404);
-
-  const unchanged = await prisma.ticketBooking.findUniqueOrThrow({ where: { id: bookingId } });
-  assert.equal(unchanged.checkInStatus, false);
-  assert.equal(unchanged.exhibitionId, exhibitionId);
-
-  // The same boundary on an exhibition ticket order (Event ticket order on the exhibition's event).
+  // The organizer boundary on an exhibition ticket (an Event ticket order on the exhibition's event).
   const order = await createExhibitionTicketOrder({ buyerUserId: visitor.userId, exhibitionId, ticketTypeId, attendeeName: "A1 Order Visitor", attendeeEmail: visitorEmail });
   orderIds.push(order.order.id);
   assert.equal(order.order.status, "PAID");
@@ -135,7 +105,7 @@ test("exhibition floor-plan and booking organizer boundaries reject cross-tenant
   const ownVisitors = await fetch(baseUrl + "/api/bookings/visitors?event=exhibition:" + exhibitionId, { headers: { Authorization: "Bearer " + owner.token } }).then((r) => r.json());
   assert.ok(ownVisitors.visitors.some((v: { id: string }) => v.id === ticket.id), "the owner sees the ticket holder");
 
-  const ticketLookup = await fetch(baseUrl + "/api/event-ticket-check-ins/lookup?eventId=" + eventId + "&q=" + qrCode.slice(0, 8), {
+  const ticketLookup = await fetch(baseUrl + "/api/event-ticket-check-ins/lookup?eventId=" + eventId + "&q=" + order.qrCode.slice(0, 8), {
     headers: { Authorization: "Bearer " + other.token },
   });
   assert.equal(ticketLookup.status, 403);

@@ -38,7 +38,7 @@ const allNavItems: NavItem[] = [
   { label: "Leads", icon: Target, path: "/exhibitor-dashboard/leads", permission: "lead:view" },
   { label: "Stalls", icon: Store, path: "/exhibitor-dashboard/stalls", permission: "exhibitionExhibitor:view" },
   { label: "Sales", icon: CreditCard, path: "/exhibitor-dashboard/sales", permission: "exhibitorPayment:view" },
-  { label: "Scanner", icon: QrCode, path: "/exhibitor-dashboard/scanner", permission: "scanner:use" },
+  { label: "Scan visitors", icon: QrCode, path: "/exhibitor-dashboard/leads/capture", permission: "lead:capture" },
   { label: "Analytics", icon: BarChart3, path: "/exhibitor-dashboard/analytics", permission: "lead:view" },
   { label: "Support", icon: LifeBuoy, path: "/exhibitor-dashboard/support", permission: "exhibitorBusiness:view" },
   { label: "Settings", icon: Settings, path: "/exhibitor-dashboard/settings" },

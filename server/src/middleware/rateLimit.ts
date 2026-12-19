@@ -335,17 +335,6 @@ export const exhibitorPaymentMutationRateLimit = rateLimit({
   message: { error: "Too many payment attempts. Please wait a few minutes and try again." },
 });
 
-/** Exhibitor QR check-in is scanner-driven; allow high-throughput legitimate entry while bounding scripted abuse. */
-export const exhibitorScannerMutationRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 120,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: keyByUserOrIp,
-  message: { error: "Too many scanner requests. Please slow down and try again shortly." },
-});
-
-
 /** Auth session revocation — bounds repeated logout/logout-all calls without throttling login/signup attempts. */
 export const authSessionMutationRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

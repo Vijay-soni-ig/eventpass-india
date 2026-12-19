@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { buildQrPayload, getEventTicketByQrPayload } from "../src/lib/eventTicketIssuance";
-import { convertLegacyTicketBookings, orderStatusForLegacyPayment, undoLegacyTicketConversion } from "../src/lib/legacyTicketConversion";
+import { convertLegacyTicketBookings, convertRemainingLegacyTicketBookings, orderStatusForLegacyPayment, undoLegacyTicketConversion } from "../src/lib/legacyTicketConversion";
 import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, createExhibition, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
@@ -174,4 +174,17 @@ test("a booking with no account to own it is reported and left alone", async () 
   const skipped = await convertLegacyTicketBookings({ exhibitionId, dryRun: true });
   assert.deepEqual(skipped.skipped, [{ bookingId: orphan.id, reason: "no_buyer_account" }]);
   assert.equal(skipped.converted, 3);
+});
+
+test("the API's start-up run converts what is left once, even when two instances start together", async () => {
+  const [first, second] = await Promise.all([
+    convertRemainingLegacyTicketBookings({ exhibitionId }),
+    convertRemainingLegacyTicketBookings({ exhibitionId }),
+  ]);
+  const reports = [first, second].filter((report) => report !== null);
+  assert.equal(reports.reduce((sum, report) => sum + report!.converted, 0), 3, "three bookings converted, by one instance");
+  assert.equal(await prisma.ticketBooking.count({ where: { exhibitionId } }), 1, "the booking with no account stays for a person to look at");
+  assert.equal(await prisma.eventTicketOrder.count({ where: { legacyTicketBookingId: { not: null }, event: { exhibition: { id: exhibitionId } } } }), 3);
+  const again = await convertRemainingLegacyTicketBookings({ exhibitionId });
+  assert.equal(again?.converted ?? 0, 0, "a restart converts nothing new");
 });

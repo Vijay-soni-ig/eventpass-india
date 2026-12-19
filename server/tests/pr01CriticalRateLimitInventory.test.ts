@@ -11,7 +11,7 @@ const criticalRateLimitContracts: Array<{
   requiredExports: string[];
 }> = [
   { routeFile: "auth.ts", requiredExports: ["authRateLimit"] },
-  { routeFile: "bookings.ts", requiredExports: ["eventTicketCheckInRateLimit"] },
+  { routeFile: "bookings.ts", requiredExports: ["ticketPdfRateLimit", "profileMutationRateLimit"] },
   { routeFile: "payments.ts", requiredExports: ["paymentVerifyRateLimit"] },
   {
     routeFile: "eventTicketReservations.ts",
@@ -19,13 +19,13 @@ const criticalRateLimitContracts: Array<{
   },
   { routeFile: "eventTicketOrders.ts", requiredExports: ["eventTicketOrderRateLimit"] },
   { routeFile: "eventTicketCheckIn.ts", requiredExports: ["eventTicketCheckInRateLimit"] },
+  { routeFile: "eventTicketsIssued.ts", requiredExports: ["profileMutationRateLimit", "ticketPdfRateLimit"] },
   { routeFile: "events.ts", requiredExports: ["eventMutationRateLimit"] },
   { routeFile: "eventParticipants.ts", requiredExports: ["eventMutationRateLimit"] },
   { routeFile: "floorPlanLayout.ts", requiredExports: ["floorPlanMutationRateLimit"] },
   { routeFile: "organizerPayments.ts", requiredExports: ["financialMutationRateLimit"] },
   { routeFile: "platform.ts", requiredExports: ["platformAdminMutationRateLimit"] },
   { routeFile: "exhibitorParticipations.ts", requiredExports: ["exhibitorParticipationMutationRateLimit"] },
-  { routeFile: "exhibitorScanner.ts", requiredExports: ["exhibitorScannerMutationRateLimit"] },
   { routeFile: "documents.ts", requiredExports: ["uploadRateLimit", "documentDeleteRateLimit"] },
   { routeFile: "organizerGallery.ts", requiredExports: ["uploadRateLimit"] },
   { routeFile: "leads.ts", requiredExports: ["leadMutationRateLimit"] },

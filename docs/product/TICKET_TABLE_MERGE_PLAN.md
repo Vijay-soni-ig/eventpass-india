@@ -52,8 +52,15 @@ and `check_ins` before and after on a copy of a CI-seeded database) and removes 
 1. Schema + script (done): `legacy_ticket_booking_id` on orders, `legacy_qr_code` on tickets,
    `server/src/lib/legacyTicketConversion.ts`, `npm run tickets:convert-legacy [-- --dry-run | --undo]`,
    `server/tests/legacyTicketConversion.test.ts` (free, paid group, refunded, unpaid, lost scanner, re-run, undo).
-2. Readers: every screen and export reads only the Event tables; the UNION/legacy code goes. CI and the e2e seed run
-   the script after seeding. Door check-in and the exhibitor scanner accept a `legacy_qr_code`. 36 server files (list: `grep -rl ticketBooking server/src`).
+2. Readers, in parts:
+   - Door check-in accepts an old QR (`legacy_qr_code`) on the Event check-in (done).
+   - Server tests build exhibition visitor tickets as converted orders (`tests/helpers/exhibitionTicketOrder.ts`); the
+     conversion links an exhibition that has no event yet (done).
+   - The seed converts its own bookings, so every database built from it has none (done).
+   - The old ticket routes go: `/api/bookings/tickets*`, `/api/exhibitor/scanner*`, the unpaid-booking expiry job, the
+     exhibitor door scanner page (its menu entry opens visitor lead capture), the offline scan queue and the old ticket
+     page (an old `/my-tickets/<booking id>` link opens the converted ticket through
+     `GET /api/event-tickets/from-booking/:id`).
 3. Drop: test helpers stop creating old bookings, `ticket_bookings` and `check_ins` are dropped after the script has
    run everywhere.
 4. Leads: `leads` and `event_leads` become one table the same way.

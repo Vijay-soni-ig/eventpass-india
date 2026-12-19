@@ -280,7 +280,7 @@ test.describe("Authenticated dashboard interactive affordance contract", () => {
     { persona: "exhibitor", email: "biz1.owner@eventpass.test", route: "/exhibitor-dashboard/settings" },
     { persona: "exhibitor", email: "biz1.owner@eventpass.test", route: "/exhibitor-dashboard/stalls" },
     { persona: "exhibitor", email: "biz1.owner@eventpass.test", route: "/exhibitor-dashboard/tickets" },
-    { persona: "exhibitor", email: "biz1.owner@eventpass.test", route: "/exhibitor-dashboard/scanner" },
+    { persona: "exhibitor", email: "biz1.owner@eventpass.test", route: "/exhibitor-dashboard/leads/capture" },
     { persona: "platform admin", email: "platform.admin@eventpass.test", route: "/platform/payments" },
     { persona: "platform admin", email: "platform.admin@eventpass.test", route: "/platform/subscriptions" },
     { persona: "platform admin", email: "platform.admin@eventpass.test", route: "/platform/exhibitions" },

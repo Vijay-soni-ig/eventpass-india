@@ -3,7 +3,6 @@ export type Visibility = 'public' | 'private';
 export type StallType = 'premium' | 'standard' | 'basic' | 'corner' | 'island';
 export type StallStatus = 'available' | 'reserved' | 'sold';
 export type PaymentStatus = 'created' | 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded' | 'partially_refunded';
-export type CheckInMethod = 'qr' | 'manual';
 export type KycStatus = 'pending' | 'verified';
 
 export interface OrganizerSocialLink {
@@ -186,63 +185,6 @@ export interface Exhibition {
   // single-exhibition detail endpoint (GET /api/public/exhibitions/:id).
   // Not present on the plain GET /api/public/exhibitions list endpoint.
   organizer?: { id: string; name: string; slug: string | null; logoUrl: string | null; kycStatus: KycStatus };
-}
-
-export interface CheckIn {
-  id: string;
-  ticketBookingId: string;
-  scannedByUserId: string | null;
-  method: CheckInMethod;
-  isOverride: boolean;
-  scannedAt: string;
-  scannedByUser?: { fullName: string | null; email: string } | null;
-}
-
-export interface TicketBooking {
-  id: string;
-  exhibitionId: string;
-  ticketTypeId: string | null;
-  buyerUserId: string | null;
-  attendeeName: string | null;
-  attendeeEmail: string | null;
-  attendeePhone: string | null;
-  quantity: number;
-  unitPrice: string | number;
-  amountPaid: string | number;
-  paymentStatus: PaymentStatus;
-  qrCode: string;
-  checkInStatus: boolean;
-  checkInTime: string | null;
-  visitDate: string | null;
-  createdAt: string;
-  exhibition?: Exhibition;
-  ticketType?: TicketType;
-  checkIns?: CheckIn[];
-}
-
-// Minimal attendee/ticket projection returned by the exhibitor scanner API.
-// Deliberately excludes buyer IDs, contact phone, payment amounts/IDs,
-// QR token, and full exhibition/ticket/payment relations.
-export interface ScannerTicketBooking {
-  id: string;
-  exhibitionId: string;
-  attendeeName: string | null;
-  attendeeEmail: string | null;
-  paymentStatus: PaymentStatus;
-  checkInStatus: boolean;
-  checkInTime: string | null;
-  ticketType?: { name: string } | null;
-  checkIns?: Array<{
-    scannedAt: string;
-    scannedByUser?: { fullName: string | null } | null;
-  }>;
-}
-
-export interface ScannerCheckInReceipt {
-  id: string;
-  method: CheckInMethod;
-  isOverride: boolean;
-  scannedAt: string;
 }
 
 export interface Payment {

@@ -133,7 +133,7 @@ const CONSUMING_EXHIBITOR_STATUSES = ["approved", "stall_pending", "stall_reserv
 // stock check (a different capacity concept — inventory, not the
 // organizer-wide visitor limit above) uses the exact same "what counts as
 // consumed" status list rather than a second, potentially-drifting copy.
-// "cancelled" is an abandoned checkout released by legacyTicketBookingExpiry.ts
+// "cancelled" is an abandoned checkout released when an abandoned checkout expired (before the conversion to Event tickets)
 // (or a cancelled payment attempt): it holds nothing, and a late capture for
 // it is refunded rather than reviving the booking.
 export const NON_CONSUMING_TICKET_STATUSES = ["failed", "cancelled", "refunded"] as const;

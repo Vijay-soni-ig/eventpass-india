@@ -25,7 +25,7 @@ test.describe("Dashboard mobile navigation", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     const menu = dialog.getByRole("navigation", { name: "All workspace sections" });
-    for (const label of ["Dashboard", "Discover", "My business", "My bookings", "Documents", "Leads", "Stalls", "Sales", "Scanner", "Analytics", "Support", "Settings"]) {
+    for (const label of ["Dashboard", "Discover", "My business", "My bookings", "Documents", "Leads", "Stalls", "Sales", "Scan visitors", "Analytics", "Support", "Settings"]) {
       await expect(menu.getByRole("link", { name: label, exact: true }), `mobile menu should expose ${label}`).toBeVisible();
     }
 

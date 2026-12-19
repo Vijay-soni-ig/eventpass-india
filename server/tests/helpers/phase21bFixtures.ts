@@ -48,16 +48,6 @@ export async function bookTicket(baseUrl: string, buyerToken: string, exhibition
   return { status: 201, body: { booking: created.booking, payment: created.payment, order: created.order } };
 }
 
-export async function lookupTicketAsExhibitor(baseUrl: string, exhibitorToken: string, qrCode: string) {
-  const res = await fetch(`${baseUrl}/api/exhibitor/scanner/lookup/${encodeURIComponent(qrCode)}`, { headers: { Authorization: `Bearer ${exhibitorToken}` } });
-  return { status: res.status, body: await res.json() };
-}
-
-export async function checkInAsExhibitor(baseUrl: string, exhibitorToken: string, bookingId: string, force = false) {
-  const res = await fetch(`${baseUrl}/api/exhibitor/scanner/tickets/${bookingId}/check-in`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${exhibitorToken}` }, body: JSON.stringify(force ? { force } : {}) });
-  return { status: res.status, body: await res.json() };
-}
-
 export async function cleanupOrphanPayments() {
   const orphans = await prisma.payment.findMany({ where: { ticketBooking: { is: null }, stallBooking: { is: null }, eventTicketOrder: { is: null }, createdAt: { lt: new Date(Date.now() - 30_000) } }, select: { id: true } });
   if (orphans.length === 0) return;

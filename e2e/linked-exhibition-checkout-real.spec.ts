@@ -159,12 +159,6 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   expect(paidOrder.payment.status).toBe("paid");
   expect(paidOrder.payment.provider).toBe("mock");
 
-  const legacyBookingsPayload = await jsonOrFail(
-    await request.get("/api/bookings/tickets/mine", { headers: visitorHeaders }),
-    "legacy booking compatibility check",
-  );
-  expect(legacyBookingsPayload.bookings).toHaveLength(0);
-
   // The visitor-owned Event QR is resolved by the organizer scanner, then the
   // source-backed Event analytics must reflect the same paid/check-in record.
   const qrPayload = await jsonOrFail(
@@ -189,18 +183,11 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   expect(analyticsAfter.checkIns.total).toBeGreaterThanOrEqual(analyticsBefore.checkIns.total + 1);
   expect(analyticsAfter.orders.paid).toBeGreaterThanOrEqual(analyticsBefore.orders.paid + 1);
 
-  // Old /book/:id links remain compatible but cannot create a parallel legacy
-  // purchase after the linked Event cutover is enabled.
+  // Old /book/:id links still work: they open the Event ticket checkout.
   await page.goto(`/book/${EXHIBITION_ID}?ticket=${LEGACY_TICKET_TYPE_ID}&quantity=1&remaining=99&visitDate=${visitDate}`);
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/event/${eventId}/tickets`);
   const redirectedUrl = new URL(page.url());
   expect(redirectedUrl.searchParams.get("ticket")).toBe(LEGACY_TICKET_TYPE_ID);
   expect(redirectedUrl.searchParams.get("visitDate")).toBe(visitDate);
   expect(redirectedUrl.searchParams.has("remaining")).toBe(false);
-
-  const legacyBookingsAfterRedirect = await jsonOrFail(
-    await request.get("/api/bookings/tickets/mine", { headers: visitorHeaders }),
-    "legacy booking compatibility after direct-link redirect",
-  );
-  expect(legacyBookingsAfterRedirect.bookings).toHaveLength(0);
 });

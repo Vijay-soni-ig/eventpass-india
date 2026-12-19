@@ -87,7 +87,7 @@ test.describe("Authenticated dashboard responsive smoke audit", () => {
     await auditAuthenticatedRoute(page, "/platform", "Platform dashboard");
   });
 
-  test("exhibitor business, booking, leads, and scanner pages fit phone, tablet, and desktop viewports", async ({ page }) => {
+  test("exhibitor business, booking, leads, and lead capture pages fit phone, tablet, and desktop viewports", async ({ page }) => {
     await loginAs(page, "biz1.owner@eventpass.test");
 
     const exhibitorRoutes = [
@@ -96,7 +96,7 @@ test.describe("Authenticated dashboard responsive smoke audit", () => {
       ["/exhibitor-dashboard/business/profile", "Company profile"],
       ["/exhibitor-dashboard/participations", "My bookings"],
       ["/exhibitor-dashboard/leads", "Leads"],
-      ["/exhibitor-dashboard/scanner", "QR scanner"],
+      ["/exhibitor-dashboard/leads/capture", "Capture visitor lead"],
     ] as const;
 
     for (const [route, heading] of exhibitorRoutes) {

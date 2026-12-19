@@ -44,35 +44,6 @@ export async function exhibitorBusinessIdsWithPermission(user: User, permission:
   return memberships.filter((m) => can(exhibitorRoleToRole(m.role), permission)).map((m) => m.exhibitorBusinessId);
 }
 
-/**
- * Exhibition ids this user is authorized to act on as an EXHIBITOR (never as
- * an organizer) for `permission` — restricted to exhibitions where at least
- * one of the user's exhibitor businesses has a CONFIRMED participation.
- * "confirmed" is deliberate: an exhibitor only earns gate/scanner access to
- * an exhibition once their own participation there is real, not merely
- * applied/approved/mid-payment. This is the authorization boundary for
- * Phase 21B's exhibitor-side scanner (see routes/exhibitorScanner.ts) — a
- * completely separate tenant axis from organizerIdsWithPermission, never
- * mixed with it, so a pure exhibitor account never gains organizer access.
- */
-export async function exhibitionIdsForConfirmedExhibitor(user: User, permission: Permission): Promise<string[]> {
-  if (isPlatformAdmin(user)) {
-    const all = await prisma.exhibitionExhibitor.findMany({ where: { status: "confirmed" }, select: { exhibitionId: true } });
-    return [...new Set(all.map((p) => p.exhibitionId))];
-  }
-  const memberships = await prisma.exhibitorMembership.findMany({
-    where: { userId: user.id, status: "active", business: { suspended: false } },
-    select: { exhibitorBusinessId: true, role: true },
-  });
-  const businessIds = memberships.filter((m) => can(exhibitorRoleToRole(m.role), permission)).map((m) => m.exhibitorBusinessId);
-  if (businessIds.length === 0) return [];
-  const participations = await prisma.exhibitionExhibitor.findMany({
-    where: { exhibitorBusinessId: { in: businessIds }, status: "confirmed" },
-    select: { exhibitionId: true },
-  });
-  return [...new Set(participations.map((p) => p.exhibitionId))];
-}
-
 // Deliberately NOT filtered by organizer.suspended — this answers "does the
 // user already have a membership at all" so callers deny access with a
 // clear error instead of silently bootstrapping a second organizer for

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, cleanupOrganizers } from "./helpers/entitlementFixtures";
-import { createLegacyTicketBooking } from "./helpers/legacyTicketBooking";
 import { createExhibitionTicketOrder, deleteExhibitionTicketOrders } from "./helpers/exhibitionTicketOrder";
 import { createTicketType, cleanupOrphanPayments } from "./helpers/phase21bFixtures";
 
@@ -29,19 +28,6 @@ after(async () => {
     await prisma.$disconnect();
   }
 });
-
-async function bookFreeTicket(baseUrl: string, exhibitionId: string, ticketTypeId: string, label: string) {
-  const email = `phase21c-visitor-${label}-${ts}@example.com`;
-  const signup = await fetch(`${baseUrl}/api/auth/signup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: "testpass123", fullName: `Visitor ${label}`, userType: "visitor" }),
-  }).then((r) => r.json());
-  visitorUserIds.push(signup.user.id);
-
-  const created = await createLegacyTicketBooking({ buyerUserId: signup.user.id, exhibitionId, ticketTypeId, attendeeName: `Visitor ${label}`, attendeeEmail: email });
-  return { status: 201, body: { booking: created.booking } };
-}
 
 async function signUpVisitor(label: string) {
   const email = `phase21c-visitor-${label}-${ts}@example.com`;
@@ -108,45 +94,6 @@ test("a pure exhibitor account cannot read organizer visitors from GET /api/book
   const body = await res.json();
   assert.equal(res.status, 403, JSON.stringify(body));
   assert.ok(!body.visitors, "a pure exhibitor must never get another organizer's visitors");
-});
-
-// Old endpoint (GET /api/bookings/tickets serves only old bookings and is being retired): kept on the old fixture.
-
-test("GET /api/bookings/tickets (organizer visitors data source) returns only the caller's own organizer's visitors", async () => {
-  const orgA = await bootstrapOrganizer(baseUrl, "visitors-a", ts);
-  organizerIds.push(orgA.organizerId);
-  const orgB = await bootstrapOrganizer(baseUrl, "visitors-b", ts);
-  organizerIds.push(orgB.organizerId);
-
-  const ticketA = await createTicketType(baseUrl, orgA.token, orgA.firstExhibitionId, 0);
-  const ticketB = await createTicketType(baseUrl, orgB.token, orgB.firstExhibitionId, 0);
-
-  const bookingA = await bookFreeTicket(baseUrl, orgA.firstExhibitionId, ticketA, "org-a");
-  assert.equal(bookingA.status, 201, JSON.stringify(bookingA.body));
-  const bookingB = await bookFreeTicket(baseUrl, orgB.firstExhibitionId, ticketB, "org-b");
-  assert.equal(bookingB.status, 201, JSON.stringify(bookingB.body));
-
-  const resA = await fetch(`${baseUrl}/api/bookings/tickets`, { headers: { Authorization: `Bearer ${orgA.token}` } });
-  const bodyA = await resA.json();
-  assert.equal(resA.status, 200);
-  assert.ok(bodyA.bookings.some((b: { id: string }) => b.id === bookingA.body.booking.id), "org A must see its own visitor");
-  assert.ok(!bodyA.bookings.some((b: { id: string }) => b.id === bookingB.body.booking.id), "org A must NOT see org B's visitor");
-
-  const resB = await fetch(`${baseUrl}/api/bookings/tickets`, { headers: { Authorization: `Bearer ${orgB.token}` } });
-  const bodyB = await resB.json();
-  assert.ok(bodyB.bookings.some((b: { id: string }) => b.id === bookingB.body.booking.id), "org B must see its own visitor");
-  assert.ok(!bodyB.bookings.some((b: { id: string }) => b.id === bookingA.body.booking.id), "org B must NOT see org A's visitor");
-});
-
-test("a pure exhibitor account cannot access the organizer visitors endpoint", async () => {
-  const org = await bootstrapOrganizer(baseUrl, "visitors-exhibitor-block", ts);
-  organizerIds.push(org.organizerId);
-  const { token: exhibitorToken } = await applyAsExhibitor(baseUrl, org.firstExhibitionId, "visitors-pure-exhibitor", ts);
-
-  const res = await fetch(`${baseUrl}/api/bookings/tickets`, { headers: { Authorization: `Bearer ${exhibitorToken}` } });
-  const body = await res.json();
-  assert.equal(res.status, 200, JSON.stringify(body));
-  assert.deepEqual(body.bookings, [], "a pure exhibitor has zero organizer memberships and must see an empty list, never another organizer's data");
 });
 
 // -------- P1-2: Organizer Leads --------
