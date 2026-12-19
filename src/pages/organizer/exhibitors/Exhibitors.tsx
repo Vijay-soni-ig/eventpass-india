@@ -177,7 +177,7 @@ export default function OrganizerExhibitors() {
     <div className="space-y-6">
       <PageHeader
         title="Exhibitors"
-        description="Exhibitor applications and participation across your exhibitions and events"
+        description="Exhibitor applications and bookings across your exhibitions and events"
         actions={
           <Button variant="outline" onClick={handleExport} disabled={filteredRows.length === 0} title={filteredRows.length === 0 ? "No exhibitors to export" : "Export the exhibitors in this list"}>
             <Download className="w-4 h-4 mr-2" />
