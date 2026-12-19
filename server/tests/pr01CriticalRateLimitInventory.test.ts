@@ -19,6 +19,7 @@ const criticalRateLimitContracts: Array<{
   },
   { routeFile: "eventTicketOrders.ts", requiredExports: ["eventTicketOrderRateLimit"] },
   { routeFile: "eventTicketCheckIn.ts", requiredExports: ["eventTicketCheckInRateLimit"] },
+  { routeFile: "eventTicketsIssued.ts", requiredExports: ["profileMutationRateLimit", "ticketPdfRateLimit"] },
   { routeFile: "events.ts", requiredExports: ["eventMutationRateLimit"] },
   { routeFile: "eventParticipants.ts", requiredExports: ["eventMutationRateLimit"] },
   { routeFile: "floorPlanLayout.ts", requiredExports: ["floorPlanMutationRateLimit"] },
