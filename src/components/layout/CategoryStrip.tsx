@@ -2,15 +2,18 @@ import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { usePublicEventCategories } from "@/hooks/usePublicEvents";
 import { weekendRange } from "@/lib/weekend";
+import { showsCategoryStrip, STRIP_CATEGORY_LIMIT } from "@/lib/categoryStrip";
 
 /**
- * One tap from any public page to a filtered event list: the live categories, plus "This weekend" and "Free".
+ * One tap from a browsing page to a filtered event list: the first categories, plus "This weekend" and "Free".
  * Each link is an ordinary /events URL, so it is shareable and the list page's own filter chips show it.
  */
 export function CategoryStrip() {
   const location = useLocation();
   const { data } = usePublicEventCategories();
-  const categories = data?.categories ?? [];
+  if (!showsCategoryStrip(location.pathname)) return null;
+  const allCategories = data?.categories ?? [];
+  const categories = allCategories.slice(0, STRIP_CATEGORY_LIMIT);
   const current = new URLSearchParams(location.pathname.startsWith("/events") || location.pathname.startsWith("/exhibitions") ? location.search : "");
   const weekend = weekendRange();
 
@@ -19,6 +22,7 @@ export function CategoryStrip() {
     ...categories.map((c) => ({ key: c.id, label: c.name, to: `/events?categoryId=${encodeURIComponent(c.id)}`, active: (current.get("categoryId") ?? current.get("category")) === c.id })),
     { key: "weekend", label: "This weekend", to: `/events?dateFrom=${weekend.dateFrom}&dateTo=${weekend.dateTo}`, active: current.get("dateFrom") === weekend.dateFrom && current.get("dateTo") === weekend.dateTo },
     { key: "free", label: "Free", to: "/events?price=free", active: current.get("price") === "free" },
+    ...(allCategories.length > categories.length ? [{ key: "more", label: "More categories", to: "/events", active: false }] : []),
   ];
 
   return (

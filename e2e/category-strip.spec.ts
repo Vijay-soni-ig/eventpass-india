@@ -13,6 +13,12 @@ test.describe("Header category strip", () => {
     await expect(page).toHaveURL(/\/events\?dateFrom=\d{4}-\d{2}-\d{2}&dateTo=\d{4}-\d{2}-\d{2}$/);
   });
 
+  test("sign-in shows no category strip", async ({ page }) => {
+    await page.goto("/auth");
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Browse events by category" })).toHaveCount(0);
+  });
+
   test("Pricing and For organizers live in the top bar, not the main header", async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto("/");
