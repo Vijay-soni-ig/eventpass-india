@@ -46,12 +46,13 @@ export interface UpdateEventInput {
   ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
 }
 
-export function useEvents(params: Record<string, string | number | boolean | undefined> = {}) {
+export function useEvents(params: Record<string, string | number | boolean | undefined> = {}, enabled = true) {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== "") query.set(key, String(value)); });
   return useQuery({
     queryKey: ["events", params],
     queryFn: () => api.get<EventListResponse>("/api/events" + (query.toString() ? "?" + query.toString() : "")),
+    enabled,
   });
 }
 

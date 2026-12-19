@@ -3,7 +3,7 @@
  * from what already exists. The dashboard shows them until something is published.
  */
 export interface GuideStep {
-  key: "profile" | "venue" | "create" | "publish";
+  key: "profile" | "venue" | "create" | "payments" | "publish";
   title: string;
   description: string;
   done: boolean;
@@ -18,6 +18,8 @@ interface GuideInput {
   firstEvent: { id: string; title: string; exhibition?: { id: string } | null } | null;
   hasPublished: boolean;
   hasVenue: boolean;
+  /** Whether a way to be paid is set up (connected Razorpay or direct UPI). Undefined hides the step: unknown, or the person can't manage payments. */
+  hasPaymentRoute?: boolean;
 }
 
 /** Where an organizer works on an event: exhibitions have their own workspace. */
@@ -25,8 +27,8 @@ export function eventWorkspacePath(event: { id: string; exhibition?: { id: strin
   return event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/overview` : `/organizer/events/${event.id}`;
 }
 
-export function getFirstEventGuide({ firstEvent, hasPublished, hasVenue }: GuideInput): GuideStep[] {
-  return [
+export function getFirstEventGuide({ firstEvent, hasPublished, hasVenue, hasPaymentRoute }: GuideInput): GuideStep[] {
+  const steps: GuideStep[] = [
     {
       key: "profile",
       title: "Set up your organization",
@@ -54,6 +56,17 @@ export function getFirstEventGuide({ firstEvent, hasPublished, hasVenue }: Guide
       to: firstEvent ? eventWorkspacePath(firstEvent) : "/organizer/events/new",
       action: firstEvent ? "Open" : "Create event",
     },
+    ...(hasPaymentRoute === undefined
+      ? []
+      : [{
+          key: "payments" as const,
+          title: "Get ready to be paid",
+          description: "Needed only for paid tickets and stalls. Connect Razorpay or turn on direct UPI so buyers can check out.",
+          done: hasPaymentRoute,
+          optional: true,
+          to: "/organizer/settings",
+          action: hasPaymentRoute ? "Review" : "Set up payments",
+        }]),
     {
       key: "publish",
       title: "Publish it",
@@ -63,4 +76,5 @@ export function getFirstEventGuide({ firstEvent, hasPublished, hasVenue }: Guide
       action: "See what's left",
     },
   ];
+  return steps;
 }

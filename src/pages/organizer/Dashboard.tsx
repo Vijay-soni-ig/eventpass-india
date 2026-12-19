@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/apiClient";
 import { Link } from "react-router-dom";
 import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
@@ -44,6 +46,13 @@ export default function OrganizerDashboard() {
   // Any event at all, draft included, decides where the first-event guide points.
   const anyEvent = useEvents({ archived: false, page: 1, limit: 1 });
   const savedVenues = useSavedVenues();
+  // Same request as the Settings payment cards. Only people who can manage payments see the step.
+  const paymentAccount = useQuery({
+    queryKey: ["organizer-payment-account"],
+    queryFn: () => api.get<{ organizers: Array<{ canManage: boolean; account: { status: string } | null; direct: { enabled: boolean } | null }> }>("/api/organizer/payment-account").then((r) => r.organizers),
+    retry: false,
+    enabled: hasOrganizerPermission(user?.roles, "payment:manage"),
+  });
 
   if (eventsLoading || anyEvent.isLoading) return <LoadingState label="Loading your dashboard..." centered />;
   if (eventsError) {
@@ -59,6 +68,9 @@ export default function OrganizerDashboard() {
         firstEvent: anyEvent.data?.events[0] ?? null,
         hasPublished: false,
         hasVenue: (savedVenues.data?.length ?? 0) > 0,
+        hasPaymentRoute: paymentAccount.data?.length
+          ? paymentAccount.data.some((row) => row.account?.status === "connected" || row.direct?.enabled)
+          : undefined,
       })
     : [];
 
