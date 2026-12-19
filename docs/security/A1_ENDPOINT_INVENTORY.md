@@ -53,6 +53,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/exhibitor/scanner | Exhibitor scanner/event boundary |
 | /api/organizer/payments | Organizer financial ownership |
 | /api/organizer/payment-account | Organizer-owned Razorpay account: view with payment:view, change owner-only (paymentAccount:manage); organizer id checked against caller membership; secrets write-only and encrypted |
+| /api/organizer/payouts | Managed payments, organizer side: view balance and payouts with payment:view; choose collection mode, save the bank account, request or cancel a payout owner-only (paymentAccount:manage); organizer id checked against the caller's own organizers; bank account number encrypted and never returned in full; requireAuth, requireOrganizerAccess, financialMutationRateLimit on changes |
 | /api/payments | Authenticated buyer payment ownership |
 | /api/documents | Exhibitor-business private documents |
 | /api/organizer/leads | Organizer lead ownership |
