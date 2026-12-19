@@ -39,11 +39,9 @@ test("event summary counts an exhibition's tickets, check-ins and sales, old boo
 
   const res = await fetch(`${baseUrl}/api/events/${exhibition.eventId}/summary`, { headers: { Authorization: `Bearer ${org.token}` } });
   assert.equal(res.status, 200, await res.clone().text());
-  const { summary } = (await res.json()) as { summary: { tickets: { sold: number; used: number }; checkIns: number; money: { grossPaid: number } | null; exhibition: { paidVisitorTickets: number } | null } };
-  // The screen shows tickets.sold + exhibition.paidVisitorTickets; converted bookings are Event tickets now.
+  const { summary } = (await res.json()) as { summary: { tickets: { sold: number; used: number }; checkIns: number; money: { grossPaid: number } | null; exhibition: { confirmedStallBookings: number } | null } };
   assert.equal(summary.tickets.sold, 3, "the unpaid checkout issued no tickets");
   assert.equal(summary.tickets.used, 3, "the group checked in together");
-  assert.equal(summary.exhibition?.paidVisitorTickets, 0, "no old-checkout tickets are left to add");
   assert.equal(summary.checkIns, 3, "one door scan per person");
   assert.equal(summary.money?.grossPaid, 300);
 });

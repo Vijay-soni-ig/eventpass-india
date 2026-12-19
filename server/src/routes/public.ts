@@ -1180,7 +1180,7 @@ async function getPublicEventPopularity(events: Array<{ id: string; exhibitionId
     prisma.eventTicket.groupBy({ by: ["eventId"], where: { eventId: { in: eventIds }, status: { notIn: ["CANCELLED", "REFUNDED"] } }, _count: { _all: true } }),
     prisma.eventRegistration.groupBy({
       by: ["eventId"],
-      where: { eventId: { in: eventIds }, status: "CONFIRMED", ticketBookings: { none: {} }, eventTicketReservations: { none: {} } },
+      where: { eventId: { in: eventIds }, status: "CONFIRMED", eventTicketReservations: { none: {} } },
       _count: { _all: true },
     }),
   ]);

@@ -242,7 +242,7 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
   const payment = event.providerOrderId
     ? await prisma.payment.findUnique({
         where: { providerOrderId: event.providerOrderId },
-        include: { ticketBooking: true, eventTicketOrder: true, stallBooking: true },
+        include: { eventTicketOrder: true, stallBooking: true },
       })
     : null;
 
@@ -308,7 +308,7 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
       failureReason: event.failureReason,
     });
     if (event.outcome === "paid" && "requiresRefund" in outcomeResult && outcomeResult.requiresRefund && outcomeResult.payment) {
-      const requestedByUserId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId ?? payment.ticketBooking?.buyerUserId;
+      const requestedByUserId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId;
       if (requestedByUserId) {
         await requestRefund({
           paymentId: payment.id,

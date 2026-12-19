@@ -156,32 +156,24 @@ export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTic
 }
 
 /** People who hold a paid ticket or a confirmed seat for the event, with whether they have a ticket to show. */
-async function listReminderRecipients(eventId: string, exhibitionId: string | null): Promise<Map<string, { hasTicket: boolean }>> {
-  const [orders, registrations, exhibitionTickets] = await Promise.all([
+async function listReminderRecipients(eventId: string): Promise<Map<string, { hasTicket: boolean }>> {
+  const [orders, registrations] = await Promise.all([
     // Whoever holds a live ticket now: a ticket moved to someone else reminds the new holder, and a cancelled or refunded one reminds nobody.
     prisma.eventTicket.findMany({ where: { eventId, status: { in: ["ACTIVE", "USED"] } }, select: { userId: true }, distinct: ["userId"] }),
     prisma.eventRegistration.findMany({ where: { eventId, status: "CONFIRMED", userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
-    exhibitionId
-      ? prisma.ticketBooking.findMany({
-          where: { exhibitionId, buyerUserId: { not: null }, paymentStatus: "paid" },
-          select: { buyerUserId: true },
-          distinct: ["buyerUserId"],
-        })
-      : Promise.resolve([]),
   ]);
   const recipients = new Map<string, { hasTicket: boolean }>();
   for (const row of registrations) if (row.userId) recipients.set(row.userId, { hasTicket: false });
   for (const row of orders) recipients.set(row.userId, { hasTicket: true });
-  for (const row of exhibitionTickets) if (row.buyerUserId) recipients.set(row.buyerUserId, { hasTicket: true });
   return recipients;
 }
 
-async function sendReminder(kind: ReminderKind, event: ReminderEvent, exhibitionId: string | null): Promise<number> {
+async function sendReminder(kind: ReminderKind, event: ReminderEvent): Promise<number> {
   // Claim first: only the runner that inserts the row sends, so two workers never double up.
   const claimed = await prisma.eventReminderRun.createMany({ data: [{ eventId: event.id, kind }], skipDuplicates: true });
   if (claimed.count === 0) return 0;
   try {
-    const recipients = await listReminderRecipients(event.id, exhibitionId);
+    const recipients = await listReminderRecipients(event.id);
     for (const [userId, { hasTicket }] of recipients) {
       const content = reminderContent(kind, event, hasTicket);
       await enqueueNotificationIntent({
@@ -234,7 +226,6 @@ export async function runEventReminderTick(now: Date = new Date(), limit = 50): 
       city: true,
       attendanceMode: true,
       onlineJoinUrl: true,
-      exhibition: { select: { id: true } },
       reminderRuns: { select: { kind: true } },
     },
   });
@@ -247,7 +238,7 @@ export async function runEventReminderTick(now: Date = new Date(), limit = 50): 
     for (const kind of REMINDER_KINDS) {
       if (done.has(kind) || !isReminderDue(kind, event, now)) continue;
       try {
-        const recipients = await sendReminder(kind, event, row.exhibition?.id ?? null);
+        const recipients = await sendReminder(kind, event);
         if (recipients > 0) sent += 1;
       } catch (error) {
         console.error(JSON.stringify({

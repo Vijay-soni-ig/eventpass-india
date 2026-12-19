@@ -192,11 +192,9 @@ test("payment list revalidates payment:view after an organizer role downgrade", 
   assert.equal(response.status, 200);
   const body = await response.json() as {
     bookings: Array<{ paymentId: string | null }>;
-    ticketBookings: Array<{ paymentId: string | null }>;
     eventTicketOrders: Array<{ paymentId: string }>;
   };
   assert.equal(body.bookings.some((booking) => booking.paymentId === fixture.paymentId), false);
-  assert.equal(body.ticketBookings.some((booking) => booking.paymentId === fixture.paymentId), false);
   assert.equal(body.eventTicketOrders.some((order) => order.paymentId === fixture.paymentId), false);
 });
 

@@ -15,8 +15,8 @@ import { VISITOR_STATUS, VISITOR_VIEWS, attendanceRate, pageBounds, type Visitor
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 /**
- * Everyone holding a ticket to this exhibition: tickets bought through the event checkout and older bookings, from the
- * same list as the organizer's Visitors page (which adds export and refunds).
+ * Everyone holding a ticket to this exhibition, from the same list as the organizer's Visitors page (which adds export
+ * and refunds).
  */
 export default function Attendees() {
   const { exhibition } = useOutletContext<EventWorkspaceContext>();
@@ -105,7 +105,7 @@ export default function Attendees() {
                 {data.visitors.map((row) => {
                   const status = VISITOR_STATUS[row.status];
                   return (
-                    <tr key={`${row.source}-${row.id}`} className="hover:bg-secondary/30">
+                    <tr key={row.id} className="hover:bg-secondary/30">
                       <td className="p-4">
                         <p className="font-medium">{row.name || "Name not given"}</p>
                         <p className="text-sm text-muted-foreground break-all">{[row.email, row.phone].filter(Boolean).join(" · ") || "No contact details"}</p>

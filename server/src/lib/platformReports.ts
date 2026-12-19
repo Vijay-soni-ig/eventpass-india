@@ -19,11 +19,9 @@ export const MAX_REPORT_EXPORT_ROWS = 50_000;
 
 const n = (value: bigint | number | null | undefined) => Number(value ?? 0);
 
-/** Who counts as a visitor on the platform: anyone who bought through either checkout. */
+/** Who counts as a visitor on the platform: anyone who placed a ticket order. */
 const VISITOR_USERS = Prisma.sql`
-  SELECT DISTINCT b."buyerUserId" AS user_id FROM ticket_bookings b WHERE b."buyerUserId" IS NOT NULL
-  UNION
-  SELECT DISTINCT o."userId" FROM event_ticket_orders o
+  SELECT DISTINCT o."userId" AS user_id FROM event_ticket_orders o
 `;
 
 export async function reportSummary(range: ReportRange) {
@@ -57,8 +55,7 @@ export async function reportSummary(range: ReportRange) {
       SELECT (SELECT COUNT(*) FROM visitor_users) AS total,
              (SELECT COUNT(*) FROM visitor_users v JOIN users u ON u.id = v.user_id
                WHERE u."createdAt" >= ${from} AND u."createdAt" <= ${to}) AS new_in_period,
-             (SELECT COALESCE(SUM(b.quantity), 0) FROM ticket_bookings b WHERE b."buyerUserId" IS NOT NULL)
-             + (SELECT COALESCE(SUM(o.quantity), 0) FROM event_ticket_orders o) AS tickets
+             (SELECT COALESCE(SUM(o.quantity), 0) FROM event_ticket_orders o) AS tickets
     `,
     prisma.auditLog.count({ where: { createdAt: { gte: from, lte: to } } }),
     prisma.$queryRaw<Array<{ area: string; count: bigint }>>`
@@ -87,11 +84,9 @@ const iso = (value: Date | string | null | undefined) => (value ? new Date(value
 async function paymentsCsv({ from, to }: ReportRange): Promise<Csv> {
   const rows = await prisma.$queryRaw<Array<{ id: string; for_name: string | null; amount: Prisma.Decimal; refunded: Prisma.Decimal; status: string; provider: string | null; created_at: Date }>>`
     SELECT p.id,
-           COALESCE(tbx.name, sbx.name, evx.name, ev.title, pl.name || ' · ' || org.name, bev.title) AS for_name,
+           COALESCE(sbx.name, evx.name, ev.title, pl.name || ' · ' || org.name, bev.title) AS for_name,
            p.amount, p."refundedAmount" AS refunded, p.status::text AS status, p.provider, p."createdAt" AS created_at
       FROM payments p
-      LEFT JOIN ticket_bookings tb ON tb."paymentId" = p.id
-      LEFT JOIN exhibitions tbx ON tbx.id = tb."exhibitionId"
       LEFT JOIN stall_bookings sb ON sb."paymentId" = p.id
       LEFT JOIN exhibitions sbx ON sbx.id = sb."exhibitionId"
       LEFT JOIN event_ticket_orders eo ON eo."paymentId" = p.id
@@ -146,8 +141,7 @@ async function visitorsCsv(): Promise<Csv> {
   const rows = await prisma.$queryRaw<Array<{ name: string | null; email: string; created_at: Date; tickets: bigint }>>`
     WITH visitor_users AS (${VISITOR_USERS})
     SELECT u."fullName" AS name, u.email, u."createdAt" AS created_at,
-           (SELECT COALESCE(SUM(b.quantity), 0) FROM ticket_bookings b WHERE b."buyerUserId" = u.id)
-           + (SELECT COALESCE(SUM(o.quantity), 0) FROM event_ticket_orders o WHERE o."userId" = u.id) AS tickets
+           (SELECT COALESCE(SUM(o.quantity), 0) FROM event_ticket_orders o WHERE o."userId" = u.id) AS tickets
       FROM visitor_users v JOIN users u ON u.id = v.user_id
      ORDER BY u."createdAt" DESC, u.id
      LIMIT ${MAX_REPORT_EXPORT_ROWS + 1}

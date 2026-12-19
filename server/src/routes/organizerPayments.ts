@@ -79,13 +79,11 @@ async function findPaymentOrganizerId(
   const payment = await client.payment.findUnique({
     where: { id: paymentId },
     select: {
-      ticketBooking: { select: { exhibition: { select: { organizerId: true } } } },
       eventTicketOrder: { select: { event: { select: { organizerId: true } } } },
       stallBooking: { select: { exhibition: { select: { organizerId: true } } } },
     },
   });
-  return payment?.ticketBooking?.exhibition.organizerId
-    ?? payment?.eventTicketOrder?.event.organizerId
+  return payment?.eventTicketOrder?.event.organizerId
     ?? payment?.stallBooking?.exhibition.organizerId
     ?? null;
 }
@@ -98,14 +96,12 @@ async function loadOrganizerPayment(
   const payment = await tx.payment.findUnique({
     where: { id: paymentId },
     include: {
-      ticketBooking: { include: { exhibition: true } },
       eventTicketOrder: { include: { event: true } },
       stallBooking: { include: { exhibition: true, exhibitionExhibitor: true } },
     },
   });
   if (!payment) return null;
-  const actualOrganizerId = payment.ticketBooking?.exhibition.organizerId
-    ?? payment.eventTicketOrder?.event.organizerId
+  const actualOrganizerId = payment.eventTicketOrder?.event.organizerId
     ?? payment.stallBooking?.exhibition.organizerId;
   return actualOrganizerId === organizerId ? payment : null;
 }
@@ -180,15 +176,10 @@ router.get("/", async (req, res) => {
   // Platform Admin access is global and does not depend on organizer
   // membership, so keep the original single-query path for this role.
   if (isPlatformAdmin(req.user!)) {
-    const [bookings, ticketBookings, eventTicketOrders] = await Promise.all([
+    const [bookings, eventTicketOrders] = await Promise.all([
       prisma.stallBooking.findMany({
         where: { exhibition: { organizerId: { in: organizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
         include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: { select: { id: true, companyName: true } } } } },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.ticketBooking.findMany({
-        where: { exhibition: { organizerId: { in: organizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, exhibition: true, ticketType: true },
         orderBy: { createdAt: "desc" },
       }),
       prisma.eventTicketOrder.findMany({
@@ -207,7 +198,7 @@ router.get("/", async (req, res) => {
         orderBy: { createdAt: "desc" },
       }),
     ]);
-    return res.json({ bookings, ticketBookings, eventTicketOrders });
+    return res.json({ bookings, eventTicketOrders });
   }
 
   // Lock all of this user's organizer tenants in a stable order, revalidate
@@ -219,16 +210,11 @@ router.get("/", async (req, res) => {
         authorizedOrganizerIds.push(organizerId);
       }
     }
-    if (authorizedOrganizerIds.length === 0) return { bookings: [], ticketBookings: [], eventTicketOrders: [] };
-    const [bookings, ticketBookings, eventTicketOrders] = await Promise.all([
+    if (authorizedOrganizerIds.length === 0) return { bookings: [], eventTicketOrders: [] };
+    const [bookings, eventTicketOrders] = await Promise.all([
       tx.stallBooking.findMany({
         where: { exhibition: { organizerId: { in: authorizedOrganizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
         include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, stall: true, exhibition: true, exhibitionExhibitor: { include: { business: { select: { id: true, companyName: true } } } } },
-        orderBy: { createdAt: "desc" },
-      }),
-      tx.ticketBooking.findMany({
-        where: { exhibition: { organizerId: { in: authorizedOrganizerIds } }, ...(exhibitionId ? { exhibitionId } : {}) },
-        include: { payment: { omit: PAYMENT_INTERNAL_FIELDS }, exhibition: true, ticketType: true },
         orderBy: { createdAt: "desc" },
       }),
       tx.eventTicketOrder.findMany({
@@ -247,7 +233,7 @@ router.get("/", async (req, res) => {
         orderBy: { createdAt: "desc" },
       }),
     ]);
-    return { bookings, ticketBookings, eventTicketOrders };
+    return { bookings, eventTicketOrders };
   });
   res.json(result);
 });

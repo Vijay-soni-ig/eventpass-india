@@ -129,7 +129,7 @@ interface SettledPaymentRow {
 
 /** Every payment of this event that still holds money (paid or partly refunded). */
 async function listSettledPayments(client: Prisma.TransactionClient | typeof prisma, eventId: string, exhibitionId: string | null): Promise<SettledPaymentRow[]> {
-  const [orders, exhibitionTickets, stallBookings] = await Promise.all([
+  const [orders, stallBookings] = await Promise.all([
     client.eventTicketOrder.findMany({
       where: { eventId, payment: { status: { in: [...SETTLED_PAYMENT_STATUSES] } } },
       select: {
@@ -138,12 +138,6 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
         tickets: { where: { status: "USED" }, select: { id: true }, take: 1 },
       },
     }),
-    exhibitionId
-      ? client.ticketBooking.findMany({
-          where: { exhibitionId, paymentId: { not: null }, payment: { status: { in: [...SETTLED_PAYMENT_STATUSES] } } },
-          select: { paymentId: true, checkInStatus: true, payment: { select: { amount: true, refundedAmount: true, provider: true } } },
-        })
-      : Promise.resolve([]),
     exhibitionId
       ? client.stallBooking.findMany({
           where: { exhibitionId, paymentId: { not: null }, payment: { status: { in: [...SETTLED_PAYMENT_STATUSES] } } },
@@ -161,17 +155,6 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
       refundedAmount: Number(order.payment.refundedAmount),
       provider: order.payment.provider,
       checkedIn: order.tickets.length > 0,
-    });
-  }
-  for (const booking of exhibitionTickets) {
-    if (!booking.paymentId || !booking.payment) continue;
-    rows.push({
-      paymentId: booking.paymentId,
-      kind: "EXHIBITION_TICKET",
-      amount: Number(booking.payment.amount),
-      refundedAmount: Number(booking.payment.refundedAmount),
-      provider: booking.payment.provider,
-      checkedIn: booking.checkInStatus,
     });
   }
   for (const booking of stallBookings) {
@@ -212,26 +195,18 @@ export interface EventCancellationPreview {
   notices: { attendees: number; exhibitors: number };
 }
 
-async function countAttendeeRecipients(eventId: string, exhibitionId: string | null): Promise<number> {
-  return (await listAttendeeRecipientIds(eventId, exhibitionId)).length;
+async function countAttendeeRecipients(eventId: string): Promise<number> {
+  return (await listAttendeeRecipientIds(eventId)).length;
 }
 
-export async function listAttendeeRecipientIds(eventId: string | null, exhibitionId: string | null): Promise<string[]> {
-  const [orders, registrations, exhibitionTickets] = await Promise.all([
+export async function listAttendeeRecipientIds(eventId: string | null): Promise<string[]> {
+  const [orders, registrations] = await Promise.all([
     eventId ? prisma.eventTicketOrder.findMany({ where: { eventId, status: { in: ["PAID", "REFUNDED"] } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
     eventId ? prisma.eventRegistration.findMany({ where: { eventId, status: { in: ["CONFIRMED", "PENDING"] }, userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
-    exhibitionId
-      ? prisma.ticketBooking.findMany({
-          where: { exhibitionId, buyerUserId: { not: null }, paymentStatus: { in: ["paid", "partially_refunded", "refunded"] } },
-          select: { buyerUserId: true },
-          distinct: ["buyerUserId"],
-        })
-      : Promise.resolve([]),
   ]);
   const ids = new Set<string>();
   for (const row of orders) ids.add(row.userId);
   for (const row of registrations) if (row.userId) ids.add(row.userId);
-  for (const row of exhibitionTickets) if (row.buyerUserId) ids.add(row.buyerUserId);
   return [...ids];
 }
 
@@ -242,7 +217,7 @@ export async function previewEventCancellation(eventId: string, user: User): Pro
 
   const [payments, attendees, exhibitors, money] = await Promise.all([
     listSettledPayments(prisma, event.id, exhibitionId),
-    countAttendeeRecipients(event.id, exhibitionId),
+    countAttendeeRecipients(event.id),
     exhibitionId
       ? prisma.exhibitionExhibitor.count({ where: { exhibitionId, status: { in: [...ACTIVE_PARTICIPATION_STATUSES] } } })
       : Promise.resolve(0),
@@ -437,7 +412,6 @@ async function processItem(cancellation: EventCancellation, item: EventCancellat
       provider: true,
       status: true,
       eventTicketOrder: { select: { tickets: { where: { status: "USED" }, select: { id: true }, take: 1 } } },
-      ticketBooking: { select: { checkInStatus: true } },
     },
   });
   if (!payment) {
@@ -452,7 +426,7 @@ async function processItem(cancellation: EventCancellation, item: EventCancellat
     await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: "Paid directly to the organizer by UPI or bank: return this money yourself, then mark it refunded from Payments." } });
     return;
   }
-  if ((payment.eventTicketOrder?.tickets.length ?? 0) > 0 || payment.ticketBooking?.checkInStatus) {
+  if ((payment.eventTicketOrder?.tickets.length ?? 0) > 0) {
     await prisma.eventCancellationItem.update({
       where: { id: item.id },
       data: { status: "SKIPPED", failureReason: "Ticket was already checked in, so it is not refunded automatically. Refund it from Payments if you decide to." },
@@ -523,7 +497,7 @@ async function queueNotices(cancellation: EventCancellation): Promise<void> {
   });
   if (!event) return;
   const exhibitionId = event.exhibition?.id ?? null;
-  const attendeeIds = await listAttendeeRecipientIds(event.id, exhibitionId);
+  const attendeeIds = await listAttendeeRecipientIds(event.id);
   const payloadBase = {
     eventId: event.id,
     eventTitle: event.title,

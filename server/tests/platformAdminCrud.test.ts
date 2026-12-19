@@ -293,7 +293,7 @@ test("platform organizer exhibition list reads canonical Event fields", async ()
   assert.equal(row.eventId, event.id);
   assert.equal(row.name, canonicalTitle);
   assert.equal(row.city, "Organizer Canonical City");
-  assert.equal(row._count.ticketBookings, 0);
+  assert.equal(row._count.ticketOrders, 0);
   assert.equal(row._count.stalls, 4);
 });
 

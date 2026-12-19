@@ -238,7 +238,7 @@ router.get("/:id/summary", async (req, res) => {
   const canSeeFinancials = paymentViewOrganizerIds.includes(event.organizerId);
   const exhibitionId = event.exhibition?.id ?? null;
 
-  const [ticketCounts, registrationCounts, checkIns, paidOrders, gross, refunded, stallBookings, exhibitionTickets, exhibitionTicketRefunds, exhibitionCheckIns] = await Promise.all([
+  const [ticketCounts, registrationCounts, checkIns, paidOrders, gross, refunded, stallBookings] = await Promise.all([
     prisma.eventTicket.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.eventRegistration.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.eventTicketCheckIn.count({ where: { eventId: event.id } }),
@@ -252,15 +252,6 @@ router.get("/:id/summary", async (req, res) => {
     exhibitionId
       ? prisma.stallBooking.count({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] } } })
       : 0,
-    exhibitionId
-      ? prisma.ticketBooking.aggregate({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] } }, _sum: { quantity: true, amountPaid: true } })
-      : null,
-    // Tickets sold through the exhibition's own checkout have no EventTicketOrder,
-    // so their refunds live on the booking's payment.
-    canSeeFinancials && exhibitionId
-      ? prisma.payment.aggregate({ where: { ticketBooking: { is: { exhibitionId } } }, _sum: { refundedAmount: true } })
-      : null,
-    exhibitionId ? prisma.ticketBooking.count({ where: { exhibitionId, checkInStatus: true } }) : 0,
   ]);
 
   const tickets = { active: 0, used: 0, cancelled: 0, refunded: 0 };
@@ -273,22 +264,20 @@ router.get("/:id/summary", async (req, res) => {
     const key = row.status.toLowerCase() as keyof typeof registrations;
     if (key in registrations) registrations[key] += row._count._all;
   }
-  // Visitor tickets bought through the exhibition checkout count too, so the
-  // hub agrees with the organizer's payments screen.
-  const grossPaid = gross ? Number(gross._sum.totalAmount ?? 0) + Number(exhibitionTickets?._sum.amountPaid ?? 0) : null;
-  const refundedAmount = refunded ? Number(refunded._sum.refundedAmount ?? 0) + Number(exhibitionTicketRefunds?._sum.refundedAmount ?? 0) : null;
+  const grossPaid = gross ? Number(gross._sum.totalAmount ?? 0) : null;
+  const refundedAmount = refunded ? Number(refunded._sum.refundedAmount ?? 0) : null;
 
   res.json({
     summary: {
       tickets: { ...tickets, sold: tickets.active + tickets.used },
       registrations,
-      checkIns: checkIns + exhibitionCheckIns,
+      checkIns,
       paidOrders,
       money: canSeeFinancials
         ? { grossPaid, refundedAmount, net: (grossPaid ?? 0) - (refundedAmount ?? 0) }
         : null,
       exhibition: exhibitionId
-        ? { confirmedStallBookings: stallBookings, paidVisitorTickets: exhibitionTickets?._sum.quantity ?? 0 }
+        ? { confirmedStallBookings: stallBookings }
         : null,
     },
   });

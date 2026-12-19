@@ -107,7 +107,6 @@ test("the check-in summary counts an exhibition's converted older bookings and l
   assert.equal(lookup.status, 200, JSON.stringify(found));
   const row = found.tickets.find((t: { attendeeName: string }) => t.attendeeName === "Older Waiting");
   assert.ok(row, "the converted booking is found by name");
-  assert.equal(row.source, "ticket");
   assert.equal(row.status, "ACTIVE");
   const byCode = await fetch(`${baseUrl}/api/event-ticket-check-ins/lookup?eventId=${eventId}&q=${row.ticketCode}`, { headers: { Authorization: `Bearer ${owner.token}` } }).then((r) => r.json());
   assert.ok(byCode.tickets.some((t: { id: string }) => t.id === row.id), "and by its ticket code");

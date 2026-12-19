@@ -38,9 +38,6 @@ export async function eventMessageAudience(eventId: string): Promise<string[]> {
     SELECT DISTINCT h.user_id FROM (
       SELECT t.user_id FROM event_tickets t WHERE t.event_id = ${eventId} AND t.status IN ('ACTIVE', 'USED')
       UNION
-      SELECT b."buyerUserId" FROM ticket_bookings b JOIN exhibitions x ON x.id = b."exhibitionId"
-       WHERE x."eventId" = ${eventId} AND b."buyerUserId" IS NOT NULL AND b."paymentStatus" IN ('paid', 'partially_refunded')
-      UNION
       SELECT r."userId" FROM event_registrations r WHERE r."eventId" = ${eventId} AND r.status = 'CONFIRMED' AND r."userId" IS NOT NULL
     ) h WHERE h.user_id IS NOT NULL`);
   return rows.map((row) => row.user_id);

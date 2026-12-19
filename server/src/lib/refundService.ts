@@ -127,18 +127,6 @@ export async function requestRefund(params: {
       throw new RefundError("FREE_PAYMENT", "A free payment never moved real money and cannot be refunded through a gateway");
     }
 
-    // A legacy exhibition ticket is an admission right just like a universal
-    // event ticket. Once scanned/used, it cannot be refunded. This check runs
-    // under the payment row lock shared with scanner check-in, so check-in and
-    // refund cannot both win using stale ticket state.
-    const checkedInTicket = await tx.ticketBooking.findUnique({
-      where: { paymentId: payment.id },
-      select: { checkInStatus: true },
-    });
-    if (checkedInTicket?.checkInStatus) {
-      throw new RefundError("PAYMENT_NOT_REFUNDABLE", "A checked-in ticket cannot be refunded");
-    }
-
     const pendingRefunds = await tx.refund.findMany({
       where: { paymentId: params.paymentId, status: { in: ["REQUESTED", "PROCESSING"] } },
       select: { amount: true, eventTicketId: true },
@@ -410,12 +398,6 @@ export async function finalizeRefundSuccess(
       where: { id: refundId },
       data: { status: "SUCCEEDED", completedAt: new Date(), providerRefundId: providerRefundId ?? currentRefund.providerRefundId },
     });
-
-    // Ticket bookings mirror the payment's refund status so the existing
-    // check-in gate (`paymentStatus !== "paid"` -> reject) automatically
-    // stops a refunded/partially-refunded ticket from being scanned in,
-    // without any change to the check-in route itself.
-    await tx.ticketBooking.updateMany({ where: { paymentId: payment.id }, data: { paymentStatus: newStatus } });
 
     const stallBooking = await tx.stallBooking.findUnique({ where: { paymentId: payment.id } });
     if (stallBooking) {

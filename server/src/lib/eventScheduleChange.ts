@@ -88,7 +88,7 @@ export async function notifyScheduleChange(input: {
       .slice(0, 16);
     const payloadBase = { eventId, exhibitionId, eventTitle: title, newWhen, newWhere };
 
-    const attendeeIds = await listAttendeeRecipientIds(eventId, exhibitionId);
+    const attendeeIds = await listAttendeeRecipientIds(eventId);
     for (const userId of attendeeIds) {
       const key = `event-schedule:${subject}:${fingerprint}:attendee:${userId}`;
       await enqueueNotificationIntent({

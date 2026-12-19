@@ -4,9 +4,8 @@ import { prisma } from "./prisma";
 /**
  * The organizer's Exhibitions list: one page of exhibitions with what each has sold.
  *
- * Tickets for an exhibition are sold two ways: older ticket_bookings on the
- * exhibition itself, and orders on its linked event (whose ticket types mirror
- * the exhibition's). Both count. Revenue is what was paid after discounts, less
+ * Tickets for an exhibition are orders on its linked event (whose ticket types
+ * mirror the exhibition's). Revenue is what was paid after discounts, less
  * refunds, the same definition the Tickets and Payments screens use.
  */
 
@@ -124,17 +123,7 @@ export async function listOrganizerExhibitions(
 
   const ids = page.map((exhibition) => exhibition.id);
   const eventIds = page.flatMap((exhibition) => (exhibition.eventId ? [exhibition.eventId] : []));
-  const [legacyTickets, eventSold, eventRefundedSingly, eventRevenue, stalls, stallRevenue, exhibitors] = await Promise.all([
-    prisma.$queryRaw<Array<{ id: string; sold: bigint; gross: Prisma.Decimal; refunded: Prisma.Decimal }>>`
-      SELECT b."exhibitionId" AS id,
-             COALESCE(SUM(b.quantity) FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded')), 0)::bigint AS sold,
-             COALESCE(SUM(b."amountPaid") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric AS gross,
-             COALESCE(SUM(p."refundedAmount") FILTER (WHERE b."paymentStatus" IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric AS refunded
-        FROM ticket_bookings b
-        LEFT JOIN payments p ON p.id = b."paymentId"
-       WHERE b."exhibitionId" IN (${Prisma.join(ids)})
-       GROUP BY b."exhibitionId"
-    `,
+  const [eventSold, eventRefundedSingly, eventRevenue, stalls, stallRevenue, exhibitors] = await Promise.all([
     eventIds.length
       ? prisma.$queryRaw<Array<{ id: string; sold: bigint }>>`
           SELECT o."eventId" AS id, COALESCE(SUM(r.quantity), 0)::bigint AS sold
@@ -182,7 +171,6 @@ export async function listOrganizerExhibitions(
     }),
   ]);
 
-  const legacyById = new Map(legacyTickets.map((row) => [row.id, row]));
   const eventSoldById = new Map(eventSold.map((row) => [row.id, Number(row.sold)]));
   const refundedSinglyById = new Map(eventRefundedSingly.map((row) => [row.id, Number(row.count)]));
   const eventRevenueById = new Map(eventRevenue.map((row) => [row.id, money(row.gross) - money(row.refunded)]));
@@ -190,7 +178,6 @@ export async function listOrganizerExhibitions(
   const showMoney = new Set(moneyOrganizerIds);
 
   const exhibitions = page.map((exhibition): ExhibitionListRow => {
-    const legacy = legacyById.get(exhibition.id);
     const eventId = exhibition.eventId;
     const eventTickets = eventId ? (eventSoldById.get(eventId) ?? 0) - (refundedSinglyById.get(eventId) ?? 0) : 0;
     const stallCount = (status: string) =>
@@ -198,7 +185,6 @@ export async function listOrganizerExhibitions(
     const exhibitorCount = (status: string) =>
       exhibitors.find((row) => row.exhibitionId === exhibition.id && row.status === status)?._count._all ?? 0;
     const revenue =
-      money(legacy?.gross) - money(legacy?.refunded) +
       (eventId ? (eventRevenueById.get(eventId) ?? 0) : 0) +
       (stallRevenueById.get(exhibition.id) ?? 0);
     return {
@@ -212,7 +198,7 @@ export async function listOrganizerExhibitions(
       startDate: exhibition.startDate,
       endDate: exhibition.endDate,
       eventId,
-      ticketsSold: Number(legacy?.sold ?? 0) + eventTickets,
+      ticketsSold: eventTickets,
       revenue: showMoney.has(exhibition.organizerId) ? round2(revenue) : null,
       stalls: {
         total: stalls.filter((row) => row.exhibitionId === exhibition.id).reduce((sum, row) => sum + row._count._all, 0),
@@ -233,15 +219,14 @@ export async function listOrganizerExhibitions(
  * Any of these means the exhibition is archived instead.
  */
 export async function exhibitionDeleteBlockers(exhibitionId: string, eventId: string | null): Promise<string[]> {
-  const [ticketBookings, stallBookings, exhibitors, orders, registrations] = await Promise.all([
-    prisma.ticketBooking.count({ where: { exhibitionId } }),
+  const [stallBookings, exhibitors, orders, registrations] = await Promise.all([
     prisma.stallBooking.count({ where: { exhibitionId } }),
     prisma.exhibitionExhibitor.count({ where: { exhibitionId } }),
     eventId ? prisma.eventTicketOrder.count({ where: { eventId } }) : 0,
     eventId ? prisma.eventRegistration.count({ where: { eventId } }) : 0,
   ]);
   const blockers: string[] = [];
-  if (ticketBookings + orders > 0) blockers.push("ticket orders");
+  if (orders > 0) blockers.push("ticket orders");
   if (stallBookings > 0) blockers.push("stall bookings");
   if (exhibitors > 0) blockers.push("exhibitor applications");
   if (registrations > 0) blockers.push("registrations");

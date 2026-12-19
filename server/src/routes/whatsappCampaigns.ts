@@ -28,12 +28,9 @@ router.get("/", async (req, res) => {
 function audienceQuery(eventId: string, audience: z.infer<typeof audienceSchema>) {
   return audience === "TICKET_HOLDERS"
     // Everyone still holding a valid ticket: checked in already (USED) counts, so updates keep reaching people
-    // during a multi-day event; an exhibition's older ticket bookings count too.
+    // during a multi-day event.
     ? Prisma.sql`SELECT DISTINCT h.user_id, c.phone_e164, c.status AS consent FROM (
         SELECT t.user_id FROM event_tickets t WHERE t.event_id = ${eventId} AND t.status IN ('ACTIVE', 'USED')
-        UNION
-        SELECT b."buyerUserId" FROM ticket_bookings b JOIN exhibitions x ON x.id = b."exhibitionId"
-         WHERE x."eventId" = ${eventId} AND b."buyerUserId" IS NOT NULL AND b."paymentStatus" IN ('paid', 'partially_refunded')
       ) h LEFT JOIN whatsapp_consents c ON c.user_id = h.user_id`
     : Prisma.sql`SELECT DISTINCT r."userId" AS user_id, c.phone_e164, c.status AS consent FROM event_registrations r LEFT JOIN whatsapp_consents c ON c.user_id = r."userId" WHERE r."eventId" = ${eventId} AND r.status = 'CONFIRMED' AND r."userId" IS NOT NULL`;
 }

@@ -13,8 +13,7 @@ export interface EventKpi {
  * returned it (payment:view); gross and refunds are kept apart rather than mixed into one number.
  */
 export function eventKpis(summary: EventSummary): EventKpi[] {
-  // Tickets sold at the exhibition's own checkout are not Event tickets, but they are sold tickets.
-  const sold = summary.tickets.sold + (summary.exhibition?.paidVisitorTickets ?? 0);
+  const sold = summary.tickets.sold;
   const tiles: EventKpi[] = [
     {
       key: "tickets",

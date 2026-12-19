@@ -326,7 +326,7 @@ export default function OrganizerScanner() {
                   {lookup.data.tickets.map((ticket) => {
                     const status = LOOKUP_STATUS[ticket.status] ?? { badge: "inactive", label: ticket.status };
                     return (
-                      <li key={`${ticket.source}-${ticket.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                      <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                         <div className="min-w-0">
                           <p className="truncate font-medium">{ticket.attendeeName}</p>
                           <p className="truncate text-xs text-muted-foreground">{ticket.attendeeEmail}</p>

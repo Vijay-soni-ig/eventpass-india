@@ -31,8 +31,8 @@ describe("attendanceRate", () => {
 
 describe("visitorEventPath", () => {
   it("opens the exhibition workspace or the event page", () => {
-    expect(visitorEventPath({ source: "booking", eventId: "e1", exhibitionId: "x1" })).toBe("/organizer/exhibitions/x1");
-    expect(visitorEventPath({ source: "ticket", eventId: "e1", exhibitionId: null })).toBe("/organizer/events/e1");
+    expect(visitorEventPath({ eventId: "e1", exhibitionId: "x1" })).toBe("/organizer/exhibitions/x1");
+    expect(visitorEventPath({ eventId: "e1", exhibitionId: null })).toBe("/organizer/events/e1");
   });
 });
 

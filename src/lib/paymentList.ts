@@ -25,9 +25,9 @@ export function paymentStatusMeta(status: string) {
   return PAYMENT_STATUS[status as PaymentStatus] ?? { badge: status, label: status.replace(/_/g, " ") };
 }
 
-export type PaymentType = "order" | "ticket" | "stall";
+export type PaymentType = "order" | "stall";
 
-export const PAYMENT_TYPE_LABEL: Record<PaymentType, string> = { order: "Ticket order", ticket: "Exhibition ticket", stall: "Stall" };
+export const PAYMENT_TYPE_LABEL: Record<PaymentType, string> = { order: "Ticket order", stall: "Stall" };
 
 /** One payment row as GET /api/organizer/payments/overview returns it. */
 export type PaymentRow = {

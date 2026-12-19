@@ -252,7 +252,7 @@ export default function OrganizerVisitors() {
                       const status = VISITOR_STATUS[row.status];
                       const eventPath = visitorEventPath(row);
                       return (
-                        <tr key={`${row.source}-${row.id}`} className="hover:bg-secondary/30">
+                        <tr key={row.id} className="hover:bg-secondary/30">
                           <td className="p-4">
                             <p className="font-medium">{row.name || "Name not given"}</p>
                             <p className="text-sm text-muted-foreground break-all">
@@ -285,7 +285,7 @@ export default function OrganizerVisitors() {
                           {(canRefund || canEdit) && (
                             <td className="p-4 text-right">
                               <div className="flex flex-wrap justify-end gap-2">
-                                {canEdit && row.source === "ticket" && row.status === "active" && (
+                                {canEdit && row.status === "active" && (
                                   <>
                                     <Button size="sm" variant="ghost" disabled={resendingId === row.id} onClick={() => void resendTicket(row)} aria-label={`Resend ${row.name || "this"}'s ticket`}>
                                       {resendingId === row.id ? "Sending…" : "Resend"}
@@ -295,7 +295,7 @@ export default function OrganizerVisitors() {
                                     </Button>
                                   </>
                                 )}
-                                {canRefund && row.source === "ticket" && row.status === "active" && row.paymentId && (
+                                {canRefund && row.status === "active" && row.paymentId && (
                                   <Button size="sm" variant="outline" disabled={refundingId === row.id} onClick={() => void refundTicket(row)} aria-label={`Refund ${row.name || "this"}'s ticket`}>
                                     {refundingId === row.id ? "Refunding…" : "Refund"}
                                   </Button>
