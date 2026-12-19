@@ -133,12 +133,8 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
   ORGANIZER_SCANNER: [
     "exhibition:view", "event:view", "venue:view", "scanner:use", "dashboard:view",
   ],
-  // Phase 21B: exhibitors get their own scanner:use/checkin:override grant,
-  // authorized through exhibitionIdsForConfirmedExhibitor (exhibitor
-  // membership -> confirmed ExhibitionExhibitor -> exhibition), never
-  // through organizerIdsWithPermission/OrganizerMembership. This is a
-  // second grant of the same permission name for a different tenant axis —
-  // not "exhibitors gaining organizer access".
+  // Exhibitors hold scanner:use on their own tenant axis (exhibitor membership), never through
+  // organizerIdsWithPermission/OrganizerMembership: it is not organizer access.
   EXHIBITOR_OWNER: [
     "exhibitorBusiness:manage", "exhibitorBusiness:view",
     "exhibitorMember:manage", "exhibitorMember:view", "exhibitorPayment:view", "dashboard:view", "dashboard:manage",

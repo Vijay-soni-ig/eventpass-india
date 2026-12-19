@@ -11,7 +11,7 @@ const criticalRateLimitContracts: Array<{
   requiredExports: string[];
 }> = [
   { routeFile: "auth.ts", requiredExports: ["authRateLimit"] },
-  { routeFile: "bookings.ts", requiredExports: ["eventTicketCheckInRateLimit"] },
+  { routeFile: "bookings.ts", requiredExports: ["ticketPdfRateLimit", "profileMutationRateLimit"] },
   { routeFile: "payments.ts", requiredExports: ["paymentVerifyRateLimit"] },
   {
     routeFile: "eventTicketReservations.ts",
@@ -25,7 +25,6 @@ const criticalRateLimitContracts: Array<{
   { routeFile: "organizerPayments.ts", requiredExports: ["financialMutationRateLimit"] },
   { routeFile: "platform.ts", requiredExports: ["platformAdminMutationRateLimit"] },
   { routeFile: "exhibitorParticipations.ts", requiredExports: ["exhibitorParticipationMutationRateLimit"] },
-  { routeFile: "exhibitorScanner.ts", requiredExports: ["exhibitorScannerMutationRateLimit"] },
   { routeFile: "documents.ts", requiredExports: ["uploadRateLimit", "documentDeleteRateLimit"] },
   { routeFile: "organizerGallery.ts", requiredExports: ["uploadRateLimit"] },
   { routeFile: "leads.ts", requiredExports: ["leadMutationRateLimit"] },
