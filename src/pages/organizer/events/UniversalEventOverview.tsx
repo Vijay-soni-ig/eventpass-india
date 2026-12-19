@@ -25,6 +25,8 @@ import EventCancellationStatus from "@/components/organizer/events/EventCancella
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { getEventChecklist, type ChecklistItem } from "@/lib/publishChecklist";
 import { useFloorPlans } from "@/hooks/organizer/useFloorPlanLayout";
+import { useEventTicketTypes } from "@/hooks/useEventTickets";
+import { useCanTakePaidOrders } from "@/hooks/useCanTakePaidOrders";
 import { PublishChecklist } from "@/components/organizer/PublishChecklist";
 const MODULE_LABELS: Record<string, string> = {
   EXHIBITION: "Exhibition",
@@ -59,6 +61,10 @@ export default function UniversalEventOverview() {
   // An exhibition also needs a floor plan before exhibitors can pick a stall on the map; the server does not require one.
   const exhibitionId = event?.exhibition?.id;
   const floorPlans = useFloorPlans(event && isDraft(event) ? exhibitionId : undefined);
+  // Paid tickets can't be bought until the organizer can be paid: a recommended checklist item while drafting.
+  const draftTickets = useEventTicketTypes(event?.id, Boolean(event && isDraft(event)));
+  const hasPaidTickets = (draftTickets.data ?? []).some((ticket) => ticket.status !== "ARCHIVED" && Number(ticket.price) > 0);
+  const canTakePaidOrders = useCanTakePaidOrders(event?.organizerId, hasPaidTickets);
 
   const publishEvent = usePublishEvent();
   // Opened right after a first publish, so the organizer can spread the word straight away.
@@ -120,7 +126,7 @@ export default function UniversalEventOverview() {
   };
 
   const checklistItems: ChecklistItem[] = event ? [
-    ...getEventChecklist(event),
+    ...getEventChecklist(event, { hasPaidTickets, canTakePaidOrders }),
     ...(exhibitionId && floorPlans.data ? [{ key: "floor-plan", label: "Floor plan", done: floorPlans.data.length > 0, required: false, hint: "Lets exhibitors see and pick their stall on a map", to: `/organizer/exhibitions/${exhibitionId}/floor-plan` }] : []),
   ] : [];
   if (isLoading) return <LoadingState label="Loading event..." />;

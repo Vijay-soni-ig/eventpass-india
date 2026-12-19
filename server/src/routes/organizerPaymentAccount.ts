@@ -6,7 +6,7 @@ import { financialMutationRateLimit } from "../middleware/rateLimit";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
 import { directPaymentSettingsSchema } from "../lib/directPayments";
-import { checkAccountCredentials, encryptSecret, modeFromKeyId, publicAccountView } from "../lib/paymentAccounts";
+import { canTakePaidOrders, checkAccountCredentials, encryptSecret, modeFromKeyId, paidOrderOptionsFrom, publicAccountView } from "../lib/paymentAccounts";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -44,6 +44,11 @@ router.get("/", async (req, res) => {
       canManage: manageIds.has(organizer.id),
       account: publicAccountView(accounts.find((a) => a.organizerId === organizer.id) ?? null, base),
       direct: directSettingsView(directSettings.find((d) => d.organizerId === organizer.id) ?? null),
+      /** Whether buyers can pay for paid tickets right now (connected gateway or direct UPI). Same rule as checkout. */
+      canTakePaidOrders: canTakePaidOrders(paidOrderOptionsFrom(
+        accounts.find((a) => a.organizerId === organizer.id) ?? null,
+        directSettings.find((d) => d.organizerId === organizer.id) ?? null,
+      )),
     })),
   });
 });
