@@ -189,7 +189,7 @@ export default function OrganizerScanner() {
     <div className="space-y-6">
       <PageHeader
         title="Check-in"
-        description="Scan any ticket for your event at the entrance: event tickets and exhibition tickets work in the same scanner."
+        description="Pick the event, then scan tickets at the entrance."
         actions={
 <OnlineStatus />
         }
@@ -241,9 +241,6 @@ export default function OrganizerScanner() {
           </p>
         )}
       </div>
-
-      {/* Event ticket types (and their areas) exist only for events that are not an exhibition's own event. */}
-      {selectedEventId && !linkedExhibitionId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
 
       {selectedEventId && summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Check-in summary">
@@ -444,8 +441,12 @@ export default function OrganizerScanner() {
         </div>
       </div>
 
+      {/* Setup, not door work: which areas each ticket type opens. Below the scanner so staff at the door see the scanner first.
+          Event ticket types (and their areas) exist only for events that are not an exhibition's own event. */}
+      {selectedEventId && !linkedExhibitionId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
+
       <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-muted-foreground">
-        <strong className="text-foreground">Operational note:</strong> Tickets are checked in online only, so two scanners never both let the same
+        <strong className="text-foreground">Stay online:</strong> Tickets are checked in online only, so two scanners never both let the same
         ticket in. If this device goes offline, keep people waiting until it reconnects.
       </div>
     </div>
