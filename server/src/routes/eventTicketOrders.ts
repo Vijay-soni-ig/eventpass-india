@@ -223,7 +223,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
   try {
     checkoutAccount = Number(reservation.unitPrice) * reservation.quantity > 0
       ? await resolveCheckoutAccount(reservation.event.organizerId)
-      : { provider: getPaymentProvider(), paymentAccountId: null };
+      : { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: null };
   } catch (error) {
     if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
     throw error;
@@ -284,7 +284,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         : null;
       const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: promo?.discountAmount ?? 0 });
       const isFree = breakdown.totalAmount === 0;
-      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.provider.name, paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId, status: "created" } });
+      const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.provider.name, paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId, collectedForOrganizerId: isFree ? null : checkoutAccount.collectedForOrganizerId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
         data: { eventId: current.eventId, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
@@ -428,13 +428,13 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
   if (direct && !directSettings) {
     return res.status(409).json({ error: "This organizer does not take direct UPI payments. Choose another way to pay.", code: "DIRECT_PAYMENT_NOT_AVAILABLE" });
   }
-  let checkoutAccount: { providerName: string; paymentAccountId: string | null; provider: Awaited<ReturnType<typeof resolveCheckoutAccount>>["provider"] | null };
+  let checkoutAccount: { providerName: string; paymentAccountId: string | null; collectedForOrganizerId: string | null; provider: Awaited<ReturnType<typeof resolveCheckoutAccount>>["provider"] | null };
   try {
     if (direct) {
-      checkoutAccount = { providerName: DIRECT_PAYMENT_PROVIDER, paymentAccountId: null, provider: null };
+      checkoutAccount = { providerName: DIRECT_PAYMENT_PROVIDER, paymentAccountId: null, collectedForOrganizerId: null, provider: null };
     } else {
-      const resolved = estimatedSubtotal > 0 ? await resolveCheckoutAccount(organizerId) : { provider: getPaymentProvider(), paymentAccountId: null };
-      checkoutAccount = { providerName: resolved.provider.name, paymentAccountId: resolved.paymentAccountId, provider: resolved.provider };
+      const resolved = estimatedSubtotal > 0 ? await resolveCheckoutAccount(organizerId) : { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: null };
+      checkoutAccount = { providerName: resolved.provider.name, paymentAccountId: resolved.paymentAccountId, collectedForOrganizerId: resolved.collectedForOrganizerId, provider: resolved.provider };
     }
   } catch (error) {
     if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
@@ -492,6 +492,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         currency,
         provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.providerName,
         paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId,
+        collectedForOrganizerId: isFree ? null : checkoutAccount.collectedForOrganizerId,
         status: "created",
         ...(direct && !isFree ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
       } });

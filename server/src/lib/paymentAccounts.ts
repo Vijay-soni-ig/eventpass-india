@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { getPaymentProvider, MockPaymentProvider } from "./payments";
 import { RazorpayProvider } from "./payments/razorpay";
 import type { PaymentProvider } from "./payments/types";
+import { getPayoutSettings, isManagedCollection } from "./organizerLedger";
 
 /**
  * Organizer-owned payment accounts.
@@ -121,14 +122,18 @@ export function gatewayRefusal(account: AccountGateFields): PaymentAccountError 
  * allowed); in production an organizer must connect their own account
  * before taking paid orders. See gatewayRefusal for the rule.
  */
-export async function resolveCheckoutAccount(organizerId: string): Promise<{ provider: PaymentProvider; paymentAccountId: string | null }> {
+export async function resolveCheckoutAccount(organizerId: string): Promise<{ provider: PaymentProvider; paymentAccountId: string | null; collectedForOrganizerId: string | null }> {
+  // Managed payments: the platform's own gateway collects, and the organizer is credited in the ledger.
+  if (await isManagedCollection(organizerId)) {
+    return { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: organizerId };
+  }
   const account = await prisma.organizerPaymentAccount.findUnique({ where: { organizerId } });
   const refusal = gatewayRefusal(account);
   if (refusal) throw refusal;
   if (account && account.status === "connected") {
-    return { provider: providerForAccount(account), paymentAccountId: account.id };
+    return { provider: providerForAccount(account), paymentAccountId: account.id, collectedForOrganizerId: null };
   }
-  return { provider: getPaymentProvider(), paymentAccountId: null };
+  return { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: null };
 }
 
 /** How buyers can pay one organizer for a paid order: through the gateway, and/or straight to the organizer's UPI. */
@@ -150,14 +155,19 @@ export function paidOrderOptionsFrom(account: AccountGateFields, direct: { enabl
 /** Payment options for several organizers at once (two queries, whatever the count). */
 export async function paidOrderOptionsByOrganizer(organizerIds: string[]): Promise<Map<string, PaidOrderOptions>> {
   const ids = [...new Set(organizerIds)];
+  const managed = new Set<string>();
+  if (ids.length > 0 && (await getPayoutSettings()).managedPaymentsEnabled) {
+    const rows = await prisma.organizer.findMany({ where: { id: { in: ids }, paymentCollectionMode: "PLATFORM_MANAGED" }, select: { id: true } });
+    rows.forEach((row) => managed.add(row.id));
+  }
   const [accounts, directSettings] = ids.length === 0 ? [[], []] : await Promise.all([
     prisma.organizerPaymentAccount.findMany({ where: { organizerId: { in: ids } }, select: { organizerId: true, status: true, mode: true } }),
     prisma.organizerDirectPaymentSettings.findMany({ where: { organizerId: { in: ids } }, select: { organizerId: true, enabled: true } }),
   ]);
-  return new Map(ids.map((id) => [
-    id,
-    paidOrderOptionsFrom(accounts.find((a) => a.organizerId === id) ?? null, directSettings.find((d) => d.organizerId === id) ?? null),
-  ]));
+  return new Map(ids.map((id) => {
+    const options = paidOrderOptionsFrom(accounts.find((a) => a.organizerId === id) ?? null, directSettings.find((d) => d.organizerId === id) ?? null);
+    return [id, managed.has(id) ? { ...options, gateway: true } : options] as const;
+  }));
 }
 
 export async function paidOrderOptions(organizerId: string): Promise<PaidOrderOptions> {

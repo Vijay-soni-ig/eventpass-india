@@ -1,0 +1,303 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma";
+
+/**
+ * The organizer ledger for managed payments (docs/product/MANAGED_PAYMENTS_PLAN.md).
+ *
+ * When the platform collects a payment for an organizer, it owes that organizer their share. Every change to
+ * that debt is one append-only row in `organizer_ledger_entries`; a balance is always the sum of rows and is
+ * never stored, so it cannot drift. Each business fact (a payment, a refund, a payout) has one idempotency
+ * key, so replayed webhooks and double clicks cannot post twice.
+ */
+
+type Db = Prisma.TransactionClient | PrismaClient;
+
+export class LedgerError extends Error {
+  constructor(
+    public readonly code:
+      | "MANAGED_PAYMENTS_OFF"
+      | "NOT_MANAGED"
+      | "NO_PAYOUT_ACCOUNT"
+      | "BELOW_MINIMUM"
+      | "INSUFFICIENT_BALANCE"
+      | "INVALID_AMOUNT"
+      | "PAYOUT_NOT_FOUND"
+      | "PAYOUT_NOT_OPEN",
+    message: string,
+  ) {
+    super(message);
+    this.name = "LedgerError";
+  }
+}
+
+export function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface PlatformPayoutSettings {
+  managedPaymentsEnabled: boolean;
+  payoutHoldDays: number;
+  minimumPayoutAmount: number;
+}
+
+export async function getPayoutSettings(db: Db = prisma): Promise<PlatformPayoutSettings> {
+  const row = await db.platformSettings.findUnique({
+    where: { id: "singleton" },
+    select: { managedPaymentsEnabled: true, payoutHoldDays: true, minimumPayoutAmount: true },
+  });
+  return {
+    managedPaymentsEnabled: row?.managedPaymentsEnabled ?? false,
+    payoutHoldDays: row?.payoutHoldDays ?? 3,
+    minimumPayoutAmount: Number(row?.minimumPayoutAmount ?? 500),
+  };
+}
+
+/** True when this organizer's new paid orders should be collected by the platform. */
+export async function isManagedCollection(organizerId: string, db: Db = prisma): Promise<boolean> {
+  const [settings, organizer] = await Promise.all([
+    getPayoutSettings(db),
+    db.organizer.findUnique({ where: { id: organizerId }, select: { paymentCollectionMode: true } }),
+  ]);
+  return settings.managedPaymentsEnabled && organizer?.paymentCollectionMode === "PLATFORM_MANAGED";
+}
+
+/** The day an event's money can first be paid out: its last day plus the hold, never earlier than now. */
+export function releaseDate(eventDate: Date | null | undefined, holdDays: number, now: Date = new Date()): Date {
+  const base = eventDate && eventDate.getTime() > now.getTime() ? eventDate : now;
+  // Dates are stored as whole days, so the event is over at the end of that day.
+  const endOfEventDay = eventDate && eventDate.getTime() > now.getTime() ? new Date(base.getTime() + DAY_MS) : base;
+  return new Date(endOfEventDay.getTime() + holdDays * DAY_MS);
+}
+
+/** The event (or exhibition) this payment was for, as the date it ends: the end date, else the start date. */
+async function eventEndFor(db: Db, paymentId: string): Promise<{ date: Date | null; eventId: string | null }> {
+  const order = await db.eventTicketOrder.findUnique({
+    where: { paymentId },
+    select: { eventId: true, event: { select: { startDate: true, endDate: true } } },
+  });
+  if (order) return { date: order.event.endDate ?? order.event.startDate ?? null, eventId: order.eventId };
+  const stall = await db.stallBooking.findUnique({
+    where: { paymentId },
+    select: { exhibition: { select: { eventId: true, startDate: true, endDate: true } } },
+  });
+  if (stall) return { date: stall.exhibition.endDate ?? stall.exhibition.startDate ?? null, eventId: stall.exhibition.eventId ?? null };
+  return { date: null, eventId: null };
+}
+
+/**
+ * Credits the organizer with their share of a payment the platform collected for them. Call inside the
+ * transaction that marks the payment paid. Does nothing for payments that were not collected on an
+ * organizer's behalf, and is safe to call twice.
+ */
+export async function postSaleCredit(db: Db, paymentId: string): Promise<void> {
+  const payment = await db.payment.findUnique({
+    where: { id: paymentId },
+    select: { id: true, collectedForOrganizerId: true, organizerAmount: true, currency: true },
+  });
+  if (!payment?.collectedForOrganizerId) return;
+  const amount = round2(Number(payment.organizerAmount));
+  if (amount <= 0) return;
+  const settings = await getPayoutSettings(db);
+  const { date, eventId } = await eventEndFor(db, payment.id);
+  await db.organizerLedgerEntry.upsert({
+    where: { idempotencyKey: `sale:${payment.id}` },
+    update: {},
+    create: {
+      organizerId: payment.collectedForOrganizerId,
+      type: "SALE",
+      amount,
+      currency: payment.currency,
+      availableAt: releaseDate(date, settings.payoutHoldDays),
+      paymentId: payment.id,
+      eventId,
+      idempotencyKey: `sale:${payment.id}`,
+    },
+  });
+}
+
+/**
+ * Takes the organizer's share of a successful refund back out of what the platform owes them. The share is
+ * proportional to the refund; the last refund takes whatever is left so the total always matches exactly.
+ * A refund before the sale is released stays inside the pending amount; after release it reduces what is
+ * available (and can make the balance negative if it was already paid out).
+ */
+export async function postRefundDebit(db: Db, refundId: string): Promise<void> {
+  const refund = await db.refund.findUnique({
+    where: { id: refundId },
+    select: { id: true, amount: true, paymentId: true, payment: { select: { id: true, amount: true, collectedForOrganizerId: true, organizerAmount: true, currency: true } } },
+  });
+  const payment = refund?.payment;
+  if (!refund || !payment?.collectedForOrganizerId) return;
+  const sale = await db.organizerLedgerEntry.findUnique({ where: { idempotencyKey: `sale:${payment.id}` } });
+  if (!sale) return; // nothing was ever credited for this payment
+
+  const share = Number(payment.organizerAmount);
+  const total = Number(payment.amount);
+  const already = await db.organizerLedgerEntry.aggregate({
+    where: { paymentId: payment.id, type: "REFUND", NOT: { idempotencyKey: `refund:${refund.id}` } },
+    _sum: { amount: true },
+  });
+  const debitedSoFar = -Number(already._sum.amount ?? 0);
+  const refundedAfter = await db.refund.aggregate({
+    where: { paymentId: payment.id, status: "SUCCEEDED" },
+    _sum: { amount: true },
+  });
+  const fullyRefunded = Number(refundedAfter._sum.amount ?? 0) >= total - 0.005;
+  const proportional = total > 0 ? round2((share * Number(refund.amount)) / total) : 0;
+  const debit = Math.max(0, Math.min(fullyRefunded ? round2(share - debitedSoFar) : proportional, round2(share - debitedSoFar)));
+  if (debit <= 0) return;
+
+  const now = new Date();
+  await db.organizerLedgerEntry.upsert({
+    where: { idempotencyKey: `refund:${refund.id}` },
+    update: {},
+    create: {
+      organizerId: payment.collectedForOrganizerId,
+      type: "REFUND",
+      amount: -debit,
+      currency: payment.currency,
+      availableAt: sale.availableAt.getTime() > now.getTime() ? sale.availableAt : now,
+      paymentId: payment.id,
+      refundId: refund.id,
+      eventId: sale.eventId,
+      idempotencyKey: `refund:${refund.id}`,
+    },
+  });
+}
+
+export interface OrganizerBalance {
+  /** Can be paid out now. */
+  available: number;
+  /** Earned but still inside the hold period; the next release date is in `nextReleaseAt`. */
+  pending: number;
+  nextReleaseAt: Date | null;
+  /** Total already paid out (a positive number). */
+  paidOut: number;
+  /** Requested and waiting for the platform to pay. */
+  requested: number;
+}
+
+export async function getOrganizerBalance(organizerId: string, db: Db = prisma, now: Date = new Date()): Promise<OrganizerBalance> {
+  const [availableRow, pendingRow, nextRelease, paidRow, requestedRow] = await Promise.all([
+    db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { lte: now } }, _sum: { amount: true } }),
+    db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { gt: now } }, _sum: { amount: true } }),
+    db.organizerLedgerEntry.findFirst({ where: { organizerId, availableAt: { gt: now }, amount: { gt: 0 } }, orderBy: { availableAt: "asc" }, select: { availableAt: true } }),
+    db.organizerPayout.aggregate({ where: { organizerId, status: "PAID" }, _sum: { amount: true } }),
+    db.organizerPayout.aggregate({ where: { organizerId, status: "REQUESTED" }, _sum: { amount: true } }),
+  ]);
+  return {
+    available: round2(Number(availableRow._sum.amount ?? 0)),
+    pending: round2(Number(pendingRow._sum.amount ?? 0)),
+    nextReleaseAt: nextRelease?.availableAt ?? null,
+    paidOut: round2(Number(paidRow._sum.amount ?? 0)),
+    requested: round2(Number(requestedRow._sum.amount ?? 0)),
+  };
+}
+
+export function maskedDestination(account: { accountHolderName: string; accountNumberLast4: string; ifsc: string; bankName: string | null }) {
+  return {
+    accountHolderName: account.accountHolderName,
+    accountNumberMasked: `XXXXXX${account.accountNumberLast4}`,
+    ifsc: account.ifsc,
+    bankName: account.bankName,
+  };
+}
+
+/**
+ * The organizer asks to be paid `amount` of their available balance. The debit is written at once, so the same
+ * money cannot be requested twice; the organizer row is locked so two quick requests cannot both pass the check.
+ */
+export async function requestPayout(params: { organizerId: string; userId: string | null; amount: number }) {
+  const amount = round2(params.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new LedgerError("INVALID_AMOUNT", "Enter an amount greater than zero.");
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "organizers" WHERE "id" = ${params.organizerId} FOR UPDATE`;
+    const settings = await getPayoutSettings(tx);
+    if (!settings.managedPaymentsEnabled) throw new LedgerError("MANAGED_PAYMENTS_OFF", "Payouts are not switched on.");
+    const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, payoutAccount: true } });
+    if (organizer?.paymentCollectionMode !== "PLATFORM_MANAGED") throw new LedgerError("NOT_MANAGED", "This organizer is not set up for payouts.");
+    if (!organizer.payoutAccount) throw new LedgerError("NO_PAYOUT_ACCOUNT", "Add your bank account before requesting a payout.");
+    if (amount < settings.minimumPayoutAmount) {
+      throw new LedgerError("BELOW_MINIMUM", `The smallest payout is ₹${settings.minimumPayoutAmount}.`);
+    }
+    const balance = await getOrganizerBalance(params.organizerId, tx);
+    if (amount > balance.available + 0.005) throw new LedgerError("INSUFFICIENT_BALANCE", "That is more than your available balance.");
+
+    const payout = await tx.organizerPayout.create({
+      data: {
+        organizerId: params.organizerId,
+        amount,
+        status: "REQUESTED",
+        destination: maskedDestination(organizer.payoutAccount),
+        requestedByUserId: params.userId,
+      },
+    });
+    await tx.organizerLedgerEntry.create({
+      data: {
+        organizerId: params.organizerId,
+        type: "PAYOUT",
+        amount: -amount,
+        availableAt: new Date(),
+        payoutId: payout.id,
+        idempotencyKey: `payout:${payout.id}`,
+      },
+    });
+    return payout;
+  });
+}
+
+async function openPayoutForUpdate(tx: Prisma.TransactionClient, payoutId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "organizer_payouts" WHERE "id" = ${payoutId} FOR UPDATE`;
+  const payout = await tx.organizerPayout.findUnique({ where: { id: payoutId } });
+  if (!payout) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
+  if (payout.status !== "REQUESTED") throw new LedgerError("PAYOUT_NOT_OPEN", "This payout has already been handled.");
+  return payout;
+}
+
+/** The platform has made the bank transfer. */
+export async function markPayoutPaid(params: { payoutId: string; adminUserId: string; bankReference: string }) {
+  const reference = params.bankReference.trim();
+  if (!reference) throw new LedgerError("INVALID_AMOUNT", "Enter the bank reference for this transfer.");
+  return prisma.$transaction(async (tx) => {
+    await openPayoutForUpdate(tx, params.payoutId);
+    return tx.organizerPayout.update({
+      where: { id: params.payoutId },
+      data: { status: "PAID", processedByUserId: params.adminUserId, processedAt: new Date(), bankReference: reference },
+    });
+  });
+}
+
+async function closePayoutAndReturnMoney(params: { payoutId: string; userId: string; status: "REJECTED" | "CANCELLED"; reason: string | null; organizerId?: string }) {
+  return prisma.$transaction(async (tx) => {
+    const payout = await openPayoutForUpdate(tx, params.payoutId);
+    if (params.organizerId && payout.organizerId !== params.organizerId) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
+    const updated = await tx.organizerPayout.update({
+      where: { id: payout.id },
+      data: { status: params.status, processedByUserId: params.userId, processedAt: new Date(), rejectionReason: params.reason },
+    });
+    await tx.organizerLedgerEntry.create({
+      data: {
+        organizerId: payout.organizerId,
+        type: "PAYOUT_REVERSAL",
+        amount: payout.amount,
+        availableAt: new Date(),
+        payoutId: payout.id,
+        note: params.status === "REJECTED" ? "Payout rejected" : "Payout cancelled",
+        idempotencyKey: `payout-reversal:${payout.id}`,
+      },
+    });
+    return updated;
+  });
+}
+
+/** The platform declines the request; the money goes back to the organizer's available balance. */
+export function rejectPayout(params: { payoutId: string; adminUserId: string; reason: string }) {
+  return closePayoutAndReturnMoney({ payoutId: params.payoutId, userId: params.adminUserId, status: "REJECTED", reason: params.reason.trim() || null });
+}
+
+/** The organizer takes back a request that has not been paid yet. */
+export function cancelPayout(params: { payoutId: string; organizerId: string; userId: string }) {
+  return closePayoutAndReturnMoney({ payoutId: params.payoutId, userId: params.userId, status: "CANCELLED", reason: null, organizerId: params.organizerId });
+}
