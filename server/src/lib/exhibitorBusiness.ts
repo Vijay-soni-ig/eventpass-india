@@ -46,3 +46,18 @@ export async function resolveExhibitorBusinessId(userId: string): Promise<string
     throw err;
   }
 }
+
+/** Error body when a business without a name tries to apply. Organizers see this name on every application. */
+export const BUSINESS_NAME_REQUIRED = {
+  code: "BUSINESS_NAME_REQUIRED",
+  error: "Add your business name before you apply. Organizers see this name on your application.",
+} as const;
+
+/** True when the business has a real (non-blank) name, the one organizers see on its applications. */
+export async function exhibitorBusinessHasName(
+  businessId: string,
+  client: Pick<Prisma.TransactionClient, "exhibitorBusiness"> = prisma
+): Promise<boolean> {
+  const business = await client.exhibitorBusiness.findUnique({ where: { id: businessId }, select: { companyName: true } });
+  return !!business?.companyName?.trim();
+}

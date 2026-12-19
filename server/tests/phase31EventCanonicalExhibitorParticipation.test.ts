@@ -46,6 +46,7 @@ test("exhibitor participation application uses canonical Event lifecycle", async
       password: "TestPassword123!",
       fullName: "Canonical Participation Tester",
       userType: "exhibitor",
+      companyName: "Canonical Participation Exhibits",
     }),
   });
   const signup = await signupResponse.json();

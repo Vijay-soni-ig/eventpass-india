@@ -43,7 +43,8 @@ export function useUpdateBusiness() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Partial<Business>) => api.put<{ business: Business }>("/api/business", data).then((r) => r.business),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); },
+    // The business list carries the name (business switcher, "Apply as"), and a first save may create the business.
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); queryClient.invalidateQueries({ queryKey: ["my-exhibitor-businesses"] }); },
   });
 }
 

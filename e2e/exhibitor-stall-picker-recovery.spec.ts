@@ -238,7 +238,7 @@ test.describe("Exhibitor stall picker recovery", () => {
 
     await page.goto("/exhibitor-dashboard");
     await expect(page.getByText("Net Stall Spend")).toBeVisible();
-    await expect(page.getByText("Restricted", { exact: true })).toBeVisible();
+    await expect(page.getByText("Owners and admins only", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
     await expect(page.getByText("Could not load your exhibitor dashboard. Your data has not been changed.")).toHaveCount(0);
     expect(paymentReads).toBe(0);

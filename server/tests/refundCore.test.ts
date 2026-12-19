@@ -106,7 +106,7 @@ async function createPaidStall() {
   const signup = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: "testpass123", fullName: "Phase19B Stall Biz", userType: "exhibitor" }),
+    body: JSON.stringify({ email, password: "testpass123", fullName: "Phase19B Stall Biz", userType: "exhibitor", companyName: "Phase19B Stall Biz Exhibits" }),
   }).then((r) => r.json());
   exhibitorBusinessUserId = signup.user.id;
   createdUserIds.push(signup.user.id);

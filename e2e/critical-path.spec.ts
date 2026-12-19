@@ -15,6 +15,8 @@ async function signup(request: APIRequestContext, email: string, userType: "exhi
       password: PASSWORD,
       fullName: userType === "exhibitor" ? "E2E Critical Exhibitor" : "E2E Critical Visitor",
       userType,
+      // A business applies under its name.
+      ...(userType === "exhibitor" ? { companyName: "E2E Critical Exhibits" } : {}),
     },
   });
   expect(response.status(), `signup failed: ${await response.text()}`).toBe(201);

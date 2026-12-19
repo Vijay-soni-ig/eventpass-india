@@ -26,7 +26,7 @@ after(async () => {
   }
 });
 
-async function signup(label: string, userType = "exhibitor") {
+async function signup(label: string, userType = "exhibitor", companyName?: string) {
   const response = await fetch(baseUrl + "/api/auth/signup", {
     method: "POST",
     headers: {
@@ -38,6 +38,7 @@ async function signup(label: string, userType = "exhibitor") {
       password: "TestPassword123!",
       fullName: "Event Exhibitor " + label,
       userType,
+      ...(companyName ? { companyName } : {}),
     }),
   });
   const body = await response.json();
@@ -83,7 +84,7 @@ test("standalone Event exhibitor applications are tenant-scoped, reviewable, ide
   assert.equal(visitorApply.status, 403, "visitor accounts must not bootstrap exhibitor businesses through Event applications");
   assert.equal(await prisma.exhibitorBusiness.count({ where: { ownerId: visitor.userId } }), 0);
 
-  const applicant = await signup("applicant");
+  const applicant = await signup("applicant", "exhibitor", "Event Exhibitor Applicant Co");
   const submitApplication = () => fetch(baseUrl + "/api/event-exhibitor-participations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + applicant.token },
@@ -157,7 +158,7 @@ test("standalone Event exhibitor applications are tenant-scoped, reviewable, ide
   assert.equal((await repeatedReview.json()).duplicate, true);
 
   // A separate application verifies explicit rejection and its terminal-state rules.
-  const rejectedApplicant = await signup("rejected-applicant");
+  const rejectedApplicant = await signup("rejected-applicant", "exhibitor", "Rejected Applicant Co");
   const rejectedApply = await fetch(baseUrl + "/api/event-exhibitor-participations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + rejectedApplicant.token },
@@ -191,7 +192,7 @@ test("standalone Event exhibitor applications are tenant-scoped, reviewable, ide
   assert.equal(rejectedWithdraw.status, 409, "a rejected application must not be withdrawable");
 
   // Concurrent opposite review decisions for the same application must produce one winner.
-  const concurrentApplicant = await signup("concurrent-review-applicant");
+  const concurrentApplicant = await signup("concurrent-review-applicant", "exhibitor", "Concurrent Review Applicant Co");
   const concurrentApply = await fetch(baseUrl + "/api/event-exhibitor-participations", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + concurrentApplicant.token },

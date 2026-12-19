@@ -25,6 +25,7 @@ import {
   type ExhibitorStage,
 } from "@/lib/exhibitorList";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 type Row = ExhibitionExhibitor & { stalls: NonNullable<ExhibitionExhibitor["stalls"]> };
 
@@ -134,7 +135,7 @@ export default function Applications() {
       ) : (
         <ul className="space-y-3">
           {shown.map((row) => {
-            const name = row.business?.companyName || "Unnamed business";
+            const name = businessDisplayName(row.business?.companyName);
             const logo = row.business?.logoUrl ? resolveAssetUrl(row.business.logoUrl) : null;
             return (
               <li key={row.id} className="rounded-xl border border-border bg-card p-4">

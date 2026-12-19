@@ -122,6 +122,8 @@ test.describe("Full journey with new accounts", () => {
     const exhibitor = await signUp(request, "exhibitor", run);
     const exh = await pageAs(browser, exhibitor.token);
     await exh.goto(`/exhibitor-dashboard/discover/${eventId}`);
+    // A brand-new account has no business name yet: the apply page asks for it, saves it, then applies.
+    await exh.getByLabel("Business name").fill(`Journey Exhibits ${run}`);
     await exh.getByRole("button", { name: "Apply to Exhibit" }).click();
     await expect(exh).toHaveURL(/\/exhibitor-dashboard\/event-applications/);
     await expect(exh.getByText(title)).toBeVisible();

@@ -6,7 +6,7 @@ import { requireAuth } from "../middleware/auth";
 import { hasAnyExhibitorMembership, isPlatformAdmin, organizerIdsWithPermission } from "../lib/access";
 import { can, exhibitorRoleToRole, organizerRoleToRole } from "../lib/permissions";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
-import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
+import { BUSINESS_NAME_REQUIRED, exhibitorBusinessHasName, resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { lockOrganizerForEntitlement } from "../lib/entitlementService";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { eventMutationRateLimit, exhibitorParticipationMutationRateLimit } from "../middleware/rateLimit";
@@ -89,6 +89,8 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
         where: { eventId_exhibitorBusinessId: { eventId: event.id, exhibitorBusinessId: businessId } },
       });
       if (existing) return { kind: "existing" as const, participation: existing };
+      // Organizers see the business name on the application: a business still without one names itself first.
+      if (!(await exhibitorBusinessHasName(businessId, tx))) return { kind: "nameRequired" as const };
       const participation = await tx.eventExhibitorParticipation.create({
         data: { eventId: event.id, exhibitorBusinessId: businessId, applicationNote: parsed.data.applicationNote || null },
       });
@@ -96,6 +98,7 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
     });
     if (result.kind === "forbidden") return res.status(403).json({ error: "Exhibitor access changed. Refresh and retry." });
     if (result.kind === "unavailable") return res.status(404).json({ error: "Event not found or exhibitor applications unavailable" });
+    if (result.kind === "nameRequired") return res.status(422).json(BUSINESS_NAME_REQUIRED);
     if (result.kind === "existing") {
       if (["APPLIED", "CONFIRMED"].includes(result.participation.status)) return res.status(200).json({ participation: result.participation, duplicate: true });
       return res.status(409).json({ error: "An application already exists with status " + result.participation.status });

@@ -59,6 +59,7 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
       password: PASSWORD,
       fullName: "Phase 3 Booking Exhibitor",
       userType: "exhibitor",
+      companyName: "Phase 3 Booking Exhibits",
     },
   });
   expect(signup.status(), await signup.text()).toBe(201);

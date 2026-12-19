@@ -14,7 +14,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { getExhibitorProfileCompletion, formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
-import { dashboardConfirmed } from "@/lib/exhibitorDashboard";
+import { dashboardConfirmed, exhibitorGreeting, netStallSpendDisplay } from "@/lib/exhibitorDashboard";
 import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
@@ -72,15 +72,36 @@ export default function Dashboard() {
   };
   const completeness = businessQuery.data ? getExhibitorProfileCompletion(business) : null;
   const showChecklist = hasPendingExhibitorOnboarding(onboardingQuery.data);
-  const netStallSpend = canViewFinancials ? stallPaymentSummary?.netSpend : null;
   const formatCurrency = formatExhibitorCurrency;
+  // No business yet means nothing booked; otherwise the count is known only once the bookings have loaded.
+  const participationCount = !businessQuery.isSelectionRequired && businessQuery.isSuccess && !business
+    ? 0
+    : businessReady && participationsQuery.isSuccess ? participations.length : null;
+  const greeting = exhibitorGreeting({ businessName: business?.companyName, participationCount, accountCreatedAt: user?.createdAt });
+  const netStallSpendValue = netStallSpendDisplay({
+    selectionRequired: businessQuery.isSelectionRequired,
+    roleKnown: !!user?.roles?.platformAdmin || !!user?.roles?.exhibitor.some((m) => m.exhibitorBusinessId === businessId),
+    canViewFinancials,
+    paymentsError: paymentsQuery.isError,
+    netSpend: canViewFinancials ? stallPaymentSummary?.netSpend : null,
+    participationCount,
+    format: formatCurrency,
+  });
 
   return (
     <div className="space-y-5">
       <section aria-labelledby="exhibitor-welcome" className="rounded-2xl bg-brand-navy p-4 text-on-brand sm:p-5">
-        <p className="text-sm text-on-brand">Welcome back,</p>
+        <p className="text-sm text-on-brand">{greeting.title}</p>
         <h1 className="sr-only">Exhibitor dashboard</h1>
         <h2 id="exhibitor-welcome" className="text-xl font-semibold tracking-tight sm:text-2xl">{greetingName}</h2>
+        {greeting.isNew && (
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-on-brand">{greeting.nextStep.text}</p>
+            <Button asChild variant="secondary" size="sm" className="h-11 shrink-0 md:h-9">
+              <Link to={greeting.nextStep.to}>{greeting.nextStep.label} <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" /></Link>
+            </Button>
+          </div>
+        )}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-primary-foreground/10 p-3">
             <p className="flex items-center gap-1.5 text-xs text-on-brand"><Ticket className="h-3.5 w-3.5" aria-hidden="true" />Active bookings</p>
@@ -148,7 +169,7 @@ export default function Dashboard() {
       <OnboardingChecklist onboarding={onboardingQuery.data} />
 
       <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Net Stall Spend" value={businessQuery.isSelectionRequired ? "Select business" : !canViewFinancials ? "Restricted" : paymentsQuery.isError ? "Unavailable" : formatCurrency(netStallSpend ?? 0)} icon={DollarSign} />
+        <StatCard title="Net Stall Spend" value={netStallSpendValue} icon={DollarSign} />
         <StatCard title="Leads" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : (leadAnalytics?.totalLeads ?? 0)} icon={Target} />
         <StatCard title="Confirmed Stalls" value={businessQuery.isSelectionRequired ? "Select business" : participationsQuery.isError ? "Unavailable" : confirmedStallCount} icon={Store} />
         <StatCard title="Conversion Rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />

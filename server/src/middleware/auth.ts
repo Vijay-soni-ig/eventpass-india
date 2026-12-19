@@ -97,7 +97,8 @@ export async function requireExhibitorBusinessAccess(req: Request, res: Response
   if (
     req.user!.userType === "exhibitor" &&
     req.baseUrl === "/api/business" &&
-    ((req.method === "PUT" && req.path === "/") || (req.method === "POST" && req.path === "/logo"))
+    // GET / answers "no business yet" (business: null) instead of an error for a new account.
+    ((req.method === "GET" && req.path === "/") || (req.method === "PUT" && req.path === "/") || (req.method === "POST" && req.path === "/logo"))
   ) {
     return next();
   }

@@ -37,6 +37,7 @@ import {
 } from "@/lib/exhibitorList";
 import { toast } from "sonner";
 import { RejectApplicationDialog } from "@/components/organizer/exhibitions/RejectApplicationDialog";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 
 const formatDate = (value: string) =>
@@ -252,7 +253,7 @@ export default function OrganizerExhibitors() {
                       <tr key={row.key} className="hover:bg-secondary/30">
                         <td className="p-4 font-medium">
                           <Link to={exhibitorApplicationPath(row)} className="text-primary hover:underline">
-                            {row.business?.companyName ?? "Unnamed business"}
+                            {businessDisplayName(row.business?.companyName)}
                           </Link>
                           {row.applicationNote && exhibitorNextStep(row) === "review" && (
                             <p className="mt-1 line-clamp-2 max-w-xs text-xs font-normal text-muted-foreground">“{row.applicationNote}”</p>

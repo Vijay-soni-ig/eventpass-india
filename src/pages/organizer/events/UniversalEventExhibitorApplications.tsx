@@ -15,6 +15,7 @@ import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHea
 import { useEvent } from "@/hooks/useEvents";
 import { useEventApplications, useReviewEventApplication } from "@/hooks/exhibitor/useEventExhibitorParticipations";
 import { toast } from "sonner";
+import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 const statusVariant = (status: string) => status === "CONFIRMED" ? "default" : status === "REJECTED" ? "destructive" : "secondary";
 export default function UniversalEventExhibitorApplications() {
@@ -46,7 +47,7 @@ export default function UniversalEventExhibitorApplications() {
     {applications.isLoading ? <LoadingState label="Loading applications..."/> : applications.isError ? <ErrorState description="Could not load exhibitor applications." onRetry={()=>void applications.refetch()}/> : rows.length===0 ? <EmptyState icon={Building2} title="No applications found" description={search || filter!=="ALL" ? "Try changing your search or status filter." : "Applications will appear here when exhibitors apply to this event."}/> :
       <div className="space-y-3">{rows.map(item=><Card key={item.id}><CardContent className="space-y-4 p-4 sm:p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div><h2 className="font-semibold">{item.business?.companyName || "Unnamed exhibitor business"}</h2><p className="text-xs text-muted-foreground">Applied {new Date(item.createdAt).toLocaleString("en-IN")}</p>{item.business?.kycStatus && <p className="mt-1 text-xs text-muted-foreground">KYC: {readableCode(item.business.kycStatus)}</p>}</div>
+          <div><h2 className="font-semibold">{businessDisplayName(item.business?.companyName)}</h2><p className="text-xs text-muted-foreground">Applied {new Date(item.createdAt).toLocaleString("en-IN")}</p>{item.business?.kycStatus && <p className="mt-1 text-xs text-muted-foreground">KYC: {readableCode(item.business.kycStatus)}</p>}</div>
           <Badge variant={statusVariant(item.status)} data-testid="application-status">{readableCode(item.status)}</Badge>
         </div>
         {item.applicationNote && <div className="rounded-lg bg-muted/50 p-3 text-sm"><p className="mb-1 font-medium">Application note</p><p className="whitespace-pre-wrap">{item.applicationNote}</p></div>}
