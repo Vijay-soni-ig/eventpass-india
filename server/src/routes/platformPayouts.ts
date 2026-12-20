@@ -5,7 +5,7 @@ import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { decryptSecret } from "../lib/paymentAccounts";
-import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
+import { isRazorpayXConfigured, notifyPayoutOutcome, sendPayoutViaRazorpayX } from "../lib/organizerPayoutRail";
 import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout, runAutoPayouts } from "../lib/organizerLedger";
 
 /**
@@ -26,6 +26,9 @@ const STATUS_CODES: Record<LedgerError["code"], number> = {
   INVALID_AMOUNT: 400,
   PAYOUT_NOT_FOUND: 404,
   PAYOUT_NOT_OPEN: 409,
+  RAIL_OFF: 409,
+  RAIL_REFUSED: 502,
+  RAIL_UNSURE: 502,
 };
 
 function ledgerFailure(res: import("express").Response, error: unknown) {
@@ -33,20 +36,9 @@ function ledgerFailure(res: import("express").Response, error: unknown) {
   throw error;
 }
 
-/** Tells the organizer's payment managers. A failed notice must never undo the payout, so errors are only logged. */
-async function notifyOrganizer(eventType: "PAYOUT_PAID" | "PAYOUT_DECLINED", payoutId: string, actorUserId: string, payload: Record<string, string>) {
-  await enqueueNotificationIntent({
-    eventKey: `payout:${payoutId}:${eventType}`,
-    idempotencyKey: `payout:${payoutId}:${eventType}`,
-    eventType,
-    entityType: "OrganizerPayout",
-    entityId: payoutId,
-    payload,
-    actorUserId,
-  }).catch((error) => console.error(JSON.stringify({ event: "payout_notice_error", message: String(error) })));
-}
+const notifyOrganizer = notifyPayoutOutcome;
 
-const statusSchema = z.enum(["REQUESTED", "PAID", "REJECTED", "CANCELLED"]);
+const statusSchema = z.enum(["REQUESTED", "PROCESSING", "PAID", "REJECTED", "CANCELLED"]);
 
 router.get("/", async (req, res) => {
   const parsed = statusSchema.optional().safeParse(req.query.status);
@@ -55,12 +47,13 @@ router.get("/", async (req, res) => {
     where: parsed.data ? { status: parsed.data } : {},
     orderBy: { requestedAt: parsed.data === "REQUESTED" || !parsed.data ? "asc" : "desc" },
     take: 200,
-    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, rail: true, providerPayoutId: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
   });
   const settings = await getPayoutSettings();
   res.json({
     settings,
-    payouts: payouts.map(({ organizer, amount, ...rest }) => ({ ...rest, organizerName: organizer.name, amount: Number(amount) })),
+    razorpayXAvailable: isRazorpayXConfigured(),
+    payouts: payouts.map(({ organizer, amount, providerPayoutId, ...rest }) => ({ ...rest, sentToBank: providerPayoutId !== null, organizerName: organizer.name, amount: Number(amount) })),
   });
 });
 
@@ -73,7 +66,7 @@ router.get("/balances", async (_req, res) => {
              COALESCE(SUM("amount") FILTER (WHERE "availableAt" <= ${now}), 0) AS available,
              COALESCE(SUM("amount") FILTER (WHERE "availableAt" > ${now}), 0) AS pending
       FROM "organizer_ledger_entries" GROUP BY "organizerId"`,
-    prisma.organizerPayout.groupBy({ by: ["organizerId"], where: { status: "REQUESTED" }, _sum: { amount: true } }),
+    prisma.organizerPayout.groupBy({ by: ["organizerId"], where: { status: { in: ["REQUESTED", "PROCESSING"] } }, _sum: { amount: true } }),
   ]);
   const names = await prisma.organizer.findMany({ where: { id: { in: rows.map((r) => r.organizerId) } }, select: { id: true, name: true } });
   const nameOf = new Map(names.map((n) => [n.id, n.name]));
@@ -162,6 +155,16 @@ router.post("/:id/mark-paid", platformAdminMutationRateLimit, async (req, res) =
 });
 
 const rejectSchema = z.object({ reason: z.string().trim().min(3, "Tell the organizer why").max(300) }).strict();
+
+router.post("/:id/send-razorpay", platformAdminMutationRateLimit, async (req, res) => {
+  try {
+    const payout = await sendPayoutViaRazorpayX({ payoutId: req.params.id, adminUserId: req.user!.id });
+    await logAudit({ actorUserId: req.user!.id, action: "payout.sent_razorpayx", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), providerPayoutId: payout.providerPayoutId } });
+    res.json({ payout: { id: payout.id, status: payout.status, rail: payout.rail } });
+  } catch (error) {
+    return ledgerFailure(res, error);
+  }
+});
 
 router.post("/:id/reject", platformAdminMutationRateLimit, async (req, res) => {
   const parsed = rejectSchema.safeParse(req.body);

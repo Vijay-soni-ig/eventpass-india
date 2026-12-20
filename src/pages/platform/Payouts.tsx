@@ -20,6 +20,7 @@ import {
   useMarkPayoutPaid,
   usePlatformBalances,
   useRunWeeklyPayouts,
+  useSendPayoutViaRazorpay,
   usePlatformPayouts,
   useRejectPayout,
   useSavePayoutSettings,
@@ -30,6 +31,7 @@ import {
 const dateFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const STATUS_LABEL: Record<PayoutStatus, { status: string; label: string }> = {
   REQUESTED: { status: "pending", label: "Waiting to be paid" },
+  PROCESSING: { status: "pending", label: "On its way to the bank" },
   PAID: { status: "paid", label: "Paid" },
   REJECTED: { status: "failed", label: "Declined" },
   CANCELLED: { status: "cancelled", label: "Cancelled" },
@@ -44,6 +46,13 @@ export default function PlatformPayouts() {
   const list = usePlatformPayouts(status);
   const balances = usePlatformBalances();
   const runWeekly = useRunWeeklyPayouts();
+  const sendViaRazorpay = useSendPayoutViaRazorpay();
+
+  const sendPayout = (payout: PlatformPayoutRow) =>
+    sendViaRazorpay.mutate(payout.id, {
+      onSuccess: () => toast.success(`${formatRupees(payout.amount)} is on its way to ${payout.organizerName}.`),
+      onError: (err) => toast.error(message(err, "Couldn't send this payout.")),
+    });
 
   const createWeekly = () =>
     runWeekly.mutate(undefined, {
@@ -164,10 +173,18 @@ export default function PlatformPayouts() {
                     {p.status === "REJECTED" && p.rejectionReason && <p className="mt-1 text-xs text-muted-foreground">{p.rejectionReason}</p>}
                   </TableCell>
                   <TableCell className="text-right">
+                    {p.status === "PROCESSING" && !p.sentToBank && (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {list.data?.razorpayXAvailable && <Button type="button" variant="outline" size="sm" disabled={sendViaRazorpay.isPending} onClick={() => sendPayout(p)}>Send again</Button>}
+                      </div>
+                    )}
                     {p.status === "REQUESTED" && (
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={() => setAction({ kind: "details", payout: p })}>Bank details</Button>
-                        <Button type="button" size="sm" onClick={() => setAction({ kind: "paid", payout: p })}>Mark as paid</Button>
+                        {list.data?.razorpayXAvailable && (
+                          <Button type="button" size="sm" disabled={sendViaRazorpay.isPending} onClick={() => sendPayout(p)}>Send with Razorpay</Button>
+                        )}
+                        <Button type="button" size="sm" variant={list.data?.razorpayXAvailable ? "outline" : "default"} onClick={() => setAction({ kind: "paid", payout: p })}>Mark as paid</Button>
                         <Button type="button" variant="ghost" size="sm" onClick={() => setAction({ kind: "reject", payout: p })}>Decline</Button>
                       </div>
                     )}

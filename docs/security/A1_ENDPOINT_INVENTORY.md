@@ -85,6 +85,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/venue-maps | Organizer-owned reusable interactive venue maps |
 | /api/health | Public liveness endpoint |
 | /api/health/ready | Public readiness endpoint |
+| /api/webhooks/payouts | RazorpayX payout result webhook; HMAC signature with RAZORPAYX_WEBHOOK_SECRET on the raw body, 404 when RazorpayX is not configured, events applied idempotently and only to payouts sent through RazorpayX |
 | /api/webhooks/payments | Provider webhook signature/idempotency boundary; /:provider/accounts/:accountId verifies with that account's own secret and only moves payments opened on that account |
 
 ## Reconciliation rule

@@ -27,6 +27,9 @@ const LEDGER_MESSAGES: Record<LedgerError["code"], number> = {
   INVALID_AMOUNT: 400,
   PAYOUT_NOT_FOUND: 404,
   PAYOUT_NOT_OPEN: 409,
+  RAIL_OFF: 409,
+  RAIL_REFUSED: 502,
+  RAIL_UNSURE: 502,
 };
 
 function sendLedgerError(res: import("express").Response, error: unknown) {
