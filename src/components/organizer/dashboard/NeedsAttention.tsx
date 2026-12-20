@@ -20,9 +20,8 @@ export function NeedsAttention() {
   if (isError) return null;
 
   return (
-    <section aria-labelledby="needs-attention-heading" className="bg-card border border-border rounded-xl p-4 sm:p-5">
-      <h2 id="needs-attention-heading" className="text-sm font-semibold">Needs attention</h2>
-      <p className="text-xs text-muted-foreground mt-0.5 mb-4">What to act on first across your events.</p>
+    <section aria-labelledby="needs-attention-heading" className="bg-card border border-border rounded-xl p-4">
+      <h2 id="needs-attention-heading" className="mb-3 text-sm font-semibold">Needs attention</h2>
 
       {isLoading ? (
         <div className="space-y-2" aria-hidden="true">
@@ -40,7 +39,7 @@ export function NeedsAttention() {
             const config = SEVERITY[item.severity];
             const Icon = config.icon;
             return (
-              <li key={item.id} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center">
+              <li key={item.id} className="flex flex-col gap-2 rounded-lg bg-muted/40 p-2.5 sm:flex-row sm:items-center">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div className={cn("w-8 h-8 rounded-md flex items-center justify-center shrink-0", config.className)}>
                     <Icon className="w-4 h-4" aria-hidden="true" />

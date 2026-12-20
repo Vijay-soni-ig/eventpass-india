@@ -3,7 +3,7 @@ import { api } from "@/lib/apiClient";
 import { Link } from "react-router-dom";
 import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
-import { Calendar, Ticket, ArrowRight, Plus, Building2, QrCode, CreditCard, BarChart3 } from "lucide-react";
+import { Calendar, ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -13,20 +13,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvents } from "@/hooks/useEvents";
 import { PlanUsageCard } from "@/components/organizer/PlanUsageCard";
+import { SalesOverview } from "@/components/organizer/dashboard/SalesOverview";
 import { ConfigurableDashboard } from "@/components/dashboard/ConfigurableDashboard";
 import { NeedsAttention } from "@/components/organizer/dashboard/NeedsAttention";
 import { FirstEventGuide } from "@/components/organizer/dashboard/FirstEventGuide";
 import { useSavedVenues } from "@/components/venue/VenuePicker";
 import { getFirstEventGuide } from "@/lib/firstEventGuide";
-
-const QUICK_ACTIONS = [
-  { label: "Create event", description: "Set up a new event", href: "/organizer/events/new", icon: Plus, permission: "event:create" as const },
-  { label: "Manage exhibitors", description: "Applications and companies", href: "/organizer/exhibitors", icon: Building2, permission: "exhibitionExhibitor:view" as const },
-  { label: "Manage tickets", description: "Ticket types and sales", href: "/organizer/tickets", icon: Ticket, permission: "ticketType:manage" as const },
-  { label: "Check-in scanner", description: "Scan visitor tickets", href: "/organizer/checkin", icon: QrCode, permission: "scanner:use" as const },
-  { label: "Payments", description: "Review transactions", href: "/organizer/payments", icon: CreditCard, permission: "payment:view" as const },
-  { label: "Event analytics", description: "Sales, registrations and check-ins", href: "/organizer/event-analytics", icon: BarChart3, permission: "event:view" as const },
-];
 
 export default function OrganizerDashboard() {
   const { user } = useAuth();
@@ -74,12 +66,10 @@ export default function OrganizerDashboard() {
       })
     : [];
 
-  const availableQuickActions = QUICK_ACTIONS.filter((action) => hasOrganizerPermission(user?.roles, action.permission));
-
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Organizer dashboard" description="Manage your events, sales, exhibitors, and visitors from one place."
+        title="Organizer dashboard" description={`Welcome back${user?.fullName ? `, ${user.fullName.split(" ")[0]}` : ""}. Here is how your events are doing.`}
         actions={
           <>
             {canCreate && (
@@ -96,95 +86,62 @@ export default function OrganizerDashboard() {
 
       {showGuide ? <FirstEventGuide steps={guideSteps} /> : <NeedsAttention />}
 
-      <section aria-labelledby="quick-actions-heading" className="bg-card border border-border rounded-xl p-4 sm:p-5">
-        <div className="mb-4">
-          <h2 id="quick-actions-heading" className="text-sm font-semibold">Quick actions</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Jump directly into the workflows you use most.</p>
-        </div>
-        {availableQuickActions.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
-            {availableQuickActions.map((action) => {
-              const Icon = action.icon;
-              return (
-                <Link
-                  key={action.href}
-                  to={action.href}
-                  className="group rounded-lg border border-border/70 p-3 hover:border-primary/40 hover:bg-primary/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-3 group-hover:bg-primary/15">
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <p className="text-sm font-medium leading-tight">{action.label}</p>
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{action.description}</p>
-                </Link>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No dashboard actions are available for your current permissions.</p>
-        )}
-      </section>
-
-      {/* A brand-new organizer sees only the guide; once a draft exists the widgets come back below it. */}
+      {/* A brand-new organizer sees only the guide; once a draft exists the numbers and charts come back below it. */}
       {(!showGuide || (anyEvent.data?.events.length ?? 0) > 0) && <ConfigurableDashboard />}
+      {!showGuide && <SalesOverview />}
 
-      <PlanUsageCard />
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        {!showGuide && (
+          <section aria-labelledby="active-events-heading" className="rounded-xl border border-border bg-card p-4 sm:p-5 lg:col-span-2">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 id="active-events-heading" className="text-sm font-semibold">Coming up</h2>
+              <Button asChild variant="ghost" size="sm" className="h-11 text-xs text-primary md:h-8">
+                <Link to="/organizer/events">View all <ArrowRight className="ml-1 h-3 w-3" /></Link>
+              </Button>
+            </div>
 
-      {!showGuide && <div className="bg-card border border-border rounded-xl p-4 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
-          <div>
-            <h2 className="text-sm font-semibold">Active events</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Your published events, soonest first.</p>
-          </div>
-          <Button asChild variant="ghost" size="sm" className="h-11 md:h-8 text-xs text-primary self-start sm:self-auto">
-            <Link to="/organizer/events">
-              View all <ArrowRight className="w-3 h-3 ml-1" />
-            </Link>
-          </Button>
-        </div>
-
-        {visibleEvents.length > 0 ? (
-          <div className="space-y-2">
-            {visibleEvents.map((event) => (
-              <Link
-                key={event.id}
-                to={`/organizer/events/${event.id}`}
-                className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent bg-muted/50 hover:bg-muted hover:border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 shrink-0 rounded-md bg-primary/10 flex items-center justify-center">
-                    <Calendar className="w-4 h-4 text-primary" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-medium truncate">{event.title}</h3>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {event.city}
-                      {event.startDate ? ` • ${new Date(event.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <StatusBadge status={event.status.toLowerCase()} />
-                  <p className="text-xs text-muted-foreground">{eventTypeLabel(event.eventType)}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={Calendar}
-            title="No published events"
-            description="Create and publish an event to see it here."
-            action={
-              hasOrganizerPermission(user?.roles, "event:create") ? (
-                <Button asChild size="sm">
-                  <Link to="/organizer/events/new">Create event</Link>
-                </Button>
-              ) : undefined
-            }
-          />
+            {visibleEvents.length > 0 ? (
+              <ul className="divide-y divide-border">
+                {visibleEvents.map((event) => {
+                  const start = event.startDate ? new Date(event.startDate) : null;
+                  return (
+                    <li key={event.id}>
+                      <Link
+                        to={`/organizer/events/${event.id}`}
+                        className="flex items-center gap-3 rounded-md py-3 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
+                          {start ? (
+                            <>
+                              <span className="text-[10px] font-medium uppercase leading-none">{start.toLocaleDateString("en-IN", { month: "short" })}</span>
+                              <span className="text-base font-semibold leading-tight">{start.getDate()}</span>
+                            </>
+                          ) : <Calendar className="h-4 w-4" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-sm font-medium">{event.title}</h3>
+                          <p className="truncate text-xs text-muted-foreground">{[event.city, eventTypeLabel(event.eventType)].filter(Boolean).join(" · ")}</p>
+                        </div>
+                        <StatusBadge status={event.status.toLowerCase()} />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={Calendar}
+                title="No published events"
+                description="Create and publish an event to see it here."
+                action={canCreate ? <Button asChild size="sm"><Link to="/organizer/events/new">Create event</Link></Button> : undefined}
+              />
+            )}
+          </section>
         )}
-      </div>}
+        <div className={showGuide ? "lg:col-span-3" : ""}>
+          <PlanUsageCard />
+        </div>
+      </div>
     </div>
   );
 }
