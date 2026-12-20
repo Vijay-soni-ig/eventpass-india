@@ -120,3 +120,13 @@ An organizer with ExhibitTix payments and a bank account can switch on "Pay me e
 - Turn the job on with `AUTO_PAYOUTS_ENABLED=true` on the API process (checks every 6 hours; one automatic payout per organizer per 7 days, so running often is harmless).
 - Platform admins can also press "Create weekly payouts now" on Platform > Payouts.
 - A declined weekly payout is not retried for a week.
+
+## 12. Sending payouts through RazorpayX
+
+Instead of paying each request from the bank by hand, the admin can press "Send with Razorpay" on Platform > Payouts. The manual way ("Mark as paid") stays available.
+
+- Needs a RazorpayX account with money in it, and on the API server: `RAZORPAYX_ACCOUNT_NUMBER` (the RazorpayX account number), `RAZORPAYX_WEBHOOK_SECRET`, and the existing `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`. Without all four the button does not appear.
+- In the RazorpayX dashboard, add a webhook to `https://<api host>/api/webhooks/payouts/razorpayx` for `payout.processed`, `payout.failed`, `payout.reversed`, `payout.rejected`, using the same secret.
+- Sending moves the request to "On its way to the bank" (the money stays held). The bank's answer arrives by webhook: processed marks it paid with the bank reference (UTR) and tells the organizer; failed or reversed returns the money to the organizer's available balance and tells them why.
+- If Razorpay refuses the request outright, it goes back on the waiting list with the reason. If the answer is unclear (network), the request stays "on its way" with a "Send again" button; the transfer carries an idempotency key, so it cannot pay twice.
+- A bank account is sent as saved at the time of the request. Test this end to end with Razorpay test keys before using real money; it has only been tested against a fake client so far.

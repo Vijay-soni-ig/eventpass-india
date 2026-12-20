@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 
-export type PayoutStatus = "REQUESTED" | "PAID" | "REJECTED" | "CANCELLED";
+export type PayoutStatus = "REQUESTED" | "PROCESSING" | "PAID" | "REJECTED" | "CANCELLED";
 
 export interface PayoutRow {
   id: string;

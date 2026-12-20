@@ -22,7 +22,10 @@ export class LedgerError extends Error {
       | "INSUFFICIENT_BALANCE"
       | "INVALID_AMOUNT"
       | "PAYOUT_NOT_FOUND"
-      | "PAYOUT_NOT_OPEN",
+      | "PAYOUT_NOT_OPEN"
+      | "RAIL_OFF"
+      | "RAIL_REFUSED"
+      | "RAIL_UNSURE",
     message: string,
   ) {
     super(message);
@@ -185,7 +188,7 @@ export async function getOrganizerBalance(organizerId: string, db: Db = prisma, 
     db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { gt: now } }, _sum: { amount: true } }),
     db.organizerLedgerEntry.findFirst({ where: { organizerId, availableAt: { gt: now }, amount: { gt: 0 } }, orderBy: { availableAt: "asc" }, select: { availableAt: true } }),
     db.organizerPayout.aggregate({ where: { organizerId, status: "PAID" }, _sum: { amount: true } }),
-    db.organizerPayout.aggregate({ where: { organizerId, status: "REQUESTED" }, _sum: { amount: true } }),
+    db.organizerPayout.aggregate({ where: { organizerId, status: { in: ["REQUESTED", "PROCESSING"] } }, _sum: { amount: true } }),
   ]);
   return {
     available: round2(Number(availableRow._sum.amount ?? 0)),
@@ -334,7 +337,7 @@ export async function runAutoPayouts(now: Date = new Date()): Promise<AutoPayout
   for (const { id } of organizers) {
     try {
       const recent = await prisma.organizerPayout.findFirst({
-        where: { organizerId: id, OR: [{ status: "REQUESTED" }, { automatic: true, requestedAt: { gt: new Date(now.getTime() - WEEK_MS) } }] },
+        where: { organizerId: id, OR: [{ status: { in: ["REQUESTED", "PROCESSING"] } }, { automatic: true, requestedAt: { gt: new Date(now.getTime() - WEEK_MS) } }] },
         select: { id: true },
       });
       if (recent) { result.skipped++; continue; }

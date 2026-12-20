@@ -20,6 +20,8 @@ export interface PlatformPayoutRow {
   bankReference: string | null;
   rejectionReason: string | null;
   automatic?: boolean;
+  rail?: "MANUAL" | "RAZORPAYX";
+  sentToBank?: boolean;
 }
 
 export interface PlatformBalances {
@@ -32,7 +34,7 @@ const KEY = ["platform-payouts"];
 export function usePlatformPayouts(status: PayoutStatus) {
   return useQuery({
     queryKey: [...KEY, "list", status],
-    queryFn: () => api.get<{ settings: PlatformPayoutSettings; payouts: PlatformPayoutRow[] }>(`/api/platform/payouts?status=${status}`),
+    queryFn: () => api.get<{ settings: PlatformPayoutSettings; payouts: PlatformPayoutRow[]; razorpayXAvailable?: boolean }>(`/api/platform/payouts?status=${status}`),
   });
 }
 
@@ -60,6 +62,14 @@ export function useRejectPayout() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => api.post(`/api/platform/payouts/${id}/reject`, { reason }),
+    onSuccess: refresh,
+  });
+}
+
+export function useSendPayoutViaRazorpay() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/api/platform/payouts/${id}/send-razorpay`, {}),
     onSuccess: refresh,
   });
 }

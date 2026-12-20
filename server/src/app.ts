@@ -53,6 +53,7 @@ import organizerPaymentAccountRouter from "./routes/organizerPaymentAccount";
 import organizerPayoutsRouter from "./routes/organizerPayouts";
 import paymentsRouter from "./routes/payments";
 import paymentWebhooksRouter from "./routes/paymentWebhooks";
+import payoutWebhooksRouter from "./routes/payoutWebhooks";
 import documentsRouter from "./routes/documents";
 import organizerLeadsRouter from "./routes/organizerLeads";
 import eventLeadsRouter from "./routes/eventLeads";
@@ -137,6 +138,7 @@ app.use(cors({ origin: (origin, callback) => { const allowedOrigins = getCorsOri
 app.use((_req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("X-Frame-Options", "DENY"); res.setHeader("Referrer-Policy", "no-referrer"); res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()"); res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"); if (process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains"); next(); });
 app.use((req, res, next) => { const requestId = createRequestId(); const startedAt = process.hrtime.bigint(); res.setHeader("X-Request-Id", requestId); res.on("finish", () => { const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000; console.log(JSON.stringify({ event: "http_request_completed", requestId, method: req.method, path: req.path, status: res.statusCode, durationMs: Math.round(durationMs * 100) / 100 })); }); next(); });
 app.use("/api/webhooks/payments", express.raw({ type: "*/*", limit: "100kb" }), paymentWebhooksRouter);
+app.use("/api/webhooks/payouts", express.raw({ type: "*/*", limit: "100kb" }), payoutWebhooksRouter);
 app.use("/api/webhooks/whatsapp", express.raw({ type: "application/json", limit: "3mb" }), whatsappWebhookRouter);
 app.use(express.json({ limit: "1mb" }));
 // Enforce the persisted platform maintenance switch for API traffic while keeping

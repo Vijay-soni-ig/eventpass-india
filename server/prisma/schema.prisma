@@ -4399,6 +4399,8 @@ enum LedgerEntryType {
 
 enum PayoutStatus {
   REQUESTED
+  /// Sent to the bank through RazorpayX; waiting for the bank's answer.
+  PROCESSING
   PAID
   REJECTED
   CANCELLED
@@ -4441,6 +4443,10 @@ model OrganizerPayout {
   /// The account number at request time, encrypted, so the platform pays the account that was shown even if it is edited later. Never returned to organizers.
   accountNumberEncrypted String
   requestedByUserId  String?
+  /// MANUAL (the admin paid by bank transfer) or RAZORPAYX (sent through the API).
+  rail               String       @default("MANUAL") @db.VarChar(20)
+  /// RazorpayX's id for the transfer, set once it has been sent.
+  providerPayoutId   String?      @unique @db.VarChar(100)
   /// True when the weekly run created this payout instead of the organizer.
   automatic          Boolean      @default(false)
   requestedAt        DateTime     @default(now())

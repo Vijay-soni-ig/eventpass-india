@@ -24,6 +24,7 @@ import {
 const dateFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const STATUS_STYLE: Record<PayoutRow["status"], { status: string; label: string }> = {
   REQUESTED: { status: "pending", label: "Waiting to be paid" },
+  PROCESSING: { status: "pending", label: "On its way to the bank" },
   PAID: { status: "paid", label: "Paid" },
   REJECTED: { status: "failed", label: "Declined" },
   CANCELLED: { status: "cancelled", label: "Cancelled" },
@@ -148,7 +149,7 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
                     <TableCell className="text-sm text-muted-foreground">
                       {payout.status === "PAID" && `Bank reference ${payout.bankReference ?? ""}, ${payout.processedAt ? dateFormat.format(new Date(payout.processedAt)) : ""}`}
                       {payout.status === "REJECTED" && (payout.rejectionReason ?? "Declined")}
-                      {payout.status === "REQUESTED" && `To account ${payout.destination.accountNumberMasked}`}
+                      {(payout.status === "REQUESTED" || payout.status === "PROCESSING") && `To account ${payout.destination.accountNumberMasked}`}
                       {payout.status === "CANCELLED" && "You cancelled this request"}
                     </TableCell>
                     <TableCell className="text-right">
