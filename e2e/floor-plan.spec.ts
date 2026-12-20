@@ -919,7 +919,11 @@ test.describe("Floor plan", () => {
       const create = page.getByRole("button", { name: "Create 12 stalls" });
       const cancel = page.getByRole("button", { name: "Cancel" });
       // The sheet slides up when it opens; measure once it has stopped moving, not mid-animation.
-      await expect.poll(async () => { const b = await create.boundingBox(); return b ? b.y + b.height : Infinity; }).toBeLessThanOrEqual(844);
+      // Both buttons are read in one go and compared with each other, so a frame in between cannot skew the result.
+      await expect.poll(async () => {
+        const [c, k] = await Promise.all([create.boundingBox(), cancel.boundingBox()]);
+        return c && k ? c.y + c.height <= 844 && Math.abs(c.y - k.y) < 4 : false;
+      }, { message: "Create and Cancel should settle side by side inside the screen" }).toBe(true);
       const box = await create.boundingBox();
       const cancelBox = await cancel.boundingBox();
       expect(box && box.y + box.height).toBeLessThanOrEqual(844);

@@ -20,11 +20,11 @@ Last updated: 2026-12-18. Read this first in a new session, then check `git stat
 - Still open: #925 needs a deployed reproduction; #930/#931 need hosted-staging acceptance. Checked and fine: phone checkout steps 1-3 (details prefilled, reserve in under 1s), public endpoints expose no private fields (organizer `kycStatus` is the intended verified badge).
 
 ## Pending (in priority order)
-0. Intermittent E2E: `e2e/floor-plan.spec.ts` "visitors see the published plan..." failed (with its retry) on the `main` run for bf090b54 (`floor-plan-summary` not visible on `/exhibition/seed-exhibition-1`), but passed on #1462's own run and on the next `main` run (ea132051) with the same code. Workers = 1, so not a cross-spec race. Next time it fails, download the run's screenshots before re-running.
+0. (Cause found 2026-12-20 for the touch test in the same spec: it measured two buttons while the sheet was still sliding in; fixed in #1497.) Intermittent E2E: `e2e/floor-plan.spec.ts` "visitors see the published plan..." failed (with its retry) on the `main` run for bf090b54 (`floor-plan-summary` not visible on `/exhibition/seed-exhibition-1`), but passed on #1462's own run and on the next `main` run (ea132051) with the same code. Workers = 1, so not a cross-spec race. Next time it fails, download the run's screenshots before re-running.
 1. A test with a real screen reader (NVDA/VoiceOver) needs a person; the automated scan is done. Advisory: some pages skip a heading level. Seat note left as is: the companion-seat rule is checked at hold time only (a later cancellation of the wheelchair ticket leaves the companion ticket valid, which is acceptable).
 2. Paid checkout and submitted refunds can only be exercised with a payment gateway in test mode; live Razorpay is deferred by the owner.
 3. After deploy: `seo:verify:production`, Search Console sitemap submission, Google tag "Test installation".
-4. Open P3: edit-event State field shows "Select state" because events store only the city (needs a schema decision).
+4. (Closed 2026-12-20) The edit-event page no longer has a State field, so the old "Select state" note no longer applies. Events keep a venue name and city; a venue record has its own state.
 
 Done since the last update: browser click-throughs for exhibitor KYC, admin KYC review, stall reservation to the gateway hand-off, invoice and its isolation, floor plan editing, refund dialog. Cookie consent (#1439) and the real 404 status (#1441) were done by others.
 
