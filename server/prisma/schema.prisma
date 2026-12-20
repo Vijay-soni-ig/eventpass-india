@@ -208,6 +208,8 @@ model Organizer {
   directPaymentSettings OrganizerDirectPaymentSettings?
   /// How this organizer is paid for tickets and stalls. See docs/product/MANAGED_PAYMENTS_PLAN.md.
   paymentCollectionMode PaymentCollectionMode           @default(OWN_GATEWAY)
+  /// When on, the platform asks for the whole available balance to be paid once a week (see lib/organizerLedger.ts runAutoPayouts).
+  autoPayoutEnabled     Boolean                         @default(false)
   payoutAccount         OrganizerPayoutAccount?
   ledgerEntries         OrganizerLedgerEntry[]
   payouts               OrganizerPayout[]
@@ -4439,6 +4441,8 @@ model OrganizerPayout {
   /// The account number at request time, encrypted, so the platform pays the account that was shown even if it is edited later. Never returned to organizers.
   accountNumberEncrypted String
   requestedByUserId  String?
+  /// True when the weekly run created this payout instead of the organizer.
+  automatic          Boolean      @default(false)
   requestedAt        DateTime     @default(now())
   processedByUserId  String?
   processedAt        DateTime?

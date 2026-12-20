@@ -215,7 +215,7 @@ export function maskedDestination(account: { accountHolderName: string; accountN
  * The organizer asks to be paid `amount` of their available balance. The debit is written at once, so the same
  * money cannot be requested twice; the organizer row is locked so two quick requests cannot both pass the check.
  */
-export async function requestPayout(params: { organizerId: string; userId: string | null; amount: number }) {
+export async function requestPayout(params: { organizerId: string; userId: string | null; amount: number; automatic?: boolean }) {
   const amount = round2(params.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new LedgerError("INVALID_AMOUNT", "Enter an amount greater than zero.");
   return prisma.$transaction(async (tx) => {
@@ -239,6 +239,7 @@ export async function requestPayout(params: { organizerId: string; userId: strin
         destination: maskedDestination(organizer.payoutAccount),
         accountNumberEncrypted: organizer.payoutAccount.accountNumberEncrypted,
         requestedByUserId: params.userId,
+        automatic: params.automatic ?? false,
       },
     });
     await tx.organizerLedgerEntry.create({
@@ -307,4 +308,44 @@ export function rejectPayout(params: { payoutId: string; adminUserId: string; re
 /** The organizer takes back a request that has not been paid yet. */
 export function cancelPayout(params: { payoutId: string; organizerId: string; userId: string }) {
   return closePayoutAndReturnMoney({ payoutId: params.payoutId, userId: params.userId, status: "CANCELLED", reason: null, organizerId: params.organizerId });
+}
+
+const WEEK_MS = 7 * DAY_MS;
+
+export interface AutoPayoutRunResult {
+  created: number;
+  skipped: number;
+  failed: number;
+}
+
+/**
+ * Weekly payouts. For each organizer who switched it on, ask for the whole available balance, at most once a week
+ * and only when it reaches the minimum. The admin still pays the transfer; this only creates the requests, so the
+ * platform has one ready list instead of waiting for each organizer to ask. Safe to run as often as you like.
+ */
+export async function runAutoPayouts(now: Date = new Date()): Promise<AutoPayoutRunResult> {
+  const result: AutoPayoutRunResult = { created: 0, skipped: 0, failed: 0 };
+  const settings = await getPayoutSettings();
+  if (!settings.managedPaymentsEnabled) return result;
+  const organizers = await prisma.organizer.findMany({
+    where: { autoPayoutEnabled: true, paymentCollectionMode: "PLATFORM_MANAGED", payoutAccount: { isNot: null } },
+    select: { id: true },
+  });
+  for (const { id } of organizers) {
+    try {
+      const recent = await prisma.organizerPayout.findFirst({
+        where: { organizerId: id, OR: [{ status: "REQUESTED" }, { automatic: true, requestedAt: { gt: new Date(now.getTime() - WEEK_MS) } }] },
+        select: { id: true },
+      });
+      if (recent) { result.skipped++; continue; }
+      const balance = await getOrganizerBalance(id, prisma, now);
+      if (balance.available < settings.minimumPayoutAmount) { result.skipped++; continue; }
+      await requestPayout({ organizerId: id, userId: null, amount: balance.available, automatic: true });
+      result.created++;
+    } catch (error) {
+      if (error instanceof LedgerError) result.skipped++;
+      else { result.failed++; console.error("Auto payout failed for organizer", id, error); }
+    }
+  }
+  return result;
 }

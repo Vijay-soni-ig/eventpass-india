@@ -12,12 +12,14 @@ export interface PayoutRow {
   processedAt: string | null;
   bankReference: string | null;
   rejectionReason: string | null;
+  automatic?: boolean;
 }
 
 export interface OrganizerPayoutState {
   organizer: { id: string; name: string };
   canManage: boolean;
   mode: "OWN_GATEWAY" | "PLATFORM_MANAGED";
+  autoPayoutEnabled: boolean;
   bankAccount: { accountHolderName: string; accountNumberMasked: string; ifsc: string; bankName: string | null; updatedAt: string } | null;
   balance: { available: number; pending: number; nextReleaseAt: string | null; paidOut: number; requested: number };
   payouts: PayoutRow[];
@@ -57,6 +59,15 @@ export function useSetCollectionMode() {
   return useMutation({
     mutationFn: ({ organizerId, mode }: { organizerId: string; mode: OrganizerPayoutState["mode"] }) =>
       api.put(`/api/organizer/payouts/${organizerId}/mode`, { mode }),
+    onSuccess: refresh,
+  });
+}
+
+export function useSetAutoPayout() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ organizerId, enabled }: { organizerId: string; enabled: boolean }) =>
+      api.put(`/api/organizer/payouts/${organizerId}/auto-payout`, { enabled }),
     onSuccess: refresh,
   });
 }

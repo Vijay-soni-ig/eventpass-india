@@ -92,6 +92,14 @@ test("managed payouts: access, bank account safety, request and cancel", async (
   const listed = await (await api(a.token, "")).text();
   assert.ok(!listed.includes("123456789012") && listed.includes("XXXXXX9012"));
 
+  // Weekly payouts: owner only, and only with a bank account.
+  const auto = (token: string, enabled: boolean) => api(token, `/${a.organizerId}/auto-payout`, { method: "PUT", body: JSON.stringify({ enabled }) });
+  assert.equal((await auto(b.token, true)).status, 403);
+  assert.equal((await auto(a.token, true)).status, 200);
+  assert.equal((await (await api(a.token, "")).json()).organizers[0].autoPayoutEnabled, true);
+  assert.equal((await auto(a.token, false)).status, 200);
+  assert.equal((await prisma.organizer.findUniqueOrThrow({ where: { id: a.organizerId } })).autoPayoutEnabled, false);
+
   // Nothing earned yet.
   assert.equal((await api(a.token, `/${a.organizerId}/request`, { method: "POST", body: JSON.stringify({ amount: 600 }) })).status, 400);
 

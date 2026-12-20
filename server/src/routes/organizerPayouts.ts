@@ -54,7 +54,7 @@ router.get("/", async (req, res) => {
 
   const organizers = await prisma.organizer.findMany({
     where: { id: { in: viewIds } },
-    select: { id: true, name: true, paymentCollectionMode: true, payoutAccount: true },
+    select: { id: true, name: true, paymentCollectionMode: true, autoPayoutEnabled: true, payoutAccount: true },
     orderBy: { name: "asc" },
   });
   const rows = await Promise.all(organizers.map(async (organizer) => {
@@ -64,13 +64,14 @@ router.get("/", async (req, res) => {
         where: { organizerId: organizer.id },
         orderBy: { requestedAt: "desc" },
         take: 25,
-        select: { id: true, amount: true, status: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+        select: { id: true, amount: true, status: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
       }),
     ]);
     return {
       organizer: { id: organizer.id, name: organizer.name },
       canManage: manageIds.has(organizer.id),
       mode: organizer.paymentCollectionMode,
+      autoPayoutEnabled: organizer.autoPayoutEnabled,
       bankAccount: bankView(organizer.payoutAccount),
       balance,
       payouts: payouts.map((p) => ({ ...p, amount: Number(p.amount) })),
@@ -106,6 +107,23 @@ router.put("/:organizerId/mode", financialMutationRateLimit, async (req, res) =>
     metadata: { from: before?.paymentCollectionMode ?? null, to: updated.paymentCollectionMode },
   });
   res.json({ mode: updated.paymentCollectionMode });
+});
+
+const autoSchema = z.object({ enabled: z.boolean() }).strict();
+
+router.put("/:organizerId/auto-payout", financialMutationRateLimit, async (req, res) => {
+  const organizerId = req.params.organizerId;
+  if (!(await ownerOf(req, organizerId))) return res.status(403).json({ error: OWNER_ONLY });
+  const parsed = autoSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const organizer = await prisma.organizer.findUnique({ where: { id: organizerId }, select: { paymentCollectionMode: true, payoutAccount: { select: { id: true } } } });
+  if (parsed.data.enabled) {
+    if (organizer?.paymentCollectionMode !== "PLATFORM_MANAGED") return res.status(409).json({ error: "Choose ExhibitTix payments first.", code: "NOT_MANAGED" });
+    if (!organizer.payoutAccount) return res.status(409).json({ error: "Add your bank account before turning on weekly payouts.", code: "NO_PAYOUT_ACCOUNT" });
+  }
+  await prisma.organizer.update({ where: { id: organizerId }, data: { autoPayoutEnabled: parsed.data.enabled } });
+  await logAudit({ actorUserId: req.user!.id, action: "payout.auto_payout_changed", entityType: "Organizer", entityId: organizerId, metadata: { enabled: parsed.data.enabled } });
+  res.json({ autoPayoutEnabled: parsed.data.enabled });
 });
 
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
