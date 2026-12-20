@@ -112,3 +112,11 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 - A refund takes the organizer's share back out of their balance. If the money was already paid out, the balance goes below zero and later sales settle it.
 - Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
 - A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.
+
+## 11. Weekly payouts
+
+An organizer with ExhibitTix payments and a bank account can switch on "Pay me every week" (Settings). A job then asks for the whole available balance once a week, if it is at least the minimum and no request is already waiting. These payouts are marked `automatic` (shown as "Weekly" on the admin page); the admin still pays them like any other.
+
+- Turn the job on with `AUTO_PAYOUTS_ENABLED=true` on the API process (checks every 6 hours; one automatic payout per organizer per 7 days, so running often is harmless).
+- Platform admins can also press "Create weekly payouts now" on Platform > Payouts.
+- A declined weekly payout is not retried for a week.

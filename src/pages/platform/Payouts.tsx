@@ -19,6 +19,7 @@ import {
   fetchPayoutBankDetails,
   useMarkPayoutPaid,
   usePlatformBalances,
+  useRunWeeklyPayouts,
   usePlatformPayouts,
   useRejectPayout,
   useSavePayoutSettings,
@@ -42,6 +43,13 @@ export default function PlatformPayouts() {
   const [action, setAction] = useState<Action | null>(null);
   const list = usePlatformPayouts(status);
   const balances = usePlatformBalances();
+  const runWeekly = useRunWeeklyPayouts();
+
+  const createWeekly = () =>
+    runWeekly.mutate(undefined, {
+      onSuccess: (r) => toast.success(r.created > 0 ? `${r.created} weekly payout request${r.created === 1 ? "" : "s"} created.` : "No organizer needs a weekly payout right now."),
+      onError: (err) => toast.error(message(err, "Couldn't create the weekly payouts.")),
+    });
 
   const exportQueue = async () => {
     try {
@@ -66,10 +74,15 @@ export default function PlatformPayouts() {
         title="Payouts"
         description="Organizers who let ExhibitTix collect their payments ask to be paid here. Pay them from your bank, then record the bank reference."
         actions={
-          <Button type="button" variant="outline" onClick={exportQueue}>
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            Export waiting requests
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={createWeekly} disabled={runWeekly.isPending}>
+              {runWeekly.isPending ? "Creating..." : "Create weekly payouts now"}
+            </Button>
+            <Button type="button" variant="outline" onClick={exportQueue}>
+              <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+              Export waiting requests
+            </Button>
+          </div>
         }
       />
 
@@ -141,7 +154,7 @@ export default function PlatformPayouts() {
             <TableBody>
               {list.data.payouts.map((p) => (
                 <TableRow key={p.id}>
-                  <TableCell className="font-medium">{p.organizerName}</TableCell>
+                  <TableCell className="font-medium">{p.organizerName}{p.automatic && <span className="ml-2 text-xs font-normal text-muted-foreground">Weekly</span>}</TableCell>
                   <TableCell>{dateFormat.format(new Date(p.requestedAt))}</TableCell>
                   <TableCell className="text-right font-medium">{formatRupees(p.amount)}</TableCell>
                   <TableCell className="text-sm">{p.destination.accountHolderName}, {p.destination.accountNumberMasked}</TableCell>

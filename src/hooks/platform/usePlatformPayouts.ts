@@ -19,6 +19,7 @@ export interface PlatformPayoutRow {
   processedAt: string | null;
   bankReference: string | null;
   rejectionReason: string | null;
+  automatic?: boolean;
 }
 
 export interface PlatformBalances {
@@ -60,6 +61,14 @@ export function useRejectPayout() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => api.post(`/api/platform/payouts/${id}/reject`, { reason }),
     onSuccess: refresh,
+  });
+}
+
+export function useRunWeeklyPayouts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ created: number; skipped: number; failed: number }>("/api/platform/payouts/run-weekly", {}),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["platform-payouts"] }),
   });
 }
 

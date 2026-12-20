@@ -12,6 +12,7 @@ import {
   rejectPayout,
   releaseDate,
   requestPayout,
+  runAutoPayouts,
 } from "../src/lib/organizerLedger";
 import { paidOrderOptions, resolveCheckoutAccount } from "../src/lib/paymentAccounts";
 import { finalizeRefundSuccess } from "../src/lib/refundService";
@@ -256,3 +257,39 @@ test("refunds after a payout can take the balance below zero, and later sales se
   // postRefundDebit on an unknown refund is a no-op
   await postRefundDebit(prisma, "missing-refund");
 });
+
+test("the weekly run asks for the whole balance once a week, only for organizers who opted in", async () => {
+  await setSettings({ managedPaymentsEnabled: true, payoutHoldDays: 0, minimumPayoutAmount: 500 });
+  const optedIn = await newOrganizer("weekly-on");
+  const optedOut = await newOrganizer("weekly-off");
+  const small = await newOrganizer("weekly-small");
+  for (const org of [optedIn, optedOut]) await postSaleCredit(prisma, (await newPayment(org.id)).id); // 900 each
+  await prisma.organizer.updateMany({ where: { id: { in: [optedIn.id, small.id] } }, data: { autoPayoutEnabled: true } });
+  // The small one has 900 too, but then asks for most of it by hand, leaving less than the minimum.
+  await postSaleCredit(prisma, (await newPayment(small.id)).id);
+  await requestPayout({ organizerId: small.id, userId: null, amount: 600 });
+
+  const now = new Date();
+  await runAutoPayouts(now);
+  const mine = await prisma.organizerPayout.findMany({ where: { organizerId: optedIn.id } });
+  assert.equal(mine.length, 1);
+  assert.equal(Number(mine[0].amount), 900);
+  assert.equal(mine[0].automatic, true);
+  assert.equal(mine[0].requestedByUserId, null);
+  assert.equal((await getOrganizerBalance(optedIn.id)).available, 0);
+  assert.equal(await prisma.organizerPayout.count({ where: { organizerId: optedOut.id } }), 0);
+  assert.equal(await prisma.organizerPayout.count({ where: { organizerId: small.id, automatic: true } }), 0);
+
+  // Running again, even after it is paid, does nothing until a week has passed.
+  await markPayoutPaid({ payoutId: mine[0].id, adminUserId: "admin-1", bankReference: "UTR-W1" });
+  await postSaleCredit(prisma, (await newPayment(optedIn.id)).id);
+  await runAutoPayouts(new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000));
+  assert.equal(await prisma.organizerPayout.count({ where: { organizerId: optedIn.id } }), 1);
+  await runAutoPayouts(new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000));
+  assert.equal(await prisma.organizerPayout.count({ where: { organizerId: optedIn.id } }), 2);
+
+  // Switch off: nothing happens.
+  await setSettings({ managedPaymentsEnabled: false });
+  assert.deepEqual(await runAutoPayouts(), { created: 0, skipped: 0, failed: 0 });
+});
+

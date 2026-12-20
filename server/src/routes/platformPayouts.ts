@@ -6,7 +6,7 @@ import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { decryptSecret } from "../lib/paymentAccounts";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
-import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout } from "../lib/organizerLedger";
+import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout, runAutoPayouts } from "../lib/organizerLedger";
 
 /**
  * Platform admin: managed payments (docs/product/MANAGED_PAYMENTS_PLAN.md). Mounted under /api/platform at
@@ -55,7 +55,7 @@ router.get("/", async (req, res) => {
     where: parsed.data ? { status: parsed.data } : {},
     orderBy: { requestedAt: parsed.data === "REQUESTED" || !parsed.data ? "asc" : "desc" },
     take: 200,
-    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
   });
   const settings = await getPayoutSettings();
   res.json({
@@ -130,6 +130,12 @@ router.get("/export.csv", async (req, res) => {
 });
 
 /** The full account number for one open payout, so the admin can make the transfer. Audited. */
+router.post("/run-weekly", platformAdminMutationRateLimit, async (req, res) => {
+  const result = await runAutoPayouts();
+  await logAudit({ actorUserId: req.user!.id, action: "payout.weekly_run", entityType: "Payout", entityId: "weekly", metadata: { ...result } });
+  res.json(result);
+});
+
 router.get("/:id/details", async (req, res) => {
   const payout = await prisma.organizerPayout.findUnique({
     where: { id: req.params.id },

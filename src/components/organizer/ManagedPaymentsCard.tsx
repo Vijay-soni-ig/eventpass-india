@@ -10,6 +10,7 @@ import {
   formatRupees,
   useOrganizerPayouts,
   useSaveBankAccount,
+  useSetAutoPayout,
   useSetCollectionMode,
   type OrganizerPayoutState,
   type OrganizerPayoutsResponse,
@@ -50,6 +51,7 @@ export function ManagedPaymentsCard() {
 function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutState; data: OrganizerPayoutsResponse; showName: boolean }) {
   const setMode = useSetCollectionMode();
   const saveBank = useSaveBankAccount();
+  const setAuto = useSetAutoPayout();
   const managed = row.mode === "PLATFORM_MANAGED";
   const idPrefix = `managed-payments-${row.organizer.id}`;
   const [holder, setHolder] = useState(row.bankAccount?.accountHolderName ?? "");
@@ -67,6 +69,15 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
       {
         onSuccess: () => toast.success(next ? "ExhibitTix will now collect your payments." : "Back to collecting payments yourself."),
         onError: (err) => toast.error(errorMessage(err, "Couldn't change how you are paid.")),
+      },
+    );
+
+  const toggleAuto = (next: boolean) =>
+    setAuto.mutate(
+      { organizerId: row.organizer.id, enabled: next },
+      {
+        onSuccess: () => toast.success(next ? "Weekly payouts are on." : "Weekly payouts are off."),
+        onError: (err) => toast.error(errorMessage(err, "Couldn't change weekly payouts.")),
       },
     );
 
@@ -160,6 +171,24 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
           ) : (
             <p className="text-sm text-muted-foreground">The organizer's owner has not added a bank account yet.</p>
           )}
+        </div>
+      )}
+
+      {managed && row.bankAccount && (
+        <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+          <div className="space-y-1">
+            <Label htmlFor={`${idPrefix}-weekly`} className="text-sm font-medium">Pay me every week</Label>
+            <p className="text-sm text-muted-foreground">
+              Once a week we ask for your whole available balance to be paid, if it is at least {formatRupees(data.minimumPayoutAmount)}. You can still ask for a payout yourself any time.
+            </p>
+          </div>
+          <Switch
+            id={`${idPrefix}-weekly`}
+            aria-label={`Pay me every week${showName ? ` for ${row.organizer.name}` : ""}`}
+            checked={row.autoPayoutEnabled}
+            disabled={!row.canManage || setAuto.isPending}
+            onCheckedChange={toggleAuto}
+          />
         </div>
       )}
     </div>

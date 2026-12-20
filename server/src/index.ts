@@ -1,3 +1,4 @@
+import { runAutoPayouts } from "./lib/organizerLedger";
 import { sendOpsAlert } from "./lib/opsAlert";
 import { runRetention } from "./lib/retention";
 import { runDueRegistrationReports } from "./lib/registrationReports";
@@ -117,6 +118,28 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
 }
 
 
+// Weekly payouts for organizers who opted in. Off unless enabled; checks every 6 hours and never makes more than
+// one automatic payout per organizer a week (lib/organizerLedger.ts runAutoPayouts).
+let autoPayoutInterval: ReturnType<typeof setInterval> | null = null;
+let autoPayoutRunning = false;
+if (process.env.AUTO_PAYOUTS_ENABLED === "true") {
+  const runAutoPayoutJob = async () => {
+    if (autoPayoutRunning || shuttingDown) return;
+    autoPayoutRunning = true;
+    try {
+      const result = await runAutoPayouts();
+      if (result.created > 0 || result.failed > 0) console.log(JSON.stringify({ event: "auto_payouts_run", ...result }));
+    } catch (error) {
+      console.error("Auto payout run failed:", error);
+    } finally {
+      autoPayoutRunning = false;
+    }
+  };
+  console.log("Weekly payouts job enabled (checks every 6 hours)");
+  autoPayoutInterval = setInterval(() => void runAutoPayoutJob(), 6 * 60 * 60 * 1000);
+  void runAutoPayoutJob();
+}
+
 // Daily clean-up of data past its retention period (DPDP). Off unless enabled, like the task above.
 let retentionInterval: ReturnType<typeof setInterval> | null = null;
 if (process.env.DATA_RETENTION_ENABLED === "true") {
@@ -184,6 +207,7 @@ async function shutdown(signal: string) {
 
   if (reservationExpiryInterval) clearInterval(reservationExpiryInterval);
   if (retentionInterval) clearInterval(retentionInterval);
+  if (autoPayoutInterval) clearInterval(autoPayoutInterval);
   if (registrationReportInterval) clearInterval(registrationReportInterval);
   if (stuckPaymentInterval) clearInterval(stuckPaymentInterval);
 
