@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/organizer/SectionTabs";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
@@ -158,6 +159,7 @@ export default function OrganizerVisitors() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs group="attendees" />
       <PageHeader
         title="Visitors"
         description="Everyone holding a ticket to your events and exhibitions"

@@ -24,7 +24,7 @@ import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvents } from "@/hooks/useEvents";
-import { filterNavForEventKinds } from "@/lib/organizerNav";
+import { filterNavForEventKinds, mergeNavGroups } from "@/lib/organizerNav";
 import { filterNavByPermission, hasOrganizerPermission } from "@/lib/permissions";
 
 const HOME_PATH = "/organizer";
@@ -70,7 +70,10 @@ export function DashboardLayout() {
   // Stalls and Exhibitors only matter to an organizer who runs an exhibition.
   const exhibitions = useEvents({ eventType: "EXHIBITION", archived: false, page: 1, limit: 1 }, hasPermission("event:view"));
   const hasExhibition = exhibitions.data ? exhibitions.data.total > 0 : undefined;
-  const navItems = filterNavForEventKinds(filterNavByPermission(organizerNavItems, hasPermission), hasExhibition, pathname);
+  const navItems = mergeNavGroups(
+    filterNavForEventKinds(filterNavByPermission(organizerNavItems, hasPermission), hasExhibition, pathname),
+    { attendees: Users, promote: Megaphone },
+  );
   const mobileNavItems = filterNavByPermission(allMobileNavItems, hasPermission);
 
   return (

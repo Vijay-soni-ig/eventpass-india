@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/organizer/SectionTabs";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
@@ -91,6 +92,7 @@ export default function Tickets() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs group="attendees" />
       <PageHeader
         title="Tickets"
         description="Ticket types and sales across all your events and exhibitions"

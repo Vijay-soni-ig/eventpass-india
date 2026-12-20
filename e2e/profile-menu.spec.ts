@@ -122,9 +122,11 @@ test.describe("Organizer sidebar", () => {
     await page.goto("/organizer");
 
     const nav = page.locator("aside nav");
-    await expect(nav.getByRole("link", { name: "Marketing" })).toHaveAttribute("href", "/organizer/marketing");
+    await expect(nav.getByRole("link", { name: "Promote" })).toHaveAttribute("href", "/organizer/marketing");
 
-    await nav.getByRole("link", { name: "Registrations" }).click();
+    // Visitors, Registrations and Tickets are one menu item ("Attendees"); Registrations is a tab inside it.
+    await nav.getByRole("link", { name: "Attendees" }).click();
+    await page.getByRole("navigation", { name: "Attendees pages" }).getByRole("link", { name: "Registrations" }).click();
     await expect(page).toHaveURL(/\/organizer\/registrations$/);
     await expect(page.getByRole("heading", { name: "404", exact: true })).toHaveCount(0);
   });

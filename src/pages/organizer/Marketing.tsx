@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/organizer/SectionTabs";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
@@ -121,6 +122,7 @@ export default function Marketing() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs group="promote" />
       <PageHeader
         title="Marketing"
         description="Message the people registered for or holding tickets to your events, in the app and by email, or send WhatsApp updates."
