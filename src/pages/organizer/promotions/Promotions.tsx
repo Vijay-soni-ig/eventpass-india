@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/organizer/SectionTabs";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -391,6 +392,7 @@ export default function Promotions() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs group="promote" />
       <PageHeader
         title="Feature your event"
         description="Book a spot in the banner at the top of the homepage. You pay only after we approve your picture."

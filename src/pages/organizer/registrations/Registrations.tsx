@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/organizer/SectionTabs";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
@@ -394,6 +395,7 @@ export default function OrganizerRegistrations() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs group="attendees" />
       <PageHeader
         title="Registrations" description="Approve, add and manage the people registering for your events."
         actions={
