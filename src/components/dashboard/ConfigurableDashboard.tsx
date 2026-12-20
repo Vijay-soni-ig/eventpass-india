@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAllEvents } from "@/hooks/useEvents";
 import { hasOrganizerPermission, type Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import {
   useAddDashboardWidget,
   useCreateDashboard,
@@ -45,6 +46,25 @@ function formatValue(value: number, unit: "COUNT" | "PERCENT" | "CURRENCY") {
   return value.toLocaleString("en-IN");
 }
 
+
+/** A small ring for a percentage, drawn in SVG so it needs no chart library. */
+function Ring({ percent, label }: { percent: number; label: string }) {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, percent));
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label={`${label}: ${clamped}%`} className="shrink-0">
+      <circle cx="32" cy="32" r={radius} fill="none" stroke="hsl(var(--muted))" strokeWidth="7" />
+      <circle
+        cx="32" cy="32" r={radius} fill="none" stroke="hsl(var(--primary))" strokeWidth="7" strokeLinecap="round"
+        strokeDasharray={`${(clamped / 100) * circumference} ${circumference}`} transform="rotate(-90 32 32)"
+      />
+    </svg>
+  );
+}
+
+const seriesValue = (point: { values: Record<string, number> }) => point.values.net ?? point.values.total ?? point.values.confirmed ?? point.values.gross ?? 0;
+
 function WidgetCard({
   widget,
   data,
@@ -70,8 +90,8 @@ function WidgetCard({
 
   return (
     <article
-      className="group relative min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm"
-      style={{ gridColumn: `span ${Math.min(widget.width, 12)}`, minHeight: `${Math.max(widget.height * 58, 140)}px` }}
+      className={`group relative min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm ${!customize && definition?.id.endsWith("_TREND") ? "sm:col-span-2" : ""}`}
+      style={customize ? { gridColumn: `span ${Math.min(widget.width, 12)}`, minHeight: `${Math.max(widget.height * 58, 140)}px` } : undefined}
       aria-label={definition?.label ?? widget.widgetType}
     >
       {customize && (
@@ -86,39 +106,47 @@ function WidgetCard({
           <Button size="icon" variant="ghost" className="h-11 w-11 md:h-7 md:w-7" title="Remove widget" onClick={() => onRemove(widget)}><X className="h-3 w-3" /><span className="sr-only">Remove widget</span></Button>
         </div>
       )}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="h-4 w-4" aria-hidden="true" /></div>
-            <div>
-              <h3 className="text-sm font-semibold">{definition?.label ?? widget.widgetType}</h3>
-              <p className="text-xs text-muted-foreground">{definition?.description}</p>
-            </div>
-          </div>
-        </div>
+      <div className="flex items-center gap-2" title={definition?.description}>
+        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="h-3.5 w-3.5" aria-hidden="true" /></div>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{definition?.label ?? widget.widgetType}</h3>
       </div>
-      {!data ? <div className="mt-6 h-10 animate-pulse rounded-md bg-muted" /> : resolved?.status === "NO_DATA" ? (
-        <div className="mt-6 text-sm text-muted-foreground">No data for the selected filters.</div>
+      {!data ? <div className="mt-4 h-9 animate-pulse rounded-md bg-muted" /> : resolved?.status === "NO_DATA" ? (
+        <div className="mt-3 text-sm text-muted-foreground">Nothing yet for this period.</div>
       ) : resolved?.series ? (
-        <div className="mt-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Trend</span><span>{resolved.series.length} days</span></div>
-          <div className="flex h-20 items-end gap-1 overflow-hidden rounded-md bg-muted/40 p-2" aria-label={`${definition?.label} trend`}>
-            {resolved.series.slice(-30).map((point) => {
-              const value = point.values.net ?? point.values.total ?? point.values.confirmed ?? point.values.gross ?? 0;
-              const max = Math.max(...resolved.series.map((item) => item.values.net ?? item.values.total ?? item.values.confirmed ?? item.values.gross ?? 0), 1);
-              return <div key={point.date} title={`${point.date}: ${value}`} className="min-w-1 flex-1 rounded-t bg-primary/60" style={{ height: `${Math.max(4, (value / max) * 100)}%` }} />;
-            })}
+        <div className="mt-3 h-32" aria-label={`${definition?.label} trend`}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={resolved.series.map((point) => ({ date: point.date, value: seriesValue(point) }))} margin={{ left: 0, right: 0, top: 4, bottom: 0 }}>
+              <defs>
+                <linearGradient id={`fill-${widget.id}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <XAxis dataKey="date" hide />
+              <Tooltip
+                cursor={{ stroke: "hsl(var(--border))" }}
+                contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }}
+                labelFormatter={(d) => new Date(String(d)).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+              />
+              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill={`url(#fill-${widget.id})`} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      ) : resolved?.metrics && Object.keys(resolved.metrics).length ? (() => {
+        const metric = Object.values(resolved.metrics)[0];
+        return (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-2xl font-semibold tracking-tight">{formatValue(metric.value, metric.unit)}</div>
+              {metric.numerator !== undefined && metric.denominator !== undefined && (
+                <p className="mt-0.5 text-xs text-muted-foreground">{metric.numerator} of {metric.denominator}</p>
+              )}
+            </div>
+            {metric.unit === "PERCENT" && <Ring percent={metric.value} label={definition?.label ?? "Rate"} />}
           </div>
-        </div>
-      ) : resolved?.metrics && Object.keys(resolved.metrics).length ? (
-        <div className="mt-6">
-          <div className="text-3xl font-semibold tracking-tight">{formatValue(Object.values(resolved.metrics)[0].value, Object.values(resolved.metrics)[0].unit)}</div>
-          {Object.values(resolved.metrics)[0].numerator !== undefined && Object.values(resolved.metrics)[0].denominator !== undefined && (
-            <p className="mt-1 text-xs text-muted-foreground">{Object.values(resolved.metrics)[0].numerator} / {Object.values(resolved.metrics)[0].denominator}</p>
-          )}
-        </div>
-      ) : (
-        <div className="mt-6 text-sm text-muted-foreground">This widget has no current metric data.</div>
+        );
+      })() : (
+        <div className="mt-3 text-sm text-muted-foreground">No figures yet.</div>
       )}
       {customize && <div className="mt-4 text-xs text-muted-foreground">v{version} · drag controls are available above</div>}
     </article>
@@ -304,6 +332,8 @@ export function ConfigurableDashboard() {
   if (!dashboard) return <EmptyState icon={Settings2} title="No dashboard configured" description="A dashboard administrator can create a dashboard for this workspace." />;
 
   const visibleWidgets = dashboard.widgets.filter((widget) => widget.isVisible && !widget.archivedAt);
+  // Normal view: tiles share the row evenly whatever their saved size. Customize view: the saved 12-column layout,
+  // so moving and resizing mean something.
 
   const moveWidget = (widget: DashboardWidget, dx: number, dy: number) => {
     const x = Math.max(0, Math.min(12 - widget.width, widget.x + dx));
@@ -360,10 +390,10 @@ export function ConfigurableDashboard() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-base font-semibold">{dashboard.name}</h2>
-          <p className="text-xs text-muted-foreground">Live data · refreshed every minute · last generated {data?.generatedAt ? new Date(data.generatedAt).toLocaleTimeString("en-IN") : "—"}</p>
+          <p className="text-xs text-muted-foreground">Updated {data?.generatedAt ? new Date(data.generatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "just now"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
@@ -412,7 +442,7 @@ export function ConfigurableDashboard() {
       {dataLoading ? <LoadingState label="Loading dashboard data..." /> : dataError ? (
         <ErrorState title="Dashboard data unavailable" description="The dashboard configuration loaded, but its metrics could not be resolved." onRetry={() => refetchData()} />
       ) : visibleWidgets.length ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12" aria-live="polite">
+        <div className={customize ? "grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(210px,1fr))]"} aria-live="polite">
           {visibleWidgets.map((widget) => (
             <WidgetCard key={widget.id} widget={widget} data={data} customize={customize} version={dashboard.version} onMove={moveWidget} onResize={resizeWidget} onVisibility={toggleVisibility} onRemove={removeWidget} />
           ))}

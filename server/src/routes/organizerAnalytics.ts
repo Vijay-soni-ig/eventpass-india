@@ -4,6 +4,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { prisma } from "../lib/prisma";
+import { getOrganizerTrends } from "../lib/organizerTrends";
 import { dateRangeEnd, dateString } from "../lib/validation";
 
 const router = Router();
@@ -43,6 +44,21 @@ router.get("/dashboard", async (req, res) => {
   });
 
   res.json(metrics);
+});
+
+/** Daily tickets and money for the dashboard charts. Revenue only for organizers where the caller may see payments. */
+router.get("/trends", async (req, res) => {
+  const parsed = z.object({ from: dateString.optional(), to: dateString.optional() }).safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const [viewIds, revenueIds] = await Promise.all([
+    organizerIdsWithPermission(req.user!, "event:view"),
+    organizerIdsWithPermission(req.user!, "payment:view"),
+  ]);
+  if (viewIds.length === 0) return res.status(403).json({ error: "You do not have permission to view analytics" });
+  const to = dateRangeEnd(parsed.data.to) ?? new Date();
+  const from = parsed.data.from ? new Date(parsed.data.from) : new Date(to.getTime() - 29 * 24 * 60 * 60 * 1000);
+  if (!(from <= to) || to.getTime() - from.getTime() > 120 * 24 * 60 * 60 * 1000) return res.status(400).json({ error: "Choose a period of up to 120 days" });
+  res.json(await getOrganizerTrends({ organizerIds: viewIds, revenueOrganizerIds: revenueIds.filter((id) => viewIds.includes(id)), from, to }));
 });
 
 router.get("/exhibitions/:id", async (req, res) => {

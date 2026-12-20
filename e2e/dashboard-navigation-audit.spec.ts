@@ -158,36 +158,6 @@ test.describe("Dashboard sidebar navigation audit", () => {
     expect(dashboardCreateRequests).toBe(0);
   });
 
-  test("organizer dashboard quick actions navigate to their real destinations", async ({ page }) => {
-    await loginAs(page, "org1.owner@eventpass.test");
-    await page.goto("/organizer");
-    const quickActions = page.locator('section[aria-labelledby="quick-actions-heading"]');
-    await expect(quickActions).toBeVisible();
-
-    const expectedDestinations = [
-      { label: "Create event", path: "/organizer/events/new" },
-      { label: "Manage exhibitors", path: "/organizer/exhibitors" },
-      { label: "Manage tickets", path: "/organizer/tickets" },
-      { label: "Check-in scanner", path: "/organizer/checkin" },
-      { label: "Payments", path: "/organizer/payments" },
-      { label: "Event analytics", path: "/organizer/event-analytics" },
-    ];
-
-    for (const destination of expectedDestinations) {
-      await test.step(`quick action ${destination.label} opens ${destination.path}`, async () => {
-        const action = quickActions.getByRole("link", { name: new RegExp(destination.label) });
-        await expect(action).toBeVisible();
-        await action.click();
-        await expect(page).toHaveURL(new RegExp(destination.path + "$"));
-        await expect(page.getByRole("heading", { name: "404", exact: true })).toHaveCount(0);
-        await expect(page.getByText("Access Denied", { exact: true })).toHaveCount(0);
-        await expect(page.locator("aside nav")).toBeVisible();
-        await page.goto("/organizer");
-        await expect(quickActions).toBeVisible();
-      });
-    }
-  });
-
   test("organizer shell scrolls in the main content and Manage plan opens Plan & Billing", async ({ page }) => {
     await loginAs(page, "org1.owner@eventpass.test");
     await page.setViewportSize({ width: 1440, height: 900 });

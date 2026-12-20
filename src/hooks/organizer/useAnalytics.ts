@@ -108,3 +108,19 @@ export function useOrganizerAttention() {
     queryFn: async () => (await api.get<{ items: OrganizerAttentionItem[] }>("/api/organizer/analytics/attention")).items,
   });
 }
+
+export interface OrganizerTrends {
+  days: Array<{ date: string; tickets: number; revenue: number | null }>;
+  topEvents: Array<{ id: string; title: string; tickets: number; revenue: number | null }>;
+}
+
+/** Daily tickets and money for the dashboard charts, for the last `days` days. */
+export function useOrganizerTrends(days: number) {
+  const to = new Date().toISOString().slice(0, 10);
+  const from = new Date(Date.now() - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return useQuery({
+    queryKey: ["organizer-trends", days],
+    queryFn: () => api.get<OrganizerTrends>(`/api/organizer/analytics/trends?from=${from}&to=${to}`),
+    staleTime: 60_000,
+  });
+}
