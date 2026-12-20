@@ -113,7 +113,7 @@ export default function OrganizerDashboard() {
                         <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
                           {start ? (
                             <>
-                              <span className="text-[10px] font-medium uppercase leading-none">{start.toLocaleDateString("en-IN", { month: "short" })}</span>
+                              <span className="text-xs font-medium uppercase leading-none">{start.toLocaleDateString("en-IN", { month: "short" })}</span>
                               <span className="text-base font-semibold leading-tight">{start.getDate()}</span>
                             </>
                           ) : <Calendar className="h-4 w-4" />}
