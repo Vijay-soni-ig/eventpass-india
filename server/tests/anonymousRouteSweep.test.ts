@@ -71,7 +71,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Crawler page for the search landing pages (a city, a category): only cities and categories with upcoming public events", routes: ["GET /share/landing"] },
   {
     reason: "Provider webhooks: authenticated by signature, not by login",
-    routes: ["POST /api/webhooks/payments/:provider", "POST /api/webhooks/payments/:provider/accounts/:accountId", "GET /api/webhooks/whatsapp/"],
+    routes: ["POST /api/webhooks/payments/:provider", "POST /api/webhooks/payments/:provider/accounts/:accountId", "POST /api/webhooks/payouts/razorpayx", "GET /api/webhooks/whatsapp/"],
   },
   { reason: "Public object storage for published media", routes: ["GET /api/storage/public/:key(*)"] },
   {

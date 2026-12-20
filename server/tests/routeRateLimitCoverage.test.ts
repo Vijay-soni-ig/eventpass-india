@@ -21,6 +21,11 @@ const intentionallyUnthrottled: Array<{ file: string; route: string; reason: str
     reason: "Organizer-account gateway webhook: authenticated by that account's own signature, and throttling gateway retries would lose payment events.",
   },
   {
+    file: "payoutWebhooks.ts",
+    route: "POST /razorpayx",
+    reason: "RazorpayX payout webhook: authenticated by signature, and throttling retries would lose payout results.",
+  },
+  {
     file: "whatsappWebhook.ts",
     route: "POST /",
     reason: "Provider webhook: authenticated by signature, and throttling provider retries would lose delivery events.",
