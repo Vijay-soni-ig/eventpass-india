@@ -242,22 +242,42 @@ export interface OrganizerBalance {
   paidOut: number;
   /** Requested and waiting for the platform to pay. */
   requested: number;
+  /** The organizer's share of card disputes that are still open. Kept back from `available` until they are decided. */
+  disputeHold: number;
+}
+
+/** Their share of every open or under-review dispute on payments we collected for them. */
+async function openDisputeHold(organizerId: string, db: Db): Promise<number> {
+  const disputes = await db.paymentDispute.findMany({
+    where: { status: { in: ["OPEN", "UNDER_REVIEW"] }, payment: { collectedForOrganizerId: organizerId } },
+    select: { amount: true, payment: { select: { amount: true, organizerAmount: true } } },
+  });
+  let hold = 0;
+  for (const dispute of disputes) {
+    const total = Number(dispute.payment.amount);
+    if (total <= 0) continue;
+    const disputed = dispute.amount === null ? total : Math.min(Number(dispute.amount), total);
+    hold += (Number(dispute.payment.organizerAmount) * disputed) / total;
+  }
+  return round2(hold);
 }
 
 export async function getOrganizerBalance(organizerId: string, db: Db = prisma, now: Date = new Date()): Promise<OrganizerBalance> {
-  const [availableRow, pendingRow, nextRelease, paidRow, requestedRow] = await Promise.all([
+  const [availableRow, pendingRow, nextRelease, paidRow, requestedRow, disputeHold] = await Promise.all([
     db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { lte: now } }, _sum: { amount: true } }),
     db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { gt: now } }, _sum: { amount: true } }),
     db.organizerLedgerEntry.findFirst({ where: { organizerId, availableAt: { gt: now }, amount: { gt: 0 } }, orderBy: { availableAt: "asc" }, select: { availableAt: true } }),
     db.organizerPayout.aggregate({ where: { organizerId, status: "PAID" }, _sum: { amount: true } }),
     db.organizerPayout.aggregate({ where: { organizerId, status: { in: ["REQUESTED", "PROCESSING"] } }, _sum: { amount: true } }),
+    openDisputeHold(organizerId, db),
   ]);
   return {
-    available: round2(Number(availableRow._sum.amount ?? 0)),
+    available: round2(Number(availableRow._sum.amount ?? 0) - disputeHold),
     pending: round2(Number(pendingRow._sum.amount ?? 0)),
     nextReleaseAt: nextRelease?.availableAt ?? null,
     paidOut: round2(Number(paidRow._sum.amount ?? 0)),
     requested: round2(Number(requestedRow._sum.amount ?? 0)),
+    disputeHold,
   };
 }
 

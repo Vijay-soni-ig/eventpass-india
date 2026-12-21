@@ -120,6 +120,12 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
           <Tile label="Paid to you so far" value={formatRupees(balance.paidOut)} />
         </dl>
 
+        {(balance.disputeHold ?? 0) > 0 && (
+          <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+            {formatRupees(balance.disputeHold ?? 0)} is held back while a card dispute is open. It is released if the dispute is won, or taken off your balance if it is lost.
+          </p>
+        )}
+
         {row.bankAccount && !checked && (
           <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             {row.organizer.kycVerified === false

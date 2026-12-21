@@ -21,7 +21,7 @@ export interface OrganizerPayoutState {
   mode: "OWN_GATEWAY" | "PLATFORM_MANAGED";
   autoPayoutEnabled: boolean;
   bankAccount: { verified?: boolean; accountHolderName: string; accountNumberMasked: string; ifsc: string; bankName: string | null; updatedAt: string } | null;
-  balance: { available: number; pending: number; nextReleaseAt: string | null; paidOut: number; requested: number };
+  balance: { available: number; pending: number; nextReleaseAt: string | null; paidOut: number; requested: number; disputeHold?: number };
   payouts: PayoutRow[];
 }
 
