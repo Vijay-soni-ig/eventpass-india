@@ -62,6 +62,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests", section: "Support & privacy" },
 
   { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs", section: "System" },
+  { label: "Administrators", icon: ShieldCheck, path: "/platform/admins", section: "System" },
   { label: "System settings", icon: Settings, path: "/platform/settings", section: "System" },
 ];
 
