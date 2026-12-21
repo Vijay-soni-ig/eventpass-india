@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { toast } from "sonner";
+import { Download } from "lucide-react";
+import { exportAuditLogsCsv } from "@/lib/platformExports";
 import { usePlatformAuditLogs } from "@/hooks/platform/usePlatformAdmin";
 import { formatDateTime } from "@/lib/dateFormat";
 
@@ -32,7 +35,24 @@ export default function PlatformAuditLogs() {
   const entityType = useSettled(entityInput);
   useEffect(() => setPage(1), [action, entityType, from, to]);
 
+  const [exporting, setExporting] = useState(false);
   const rangeInvalid = !!from && !!to && from > to;
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (action) params.set("action", action);
+      if (entityType) params.set("entityType", entityType);
+      if (!rangeInvalid && from) params.set("from", from);
+      if (!rangeInvalid && to) params.set("to", to);
+      const count = await exportAuditLogsCsv(params);
+      toast.success(`Exported ${count.toLocaleString("en-IN")} audit entries`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't export audit logs");
+    } finally {
+      setExporting(false);
+    }
+  };
   const { data, isLoading, isError, refetch } = usePlatformAuditLogs({
     action: action || undefined,
     entityType: entityType || undefined,
@@ -63,6 +83,9 @@ export default function PlatformAuditLogs() {
           <span className="text-sm text-muted-foreground">to</span>
           <Input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" />
         </div>
+        <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0}>
+          <Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}
+        </Button>
       </div>
       {rangeInvalid && <p role="alert" className="text-sm text-destructive">The start date must be before the end date.</p>}
 

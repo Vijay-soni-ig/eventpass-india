@@ -4,6 +4,7 @@ import { validateAuthSession } from "../lib/authSession";
 import { prisma } from "../lib/prisma";
 import { hasAnyOrganizerMembership, hasAnyExhibitorMembership } from "../lib/access";
 import { adminTwoFactorRequired } from "../lib/twoFactor";
+import { isPlatformStaffRole, platformRoleMayAccess } from "../lib/platformRoles";
 import type { User } from "@prisma/client";
 
 declare global {
@@ -117,11 +118,16 @@ export async function requireExhibitorBusinessBootstrapAccess(req: Request, res:
 }
 
 export function requirePlatformAdmin(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.platformRole !== "super_admin") {
-    return res.status(403).json({ error: "Platform admin access required" });
+  const role = req.user?.platformRole;
+  if (role !== "super_admin") {
+    // Support and finance staff pass only where lib/platformRoles allows their role to read or change.
+    const path = req.originalUrl.split("?")[0].replace(/^\/api\/platform/, "") || "/";
+    if (!isPlatformStaffRole(role) || !req.originalUrl.startsWith("/api/platform") || !platformRoleMayAccess(role, req.method, path)) {
+      return res.status(403).json({ error: "Platform admin access required" });
+    }
   }
   // Launch setting: administrators must have a second factor before they can use the control plane.
-  if (adminTwoFactorRequired() && !req.user.twoFactorEnabledAt) {
+  if (adminTwoFactorRequired() && !req.user!.twoFactorEnabledAt) {
     return res.status(403).json({ error: "Turn on two-factor sign-in to use the admin area.", code: "ADMIN_2FA_REQUIRED" });
   }
   next();

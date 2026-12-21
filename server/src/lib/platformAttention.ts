@@ -52,8 +52,8 @@ export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAt
       title: "Card disputes need evidence",
       context: `${disputes.length} open dispute${disputes.length === 1 ? "" : "s"}${soonest ? `, earliest reply due ${soonest.toISOString().slice(0, 10)}` : ""}${overdue > 0 ? ` (${overdue} past due)` : ""}`,
       timestamp: disputes[0].createdAt,
-      actionLabel: "View payments",
-      actionHref: "/platform/payments",
+      actionLabel: "Open money problems",
+      actionHref: "/platform/money",
     });
   }
 
@@ -64,8 +64,8 @@ export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAt
       title: "Customers charged but not confirmed",
       context: `${stuck.length} payment${stuck.length === 1 ? "" : "s"} captured at the gateway but still open here (${stuck.slice(0, 3).map((p) => p.id.slice(0, 8)).join(", ")}). Resend the payment.captured webhook from the gateway dashboard.`,
       timestamp: stuck[0].createdAt,
-      actionLabel: "View payments",
-      actionHref: "/platform/payments",
+      actionLabel: "Open money problems",
+      actionHref: "/platform/money",
     });
   }
 

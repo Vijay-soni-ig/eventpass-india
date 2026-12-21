@@ -61,7 +61,7 @@ export default function ChangeEmailCard() {
         <CardTitle>Change sign-in address</CardTitle>
         <CardDescription>
           Tickets, receipts and notices go to your sign-in address. We send a code to the new address to check it is yours.
-          {user.platformRole === "super_admin" ? " Platform administrators can't change it here." : ""}
+          {user.platformRole ? " Platform administrators can't change it here." : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -76,7 +76,7 @@ export default function ChangeEmailCard() {
               <Input id="change-address-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" disabled={busy || user.platformRole === "super_admin"}>{busy ? "Sending..." : "Send code"}</Button>
+            <Button type="submit" disabled={busy || !!user.platformRole}>{busy ? "Sending..." : "Send code"}</Button>
           </form>
         ) : (
           <form onSubmit={confirm} className="space-y-4">

@@ -40,6 +40,10 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/events | Organizer-owned canonical Event, venue allocation, and event modules |
 | /api/event-categories | Canonical category reads |
 | /api/platform/event-reviews | Super-admin queue: approve or reject an event waiting for pre-live review |
+| /api/platform/money | Super-admin money problems: disputes, stuck payments, mismatches, refund requests; admin refunds |
+| /api/platform/admins | Super-admin only: team list, grant with role (super_admin/support/finance), change role, remove, reset 2FA (password re-entry and reason required) |
+| /api/platform/events | Super-admin list of every event of any type; hold, release, cancel |
+| /api/platform/lookup | Super-admin read-only search for a person, ticket, order or payment |
 | /api/platform/event-categories | Super-admin category management |
 | /api/event-languages | Organizer reads of the active event languages |
 | /api/platform/event-languages | Super-admin event language management |

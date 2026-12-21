@@ -131,6 +131,11 @@ const PlatformExhibitorDetail = lazy(() => import("./pages/platform/exhibitors/E
 const PlatformVisitors = lazy(() => import("./pages/platform/Visitors"));
 const PlatformVisitorDetail = lazy(() => import("./pages/platform/visitors/VisitorDetail"));
 const PlatformPayments = lazy(() => import("./pages/platform/Payments"));
+const PlatformLookup = lazy(() => import("./pages/platform/Lookup"));
+const PlatformEarlyAccess = lazy(() => import("./pages/platform/EarlyAccess"));
+const PlatformEvents = lazy(() => import("./pages/platform/Events"));
+const PlatformAdministrators = lazy(() => import("./pages/platform/Administrators"));
+const PlatformMoneyProblems = lazy(() => import("./pages/platform/MoneyProblems"));
 const PlatformPayouts = lazy(() => import("./pages/platform/Payouts"));
 const PlatformAuditLogs = lazy(() => import("./pages/platform/AuditLogs"));
 const PlatformSubscriptions = lazy(() => import("./pages/platform/Subscriptions"));
@@ -312,6 +317,9 @@ const App = () => (
                   <Route path="/platform" element={<PlatformDashboard />} />
                   <Route path="/platform/organizers" element={<PlatformOrganizers />} />
                   <Route path="/platform/organizers/:id" element={<PlatformOrganizerDetail />} />
+                  <Route path="/platform/events" element={<PlatformEvents />} />
+                  <Route path="/platform/lookup" element={<PlatformLookup />} />
+                  <Route path="/platform/early-access" element={<PlatformEarlyAccess />} />
                   <Route path="/platform/exhibitions" element={<PlatformExhibitions />} />
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />
                   <Route path="/platform/event-languages" element={<PlatformEventLanguages />} />
@@ -326,6 +334,7 @@ const App = () => (
                   <Route path="/platform/visitors" element={<PlatformVisitors />} />
                   <Route path="/platform/visitors/:id" element={<PlatformVisitorDetail />} />
                   <Route path="/platform/payments" element={<PlatformPayments />} />
+                  <Route path="/platform/money" element={<PlatformMoneyProblems />} />
                   <Route path="/platform/payouts" element={<PlatformPayouts />} />
                   <Route path="/platform/audit-logs" element={<PlatformAuditLogs />} />
                   <Route path="/platform/subscriptions" element={<PlatformSubscriptions />} />
@@ -335,6 +344,7 @@ const App = () => (
                   <Route path="/platform/purchases" element={<PlatformPlanPurchases />} />
                   <Route path="/platform/plans" element={<PlatformPlans />} />
                   <Route path="/platform/pricing" element={<PlatformPricing />} />
+                  <Route path="/platform/admins" element={<PlatformAdministrators />} />
                   <Route path="/platform/settings" element={<PlatformSettings />} />
                 </Route>
 
