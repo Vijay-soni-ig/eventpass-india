@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { logAudit } from "./audit";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { sendOpsAlert } from "./opsAlert";
+import { postDisputeLossDebit } from "./organizerLedger";
 import type { ProviderDispute } from "./payments/types";
 
 /**
@@ -50,6 +51,8 @@ export async function recordProviderDispute(input: { paymentId: string; provider
   if (existing && existing.paymentId !== input.paymentId) return null;
   if (existing) {
     if (RANK[status] < RANK[existing.status]) return { status: existing.status, isNew: false };
+    // A decided dispute is final: a replayed "won" after "lost" (or the reverse) must not change the outcome.
+    if (RANK[existing.status] === 2 && existing.status !== status) return { status: existing.status, isNew: false };
     await prisma.paymentDispute.update({
       where: { id: existing.id },
       data: {
@@ -59,11 +62,13 @@ export async function recordProviderDispute(input: { paymentId: string; provider
         reasonCode: dispute.reasonCode ?? existing.reasonCode,
       },
     });
+    if (status === "LOST") await postDisputeLossDebit(prisma, existing.id);
     return { status, isNew: false };
   }
 
+  let createdId = "";
   try {
-    await prisma.paymentDispute.create({
+    const row = await prisma.paymentDispute.create({
       data: {
         paymentId: input.paymentId,
         provider: input.provider,
@@ -76,12 +81,14 @@ export async function recordProviderDispute(input: { paymentId: string; provider
         respondBy: dispute.respondBy,
       },
     });
+    createdId = row.id;
   } catch (error) {
     // Two deliveries of the same dispute raced: the other one created it.
     if ((error as { code?: string }).code === "P2002") return { status, isNew: false };
     throw error;
   }
 
+  if (status === "LOST" && createdId) await postDisputeLossDebit(prisma, createdId);
   await logAudit({ actorUserId: null, action: "paymentDispute.opened", entityType: "Payment", entityId: input.paymentId, metadata: { providerDisputeId: dispute.providerDisputeId, status } });
   const organizerId = await organizerIdForPayment(input.paymentId);
   if (organizerId) {
