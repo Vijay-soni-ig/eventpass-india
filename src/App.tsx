@@ -169,6 +169,7 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const Grievance = lazy(() => import("./pages/Grievance"));
 const HelpArticlePage = lazy(() => import("./pages/HelpArticle"));
 const NewsletterUnsubscribe = lazy(() => import("./pages/NewsletterUnsubscribe"));
+const Changelog = lazy(() => import("./pages/Changelog"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -382,6 +383,7 @@ const App = () => (
                 <Route path="/terms" element={<TermsOfService />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="/grievance" element={<Grievance />} />
+                <Route path="/changelog" element={<Changelog />} />
                 <Route path="/guides" element={<Guides />} />
                 <Route path="/guides/:slug" element={<GuideArticle />} />
                 <Route path="*" element={<NotFound />} />

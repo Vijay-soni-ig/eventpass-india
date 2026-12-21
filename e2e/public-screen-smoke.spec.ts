@@ -26,6 +26,7 @@ const PUBLIC_ROUTES = [
   "/privacy",
   "/guides",
   "/guides/how-to-run-a-trade-show-in-india",
+  "/changelog",
 ];
 
 
