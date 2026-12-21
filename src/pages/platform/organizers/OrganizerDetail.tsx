@@ -160,6 +160,8 @@ export default function PlatformOrganizerDetail() {
   const suspendOrganizer = useSuspendOrganizer();
   const setKyc = useSetOrganizerKyc();
   const [reason, setReason] = useState("");
+  const [kycOpen, setKycOpen] = useState(false);
+  const [kycReason, setKycReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
 
@@ -178,10 +180,10 @@ export default function PlatformOrganizerDetail() {
 
   const handleToggleSuspend = () => {
     suspendOrganizer.mutate(
-      { id: organizer.id, suspended: !organizer.suspended, reason: !organizer.suspended ? reason : undefined },
+      { id: organizer.id, suspended: !organizer.suspended, reason: !organizer.suspended ? reason.trim() : undefined },
       {
         onSuccess: () => {
-          toast.success(organizer.suspended ? "Organizer reactivated" : "Organizer suspended");
+          toast.success(organizer.suspended ? "Organizer reactivated. Events paused by the suspension are back on sale." : "Organizer suspended. Their live events are off sale and payouts are paused.");
           setConfirmOpen(false);
           setReason("");
         },
@@ -192,9 +194,13 @@ export default function PlatformOrganizerDetail() {
 
   const handleToggleKyc = () => {
     setKyc.mutate(
-      { id: organizer.id, verified: organizer.kycStatus !== "verified" },
+      { id: organizer.id, verified: organizer.kycStatus !== "verified", reason: kycReason.trim() },
       {
-        onSuccess: () => toast.success(organizer.kycStatus === "verified" ? "KYC reverted to pending" : "KYC verified"),
+        onSuccess: () => {
+          toast.success(organizer.kycStatus === "verified" ? "KYC reverted to pending" : "KYC verified");
+          setKycOpen(false);
+          setKycReason("");
+        },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "Failed to update KYC status"),
       }
     );
@@ -220,7 +226,7 @@ export default function PlatformOrganizerDetail() {
           <Pencil className="w-4 h-4 mr-2" />
           Edit
         </Button>
-        <Button variant="outline" onClick={handleToggleKyc} disabled={setKyc.isPending}>
+        <Button variant="outline" onClick={() => setKycOpen(true)} disabled={setKyc.isPending}>
           <ShieldCheck className="w-4 h-4 mr-2" />
           {organizer.kycStatus === "verified" ? "Revert KYC" : "Verify KYC"}
         </Button>
@@ -395,19 +401,40 @@ export default function PlatformOrganizerDetail() {
             <AlertDialogTitle>{organizer.suspended ? "Reactivate this organizer?" : "Suspend this organizer?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {organizer.suspended
-                ? "Their team will immediately regain access to manage exhibitions."
-                : "Their entire team will immediately lose access to manage exhibitions, tickets, and stalls until reactivated."}
+                ? "Their team will regain access, and events that this suspension took off sale go back on sale."
+                : "Their team loses access at once, all their live events go off sale, and payouts are paused until you reactivate them."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {!organizer.suspended && (
             <div className="space-y-2">
-              <Label className="text-xs">Reason (recorded in the audit log)</Label>
+              <Label className="text-xs">Reason (required, recorded in the audit log)</Label>
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="Why is this organizer being suspended?" />
             </div>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleToggleSuspend}>{organizer.suspended ? "Reactivate" : "Suspend"}</AlertDialogAction>
+            <AlertDialogAction onClick={handleToggleSuspend} disabled={!organizer.suspended && reason.trim().length < 5}>{organizer.suspended ? "Reactivate" : "Suspend"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={kycOpen} onOpenChange={setKycOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{organizer.kycStatus === "verified" ? "Revert KYC to pending?" : "Mark this organizer as KYC verified?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {organizer.kycStatus === "verified"
+                ? "Payouts stop until the organizer is verified again."
+                : "Only do this after you have checked their identity and business details. Payouts open once they are verified."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="kyc-reason" className="text-xs">Reason (required, recorded in the audit log)</Label>
+            <Textarea id="kyc-reason" value={kycReason} onChange={(e) => setKycReason(e.target.value)} rows={3} placeholder="What did you check?" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); handleToggleKyc(); }} disabled={kycReason.trim().length < 5 || setKyc.isPending}>Confirm</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

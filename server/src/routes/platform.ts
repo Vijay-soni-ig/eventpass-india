@@ -26,6 +26,7 @@ import platformReportsRouter from "./platformReports";
 import platformPricingRouter from "./platformPricing";
 import platformPayoutsRouter from "./platformPayouts";
 import platformPlansRouter from "./platformPlans";
+import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension } from "../lib/organizerSuspension";
 
 const router = Router();
 
@@ -242,7 +243,7 @@ router.patch("/organizers/:id", platformAdminMutationRateLimit, async (req, res)
   res.json({ organizer });
 });
 
-const kycSchema = z.object({ verified: z.boolean() });
+const kycSchema = z.object({ verified: z.boolean(), reason: z.string().trim().min(5, "Say why, so the decision can be checked later").max(500) });
 
 router.patch("/organizers/:id/kyc", platformAdminMutationRateLimit, async (req, res) => {
   const parsed = kycSchema.safeParse(req.body);
@@ -261,7 +262,7 @@ router.patch("/organizers/:id/kyc", platformAdminMutationRateLimit, async (req, 
     action: parsed.data.verified ? "platform.organizer_kyc_verified" : "platform.organizer_kyc_reverted",
     entityType: "Organizer",
     entityId: organizer.id,
-    metadata: { previousStatus: existing.kycStatus },
+    metadata: { previousStatus: existing.kycStatus, reason: parsed.data.reason },
   });
 
   res.json({ organizer });
@@ -272,6 +273,9 @@ const suspendSchema = z.object({ suspended: z.boolean(), reason: z.string().opti
 router.patch("/organizers/:id/suspend", platformAdminMutationRateLimit, async (req, res) => {
   const parsed = suspendSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  if (parsed.data.suspended && (parsed.data.reason ?? "").trim().length < 5) {
+    return res.status(400).json({ error: "Say why this organizer is being suspended (at least 5 characters)." });
+  }
 
   const existing = await prisma.organizer.findUnique({ where: { id: req.params.id } });
   if (!existing) return res.status(404).json({ error: "Organizer not found" });
@@ -293,7 +297,11 @@ router.patch("/organizers/:id/suspend", platformAdminMutationRateLimit, async (r
     metadata: { reason: parsed.data.reason },
   });
 
-  res.json({ organizer });
+  // Live events go off sale with the organizer, and come back only if the suspension is what paused them.
+  const eventsHeld = parsed.data.suspended ? await holdEventsForSuspendedOrganizer(organizer.id, req.user!.id, parsed.data.reason!.trim()) : 0;
+  const eventsReleased = parsed.data.suspended ? 0 : await releaseEventsHeldBySuspension(organizer.id, req.user!.id);
+
+  res.json({ organizer, eventsHeld, eventsReleased });
 });
 
 router.get("/organizers/:id/exhibitions", async (req, res) => {

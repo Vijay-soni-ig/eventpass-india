@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import { decryptSecret } from "./paymentAccounts";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
-import { LedgerError } from "./organizerLedger";
+import { LedgerError, assertOrganizerNotSuspended } from "./organizerLedger";
 import { RazorpayXClient, RazorpayXError, razorpayXConfigFromEnv, type RazorpayXPayoutEvent } from "./payments/razorpayX";
 
 /** Tells the organizer's payment managers. A failed notice must never undo the payout, so errors are only logged. */
@@ -41,6 +41,7 @@ export async function sendPayoutViaRazorpayX(params: { payoutId: string; adminUs
     if (!current) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
     const retryable = current.status === "PROCESSING" && !current.providerPayoutId;
     if (current.status !== "REQUESTED" && !retryable) throw new LedgerError("PAYOUT_NOT_OPEN", "This payout has already been handled.");
+    await assertOrganizerNotSuspended(tx, current.organizerId);
     return tx.organizerPayout.update({
       where: { id: current.id },
       data: { status: "PROCESSING", rail: "RAZORPAYX", processedByUserId: params.adminUserId },
