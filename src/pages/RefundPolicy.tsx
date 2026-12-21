@@ -8,9 +8,12 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { LEGAL_LAST_UPDATED } from "@/lib/legalEntity";
 import { useSiteContact } from "@/hooks/useSiteContact";
+import { useSitePage } from "@/hooks/useSitePage";
+import { LegalPage } from "@/components/legal/LegalPage";
 
 const RefundPolicy = () => {
   const contact = useSiteContact();
+  const custom = useSitePage("refund-policy");
   // Kept to what the product actually does (3 Dec 2026): organizers set and
   // issue refunds for their own events; cancelling an event refunds every
   // paid order automatically, fees included.
@@ -34,6 +37,12 @@ const RefundPolicy = () => {
     { step: "Processing", time: "On approval", description: "The refund is sent through Razorpay to your original payment method. You get an email when it is sent" },
     { step: "Credit", time: "5-7 working days", description: "Depends on your bank or card issuer" },
   ];
+
+  if (custom.data?.body) {
+    return (
+      <LegalPage slug="refund-policy" title="Refund and cancellation policy" seoTitle="Refund & Cancellation Policy | ExhibitTix" description="How refunds and cancellations work for tickets and stall bookings on ExhibitTix." canonicalUrl="/refund-policy" />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">

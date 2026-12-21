@@ -39,6 +39,15 @@ router.get("/exchange-rates", publicReadRateLimit, async (_req, res) => {
   res.json(await getExchangeRates());
 });
 
+// Replacement text for a legal page, if a Super Admin wrote one. body null = show the built-in page.
+const SITE_PAGE_SLUGS = ["terms", "privacy", "refund-policy"];
+router.get("/site-pages/:slug", publicReadRateLimit, async (req, res) => {
+  if (!SITE_PAGE_SLUGS.includes(req.params.slug)) return res.status(404).json({ error: "Page not found" });
+  const page = await prisma.sitePage.findUnique({ where: { slug: req.params.slug }, select: { body: true, updatedAt: true } });
+  res.set("Cache-Control", "public, max-age=10");
+  res.json({ body: page?.body ?? null, updatedAt: page?.updatedAt ?? null });
+});
+
 // Public, read-only contact details managed by a Super Admin (Platform Settings).
 // Only the contact/legal-contact fields are exposed — never the rest of the settings row.
 // A null/empty value means "not published": callers must show nothing for it.

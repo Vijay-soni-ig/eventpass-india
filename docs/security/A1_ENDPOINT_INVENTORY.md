@@ -46,6 +46,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/platform/broadcasts | Super-admin announcements to all organizers or exhibitors (3 per audience per day) |
 | /api/platform/notification-log | Super-admin read-only delivery log of notifications |
 | /api/platform/venues | Super-admin read-only list of all organizers' venues |
+| /api/platform/site-pages | Super-admin editor for the legal page text (terms, privacy, refund policy) with revisions |
 | /api/platform/lookup | Super-admin read-only search for a person, ticket, order or payment |
 | /api/platform/event-categories | Super-admin category management |
 | /api/event-languages | Organizer reads of the active event languages |
