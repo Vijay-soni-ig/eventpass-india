@@ -22,6 +22,10 @@ after(async () => {
       await prisma.$executeRaw`DELETE FROM notification_deliveries WHERE intent_id IN (SELECT id FROM notification_intents WHERE idempotency_key LIKE ${`event-moderation:${eventId}:%`})`;
       await prisma.$executeRaw`DELETE FROM notification_intents WHERE idempotency_key LIKE ${`event-moderation:${eventId}:%`}`;
     }
+    for (const organizerId of organizerIds) {
+      await prisma.$executeRaw`DELETE FROM notification_deliveries WHERE intent_id IN (SELECT id FROM notification_intents WHERE idempotency_key LIKE ${`organizer-suspension:${organizerId}:%`})`;
+      await prisma.$executeRaw`DELETE FROM notification_intents WHERE idempotency_key LIKE ${`organizer-suspension:${organizerId}:%`}`;
+    }
     await cleanupOrganizers(organizerIds);
     await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
   } catch (error) {
@@ -77,6 +81,9 @@ test("suspending an organizer holds their live events and reactivating releases 
   assert.equal(stillHeld.status, "PAUSED", "an event held for another reason stays held");
   assert.equal(stillHeld.moderationReason, "Separate complaint");
   await assertOrganizerNotSuspended(prisma, owner.organizerId);
+
+  const notices = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*)::bigint AS n FROM notification_intents WHERE idempotency_key LIKE ${`organizer-suspension:${owner.organizerId}:ORGANIZER_%`}`;
+  assert.equal(Number(notices[0].n), 2, "one notice on suspend and one on reactivate");
 });
 
 test("organizer KYC change needs a reason and records it", async () => {

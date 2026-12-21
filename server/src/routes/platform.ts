@@ -29,7 +29,7 @@ import platformPlansRouter from "./platformPlans";
 import platformMoneyRouter from "./platformMoney";
 import platformAdminsRouter from "./platformAdmins";
 import platformLookupRouter from "./platformLookup";
-import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension } from "../lib/organizerSuspension";
+import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension, notifyOrganizerSuspension } from "../lib/organizerSuspension";
 
 const router = Router();
 
@@ -306,6 +306,8 @@ router.patch("/organizers/:id/suspend", platformAdminMutationRateLimit, async (r
   // Live events go off sale with the organizer, and come back only if the suspension is what paused them.
   const eventsHeld = parsed.data.suspended ? await holdEventsForSuspendedOrganizer(organizer.id, req.user!.id, parsed.data.reason!.trim()) : 0;
   const eventsReleased = parsed.data.suspended ? 0 : await releaseEventsHeldBySuspension(organizer.id, req.user!.id);
+
+  await notifyOrganizerSuspension(parsed.data.suspended ? "ORGANIZER_SUSPENDED" : "ORGANIZER_REACTIVATED", organizer.id, req.user!.id, parsed.data.suspended ? parsed.data.reason!.trim() : null);
 
   res.json({ organizer, eventsHeld, eventsReleased });
 });

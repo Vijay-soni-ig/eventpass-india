@@ -7,11 +7,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
 import { formatCurrency } from "@/lib/utils";
-import { useAdminRefundPayment } from "@/hooks/platform/usePlatformMoney";
+import { useAdminRefundPayment, usePaymentTickets } from "@/hooks/platform/usePlatformMoney";
 
 /** Super Admin refund of a ticket or stall payment when the organizer cannot or will not. Full amount unless a smaller one is typed. */
 export function RefundPaymentDialog({ paymentId, amount, label, onClose }: { paymentId: string; amount: number; label: string; onClose: () => void }) {
   const refund = useAdminRefundPayment();
+  const tickets = usePaymentTickets(paymentId);
+  const refundable = (tickets.data ?? []).filter((t) => t.status === "ACTIVE");
+  const [ticketId, setTicketId] = useState("");
   const [partial, setPartial] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +23,10 @@ export function RefundPaymentDialog({ paymentId, amount, label, onClose }: { pay
 
   const submit = () => {
     const value = partial.trim() === "" ? undefined : Number(partial);
+    if (ticketId && value !== undefined) {
+      setError("Refunding one ticket returns that ticket's price. Leave the amount empty.");
+      return;
+    }
     if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > amount)) {
       setError(`Enter an amount between 1 and ${amount}, or leave it empty to refund everything.`);
       return;
@@ -30,7 +37,7 @@ export function RefundPaymentDialog({ paymentId, amount, label, onClose }: { pay
     }
     setError(null);
     refund.mutate(
-      { paymentId, amount: value, reasonNote: note.trim(), idempotencyKey },
+      { paymentId, amount: value, reasonNote: note.trim(), idempotencyKey: ticketId ? `${idempotencyKey}-${ticketId}` : idempotencyKey, eventTicketId: ticketId || undefined },
       {
         onSuccess: () => { toast.success("Refund started. The customer is paid back once the gateway confirms it."); onClose(); },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "The refund could not be started"),
@@ -46,6 +53,17 @@ export function RefundPaymentDialog({ paymentId, amount, label, onClose }: { pay
           <DialogDescription>This returns money to the customer and can't be reversed. Paid {formatCurrency(amount)}.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {refundable.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-refund-ticket">Which tickets</Label>
+              <select id="admin-refund-ticket" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
+                <option value="">The whole order</option>
+                {refundable.map((t) => (
+                  <option key={t.id} value={t.id}>{t.attendeeName} - {t.typeName}{t.seatLabel ? `, ${t.seatLabel}` : ""}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="admin-refund-amount">Amount to refund (optional)</Label>
             <Input id="admin-refund-amount" inputMode="decimal" value={partial} onChange={(e) => setPartial(e.target.value)} placeholder={`Full amount, ${formatCurrency(amount)}`} />

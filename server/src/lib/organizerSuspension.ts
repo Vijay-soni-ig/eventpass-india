@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { holdEvent, releaseEvent, EventModerationError } from "./eventModeration";
 
 /**
@@ -40,4 +41,18 @@ export async function releaseEventsHeldBySuspension(organizerId: string, adminUs
     }
   }
   return released;
+}
+
+/** Tells the organizer team their account was suspended or reactivated (in-app and email). Never blocks the admin action. */
+export async function notifyOrganizerSuspension(kind: "ORGANIZER_SUSPENDED" | "ORGANIZER_REACTIVATED", organizerId: string, adminUserId: string, reason: string | null) {
+  const key = `organizer-suspension:${organizerId}:${kind}:${Date.now()}`;
+  await enqueueNotificationIntent({
+    eventKey: key,
+    idempotencyKey: key,
+    eventType: kind,
+    entityType: "Organizer",
+    entityId: organizerId,
+    payload: { organizerId, reason: reason ?? "" },
+    actorUserId: adminUserId,
+  }).catch((error) => console.error(JSON.stringify({ event: "organizer_suspension_notice_error", message: String(error) })));
 }

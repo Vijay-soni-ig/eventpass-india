@@ -432,6 +432,29 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  ORGANIZER_SUSPENDED: {
+    key: "organizer-suspended",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const reason = stringValue(payload, "reason", "");
+      return {
+        title: "Your organizer account is suspended",
+        body: `The ExhibitTix team has suspended your organizer account.${reason ? ` Reason: ${reason}.` : ""} Your live events are off sale and payouts are paused. Nobody was refunded and existing bookings are untouched. Contact support to have it reviewed.`,
+        actionUrl: "/organizer/events",
+      };
+    },
+  },
+  ORGANIZER_REACTIVATED: {
+    key: "organizer-reactivated",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: () => ({
+      title: "Your organizer account is active again",
+      body: "The suspension on your organizer account is lifted. Events that were taken off sale because of it are on sale again and payouts can continue.",
+      actionUrl: "/organizer/events",
+    }),
+  },
   EVENT_HOLD_RELEASED: {
     key: "event-hold-released",
     version: 1,
