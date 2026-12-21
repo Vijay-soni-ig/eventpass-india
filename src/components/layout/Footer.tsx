@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { CurrencyPicker } from "@/components/ui/currency-picker";
+import { publishedGuides } from "@/lib/guides";
 
 const Footer = () => {
   const { user } = useAuth();
@@ -43,6 +44,10 @@ const Footer = () => {
               <li><Link to="/pricing" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Pricing</Link></li>
               <li><Link to="/exhibitors" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Why list with us</Link></li>
               <li><Link to="/how-exhibitions-work" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How exhibiting works</Link></li>
+              {/* Hidden until the first guide is published, so the link never leads to an empty page. */}
+              {publishedGuides().length > 0 && (
+                <li><Link to="/guides" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Organizer guides</Link></li>
+              )}
               <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">List your event</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (
