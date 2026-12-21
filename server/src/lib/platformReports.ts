@@ -84,7 +84,7 @@ const iso = (value: Date | string | null | undefined) => (value ? new Date(value
 async function paymentsCsv({ from, to }: ReportRange): Promise<Csv> {
   const rows = await prisma.$queryRaw<Array<{ id: string; for_name: string | null; amount: Prisma.Decimal; refunded: Prisma.Decimal; status: string; provider: string | null; created_at: Date }>>`
     SELECT p.id,
-           COALESCE(sbx.name, evx.name, ev.title, pl.name || ' · ' || org.name, bev.title) AS for_name,
+           COALESCE(sbx.name, evx.name, ev.title, pl.name || ' · ' || org.name, bev.title, fev.title) AS for_name,
            p.amount, p."refundedAmount" AS refunded, p.status::text AS status, p.provider, p."createdAt" AS created_at
       FROM payments p
       LEFT JOIN stall_bookings sb ON sb."paymentId" = p.id
@@ -97,6 +97,8 @@ async function paymentsCsv({ from, to }: ReportRange): Promise<Csv> {
       LEFT JOIN organizers org ON org.id = pp."organizerId"
       LEFT JOIN homepage_banners hb ON hb."paymentId" = p.id
       LEFT JOIN events bev ON bev.id = hb."eventId"
+      LEFT JOIN featured_listings fl ON fl."paymentId" = p.id
+      LEFT JOIN events fev ON fev.id = fl."eventId"
      WHERE p."createdAt" >= ${from} AND p."createdAt" <= ${to}
      ORDER BY p."createdAt" DESC, p.id
      LIMIT ${MAX_REPORT_EXPORT_ROWS + 1}

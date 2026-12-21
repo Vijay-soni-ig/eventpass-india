@@ -11,6 +11,7 @@ import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhib
 import { applyPlanPurchaseOutcome } from "./planPurchaseSettlement";
 import { applyAddOnOutcome } from "./addOnSettlement";
 import { applyBannerPaymentOutcome } from "./bannerSettlement";
+import { applyFeaturedPaymentOutcome } from "./featuredSettlement";
 import { postSaleCredit } from "./organizerLedger";
 
 /**
@@ -169,7 +170,7 @@ async function applyPaymentOutcomeInner(
     await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
-      include: { eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, addOnPurchase: true, homepageBanner: true },
+      include: { eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, addOnPurchase: true, homepageBanner: true, featuredListing: true },
     });
     if (!payment) return { applied: false as const, reason: "PAYMENT_NOT_FOUND" as const };
 
@@ -291,6 +292,10 @@ async function applyPaymentOutcomeInner(
 
     if (payment.homepageBanner) {
       await applyBannerPaymentOutcome(tx, payment.homepageBanner, nextStatus, payment.id);
+    }
+
+    if (payment.featuredListing) {
+      await applyFeaturedPaymentOutcome(tx, payment.featuredListing, nextStatus, payment.id);
     }
 
     if (payment.stallBooking) {

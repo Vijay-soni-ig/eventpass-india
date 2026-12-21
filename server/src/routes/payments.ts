@@ -17,11 +17,11 @@ router.use(requireAuth);
 async function loadOwnedPayment(paymentId: string, userId: string) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { eventTicketOrder: true, stallBooking: true, planPurchase: true, addOnPurchase: { select: { purchasedByUserId: true } }, homepageBanner: { select: { payerUserId: true } } },
+    include: { eventTicketOrder: true, stallBooking: true, planPurchase: true, addOnPurchase: { select: { purchasedByUserId: true } }, homepageBanner: { select: { payerUserId: true } }, featuredListing: { select: { payerUserId: true } } },
   });
   if (!payment) return null;
   // A banner payment belongs to whoever pressed Pay for it.
-  const bannerPayer = payment.homepageBanner?.payerUserId ?? undefined;
+  const bannerPayer = payment.homepageBanner?.payerUserId ?? payment.featuredListing?.payerUserId ?? undefined;
   const ownerId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId ?? payment.planPurchase?.purchasedByUserId ?? payment.addOnPurchase?.purchasedByUserId ?? bannerPayer;
   if (ownerId !== userId) return null;
   return payment;

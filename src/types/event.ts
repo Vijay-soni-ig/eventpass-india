@@ -19,6 +19,8 @@ export interface UniversalEventListItem {
   stallSummary?: StallSummary | null;
   /** Discovery list only: cheapest and dearest ticket still in stock, or null when no ticket is on sale. */
   ticketSummary?: TicketSummary | null;
+  /** Discovery list only: a paid Featured listing is running for this event. */
+  featured?: boolean;
   /** Discovery list only: how many people saved this event. */
   savedCount?: number;
 }

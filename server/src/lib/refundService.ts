@@ -7,6 +7,7 @@ import { logAudit } from "./audit";
 import { applyPlanPurchaseRefund } from "./planPurchaseSettlement";
 import { applyAddOnRefund } from "./addOnSettlement";
 import { applyBannerRefund } from "./bannerSettlement";
+import { applyFeaturedRefund } from "./featuredSettlement";
 import { postRefundDebit } from "./organizerLedger";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
@@ -208,6 +209,10 @@ export async function requestRefund(params: {
     if (banner && (refundedAmount > 0 || Math.abs(resolvedAmount - originalAmount) > 0.005)) {
       throw new RefundError("INVALID_AMOUNT", "A banner can only be refunded in full");
     }
+    const featured = await tx.featuredListing.findUnique({ where: { paymentId: payment.id }, select: { id: true } });
+    if (featured && (refundedAmount > 0 || Math.abs(resolvedAmount - originalAmount) > 0.005)) {
+      throw new RefundError("INVALID_AMOUNT", "A Featured listing can only be refunded in full");
+    }
     if (resolvedAmount > refundableAmount + 0.005) {
       throw new RefundError(
         "EXCEEDS_REMAINING",
@@ -392,6 +397,7 @@ export async function finalizeRefundSuccess(
     if (newStatus === "refunded") {
       await applyPlanPurchaseRefund(tx, payment.id, currentRefund.requestedByUserId);
       await applyBannerRefund(tx, payment.id, currentRefund.requestedByUserId);
+      await applyFeaturedRefund(tx, payment.id, currentRefund.requestedByUserId);
       await applyAddOnRefund(tx, payment.id, currentRefund.requestedByUserId);
     }
 
