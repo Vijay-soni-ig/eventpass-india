@@ -170,6 +170,51 @@ export async function postRefundDebit(db: Db, refundId: string): Promise<void> {
   });
 }
 
+/**
+ * A lost card dispute: the bank has taken the money back from the platform, so the organizer's share of the
+ * disputed amount comes out of what we owe them. Same proportional rule as a refund, capped so refunds and
+ * disputes together never take more than the organizer's share of the payment. Safe to call twice.
+ */
+export async function postDisputeLossDebit(db: Db, disputeId: string): Promise<void> {
+  const dispute = await db.paymentDispute.findUnique({
+    where: { id: disputeId },
+    select: { id: true, status: true, amount: true, payment: { select: { id: true, amount: true, collectedForOrganizerId: true, organizerAmount: true, currency: true } } },
+  });
+  const payment = dispute?.payment;
+  if (!dispute || dispute.status !== "LOST" || !payment?.collectedForOrganizerId) return;
+  const sale = await db.organizerLedgerEntry.findUnique({ where: { idempotencyKey: `sale:${payment.id}` } });
+  if (!sale) return;
+
+  const share = Number(payment.organizerAmount);
+  const total = Number(payment.amount);
+  const disputed = dispute.amount === null || dispute.amount === undefined ? total : Math.min(Number(dispute.amount), total);
+  const already = await db.organizerLedgerEntry.aggregate({
+    where: { paymentId: payment.id, type: { in: ["REFUND", "ADJUSTMENT"] }, amount: { lt: 0 }, NOT: { idempotencyKey: `dispute-lost:${dispute.id}` } },
+    _sum: { amount: true },
+  });
+  const takenSoFar = -Number(already._sum.amount ?? 0);
+  const proportional = total > 0 ? round2((share * disputed) / total) : 0;
+  const debit = Math.max(0, Math.min(proportional, round2(share - takenSoFar)));
+  if (debit <= 0) return;
+
+  const now = new Date();
+  await db.organizerLedgerEntry.upsert({
+    where: { idempotencyKey: `dispute-lost:${dispute.id}` },
+    update: {},
+    create: {
+      organizerId: payment.collectedForOrganizerId,
+      type: "ADJUSTMENT",
+      amount: -debit,
+      currency: payment.currency,
+      availableAt: sale.availableAt.getTime() > now.getTime() ? sale.availableAt : now,
+      paymentId: payment.id,
+      eventId: sale.eventId,
+      note: "Card dispute lost",
+      idempotencyKey: `dispute-lost:${dispute.id}`,
+    },
+  });
+}
+
 export interface OrganizerBalance {
   /** Can be paid out now. */
   available: number;
