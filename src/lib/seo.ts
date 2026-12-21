@@ -71,6 +71,7 @@ export function getDefaultRobots(pathname = window.location.pathname): string {
     /^\/organizers\/?$/,
     /^\/organizers\/[^/]+\/?$/,
     /^\/exhibitors\/?$/,
+    /^\/help\/[a-z0-9-]+\/?$/,
     /^\/guides\/?$/,
     /^\/guides\/[a-z0-9-]+\/?$/,
     /^\/(pricing|about|contact|help|how-booking-works|how-exhibitions-work|refund-policy|terms|privacy|grievance)\/?$/,

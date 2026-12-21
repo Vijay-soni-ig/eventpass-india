@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { listLandingPaths } from "../lib/landingPages";
 import { PUBLISHED_GUIDE_SLUGS } from "../lib/publishedGuides";
+import { PUBLISHED_HELP_SLUGS } from "../lib/publishedHelp";
 
 const router = Router();
 
@@ -77,6 +78,7 @@ router.get("/sitemap.xml", async (_req, res) => {
 
   const urls: Array<{ loc: string; lastmod?: Date }> = [
     ...MARKETING_SITEMAP_PATHS.map((path) => ({ loc: `${SITE_URL}${path}` })),
+    ...PUBLISHED_HELP_SLUGS.map((slug) => ({ loc: `${SITE_URL}/help/${slug}` })),
     ...guideSitemapPaths().map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...landingPaths.map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...events.map((event) => ({
