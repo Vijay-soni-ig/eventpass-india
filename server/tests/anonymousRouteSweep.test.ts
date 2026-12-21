@@ -76,7 +76,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Public object storage for published media", routes: ["GET /api/storage/public/:key(*)"] },
   {
     reason: "Public forms and quotes visitors use before they have an account",
-    routes: ["POST /api/public/demo-requests", "POST /api/public/contact-requests", "POST /api/public/early-access", "GET /api/pricing/quote", "GET /api/pricing/plans"],
+    routes: ["POST /api/public/demo-requests", "POST /api/public/contact-requests", "POST /api/public/early-access", "POST /api/public/newsletter", "POST /api/public/newsletter/unsubscribe", "GET /api/pricing/quote", "GET /api/pricing/plans"],
   },
   {
     reason: "Homepage banner clicks are counted for anonymous visitors (rate-limited, once per visitor per half hour)",

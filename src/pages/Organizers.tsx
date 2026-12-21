@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { NewsletterSignup } from "@/components/content/NewsletterSignup";
 import {
   ArrowRight,
   BarChart3,
@@ -571,6 +572,11 @@ export default function Organizers() {
                 </Link>
               </Button>
             </div>
+          </div>
+        </section>
+        <section className="section-padding" aria-label="Email sign-up">
+          <div className="container mx-auto">
+            <NewsletterSignup source="organizers_page" className="relative mx-auto max-w-xl rounded-xl border bg-muted/30 p-6" />
           </div>
         </section>
       </main>

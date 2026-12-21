@@ -20,7 +20,7 @@ describe("platform admin menu", () => {
   it("lists every screen exactly once", () => {
     const paths = platformNavItems.map((i) => i.path);
     expect(new Set(paths).size).toBe(paths.length);
-    expect(paths).toHaveLength(32);
+    expect(paths).toHaveLength(33);
   });
 
   it("keeps money and settings away from support staff, and admin tools away from finance staff", () => {

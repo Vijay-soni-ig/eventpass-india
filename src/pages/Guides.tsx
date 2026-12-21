@@ -7,6 +7,7 @@ import SeoHead from "@/components/SeoHead";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NewsletterSignup } from "@/components/content/NewsletterSignup";
 import { guidePath, guideReadingMinutes, publishedGuides } from "@/lib/guides";
 
 const Guides = () => {
@@ -62,6 +63,7 @@ const Guides = () => {
                 ))}
               </ul>
             )}
+            <NewsletterSignup source="guides" className="relative mx-auto mt-12 max-w-xl rounded-xl border bg-muted/30 p-6" />
           </div>
         </section>
       </main>

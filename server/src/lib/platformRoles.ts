@@ -11,7 +11,7 @@ export const STAFF_ROLES: PlatformRoleName[] = ["support", "finance"];
 
 const HIDDEN: Record<"support" | "finance", string[]> = {
   support: ["/admins", "/settings", "/payouts", "/pricing-versions", "/plan-catalogue", "/payment-reconciliation", "/money", "/broadcasts", "/site-pages"],
-  finance: ["/admins", "/settings", "/support", "/data-requests", "/early-access", "/notification-log", "/broadcasts", "/site-pages"],
+  finance: ["/admins", "/settings", "/support", "/data-requests", "/early-access", "/notification-log", "/broadcasts", "/site-pages", "/newsletter"],
 };
 
 const MAY_CHANGE: Record<"support" | "finance", string[]> = {
