@@ -11,6 +11,7 @@ import {
   postSaleCredit,
   rejectPayout,
   releaseDate,
+  settlementDays,
   requestPayout,
   runAutoPayouts,
 } from "../src/lib/organizerLedger";
@@ -320,4 +321,16 @@ test("a payout needs a verified organizer and a bank account an admin has checke
   await prisma.organizerPayoutAccount.update({ where: { organizerId: weekly.id }, data: { verifiedAt: null } });
   await runAutoPayouts();
   assert.equal(await prisma.organizerPayout.count({ where: { organizerId: weekly.id } }), 0);
+});
+
+test("money is not payable before the payment has settled to us, even when the event is long over", () => {
+  const now = new Date("2030-01-01T00:00:00Z");
+  // Event ended long ago, no hold: still waits the settlement days after the sale.
+  assert.equal(releaseDate(new Date("2029-12-01T00:00:00Z"), 0, now, 3).toISOString(), "2030-01-04T00:00:00.000Z");
+  // A later event is governed by the hold, which is already longer than the settlement wait.
+  assert.equal(releaseDate(new Date("2030-01-10T00:00:00Z"), 3, now, 3).toISOString(), "2030-01-14T00:00:00.000Z");
+  // Nothing set means 3 days, and 0 switches the wait off.
+  assert.equal(settlementDays({} as NodeJS.ProcessEnv), 3);
+  assert.equal(settlementDays({ PAYOUT_SETTLEMENT_DAYS: "0" } as unknown as NodeJS.ProcessEnv), 0);
+  assert.equal(settlementDays({ PAYOUT_SETTLEMENT_DAYS: "bad" } as unknown as NodeJS.ProcessEnv), 3);
 });

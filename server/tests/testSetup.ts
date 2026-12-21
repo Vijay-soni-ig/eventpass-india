@@ -8,6 +8,9 @@ process.env.JWT_SECRET ??= "test-jwt-secret";
 // Razorpay provider set PAYMENT_PROVIDER themselves.
 process.env.PAYMENT_PROVIDER ??= "mock";
 
+// Managed-payment tests post sales and expect them to be payable at once; the settlement wait has its own test.
+process.env.PAYOUT_SETTLEMENT_DAYS ??= "0";
+
 const LEGACY_FIXTURE_PASSWORD = "testpass123";
 const TEST_FIXTURE_PASSWORD = "TestPassword123!";
 const LEGACY_SEED_STYLE_PASSWORD = "DevPassword123!";
