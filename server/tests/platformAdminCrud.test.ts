@@ -147,23 +147,23 @@ test("platform admin can edit an organizer's profile, verify/revert KYC, and see
   const emptyEdit = await adminPatch(`/api/platform/organizers/${shared.organizerId}`, {});
   assert.equal(emptyEdit.status, 400);
 
-  const verify = await adminPatch(`/api/platform/organizers/${shared.organizerId}/kyc`, { verified: true });
+  const verify = await adminPatch(`/api/platform/organizers/${shared.organizerId}/kyc`, { verified: true, reason: "Documents checked" });
   assert.equal(verify.status, 200, JSON.stringify(verify.body));
   assert.equal(verify.body.organizer.kycStatus, "verified");
 
-  const revert = await adminPatch(`/api/platform/organizers/${shared.organizerId}/kyc`, { verified: false });
+  const revert = await adminPatch(`/api/platform/organizers/${shared.organizerId}/kyc`, { verified: false, reason: "Reverting for recheck" });
   assert.equal(revert.status, 200);
   assert.equal(revert.body.organizer.kycStatus, "pending");
 
   const auditRows = await prisma.auditLog.findMany({ where: { entityType: "Organizer", entityId: shared.organizerId, action: { startsWith: "platform.organizer_kyc" } } });
   assert.equal(auditRows.length, 2, "both the verify and the revert must be audited");
 
-  const notFound = await adminPatch(`/api/platform/organizers/does-not-exist/kyc`, { verified: true });
+  const notFound = await adminPatch(`/api/platform/organizers/does-not-exist/kyc`, { verified: true, reason: "Documents checked" });
   assert.equal(notFound.status, 404);
   const badBody = await adminPatch(`/api/platform/organizers/${shared.organizerId}/kyc`, { verified: "yes" });
   assert.equal(badBody.status, 400);
 
-  await adminPatch(`/api/platform/organizers/${shared.organizerId}/suspend`, { suspended: true, reason: "test" });
+  await adminPatch(`/api/platform/organizers/${shared.organizerId}/suspend`, { suspended: true, reason: "Suspended in test" });
   const { status: listStatus, body: listBody } = await adminGet(`/api/platform/organizers?search=Renamed Org`);
   assert.equal(listStatus, 200);
   const row = listBody.organizers.find((o: { id: string }) => o.id === shared.organizerId);
