@@ -19,6 +19,7 @@ export class LedgerError extends Error {
       | "NOT_MANAGED"
       | "NO_PAYOUT_ACCOUNT"
       | "ORGANIZER_NOT_VERIFIED"
+      | "ORGANIZER_SUSPENDED"
       | "BANK_NOT_VERIFIED"
       | "BELOW_MINIMUM"
       | "INSUFFICIENT_BALANCE"
@@ -307,7 +308,8 @@ export async function requestPayout(params: { organizerId: string; userId: strin
     await tx.$queryRaw`SELECT "id" FROM "organizers" WHERE "id" = ${params.organizerId} FOR UPDATE`;
     const settings = await getPayoutSettings(tx);
     if (!settings.managedPaymentsEnabled) throw new LedgerError("MANAGED_PAYMENTS_OFF", "Payouts are not switched on.");
-    const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, kycStatus: true, payoutAccount: true } });
+    const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, kycStatus: true, suspended: true, payoutAccount: true } });
+    if (organizer?.suspended) throw new LedgerError("ORGANIZER_SUSPENDED", "This organizer account is suspended, so payouts are paused.");
     if (organizer?.paymentCollectionMode !== "PLATFORM_MANAGED") throw new LedgerError("NOT_MANAGED", "This organizer is not set up for payouts.");
     if (!organizer.payoutAccount) throw new LedgerError("NO_PAYOUT_ACCOUNT", "Add your bank account before requesting a payout.");
     // Money only leaves to a known organizer and a bank account an admin has matched to their KYC details.
@@ -352,12 +354,19 @@ async function openPayoutForUpdate(tx: Prisma.TransactionClient, payoutId: strin
   return payout;
 }
 
+/** Money does not leave to a suspended organizer, however the payout was requested. */
+export async function assertOrganizerNotSuspended(db: Db, organizerId: string) {
+  const row = await db.organizer.findUnique({ where: { id: organizerId }, select: { suspended: true } });
+  if (row?.suspended) throw new LedgerError("ORGANIZER_SUSPENDED", "This organizer account is suspended, so payouts are paused.");
+}
+
 /** The platform has made the bank transfer. */
 export async function markPayoutPaid(params: { payoutId: string; adminUserId: string; bankReference: string }) {
   const reference = params.bankReference.trim();
   if (!reference) throw new LedgerError("INVALID_AMOUNT", "Enter the bank reference for this transfer.");
   return prisma.$transaction(async (tx) => {
-    await openPayoutForUpdate(tx, params.payoutId);
+    const open = await openPayoutForUpdate(tx, params.payoutId);
+    await assertOrganizerNotSuspended(tx, open.organizerId);
     return tx.organizerPayout.update({
       where: { id: params.payoutId },
       data: { status: "PAID", processedByUserId: params.adminUserId, processedAt: new Date(), bankReference: reference },

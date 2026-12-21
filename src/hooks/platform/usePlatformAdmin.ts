@@ -195,8 +195,8 @@ export function useUpdateOrganizerProfile() {
 export function useSetOrganizerKyc() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, verified }: { id: string; verified: boolean }) =>
-      api.patch<{ organizer: PlatformOrganizer }>(`/api/platform/organizers/${id}/kyc`, { verified }).then((r) => r.organizer),
+    mutationFn: ({ id, verified, reason }: { id: string; verified: boolean; reason: string }) =>
+      api.patch<{ organizer: PlatformOrganizer }>(`/api/platform/organizers/${id}/kyc`, { verified, reason }).then((r) => r.organizer),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["platform-organizers"] });
       queryClient.invalidateQueries({ queryKey: ["platform-organizer"] });
