@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
-import { getOrganizerBalance, postRefundDebit, postSaleCredit } from "../src/lib/organizerLedger";
+import { LedgerError, getOrganizerBalance, postRefundDebit, postSaleCredit, requestPayout } from "../src/lib/organizerLedger";
 import { recordProviderDispute } from "../src/lib/paymentDisputes";
 
 const ts = Date.now();
@@ -21,6 +21,7 @@ after(async () => {
     const payments = { payment: { collectedForOrganizerId: { in: organizerIds } } };
     await prisma.paymentDispute.deleteMany({ where: payments });
     await prisma.organizerLedgerEntry.deleteMany({ where: { organizerId: { in: organizerIds } } });
+    await prisma.organizerPayout.deleteMany({ where: { organizerId: { in: organizerIds } } });
     await prisma.refund.deleteMany({ where: payments });
     await prisma.payment.deleteMany({ where: { collectedForOrganizerId: { in: organizerIds } } });
     await prisma.organizer.deleteMany({ where: { id: { in: organizerIds } } });
@@ -47,7 +48,8 @@ test("a lost dispute takes the organizer's share of the disputed amount out of t
   assert.equal((await getOrganizerBalance(organizer.id)).available, 900);
 
   await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-lost-${ts}`, "created", 1000) });
-  assert.equal((await getOrganizerBalance(organizer.id)).available, 900, "an open dispute changes nothing yet");
+  assert.equal((await getOrganizerBalance(organizer.id)).available, 0, "an open dispute holds the disputed share, without debiting it");
+  assert.equal(await prisma.organizerLedgerEntry.count({ where: { organizerId: organizer.id, type: "ADJUSTMENT" } }), 0);
 
   await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-lost-${ts}`, "lost", 1000) });
   await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-lost-${ts}`, "lost", 1000) }); // replayed webhook
@@ -99,3 +101,43 @@ test("a dispute on a payment the organizer collected themselves never touches th
     await prisma.payment.delete({ where: { id: payment.id } });
   }
 });
+
+test("an open dispute holds the organizer's share until it is decided, and a payout cannot take it", async () => {
+  const { organizer, payment } = await paidSale("hold");
+  await prisma.platformSettings.update({ where: { id: "singleton" }, data: { minimumPayoutAmount: 100 } });
+  assert.equal((await getOrganizerBalance(organizer.id)).available, 900);
+
+  await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-hold-${ts}`, "created", 1000) });
+  let balance = await getOrganizerBalance(organizer.id);
+  assert.equal(balance.disputeHold, 900);
+  assert.equal(balance.available, 0, "the disputed share is held back");
+  await organizerReady(organizer.id);
+  await assert.rejects(() => requestPayout({ organizerId: organizer.id, userId: null, amount: 200 }), (error: unknown) => error instanceof LedgerError && error.code === "INSUFFICIENT_BALANCE");
+
+  // Won: the hold is released and the money is payable again.
+  await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-hold-${ts}`, "won", 1000) });
+  balance = await getOrganizerBalance(organizer.id);
+  assert.equal(balance.disputeHold, 0);
+  assert.equal(balance.available, 900);
+});
+
+test("a part-disputed payment holds only that share, and a lost dispute turns the hold into the debit", async () => {
+  const { organizer, payment } = await paidSale("hold-part");
+  await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-hp-${ts}`, "created", 500) });
+  let balance = await getOrganizerBalance(organizer.id);
+  assert.equal(balance.disputeHold, 450);
+  assert.equal(balance.available, 450);
+  await recordProviderDispute({ paymentId: payment.id, provider: "mock", dispute: dispute(`d-hp-${ts}`, "lost", 500) });
+  balance = await getOrganizerBalance(organizer.id);
+  assert.equal(balance.disputeHold, 0);
+  assert.equal(balance.available, 450, "the held money is now the debit, not taken twice");
+});
+
+async function organizerReady(organizerId: string) {
+  await prisma.organizer.update({ where: { id: organizerId }, data: { kycStatus: "verified" } });
+  await prisma.organizerPayoutAccount.upsert({
+    where: { organizerId },
+    update: { verifiedAt: new Date() },
+    create: { organizerId, accountHolderName: "Hold Test", accountNumberEncrypted: "x", accountNumberLast4: "0001", ifsc: "HDFC0001234", verifiedAt: new Date() },
+  });
+}
