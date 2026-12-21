@@ -171,6 +171,10 @@ test("super admin can refund a paid ticket payment with a reason, once per key",
   const path = `/api/platform/money/payments/${buyer.paymentId}/refund`;
 
   assert.equal((await post(organizer.token, path, { reasonNote: "organizer tries", idempotencyKey: "k1" })).status, 403);
+  const listPath = `/api/platform/money/payments/${buyer.paymentId}/tickets`;
+  assert.equal((await get(organizer.token, listPath)).status, 403);
+  const listed = await (await get(admin, listPath)).json() as { tickets: { id: string; status: string }[] };
+  assert.ok(listed.tickets.some((t) => t.id === buyer.ticket.id && t.status === "ACTIVE"), "the order's tickets are listed for a per-ticket refund");
   assert.equal((await post(admin, path, { reasonNote: "no", idempotencyKey: "k1" })).status, 400, "reason too short");
   const first = await post(admin, path, { reasonNote: "Duplicate purchase confirmed", idempotencyKey: "k1" });
   assert.equal(first.status, 201, await first.clone().text());
