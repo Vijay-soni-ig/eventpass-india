@@ -41,6 +41,7 @@ export const platformNavItems: NavItem[] = [
   { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review", section: "People" },
   { label: "Visitors", icon: Users, path: "/platform/visitors", section: "People" },
 
+  { label: "All events", icon: Calendar, path: "/platform/events", section: "Events & content" },
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions", section: "Events & content" },
   { label: "Event reviews", icon: ShieldCheck, path: "/platform/event-reviews", section: "Events & content" },
   { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners", section: "Events & content" },

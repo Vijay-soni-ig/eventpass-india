@@ -131,6 +131,7 @@ const PlatformExhibitorDetail = lazy(() => import("./pages/platform/exhibitors/E
 const PlatformVisitors = lazy(() => import("./pages/platform/Visitors"));
 const PlatformVisitorDetail = lazy(() => import("./pages/platform/visitors/VisitorDetail"));
 const PlatformPayments = lazy(() => import("./pages/platform/Payments"));
+const PlatformEvents = lazy(() => import("./pages/platform/Events"));
 const PlatformAdministrators = lazy(() => import("./pages/platform/Administrators"));
 const PlatformMoneyProblems = lazy(() => import("./pages/platform/MoneyProblems"));
 const PlatformPayouts = lazy(() => import("./pages/platform/Payouts"));
@@ -314,6 +315,7 @@ const App = () => (
                   <Route path="/platform" element={<PlatformDashboard />} />
                   <Route path="/platform/organizers" element={<PlatformOrganizers />} />
                   <Route path="/platform/organizers/:id" element={<PlatformOrganizerDetail />} />
+                  <Route path="/platform/events" element={<PlatformEvents />} />
                   <Route path="/platform/exhibitions" element={<PlatformExhibitions />} />
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />
                   <Route path="/platform/event-languages" element={<PlatformEventLanguages />} />

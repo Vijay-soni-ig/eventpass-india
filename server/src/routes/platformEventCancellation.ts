@@ -12,6 +12,7 @@ import {
 } from "../lib/eventCancellation";
 import { EventModerationError, eventModerationErrorStatus, holdEvent, releaseEvent } from "../lib/eventModeration";
 import { prisma } from "../lib/prisma";
+import { Prisma, EventStatus, EventType } from "@prisma/client";
 
 /**
  * Super admin side of event cancellation, mounted under /api/platform/events
@@ -26,6 +27,56 @@ function sendError(res: import("express").Response, err: EventCancellationError)
 }
 
 const cancelSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+
+const listQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  type: z.nativeEnum(EventType).optional(),
+  status: z.nativeEnum(EventStatus).optional(),
+  held: z.enum(["true"]).optional(),
+  organizerId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+/** Every event on the platform, of any type. The exhibitions screen only knows events that have an exhibition. */
+router.get("/", async (req, res) => {
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { search, type, status, held, organizerId, page, pageSize } = parsed.data;
+  const where: Prisma.EventWhereInput = {
+    archivedAt: null,
+    ...(type ? { eventType: type } : {}),
+    ...(status ? { status } : {}),
+    ...(held ? { moderationHeldAt: { not: null } } : {}),
+    ...(organizerId ? { organizerId } : {}),
+    ...(search ? { OR: [{ title: { contains: search, mode: "insensitive" } }, { city: { contains: search, mode: "insensitive" } }, { organizer: { name: { contains: search, mode: "insensitive" } } }] } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    prisma.event.count({ where }),
+    prisma.event.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true, title: true, eventType: true, status: true, city: true, venue: true, startDate: true, endDate: true, createdAt: true,
+        moderationHeldAt: true, moderationReason: true,
+        organizer: { select: { id: true, name: true, suspended: true } },
+        exhibition: { select: { id: true } },
+      },
+    }),
+  ]);
+  res.json({
+    total, page, pageSize,
+    events: rows.map((e) => ({
+      id: e.id, title: e.title, eventType: e.eventType, status: e.status, city: e.city, venue: e.venue,
+      startDate: e.startDate, endDate: e.endDate, createdAt: e.createdAt,
+      held: e.moderationHeldAt !== null, holdReason: e.moderationReason,
+      organizerId: e.organizer?.id ?? null, organizerName: e.organizer?.name ?? null, organizerSuspended: e.organizer?.suspended ?? false,
+      exhibitionId: e.exhibition?.id ?? null,
+    })),
+  });
+});
 
 router.get("/:id/cancellation/preview", async (req, res) => {
   try {
