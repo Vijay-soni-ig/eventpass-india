@@ -61,7 +61,7 @@ export function NewsletterSignup({ source, className }: { source: NewsletterSour
         </Button>
       </div>
       <div className="mt-3 flex items-start gap-2">
-        <Checkbox id={`${id}-consent`} checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
+        <Checkbox id={`${id}-consent`} aria-label={NEWSLETTER_CONSENT_TEXT} checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
         <Label htmlFor={`${id}-consent`} className="text-sm font-normal leading-snug text-muted-foreground">
           {NEWSLETTER_CONSENT_TEXT} <Link to="/privacy" className="underline underline-offset-2">Privacy policy</Link>
         </Label>
