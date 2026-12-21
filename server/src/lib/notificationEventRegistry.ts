@@ -310,6 +310,31 @@ async function resolveRefundRequestedRecipients(payload: Record<string, unknown>
   return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 
+// A Super Admin announcement: every active member of every live organizer, or every active exhibitor team member.
+export async function broadcastRecipientUserIds(audience: string): Promise<string[]> {
+  if (audience === "organizers") {
+    const members = await prisma.organizerMembership.findMany({
+      where: { status: "active", userId: { not: null }, user: { suspended: false }, organizer: { suspended: false } },
+      select: { userId: true, role: true },
+    });
+    return [...new Set(members.filter((m) => can(organizerRoleToRole(m.role), "event:update")).map((m) => m.userId as string))];
+  }
+  if (audience === "exhibitors") {
+    const members = await prisma.exhibitorMembership.findMany({
+      where: { status: "active", userId: { not: null }, user: { suspended: false } },
+      select: { userId: true },
+    });
+    return [...new Set(members.map((m) => m.userId as string))];
+  }
+  return [];
+}
+
+async function resolveBroadcastRecipients(payload: Record<string, unknown>): Promise<ResolvedNotificationRecipient[]> {
+  const audience = typeof payload.audience === "string" ? payload.audience : "";
+  const ids = await broadcastRecipientUserIds(audience);
+  return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
+}
+
 // A platform hold or release: everyone on the organizer team who may edit events.
 async function resolveEventModerationRecipients(payload: Record<string, unknown>): Promise<ResolvedNotificationRecipient[]> {
   const organizerId = typeof payload.organizerId === "string" ? payload.organizerId : null;
@@ -386,6 +411,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_SEAT_CHANGED: { eventType: "EVENT_SEAT_CHANGED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SEAT_LOST: { eventType: "EVENT_SEAT_LOST", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HELD_BY_ADMIN: { eventType: "EVENT_HELD_BY_ADMIN", resolveRecipients: resolveEventModerationRecipients },
+  PLATFORM_ANNOUNCEMENT: { eventType: "PLATFORM_ANNOUNCEMENT", resolveRecipients: resolveBroadcastRecipients },
   ORGANIZER_SUSPENDED: { eventType: "ORGANIZER_SUSPENDED", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_REACTIVATED: { eventType: "ORGANIZER_REACTIVATED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HOLD_RELEASED: { eventType: "EVENT_HOLD_RELEASED", resolveRecipients: resolveEventModerationRecipients },

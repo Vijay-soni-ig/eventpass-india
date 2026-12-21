@@ -70,6 +70,7 @@ test("notification template registry contains every foundation event", () => {
     "EVENT_HELD_BY_ADMIN",
     "EVENT_HOLD_RELEASED",
     "ORGANIZER_SUSPENDED",
+    "PLATFORM_ANNOUNCEMENT",
     "ORGANIZER_REACTIVATED",
     "EVENT_SEAT_CHANGED",
     "EVENT_SEAT_LOST",

@@ -29,6 +29,9 @@ import platformPlansRouter from "./platformPlans";
 import platformMoneyRouter from "./platformMoney";
 import platformAdminsRouter from "./platformAdmins";
 import platformLookupRouter from "./platformLookup";
+import platformBroadcastsRouter from "./platformBroadcasts";
+import platformNotificationLogRouter from "./platformNotificationLog";
+import platformVenuesRouter from "./platformVenues";
 import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension, notifyOrganizerSuspension } from "../lib/organizerSuspension";
 
 const router = Router();
@@ -55,6 +58,9 @@ router.use("/plan-catalogue", platformPlansRouter);
 router.use("/money", platformMoneyRouter);
 router.use("/admins", platformAdminsRouter);
 router.use("/lookup", platformLookupRouter);
+router.use("/broadcasts", platformBroadcastsRouter);
+router.use("/notification-log", platformNotificationLogRouter);
+router.use("/venues", platformVenuesRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),

@@ -43,6 +43,9 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/platform/money | Super-admin money problems: disputes, stuck payments, mismatches, refund requests; admin refunds |
 | /api/platform/admins | Super-admin only: team list, grant with role (super_admin/support/finance), change role, remove, reset 2FA (password re-entry and reason required) |
 | /api/platform/events | Super-admin list of every event of any type; hold, release, cancel |
+| /api/platform/broadcasts | Super-admin announcements to all organizers or exhibitors (3 per audience per day) |
+| /api/platform/notification-log | Super-admin read-only delivery log of notifications |
+| /api/platform/venues | Super-admin read-only list of all organizers' venues |
 | /api/platform/lookup | Super-admin read-only search for a person, ticket, order or payment |
 | /api/platform/event-categories | Super-admin category management |
 | /api/event-languages | Organizer reads of the active event languages |
