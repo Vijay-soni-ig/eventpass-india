@@ -24,6 +24,8 @@ const PUBLIC_ROUTES = [
   "/refund-policy",
   "/terms",
   "/privacy",
+  "/guides",
+  "/guides/how-to-run-a-trade-show-in-india",
 ];
 
 
