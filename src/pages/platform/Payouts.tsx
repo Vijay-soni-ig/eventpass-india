@@ -19,6 +19,8 @@ import {
   fetchPayoutBankDetails,
   useMarkPayoutPaid,
   usePlatformBalances,
+  useUncheckedBankAccounts,
+  useVerifyBankAccount,
   useRunWeeklyPayouts,
   useSendPayoutViaRazorpay,
   usePlatformPayouts,
@@ -45,6 +47,8 @@ export default function PlatformPayouts() {
   const [action, setAction] = useState<Action | null>(null);
   const list = usePlatformPayouts(status);
   const balances = usePlatformBalances();
+  const bankAccounts = useUncheckedBankAccounts();
+  const verifyAccount = useVerifyBankAccount();
   const runWeekly = useRunWeeklyPayouts();
   const sendViaRazorpay = useSendPayoutViaRazorpay();
 
@@ -195,6 +199,49 @@ export default function PlatformPayouts() {
           </Table>
         )}
       </section>
+
+      {bankAccounts.data && bankAccounts.data.accounts.length > 0 && (
+        <section aria-labelledby="bank-checks-heading" className="space-y-3">
+          <div>
+            <h2 id="bank-checks-heading" className="text-lg font-semibold">Bank accounts to check</h2>
+            <p className="text-sm text-muted-foreground">Compare the name on the account with the organizer and their KYC details. Organizers can request a payout only after you confirm.</p>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Organizer</TableHead>
+                <TableHead>Name on account</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead>KYC</TableHead>
+                <TableHead><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {bankAccounts.data.accounts.map((account) => (
+                <TableRow key={account.organizerId}>
+                  <TableCell className="font-medium">{account.organizerName}{account.panLast4 && <span className="ml-2 text-xs font-normal text-muted-foreground">PAN ends {account.panLast4}</span>}</TableCell>
+                  <TableCell>{account.accountHolderName}</TableCell>
+                  <TableCell className="text-sm">{account.accountNumberMasked}, {account.ifsc}{account.bankName ? `, ${account.bankName}` : ""}</TableCell>
+                  <TableCell><StatusBadge status={account.kycVerified ? "approved" : "pending"} label={account.kycVerified ? "Verified" : "Not verified"} /></TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={verifyAccount.isPending}
+                      onClick={() => verifyAccount.mutate(account.organizerId, {
+                        onSuccess: () => toast.success(`${account.organizerName}'s bank account is confirmed.`),
+                        onError: (err) => toast.error(message(err, "Couldn't confirm this account.")),
+                      })}
+                    >
+                      Name matches, confirm
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
 
       <DetailsDialog action={action?.kind === "details" ? action : null} onClose={() => setAction(null)} />
       <PaidDialog action={action?.kind === "paid" ? action : null} onClose={() => setAction(null)} />

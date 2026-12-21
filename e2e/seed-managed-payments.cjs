@@ -19,7 +19,7 @@ async function main() {
   });
   await prisma.organizerPayoutAccount.upsert({
     where: { organizerId: ORGANIZER_ID },
-    update: {},
+    update: { verifiedAt: null, verifiedByUserId: null },
     create: { organizerId: ORGANIZER_ID, accountHolderName: "E2E Holder", accountNumberEncrypted: "placeholder", accountNumberLast4: "4321", ifsc: "HDFC0001234", bankName: "HDFC Bank" },
   });
   await prisma.payment.upsert({

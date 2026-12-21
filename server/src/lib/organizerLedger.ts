@@ -18,6 +18,8 @@ export class LedgerError extends Error {
       | "MANAGED_PAYMENTS_OFF"
       | "NOT_MANAGED"
       | "NO_PAYOUT_ACCOUNT"
+      | "ORGANIZER_NOT_VERIFIED"
+      | "BANK_NOT_VERIFIED"
       | "BELOW_MINIMUM"
       | "INSUFFICIENT_BALANCE"
       | "INVALID_AMOUNT"
@@ -270,9 +272,12 @@ export async function requestPayout(params: { organizerId: string; userId: strin
     await tx.$queryRaw`SELECT "id" FROM "organizers" WHERE "id" = ${params.organizerId} FOR UPDATE`;
     const settings = await getPayoutSettings(tx);
     if (!settings.managedPaymentsEnabled) throw new LedgerError("MANAGED_PAYMENTS_OFF", "Payouts are not switched on.");
-    const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, payoutAccount: true } });
+    const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, kycStatus: true, payoutAccount: true } });
     if (organizer?.paymentCollectionMode !== "PLATFORM_MANAGED") throw new LedgerError("NOT_MANAGED", "This organizer is not set up for payouts.");
     if (!organizer.payoutAccount) throw new LedgerError("NO_PAYOUT_ACCOUNT", "Add your bank account before requesting a payout.");
+    // Money only leaves to a known organizer and a bank account an admin has matched to their KYC details.
+    if (organizer.kycStatus !== "verified") throw new LedgerError("ORGANIZER_NOT_VERIFIED", "Your organizer details are being verified by ExhibitTix. Payouts open once that is done.");
+    if (!organizer.payoutAccount.verifiedAt) throw new LedgerError("BANK_NOT_VERIFIED", "ExhibitTix is checking your bank account. You can request a payout once it is confirmed.");
     if (amount < settings.minimumPayoutAmount) {
       throw new LedgerError("BELOW_MINIMUM", `The smallest payout is ₹${settings.minimumPayoutAmount}.`);
     }

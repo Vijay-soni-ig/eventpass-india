@@ -29,6 +29,19 @@ export interface PlatformBalances {
   totals: { available: number; pending: number; requested: number };
 }
 
+export interface UncheckedBankAccount {
+  organizerId: string;
+  organizerName: string;
+  accountHolderName: string;
+  accountNumberMasked: string;
+  ifsc: string;
+  bankName: string | null;
+  kycVerified: boolean;
+  businessType: string | null;
+  panLast4: string | null;
+  updatedAt: string;
+}
+
 const KEY = ["platform-payouts"];
 
 export function usePlatformPayouts(status: PayoutStatus) {
@@ -92,4 +105,19 @@ export function useSavePayoutSettings() {
 
 export function fetchPayoutBankDetails(id: string) {
   return api.get<{ destination: { accountHolderName: string; accountNumber: string; ifsc: string; bankName: string | null } }>(`/api/platform/payouts/${id}/details`);
+}
+
+export function useUncheckedBankAccounts() {
+  return useQuery({
+    queryKey: [...KEY, "bank-accounts"],
+    queryFn: () => api.get<{ accounts: UncheckedBankAccount[] }>("/api/platform/payouts/bank-accounts"),
+  });
+}
+
+export function useVerifyBankAccount() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (organizerId: string) => api.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, {}),
+    onSuccess: refresh,
+  });
 }
