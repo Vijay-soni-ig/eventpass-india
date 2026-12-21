@@ -100,6 +100,21 @@ test("managed payouts: access, bank account safety, request and cancel", async (
   assert.equal((await auto(a.token, false)).status, 200);
   assert.equal((await prisma.organizer.findUniqueOrThrow({ where: { id: a.organizerId } })).autoPayoutEnabled, false);
 
+  // Not verified yet: the organizer's KYC first, then the bank account, and any change to the account starts the check again.
+  const requestFor = () => api(a.token, `/${a.organizerId}/request`, { method: "POST", body: JSON.stringify({ amount: 600 }) });
+  const unverified = await requestFor();
+  assert.equal(unverified.status, 409);
+  assert.equal((await unverified.json()).code, "ORGANIZER_NOT_VERIFIED");
+  await prisma.organizer.update({ where: { id: a.organizerId }, data: { kycStatus: "verified" } });
+  assert.equal((await (await requestFor()).json()).code, "BANK_NOT_VERIFIED");
+  assert.equal((await (await api(a.token, "")).json()).organizers[0].bankAccount.verified, false);
+  await prisma.organizerPayoutAccount.update({ where: { organizerId: a.organizerId }, data: { verifiedAt: new Date() } });
+  assert.equal((await (await api(a.token, "")).json()).organizers[0].bankAccount.verified, true);
+  assert.equal((await api(a.token, `/${a.organizerId}/bank-account`, { method: "PUT", body: JSON.stringify({ ...BANK, accountNumber: "123456789099" }) })).status, 200);
+  assert.equal((await (await requestFor()).json()).code, "BANK_NOT_VERIFIED", "a changed account has to be checked again");
+  assert.equal((await api(a.token, `/${a.organizerId}/bank-account`, { method: "PUT", body: JSON.stringify(BANK) })).status, 200);
+  await prisma.organizerPayoutAccount.update({ where: { organizerId: a.organizerId }, data: { verifiedAt: new Date() } });
+
   // Nothing earned yet.
   assert.equal((await api(a.token, `/${a.organizerId}/request`, { method: "POST", body: JSON.stringify({ amount: 600 }) })).status, 400);
 

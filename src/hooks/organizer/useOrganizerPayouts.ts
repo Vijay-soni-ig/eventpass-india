@@ -16,11 +16,11 @@ export interface PayoutRow {
 }
 
 export interface OrganizerPayoutState {
-  organizer: { id: string; name: string };
+  organizer: { id: string; name: string; kycVerified?: boolean };
   canManage: boolean;
   mode: "OWN_GATEWAY" | "PLATFORM_MANAGED";
   autoPayoutEnabled: boolean;
-  bankAccount: { accountHolderName: string; accountNumberMasked: string; ifsc: string; bankName: string | null; updatedAt: string } | null;
+  bankAccount: { verified?: boolean; accountHolderName: string; accountNumberMasked: string; ifsc: string; bankName: string | null; updatedAt: string } | null;
   balance: { available: number; pending: number; nextReleaseAt: string | null; paidOut: number; requested: number };
   payouts: PayoutRow[];
 }

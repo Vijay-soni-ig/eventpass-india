@@ -112,6 +112,7 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 - A refund takes the organizer's share back out of their balance. If the money was already paid out, the balance goes below zero and later sales settle it.
 - Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
 - A lost card dispute takes the organizer's share of the disputed amount out of their balance (ledger type ADJUSTMENT, note "Card dispute lost"), once per dispute and never more than their share after refunds. Open and won disputes change nothing.
+- Payouts need a KYC-verified organizer (Platform > Organizers) and a bank account an admin has checked (Platform > Payouts > "Bank accounts to check": compare the name on the account with the organizer and PAN). Saving or changing the account clears the check. The weekly run skips unchecked accounts.
 - A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.
 
 ## 11. Weekly payouts

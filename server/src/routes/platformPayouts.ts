@@ -21,6 +21,8 @@ const STATUS_CODES: Record<LedgerError["code"], number> = {
   MANAGED_PAYMENTS_OFF: 409,
   NOT_MANAGED: 409,
   NO_PAYOUT_ACCOUNT: 409,
+  ORGANIZER_NOT_VERIFIED: 409,
+  BANK_NOT_VERIFIED: 409,
   BELOW_MINIMUM: 400,
   INSUFFICIENT_BALANCE: 400,
   INVALID_AMOUNT: 400,
@@ -184,6 +186,42 @@ router.get("/organizers/:organizerId/balance", async (req, res) => {
   const exists = await prisma.organizer.findUnique({ where: { id: req.params.organizerId }, select: { id: true } });
   if (!exists) return res.status(404).json({ error: "Organizer not found" });
   res.json({ balance: await getOrganizerBalance(req.params.organizerId) });
+});
+
+/**
+ * Bank accounts waiting for an admin check. The admin compares the holder name with the organizer's name and KYC
+ * details; until then the organizer cannot request a payout. Only masked details are listed.
+ */
+router.get("/bank-accounts", async (_req, res) => {
+  const accounts = await prisma.organizerPayoutAccount.findMany({
+    where: { verifiedAt: null },
+    orderBy: { updatedAt: "asc" },
+    take: 200,
+    select: { organizerId: true, accountHolderName: true, accountNumberLast4: true, ifsc: true, bankName: true, updatedAt: true, organizer: { select: { name: true, kycStatus: true, pan: true, businessType: true } } },
+  });
+  res.json({
+    accounts: accounts.map(({ organizer, accountNumberLast4, ...rest }) => {
+      const pan = organizer.pan;
+      return {
+      ...rest,
+      accountNumberMasked: `XXXXXX${accountNumberLast4}`,
+      organizerName: organizer.name,
+      kycVerified: organizer.kycStatus === "verified",
+      businessType: organizer.businessType,
+      panLast4: pan ? String(pan).slice(-4) : null,
+    };
+    }),
+  });
+});
+
+router.post("/bank-accounts/:organizerId/verify", platformAdminMutationRateLimit, async (req, res) => {
+  const account = await prisma.organizerPayoutAccount.findUnique({ where: { organizerId: req.params.organizerId }, select: { id: true, verifiedAt: true, accountHolderName: true, accountNumberLast4: true, organizer: { select: { name: true } } } });
+  if (!account) return res.status(404).json({ error: "This organizer has no bank account saved" });
+  if (!account.verifiedAt) {
+    await prisma.organizerPayoutAccount.update({ where: { id: account.id }, data: { verifiedAt: new Date(), verifiedByUserId: req.user!.id } });
+    await logAudit({ actorUserId: req.user!.id, action: "payout.bank_account_verified", entityType: "OrganizerPayoutAccount", entityId: account.id, metadata: { organizerId: req.params.organizerId, holder: account.accountHolderName, organizerName: account.organizer.name, last4: account.accountNumberLast4 } });
+  }
+  res.json({ verified: true });
 });
 
 export default router;

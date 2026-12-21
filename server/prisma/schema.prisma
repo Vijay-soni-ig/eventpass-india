@@ -4472,6 +4472,9 @@ model OrganizerPayoutAccount {
   ifsc                   String    @db.VarChar(11)
   bankName               String?   @db.VarChar(100)
   updatedByUserId        String?
+  /// A platform admin has checked the holder name against the organizer's KYC. Any change to the account clears it.
+  verifiedAt             DateTime?
+  verifiedByUserId       String?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 

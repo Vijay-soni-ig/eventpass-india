@@ -53,6 +53,8 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
   const cancel = useCancelPayout();
   const confirm = useConfirm();
   const { balance } = row;
+  // A payout needs a verified organizer and a bank account ExhibitTix has checked; the server enforces it too.
+  const checked = row.organizer.kycVerified !== false && row.bankAccount?.verified !== false;
 
   const downloadStatement = async () => {
     try {
@@ -105,7 +107,7 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
             Statement
           </Button>
           {row.canManage && (
-            <Button type="button" size="sm" onClick={() => setRequesting(true)} disabled={balance.available < data.minimumPayoutAmount} title={balance.available < data.minimumPayoutAmount ? `You need at least ${formatRupees(data.minimumPayoutAmount)} available` : undefined}>
+            <Button type="button" size="sm" onClick={() => setRequesting(true)} disabled={balance.available < data.minimumPayoutAmount || !checked} title={!checked ? "Payouts open once ExhibitTix has verified you and your bank account" : balance.available < data.minimumPayoutAmount ? `You need at least ${formatRupees(data.minimumPayoutAmount)} available` : undefined}>
               Request payout
             </Button>
           )}
@@ -117,6 +119,14 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
           <Tile label="Coming up" value={formatRupees(balance.pending)} note={balance.nextReleaseAt ? `Next release ${dateFormat.format(new Date(balance.nextReleaseAt))}` : "Earned, not yet released"} />
           <Tile label="Paid to you so far" value={formatRupees(balance.paidOut)} />
         </dl>
+
+        {row.bankAccount && !checked && (
+          <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+            {row.organizer.kycVerified === false
+              ? "ExhibitTix is still verifying your organizer details. Payouts open once that is done."
+              : "ExhibitTix is checking that your bank account matches your details. You can request a payout once it is confirmed."}
+          </p>
+        )}
 
         {!row.bankAccount && (
           <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">

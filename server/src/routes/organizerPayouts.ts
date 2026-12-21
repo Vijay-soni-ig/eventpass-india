@@ -22,6 +22,8 @@ const LEDGER_MESSAGES: Record<LedgerError["code"], number> = {
   MANAGED_PAYMENTS_OFF: 409,
   NOT_MANAGED: 409,
   NO_PAYOUT_ACCOUNT: 409,
+  ORGANIZER_NOT_VERIFIED: 409,
+  BANK_NOT_VERIFIED: 409,
   BELOW_MINIMUM: 400,
   INSUFFICIENT_BALANCE: 400,
   INVALID_AMOUNT: 400,
@@ -43,9 +45,9 @@ async function ownerOf(req: import("express").Request, organizerId: string): Pro
   return (await organizerIdsWithPermission(req.user!, "paymentAccount:manage")).includes(organizerId);
 }
 
-function bankView(account: { accountHolderName: string; accountNumberLast4: string; ifsc: string; bankName: string | null; updatedAt: Date } | null) {
+function bankView(account: { accountHolderName: string; accountNumberLast4: string; ifsc: string; bankName: string | null; updatedAt: Date; verifiedAt?: Date | null } | null) {
   return account
-    ? { accountHolderName: account.accountHolderName, accountNumberMasked: `XXXXXX${account.accountNumberLast4}`, ifsc: account.ifsc, bankName: account.bankName, updatedAt: account.updatedAt }
+    ? { verified: Boolean(account.verifiedAt), accountHolderName: account.accountHolderName, accountNumberMasked: `XXXXXX${account.accountNumberLast4}`, ifsc: account.ifsc, bankName: account.bankName, updatedAt: account.updatedAt }
     : null;
 }
 
@@ -57,7 +59,7 @@ router.get("/", async (req, res) => {
 
   const organizers = await prisma.organizer.findMany({
     where: { id: { in: viewIds } },
-    select: { id: true, name: true, paymentCollectionMode: true, autoPayoutEnabled: true, payoutAccount: true },
+    select: { id: true, name: true, kycStatus: true, paymentCollectionMode: true, autoPayoutEnabled: true, payoutAccount: true },
     orderBy: { name: "asc" },
   });
   const rows = await Promise.all(organizers.map(async (organizer) => {
@@ -71,7 +73,7 @@ router.get("/", async (req, res) => {
       }),
     ]);
     return {
-      organizer: { id: organizer.id, name: organizer.name },
+      organizer: { id: organizer.id, name: organizer.name, kycVerified: organizer.kycStatus === "verified" },
       canManage: manageIds.has(organizer.id),
       mode: organizer.paymentCollectionMode,
       autoPayoutEnabled: organizer.autoPayoutEnabled,
@@ -150,6 +152,9 @@ router.put("/:organizerId/bank-account", financialMutationRateLimit, async (req,
     ifsc,
     bankName: bankName || null,
     updatedByUserId: req.user!.id,
+    // A new or changed account has to be checked again.
+    verifiedAt: null,
+    verifiedByUserId: null,
   };
   const existed = await prisma.organizerPayoutAccount.findUnique({ where: { organizerId }, select: { id: true, accountNumberLast4: true } });
   const saved = await prisma.organizerPayoutAccount.upsert({ where: { organizerId }, create: { ...data, organizerId }, update: data });

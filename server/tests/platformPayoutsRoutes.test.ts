@@ -50,7 +50,8 @@ async function organizerWithOpenPayout(label: string, holder = "Ravi Kumar") {
     data: {
       name: `=Payout ${label} ${ts}`, // a leading "=" must be neutralised in the CSV
       paymentCollectionMode: "PLATFORM_MANAGED",
-      payoutAccount: { create: { accountHolderName: holder, accountNumberEncrypted: encryptSecret("987654321098"), accountNumberLast4: "1098", ifsc: "ICIC0000001", bankName: "ICICI" } },
+      kycStatus: "verified",
+      payoutAccount: { create: { accountHolderName: holder, accountNumberEncrypted: encryptSecret("987654321098"), accountNumberLast4: "1098", ifsc: "ICIC0000001", verifiedAt: new Date(), bankName: "ICICI" } },
     },
   });
   organizerIds.push(organizer.id);
@@ -135,4 +136,28 @@ test("platform payouts: balances add up and settings are validated and audited",
   assert.equal(saved.status, 200);
   assert.deepEqual((await saved.json()).settings, { managedPaymentsEnabled: true, payoutHoldDays: 7, minimumPayoutAmount: 1000 });
   assert.ok(await prisma.auditLog.findFirst({ where: { action: "payout.settings_changed" } }));
+});
+
+test("platform payouts: unchecked bank accounts are listed masked and only an admin can verify them, with an audit entry", async () => {
+  const { organizer } = await (async () => {
+    const created = await prisma.organizer.create({
+      data: { name: `Verify ${ts}`, paymentCollectionMode: "PLATFORM_MANAGED", payoutAccount: { create: { accountHolderName: "Asha Verma", accountNumberEncrypted: encryptSecret("111122223333"), accountNumberLast4: "3333", ifsc: "SBIN0000001", bankName: "SBI" } } },
+    });
+    organizerIds.push(created.id);
+    return { organizer: created };
+  })();
+  assert.equal((await call(organizerToken, `/bank-accounts`)).status, 403);
+  const listed = await call(adminToken, `/bank-accounts`);
+  assert.equal(listed.status, 200);
+  const text = await listed.text();
+  assert.ok(text.includes("Asha Verma") && text.includes("XXXXXX3333") && !text.includes("111122223333"));
+
+  assert.equal((await call(organizerToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST" })).status, 403);
+  const verified = await call(adminToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST" });
+  assert.equal(verified.status, 200);
+  const row = await prisma.organizerPayoutAccount.findUniqueOrThrow({ where: { organizerId: organizer.id } });
+  assert.ok(row.verifiedAt && row.verifiedByUserId);
+  assert.ok(!(await (await call(adminToken, `/bank-accounts`)).text()).includes("Asha Verma"));
+  assert.ok((await prisma.auditLog.count({ where: { action: "payout.bank_account_verified", entityId: row.id } })) >= 1);
+  assert.equal((await call(adminToken, `/bank-accounts/00000000-0000-0000-0000-000000000000/verify`, { method: "POST" })).status, 404);
 });

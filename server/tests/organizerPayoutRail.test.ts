@@ -40,7 +40,8 @@ async function organizerWithRequest(label: string) {
     data: {
       name: `Rail ${label} ${ts}`,
       paymentCollectionMode: "PLATFORM_MANAGED",
-      payoutAccount: { create: { accountHolderName: "Test Holder", accountNumberEncrypted: encryptSecret("123456789012"), accountNumberLast4: "9012", ifsc: "HDFC0001234", bankName: "HDFC" } },
+      kycStatus: "verified",
+      payoutAccount: { create: { accountHolderName: "Test Holder", accountNumberEncrypted: encryptSecret("123456789012"), accountNumberLast4: "9012", ifsc: "HDFC0001234", verifiedAt: new Date(), bankName: "HDFC" } },
     },
   });
   organizerIds.push(organizer.id);

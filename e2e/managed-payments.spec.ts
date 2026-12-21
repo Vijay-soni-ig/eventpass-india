@@ -113,6 +113,17 @@ test("an organizer without a payment account lets ExhibitTix collect, adds a ban
     expect(state.organizers[0].mode).toBe("PLATFORM_MANAGED");
     expect(state.organizers[0].balance.pending).toBeGreaterThan(0);
     expect(state.organizers[0].balance.available).toBe(0);
+
+    // --- Identity check: no payouts until ExhibitTix has verified the organizer and matched the bank account ------
+    await expect(page.getByText(/still verifying your organizer details/)).toBeVisible();
+    const organizerId = state.organizers[0].organizer.id as string;
+    const waiting = await (await request.get("/api/platform/payouts/bank-accounts", { headers: withToken(adminToken) })).json();
+    expect(waiting.accounts.some((account: { organizerId: string; accountNumberMasked: string }) => account.organizerId === organizerId && account.accountNumberMasked === "XXXXXX9012")).toBe(true);
+    expect((await request.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, { headers: withToken(adminToken), data: {} })).status()).toBe(200);
+    expect((await request.patch(`/api/platform/organizers/${organizerId}/kyc`, { headers: withToken(adminToken), data: { verified: true } })).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByText("Your payouts")).toBeVisible();
+    await expect(page.getByText(/still verifying your organizer details|checking that your bank account/)).toHaveCount(0);
   } finally {
     await setManagedPayments(request, adminToken, false);
   }
@@ -141,4 +152,19 @@ test("a platform admin pays a waiting payout request and records the bank refere
   await requests.getByRole("combobox", { name: "Filter payout requests" }).click();
   await page.getByRole("option", { name: "Paid", exact: true }).click();
   await expect(requests.getByRole("row", { name: /E2E Managed Organizer/ })).toContainText("Ref UTR-E2E-1");
+});
+
+test("a platform admin sees a bank account that still needs checking and confirms it", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const adminToken = await login(request, "platform.admin@eventpass.test");
+  await signIn(page, adminToken);
+  await page.goto("/platform/payouts");
+  const checks = page.getByRole("region", { name: "Bank accounts to check" });
+  await expect(checks).toBeVisible();
+  const row = checks.getByRole("row", { name: /E2E Managed Organizer/ });
+  await expect(row).toContainText("E2E Holder");
+  await expect(row).toContainText("XXXXXX4321");
+  await row.getByRole("button", { name: "Name matches, confirm" }).click();
+  await expect(page.getByText(/bank account is confirmed/)).toBeVisible();
+  await expect(checks.getByRole("row", { name: /E2E Managed Organizer/ })).toHaveCount(0);
 });

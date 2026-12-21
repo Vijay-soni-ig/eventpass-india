@@ -61,8 +61,9 @@ async function newOrganizer(label: string, managed = true, withBank = true) {
     data: {
       name: `Ledger ${label} ${ts}`,
       paymentCollectionMode: managed ? "PLATFORM_MANAGED" : "OWN_GATEWAY",
+      kycStatus: "verified",
       ...(withBank
-        ? { payoutAccount: { create: { accountHolderName: "Test Holder", accountNumberEncrypted: encryptSecret("123456789012"), accountNumberLast4: "9012", ifsc: "HDFC0001234", bankName: "HDFC" } } }
+        ? { payoutAccount: { create: { accountHolderName: "Test Holder", accountNumberEncrypted: encryptSecret("123456789012"), accountNumberLast4: "9012", ifsc: "HDFC0001234", verifiedAt: new Date(), bankName: "HDFC" } } }
         : {}),
     },
   });
@@ -293,3 +294,30 @@ test("the weekly run asks for the whole balance once a week, only for organizers
   assert.deepEqual(await runAutoPayouts(), { created: 0, skipped: 0, failed: 0 });
 });
 
+
+test("a payout needs a verified organizer and a bank account an admin has checked; changing the account starts over", async () => {
+  await setSettings({ managedPaymentsEnabled: true, payoutHoldDays: 0, minimumPayoutAmount: 500 });
+  const org = await newOrganizer("identity");
+  await postSaleCredit(prisma, (await newPayment(org.id)).id);
+  const ask = () => requestPayout({ organizerId: org.id, userId: null, amount: 600 });
+  const codeOf = async () => (await ask().then(() => null, (error: LedgerError) => error.code));
+
+  await prisma.organizer.update({ where: { id: org.id }, data: { kycStatus: "pending" } });
+  assert.equal(await codeOf(), "ORGANIZER_NOT_VERIFIED");
+
+  await prisma.organizer.update({ where: { id: org.id }, data: { kycStatus: "verified" } });
+  await prisma.organizerPayoutAccount.update({ where: { organizerId: org.id }, data: { verifiedAt: null } });
+  assert.equal(await codeOf(), "BANK_NOT_VERIFIED");
+
+  await prisma.organizerPayoutAccount.update({ where: { organizerId: org.id }, data: { verifiedAt: new Date() } });
+  assert.equal(await codeOf(), null, "verified organizer and bank account can request");
+
+  // The weekly run asks for nothing on behalf of an unverified account.
+  await setSettings({ managedPaymentsEnabled: true, payoutHoldDays: 0, minimumPayoutAmount: 100 });
+  const weekly = await newOrganizer("identity-weekly");
+  await prisma.organizer.update({ where: { id: weekly.id }, data: { autoPayoutEnabled: true } });
+  await postSaleCredit(prisma, (await newPayment(weekly.id)).id);
+  await prisma.organizerPayoutAccount.update({ where: { organizerId: weekly.id }, data: { verifiedAt: null } });
+  await runAutoPayouts();
+  assert.equal(await prisma.organizerPayout.count({ where: { organizerId: weekly.id } }), 0);
+});
