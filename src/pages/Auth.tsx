@@ -30,7 +30,7 @@ const Auth = () => {
     // Platform admins have a dedicated control plane. Do not let a stale or
     // organizer-scoped redirect target send the platform-admin account into
     // the organizer workspace after authentication.
-    if (authUser.platformRole === "super_admin") {
+    if (authUser.platformRole) {
       return redirectTarget?.startsWith("/platform") ? redirectTarget : "/platform";
     }
     return redirectTarget ?? resolveHomeRoute(authUser.roles);

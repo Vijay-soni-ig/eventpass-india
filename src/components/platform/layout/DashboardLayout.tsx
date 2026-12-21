@@ -80,14 +80,25 @@ const mobileNavItems: NavItem[] = [
   { label: "Settings", icon: Settings, path: "/platform/settings" },
 ];
 
+// Mirrors server/src/lib/platformRoles.ts: what each staff role does not see. The API is what enforces it.
+const HIDDEN_FOR_ROLE: Record<"support" | "finance", string[]> = {
+  support: ["/platform/admins", "/platform/settings", "/platform/payouts", "/platform/pricing", "/platform/plans", "/platform/money"],
+  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access"],
+};
+
+export function navForRole(items: NavItem[], role: string | null | undefined): NavItem[] {
+  if (role !== "support" && role !== "finance") return items;
+  return items.filter((item) => !HIDDEN_FOR_ROLE[role].some((p) => item.path === p || item.path.startsWith(`${p}/`)));
+}
+
 export function DashboardLayout() {
   const { user } = useAuth();
   const workspaceName = user?.fullName || "Platform Admin";
 
   return (
     <Shell
-      navItems={platformNavItems}
-      mobileNavItems={mobileNavItems}
+      navItems={navForRole(platformNavItems, user?.platformRole)}
+      mobileNavItems={navForRole(mobileNavItems, user?.platformRole)}
       homePath={HOME_PATH}
       brandLabel="ExhibitTix Platform"
       workspaceName={workspaceName}

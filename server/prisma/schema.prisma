@@ -19,6 +19,10 @@ enum UserType {
 
 enum PlatformRole {
   super_admin
+  /// Staff: reads the admin area, works support tickets. No money, settings or admin management.
+  support
+  /// Staff: reads the admin area, works refunds, payouts and disputes. No settings, support or admin management.
+  finance
 }
 
 model User {

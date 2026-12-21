@@ -259,7 +259,7 @@ router.post("/login/2fa", authRateLimit, async (req, res) => {
 });
 
 function requireAdminForTwoFactor(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) {
-  if (req.user?.platformRole !== "super_admin") return res.status(403).json({ error: "Two-factor sign-in is for platform administrators." });
+  if (!req.user?.platformRole) return res.status(403).json({ error: "Two-factor sign-in is for platform administrators." });
   next();
 }
 
@@ -686,7 +686,7 @@ const changeEmailSchema = changeEmailSendSchema.extend({ code: z.string().trim()
 async function checkEmailChange(userId: string, newEmail: string, password: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, status: 401, body: { error: "Please sign in again." } } as const;
-  if (user.platformRole === "super_admin") {
+  if (user.platformRole) {
     return { ok: false, status: 403, body: { error: "Platform administrator emails can't be changed here." } } as const;
   }
   if (!(await compareLoginPassword(password, user.passwordHash))) {

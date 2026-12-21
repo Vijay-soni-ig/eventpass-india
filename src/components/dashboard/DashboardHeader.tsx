@@ -27,7 +27,7 @@ export function DashboardHeader({ onMenuToggle, workspaceName, profilePath, sett
     const query = search.trim().toLowerCase();
     if (!query) return;
 
-    const isPlatformAdmin = user?.platformRole === "super_admin";
+    const isPlatformAdmin = !!user?.platformRole;
     const isExhibitor = user?.userType === "exhibitor";
 
     const destination = isPlatformAdmin

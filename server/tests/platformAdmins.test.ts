@@ -90,3 +90,41 @@ test("reset 2FA and remove: not yourself, sessions end, the last admin stays", a
   assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: second.id } })).platformRole, null);
   assert.equal((await call(admin, "POST", `/api/platform/admins/${second.id}/remove`, { password: PASSWORD, reason: "remove again" })).status, 404);
 });
+
+test("support and finance staff: can read, can change only their own area, cannot manage admins or settings", async () => {
+  const admin = await login(baseUrl, "platform.admin@eventpass.test");
+  const support = await signup("support");
+  const finance = await signup("finance");
+  for (const [who, role] of [[support, "support"], [finance, "finance"]] as const) {
+    const granted = await call(admin, "POST", "/api/platform/admins", { email: who.email, password: PASSWORD, reason: `Give ${role} access`, role });
+    assert.equal(granted.status, 201, await granted.clone().text());
+  }
+  const s = (await login(baseUrl, support.email)) ;
+  const f = (await login(baseUrl, finance.email));
+
+  // Reads: both can open the dashboard; each is kept out of the other's private areas.
+  assert.equal((await call(s, "GET", "/api/platform/dashboard")).status, 200);
+  assert.equal((await call(f, "GET", "/api/platform/dashboard")).status, 200);
+  assert.equal((await call(s, "GET", "/api/platform/support")).status, 200);
+  assert.equal((await call(f, "GET", "/api/platform/support")).status, 403, "finance does not see support tickets");
+  assert.equal((await call(f, "GET", "/api/platform/money/issues")).status, 200);
+  assert.equal((await call(s, "GET", "/api/platform/money/issues")).status, 403, "support does not see money");
+  assert.equal((await call(s, "GET", "/api/platform/payouts")).status, 403);
+  // Changes: only inside their own area.
+  assert.equal((await call(s, "PATCH", "/api/platform/settings", { platformName: "Hacked" })).status, 403);
+  assert.equal((await call(f, "PATCH", "/api/platform/settings", { platformName: "Hacked" })).status, 403);
+  assert.equal((await call(s, "PATCH", "/api/platform/organizers/anything/suspend", { suspended: true, reason: "support tries it" })).status, 403);
+  assert.equal((await call(f, "PATCH", "/api/platform/organizers/anything/kyc", { verified: true, reason: "finance tries it" })).status, 403);
+  assert.equal((await call(s, "POST", "/api/platform/money/payments/x/refund", { reasonNote: "support refund", idempotencyKey: "k" })).status, 403);
+  // Neither can manage admins, even themselves.
+  assert.equal((await call(s, "GET", "/api/platform/admins")).status, 403);
+  assert.equal((await call(f, "POST", "/api/platform/admins", { email: support.email, password: PASSWORD, reason: "promote myself", role: "super_admin" })).status, 403);
+
+  // Role change: full admin only, ends sessions, and the last full admin can't be demoted.
+  const changed = await call(admin, "POST", `/api/platform/admins/${support.id}/role`, { password: PASSWORD, reason: "Moving to finance", role: "finance" });
+  assert.equal(changed.status, 200, await changed.clone().text());
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: support.id } })).platformRole, "finance");
+  assert.equal((await call(s, "GET", "/api/platform/dashboard")).status, 401, "old session ended");
+  const adminRow = await prisma.user.findUniqueOrThrow({ where: { email: "platform.admin@eventpass.test" } });
+  assert.equal((await call(admin, "POST", `/api/platform/admins/${adminRow.id}/role`, { password: PASSWORD, reason: "demote myself", role: "support" })).status, 409, "not yourself");
+});
