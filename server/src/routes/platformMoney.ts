@@ -157,6 +157,17 @@ router.post("/refund-requests/:id/decision", platformAdminMutationRateLimit, asy
   }
 });
 
+/** The tickets of a ticket-order payment, so an admin can refund a single one. Empty for stall payments. */
+router.get("/payments/:paymentId/tickets", async (req, res) => {
+  const order = await prisma.eventTicketOrder.findUnique({
+    where: { paymentId: req.params.paymentId },
+    select: { tickets: { orderBy: { issuedAt: "asc" }, select: { id: true, attendeeName: true, status: true, seatLabel: true, eventTicketType: { select: { name: true } } } } },
+  });
+  res.json({
+    tickets: (order?.tickets ?? []).map((t) => ({ id: t.id, attendeeName: t.attendeeName, status: t.status, seatLabel: t.seatLabel, typeName: t.eventTicketType.name })),
+  });
+});
+
 const refundSchema = z.object({
   amount: z.number().positive().optional(),
   reasonNote: z.string().trim().min(5, "Say why this refund is being made").max(500),

@@ -70,11 +70,20 @@ export function useDecideRefundRequest() {
 export function useAdminRefundPayment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ paymentId, ...body }: { paymentId: string; amount?: number; reasonNote: string; idempotencyKey: string }) =>
+    mutationFn: ({ paymentId, ...body }: { paymentId: string; amount?: number; reasonNote: string; idempotencyKey: string; eventTicketId?: string }) =>
       api.post<{ refund: { id: string; status: string } }>(`/api/platform/money/payments/${paymentId}/refund`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: KEY });
       queryClient.invalidateQueries({ queryKey: ["platform-payments"] });
     },
+  });
+}
+
+export interface PaymentTicket { id: string; attendeeName: string; status: string; seatLabel: string | null; typeName: string }
+
+export function usePaymentTickets(paymentId: string) {
+  return useQuery({
+    queryKey: [...KEY, "payment-tickets", paymentId],
+    queryFn: () => api.get<{ tickets: PaymentTicket[] }>(`/api/platform/money/payments/${paymentId}/tickets`).then((r) => r.tickets),
   });
 }

@@ -386,6 +386,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_SEAT_CHANGED: { eventType: "EVENT_SEAT_CHANGED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SEAT_LOST: { eventType: "EVENT_SEAT_LOST", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HELD_BY_ADMIN: { eventType: "EVENT_HELD_BY_ADMIN", resolveRecipients: resolveEventModerationRecipients },
+  ORGANIZER_SUSPENDED: { eventType: "ORGANIZER_SUSPENDED", resolveRecipients: resolveEventModerationRecipients },
+  ORGANIZER_REACTIVATED: { eventType: "ORGANIZER_REACTIVATED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HOLD_RELEASED: { eventType: "EVENT_HOLD_RELEASED", resolveRecipients: resolveEventModerationRecipients },
   PAYOUT_PAID: { eventType: "PAYOUT_PAID", resolveRecipients: resolvePayoutRecipients },
   PAYOUT_DECLINED: { eventType: "PAYOUT_DECLINED", resolveRecipients: resolvePayoutRecipients },
