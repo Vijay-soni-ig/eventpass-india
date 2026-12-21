@@ -6,6 +6,9 @@ RUN npm ci
 COPY . .
 ARG VITE_API_URL
 ENV VITE_API_URL=${VITE_API_URL}
+# Optional https link to the public status page; the footer shows it only when set.
+ARG VITE_STATUS_PAGE_URL=""
+ENV VITE_STATUS_PAGE_URL=${VITE_STATUS_PAGE_URL}
 RUN npm run build
 # A copy of the app shell that nginx serves with a 404 status for URLs that are not pages (see nginx.conf).
 RUN cp dist/index.html dist/app-not-found.html && node scripts/generate-known-routes.mjs /app/00-known-routes.conf

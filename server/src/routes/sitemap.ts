@@ -40,6 +40,7 @@ export const MARKETING_SITEMAP_PATHS = [
   "/terms",
   "/refund-policy",
   "/grievance",
+  "/changelog",
 ] as const;
 
 /** The guides list and each published guide. Empty until a guide is published (see publishedGuides.ts). */

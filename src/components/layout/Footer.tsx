@@ -5,6 +5,7 @@ import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { CurrencyPicker } from "@/components/ui/currency-picker";
 import { publishedGuides } from "@/lib/guides";
+import { STATUS_PAGE_URL } from "@/lib/statusPage";
 
 const Footer = () => {
   const { user } = useAuth();
@@ -65,6 +66,10 @@ const Footer = () => {
               <li><Link to="/about" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">About us</Link></li>
               <li><Link to="/terms" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Terms of service</Link></li>
               <li><Link to="/privacy" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Privacy policy</Link></li>
+              <li><Link to="/changelog" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">What's new</Link></li>
+              {STATUS_PAGE_URL && (
+                <li><a href={STATUS_PAGE_URL} target="_blank" rel="noreferrer" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Service status<span className="sr-only"> (opens in a new tab)</span></a></li>
+              )}
               <li><Link to="/grievance" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Grievance redressal</Link></li>
             </ul>
           </div>

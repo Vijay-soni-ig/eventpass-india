@@ -6,6 +6,7 @@ services:
       args:
         # The SPA calls the API on its own origin (nginx here serves only static files and /sitemap.xml).
         VITE_API_URL: ${VITE_API_URL:?VITE_API_URL is required (public https URL of the API, e.g. https://api.exhibittix.com)}
+        VITE_STATUS_PAGE_URL: ${VITE_STATUS_PAGE_URL:-}
     restart: unless-stopped
     ports:
       - "80:80"

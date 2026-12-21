@@ -56,3 +56,12 @@ test.describe("newsletter sign-up", () => {
     await expect(page.getByText("Link not valid")).toBeVisible();
   });
 });
+
+test.describe("changelog", () => {
+  test("lists dated changes, newest first", async ({ page }) => {
+    await page.goto("/changelog");
+    await expect(page.getByRole("heading", { name: "What's new on ExhibitTix", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Guides and step-by-step help", level: 2 })).toBeVisible();
+    await expect(page.locator("main time").first()).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
+  });
+});
