@@ -4501,3 +4501,26 @@ model PlatformBroadcast {
   @@index([audience, createdAt])
   @@map("platform_broadcasts")
 }
+
+/// Text a Super Admin wrote to replace a built-in legal page (terms, privacy, refund-policy). No row = built-in text shows.
+model SitePage {
+  slug            String   @id
+  body            String
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedByUserId String   @map("updated_by_user_id")
+
+  @@map("site_pages")
+}
+
+/// Every saved version of a site page, newest last, so an edit can be compared or restored.
+model SitePageRevision {
+  id             String   @id @default(uuid())
+  slug           String
+  body           String
+  editedByUserId String   @map("edited_by_user_id")
+  note           String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([slug, createdAt])
+  @@map("site_page_revisions")
+}
