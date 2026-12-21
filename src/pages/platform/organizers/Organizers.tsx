@@ -12,6 +12,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
+import { toast } from "sonner";
+import { Download } from "lucide-react";
+import { exportOrganizersCsv } from "@/lib/platformExports";
 import { usePlatformOrganizersPage, type PlatformOrganizerFilters } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
 
@@ -30,13 +33,28 @@ export default function PlatformOrganizers() {
     limit: pageSize,
   };
   const { data, isLoading, isError, refetch } = usePlatformOrganizersPage(filters);
+  const [exporting, setExporting] = useState(false);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (filters.search) params.set("search", filters.search);
+      if (filters.suspended !== undefined) params.set("suspended", String(filters.suspended));
+      if (filters.kycStatus) params.set("kycStatus", filters.kycStatus);
+      toast.success(`Exported ${(await exportOrganizersCsv(params)).toLocaleString("en-IN")} organizers`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't export organizers");
+    } finally {
+      setExporting(false);
+    }
+  };
   const organizers = data?.organizers ?? [];
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
 
   return (
     <div className="space-y-6">
       <PlatformBreadcrumb page="Organizers" />
-      <PageHeader title="Organizers" description="Every organizer tenant on the platform" />
+      <PageHeader title="Organizers" description="Every organizer tenant on the platform" actions={<Button variant="outline" onClick={handleExport} disabled={exporting || (data?.total ?? 0) === 0}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}</Button>} />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">

@@ -22,6 +22,8 @@ import {
   Receipt,
   GalleryHorizontal,
   AlertTriangle,
+  Search,
+  Mail,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
@@ -59,10 +61,12 @@ export const platformNavItems: NavItem[] = [
   { label: "Fees & pricing", icon: Percent, path: "/platform/pricing", section: "Money & plans" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports", section: "Money & plans" },
 
+  { label: "Find anything", icon: Search, path: "/platform/lookup", section: "Support & privacy" },
   { label: "Support", icon: LifeBuoy, path: "/platform/support", section: "Support & privacy" },
   { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests", section: "Support & privacy" },
 
   { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs", section: "System" },
+  { label: "Early access", icon: Mail, path: "/platform/early-access", section: "System" },
   { label: "Administrators", icon: ShieldCheck, path: "/platform/admins", section: "System" },
   { label: "System settings", icon: Settings, path: "/platform/settings", section: "System" },
 ];

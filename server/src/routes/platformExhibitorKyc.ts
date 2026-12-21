@@ -123,6 +123,8 @@ router.get("/:id/kyc-documents/:documentId/download", async (req, res) => {
     select: { id: true, name: true, fileUrl: true },
   });
   if (!document) return res.status(404).json({ error: "KYC document not found" });
+  // Identity and business documents: record who opened which one.
+  await logAudit({ actorUserId: req.user!.id, action: "platform.kyc_document_viewed", entityType: "Document", entityId: document.id, metadata: { exhibitorBusinessId: req.params.id } });
   try {
     const object = document.fileUrl.startsWith("s3://") || document.fileUrl.startsWith("local://") ? await getStoredObject(document.fileUrl) : await (async () => { const filename = path.basename(new URL(document.fileUrl).pathname); return { body: await fs.promises.readFile(resolveLocalUploadPath(path.join("exhibitor-documents", filename))), contentType: undefined as string | undefined }; })();
     const safeName = document.name.replace(/[\\/"\r\n]/g, "_").slice(0, 180) || "kyc-document";

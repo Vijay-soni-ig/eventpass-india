@@ -20,6 +20,6 @@ describe("platform admin menu", () => {
   it("lists every screen exactly once", () => {
     const paths = platformNavItems.map((i) => i.path);
     expect(new Set(paths).size).toBe(paths.length);
-    expect(paths).toHaveLength(26);
+    expect(paths).toHaveLength(28);
   });
 });
