@@ -3,7 +3,7 @@ import { MarketingHero } from "@/components/layout/MarketingHero";
 import { Link } from "react-router-dom";
 import { 
   Search, Ticket, CreditCard, Calendar, Shield, Building2, 
-  HelpCircle, ChevronRight, Phone, Mail
+  HelpCircle, ChevronRight, Phone, Mail, BookOpen
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ import { buildFaqJsonLd } from "@/lib/faqSchema";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
+import { HELP_ARTICLES, helpArticlePath } from "@/content/help";
 
 // In-page anchors ("#faqs") need a plain <a>; everything else is a router link.
 const CategoryLink = ({ to, children }: { to: string; children: React.ReactNode }) =>
@@ -59,6 +60,12 @@ const HelpCenter = () => {
       title: "For exhibitors",
       description: "Listing events, managing bookings, and analytics",
       link: "/how-exhibitions-work",
+    },
+    {
+      icon: BookOpen,
+      title: "Step-by-step help",
+      description: "How to create, publish, reuse and cancel events, and book a stall",
+      link: "#how-to",
     },
     {
       icon: HelpCircle,
@@ -113,6 +120,12 @@ const HelpCenter = () => {
   const popularFaqs = normalizedQuery
     ? allFaqs.filter((faq) => (faq.question + " " + faq.answer).toLowerCase().includes(normalizedQuery))
     : allFaqs;
+
+  const articleText = (a: (typeof HELP_ARTICLES)[number]) =>
+    (a.title + " " + a.description + " " + a.blocks.map((b) => ("items" in b ? b.items.join(" ") : b.text)).join(" ")).toLowerCase();
+  const matchingArticles = normalizedQuery
+    ? HELP_ARTICLES.filter((a) => articleText(a).includes(normalizedQuery))
+    : HELP_ARTICLES;
 
   return (
     <div className="min-h-screen bg-background">
@@ -169,6 +182,32 @@ const HelpCenter = () => {
         </div>
       </section>
 
+      {/* How-to articles */}
+      {matchingArticles.length > 0 && (
+        <section id="how-to" className="section-padding bg-muted/30 scroll-mt-20" aria-labelledby="how-to-heading">
+          <div className="container mx-auto">
+            <h2 id="how-to-heading" className="section-title text-center mb-10">Step-by-step help</h2>
+            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {matchingArticles.map((article) => (
+                <li key={article.slug}>
+                  <Link to={helpArticlePath(article.slug)} className="block h-full">
+                    <Card className="card-premium group h-full">
+                      <CardContent className="p-6">
+                        <p className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                          {article.audience === "organizers" ? "Organizers" : "Exhibitors"}
+                        </p>
+                        <h3 className="font-semibold group-hover:text-primary">{article.title}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{article.description}</p>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       {/* Popular FAQs */}
       <section id="faqs" className="section-padding bg-muted/30 scroll-mt-20">
         <div className="container mx-auto">
@@ -178,7 +217,7 @@ const HelpCenter = () => {
           </div>
 
           <div className="max-w-3xl mx-auto">
-            {popularFaqs.length === 0 && (
+            {popularFaqs.length === 0 && matchingArticles.length === 0 && (
               <p className="text-center text-muted-foreground" role="status">
                 No answers match "{searchQuery.trim()}". Try different words, or{" "}
                 <Link to="/contact" className="text-primary hover:underline">contact our support team</Link>.

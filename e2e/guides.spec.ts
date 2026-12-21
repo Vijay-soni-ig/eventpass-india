@@ -21,3 +21,20 @@ test.describe("organizer guides", () => {
     await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
   });
 });
+
+test.describe("help centre articles", () => {
+  test("the help page lists step-by-step articles and one opens", async ({ page }) => {
+    await page.goto("/help");
+    await expect(page.getByRole("heading", { name: "Step-by-step help", level: 2 })).toBeVisible();
+    await page.getByRole("link", { name: /Create and publish your first event/ }).click();
+    await expect(page).toHaveURL(/\/help\/create-and-publish-an-event$/);
+    await expect(page.getByRole("heading", { name: "Create and publish your first event", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Contact support" })).toBeVisible();
+  });
+
+  test("help search finds articles as well as FAQs", async ({ page }) => {
+    await page.goto("/help");
+    await page.getByLabel("Search help articles").fill("duplicate");
+    await expect(page.getByRole("link", { name: /Reuse an event you ran before/ })).toBeVisible();
+  });
+});

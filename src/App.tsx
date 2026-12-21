@@ -162,6 +162,7 @@ const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
 const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const Grievance = lazy(() => import("./pages/Grievance"));
+const HelpArticlePage = lazy(() => import("./pages/HelpArticle"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -362,6 +363,7 @@ const App = () => (
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
                 <Route path="/help" element={<HelpCenter />} />
+                <Route path="/help/:slug" element={<HelpArticlePage />} />
                 <Route path="/how-booking-works" element={<HowTicketBookingWorks />} />
                 <Route path="/how-exhibitions-work" element={<HowExhibitionsWork />} />
                 <Route path="/refund-policy" element={<RefundPolicy />} />
