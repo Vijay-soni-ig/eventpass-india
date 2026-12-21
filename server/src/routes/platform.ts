@@ -832,6 +832,7 @@ router.get("/organizers/:id/payments", async (req, res) => {
       planPurchase: { select: { id: true, plan: { select: { name: true } }, organizer: { select: { name: true } } } },
       addOnPurchase: { select: { id: true, kind: true, quantityAdded: true, organizer: { select: { name: true } } } },
       homepageBanner: { select: { id: true, event: { select: { title: true } } } },
+      featuredListing: { select: { id: true, event: { select: { title: true } } } },
     },
     orderBy: { createdAt: "desc" },
     take: 300,
@@ -1669,6 +1670,7 @@ router.get("/payments", async (req, res) => {
         planPurchase: { select: { id: true, plan: { select: { name: true } }, organizer: { select: { name: true } } } },
         addOnPurchase: { select: { id: true, kind: true, quantityAdded: true, organizer: { select: { name: true } } } },
         homepageBanner: { select: { id: true, event: { select: { title: true } } } },
+        featuredListing: { select: { id: true, event: { select: { title: true } } } },
       },
       orderBy: { createdAt: "desc" },
       skip: (currentPage - 1) * size,
@@ -1689,6 +1691,7 @@ function describePayment(payment: {
   planPurchase: { plan: { name: string }; organizer: { name: string } } | null;
   addOnPurchase?: { kind: string; quantityAdded: number; organizer: { name: string } } | null;
   homepageBanner: { event: { title: string } } | null;
+  featuredListing?: { event: { title: string } } | null;
 }): { kind: "ticket" | "stall" | "plan" | "banner" | null; forName: string | null } {
   if (payment.eventTicketOrder) return { kind: "ticket", forName: payment.eventTicketOrder.event.exhibition?.name ?? payment.eventTicketOrder.event.title };
   if (payment.stallBooking) return { kind: "stall", forName: payment.stallBooking.exhibition.name };
@@ -1698,6 +1701,7 @@ function describePayment(payment: {
     return { kind: "plan", forName: `Add-on: +${payment.addOnPurchase.quantityAdded} ${what[payment.addOnPurchase.kind] ?? "add-on"} · ${payment.addOnPurchase.organizer.name}` };
   }
   if (payment.homepageBanner) return { kind: "banner", forName: `Homepage banner · ${payment.homepageBanner.event.title}` };
+  if (payment.featuredListing) return { kind: "banner", forName: `Featured listing · ${payment.featuredListing.event.title}` };
   return { kind: null, forName: null };
 }
 

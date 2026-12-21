@@ -3,6 +3,8 @@ import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
 import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
+import { liveFeaturedWhere } from "../lib/featuredSettlement";
+import { MAX_FEATURED_FIRST } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -1384,8 +1386,25 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     const rowById = new Map(rows.map((row) => [row.id, row]));
     events = pageIds.map((id) => rowById.get(id)).filter((row): row is (typeof rows)[number] => Boolean(row));
   } else {
-    events = await prisma.event.findMany({
-      where,
+    // Paid Featured events come first in the default (soonest) upcoming list, a few at most, so they cannot bury the rest.
+    // They are taken out of the normal order and put in front, and the paging below accounts for them.
+    let featuredFirst: Array<Prisma.EventGetPayload<{ select: typeof listSelect }>> = [];
+    if (sort === "soonest" && when !== "past") {
+      const live = await prisma.featuredListing.findMany({
+        where: { AND: [liveFeaturedWhere(), { event: { is: where } }] },
+        select: { eventId: true },
+        distinct: ["eventId"],
+        take: Math.min(MAX_FEATURED_FIRST, limit),
+      });
+      if (live.length > 0) {
+        featuredFirst = await prisma.event.findMany({ where: { AND: [where, { id: { in: live.map((l) => l.eventId) } }] }, select: listSelect, orderBy: { startDate: "asc" } });
+      }
+    }
+    const skipFeatured = featuredFirst.length;
+    const restWhere: Prisma.EventWhereInput = skipFeatured > 0 ? { AND: [where, { id: { notIn: featuredFirst.map((e) => e.id) } }] } : where;
+    const offset = (page - 1) * limit;
+    const rest = await prisma.event.findMany({
+      where: restWhere,
       select: listSelect,
       orderBy: sort === "newest"
         ? { createdAt: "desc" }
@@ -1394,10 +1413,14 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
           : when === "past"
             ? { startDate: "desc" }
             : { startDate: "asc" },
-      skip: (page - 1) * limit,
-      take: limit,
+      skip: Math.max(0, offset - skipFeatured),
+      take: page === 1 ? Math.max(0, limit - skipFeatured) : limit,
     });
+    events = page === 1 ? [...featuredFirst, ...rest].slice(0, Math.max(limit, 0)) : rest;
   }
+  const featuredNow = events.length
+    ? new Set((await prisma.featuredListing.findMany({ where: { AND: [liveFeaturedWhere(), { eventId: { in: events.map((e) => e.id) } }] }, select: { eventId: true } })).map((l) => l.eventId))
+    : new Set<string>();
 
   // Exhibitor discovery also shows what a stall costs and how many are left.
   const stallSummaries = exhibitorEligible
@@ -1418,6 +1441,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const interestByEvent = new Map(interestGroups.map((group) => [group.eventId, group._count._all]));
   const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
+    featured: featuredNow.has(event.id),
     interestedCount: interestByEvent.get(event.id) ?? 0,
     savedCount: event.exhibition ? savedByExhibition.get(event.exhibition.id) ?? 0 : 0,
     ticketSummary: ticketSummaries.get(event.id) ?? null,

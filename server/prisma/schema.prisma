@@ -205,6 +205,7 @@ model Organizer {
   follows               OrganizerFollow[]
   galleryMedia          OrganizerGalleryMedia[]
   homepageBanners       HomepageBanner[]
+  featuredListings      FeaturedListing[]
   notifications         Notification[]
   venues                Venue[]
   whatsAppCampaigns     WhatsAppCampaign[]
@@ -2026,6 +2027,7 @@ model Payment {
   planPurchase           PlanPurchase?
   addOnPurchase          AddOnPurchase?
   homepageBanner         HomepageBanner?
+  featuredListing        FeaturedListing?
 
   @@index([status])
   @@index([providerOrderId])
@@ -2524,6 +2526,46 @@ enum VisitorEventInteractionType {
   RECOMMENDATION_NOT_INTERESTED
 }
 
+enum FeaturedListingStatus {
+  /// Created and waiting for the organizer to pay; becomes ACTIVE only once the payment is verified.
+  AWAITING_PAYMENT
+  ACTIVE
+  /// The payment window passed without payment, or the paid run ended.
+  EXPIRED
+  /// Paid, then the money was returned. No longer featured.
+  REFUNDED
+}
+
+/// A paid "Featured" listing: for a fixed number of days the event shows a Featured badge and comes first in the public
+/// events list (date sort). The price is fixed server-side from the pack when it is bought; the run starts when the
+/// payment is verified. ExhibitTix collects the fee itself, like a plan.
+model FeaturedListing {
+  id          String                @id @default(uuid())
+  organizerId String
+  organizer   Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  status      FeaturedListingStatus @default(AWAITING_PAYMENT)
+  days        Int
+  amount      Decimal               @db.Decimal(10, 2)
+  currency    String                @default("INR")
+  startsAt    DateTime?
+  endsAt      DateTime?
+  payBy       DateTime?
+  payerUserId String?
+  paymentId   String?               @unique
+  payment     Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paidAt      DateTime?
+  refundedAt  DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  @@index([status, startsAt, endsAt])
+  @@index([eventId, status])
+  @@index([organizerId, status])
+  @@map("featured_listings")
+}
+
 enum HomepageBannerStatus {
   PENDING
   APPROVED
@@ -2690,6 +2732,7 @@ model Event {
   eventLeads                  EventLead[]
   participants                EventParticipant[]
   homepageBanners             HomepageBanner[]
+  featuredListings            FeaturedListing[]
   participantContacts         EventParticipantContact[]
   sessions                    EventSession[]
   sponsorPackages             EventSponsorPackage[]

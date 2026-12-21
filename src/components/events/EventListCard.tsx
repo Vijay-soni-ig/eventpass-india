@@ -22,6 +22,7 @@ export interface EventCardData {
   ticketSummary?: Parameters<typeof ticketPriceLabel>[0];
   savedCount?: number;
   interestedCount?: number;
+  featured?: boolean;
 }
 
 function dateBadge(value: string | null): { day: string; month: string } | null {
@@ -65,6 +66,11 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
               <span className="font-display text-lg font-semibold leading-none">{badge.day}</span>
               <span className="mt-0.5 text-xs font-semibold tracking-wide text-muted-foreground">{badge.month}</span>
             </div>
+          )}
+          {event.featured && (
+            <span className="absolute right-3 top-3 rounded-full border border-warning/40 bg-background/95 px-2.5 py-1 text-xs font-semibold text-warning-ink shadow-sm backdrop-blur" data-testid="event-card-featured">
+              Featured
+            </span>
           )}
           <span className="absolute bottom-3 left-3 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur">
             {event.category?.name ?? eventTypeLabel(event.eventType)}

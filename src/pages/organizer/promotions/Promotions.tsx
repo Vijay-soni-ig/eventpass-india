@@ -16,6 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FeaturedListingSection } from "@/components/organizer/FeaturedListingSection";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
@@ -507,6 +508,8 @@ export default function Promotions() {
           })}
         </div>
       )}
+
+      <FeaturedListingSection />
 
       <RequestDialog open={requestOpen} onOpenChange={setRequestOpen} />
 
