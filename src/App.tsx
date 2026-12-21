@@ -132,6 +132,9 @@ const PlatformVisitors = lazy(() => import("./pages/platform/Visitors"));
 const PlatformVisitorDetail = lazy(() => import("./pages/platform/visitors/VisitorDetail"));
 const PlatformPayments = lazy(() => import("./pages/platform/Payments"));
 const PlatformLookup = lazy(() => import("./pages/platform/Lookup"));
+const PlatformBroadcasts = lazy(() => import("./pages/platform/Broadcasts"));
+const PlatformNotificationLog = lazy(() => import("./pages/platform/NotificationLog"));
+const PlatformVenues = lazy(() => import("./pages/platform/Venues"));
 const PlatformEarlyAccess = lazy(() => import("./pages/platform/EarlyAccess"));
 const PlatformEvents = lazy(() => import("./pages/platform/Events"));
 const PlatformAdministrators = lazy(() => import("./pages/platform/Administrators"));
@@ -321,6 +324,9 @@ const App = () => (
                   <Route path="/platform/organizers/:id" element={<PlatformOrganizerDetail />} />
                   <Route path="/platform/events" element={<PlatformEvents />} />
                   <Route path="/platform/lookup" element={<PlatformLookup />} />
+                  <Route path="/platform/broadcasts" element={<PlatformBroadcasts />} />
+                  <Route path="/platform/notification-log" element={<PlatformNotificationLog />} />
+                  <Route path="/platform/venues" element={<PlatformVenues />} />
                   <Route path="/platform/early-access" element={<PlatformEarlyAccess />} />
                   <Route path="/platform/exhibitions" element={<PlatformExhibitions />} />
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />

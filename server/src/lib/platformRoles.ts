@@ -10,8 +10,8 @@ export type PlatformRoleName = "super_admin" | "support" | "finance";
 export const STAFF_ROLES: PlatformRoleName[] = ["support", "finance"];
 
 const HIDDEN: Record<"support" | "finance", string[]> = {
-  support: ["/admins", "/settings", "/payouts", "/pricing-versions", "/plan-catalogue", "/payment-reconciliation", "/money"],
-  finance: ["/admins", "/settings", "/support", "/data-requests", "/early-access"],
+  support: ["/admins", "/settings", "/payouts", "/pricing-versions", "/plan-catalogue", "/payment-reconciliation", "/money", "/broadcasts"],
+  finance: ["/admins", "/settings", "/support", "/data-requests", "/early-access", "/notification-log", "/broadcasts"],
 };
 
 const MAY_CHANGE: Record<"support" | "finance", string[]> = {

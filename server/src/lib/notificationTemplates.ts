@@ -432,6 +432,16 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  PLATFORM_ANNOUNCEMENT: {
+    key: "platform-announcement",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => ({
+      title: stringValue(payload, "title", "A message from ExhibitTix"),
+      body: stringValue(payload, "message", ""),
+      actionUrl: "/",
+    }),
+  },
   ORGANIZER_SUSPENDED: {
     key: "organizer-suspended",
     version: 1,

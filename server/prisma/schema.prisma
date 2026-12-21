@@ -957,6 +957,7 @@ enum NotificationType {
   EVENT_REVIEW_REJECTED
   EVENT_HOLD_RELEASED
   ORGANIZER_SUSPENDED
+  PLATFORM_ANNOUNCEMENT
   ORGANIZER_REACTIVATED
   EVENT_SEAT_CHANGED
   EVENT_SEAT_LOST
@@ -4485,4 +4486,18 @@ model OrganizerPayoutAccount {
   updatedAt              DateTime  @updatedAt
 
   @@map("organizer_payout_accounts")
+}
+
+/// A message the Super Admin sent to every organizer or every exhibitor (in-app and email). One row per send.
+model PlatformBroadcast {
+  id             String   @id @default(uuid())
+  audience       String
+  title          String
+  message        String
+  sentByUserId   String   @map("sent_by_user_id")
+  recipientCount Int      @map("recipient_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([audience, createdAt])
+  @@map("platform_broadcasts")
 }
