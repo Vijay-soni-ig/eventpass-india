@@ -10,7 +10,9 @@ const PHONE_PATTERN = /^[+()\d][\d\s\-()]{6,19}$/;
 const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal(""));
 
 const contactRequestSchema = z.object({
-  userType: z.enum(["visitor", "exhibitor"]),
+  userType: z.enum(["visitor", "exhibitor", "organizer"]),
+  // Which form sent it, so the support queue can tell general questions from integration requests.
+  source: z.enum(["contact_page", "integrations_page"]).default("contact_page"),
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
   phone: z.string().trim().regex(PHONE_PATTERN, "Enter a valid phone number").optional().or(z.literal("")),
@@ -24,8 +26,6 @@ const contactRequestSchema = z.object({
   // Honeypot: real visitors never see or fill this field, so any content means a bot.
   website: z.string().max(500).optional(),
 });
-
-const SOURCE = "contact_page";
 
 router.post("/contact-requests", contactRequestRateLimit, async (req, res) => {
   const parsed = contactRequestSchema.safeParse(req.body);
@@ -45,11 +45,12 @@ router.post("/contact-requests", contactRequestRateLimit, async (req, res) => {
       data: {
         kind: "support",
         subject: data.subject,
-        category: data.userType,
+        // There is no organizer ticket category, so organizers file under "other"; the message body still says who wrote.
+        category: data.userType === "organizer" ? "other" : data.userType,
         priority: "medium",
         requesterName: data.name,
         requesterEmail: email,
-        source: SOURCE,
+        source: data.source,
         utmSource: data.utmSource?.trim() || null,
         utmMedium: data.utmMedium?.trim() || null,
         utmCampaign: data.utmCampaign?.trim() || null,
@@ -70,7 +71,7 @@ router.post("/contact-requests", contactRequestRateLimit, async (req, res) => {
       action: "marketing.contact_request_created",
       entityType: "SupportTicket",
       entityId: ticket.id,
-      metadata: { kind: "support", source: SOURCE },
+      metadata: { kind: "support", source: data.source },
     });
 
     return res.status(201).json({ accepted: true });
