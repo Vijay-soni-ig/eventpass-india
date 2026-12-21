@@ -113,6 +113,7 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 - Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
 - A lost card dispute takes the organizer's share of the disputed amount out of their balance (ledger type ADJUSTMENT, note "Card dispute lost"), once per dispute and never more than their share after refunds. Open and won disputes change nothing.
 - Payouts need a KYC-verified organizer (Platform > Organizers) and a bank account an admin has checked (Platform > Payouts > "Bank accounts to check": compare the name on the account with the organizer and PAN). Saving or changing the account clears the check. The weekly run skips unchecked accounts.
+- Money is never payable before the payment has settled to our bank: a sale becomes available at the later of (event end + hold days) and (sale date + settlement days). Settlement days default to 3 (Razorpay T+2 plus a day of margin); set `PAYOUT_SETTLEMENT_DAYS` on the API to change it. Check the company bank balance still covers "What we owe organizers" before each payout.
 - A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.
 
 ## 11. Weekly payouts

@@ -68,12 +68,27 @@ export async function isManagedCollection(organizerId: string, db: Db = prisma):
   return settings.managedPaymentsEnabled && organizer?.paymentCollectionMode === "PLATFORM_MANAGED";
 }
 
-/** The day an event's money can first be paid out: its last day plus the hold, never earlier than now. */
-export function releaseDate(eventDate: Date | null | undefined, holdDays: number, now: Date = new Date()): Date {
+/**
+ * Days Razorpay needs to settle a card or UPI payment into our bank account (T+2, plus a day of margin for
+ * weekends and holidays). Money is not paid out before it has actually reached us. Override with
+ * PAYOUT_SETTLEMENT_DAYS; tests set it to 0.
+ */
+export function settlementDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.PAYOUT_SETTLEMENT_DAYS);
+  return env.PAYOUT_SETTLEMENT_DAYS !== undefined && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 3;
+}
+
+/**
+ * The day an event's money can first be paid out: its last day plus the hold, and never before the payment
+ * has settled to us (`settlementLagDays` after the sale, which is `now` when the sale is posted).
+ */
+export function releaseDate(eventDate: Date | null | undefined, holdDays: number, now: Date = new Date(), settlementLagDays: number = settlementDays()): Date {
   const base = eventDate && eventDate.getTime() > now.getTime() ? eventDate : now;
   // Dates are stored as whole days, so the event is over at the end of that day.
   const endOfEventDay = eventDate && eventDate.getTime() > now.getTime() ? new Date(base.getTime() + DAY_MS) : base;
-  return new Date(endOfEventDay.getTime() + holdDays * DAY_MS);
+  const afterHold = new Date(endOfEventDay.getTime() + holdDays * DAY_MS);
+  const settled = new Date(now.getTime() + settlementLagDays * DAY_MS);
+  return afterHold.getTime() >= settled.getTime() ? afterHold : settled;
 }
 
 /** The event (or exhibition) this payment was for, as the date it ends: the end date, else the start date. */
