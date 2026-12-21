@@ -25,6 +25,10 @@ import {
   Search,
   Mail,
   Newspaper,
+  Megaphone,
+  FileText,
+  BellRing,
+  MapPin,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
@@ -67,6 +71,10 @@ export const platformNavItems: NavItem[] = [
   { label: "Data requests", icon: ShieldCheck, path: "/platform/data-requests", section: "Support & privacy" },
 
   { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs", section: "System" },
+  { label: "Announcements", icon: Megaphone, path: "/platform/broadcasts", section: "System" },
+  { label: "Notification log", icon: BellRing, path: "/platform/notification-log", section: "System" },
+  { label: "Site pages", icon: FileText, path: "/platform/site-pages", section: "System" },
+  { label: "Venues", icon: MapPin, path: "/platform/venues", section: "System" },
   { label: "Early access", icon: Mail, path: "/platform/early-access", section: "System" },
   { label: "Newsletter", icon: Newspaper, path: "/platform/newsletter", section: "System" },
   { label: "Administrators", icon: ShieldCheck, path: "/platform/admins", section: "System" },
@@ -84,8 +92,8 @@ const mobileNavItems: NavItem[] = [
 
 // Mirrors server/src/lib/platformRoles.ts: what each staff role does not see. The API is what enforces it.
 const HIDDEN_FOR_ROLE: Record<"support" | "finance", string[]> = {
-  support: ["/platform/admins", "/platform/settings", "/platform/payouts", "/platform/pricing", "/platform/plans", "/platform/money"],
-  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access", "/platform/newsletter"],
+  support: ["/platform/admins", "/platform/settings", "/platform/payouts", "/platform/pricing", "/platform/plans", "/platform/money", "/platform/broadcasts", "/platform/site-pages"],
+  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access", "/platform/notification-log", "/platform/broadcasts", "/platform/site-pages", "/platform/newsletter"],
 };
 
 export function navForRole(items: NavItem[], role: string | null | undefined): NavItem[] {

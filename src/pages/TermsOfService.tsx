@@ -7,6 +7,7 @@ const TermsOfService = () => {
   const contact = useSiteContact(); // Super Admin > Settings; an unset address is not shown
   return (
     <LegalPage
+      slug="terms"
       title="Terms of service"
       seoTitle="Terms of Service | ExhibitTix"
       description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer."

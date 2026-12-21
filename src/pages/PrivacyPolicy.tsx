@@ -9,6 +9,7 @@ const PrivacyPolicy = () => {
   const contact = useSiteContact();
   return (
     <LegalPage
+      slug="privacy"
       title="Privacy policy"
       seoTitle="Privacy Policy | ExhibitTix"
       description="How ExhibitTix collects, uses and protects your personal information, and the rights you have."

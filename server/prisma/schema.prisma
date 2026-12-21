@@ -957,6 +957,7 @@ enum NotificationType {
   EVENT_REVIEW_REJECTED
   EVENT_HOLD_RELEASED
   ORGANIZER_SUSPENDED
+  PLATFORM_ANNOUNCEMENT
   ORGANIZER_REACTIVATED
   EVENT_SEAT_CHANGED
   EVENT_SEAT_LOST
@@ -4503,4 +4504,41 @@ model OrganizerPayoutAccount {
   updatedAt              DateTime  @updatedAt
 
   @@map("organizer_payout_accounts")
+}
+
+/// A message the Super Admin sent to every organizer or every exhibitor (in-app and email). One row per send.
+model PlatformBroadcast {
+  id             String   @id @default(uuid())
+  audience       String
+  title          String
+  message        String
+  sentByUserId   String   @map("sent_by_user_id")
+  recipientCount Int      @map("recipient_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([audience, createdAt])
+  @@map("platform_broadcasts")
+}
+
+/// Text a Super Admin wrote to replace a built-in legal page (terms, privacy, refund-policy). No row = built-in text shows.
+model SitePage {
+  slug            String   @id
+  body            String
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedByUserId String   @map("updated_by_user_id")
+
+  @@map("site_pages")
+}
+
+/// Every saved version of a site page, newest last, so an edit can be compared or restored.
+model SitePageRevision {
+  id             String   @id @default(uuid())
+  slug           String
+  body           String
+  editedByUserId String   @map("edited_by_user_id")
+  note           String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([slug, createdAt])
+  @@map("site_page_revisions")
 }
