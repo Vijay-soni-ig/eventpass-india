@@ -38,3 +38,21 @@ test.describe("help centre articles", () => {
     await expect(page.getByRole("link", { name: /Reuse an event you ran before/ })).toBeVisible();
   });
 });
+
+test.describe("newsletter sign-up", () => {
+  test("the form needs the consent box and then confirms", async ({ page }) => {
+    await page.goto("/guides");
+    const email = `e2e-news-${Date.now()}@example.com`;
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Subscribe" }).click();
+    await expect(page.getByRole("alert")).toContainText("tick the box");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Subscribe" }).click();
+    await expect(page.getByText("You're on the list")).toBeVisible();
+  });
+
+  test("the unsubscribe page explains a missing link", async ({ page }) => {
+    await page.goto("/newsletter/unsubscribe");
+    await expect(page.getByText("Link not valid")).toBeVisible();
+  });
+});

@@ -133,6 +133,7 @@ const PlatformVisitorDetail = lazy(() => import("./pages/platform/visitors/Visit
 const PlatformPayments = lazy(() => import("./pages/platform/Payments"));
 const PlatformLookup = lazy(() => import("./pages/platform/Lookup"));
 const PlatformEarlyAccess = lazy(() => import("./pages/platform/EarlyAccess"));
+const PlatformNewsletter = lazy(() => import("./pages/platform/Newsletter"));
 const PlatformEvents = lazy(() => import("./pages/platform/Events"));
 const PlatformAdministrators = lazy(() => import("./pages/platform/Administrators"));
 const PlatformMoneyProblems = lazy(() => import("./pages/platform/MoneyProblems"));
@@ -163,6 +164,7 @@ const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const Grievance = lazy(() => import("./pages/Grievance"));
 const HelpArticlePage = lazy(() => import("./pages/HelpArticle"));
+const NewsletterUnsubscribe = lazy(() => import("./pages/NewsletterUnsubscribe"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -323,6 +325,7 @@ const App = () => (
                   <Route path="/platform/events" element={<PlatformEvents />} />
                   <Route path="/platform/lookup" element={<PlatformLookup />} />
                   <Route path="/platform/early-access" element={<PlatformEarlyAccess />} />
+                  <Route path="/platform/newsletter" element={<PlatformNewsletter />} />
                   <Route path="/platform/exhibitions" element={<PlatformExhibitions />} />
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />
                   <Route path="/platform/event-languages" element={<PlatformEventLanguages />} />
@@ -360,6 +363,7 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />
+                <Route path="/newsletter/unsubscribe" element={<NewsletterUnsubscribe />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
                 <Route path="/help" element={<HelpCenter />} />

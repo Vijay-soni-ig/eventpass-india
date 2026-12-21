@@ -4178,6 +4178,24 @@ model EarlyAccessSignup {
   @@map("early_access_signups")
 }
 
+/// People who asked for guides and product updates by email (the sign-up form on the guides and
+/// organizer pages). Single opt-in with an unticked consent box; `consentText` keeps the exact
+/// wording they agreed to. Unsubscribing sets `unsubscribedAt` and keeps the row, so a person who
+/// left is never added back by an import or a second form post without them ticking consent again.
+model NewsletterSubscriber {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  source         String    @default("website")
+  consentText    String    @map("consent_text")
+  consentAt      DateTime  @default(now()) @map("consent_at")
+  unsubscribedAt DateTime? @map("unsubscribed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([unsubscribedAt, createdAt])
+  @@map("newsletter_subscribers")
+}
+
 /// One row per reminder already sent for an event ("DAY_BEFORE" or "MORNING"), so the worker
 /// never sends the same reminder twice however many times it ticks.
 model EventReminderRun {

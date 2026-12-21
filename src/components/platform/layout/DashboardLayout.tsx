@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   Search,
   Mail,
+  Newspaper,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
@@ -67,6 +68,7 @@ export const platformNavItems: NavItem[] = [
 
   { label: "Audit logs", icon: ScrollText, path: "/platform/audit-logs", section: "System" },
   { label: "Early access", icon: Mail, path: "/platform/early-access", section: "System" },
+  { label: "Newsletter", icon: Newspaper, path: "/platform/newsletter", section: "System" },
   { label: "Administrators", icon: ShieldCheck, path: "/platform/admins", section: "System" },
   { label: "System settings", icon: Settings, path: "/platform/settings", section: "System" },
 ];
@@ -83,7 +85,7 @@ const mobileNavItems: NavItem[] = [
 // Mirrors server/src/lib/platformRoles.ts: what each staff role does not see. The API is what enforces it.
 const HIDDEN_FOR_ROLE: Record<"support" | "finance", string[]> = {
   support: ["/platform/admins", "/platform/settings", "/platform/payouts", "/platform/pricing", "/platform/plans", "/platform/money"],
-  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access"],
+  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access", "/platform/newsletter"],
 };
 
 export function navForRole(items: NavItem[], role: string | null | undefined): NavItem[] {

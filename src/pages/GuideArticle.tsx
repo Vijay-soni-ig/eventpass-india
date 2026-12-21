@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { buildFaqJsonLd } from "@/lib/faqSchema";
 import { buildGuideJsonLd, findGuide, guidePath, guideReadingMinutes } from "@/lib/guides";
+import { NewsletterSignup } from "@/components/content/NewsletterSignup";
 import { GuideBlocks } from "@/components/content/GuideBlocks";
 import NotFound from "./NotFound";
 
@@ -66,7 +67,9 @@ const GuideArticle = () => {
               </section>
             )}
 
-            <aside className="mt-12 rounded-xl border bg-muted/30 p-6" aria-labelledby="guide-next-heading">
+            <NewsletterSignup source="guide_article" className="relative mt-12 rounded-xl border p-6" />
+
+            <aside className="mt-6 rounded-xl border bg-muted/30 p-6" aria-labelledby="guide-next-heading">
               <h2 id="guide-next-heading" className="font-display text-lg font-semibold">Ready to run your event?</h2>
               <p className="mt-1 text-sm text-muted-foreground">Create your event, set up tickets and stalls, and start selling.</p>
               <div className="mt-4 flex flex-wrap gap-3">
