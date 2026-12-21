@@ -81,3 +81,24 @@ test.describe("invite organizers page", () => {
     await expect(page.getByRole("heading", { name: "How it works" })).toBeVisible();
   });
 });
+
+test.describe("integrations and organizer stories", () => {
+  test("the integrations page says what exists and takes a request", async ({ page }) => {
+    await page.goto("/integrations");
+    await expect(page.getByRole("heading", { name: "Integrations and API", level: 1 })).toBeVisible();
+    await expect(page.getByText("does not have a public API")).toBeVisible();
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByRole("alert")).toContainText("Please add your name");
+    await page.getByLabel("Your name").fill("E2E Organizer");
+    await page.getByLabel("Email", { exact: true }).fill(`e2e-integration-${Date.now()}@example.com`);
+    await page.getByLabel("What do you want to connect, and why?").fill("Send my attendee list to Tally every night.");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Thanks, we've got your request")).toBeVisible();
+  });
+
+  test("the stories page is honest when there are no approved stories", async ({ page }) => {
+    await page.goto("/case-studies");
+    await expect(page.getByRole("heading", { name: "Stories are coming" })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+});

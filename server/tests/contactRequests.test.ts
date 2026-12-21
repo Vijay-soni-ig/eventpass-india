@@ -169,3 +169,17 @@ test("contact request: sustained submissions from one address are rate limited",
   const stored = await prisma.supportTicket.count({ where: { requesterEmail: { startsWith: `contact-flood-` }, source: "contact_page" } });
   assert.ok(stored < 12, "throttled submissions must not be stored");
 });
+
+test("contact request: an organizer's integration request is stored with its own source", async () => {
+  const body = validBody("integration", { userType: "organizer", source: "integrations_page", subject: "Integration request: Tally" });
+  const res = await post(body);
+  assert.equal(res.status, 201);
+  const ticket = await prisma.supportTicket.findFirstOrThrow({ where: { requesterEmail: body.email } });
+  assert.equal(ticket.category, "other");
+  assert.equal(ticket.source, "integrations_page");
+});
+
+test("contact request: an unknown source is rejected", async () => {
+  const res = await post(validBody("badsource", { source: "somewhere_else" }));
+  assert.equal(res.status, 400);
+});
