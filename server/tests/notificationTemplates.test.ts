@@ -78,6 +78,8 @@ test("notification template registry contains every foundation event", () => {
     "PAYOUT_PAID",
     "PAYOUT_DECLINED",
     "EVENT_CANCELLED_EXHIBITOR",
+    "ORGANIZER_NUDGE_FIRST_EVENT",
+    "ORGANIZER_NUDGE_PUBLISH",
   ].sort());
 
   for (const eventType of FOLLOWER_EVENTS) {

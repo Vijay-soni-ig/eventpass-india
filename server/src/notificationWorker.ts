@@ -5,6 +5,7 @@ import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
+import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
 
 async function main(): Promise<void> {
@@ -64,6 +65,13 @@ async function main(): Promise<void> {
           if (left > 0) console.log(JSON.stringify({ event: "abandoned_checkout_reminders_queued", workerId, count: left }));
         } catch (error) {
           console.error(JSON.stringify({ event: "abandoned_checkout_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // Two once-only getting-started tips for new organizers (checks at most every ten minutes).
+        try {
+          const nudged = await runOrganizerNudgeTick();
+          if (nudged > 0) console.log(JSON.stringify({ event: "organizer_nudges_queued", workerId, count: nudged }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "organizer_nudge_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         // Tell waiting people when a sold-out ticket frees up.
         try {

@@ -322,6 +322,29 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  ORGANIZER_NUDGE_FIRST_EVENT: {
+    key: "organizer-nudge-first-event",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: () => ({
+      title: "Ready to create your first event?",
+      body: "Your ExhibitTix organizer account is set up. Creating an event takes a few minutes: add the details, set up tickets, and publish when you're ready. The Help centre has a step-by-step article.",
+      actionUrl: "/help/create-and-publish-an-event",
+    }),
+  },
+  ORGANIZER_NUDGE_PUBLISH: {
+    key: "organizer-nudge-publish",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "Your event");
+      return {
+        title: "Your event is still a draft",
+        body: `${title} is not visible to visitors yet. Finish the checklist on your dashboard and publish it when you're ready.`,
+        actionUrl: "/organizer/events",
+      };
+    },
+  },
   EVENT_CHECKOUT_REMINDER: {
     key: "event-checkout-reminder",
     version: 1,
