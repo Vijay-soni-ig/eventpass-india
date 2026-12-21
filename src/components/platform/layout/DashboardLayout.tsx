@@ -21,6 +21,7 @@ import {
   Layers,
   Receipt,
   GalleryHorizontal,
+  AlertTriangle,
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
@@ -49,6 +50,7 @@ export const platformNavItems: NavItem[] = [
   { label: "Cities", icon: MapPinned, path: "/platform/cities", section: "Events & content" },
 
   { label: "Payments", icon: CreditCard, path: "/platform/payments", section: "Money & plans" },
+  { label: "Money problems", icon: AlertTriangle, path: "/platform/money", section: "Money & plans" },
   { label: "Payouts", icon: Banknote, path: "/platform/payouts", section: "Money & plans" },
   { label: "Plan purchases", icon: Receipt, path: "/platform/purchases", section: "Money & plans" },
   { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions", section: "Money & plans" },

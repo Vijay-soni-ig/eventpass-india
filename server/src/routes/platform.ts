@@ -26,6 +26,7 @@ import platformReportsRouter from "./platformReports";
 import platformPricingRouter from "./platformPricing";
 import platformPayoutsRouter from "./platformPayouts";
 import platformPlansRouter from "./platformPlans";
+import platformMoneyRouter from "./platformMoney";
 import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension } from "../lib/organizerSuspension";
 
 const router = Router();
@@ -49,6 +50,7 @@ router.use("/reports", platformReportsRouter);
 router.use("/pricing-versions", platformPricingRouter);
 router.use("/payouts", platformPayoutsRouter);
 router.use("/plan-catalogue", platformPlansRouter);
+router.use("/money", platformMoneyRouter);
 
 const dashboardQuerySchema = z.object({
   from: dateString.optional(),

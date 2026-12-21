@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RefundPaymentDialog } from "@/components/platform/RefundPaymentDialog";
 import { usePlatformPaymentsPage, fetchAllPlatformPayments } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
 
@@ -39,6 +40,7 @@ export default function PlatformPayments() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
+  const [refunding, setRefunding] = useState<{ paymentId: string; amount: number; label: string } | null>(null);
   const [exporting, setExporting] = useState(false);
 
   // Debounce typing so each keystroke doesn't hit the API.
@@ -147,6 +149,7 @@ export default function PlatformPayments() {
                 <th className="text-left p-4 text-sm font-medium">Provider</th>
                 <th className="text-left p-4 text-sm font-medium">Status</th>
                 <th className="text-left p-4 text-sm font-medium">Date</th>
+                <th className="text-left p-4 text-sm font-medium"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -164,6 +167,13 @@ export default function PlatformPayments() {
                     <StatusBadge status={p.status} />
                   </td>
                   <td className="p-4 text-muted-foreground">{formatShortDate(p.createdAt)}</td>
+                  <td className="p-4">
+                    {(p.kind === "ticket" || p.kind === "stall") && (p.status === "paid" || p.status === "partially_refunded") && (
+                      <Button size="sm" variant="outline" className="text-destructive" aria-label={`Refund payment for ${p.forName ?? "this booking"}`} onClick={() => setRefunding({ paymentId: p.id, amount: Number(p.amount), label: p.forName ?? "this payment" })}>
+                        Refund
+                      </Button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -183,6 +193,7 @@ export default function PlatformPayments() {
           </div>
         </div>
       )}
+      {refunding && <RefundPaymentDialog {...refunding} onClose={() => setRefunding(null)} />}
     </div>
   );
 }
