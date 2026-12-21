@@ -61,7 +61,7 @@ export default function ChangeEmailCard() {
         <CardTitle>Change sign-in address</CardTitle>
         <CardDescription>
           Tickets, receipts and notices go to your sign-in address. We send a code to the new address to check it is yours.
-          {!!user.platformRole ? " Platform administrators can't change it here." : ""}
+          {user.platformRole ? " Platform administrators can't change it here." : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
