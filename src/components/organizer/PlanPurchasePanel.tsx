@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, CreditCard, Gift, Sparkles } from "lucide-react";
+import { Copy, CreditCard, Gift, Link2, Share2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { inviteUrl, inviteWhatsAppUrl } from "@/lib/inviteLink";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -208,6 +209,15 @@ function ReferralCard({ organizerId, referral, canManage, onChanged }: { organiz
     }
   };
 
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteUrl(referral.code, window.location.origin));
+      toast.success("Invite link copied");
+    } catch {
+      toast.error("Could not copy the link.");
+    }
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (code.trim() && !apply.isPending) apply.mutate();
@@ -227,6 +237,14 @@ function ReferralCard({ organizerId, referral, canManage, onChanged }: { organiz
           <div className="flex max-w-sm gap-2">
             <Input id={`referral-code-${organizerId}`} value={referral.code} readOnly className="font-mono tracking-widest" onFocus={(e) => e.currentTarget.select()} />
             <Button type="button" variant="outline" size="icon" onClick={copy} aria-label="Copy referral code"><Copy className="h-4 w-4" aria-hidden="true" /></Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={copyLink}><Link2 className="mr-2 h-4 w-4" aria-hidden="true" />Copy invite link</Button>
+            <Button asChild variant="outline" size="sm">
+              <a href={inviteWhatsAppUrl(referral.code, window.location.origin)} target="_blank" rel="noreferrer">
+                <Share2 className="mr-2 h-4 w-4" aria-hidden="true" />Share on WhatsApp<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </Button>
           </div>
         </div>
         <dl className="grid gap-3 text-sm sm:grid-cols-3">

@@ -65,3 +65,19 @@ test.describe("changelog", () => {
     await expect(page.locator("main time").first()).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+test.describe("invite organizers page", () => {
+  test("shows a valid referral code and explains the steps", async ({ page }) => {
+    await page.goto("/invite?code=abcd2345");
+    await expect(page.getByRole("heading", { name: "You're invited to ExhibitTix", level: 1 })).toBeVisible();
+    await expect(page.getByTestId("invite-code")).toHaveText("ABCD2345");
+    await expect(page.getByRole("link", { name: "Create your organizer account" })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+
+  test("ignores a code that is not letters and digits", async ({ page }) => {
+    await page.goto("/invite?code=%3Cscript%3E");
+    await expect(page.getByTestId("invite-code")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "How it works" })).toBeVisible();
+  });
+});
