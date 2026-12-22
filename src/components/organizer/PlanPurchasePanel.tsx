@@ -100,7 +100,7 @@ export function PlanPurchasePanel({ organizerId }: { organizerId: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="buy-plan-heading" className="flex items-center gap-2 text-lg font-semibold"><CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />Upgrade your plan</h2>
-          <p className="text-sm text-muted-foreground">{hasCommission(livePlans?.commission) ? `${commissionShort(livePlans?.commission)} platform fee on paid orders.` : "0% commission on every plan."} Ticket and stall money always goes straight to you, through your own Razorpay or UPI.</p>
+          <p className="text-sm text-muted-foreground">{hasCommission(livePlans?.commission) ? `${commissionShort(livePlans?.commission)} platform fee on paid orders.` : "0% commission on every plan."} You choose in Settings how your ticket and stall money reaches you.</p>
         </div>
         {founding.isFoundingOrganizer ? (
           <Badge variant="secondary" className="gap-1"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />Founding organizer #{founding.slotNumber}</Badge>

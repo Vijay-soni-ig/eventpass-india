@@ -1,18 +1,16 @@
 import { Link } from "react-router-dom";
 import { LegalPage } from "@/components/legal/LegalPage";
 import { useSiteContact } from "@/hooks/useSiteContact";
+import { usePublicCommission } from "@/hooks/usePublicCommission";
+import { commissionShort, feePayerText, hasCommission } from "@/lib/commission";
 import { DISPUTE_COURTS_CITY, LEGAL_ENTITY_NAME } from "@/lib/legalEntity";
 
-const TermsOfService = () => {
+/** The built-in Terms text. Platform > Site pages loads the same component, so both always show one text. */
+export const TermsContent = () => {
+  const commission = usePublicCommission();
   const contact = useSiteContact(); // Super Admin > Settings; an unset address is not shown
   return (
-    <LegalPage
-      slug="terms"
-      title="Terms of service"
-      seoTitle="Terms of Service | ExhibitTix"
-      description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer."
-      canonicalUrl="/terms"
-    >
+    <>
       <h2>1. About these terms</h2>
       <p>
         These terms apply when you use the ExhibitTix website and apps (the &quot;Platform&quot;) as a visitor, exhibitor,
@@ -35,8 +33,10 @@ const TermsOfService = () => {
         <li>The <strong>organizer</strong> is responsible for the event: its description, date, venue, price, refund rules, safety, permits, taxes and for delivering what was sold.</li>
         <li>A ticket or stall booking is a contract between the buyer and the organizer. ExhibitTix is not a party to it.</li>
         <li>
-          <strong>We do not hold your ticket or stall money.</strong> Each organizer connects their own Razorpay account, and
-          payments for tickets and stalls are collected by that account and settled to the organizer by Razorpay.
+          <strong>Who receives ticket and stall money.</strong> The organizer chooses how they are paid. The money goes either to the
+          organizer&apos;s own Razorpay account, or directly to the organizer&apos;s UPI, and in both cases ExhibitTix never holds it. Where we offer
+          it, the organizer can instead ask ExhibitTix to collect the money for them and pay it out after the event
+          (&quot;managed payments&quot;). We then collect it on the organizer&apos;s behalf, and paying us counts as paying the organizer.
         </li>
       </ul>
 
@@ -68,20 +68,32 @@ const TermsOfService = () => {
       <ul>
         <li>You are responsible for everything you publish and for running the event as described. You must have the right to hold it and to use the names, images and materials you upload.</li>
         <li>
-          To sell tickets or stalls you connect your own Razorpay account. You are responsible for your account with Razorpay,
-          for its terms and fees, and for your own tax obligations, including any GST or other tax that applies to your sales, and for
-          issuing any tax invoice you owe your buyers.
+          To sell paid tickets or stalls you connect your own Razorpay account, turn on direct UPI or, where we offer it, choose managed
+          payments. If you use your own Razorpay account, you are responsible for it and for its terms and fees. In every case you are
+          responsible for your own tax obligations, including any GST or other tax that applies to your sales, and for issuing any tax
+          invoice you owe your buyers.
         </li>
         <li>You set the refund rules for each event, and they must be shown clearly before purchase. You must honour them. You must not change them to the disadvantage of people who already bought.</li>
         <li>If you cancel an event, cancel it on the Platform. Doing so refunds every paid order automatically (see the Refund policy). Do not just stop responding and leave buyers to chase you.</li>
         <li>You are responsible for the personal data of your attendees that you receive, and for using it only for your event and as the law allows.</li>
         <li>You must not use the Platform to collect money for events that do not exist or that you do not intend to hold.</li>
       </ul>
+      <h3>If you choose managed payments</h3>
+      <ul>
+        <li>We add your share of each sale to your balance. You can ask for a payout after your event has ended and the waiting period shown in your Settings has passed, once the balance reaches the minimum shown there.</li>
+        <li>Before the first payout we must verify your organization and your bank account. Payouts go only to that account.</li>
+        <li>We take off your balance any commission and processing fee you chose to pay, refunds to your buyers, the processing fee the payment gateway keeps when an order is refunded (including when you cancel an event), and card payments a bank takes back.</li>
+        <li>We may hold back the amount of an open card dispute until it is decided, and pause payouts while your account is suspended or we look into suspected fraud.</li>
+        <li>If your balance goes below zero, later sales cover it first. If there are none, you owe us the difference.</li>
+        <li>The balance does not earn interest. You can change how you are paid for new sales in Settings; money already collected is still paid out under these rules.</li>
+      </ul>
 
       <h2>7. Fees and plans</h2>
       <ul>
-        <li>Organizers pay for the plan they choose, at the price on the <Link to="/pricing">Pricing page</Link> when they buy. ExhibitTix takes <strong>0% commission</strong> on ticket and stall sales.</li>
-        <li>The payment gateway charges a processing fee (about 2.36% at the time of writing) on each paid order. The organizer chooses whether to absorb it or show it to the buyer as a separate line.</li>
+        <li>Organizers pay for the plan they choose, at the price on the <Link to="/pricing">Pricing page</Link> when they buy. {hasCommission(commission)
+          ? <>ExhibitTix charges a <strong>{commissionShort(commission)} platform fee</strong> on paid ticket and stall orders, {feePayerText(commission)}.</>
+          : <>ExhibitTix takes <strong>0% commission</strong> on ticket and stall sales.</>}</li>
+        <li>The payment gateway charges a processing fee (about 2.36% at the time of writing) on each paid order. The organizer chooses whether to absorb it or show it to the buyer as a separate line. The gateway does not return this fee when an order is refunded; whatever part of it the buyer gets back is borne by the organizer.</li>
         <li>Plan prices are shown as charged. ExhibitTix is not currently registered for GST and does not add GST to plan prices. If that changes, GST will be shown separately on the invoice before you pay, and never applied to a plan you already paid for.</li>
         <li>A per-event plan covers that event, of up to 7 days, for 12 months from purchase. A yearly plan runs for 12 months and a monthly plan for one month; monthly and yearly Events plans can be renewed in their last 7 days, and the new period starts when the current one ends. Each plan's attendee limit applies to each event. When a paid plan ends, the account returns to the Free plan limits; your data is not deleted.</li>
         <li>
@@ -133,6 +145,7 @@ const TermsOfService = () => {
         <li>
           To the extent the law allows, we are not liable for indirect or consequential loss, or for lost profits or opportunities. Our total
           liability to you for any claim is limited to the amount you paid <em>to ExhibitTix</em> (plan fees) in the 12 months before the claim.
+          This limit does not reduce money we collected for an organizer under managed payments and still owe them.
           Nothing here limits liability that cannot be limited by law, and nothing here removes your rights as a consumer under Indian law.
         </li>
         <li>You agree to cover losses we suffer because you broke these terms or the law, or infringed someone&apos;s rights, to the extent the law permits.</li>
@@ -157,8 +170,20 @@ const TermsOfService = () => {
         Complaints about the Platform, content or a transaction go to our Grievance Officer. See the{" "}
         <Link to="/grievance">Grievance redressal page</Link> for the officer&apos;s details and how long we take.
       </p>
-    </LegalPage>
+    </>
   );
 };
+
+const TermsOfService = () => (
+  <LegalPage
+    slug="terms"
+    title="Terms of service"
+    seoTitle="Terms of Service | ExhibitTix"
+    description="The terms that apply when you use ExhibitTix as a visitor, exhibitor or organizer."
+    canonicalUrl="/terms"
+  >
+    <TermsContent />
+  </LegalPage>
+);
 
 export default TermsOfService;

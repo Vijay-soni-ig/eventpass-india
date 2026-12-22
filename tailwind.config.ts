@@ -157,5 +157,8 @@ export default {
     // tailwindcss-animate is a CommonJS plugin; keep the runtime-compatible require.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     require("tailwindcss-animate"),
+    // Styles the text of the legal pages (`prose` in components/legal/LegalPage): bullets, spacing and links.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require("@tailwindcss/typography"),
   ],
 } satisfies Config;
