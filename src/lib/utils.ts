@@ -1,6 +1,17 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { formatMoney } from "@/lib/money";
+
+// The brand type scale (tailwind.config.ts) adds custom font-size names. Without telling
+// tailwind-merge about them it reads `text-page-title` as a text colour and drops it when a colour
+// class such as `text-foreground` follows, which silently shrank every PageHeader title to 16px.
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [{ text: ["display", "h1", "h2", "page-title", "subhead", "caption"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
