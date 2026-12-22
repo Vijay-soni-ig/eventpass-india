@@ -59,6 +59,7 @@ const FOUNDATION_EVENTS = [
   "EVENT_CANCELLED_EXHIBITOR",
   "ORGANIZER_NUDGE_FIRST_EVENT",
   "ORGANIZER_NUDGE_PUBLISH",
+  "ORGANIZER_PENDING_REMINDER",
 ] as const;
 
 test("notification event registry covers every foundation event", () => {

@@ -22,12 +22,14 @@ export function dataRequestSeverity(oldestCreatedAt: Date, now: number): { sever
  */
 export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAttentionItem[]> {
   const items: PlatformAttentionItem[] = [];
-  const [requests, oldest, disputes, reviews, stuck] = await Promise.all([
+  const [requests, oldest, disputes, reviews, stuck, payoutsWaiting, oldestPayout] = await Promise.all([
     prisma.dataRequest.count({ where: { status: "PENDING" } }),
     prisma.dataRequest.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     prisma.paymentDispute.findMany({ where: { status: { in: ["OPEN", "UNDER_REVIEW"] } }, select: { respondBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
     prisma.event.findMany({ where: { reviewRequestedAt: { not: null }, reviewApprovedAt: null, reviewRejectedAt: null, archivedAt: null }, select: { reviewRequestedAt: true }, orderBy: { reviewRequestedAt: "asc" } }),
     listFlaggedStuckPayments(),
+    prisma.organizerPayout.count({ where: { status: "REQUESTED" } }),
+    prisma.organizerPayout.findFirst({ where: { status: "REQUESTED" }, orderBy: { requestedAt: "asc" }, select: { requestedAt: true } }),
   ]);
 
   if (requests > 0 && oldest) {
@@ -66,6 +68,19 @@ export async function pendingDutyAttention(now = Date.now()): Promise<PlatformAt
       timestamp: stuck[0].createdAt,
       actionLabel: "Open money problems",
       actionHref: "/platform/money",
+    });
+  }
+
+  if (payoutsWaiting > 0 && oldestPayout) {
+    const waitingDays = Math.floor((now - oldestPayout.requestedAt.getTime()) / DAY);
+    items.push({
+      id: "payouts-waiting",
+      severity: waitingDays >= 2 ? "warning" : "info",
+      title: "Organizer payouts waiting",
+      context: `${payoutsWaiting} payout request${payoutsWaiting === 1 ? "" : "s"} waiting to be sent. The oldest has waited ${waitingDays} day${waitingDays === 1 ? "" : "s"}.`,
+      timestamp: oldestPayout.requestedAt,
+      actionLabel: "Open payouts",
+      actionHref: "/platform/payouts",
     });
   }
 

@@ -408,6 +408,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_WAITLIST_SPOT: { eventType: "EVENT_WAITLIST_SPOT", resolveRecipients: resolveCancelledEventAttendee },
   ORGANIZER_NUDGE_FIRST_EVENT: { eventType: "ORGANIZER_NUDGE_FIRST_EVENT", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_NUDGE_PUBLISH: { eventType: "ORGANIZER_NUDGE_PUBLISH", resolveRecipients: resolveEventModerationRecipients },
+  ORGANIZER_PENDING_REMINDER: { eventType: "ORGANIZER_PENDING_REMINDER", resolveRecipients: resolveEventModerationRecipients },
   EVENT_REVIEW_APPROVED: { eventType: "EVENT_REVIEW_APPROVED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_REVIEW_REJECTED: { eventType: "EVENT_REVIEW_REJECTED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_SEAT_CHANGED: { eventType: "EVENT_SEAT_CHANGED", resolveRecipients: resolveCancelledEventAttendee },

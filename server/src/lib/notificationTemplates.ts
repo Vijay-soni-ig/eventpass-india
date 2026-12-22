@@ -345,6 +345,23 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  ORGANIZER_PENDING_REMINDER: {
+    key: "organizer-pending-reminder",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const applications = Math.max(0, Math.floor(Number(payload.applications) || 0));
+      const refundRequests = Math.max(0, Math.floor(Number(payload.refundRequests) || 0));
+      const parts: string[] = [];
+      if (applications > 0) parts.push(`${applications} exhibitor application${applications === 1 ? "" : "s"}`);
+      if (refundRequests > 0) parts.push(`${refundRequests} refund request${refundRequests === 1 ? "" : "s"}`);
+      return {
+        title: "Requests are waiting for you",
+        body: `${parts.length > 0 ? parts.join(" and ") : "Some requests"} ${applications + refundRequests === 1 ? "has" : "have"} been waiting for your answer for 3 days or more. People are waiting on your decision, so please take a look.`,
+        actionUrl: applications > 0 ? "/organizer/exhibitions" : "/organizer/payments",
+      };
+    },
+  },
   EVENT_CHECKOUT_REMINDER: {
     key: "event-checkout-reminder",
     version: 1,

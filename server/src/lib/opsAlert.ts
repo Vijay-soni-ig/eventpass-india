@@ -107,3 +107,30 @@ export async function sendOpsAlert(input: OpsAlertInput): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * A plain operator email that is not an alert: the daily "what is waiting for you" summary.
+ * Same recipients and same rules as alerts (off without OPS_ALERT_EMAIL and RESEND_API_KEY, never throws).
+ * The caller decides how often to send; there is no throttle here. Pass counts and labels only, never personal data.
+ */
+export async function sendOpsEmail(subject: string, lines: string[]): Promise<boolean> {
+  try {
+    const recipients = getOpsAlertRecipients();
+    if (recipients.length === 0) return false;
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM || "ExhibitTix <onboarding@resend.dev>",
+        to: recipients,
+        subject: subject.slice(0, 150),
+        text: lines.join("\n"),
+      }),
+    });
+    if (!response.ok) console.error(JSON.stringify({ event: "ops_email_send_failed", status: response.status }));
+    return response.ok;
+  } catch {
+    console.error(JSON.stringify({ event: "ops_email_send_failed", status: 0 }));
+    return false;
+  }
+}

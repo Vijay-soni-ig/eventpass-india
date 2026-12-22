@@ -15,6 +15,7 @@ import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
 import { assertStartupConfig } from "./lib/startupConfig";
+import { backgroundJobEnabled } from "./lib/backgroundJobs";
 
 assertRateLimitTopology();
 assertMalwareScanConfig();
@@ -72,7 +73,7 @@ let shuttingDown = false;
 let reservationExpiryInterval: ReturnType<typeof setInterval> | null = null;
 let reservationExpiryRunning = false;
 
-if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
+if (backgroundJobEnabled("EVENT_TICKET_RESERVATION_EXPIRY_ENABLED")) {
   const intervalMs = Math.max(10_000, Number(process.env.EVENT_TICKET_RESERVATION_EXPIRY_INTERVAL_MS) || 30_000);
   const batchSize = Math.min(Math.max(Number(process.env.EVENT_TICKET_RESERVATION_EXPIRY_BATCH_SIZE) || 500, 1), 5000);
 
@@ -122,7 +123,7 @@ if (process.env.EVENT_TICKET_RESERVATION_EXPIRY_ENABLED === "true") {
 // one automatic payout per organizer a week (lib/organizerLedger.ts runAutoPayouts).
 let autoPayoutInterval: ReturnType<typeof setInterval> | null = null;
 let autoPayoutRunning = false;
-if (process.env.AUTO_PAYOUTS_ENABLED === "true") {
+if (backgroundJobEnabled("AUTO_PAYOUTS_ENABLED")) {
   const runAutoPayoutJob = async () => {
     if (autoPayoutRunning || shuttingDown) return;
     autoPayoutRunning = true;
@@ -142,7 +143,7 @@ if (process.env.AUTO_PAYOUTS_ENABLED === "true") {
 
 // Daily clean-up of data past its retention period (DPDP). Off unless enabled, like the task above.
 let retentionInterval: ReturnType<typeof setInterval> | null = null;
-if (process.env.DATA_RETENTION_ENABLED === "true") {
+if (backgroundJobEnabled("DATA_RETENTION_ENABLED")) {
   const runDataRetention = async () => {
     if (shuttingDown) return;
     try {
@@ -182,7 +183,7 @@ if (process.env.PAYMENT_PROVIDER?.toLowerCase() === "razorpay" && process.env.ST
 // Emailed registration reports (CSV). Off unless enabled; checks every 15 minutes for schedules that are due.
 let registrationReportInterval: ReturnType<typeof setInterval> | null = null;
 let registrationReportRunning = false;
-if (process.env.REGISTRATION_REPORTS_ENABLED === "true") {
+if (backgroundJobEnabled("REGISTRATION_REPORTS_ENABLED")) {
   const runRegistrationReports = async () => {
     if (registrationReportRunning || shuttingDown) return;
     registrationReportRunning = true;
