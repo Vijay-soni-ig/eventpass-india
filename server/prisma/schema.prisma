@@ -1071,6 +1071,7 @@ model ExhibitorBusiness {
   participations      ExhibitionExhibitor[]
   eventParticipations EventExhibitorParticipation[]
   eventLeads          EventLead[]
+  featuredListings    FeaturedListing[]
   documents           Document[]
   supportTickets      SupportTicket[]
   kycWorkflowStatus   ExhibitorKycStatus            @default(pending)
@@ -2545,29 +2546,33 @@ enum FeaturedListingStatus {
 /// events list (date sort). The price is fixed server-side from the pack when it is bought; the run starts when the
 /// payment is verified. ExhibitTix collects the fee itself, like a plan.
 model FeaturedListing {
-  id          String                @id @default(uuid())
-  organizerId String
-  organizer   Organizer             @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  eventId     String
-  event       Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  status      FeaturedListingStatus @default(AWAITING_PAYMENT)
-  days        Int
-  amount      Decimal               @db.Decimal(10, 2)
-  currency    String                @default("INR")
-  startsAt    DateTime?
-  endsAt      DateTime?
-  payBy       DateTime?
-  payerUserId String?
-  paymentId   String?               @unique
-  payment     Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  paidAt      DateTime?
-  refundedAt  DateTime?
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  id                  String                @id @default(uuid())
+  /// Set for an event listing; null for an exhibitor listing. Exactly one of eventId / exhibitorBusinessId is set.
+  organizerId         String?
+  organizer           Organizer?            @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  eventId             String?
+  event               Event?                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  exhibitorBusinessId String?
+  exhibitorBusiness   ExhibitorBusiness?    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  status              FeaturedListingStatus @default(AWAITING_PAYMENT)
+  days                Int
+  amount              Decimal               @db.Decimal(10, 2)
+  currency            String                @default("INR")
+  startsAt            DateTime?
+  endsAt              DateTime?
+  payBy               DateTime?
+  payerUserId         String?
+  paymentId           String?               @unique
+  payment             Payment?              @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paidAt              DateTime?
+  refundedAt          DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
   @@index([status, startsAt, endsAt])
   @@index([eventId, status])
   @@index([organizerId, status])
+  @@index([exhibitorBusinessId, status])
   @@map("featured_listings")
 }
 

@@ -15,12 +15,13 @@ const SELECT = {
   id: true, organizerId: true, eventId: true, status: true, days: true, amount: true, currency: true, startsAt: true, endsAt: true, paidAt: true, refundedAt: true, createdAt: true, paymentId: true,
   event: { select: { title: true } },
   organizer: { select: { name: true } },
+  exhibitorBusiness: { select: { companyName: true } },
 } as const;
 
 router.get("/", async (_req, res) => {
   await expireFeaturedListings();
   const rows = await prisma.featuredListing.findMany({ orderBy: { createdAt: "desc" }, take: 200, select: SELECT });
-  return res.json({ listings: rows.map(({ event, organizer, amount, ...r }) => ({ ...r, amount: Number(amount), eventTitle: event.title, organizerName: organizer.name })) });
+  return res.json({ listings: rows.map(({ event, organizer, exhibitorBusiness, amount, ...r }) => ({ ...r, amount: Number(amount), kind: event ? "event" : "exhibitor", eventTitle: event?.title ?? null, organizerName: organizer?.name ?? exhibitorBusiness?.companyName ?? null })) });
 });
 
 const refundSchema = z.object({
