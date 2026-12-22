@@ -83,6 +83,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/platform/early-access | Super Admin only list of pre-launch waitlist signups (the public signup is POST /api/public/early-access: anonymous, IP rate limited, honeypot, uniform response) |
 | /api/platform/newsletter | Super Admin only list of email sign-ups for guides and updates, with a per-person unsubscribe link (the public sign-up is POST /api/public/newsletter: anonymous, IP rate limited, honeypot, uniform response, consent box required; POST /api/public/newsletter/unsubscribe is authorised by an HMAC-signed token naming one address) |
 | /api/public/locations | Public read-only country, state and city lists for location dropdowns (in-memory data, validated codes, rate limited, cacheable) |
+| /api/public/exhibitor-directory | Public read-only exhibitor directory (GET /exhibitor-directory and /:id, rate limited): lists only businesses whose owner opted in, with verified KYC and not suspended; returns brand fields only (name, logo, website, type, tagline, city) plus upcoming public events, never address, tax, bank or owner details |
 | /api/pricing | Public/platform pricing reads |
 | /api/venues | Organizer-owned reusable venue infrastructure |
 | /api/venue-zones | Organizer-owned reusable venue zone infrastructure |

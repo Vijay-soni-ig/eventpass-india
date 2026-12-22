@@ -1074,8 +1074,13 @@ model ExhibitorBusiness {
   documents           Document[]
   supportTickets      SupportTicket[]
   kycWorkflowStatus   ExhibitorKycStatus            @default(pending)
+  /// Opt-in: show this business in the public exhibitor directory (only once its KYC is verified and it is not suspended).
+  directoryListed     Boolean                       @default(false)
+  directoryTagline    String?                       @db.VarChar(160)
+  directoryCity       String?                       @db.VarChar(120)
 
   @@index([kycWorkflowStatus])
+  @@index([directoryListed])
   @@map("exhibitor_businesses")
 }
 

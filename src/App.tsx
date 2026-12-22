@@ -172,6 +172,8 @@ const NewsletterUnsubscribe = lazy(() => import("./pages/NewsletterUnsubscribe")
 const Changelog = lazy(() => import("./pages/Changelog"));
 const InviteOrganizers = lazy(() => import("./pages/InviteOrganizers"));
 const Integrations = lazy(() => import("./pages/Integrations"));
+const ExhibitorDirectory = lazy(() => import("./pages/ExhibitorDirectory"));
+const ExhibitorProfile = lazy(() => import("./pages/ExhibitorProfile"));
 const CaseStudies = lazy(() => import("./pages/CaseStudies"));
 const CaseStudyArticle = lazy(() => import("./pages/CaseStudyArticle"));
 const Guides = lazy(() => import("./pages/Guides"));
@@ -390,6 +392,8 @@ const App = () => (
                 <Route path="/changelog" element={<Changelog />} />
                 <Route path="/invite" element={<InviteOrganizers />} />
                 <Route path="/integrations" element={<Integrations />} />
+                <Route path="/exhibitor-directory" element={<ExhibitorDirectory />} />
+                <Route path="/exhibitor-directory/:id" element={<ExhibitorProfile />} />
                 <Route path="/case-studies" element={<CaseStudies />} />
                 <Route path="/case-studies/:slug" element={<CaseStudyArticle />} />
                 <Route path="/guides" element={<Guides />} />
