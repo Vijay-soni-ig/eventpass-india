@@ -91,6 +91,14 @@ export function useSendPayoutViaRazorpay() {
   });
 }
 
+export function useCheckPayoutWithRazorpay() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ razorpayStatus: string; outcome: "paid" | "returned" | "ignored" | "still_waiting" }>(`/api/platform/payouts/${id}/check-razorpay`, {}),
+    onSuccess: refresh,
+  });
+}
+
 export function useRunWeeklyPayouts() {
   const queryClient = useQueryClient();
   return useMutation({

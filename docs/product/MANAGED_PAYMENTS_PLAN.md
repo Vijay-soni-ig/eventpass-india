@@ -138,3 +138,5 @@ Instead of paying each request from the bank by hand, the admin can press "Send 
 - If Razorpay refuses the request outright, it goes back on the waiting list with the reason. If the answer is unclear (network), the request stays "on its way" with a "Send again" button; the retry repeats exactly the same transfer request (same idempotency key, same destination), so it cannot pay twice.
 - Transfers up to ₹5 lakh go by IMPS, larger ones by NEFT.
 - A bank account is sent as saved at the time of the request. Test this end to end with Razorpay test keys before using real money; it has only been tested against a fake client so far.
+
+- If the bank's answer never arrives (a webhook was missed), the row shows **Check with Razorpay**. It asks RazorpayX for the payout's status and applies the answer exactly like the webhook: processed marks it paid, failed or reversed returns the money once, and queued or processing leaves it alone. It is read-only on Razorpay's side, so it can never pay twice.

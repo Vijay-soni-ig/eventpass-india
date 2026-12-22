@@ -175,3 +175,31 @@ export async function applyRazorpayXPayoutEvent(event: RazorpayXPayoutEvent): Pr
   }
   return { payoutId: payout.id, outcome: result.outcome };
 }
+
+/**
+ * For a payout stuck "on its way" because the webhook never came: asks RazorpayX where it stands and applies the
+ * answer through the same path as the webhook (so it is idempotent and cannot pay or return money twice). A payout
+ * Razorpay still reports as queued, pending or processing is left alone.
+ */
+export async function checkPayoutWithRazorpayX(params: { payoutId: string; client?: RazorpayXClient }): Promise<{ razorpayStatus: string; outcome: "paid" | "returned" | "ignored" | "still_waiting" }> {
+  const client = params.client ?? (() => {
+    const config = razorpayXConfigFromEnv();
+    return config ? new RazorpayXClient(config) : null;
+  })();
+  if (!client) throw new LedgerError("RAIL_OFF", "Razorpay payouts are not set up on this server.");
+  const payout = await prisma.organizerPayout.findUnique({ where: { id: params.payoutId }, select: { id: true, status: true, providerPayoutId: true } });
+  if (!payout) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
+  if (!payout.providerPayoutId) throw new LedgerError("PAYOUT_NOT_OPEN", "This payout was never sent to Razorpay. Use Send again instead.");
+  if (payout.status !== "PROCESSING") throw new LedgerError("PAYOUT_NOT_OPEN", "This payout has already been handled.");
+  let remote;
+  try {
+    remote = await client.fetchPayout(payout.providerPayoutId);
+  } catch (error) {
+    if (error instanceof RazorpayXError) throw new LedgerError("RAIL_UNSURE", `Could not read the payout from Razorpay: ${error.message}`);
+    throw error;
+  }
+  const final = ["payout.processed", "payout.reversed", "payout.rejected", "payout.failed", "payout.cancelled"].includes(remote.eventType);
+  if (!final) return { razorpayStatus: remote.status, outcome: "still_waiting" };
+  const applied = await applyRazorpayXPayoutEvent({ ...remote, referenceId: payout.id });
+  return { razorpayStatus: remote.status, outcome: applied?.outcome ?? "ignored" };
+}

@@ -71,6 +71,9 @@ test("platform payouts: only a platform admin, and the full bank number only whe
     assert.equal((await call(organizerToken, path)).status, 403, `organizer must not reach ${path || "/"}`);
   }
   assert.equal((await call(organizerToken, `/${payout.id}/send-razorpay`, { method: "POST" })).status, 403);
+  assert.equal((await call(organizerToken, `/${payout.id}/check-razorpay`, { method: "POST" })).status, 403);
+  // Checking a payout needs RazorpayX too; without it the admin is told so and nothing changes.
+  assert.equal((await call(adminToken, `/${payout.id}/check-razorpay`, { method: "POST" })).status, 409);
   // RazorpayX is not configured in tests, so sending is refused and the request stays waiting.
   assert.equal((await call(adminToken, `/${payout.id}/send-razorpay`, { method: "POST" })).status, 409);
   assert.equal((await prisma.organizerPayout.findUniqueOrThrow({ where: { id: payout.id } })).status, "REQUESTED");

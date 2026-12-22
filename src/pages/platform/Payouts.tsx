@@ -23,6 +23,7 @@ import {
   useVerifyBankAccount,
   useRunWeeklyPayouts,
   useSendPayoutViaRazorpay,
+  useCheckPayoutWithRazorpay,
   usePlatformPayouts,
   useRejectPayout,
   useSavePayoutSettings,
@@ -57,11 +58,22 @@ export default function PlatformPayouts() {
   const verifyAccount = useVerifyBankAccount();
   const runWeekly = useRunWeeklyPayouts();
   const sendViaRazorpay = useSendPayoutViaRazorpay();
+  const checkWithRazorpay = useCheckPayoutWithRazorpay();
 
   const sendPayout = (payout: PlatformPayoutRow) =>
     sendViaRazorpay.mutate(payout.id, {
       onSuccess: () => toast.success(`${formatRupees(payout.amount)} is on its way to ${payout.organizerName}.`),
       onError: (err) => toast.error(message(err, "Couldn't send this payout.")),
+    });
+
+  const checkPayout = (payout: PlatformPayoutRow) =>
+    checkWithRazorpay.mutate(payout.id, {
+      onSuccess: (result) => {
+        if (result.outcome === "paid") toast.success(`Razorpay says it was paid. ${payout.organizerName} has been told.`);
+        else if (result.outcome === "returned") toast.success(`The transfer failed. ${formatRupees(payout.amount)} is back in ${payout.organizerName}'s balance.`);
+        else toast.info(`Razorpay still shows this payout as "${result.razorpayStatus || "in progress"}". Check again later.`);
+      },
+      onError: (err) => toast.error(message(err, "Couldn't check this payout.")),
     });
 
   const createWeekly = () =>
@@ -185,6 +197,11 @@ export default function PlatformPayouts() {
                     {p.status === "REJECTED" && p.rejectionReason && <p className="mt-1 text-xs text-muted-foreground">{p.rejectionReason}</p>}
                   </TableCell>
                   <TableCell className="text-right">
+                    {p.status === "PROCESSING" && p.sentToBank && list.data?.razorpayXAvailable && (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button type="button" variant="outline" size="sm" disabled={checkWithRazorpay.isPending} onClick={() => checkPayout(p)}>Check with Razorpay</Button>
+                      </div>
+                    )}
                     {p.status === "PROCESSING" && !p.sentToBank && (
                       <div className="flex flex-wrap justify-end gap-2">
                         {list.data?.razorpayXAvailable && <Button type="button" variant="outline" size="sm" disabled={sendViaRazorpay.isPending} onClick={() => sendPayout(p)}>Send again</Button>}
