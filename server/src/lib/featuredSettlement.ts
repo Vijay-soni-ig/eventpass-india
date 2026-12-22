@@ -10,7 +10,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface ListingForSettlement {
   id: string;
-  organizerId: string;
+  organizerId: string | null;
   status: string;
   days: number;
   paidAt: Date | null;
@@ -70,4 +70,9 @@ export async function expireFeaturedListings(now: Date = new Date()): Promise<nu
 /** Prisma filter for listings that are featuring an event right now. */
 export function liveFeaturedWhere(now: Date = new Date()): Prisma.FeaturedListingWhereInput {
   return { status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, event: { status: "PUBLISHED", visibility: "public", archivedAt: null } };
+}
+
+/** Prisma filter for listings that are featuring an exhibitor in the directory right now. */
+export function liveFeaturedExhibitorWhere(now: Date = new Date()): Prisma.FeaturedListingWhereInput {
+  return { status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, exhibitorBusiness: { is: { directoryListed: true, suspended: false, kycWorkflowStatus: "verified", companyName: { not: null } } } };
 }

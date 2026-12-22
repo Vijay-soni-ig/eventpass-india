@@ -27,7 +27,7 @@ router.get("/", async (req, res) => {
       take: 200,
     }),
     prisma.featuredListing.findMany({
-      where: { organizerId: { in: viewIds } },
+      where: { organizerId: { in: viewIds }, eventId: { not: null } },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: { id: true, eventId: true, status: true, days: true, amount: true, currency: true, startsAt: true, endsAt: true, payBy: true, paidAt: true, createdAt: true, organizerId: true, event: { select: { title: true } } },
@@ -37,7 +37,7 @@ router.get("/", async (req, res) => {
   return res.json({
     packs: FEATURED_PACKS,
     events: events.filter((e) => eventCanBePromoted(e, now)).map((e) => ({ id: e.id, title: e.title, startDate: e.startDate, endDate: e.endDate })),
-    listings: listings.map(({ event, amount, organizerId, ...l }) => ({ ...l, amount: Number(amount), eventTitle: event.title, canPay: payIds.includes(organizerId) })),
+    listings: listings.map(({ event, amount, organizerId, ...l }) => ({ ...l, amount: Number(amount), eventTitle: event?.title ?? "", canPay: organizerId !== null && payIds.includes(organizerId) })),
     canPay: payIds.length > 0,
   });
 });

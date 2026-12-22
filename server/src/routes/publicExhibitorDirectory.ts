@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { publicSearchRateLimit } from "../middleware/rateLimit";
+import { liveFeaturedExhibitorWhere } from "../lib/featuredSettlement";
+import { MAX_FEATURED_FIRST } from "../lib/featuredPacks";
 
 // The public exhibitor directory. A business appears only when its owner switched it on, its KYC is verified, it is not
 // suspended and it has a name. Only brand fields are returned; tax, bank, address and owner details never leave here.
@@ -42,10 +44,31 @@ router.get("/exhibitor-directory", publicSearchRateLimit, async (req, res) => {
     ...(q ? { OR: [{ companyName: { contains: q, mode: "insensitive" } }, { businessType: { contains: q, mode: "insensitive" } }, { directoryTagline: { contains: q, mode: "insensitive" } }] } : {}),
     ...(city ? { directoryCity: { equals: city, mode: "insensitive" } } : {}),
   };
-  const [total, businesses] = await Promise.all([
+  // Featured exhibitors come first on the first page (a few at most); they are taken out of the normal order so none repeats.
+  const liveIds = await prisma.featuredListing.findMany({
+    where: { AND: [liveFeaturedExhibitorWhere(), { exhibitorBusiness: { is: where } }] },
+    select: { exhibitorBusinessId: true },
+    distinct: ["exhibitorBusinessId"],
+    take: Math.min(MAX_FEATURED_FIRST, limit),
+  });
+  const featuredIds = liveIds.map((l) => l.exhibitorBusinessId).filter((id): id is string => id !== null);
+  const featuredFirst = featuredIds.length > 0
+    ? await prisma.exhibitorBusiness.findMany({ where: { AND: [where, { id: { in: featuredIds } }] }, select: PUBLIC_SELECT, orderBy: [{ companyName: "asc" }, { id: "asc" }] })
+    : [];
+  const restWhere: Prisma.ExhibitorBusinessWhereInput = featuredFirst.length > 0 ? { AND: [where, { id: { notIn: featuredFirst.map((b) => b.id) } }] } : where;
+  const offset = (page - 1) * limit;
+  const [total, rest] = await Promise.all([
     prisma.exhibitorBusiness.count({ where }),
-    prisma.exhibitorBusiness.findMany({ where, select: PUBLIC_SELECT, orderBy: [{ companyName: "asc" }, { id: "asc" }], skip: (page - 1) * limit, take: limit }),
+    prisma.exhibitorBusiness.findMany({
+      where: restWhere,
+      select: PUBLIC_SELECT,
+      orderBy: [{ companyName: "asc" }, { id: "asc" }],
+      skip: Math.max(0, offset - featuredFirst.length),
+      take: page === 1 ? Math.max(0, limit - featuredFirst.length) : limit,
+    }),
   ]);
+  const featuredSet = new Set(featuredFirst.map((b) => b.id));
+  const businesses = (page === 1 ? [...featuredFirst, ...rest] : rest).map((b) => ({ ...b, featured: featuredSet.has(b.id) }));
   return res.json({ businesses, total, page, pageSize: limit });
 });
 
@@ -64,7 +87,8 @@ router.get("/exhibitor-directory/:id", publicSearchRateLimit, async (req, res) =
     take: 50,
   });
   const events = rows.map((r) => r.exhibition.event).filter((e): e is NonNullable<typeof e> => e !== null).sort((a, b) => (a.startDate?.getTime() ?? 0) - (b.startDate?.getTime() ?? 0));
-  return res.json({ business, events });
+  const featured = (await prisma.featuredListing.count({ where: { AND: [liveFeaturedExhibitorWhere(), { exhibitorBusinessId: business.id }] } })) > 0;
+  return res.json({ business: { ...business, featured }, events });
 });
 
 export default router;

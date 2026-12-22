@@ -5,7 +5,7 @@ import { getPaymentProvider } from "./payments";
 import { createProviderOrderForPayment } from "./paymentService";
 import { logAudit } from "./audit";
 import { eventCanBePromoted } from "./homepageBanners";
-import { FEATURED_PAYMENT_WINDOW_HOURS, featuredPack } from "./featuredPacks";
+import { FEATURED_PAYMENT_WINDOW_HOURS, featuredExhibitorPack, featuredPack } from "./featuredPacks";
 
 /**
  * Buying a Featured listing. ExhibitTix collects this fee itself (platform gateway account, like a plan or a banner).
@@ -89,6 +89,87 @@ export async function startFeaturedPurchase(params: { eventId: string; packId: s
 
   try {
     const opened = await createProviderOrderForPayment({ paymentId: prepared.paymentId, notes: { kind: "featured_listing", featuredListingId: prepared.listingId } });
+    const p = opened.payment;
+    return {
+      listingId: prepared.listingId,
+      payment: { id: p.id, amount: String(p.amount), currency: p.currency, status: p.status, provider: p.provider, providerOrderId: p.providerOrderId },
+      order: opened.order,
+    };
+  } catch {
+    throw new FeaturedPurchaseError("PAYMENTS_UNAVAILABLE", "We couldn't reach the payment gateway. Please try again in a minute.", 502);
+  }
+}
+
+/**
+ * Buying a Featured spot for an exhibitor business in the directory. Same rules as for events: the server prices it from
+ * its pack list, the listing goes live only after the verified payment, one live listing per business. The business must
+ * already be showing in the directory (opted in, verified, not suspended); featuring a hidden business would waste money.
+ */
+export async function startFeaturedExhibitorPurchase(params: { businessId: string; packId: string; allowedBusinessIds: string[]; userId: string }) {
+  const pack = featuredExhibitorPack(params.packId);
+  if (!pack) throw new FeaturedPurchaseError("BAD_PACK", "Choose one of the listed Featured packs.");
+  const now = new Date();
+  const pricingVersion = await getActivePricingVersion();
+  let provider;
+  try {
+    provider = getPaymentProvider();
+  } catch {
+    throw new FeaturedPurchaseError("PAYMENTS_UNAVAILABLE", "Payments are not available right now. Please try again later.", 503);
+  }
+
+  const prepared = await prisma.$transaction(async (tx) => {
+    if (!params.allowedBusinessIds.includes(params.businessId)) throw new FeaturedPurchaseError("NOT_FOUND", "Business not found", 404);
+    await tx.$queryRaw`SELECT "id" FROM "exhibitor_businesses" WHERE "id" = ${params.businessId} FOR UPDATE`;
+    const business = await tx.exhibitorBusiness.findUnique({
+      where: { id: params.businessId },
+      select: { id: true, directoryListed: true, suspended: true, kycWorkflowStatus: true, companyName: true },
+    });
+    if (!business) throw new FeaturedPurchaseError("NOT_FOUND", "Business not found", 404);
+    if (!business.directoryListed || business.suspended || business.kycWorkflowStatus !== "verified" || !business.companyName) {
+      throw new FeaturedPurchaseError("NOT_ELIGIBLE", "Your business must be verified and listed in the exhibitor directory before it can be featured.", 409);
+    }
+    const live = await tx.featuredListing.findFirst({ where: { exhibitorBusinessId: business.id, status: "ACTIVE", endsAt: { gt: now } }, select: { id: true } });
+    if (live) throw new FeaturedPurchaseError("ALREADY_FEATURED", "Your business is already featured. You can buy another run when it ends.", 409);
+
+    const open = await tx.featuredListing.findFirst({
+      where: { exhibitorBusinessId: business.id, status: "AWAITING_PAYMENT", payBy: { gt: now } },
+      include: { payment: true },
+    });
+    if (open && open.days === pack.days && open.payment && ["created", "pending"].includes(open.payment.status)) {
+      await tx.featuredListing.update({ where: { id: open.id }, data: { payerUserId: params.userId } });
+      return { listingId: open.id, paymentId: open.payment.id, businessId: business.id, opened: false as const };
+    }
+    if (open) await tx.featuredListing.update({ where: { id: open.id }, data: { status: "EXPIRED", payBy: null } });
+
+    const payment = await tx.payment.create({
+      data: {
+        amount: pack.amount, baseAmount: pack.amount, currency: "INR", provider: provider.name, paymentAccountId: null, status: "created",
+        platformFeeAmount: 0, gatewayFeeAmount: 0, taxAmount: 0, discountAmount: 0, organizerAmount: 0, platformRevenueAmount: pack.amount,
+        pricingVersionId: pricingVersion.id,
+        metadata: { kind: "featured_exhibitor", exhibitorBusinessId: business.id, days: pack.days } as Prisma.InputJsonValue,
+      },
+    });
+    const listing = await tx.featuredListing.create({
+      data: {
+        exhibitorBusinessId: business.id, days: pack.days, amount: pack.amount, currency: "INR",
+        payBy: new Date(now.getTime() + FEATURED_PAYMENT_WINDOW_HOURS * 60 * 60 * 1000), payerUserId: params.userId, paymentId: payment.id,
+      },
+    });
+    return { listingId: listing.id, paymentId: payment.id, businessId: business.id, opened: true as const };
+  });
+
+  if (prepared.opened) {
+    await logAudit({
+      actorUserId: params.userId,
+      action: "featured_listing.payment_started",
+      entityType: "FeaturedListing",
+      entityId: prepared.listingId,
+      metadata: { exhibitorBusinessId: prepared.businessId, paymentId: prepared.paymentId, days: pack.days, amount: pack.amount },
+    });
+  }
+
+  try {
+    const opened = await createProviderOrderForPayment({ paymentId: prepared.paymentId, notes: { kind: "featured_exhibitor", featuredListingId: prepared.listingId } });
     const p = opened.payment;
     return {
       listingId: prepared.listingId,

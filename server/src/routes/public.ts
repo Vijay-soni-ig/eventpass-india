@@ -1397,7 +1397,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
         take: Math.min(MAX_FEATURED_FIRST, limit),
       });
       if (live.length > 0) {
-        featuredFirst = await prisma.event.findMany({ where: { AND: [where, { id: { in: live.map((l) => l.eventId) } }] }, select: listSelect, orderBy: { startDate: "asc" } });
+        featuredFirst = await prisma.event.findMany({ where: { AND: [where, { id: { in: live.map((l) => l.eventId).filter((id): id is string => id !== null) } }] }, select: listSelect, orderBy: { startDate: "asc" } });
       }
     }
     const skipFeatured = featuredFirst.length;

@@ -26,3 +26,25 @@ export const MAX_FEATURED_FIRST = 6;
 export function featuredPack(id: string): FeaturedPack | null {
   return FEATURED_PACKS.find((p) => p.id === id) ?? null;
 }
+
+/**
+ * Featured placement for an exhibitor business in the public exhibitor directory: a Featured tag and first place for a
+ * longer run than an event gets, because an exhibitor is promoting a brand, not one date. Prices chosen against the
+ * event pack list above (about a third of a day's event rate per day for the long pack).
+ */
+export interface FeaturedExhibitorPack {
+  id: "month" | "quarter" | "half";
+  days: number;
+  amount: number;
+  label: string;
+}
+
+export const FEATURED_EXHIBITOR_PACKS: readonly FeaturedExhibitorPack[] = [
+  { id: "month", days: 30, amount: 999, label: "30 days" },
+  { id: "quarter", days: 90, amount: 2499, label: "90 days" },
+  { id: "half", days: 180, amount: 3999, label: "180 days" },
+];
+
+export function featuredExhibitorPack(id: string): FeaturedExhibitorPack | null {
+  return FEATURED_EXHIBITOR_PACKS.find((p) => p.id === id) ?? null;
+}

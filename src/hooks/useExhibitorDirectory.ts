@@ -9,6 +9,8 @@ export interface DirectoryBusiness {
   businessType: string | null;
   directoryTagline: string | null;
   directoryCity: string | null;
+  /** A paid Featured spot is running for this business. */
+  featured?: boolean;
 }
 
 export interface DirectoryEvent {
