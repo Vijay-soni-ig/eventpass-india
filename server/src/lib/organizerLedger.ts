@@ -189,6 +189,55 @@ export async function postRefundDebit(db: Db, refundId: string): Promise<void> {
   });
 }
 
+/** Refunds of money that arrived too late to be a sale (see paymentWebhooks.ts). Not the organizer's doing. */
+const LATE_PAYMENT_REFUND = "late-payment-compensation:";
+
+/**
+ * Razorpay keeps its payment fee when a payment is refunded, so the buyer gets everything back and that fee is a real
+ * cost. The organizer whose sale it was bears it, whoever paid the fee at checkout, on its own ledger line. A part
+ * refund takes the same part of the fee; all refunds of a payment together never take more than its fee.
+ */
+export async function postRefundFee(db: Db, refundId: string): Promise<void> {
+  const refund = await db.refund.findUnique({
+    where: { id: refundId },
+    select: { id: true, amount: true, idempotencyKey: true, payment: { select: { id: true, amount: true, status: true, gatewayFeeAmount: true, collectedForOrganizerId: true, currency: true } } },
+  });
+  const payment = refund?.payment;
+  if (!refund || !payment?.collectedForOrganizerId || refund.idempotencyKey.startsWith(LATE_PAYMENT_REFUND)) return;
+  const fee = Number(payment.gatewayFeeAmount);
+  const total = Number(payment.amount);
+  if (fee <= 0 || total <= 0) return;
+  const sale = await db.organizerLedgerEntry.findUnique({ where: { idempotencyKey: `sale:${payment.id}` } });
+  if (!sale) return;
+
+  const already = await db.organizerLedgerEntry.aggregate({
+    where: { paymentId: payment.id, type: "REFUND_FEE", NOT: { idempotencyKey: `refund-fee:${refund.id}` } },
+    _sum: { amount: true },
+  });
+  const left = round2(fee + Number(already._sum.amount ?? 0));
+  // The last refund takes what is left, so the parts always add up to the fee exactly.
+  const charge = payment.status === "refunded" ? left : Math.min(left, round2((fee * Number(refund.amount)) / total));
+  if (charge <= 0) return;
+
+  const now = new Date();
+  await db.organizerLedgerEntry.upsert({
+    where: { idempotencyKey: `refund-fee:${refund.id}` },
+    update: {},
+    create: {
+      organizerId: payment.collectedForOrganizerId,
+      type: "REFUND_FEE",
+      amount: -charge,
+      currency: payment.currency,
+      availableAt: sale.availableAt.getTime() > now.getTime() ? sale.availableAt : now,
+      paymentId: payment.id,
+      refundId: refund.id,
+      eventId: sale.eventId,
+      note: "Payment fee not returned by Razorpay",
+      idempotencyKey: `refund-fee:${refund.id}`,
+    },
+  });
+}
+
 /**
  * A lost card dispute: the bank has taken the money back from the platform, so the organizer's share of the
  * disputed amount comes out of what we owe them. Same proportional rule as a refund, capped so refunds and
@@ -316,7 +365,7 @@ async function balanceHolds(db: Db, now: Date, organizerIds?: string[]): Promise
     // Not credited, or not payable yet: there is nothing in the available balance to hold.
     if (!sale || sale.availableAt > now || (sale.eventId && lastDay.has(sale.eventId))) continue;
     // Refunds and lost disputes already took their part.
-    const left = own.reduce((sum, entry) => sum + Number(entry.amount), 0);
+    const left = own.filter((entry) => entry.type !== "REFUND_FEE").reduce((sum, entry) => sum + Number(entry.amount), 0);
     const amount = Math.min(share, left);
     if (amount > 0) holdFor(disputes.find((dispute) => dispute.paymentId === paymentId)!.payment.collectedForOrganizerId!).disputed += amount;
   }

@@ -38,6 +38,13 @@ describe("lifecycleConfirmCopy", () => {
     expect(text).not.toContain("not messaged automatically");
   });
 
+  it("says what the refunds cost the organizer only when ExhibitTix collected the money", () => {
+    const refunds = { orders: 2, ticketOrders: 2, stallBookings: 0, totalAmount: 2000, currency: "INR" as const };
+    const text = (feeAmount: number) => lifecycleConfirmCopy("CANCELLED", "X", null, preview({ refunds: { ...refunds, feeAmount } })).consequences.join(" ");
+    expect(text(47)).toMatch(/₹47(\.00)? comes off your ExhibitTix balance/);
+    expect(text(0)).not.toContain("ExhibitTix balance");
+  });
+
   it("hides money when the member can't see payments", () => {
     const text = lifecycleConfirmCopy("CANCELLED", "X", null, preview({ refunds: { orders: 2, ticketOrders: 2, stallBookings: 0, totalAmount: null, currency: "INR" } })).consequences.join(" ");
     expect(text).not.toContain("₹");

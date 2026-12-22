@@ -17,6 +17,10 @@ export interface OrganizerPayment {
   providerOrderId?: string | null;
   status: PaymentStatus;
   createdAt: string;
+  /** The payment fee on this order. */
+  gatewayFeeAmount?: string | number;
+  /** Set when ExhibitTix collected this payment and owes the organizer their share. */
+  collectedForOrganizerId?: string | null;
 }
 
 /**

@@ -39,6 +39,7 @@ export function ManagedPaymentsCard() {
         <CardDescription>
           No Razorpay account needed. Buyers pay ExhibitTix, and we pay you into your bank account {data.holdDays} {data.holdDays === 1 ? "day" : "days"} after
           your event ends. You can ask for a payout of {formatRupees(data.minimumPayoutAmount)} or more.
+          If a buyer is refunded or you cancel an event, Razorpay keeps its payment fee (about 2.36%), and that fee comes off your balance.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

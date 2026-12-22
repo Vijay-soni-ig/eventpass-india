@@ -166,6 +166,24 @@ async function confirmRefund(token: string, paymentId: string, refundId: string)
   assert.equal(res.status, 200, await res.clone().text());
 }
 
+test("the preview counts the payment fees the organizer bears, only on money ExhibitTix collected", async () => {
+  const organizer = await newOrganizer("fee-preview");
+  const { eventId, ticketTypeId } = await newConference(organizer.token, "Fee preview");
+  await buyPaidTicket(eventId, ticketTypeId, "fee-own");
+  await buyPaidTicket(eventId, ticketTypeId, "fee-managed");
+  const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizerId: true } });
+  const orders = await prisma.eventTicketOrder.findMany({ where: { eventId }, select: { paymentId: true }, orderBy: { createdAt: "asc" } });
+  await prisma.payment.update({ where: { id: orders[0].paymentId }, data: { gatewayFeeAmount: 11.8 } });
+  // Half of it was refunded earlier, so only half of its fee is still to come.
+  await prisma.payment.update({ where: { id: orders[1].paymentId }, data: { gatewayFeeAmount: 11.8, refundedAmount: 250, status: "partially_refunded", collectedForOrganizerId: event.organizerId } });
+  try {
+    const { preview } = await (await fetch(`${baseUrl}/api/events/${eventId}/cancellation/preview`, { headers: auth(organizer.token) })).json();
+    assert.equal(preview.refunds.feeAmount, 5.9);
+  } finally {
+    await prisma.payment.update({ where: { id: orders[1].paymentId }, data: { collectedForOrganizerId: null } });
+  }
+});
+
 test("cancelling refunds every paid order once, notifies holders and closes sales and check-in", async () => {
   const organizer = await newOrganizer("happy");
   const { eventId, ticketTypeId } = await newConference(organizer.token, "Happy path");
@@ -181,6 +199,7 @@ test("cancelling refunds every paid order once, notifies holders and closes sale
   assert.equal(preview.refunds.orders, 2);
   assert.equal(preview.refunds.totalAmount, 1000);
   assert.equal(preview.notices.attendees, 3, "two buyers and one registrant");
+  assert.equal(preview.refunds.feeAmount, 0, "the organizer's own gateway: nothing comes off an ExhibitTix balance");
 
   const cancel = await post(organizer.token, `/api/events/${eventId}/cancel`, { reason: "Venue flooded" });
   assert.equal(cancel.status, 202, await cancel.clone().text());

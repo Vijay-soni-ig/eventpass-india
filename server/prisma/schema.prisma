@@ -4465,6 +4465,8 @@ enum LedgerEntryType {
   PAYOUT
   PAYOUT_REVERSAL
   ADJUSTMENT
+  /// The payment fee the gateway keeps on a refund, borne by the organizer.
+  REFUND_FEE
 }
 
 enum PayoutStatus {
