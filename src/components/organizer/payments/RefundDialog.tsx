@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
+import { refundFeeNote } from "@/lib/refundFee";
 import { formatDateTime } from "@/lib/dateFormat";
 import {
   usePaymentDetail,
@@ -116,6 +117,10 @@ export function RefundDialog({
               <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
                 This was paid straight to your UPI, so ExhibitTix can't send the money back. Return it to the buyer from your UPI or bank app first. Saving here records the refund and cancels the tickets.
               </p>
+            )}
+
+            {refundable > 0 && refundFeeNote(data.payment) && (
+              <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">{refundFeeNote(data.payment)}</p>
             )}
 
             {!allowPartialRefund && (

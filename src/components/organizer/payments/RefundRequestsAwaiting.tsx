@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { refundFeeNote } from "@/lib/refundFee";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
@@ -19,6 +20,8 @@ interface RefundRequestRow {
   requesterName: string | null;
   requesterEmail: string;
   amount: string | number;
+  gatewayFeeAmount?: string | number;
+  collectedForOrganizerId?: string | null;
   title: string;
   item: string;
 }
@@ -62,6 +65,7 @@ export function RefundRequestsAwaiting({ canManage }: { canManage: boolean }) {
     const ok = await confirm({
       title: "Approve this refund?",
       description: `₹${Number(request.amount).toLocaleString("en-IN")} goes back to ${request.requesterName ?? request.requesterEmail}'s original payment method${request.kind === "TICKET" ? " and their ticket stops working" : " and the stall is released"}. This can't be undone.`,
+      details: refundFeeNote(request) ? <p>{refundFeeNote(request)}</p> : undefined,
       confirmLabel: "Approve refund",
     });
     if (ok) decide.mutate({ id: request.id, decision: "APPROVE" });

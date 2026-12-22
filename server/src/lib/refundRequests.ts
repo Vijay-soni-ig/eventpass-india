@@ -161,7 +161,7 @@ export async function listOrganizerRefundRequests(organizerIds: string[], status
       requester: { select: { fullName: true, email: true } },
       payment: {
         select: {
-          id: true, amount: true, currency: true,
+          id: true, amount: true, currency: true, gatewayFeeAmount: true, collectedForOrganizerId: true,
           eventTicketOrder: { select: { event: { select: { title: true } } } },
           stallBooking: { select: { exhibition: { select: { name: true } }, stall: { select: { code: true } } } },
         },
@@ -182,6 +182,8 @@ export async function listOrganizerRefundRequests(organizerIds: string[], status
     paymentId: row.paymentId,
     amount: row.payment.amount,
     currency: row.payment.currency,
+    gatewayFeeAmount: row.payment.gatewayFeeAmount,
+    collectedForOrganizerId: row.payment.collectedForOrganizerId,
     title: row.payment.eventTicketOrder?.event.title ?? row.payment.stallBooking?.exhibition.name ?? "",
     item: row.kind === "TICKET" ? `${row.eventTicket?.eventTicketType.name ?? "Ticket"} for ${row.eventTicket?.attendeeName ?? ""}`.trim() : `Stall ${row.payment.stallBooking?.stall?.code ?? ""}`.trim(),
   }));

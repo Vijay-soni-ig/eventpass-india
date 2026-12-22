@@ -117,8 +117,8 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 - If an event is moved to a later date after tickets were sold, its money waits for the new date plus the hold, whatever date was first recorded in the ledger.
 - Once an admin has shown the full account number or exported the request, the organizer can no longer cancel it (the bank transfer may already be made). The admin can still mark it paid or decline it.
 - A waiting request is marked "Do not pay", left out of the bank export and refused by "Send with Razorpay" when the organizer is suspended or no longer verified, or when a refund or dispute has since taken part of the money. Decline it; the organizer can ask again for what is left.
-- Refunds return the full amount to the buyer, but Razorpay keeps its processing fee. That fee is paid by ExhibitTix, not taken from the organizer.
-- A cancelled event refunds every ticket, so the organizer's balance for it returns to zero before anything is paid.
+- Refunds return the full amount to the buyer, but Razorpay keeps its processing fee (about 2.36%). The organizer bears that fee, also when the event is cancelled (decided 22 December 2026): it comes off their balance as its own statement line (ledger type REFUND_FEE), in proportion for a part refund. It uses the fee worked out at checkout, not Razorpay's exact invoice. The one exception is money that arrived after the booking had expired and is sent back automatically; ExhibitTix bears that fee.
+- A cancelled event refunds every ticket, so what is left for it is only the refund fees, which make the balance negative until later sales cover them.
 
 ## 11. Weekly payouts
 

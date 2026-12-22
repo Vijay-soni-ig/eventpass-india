@@ -63,7 +63,7 @@ export function lifecycleConfirmCopy(
   if (preview === null) {
     consequences.push("We couldn't load how many orders this affects. Every paid order is still refunded in full, and you can follow progress on this page.");
   } else {
-    const { orders, totalAmount, stallBookings } = preview.refunds;
+    const { orders, totalAmount, stallBookings, feeAmount } = preview.refunds;
     if (orders === 0) {
       consequences.push("No paid orders to refund.");
     } else {
@@ -77,6 +77,7 @@ export function lifecycleConfirmCopy(
           ? `${what} will be refunded in full: ${formatInr(totalAmount)} in total, back to the original payment method.`
           : `${what} will be refunded in full to the original payment method.`,
       );
+      if (feeAmount) consequences.push(`Razorpay does not return its payment fee on refunds, so about ${formatInr(feeAmount)} comes off your ExhibitTix balance.`);
     }
     const skipped = preview.notRefunded.checkedIn;
     if (skipped > 0) consequences.push(`${plural(skipped, "order")} with a ticket already checked in ${skipped === 1 ? "is" : "are"} not refunded automatically.`);

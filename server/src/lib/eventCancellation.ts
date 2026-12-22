@@ -125,7 +125,12 @@ interface SettledPaymentRow {
   refundedAmount: number;
   provider: string | null;
   checkedIn: boolean;
+  /** Payment fee the organizer bears on a full refund: only on money ExhibitTix collected for them. */
+  organizerFee: number;
 }
+
+const organizerFee = (payment: { gatewayFeeAmount: Prisma.Decimal; collectedForOrganizerId: string | null }) =>
+  payment.collectedForOrganizerId ? Number(payment.gatewayFeeAmount) : 0;
 
 /** Every payment of this event that still holds money (paid or partly refunded). */
 async function listSettledPayments(client: Prisma.TransactionClient | typeof prisma, eventId: string, exhibitionId: string | null): Promise<SettledPaymentRow[]> {
@@ -134,14 +139,14 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
       where: { eventId, payment: { status: { in: [...SETTLED_PAYMENT_STATUSES] } } },
       select: {
         paymentId: true,
-        payment: { select: { amount: true, refundedAmount: true, provider: true } },
+        payment: { select: { amount: true, refundedAmount: true, provider: true, gatewayFeeAmount: true, collectedForOrganizerId: true } },
         tickets: { where: { status: "USED" }, select: { id: true }, take: 1 },
       },
     }),
     exhibitionId
       ? client.stallBooking.findMany({
           where: { exhibitionId, paymentId: { not: null }, payment: { status: { in: [...SETTLED_PAYMENT_STATUSES] } } },
-          select: { paymentId: true, payment: { select: { amount: true, refundedAmount: true, provider: true } } },
+          select: { paymentId: true, payment: { select: { amount: true, refundedAmount: true, provider: true, gatewayFeeAmount: true, collectedForOrganizerId: true } } },
         })
       : Promise.resolve([]),
   ]);
@@ -155,6 +160,7 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
       refundedAmount: Number(order.payment.refundedAmount),
       provider: order.payment.provider,
       checkedIn: order.tickets.length > 0,
+      organizerFee: organizerFee(order.payment),
     });
   }
   for (const booking of stallBookings) {
@@ -166,6 +172,7 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
       refundedAmount: Number(booking.payment.refundedAmount),
       provider: booking.payment.provider,
       checkedIn: false,
+      organizerFee: organizerFee(booking.payment),
     });
   }
   return rows;
@@ -188,6 +195,8 @@ export interface EventCancellationPreview {
     stallBookings: number;
     /** Null when the caller cannot see payments (no payment:view). */
     totalAmount: number | null;
+    /** Payment fees Razorpay keeps, taken off the organizer's ExhibitTix balance. Null like totalAmount. */
+    feeAmount: number | null;
     currency: "INR";
   };
   /** directToOrganizer: paid straight to the organizer's UPI or bank; the organizer returns that money. */
@@ -234,6 +243,8 @@ export async function previewEventCancellation(eventId: string, user: User): Pro
       ticketOrders: refundable.filter((row) => row.kind !== "STALL_BOOKING").length,
       stallBookings: refundable.filter((row) => row.kind === "STALL_BOOKING").length,
       totalAmount: money ? round2(refundable.reduce((sum, row) => sum + row.amount - row.refundedAmount, 0)) : null,
+      // A part already refunded has had its part of the fee charged.
+      feeAmount: money ? round2(refundable.reduce((sum, row) => sum + (row.organizerFee * (row.amount - row.refundedAmount)) / row.amount, 0)) : null,
       currency: "INR",
     },
     notRefunded: {
