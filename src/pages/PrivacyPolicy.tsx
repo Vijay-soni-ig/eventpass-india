@@ -3,18 +3,13 @@ import { LegalPage } from "@/components/legal/LegalPage";
 import { useSiteContact } from "@/hooks/useSiteContact";
 import { LEGAL_ENTITY_NAME } from "@/lib/legalEntity";
 
-const PrivacyPolicy = () => {
+/** The built-in Privacy text. Platform > Site pages loads the same component, so both always show one text. */
+export const PrivacyContent = () => {
   // Contact, address and Grievance Officer come from Super Admin > Settings. Nothing is
   // invented here: an unset address or officer is simply not shown.
   const contact = useSiteContact();
   return (
-    <LegalPage
-      slug="privacy"
-      title="Privacy policy"
-      seoTitle="Privacy Policy | ExhibitTix"
-      description="How ExhibitTix collects, uses and protects your personal information, and the rights you have."
-      canonicalUrl="/privacy"
-    >
+    <>
       <h2>1. Who we are and what this covers</h2>
       <p>
         This policy explains what personal data {LEGAL_ENTITY_NAME ? <strong>{LEGAL_ENTITY_NAME}</strong> : "ExhibitTix"} (&quot;ExhibitTix&quot;, &quot;we&quot;)
@@ -31,7 +26,8 @@ const PrivacyPolicy = () => {
       <ul>
         <li><strong>Account:</strong> name, email, phone (if you give it), password (stored only in hashed form), role and your organizer or company details.</li>
         <li><strong>Tickets, registrations and bookings:</strong> what you bought or booked, attendee names and contact details you enter, visit date, payment status, QR tickets, and check-in time and result.</li>
-        <li><strong>Payments:</strong> the amount, status, payment and refund references from Razorpay. <strong>We never see or store your card, UPI or bank details;</strong> Razorpay collects them.</li>
+        <li><strong>Payments:</strong> the amount, status, payment and refund references from Razorpay. <strong>We never see or store the card, UPI or bank details you pay with;</strong> Razorpay collects them.</li>
+        <li><strong>Organizers we pay out to:</strong> if you ask ExhibitTix to collect your sales and pay you, your bank account holder name, account number and IFSC. The account number is stored encrypted.</li>
         <li><strong>Exhibitors and organizers:</strong> company profile, representatives, documents you upload for verification (such as KYC), stall bookings, invoices and leads.</li>
         <li><strong>Leads:</strong> when you interact with an exhibitor, for example by letting them scan your ticket, they may receive your name and contact details, plus notes they add.</li>
         <li><strong>Technical:</strong> IP address, browser and device type, and security and audit logs (for example sign-ins and who changed what), needed to run and protect the Platform.</li>
@@ -58,7 +54,7 @@ const PrivacyPolicy = () => {
       <ul>
         <li><strong>The organizer</strong> of an event you register for or buy a ticket to receives your attendee and order details so they can run the event, and may contact you about it.</li>
         <li><strong>Exhibitors</strong> you interact with at an event may receive your name and contact details as a lead.</li>
-        <li><strong>Razorpay</strong> processes payments and refunds.</li>
+        <li><strong>Razorpay</strong> processes payments and refunds, and may process payouts to organizers, for which it receives the organizer&apos;s bank details.</li>
         <li><strong>Our service providers:</strong> cloud hosting and storage, our email provider (Resend) to send messages, browser push services if you turn on notifications, and OpenStreetMap, which serves the map tiles on venue maps (it can see your IP address when a map loads). They may process data on servers in or outside India, and only to provide their service to us.</li>
         <li><strong>Authorities</strong> when the law, a court order or a lawful government request requires it.</li>
         <li><strong>A buyer of our business</strong>, if ExhibitTix is merged or sold, under the same protections as this policy.</li>
@@ -136,8 +132,20 @@ const PrivacyPolicy = () => {
         We acknowledge a complaint within 48 hours and aim to resolve it within one month. See the{" "}
         <Link to="/grievance">Grievance redressal page</Link> for more.
       </p>
-    </LegalPage>
+    </>
   );
 };
+
+const PrivacyPolicy = () => (
+  <LegalPage
+    slug="privacy"
+    title="Privacy policy"
+    seoTitle="Privacy Policy | ExhibitTix"
+    description="How ExhibitTix collects, uses and protects your personal information, and the rights you have."
+    canonicalUrl="/privacy"
+  >
+    <PrivacyContent />
+  </LegalPage>
+);
 
 export default PrivacyPolicy;

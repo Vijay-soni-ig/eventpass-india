@@ -14,13 +14,16 @@ that fact is kept. Get a lawyer to review them when the business can afford it, 
 | Grievance redressal | `/grievance` | `src/pages/Grievance.tsx` |
 | Pricing (fees, founding offer) | `/pricing` | `src/pages/Pricing.tsx` |
 
+Platform > Site pages can replace Terms, Privacy and Refund. Until a text is saved there, the editor shows the built-in one from the files
+above; once saved, later code changes to these files no longer reach the public page, and the editor warns about that.
+
 Owner-supplied values: `src/lib/legalEntity.ts` (legal name, court city, last-updated date).
 Office address, support phone and Grievance Officer: Super Admin > Settings.
 
 ## Facts the pages rely on (change the page when any of these changes)
 
-- ExhibitTix is an intermediary; each organizer connects their own Razorpay; ExhibitTix does not hold ticket or stall money.
-- 0% commission; plan fees only; gateway fee passed through at the organizer's choice.
+- ExhibitTix is an intermediary; the organizer is paid through their own Razorpay or direct UPI (ExhibitTix never holds that money) or, when Platform > Payouts has managed payments switched on and the organizer picks it, ExhibitTix collects and pays out. The Terms are written to be true with the switch on or off, and point to Settings for the waiting period and minimum payout.
+- 0% commission unless a platform fee is published (Terms, Refund policy and Pricing read the live value); plan fees only; gateway fee passed through at the organizer's choice.
 - No GST charged (company not GST-registered, CA advice 2026-12-04).
 - Founding offer: first 50 organizers, first Growth event free, 50% off for 24 months; Growth Annual Rs 99,000 before 31 Mar 2027.
 - Organizers set event refund rules. Cancelling an event refunds all paid orders automatically (checked-in and free skipped).

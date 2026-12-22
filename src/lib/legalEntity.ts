@@ -6,7 +6,7 @@
  */
 
 /** Date shown as "Last updated" on Terms, Privacy, Refund and Grievance pages. Bump with TERMS_VERSION. */
-export const LEGAL_LAST_UPDATED = "7 December 2026";
+export const LEGAL_LAST_UPDATED = "22 December 2026";
 
 /** Registered business name (company, LLP or proprietorship) that operates ExhibitTix. Null until the owner supplies it. */
 export const LEGAL_ENTITY_NAME: string | null = "ExhibitTix";
