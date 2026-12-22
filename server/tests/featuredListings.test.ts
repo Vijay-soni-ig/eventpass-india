@@ -235,6 +235,19 @@ test("a payment that cannot start a run is refunded in full, and a refused refun
   // A cancel tap that lands after the payment does not undo a paid run.
   assert.equal((await api(`/api/organizer/featured/${winner.id}`, owner.token, { method: "DELETE" })).status, 409);
 
+  // The admin screen: what is on the site, what was paid but never started, and what can be refunded.
+  type Row = { id: string; showing: boolean; refundInProgress: boolean; lastRefundFailed: boolean; canRefund: boolean };
+  const adminRow = async (id: string, status = "all") => {
+    const res = await api(`/api/platform/featured-listings?kind=event&status=${status}`, admin);
+    assert.equal(res.status, 200);
+    return ((await res.json()) as { listings: Row[] }).listings.find((l) => l.id === id);
+  };
+  const flags = (r?: Row) => r && [r.showing, r.refundInProgress, r.lastRefundFailed, r.canRefund];
+  assert.deepEqual(flags(await adminRow(winner.id, "active")), [true, false, false, true]);
+  assert.deepEqual(flags(await adminRow(loser.id, "not_started")), [false, true, false, false]);
+  assert.equal(await adminRow(winner.id, "not_started"), undefined);
+  assert.equal((await api("/api/platform/featured-listings?status=nonsense", admin)).status, 400);
+
   // An admin refund hides the listing at once. The gateway refuses it: the money stays with us, so the run comes back.
   const refund = (n: number) => api(`/api/platform/featured-listings/${winner.id}/refund`, admin, { method: "POST", ...json({ reason: "ADMINISTRATIVE", reasonNote: "Test refund", idempotencyKey: `feat-late-${ts}-${n}` }) });
   assert.equal((await refund(1)).status, 201);
@@ -243,6 +256,7 @@ test("a payment that cannot start a run is refunded in full, and a refused refun
   assert.equal(await isFeatured(), false, "hidden while the refund is on the way");
   assert.equal((await api(`/api/platform/featured-listings/${winner.id}/refunds/${pending.id}/mock-complete`, admin, { method: "POST", ...json({ outcome: "failure" }) })).status, 200);
   assert.equal(await isFeatured(), true, "back after the refund failed");
+  assert.deepEqual(flags(await adminRow(winner.id)), [true, false, true, true], "the admin sees the failure and can try again");
   assert.equal((await listing(winner.id)).endsAt?.getTime(), winner.endsAt?.getTime(), "no days lost");
   assert.equal((await refund(2)).status, 201);
   const second = await prisma.refund.findFirstOrThrow({ where: { paymentId: winner.paymentId!, status: "PROCESSING" } });

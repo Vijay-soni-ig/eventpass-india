@@ -103,6 +103,7 @@ const OrganizerPublicProfileSettings = lazy(() => import("./pages/organizer/prof
 const OrganizerGallery = lazy(() => import("./pages/organizer/gallery/Gallery"));
 const OrganizerPromotions = lazy(() => import("./pages/organizer/promotions/Promotions"));
 const PlatformHomepageBanners = lazy(() => import("./pages/platform/banners/HomepageBanners"));
+const PlatformFeaturedListings = lazy(() => import("./pages/platform/FeaturedListings"));
 const OrganizerScanner = lazy(() => import("./pages/organizer/checkin/Scanner"));
 const OrganizerLeadAnalytics = lazy(() => import("./pages/organizer/leads/Analytics"));
 const OrganizerLeads = lazy(() => import("./pages/organizer/leads/Leads"));
@@ -347,6 +348,7 @@ const App = () => (
                   <Route path="/platform/event-formats" element={<PlatformEventFormats />} />
                   <Route path="/platform/cities" element={<PlatformCities />} />
                   <Route path="/platform/banners" element={<PlatformHomepageBanners />} />
+                  <Route path="/platform/featured" element={<PlatformFeaturedListings />} />
                   <Route path="/platform/exhibitions/:id" element={<PlatformExhibitionDetail />} />
                   <Route path="/platform/exhibitors" element={<PlatformExhibitors />} />
                   <Route path="/platform/event-reviews" element={<PlatformEventReviews />} />
