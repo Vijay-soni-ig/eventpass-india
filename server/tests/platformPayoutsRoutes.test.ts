@@ -153,11 +153,13 @@ test("platform payouts: unchecked bank accounts are listed masked and only an ad
   assert.ok(text.includes("Asha Verma") && text.includes("XXXXXX3333") && !text.includes("111122223333"));
 
   assert.equal((await call(organizerToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST" })).status, 403);
-  const verified = await call(adminToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST" });
+  const shown = (JSON.parse(text).accounts as Array<{ organizerId: string; updatedAt: string }>).find((a) => a.organizerId === organizer.id)!;
+  assert.equal((await call(adminToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST" })).status, 400, "the admin must say which version they checked");
+  const verified = await call(adminToken, `/bank-accounts/${organizer.id}/verify`, { method: "POST", body: JSON.stringify({ updatedAt: shown.updatedAt }) });
   assert.equal(verified.status, 200);
   const row = await prisma.organizerPayoutAccount.findUniqueOrThrow({ where: { organizerId: organizer.id } });
   assert.ok(row.verifiedAt && row.verifiedByUserId);
   assert.ok(!(await (await call(adminToken, `/bank-accounts`)).text()).includes("Asha Verma"));
   assert.ok((await prisma.auditLog.count({ where: { action: "payout.bank_account_verified", entityId: row.id } })) >= 1);
-  assert.equal((await call(adminToken, `/bank-accounts/00000000-0000-0000-0000-000000000000/verify`, { method: "POST" })).status, 404);
+  assert.equal((await call(adminToken, `/bank-accounts/00000000-0000-0000-0000-000000000000/verify`, { method: "POST", body: JSON.stringify({ updatedAt: shown.updatedAt }) })).status, 404);
 });

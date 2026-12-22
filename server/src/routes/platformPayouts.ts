@@ -1,12 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { decryptSecret } from "../lib/paymentAccounts";
 import { isRazorpayXConfigured, notifyPayoutOutcome, sendPayoutViaRazorpayX } from "../lib/organizerPayoutRail";
-import { LedgerError, getOrganizerBalance, getPayoutSettings, markPayoutPaid, rejectPayout, runAutoPayouts } from "../lib/organizerLedger";
+import { LedgerError, getBalancesByOrganizer, getOrganizerBalance, getPayoutSettings, markBankDetailsShared, markPayoutPaid, payoutHoldReasons, rejectPayout, runAutoPayouts } from "../lib/organizerLedger";
 
 /**
  * Platform admin: managed payments (docs/product/MANAGED_PAYMENTS_PLAN.md). Mounted under /api/platform at
@@ -50,32 +49,30 @@ router.get("/", async (req, res) => {
     where: parsed.data ? { status: parsed.data } : {},
     orderBy: { requestedAt: parsed.data === "REQUESTED" || !parsed.data ? "asc" : "desc" },
     take: 200,
-    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, rail: true, providerPayoutId: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+    select: { id: true, organizerId: true, organizer: { select: { name: true } }, amount: true, status: true, rail: true, providerPayoutId: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true, bankDetailsSharedAt: true },
   });
+  const holds = await payoutHoldReasons(payouts.filter((p) => p.status === "REQUESTED").map((p) => p.organizerId));
   const settings = await getPayoutSettings();
   res.json({
     settings,
     razorpayXAvailable: isRazorpayXConfigured(),
-    payouts: payouts.map(({ organizer, amount, providerPayoutId, ...rest }) => ({ ...rest, sentToBank: providerPayoutId !== null, organizerName: organizer.name, amount: Number(amount) })),
+    payouts: payouts.map(({ organizer, amount, providerPayoutId, ...rest }) => ({ ...rest, sentToBank: providerPayoutId !== null, organizerName: organizer.name, amount: Number(amount), holdReason: rest.status === "REQUESTED" ? holds.get(rest.organizerId) ?? null : null })),
   });
 });
 
 /** What the platform owes each organizer, and in total: the number finance checks against the bank. */
 router.get("/balances", async (_req, res) => {
-  const now = new Date();
-  const [rows, requested] = await Promise.all([
-    prisma.$queryRaw<Array<{ organizerId: string; available: Prisma.Decimal; pending: Prisma.Decimal }>>`
-      SELECT "organizerId",
-             COALESCE(SUM("amount") FILTER (WHERE "availableAt" <= ${now}), 0) AS available,
-             COALESCE(SUM("amount") FILTER (WHERE "availableAt" > ${now}), 0) AS pending
-      FROM "organizer_ledger_entries" GROUP BY "organizerId"`,
+  const [balances, requested] = await Promise.all([
+    getBalancesByOrganizer(),
     prisma.organizerPayout.groupBy({ by: ["organizerId"], where: { status: { in: ["REQUESTED", "PROCESSING"] } }, _sum: { amount: true } }),
   ]);
+  // Money held for an open dispute is still owed, just not payable, so it counts as held here.
+  const rows = [...balances].map(([organizerId, b]) => ({ organizerId, available: b.available, pending: b.pending + b.disputeHold }));
   const names = await prisma.organizer.findMany({ where: { id: { in: rows.map((r) => r.organizerId) } }, select: { id: true, name: true } });
   const nameOf = new Map(names.map((n) => [n.id, n.name]));
   const requestedOf = new Map(requested.map((r) => [r.organizerId, Number(r._sum.amount ?? 0)]));
   const organizers = rows
-    .map((r) => ({ organizerId: r.organizerId, organizerName: nameOf.get(r.organizerId) ?? "", available: Number(r.available), pending: Number(r.pending), requested: requestedOf.get(r.organizerId) ?? 0 }))
+    .map((r) => ({ organizerId: r.organizerId, organizerName: nameOf.get(r.organizerId) ?? "", available: r.available, pending: r.pending, requested: requestedOf.get(r.organizerId) ?? 0 }))
     .sort((a, b) => b.available + b.pending - (a.available + a.pending));
   const totals = organizers.reduce((t, o) => ({ available: t.available + o.available, pending: t.pending + o.pending, requested: t.requested + o.requested }), { available: 0, pending: 0, requested: 0 });
   res.json({
@@ -107,10 +104,18 @@ function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-/** Open requests with full bank details, for a bank's bulk-transfer upload. Audited. */
+/**
+ * Open requests with full bank details, for a bank's bulk-transfer upload. Audited. Leaves out requests that must not
+ * be paid now (suspended, no longer verified, or the money has since been refunded or disputed).
+ */
 router.get("/export.csv", async (req, res) => {
+  const waiting = await prisma.organizerPayout.findMany({ where: { status: "REQUESTED" }, select: { id: true, organizerId: true } });
+  const holds = await payoutHoldReasons(waiting.map((p) => p.organizerId));
+  const ids = waiting.filter((p) => !holds.has(p.organizerId)).map((p) => p.id);
+  await markBankDetailsShared(ids);
+  // Read after marking: a request cancelled a moment ago is not in the file.
   const payouts = await prisma.organizerPayout.findMany({
-    where: { status: "REQUESTED" },
+    where: { id: { in: ids }, status: "REQUESTED" },
     orderBy: { requestedAt: "asc" },
     select: { id: true, amount: true, destination: true, accountNumberEncrypted: true, requestedAt: true, organizer: { select: { name: true } } },
   });
@@ -119,20 +124,21 @@ router.get("/export.csv", async (req, res) => {
     const destination = p.destination as { accountHolderName?: string; ifsc?: string; bankName?: string | null };
     return [p.id, p.organizer.name, Number(p.amount).toFixed(2), destination.accountHolderName, decryptSecret(p.accountNumberEncrypted), destination.ifsc, destination.bankName, p.requestedAt.toISOString()].map(csvCell).join(",");
   });
-  await logAudit({ actorUserId: req.user!.id, action: "payout.export_downloaded", entityType: "OrganizerPayout", entityId: "bulk", metadata: { count: payouts.length } });
+  await logAudit({ actorUserId: req.user!.id, action: "payout.export_downloaded", entityType: "OrganizerPayout", entityId: "bulk", metadata: { count: payouts.length, leftOut: waiting.length - ids.length } });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="payouts-to-pay.csv"');
   res.send([header.map(csvCell).join(","), ...lines].join("\r\n"));
 });
 
-/** The full account number for one open payout, so the admin can make the transfer. Audited. */
 router.post("/run-weekly", platformAdminMutationRateLimit, async (req, res) => {
   const result = await runAutoPayouts();
   await logAudit({ actorUserId: req.user!.id, action: "payout.weekly_run", entityType: "Payout", entityId: "weekly", metadata: { ...result } });
   res.json(result);
 });
 
+/** The full account number for one payout, so the admin can make the transfer. Audited; a waiting request can no longer be cancelled. */
 router.get("/:id/details", async (req, res) => {
+  await markBankDetailsShared([req.params.id]);
   const payout = await prisma.organizerPayout.findUnique({
     where: { id: req.params.id },
     select: { id: true, status: true, destination: true, accountNumberEncrypted: true },
@@ -215,11 +221,20 @@ router.get("/bank-accounts", async (_req, res) => {
   });
 });
 
+/** `updatedAt` is the version the admin was shown, so an account swapped in the meantime is never confirmed unseen. */
+const verifySchema = z.object({ updatedAt: z.string().datetime() }).strict();
+
 router.post("/bank-accounts/:organizerId/verify", platformAdminMutationRateLimit, async (req, res) => {
+  const parsed = verifySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Reload the page and check the account again" });
   const account = await prisma.organizerPayoutAccount.findUnique({ where: { organizerId: req.params.organizerId }, select: { id: true, verifiedAt: true, accountHolderName: true, accountNumberLast4: true, organizer: { select: { name: true } } } });
   if (!account) return res.status(404).json({ error: "This organizer has no bank account saved" });
   if (!account.verifiedAt) {
-    await prisma.organizerPayoutAccount.update({ where: { id: account.id }, data: { verifiedAt: new Date(), verifiedByUserId: req.user!.id } });
+    const confirmed = await prisma.organizerPayoutAccount.updateMany({
+      where: { id: account.id, verifiedAt: null, updatedAt: new Date(parsed.data.updatedAt) },
+      data: { verifiedAt: new Date(), verifiedByUserId: req.user!.id },
+    });
+    if (confirmed.count === 0) return res.status(409).json({ error: "The bank account was changed after you opened this page. Check the new details first.", code: "BANK_ACCOUNT_CHANGED" });
     await logAudit({ actorUserId: req.user!.id, action: "payout.bank_account_verified", entityType: "OrganizerPayoutAccount", entityId: account.id, metadata: { organizerId: req.params.organizerId, holder: account.accountHolderName, organizerName: account.organizer.name, last4: account.accountNumberLast4 } });
   }
   res.json({ verified: true });

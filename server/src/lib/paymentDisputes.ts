@@ -41,6 +41,14 @@ export async function organizerIdForPayment(paymentId: string): Promise<string |
   return payment?.eventTicketOrder?.event.organizerId ?? payment?.stallBooking?.exhibition.organizerId ?? null;
 }
 
+/** Under the payment lock, like a refund, so a refund finishing at the same moment cannot take the same share again. */
+async function debitLostDispute(disputeId: string, paymentId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
+    await postDisputeLossDebit(tx, disputeId);
+  });
+}
+
 /** Records one dispute event. Safe to call again with the same or an older event. */
 export async function recordProviderDispute(input: { paymentId: string; provider: string; dispute: ProviderDispute }): Promise<{ status: PaymentDisputeStatus; isNew: boolean } | null> {
   const status = normaliseDisputeStatus(input.dispute.status);
@@ -62,7 +70,7 @@ export async function recordProviderDispute(input: { paymentId: string; provider
         reasonCode: dispute.reasonCode ?? existing.reasonCode,
       },
     });
-    if (status === "LOST") await postDisputeLossDebit(prisma, existing.id);
+    if (status === "LOST") await debitLostDispute(existing.id, input.paymentId);
     return { status, isNew: false };
   }
 
@@ -83,12 +91,12 @@ export async function recordProviderDispute(input: { paymentId: string; provider
     });
     createdId = row.id;
   } catch (error) {
-    // Two deliveries of the same dispute raced: the other one created it.
-    if ((error as { code?: string }).code === "P2002") return { status, isNew: false };
+    // Two deliveries of the same dispute raced: the other one created it, so this one is an update.
+    if ((error as { code?: string }).code === "P2002") return recordProviderDispute(input);
     throw error;
   }
 
-  if (status === "LOST" && createdId) await postDisputeLossDebit(prisma, createdId);
+  if (status === "LOST" && createdId) await debitLostDispute(createdId, input.paymentId);
   await logAudit({ actorUserId: null, action: "paymentDispute.opened", entityType: "Payment", entityId: input.paymentId, metadata: { providerDisputeId: dispute.providerDisputeId, status } });
   const organizerId = await organizerIdForPayment(input.paymentId);
   if (organizerId) {

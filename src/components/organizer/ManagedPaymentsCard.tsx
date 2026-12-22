@@ -53,6 +53,8 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
   const saveBank = useSaveBankAccount();
   const setAuto = useSetAutoPayout();
   const managed = row.mode === "PLATFORM_MANAGED";
+  // Money from earlier sales is still owed after switching back, so the account it goes to stays editable.
+  const stillOwed = row.balance.available > 0 || row.balance.pending > 0 || row.balance.requested > 0;
   const idPrefix = `managed-payments-${row.organizer.id}`;
   const [holder, setHolder] = useState(row.bankAccount?.accountHolderName ?? "");
   const [accountNumber, setAccountNumber] = useState("");
@@ -118,7 +120,7 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
         />
       </div>
 
-      {managed && (
+      {(managed || stillOwed) && (
         <div className="space-y-3 rounded-lg border p-4">
           <h4 className="text-sm font-medium">Where we pay you</h4>
           {row.bankAccount && !editingBank ? (
@@ -132,7 +134,7 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
           ) : row.canManage ? (
             <form onSubmit={submitBank} className="grid gap-4 sm:grid-cols-2">
               <p className="text-sm text-muted-foreground sm:col-span-2">
-                You can sell now. Add your bank account before you ask for your first payout (payouts are at least {formatRupees(data.minimumPayoutAmount)}).
+                {managed ? "You can sell now. " : ""}Add your bank account before you ask for your first payout (payouts are at least {formatRupees(data.minimumPayoutAmount)}).
               </p>
               <div className="space-y-2">
                 <Label htmlFor={`${idPrefix}-holder`}>Name on the bank account</Label>

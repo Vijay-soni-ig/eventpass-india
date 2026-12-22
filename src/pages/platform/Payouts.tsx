@@ -40,6 +40,12 @@ const STATUS_LABEL: Record<PayoutStatus, { status: string; label: string }> = {
 };
 const message = (err: unknown, fallback: string) => (err instanceof ApiError || err instanceof Error ? err.message : fallback);
 
+const HOLD_LABEL: Record<NonNullable<PlatformPayoutRow["holdReason"]>, string> = {
+  SUSPENDED: "Do not pay: the organizer is suspended",
+  NOT_VERIFIED: "Do not pay: the organizer is not verified any more",
+  BALANCE_TAKEN: "Do not pay: a refund or dispute has taken part of this money. Decline it so they can ask for what is left",
+};
+
 type Action = { kind: "details" | "paid" | "reject"; payout: PlatformPayoutRow };
 
 export default function PlatformPayouts() {
@@ -109,7 +115,7 @@ export default function PlatformPayouts() {
           <>
             <dl className="grid gap-3 sm:grid-cols-3">
               <Tile label="Ready to pay out" value={formatRupees(balances.data.totals.available)} />
-              <Tile label="Held until events end" value={formatRupees(balances.data.totals.pending)} />
+              <Tile label="Held (events not over, disputes)" value={formatRupees(balances.data.totals.pending)} />
               <Tile label="Requested, not yet paid" value={formatRupees(balances.data.totals.requested)} />
             </dl>
             {balances.data.organizers.length > 0 && (
@@ -173,6 +179,8 @@ export default function PlatformPayouts() {
                   <TableCell className="text-sm">{p.destination.accountHolderName}, {p.destination.accountNumberMasked}</TableCell>
                   <TableCell>
                     <StatusBadge status={STATUS_LABEL[p.status].status} label={STATUS_LABEL[p.status].label} />
+                    {p.holdReason && <p className="mt-1 text-xs font-medium text-destructive">{HOLD_LABEL[p.holdReason]}</p>}
+                    {p.status === "REQUESTED" && p.bankDetailsSharedAt && <p className="mt-1 text-xs text-muted-foreground">Bank details taken {dateFormat.format(new Date(p.bankDetailsSharedAt))}. Check your bank before paying again</p>}
                     {p.status === "PAID" && p.bankReference && <p className="mt-1 text-xs text-muted-foreground">Ref {p.bankReference}</p>}
                     {p.status === "REJECTED" && p.rejectionReason && <p className="mt-1 text-xs text-muted-foreground">{p.rejectionReason}</p>}
                   </TableCell>
@@ -186,7 +194,7 @@ export default function PlatformPayouts() {
                       <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={() => setAction({ kind: "details", payout: p })}>Bank details</Button>
                         {list.data?.razorpayXAvailable && (
-                          <Button type="button" size="sm" disabled={sendViaRazorpay.isPending} onClick={() => sendPayout(p)}>Send with Razorpay</Button>
+                          <Button type="button" size="sm" disabled={sendViaRazorpay.isPending || Boolean(p.holdReason)} onClick={() => sendPayout(p)}>Send with Razorpay</Button>
                         )}
                         <Button type="button" size="sm" variant={list.data?.razorpayXAvailable ? "outline" : "default"} onClick={() => setAction({ kind: "paid", payout: p })}>Mark as paid</Button>
                         <Button type="button" variant="ghost" size="sm" onClick={() => setAction({ kind: "reject", payout: p })}>Decline</Button>
@@ -228,7 +236,7 @@ export default function PlatformPayouts() {
                       type="button"
                       size="sm"
                       disabled={verifyAccount.isPending}
-                      onClick={() => verifyAccount.mutate(account.organizerId, {
+                      onClick={() => verifyAccount.mutate({ organizerId: account.organizerId, updatedAt: account.updatedAt }, {
                         onSuccess: () => toast.success(`${account.organizerName}'s bank account is confirmed.`),
                         onError: (err) => toast.error(message(err, "Couldn't confirm this account.")),
                       })}
@@ -326,7 +334,7 @@ function DetailsDialog({ action, onClose }: { action: Action | null; onClose: ()
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Bank details</DialogTitle>
-          <DialogDescription>{action ? `${action.payout.organizerName}, ${formatRupees(action.payout.amount)}. Showing the full account number is recorded in the audit log.` : ""}</DialogDescription>
+          <DialogDescription>{action ? `${action.payout.organizerName}, ${formatRupees(action.payout.amount)}. Showing the full account number is recorded in the audit log, and the organizer can no longer cancel this request.` : ""}</DialogDescription>
         </DialogHeader>
         {details ? (
           <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-sm">

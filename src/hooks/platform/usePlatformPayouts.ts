@@ -22,6 +22,10 @@ export interface PlatformPayoutRow {
   automatic?: boolean;
   rail?: "MANUAL" | "RAZORPAYX";
   sentToBank?: boolean;
+  /** When the full bank details were taken to pay this by hand. */
+  bankDetailsSharedAt?: string | null;
+  /** Why this waiting request must not be paid now. */
+  holdReason?: "SUSPENDED" | "NOT_VERIFIED" | "BALANCE_TAKEN" | null;
 }
 
 export interface PlatformBalances {
@@ -117,7 +121,8 @@ export function useUncheckedBankAccounts() {
 export function useVerifyBankAccount() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (organizerId: string) => api.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, {}),
-    onSuccess: refresh,
+    mutationFn: ({ organizerId, updatedAt }: { organizerId: string; updatedAt: string }) => api.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, { updatedAt }),
+    // Also after a refusal: the account may have changed since the list was loaded.
+    onSettled: refresh,
   });
 }

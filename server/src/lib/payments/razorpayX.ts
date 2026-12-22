@@ -12,7 +12,7 @@ const BASE_URL = "https://api.razorpay.com/v1";
 export class RazorpayXError extends Error {
   constructor(
     message: string,
-    /** True when the request was refused for good (a 4xx), so nothing was sent and it is safe to try something else. */
+    /** True when the request itself was refused, so nothing was sent and it is safe to try something else. */
     readonly definitive: boolean,
     readonly status: number | null = null,
   ) {
@@ -20,6 +20,12 @@ export class RazorpayXError extends Error {
     this.name = "RazorpayXError";
   }
 }
+
+/** 4xx answers about the caller or the moment (keys, timeouts, conflicts, throttling), which say nothing about an earlier attempt. */
+const NOT_A_REFUSAL = new Set([401, 403, 408, 409, 425, 429]);
+
+/** IMPS carries at most ₹5 lakh a transfer; NEFT has no upper limit. */
+const IMPS_LIMIT_RUPEES = 500_000;
 
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>;
 
@@ -66,7 +72,7 @@ export class RazorpayXClient {
     const payload = (await response.json().catch(() => ({}))) as { error?: { description?: string } } & Record<string, unknown>;
     if (!response.ok) {
       const message = payload?.error?.description || `Razorpay refused the request (${response.status}).`;
-      throw new RazorpayXError(message, response.status >= 400 && response.status < 500, response.status);
+      throw new RazorpayXError(message, response.status >= 400 && response.status < 500 && !NOT_A_REFUSAL.has(response.status), response.status);
     }
     return payload as T;
   }
@@ -85,7 +91,7 @@ export class RazorpayXClient {
     return fund.id;
   }
 
-  /** `idempotencyKey` makes a repeated call return the same payout instead of paying twice. */
+  /** `idempotencyKey` (4 to 36 letters, digits, hyphens, underscores or spaces) makes an identical repeated call return the same payout instead of paying twice. */
   async createPayout(params: { fundAccountId: string; amountRupees: number; referenceId: string; narration: string; idempotencyKey: string }): Promise<RazorpayXPayoutResult> {
     const payout = await this.call<{ id: string; status: string }>(
       "/payouts",
@@ -94,7 +100,7 @@ export class RazorpayXClient {
         fund_account_id: params.fundAccountId,
         amount: Math.round(params.amountRupees * 100),
         currency: "INR",
-        mode: "IMPS",
+        mode: params.amountRupees > IMPS_LIMIT_RUPEES ? "NEFT" : "IMPS",
         purpose: "payout",
         queue_if_low_balance: false,
         reference_id: params.referenceId,

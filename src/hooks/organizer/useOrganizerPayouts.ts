@@ -13,6 +13,8 @@ export interface PayoutRow {
   bankReference: string | null;
   rejectionReason: string | null;
   automatic?: boolean;
+  /** ExhibitTix has started the bank transfer, so it can no longer be cancelled. */
+  beingPaid?: boolean;
 }
 
 export interface OrganizerPayoutState {
