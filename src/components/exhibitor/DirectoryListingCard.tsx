@@ -30,8 +30,8 @@ export function DirectoryListingCard({ business, canManage }: { business: Busine
         </p>
       </div>
       <div className="flex items-center gap-3">
-        <Switch id="directory-listed" checked={listed} onCheckedChange={setListed} disabled={!canManage} />
-        <Label htmlFor="directory-listed">List my business in the directory</Label>
+        <Switch id="directory-listed" aria-labelledby="directory-listed-label" checked={listed} onCheckedChange={setListed} disabled={!canManage} />
+        <Label id="directory-listed-label" htmlFor="directory-listed">List my business in the directory</Label>
       </div>
       {listed && !verified && (
         <p className="text-sm text-muted-foreground">
