@@ -50,13 +50,22 @@ export interface RazorpayXPayoutResult {
   status: string;
 }
 
+/** Razorpay's payout status as the matching webhook event name, so one code path applies both. */
+const STATUS_TO_EVENT: Record<string, string> = {
+  processed: "payout.processed",
+  reversed: "payout.reversed",
+  rejected: "payout.rejected",
+  failed: "payout.failed",
+  cancelled: "payout.cancelled",
+};
+
 export class RazorpayXClient {
   constructor(
     private readonly config: RazorpayXConfig,
     private readonly doFetch: FetchLike = (url, init) => fetch(url, init) as unknown as ReturnType<FetchLike>,
   ) {}
 
-  private async call<T>(path: string, body: Record<string, unknown>, idempotencyKey?: string): Promise<T> {
+  private async call<T>(path: string, body: Record<string, unknown> | null, idempotencyKey?: string): Promise<T> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Authorization: `Basic ${Buffer.from(`${this.config.keyId}:${this.config.keySecret}`).toString("base64")}`,
@@ -64,7 +73,7 @@ export class RazorpayXClient {
     if (idempotencyKey) headers["X-Payout-Idempotency"] = idempotencyKey;
     let response;
     try {
-      response = await this.doFetch(`${BASE_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+      response = await this.doFetch(`${BASE_URL}${path}`, body === null ? { method: "GET", headers } : { method: "POST", headers, body: JSON.stringify(body) });
     } catch {
       // The request may or may not have reached Razorpay.
       throw new RazorpayXError("Could not reach Razorpay.", false);
@@ -89,6 +98,20 @@ export class RazorpayXClient {
       bank_account: { name: params.name, ifsc: params.ifsc, account_number: params.accountNumber },
     });
     return fund.id;
+  }
+
+  /** Asks Razorpay where a payout stands, for when its webhook never arrived. Read only. */
+  async fetchPayout(providerPayoutId: string): Promise<RazorpayXPayoutEvent> {
+    const entity = await this.call<Record<string, unknown>>(`/payouts/${encodeURIComponent(providerPayoutId)}`, null);
+    const status = typeof entity.status === "string" ? entity.status : "";
+    return {
+      eventType: STATUS_TO_EVENT[status] ?? `payout.${status || "unknown"}`,
+      providerPayoutId: typeof entity.id === "string" ? entity.id : providerPayoutId,
+      referenceId: typeof entity.reference_id === "string" ? entity.reference_id : null,
+      status,
+      utr: typeof entity.utr === "string" && entity.utr ? entity.utr : null,
+      failureReason: typeof entity.status_details === "object" && entity.status_details && typeof (entity.status_details as { description?: unknown }).description === "string" ? (entity.status_details as { description: string }).description : null,
+    };
   }
 
   /** `idempotencyKey` (4 to 36 letters, digits, hyphens, underscores or spaces) makes an identical repeated call return the same payout instead of paying twice. */

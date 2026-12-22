@@ -4,7 +4,7 @@ import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { decryptSecret } from "../lib/paymentAccounts";
-import { isRazorpayXConfigured, notifyPayoutOutcome, sendPayoutViaRazorpayX } from "../lib/organizerPayoutRail";
+import { checkPayoutWithRazorpayX, isRazorpayXConfigured, notifyPayoutOutcome, sendPayoutViaRazorpayX } from "../lib/organizerPayoutRail";
 import { LedgerError, getBalancesByOrganizer, getOrganizerBalance, getPayoutSettings, markBankDetailsShared, markPayoutPaid, payoutHoldReasons, rejectPayout, runAutoPayouts } from "../lib/organizerLedger";
 
 /**
@@ -158,6 +158,16 @@ router.post("/:id/mark-paid", platformAdminMutationRateLimit, async (req, res) =
     await logAudit({ actorUserId: req.user!.id, action: "payout.paid", entityType: "OrganizerPayout", entityId: payout.id, metadata: { organizerId: payout.organizerId, amount: Number(payout.amount), bankReference: payout.bankReference } });
     await notifyOrganizer("PAYOUT_PAID", payout.id, req.user!.id, { organizerId: payout.organizerId, amount: Number(payout.amount).toFixed(2), bankReference: payout.bankReference ?? "" });
     res.json({ payout: { id: payout.id, status: payout.status, bankReference: payout.bankReference, processedAt: payout.processedAt } });
+  } catch (error) {
+    return ledgerFailure(res, error);
+  }
+});
+
+router.post("/:id/check-razorpay", platformAdminMutationRateLimit, async (req, res) => {
+  try {
+    const result = await checkPayoutWithRazorpayX({ payoutId: req.params.id });
+    await logAudit({ actorUserId: req.user!.id, action: "payout.checked_razorpayx", entityType: "OrganizerPayout", entityId: req.params.id, metadata: { razorpayStatus: result.razorpayStatus, outcome: result.outcome } });
+    res.json(result);
   } catch (error) {
     return ledgerFailure(res, error);
   }

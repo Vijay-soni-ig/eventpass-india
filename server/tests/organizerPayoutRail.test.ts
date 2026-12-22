@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "crypto";
 import { prisma } from "../src/lib/prisma";
 import { getOrganizerBalance, postSaleCredit, requestPayout, markPayoutPaid } from "../src/lib/organizerLedger";
-import { applyRazorpayXPayoutEvent, sendPayoutViaRazorpayX } from "../src/lib/organizerPayoutRail";
+import { applyRazorpayXPayoutEvent, checkPayoutWithRazorpayX, sendPayoutViaRazorpayX } from "../src/lib/organizerPayoutRail";
 import { RazorpayXClient, RazorpayXError, parseRazorpayXPayoutEvent, verifyRazorpayXWebhook } from "../src/lib/payments/razorpayX";
 import { encryptSecret } from "../src/lib/paymentAccounts";
 
@@ -163,4 +163,51 @@ test("the client sends rupees as paise with an idempotency key and treats 4xx as
   await assert.rejects(bad.createContact({ name: "A", referenceId: "r" }), (e: unknown) => e instanceof RazorpayXError && e.definitive && /Insufficient balance/.test(e.message));
   const down = new RazorpayXClient(config, respond(502, {}));
   await assert.rejects(down.createContact({ name: "A", referenceId: "r" }), (e: unknown) => e instanceof RazorpayXError && !e.definitive);
+});
+
+function statusClient(answer: () => Promise<unknown>) {
+  return { fetchPayout: async () => answer() } as unknown as RazorpayXClient;
+}
+
+test("a payout whose webhook never came can be checked with Razorpay: processed pays it, failed returns the money, queued waits", async () => {
+  // Processed: marked paid with the bank reference, once.
+  const paid = await organizerWithRequest("check-paid");
+  const sentPaid = await sendPayoutViaRazorpayX({ payoutId: paid.payout.id, adminUserId: "admin-1", client: fakeClient().client });
+  const waiting = await checkPayoutWithRazorpayX({ payoutId: paid.payout.id, client: statusClient(async () => event("payout.queued", sentPaid.providerPayoutId!, { status: "queued" })) });
+  assert.equal(waiting.outcome, "still_waiting");
+  assert.equal((await prisma.organizerPayout.findUniqueOrThrow({ where: { id: paid.payout.id } })).status, "PROCESSING");
+  const done = await checkPayoutWithRazorpayX({ payoutId: paid.payout.id, client: statusClient(async () => event("payout.processed", sentPaid.providerPayoutId!, { status: "processed", utr: "UTR-CHECK-1" })) });
+  assert.equal(done.outcome, "paid");
+  assert.equal((await prisma.organizerPayout.findUniqueOrThrow({ where: { id: paid.payout.id } })).bankReference, "UTR-CHECK-1");
+  // Checking again after it is closed is refused, not applied twice.
+  await assert.rejects(checkPayoutWithRazorpayX({ payoutId: paid.payout.id, client: statusClient(async () => event("payout.processed", sentPaid.providerPayoutId!)) }), { code: "PAYOUT_NOT_OPEN" });
+
+  // Failed: the money goes back to the organizer's balance once.
+  const failed = await organizerWithRequest("check-failed");
+  const sentFailed = await sendPayoutViaRazorpayX({ payoutId: failed.payout.id, adminUserId: "admin-1", client: fakeClient().client });
+  const returned = await checkPayoutWithRazorpayX({ payoutId: failed.payout.id, client: statusClient(async () => event("payout.failed", sentFailed.providerPayoutId!, { status: "failed", failureReason: "Account closed" })) });
+  assert.equal(returned.outcome, "returned");
+  assert.equal((await getOrganizerBalance(failed.organizer.id)).available, 900);
+
+  // Razorpay unreachable: nothing changes and the admin is told.
+  const down = await organizerWithRequest("check-down");
+  await sendPayoutViaRazorpayX({ payoutId: down.payout.id, adminUserId: "admin-1", client: fakeClient().client });
+  await assert.rejects(checkPayoutWithRazorpayX({ payoutId: down.payout.id, client: statusClient(async () => { throw new RazorpayXError("Could not reach Razorpay.", false); }) }), { code: "RAIL_UNSURE" });
+  assert.equal((await prisma.organizerPayout.findUniqueOrThrow({ where: { id: down.payout.id } })).status, "PROCESSING");
+
+  // A payout that was never sent to Razorpay cannot be checked.
+  const never = await organizerWithRequest("check-never");
+  await assert.rejects(checkPayoutWithRazorpayX({ payoutId: never.payout.id, client: statusClient(async () => event("payout.processed", "x")) }), { code: "PAYOUT_NOT_OPEN" });
+});
+
+test("the Razorpay client reads a payout's status without sending money", async () => {
+  const seen: Array<{ url: string; method: string }> = [];
+  const client = new RazorpayXClient(
+    { keyId: "k", keySecret: "s", accountNumber: "a", webhookSecret: "w" },
+    async (url, init) => { seen.push({ url, method: init.method }); return { status: 200, ok: true, json: async () => ({ id: "pout_9", status: "processed", utr: "UTR9", reference_id: "ref1" }) }; },
+  );
+  const result = await client.fetchPayout("pout_9");
+  assert.deepEqual(seen, [{ url: "https://api.razorpay.com/v1/payouts/pout_9", method: "GET" }]);
+  assert.equal(result.eventType, "payout.processed");
+  assert.equal(result.utr, "UTR9");
 });
