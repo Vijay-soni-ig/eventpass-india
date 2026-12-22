@@ -1,8 +1,8 @@
 /**
  * The Featured listing price list. A paid Featured listing puts an event first in the public events list (when sorted
  * by date) with a Featured badge for a fixed number of days. Prices are decided here, on the server, and the browser
- * only names a pack. Chosen against what Indian event platforms charge for promoted listings: a week is a low-risk
- * trial, a month gives the best day rate. Change them here; nothing else stores a price.
+ * only names a pack. These are our own launch prices, not taken from a market survey: a week is a low-risk trial, a
+ * month gives the best day rate. Change them here; nothing else stores a price.
  */
 export interface FeaturedPack {
   id: "week" | "fortnight" | "month";
@@ -22,6 +22,17 @@ export const FEATURED_PACKS: readonly FeaturedPack[] = [
 export const FEATURED_PAYMENT_WINDOW_HOURS = 2;
 /** How many featured events the public list puts first on its first page, so a busy week cannot bury everything else. */
 export const MAX_FEATURED_FIRST = 6;
+
+/**
+ * Which featured ones go first right now. When more are live than there are places, they take turns: every hour the
+ * places move on through the whole list, so each buyer gets the same share of the top. `ids` must be in a fixed order.
+ */
+export function featuredTurn(ids: readonly string[], places: number, now: Date = new Date()): string[] {
+  if (places <= 0) return [];
+  if (ids.length <= places) return [...ids];
+  const start = (Math.floor(now.getTime() / 3_600_000) * places) % ids.length;
+  return Array.from({ length: places }, (_, i) => ids[(start + i) % ids.length]);
+}
 
 export function featuredPack(id: string): FeaturedPack | null {
   return FEATURED_PACKS.find((p) => p.id === id) ?? null;

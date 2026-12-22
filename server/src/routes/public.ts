@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
 import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
 import { liveFeaturedWhere } from "../lib/featuredSettlement";
-import { MAX_FEATURED_FIRST } from "../lib/featuredPacks";
+import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -1393,11 +1393,12 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
       const live = await prisma.featuredListing.findMany({
         where: { AND: [liveFeaturedWhere(), { event: { is: where } }] },
         select: { eventId: true },
-        distinct: ["eventId"],
-        take: Math.min(MAX_FEATURED_FIRST, limit),
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       });
-      if (live.length > 0) {
-        featuredFirst = await prisma.event.findMany({ where: { AND: [where, { id: { in: live.map((l) => l.eventId).filter((id): id is string => id !== null) } }] }, select: listSelect, orderBy: { startDate: "asc" } });
+      const liveIds = [...new Set(live.map((l) => l.eventId).filter((id): id is string => id !== null))];
+      const firstIds = featuredTurn(liveIds, Math.min(MAX_FEATURED_FIRST, limit));
+      if (firstIds.length > 0) {
+        featuredFirst = await prisma.event.findMany({ where: { AND: [where, { id: { in: firstIds } }] }, select: listSelect, orderBy: { startDate: "asc" } });
       }
     }
     const skipFeatured = featuredFirst.length;

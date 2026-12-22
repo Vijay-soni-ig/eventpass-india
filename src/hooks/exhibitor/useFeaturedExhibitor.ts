@@ -11,6 +11,7 @@ export interface FeaturedExhibitorPack {
 
 export interface FeaturedExhibitorListing {
   id: string;
+  exhibitorBusinessId: string;
   status: "AWAITING_PAYMENT" | "ACTIVE" | "EXPIRED" | "REFUNDED";
   days: number;
   amount: number;
@@ -38,9 +39,11 @@ export function useFeaturedExhibitor() {
   return useQuery({ queryKey: KEY, queryFn: () => api.get<FeaturedExhibitorOverview>("/api/exhibitor/featured"), staleTime: 30_000 });
 }
 
-/** The browser names the pack; the server decides the price. */
+/** The browser names the business and the pack; the server decides the price. */
 export function useBuyFeaturedExhibitor() {
-  return useMutation({ mutationFn: (packId: FeaturedExhibitorPack["id"]) => api.post<FeaturedExhibitorCheckout>("/api/exhibitor/featured", { packId }) });
+  return useMutation({
+    mutationFn: (input: { businessId: string; packId: FeaturedExhibitorPack["id"] }) => api.post<FeaturedExhibitorCheckout>("/api/exhibitor/featured", input),
+  });
 }
 
 export function useCancelFeaturedExhibitorAttempt() {
@@ -49,6 +52,12 @@ export function useCancelFeaturedExhibitorAttempt() {
     mutationFn: (id: string) => api.delete<void>(`/api/exhibitor/featured/${id}`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
+}
+
+/** What the server says about a listing after its payment, instead of guessing from the payment itself. */
+export async function featuredExhibitorStatus(queryClient: ReturnType<typeof useQueryClient>, listingId: string): Promise<FeaturedExhibitorListing["status"] | undefined> {
+  await refreshFeaturedExhibitor(queryClient);
+  return queryClient.getQueryData<FeaturedExhibitorOverview>(KEY)?.listings.find((l) => l.id === listingId)?.status;
 }
 
 export function refreshFeaturedExhibitor(queryClient: ReturnType<typeof useQueryClient>) {

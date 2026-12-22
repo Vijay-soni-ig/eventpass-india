@@ -1,27 +1,92 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { RefundError, finalizeRefundFailure, finalizeRefundSuccess, requestRefund } from "../lib/refundService";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
-import { expireFeaturedListings } from "../lib/featuredSettlement";
+import { expireFeaturedListings, liveFeaturedExhibitorWhere, liveFeaturedWhere } from "../lib/featuredSettlement";
 
 // Platform admins see every Featured listing and can return the money for a paid one (in full). Global, so Super Admin only.
 const router = Router();
 router.use(requireAuth, requirePlatformAdmin);
 
+const PAGE_SIZE = 25;
+
 const SELECT = {
-  id: true, organizerId: true, eventId: true, status: true, days: true, amount: true, currency: true, startsAt: true, endsAt: true, paidAt: true, refundedAt: true, createdAt: true, paymentId: true,
+  id: true, organizerId: true, eventId: true, exhibitorBusinessId: true, status: true, days: true, amount: true, currency: true,
+  startsAt: true, endsAt: true, payBy: true, paidAt: true, refundedAt: true, createdAt: true, paymentId: true,
   event: { select: { title: true } },
   organizer: { select: { name: true } },
   exhibitorBusiness: { select: { companyName: true } },
-} as const;
+  payment: { select: { status: true, refunds: { select: { status: true }, orderBy: { createdAt: "desc" as const } } } },
+} satisfies Prisma.FeaturedListingSelect;
 
-router.get("/", async (_req, res) => {
+const REFUND_ON_THE_WAY = ["REQUESTED", "PROCESSING"];
+
+/** Paid but never started, and the money has not gone back: someone has to look at it. */
+const unstartedWhere: Prisma.FeaturedListingWhereInput = { paidAt: { not: null }, startsAt: null, status: { not: "REFUNDED" } };
+
+const FILTERS: Record<string, Prisma.FeaturedListingWhereInput> = {
+  all: {},
+  active: { status: "ACTIVE" },
+  awaiting_payment: { status: "AWAITING_PAYMENT" },
+  not_started: unstartedWhere,
+  ended: { status: "EXPIRED", startsAt: { not: null } },
+  unpaid: { status: "EXPIRED", paidAt: null },
+  refunded: { status: "REFUNDED" },
+};
+
+const listQuerySchema = z.object({
+  status: z.enum(["all", "active", "awaiting_payment", "not_started", "ended", "unpaid", "refunded"]).default("all"),
+  kind: z.enum(["all", "event", "exhibitor"]).default("all"),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+
+router.get("/", async (req, res) => {
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid Featured listing filter" });
+  const { status, kind, page } = parsed.data;
   await expireFeaturedListings();
-  const rows = await prisma.featuredListing.findMany({ orderBy: { createdAt: "desc" }, take: 200, select: SELECT });
-  return res.json({ listings: rows.map(({ event, organizer, exhibitorBusiness, amount, ...r }) => ({ ...r, amount: Number(amount), kind: event ? "event" : "exhibitor", eventTitle: event?.title ?? null, organizerName: organizer?.name ?? exhibitorBusiness?.companyName ?? null })) });
+  const where: Prisma.FeaturedListingWhereInput = {
+    AND: [FILTERS[status], kind === "event" ? { eventId: { not: null } } : kind === "exhibitor" ? { exhibitorBusinessId: { not: null } } : {}],
+  };
+  const showingWhere: Prisma.FeaturedListingWhereInput = { OR: [liveFeaturedWhere(), liveFeaturedExhibitorWhere()] };
+  const [rows, total, showing, unstarted, collected] = await Promise.all([
+    prisma.featuredListing.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: SELECT }),
+    prisma.featuredListing.count({ where }),
+    prisma.featuredListing.count({ where: showingWhere }),
+    prisma.featuredListing.count({ where: unstartedWhere }),
+    prisma.featuredListing.aggregate({ where: { paidAt: { not: null }, status: { not: "REFUNDED" } }, _sum: { amount: true } }),
+  ]);
+  const showingIds = new Set((await prisma.featuredListing.findMany({ where: { AND: [showingWhere, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id));
+  const mayRefund = req.user!.platformRole === "super_admin";
+  return res.json({
+    listings: rows.map(({ event, organizer, exhibitorBusiness, payment, amount, ...r }) => {
+      const refunds = payment?.refunds ?? [];
+      const refundInProgress = refunds.some((x) => REFUND_ON_THE_WAY.includes(x.status));
+      return {
+        ...r,
+        amount: Number(amount),
+        kind: r.eventId ? "event" : "exhibitor",
+        eventTitle: event?.title ?? null,
+        organizerName: organizer?.name ?? exhibitorBusiness?.companyName ?? null,
+        /** On the public site right now. An ACTIVE run is not shown while its event or business is hidden. */
+        showing: showingIds.has(r.id),
+        refundInProgress,
+        lastRefundFailed: !refundInProgress && refunds[0]?.status === "FAILED",
+        canRefund: mayRefund && r.paidAt !== null && r.status !== "REFUNDED" && payment?.status === "paid" && !refundInProgress,
+      };
+    }),
+    total,
+    page,
+    pageSize: PAGE_SIZE,
+    showing,
+    unstarted,
+    /** Featured money taken and not returned. */
+    collected: Number(collected._sum.amount ?? 0),
+  });
 });
 
 const refundSchema = z.object({
@@ -45,8 +110,8 @@ router.post("/:id/refund", platformAdminMutationRateLimit, async (req, res) => {
       idempotencyKey: parsed.data.idempotencyKey,
       requestedByUserId: req.user!.id,
     });
-    // Stop featuring right away; the status becomes REFUNDED when the gateway confirms.
-    await prisma.featuredListing.updateMany({ where: { id: row.id, status: "ACTIVE" }, data: { endsAt: new Date() } });
+    // The listing stops showing while the refund is on the way (liveFeaturedWhere) and becomes REFUNDED when the gateway
+    // confirms. If the gateway refuses, it shows again for the days that are left.
     return res.status(201).json({ refund: { ...refund, amount: Number(refund.amount) }, paymentStatus: payment.status });
   } catch (error) {
     if (error instanceof RefundError) return res.status(error.code === "REFUND_NOT_FOUND" ? 404 : 409).json({ error: error.message, code: error.code });

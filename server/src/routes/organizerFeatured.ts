@@ -64,7 +64,9 @@ router.delete("/:id", eventMutationRateLimit, async (req, res) => {
   const listing = await prisma.featuredListing.findFirst({ where: { id: req.params.id, organizerId: { in: ids } }, select: { id: true, status: true } });
   if (!listing) return res.status(404).json({ error: "Listing not found" });
   if (listing.status !== "AWAITING_PAYMENT") return res.status(409).json({ error: "Only an unpaid listing can be cancelled." });
-  await prisma.featuredListing.update({ where: { id: listing.id }, data: { status: "EXPIRED", payBy: null } });
+  // Only while still unpaid: a payment confirmed a moment ago must not be cancelled by a late tap.
+  const cancelled = await prisma.featuredListing.updateMany({ where: { id: listing.id, status: "AWAITING_PAYMENT", paidAt: null }, data: { status: "EXPIRED", payBy: null } });
+  if (cancelled.count === 0) return res.status(409).json({ error: "Only an unpaid listing can be cancelled." });
   return res.status(204).end();
 });
 
