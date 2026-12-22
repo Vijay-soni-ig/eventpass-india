@@ -23,6 +23,7 @@ import Footer from "@/components/layout/Footer";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { buildFaqJsonLd } from "@/lib/faqSchema";
+import { FaqList } from "@/components/ui/faq-list";
 
 const capabilities = [
   {
@@ -542,16 +543,7 @@ export default function Organizers() {
                 <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Questions</p>
                 <h2 className="section-title">What organizers usually want to know.</h2>
               </div>
-              <div className="mt-8 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-                {faqs.map((faq) => (
-                  <details key={faq.question} className="group p-5 md:p-6">
-                    <summary className="cursor-pointer list-none pr-8 text-sm font-semibold marker:hidden">
-                      {faq.question}
-                    </summary>
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">{faq.answer}</p>
-                  </details>
-                ))}
-              </div>
+              <FaqList className="mt-8" items={faqs} />
             </div>
           </div>
         </section>

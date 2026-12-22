@@ -8,12 +8,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { buildFaqJsonLd } from "@/lib/faqSchema";
@@ -21,6 +15,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { HELP_ARTICLES, helpArticlePath } from "@/content/help";
+import { FaqList } from "@/components/ui/faq-list";
 
 // In-page anchors ("#faqs") need a plain <a>; everything else is a router link.
 const CategoryLink = ({ to, children }: { to: string; children: React.ReactNode }) =>
@@ -223,22 +218,7 @@ const HelpCenter = () => {
                 <Link to="/contact" className="text-primary hover:underline">contact our support team</Link>.
               </p>
             )}
-            <Accordion type="single" collapsible className="space-y-4">
-              {popularFaqs.map((faq, index) => (
-                <AccordionItem 
-                  key={index} 
-                  value={`faq-${index}`}
-                  className="bg-card rounded-xl border px-6 shadow-sm"
-                >
-                  <AccordionTrigger className="hover:no-underline text-left">
-                    <span className="font-medium">{faq.question}</span>
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground">
-                    {faq.answer}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+            <FaqList items={popularFaqs} />
           </div>
         </div>
       </section>

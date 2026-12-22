@@ -7,13 +7,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/apiClient";
 import SeoHead from "@/components/SeoHead";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { telHref, useSiteContact, type SiteContact } from "@/hooks/useSiteContact";
+import { FaqList } from "@/components/ui/faq-list";
 
 // Same Google "search query" map-link format already established in
 // the old venue card — no new maps SDK/API key, no invented coordinates.
@@ -409,22 +409,7 @@ const ContactUs = () => {
                 Find answers to common questions before reaching out.
               </p>
 
-              <Accordion type="single" collapsible className="space-y-3">
-                {FAQS.map((faq, index) => (
-                  <AccordionItem
-                    key={faq.q}
-                    value={`faq-${index}`}
-                    className="card-premium border rounded-xl px-4 transition-colors motion-reduce:transition-none data-[state=open]:border-primary/40"
-                  >
-                    <AccordionTrigger className="hover:no-underline text-left py-4 min-h-[44px]">
-                      <span className="font-medium">{faq.q}</span>
-                    </AccordionTrigger>
-                    <AccordionContent className="text-sm text-muted-foreground">
-                      {faq.a}
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
+              <FaqList items={FAQS.map((faq) => ({ question: faq.q, answer: faq.a }))} />
 
               <div className="mt-6 p-6 rounded-xl bg-primary/10 border border-primary/20">
                 <h3 className="font-semibold mb-2">Need immediate help?</h3>
