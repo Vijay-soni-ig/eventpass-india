@@ -47,6 +47,7 @@ import { BookingWizard, type AddOnSelection, type BookingReview, type InitiateRe
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { formatShortDate } from "@/lib/dateFormat";
 import { BookingProgress } from "@/components/exhibitor/BookingProgress";
+import { formatMoney } from "@/lib/money";
 
 const statusCopy: Record<Participation["status"], string> = {
   applied: "Awaiting organizer approval",
@@ -196,7 +197,7 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
                 >
                   <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
                   <p className="text-xs capitalize text-muted-foreground">{[stall.stallType, stall.size].filter(Boolean).join(" · ")}</p>
-                  <p className="mt-1 text-sm font-medium">₹{Number(stall.price).toLocaleString("en-IN")}</p>
+                  <p className="mt-1 text-sm font-medium">{formatMoney(Number(stall.price))}</p>
                   {stall.held && <p className="mt-1 text-xs font-medium text-success-ink">Held for you</p>}
                 </button>
               ))}
@@ -208,7 +209,7 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
                     <h4 className="font-semibold">Stall {listSelected.code ?? listSelected.id.slice(0, 6)}</h4>
                     <p className="text-sm capitalize text-muted-foreground">{[listSelected.stallType, listSelected.size].filter(Boolean).join(" · ") || "Exhibition stall"}</p>
                   </div>
-                  <p className="text-xl font-semibold text-primary">₹{Number(listSelected.price).toLocaleString("en-IN")}</p>
+                  <p className="text-xl font-semibold text-primary">{formatMoney(Number(listSelected.price))}</p>
                 </div>
                 <Button className="mt-3 h-12 w-full gap-2" onClick={() => handleSelect(listSelected.id)} disabled={selectStall.isPending || !!bookingBlock}>
                   <Store className="h-4 w-4" aria-hidden="true" />
@@ -501,7 +502,7 @@ export default function MyParticipations() {
                     <Store className="w-4 h-4 text-primary" />
                     <span>
                       Stall <span className="font-mono font-medium">{reservedStall.code ?? reservedStall.id.slice(0, 6)}</span>
-                      {p.boothNumber && p.boothNumber !== reservedStall.code ? ` · Booth ${p.boothNumber}` : ""} — ₹{Number(reservedStall.price).toLocaleString("en-IN")}
+                      {p.boothNumber && p.boothNumber !== reservedStall.code ? ` · Booth ${p.boothNumber}` : ""} — {formatMoney(Number(reservedStall.price))}
                     </span>
                     {p.status === "stall_reserved" && <HoldCountdown expiresAt={p.holdExpiresAt} />}
                   </div>

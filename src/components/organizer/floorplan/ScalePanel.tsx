@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useApplyPlanScale, useUpdateFloorPlan, type FloorPlan } from "@/hooks/organizer/useFloorPlanLayout";
 import { describeSkipped } from "@/lib/stallZones";
 import { PRICE_ROUNDING_STEPS, formatArea, metresPerUnitFromLength, readScale, stallAreaSqm } from "@/lib/planScale";
+import { formatMoney } from "@/lib/money";
 
 type Method = "plan" | "stall" | "direct";
 
@@ -194,7 +195,7 @@ export function ScalePanel({ exhibitionId, plan, editable, canManageStalls, vers
                   <SelectContent>
                     {PRICE_ROUNDING_STEPS.map((step) => (
                       <SelectItem key={step} value={String(step)}>
-                        ₹{step.toLocaleString("en-IN")}
+                        {formatMoney(step)}
                       </SelectItem>
                     ))}
                   </SelectContent>

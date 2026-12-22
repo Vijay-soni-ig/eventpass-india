@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { formatMoney } from "@/lib/money";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -14,7 +15,7 @@ export function formatCurrencyCompact(amount: number) {
 
 /** Exact rupee amount for tables/tooltips, e.g. ₹18,500 */
 export function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+  return formatMoney(amount);
 }
 
 export function formatPercent(value: number, digits = 1) {

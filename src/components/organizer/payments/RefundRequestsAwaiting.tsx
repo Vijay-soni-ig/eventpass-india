@@ -11,6 +11,7 @@ import { refundFeeNote } from "@/lib/refundFee";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 interface RefundRequestRow {
   id: string;
@@ -64,7 +65,7 @@ export function RefundRequestsAwaiting({ canManage }: { canManage: boolean }) {
   const onApprove = async (request: RefundRequestRow) => {
     const ok = await confirm({
       title: "Approve this refund?",
-      description: `₹${Number(request.amount).toLocaleString("en-IN")} goes back to ${request.requesterName ?? request.requesterEmail}'s original payment method${request.kind === "TICKET" ? " and their ticket stops working" : " and the stall is released"}. This can't be undone.`,
+      description: `${formatMoney(Number(request.amount))} goes back to ${request.requesterName ?? request.requesterEmail}'s original payment method${request.kind === "TICKET" ? " and their ticket stops working" : " and the stall is released"}. This can't be undone.`,
       details: refundFeeNote(request) ? <p>{refundFeeNote(request)}</p> : undefined,
       confirmLabel: "Approve refund",
     });
@@ -89,7 +90,7 @@ export function RefundRequestsAwaiting({ canManage }: { canManage: boolean }) {
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">{request.requesterName ?? request.requesterEmail} · {request.item} · {request.title}</p>
                   <p className="whitespace-pre-line text-muted-foreground">"{request.reason}"</p>
-                  <p className="text-xs text-muted-foreground">Asked {formatDateTime(request.createdAt)} · ₹{Number(request.amount).toLocaleString("en-IN")} paid</p>
+                  <p className="text-xs text-muted-foreground">Asked {formatDateTime(request.createdAt)} · {formatMoney(Number(request.amount))} paid</p>
                 </div>
                 {canManage && (
                   <div className="flex gap-2">

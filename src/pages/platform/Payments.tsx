@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { RefundPaymentDialog } from "@/components/platform/RefundPaymentDialog";
 import { usePlatformPaymentsPage, fetchAllPlatformPayments } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 const KIND_LABEL: Record<string, string> = { ticket: "Tickets", stall: "Stall", plan: "Plan", banner: "Banner" };
 
@@ -160,7 +161,7 @@ export default function PlatformPayments() {
                   </td>
                   <td className="p-4 text-muted-foreground">{p.kind ? KIND_LABEL[p.kind] : "—"}</td>
                   <td className="p-4">
-                    {p.currency} {Number(p.amount).toLocaleString("en-IN")}
+                    {formatMoney(p.amount, { currency: p.currency })}
                   </td>
                   <td className="p-4 text-muted-foreground capitalize">{p.provider ?? "—"}</td>
                   <td className="p-4">

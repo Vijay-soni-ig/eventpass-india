@@ -17,6 +17,7 @@ import {
   useMockCompleteRefund,
   type RefundReason,
 } from "@/hooks/organizer/useOrganizerPayments";
+import { formatMoney } from "@/lib/money";
 
 const reasonOptions: { value: RefundReason; label: string }[] = [
   { value: "CUSTOMER_REQUEST", label: "Customer request" },
@@ -95,21 +96,21 @@ export function RefundDialog({
             <div className="rounded-lg border p-3 text-sm space-y-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Original payment</span>
-                <span className="font-medium">₹{totals!.originalAmount.toLocaleString("en-IN")}</span>
+                <span className="font-medium">{formatMoney(totals!.originalAmount)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Refunded</span>
-                <span className="font-medium">₹{totals!.refundedAmount.toLocaleString("en-IN")}</span>
+                <span className="font-medium">{formatMoney(totals!.refundedAmount)}</span>
               </div>
               {totals!.pendingAmount > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Pending confirmation</span>
-                  <span className="font-medium">₹{totals!.pendingAmount.toLocaleString("en-IN")}</span>
+                  <span className="font-medium">{formatMoney(totals!.pendingAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Remaining refundable</span>
-                <span className="font-semibold">₹{refundable.toLocaleString("en-IN")}</span>
+                <span className="font-semibold">{formatMoney(refundable)}</span>
               </div>
             </div>
 
@@ -144,7 +145,7 @@ export function RefundDialog({
 
                 {allowPartialRefund && mode === "partial" && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="refund-amount">Amount (max ₹{refundable.toLocaleString("en-IN")})</Label>
+                    <Label htmlFor="refund-amount">Amount (max {formatMoney(refundable)})</Label>
                     <Input
                       id="refund-amount"
                       type="number"
@@ -180,7 +181,7 @@ export function RefundDialog({
                 </div>
 
                 <Button className="w-full" disabled={requestRefund.isPending} onClick={handleSubmit}>
-                  {requestRefund.isPending ? "Submitting..." : mode === "full" ? `Refund ₹${refundable.toLocaleString("en-IN")}` : "Submit refund"}
+                  {requestRefund.isPending ? "Submitting..." : mode === "full" ? `Refund ${formatMoney(refundable)}` : "Submit refund"}
                 </Button>
               </>
             )}
@@ -191,7 +192,7 @@ export function RefundDialog({
                 {data.refunds.map((r) => (
                   <div key={r.id} className="flex items-center justify-between text-sm">
                     <div>
-                      <div>₹{Number(r.amount).toLocaleString("en-IN")}</div>
+                      <div>{formatMoney(Number(r.amount))}</div>
                       <div className="text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</div>
                       {r.failureReason && <div className="text-xs text-destructive">{r.failureReason}</div>}
                     </div>

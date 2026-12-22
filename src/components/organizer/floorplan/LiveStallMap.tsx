@@ -15,10 +15,11 @@ import { COLDEST_HEAT, heatLevel, recentActivity, summarizeLive, timeAgo, type L
 import { openPrintWindow, type PrintModel } from "@/lib/printFloorPlan";
 import { formatShortDate } from "@/lib/dateFormat";
 import { stallsOnMap } from "@/lib/floorPlanPage";
+import { formatMoney } from "@/lib/money";
 
 type Mode = "status" | "heat";
 
-const money = (value: number) => `₹${Math.round(value).toLocaleString("en-IN")}`;
+const money = (value: number) => formatMoney(Math.round(value));
 const toNumber = (value: string | number) => (typeof value === "number" ? value : Number(value));
 
 /**

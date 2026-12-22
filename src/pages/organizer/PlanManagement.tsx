@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { useOrganizerSubscriptions } from "@/hooks/organizer/useSubscription";
 import { PlanPurchasePanel } from "@/components/organizer/PlanPurchasePanel";
 import { AddOnsPanel } from "@/components/organizer/AddOnsPanel";
+import { formatMoney } from "@/lib/money";
 
 const RESOURCE_LABEL: Record<string, string> = {
   exhibition: "Active events",
@@ -22,7 +23,7 @@ const formatPrice = (price: string | number, currency: string) => {
   try {
     return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR", maximumFractionDigits: 0 }).format(amount);
   } catch {
-    return `₹${amount.toLocaleString("en-IN")}`;
+    return formatMoney(amount);
   }
 };
 

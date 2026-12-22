@@ -27,6 +27,7 @@ import {
 import { ApiError } from "@/lib/apiClient";
 import { PlanPurchasesCard } from "@/components/platform/PlanPurchasesCard";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 // Phase 20B — administrative subscription lifecycle actions only. There is
 // no payment collection here (Razorpay remains deferred): "Activate" just
@@ -83,7 +84,7 @@ export function SubscriptionPanel({
             <ShieldCheck className="w-4 h-4 text-primary" />
           </div>
         </div>
-        <StatCard title="Price" value={plan.code === "enterprise" ? "Custom" : `₹${Number(plan.price).toLocaleString("en-IN")}`} icon={DollarSign} />
+        <StatCard title="Price" value={plan.code === "enterprise" ? "Custom" : formatMoney(Number(plan.price))} icon={DollarSign} />
         <StatCard
           title="Trial"
           value={subscription.status === "trialing" ? (trialConsumed ? "Used" : "Free first exhibition") : "—"}

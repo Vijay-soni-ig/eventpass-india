@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { formatShortDate } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 export default function Sales() {
   const { user } = useAuth();
@@ -42,7 +43,7 @@ export default function Sales() {
 
   const bookings = stallPayments.data?.bookings ?? [];
   const summary = stallPayments.data?.summary;
-  const formatCurrency = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const formatCurrency = (amount: number) => formatMoney(amount);
 
 
 

@@ -43,6 +43,7 @@ import {
   type StallStatusFilter,
 } from "@/lib/stallList";
 import type { Stall } from "@/types/exhibitor";
+import { formatMoney } from "@/lib/money";
 
 type StallRow = Stall & { exhibitionId: string; exhibitionName: string };
 
@@ -143,7 +144,7 @@ export default function Stalls() {
     });
   };
 
-  const formatCurrency = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+  const formatCurrency = (amount: number) => formatMoney(amount);
   const stallLabel = (stall: StallRow) => stall.code ?? stall.id.slice(0, 6);
 
   const handleExport = () => {

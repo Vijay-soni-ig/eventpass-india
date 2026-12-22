@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api } from "@/lib/apiClient";
 import { formatCurrency } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
 
 interface LookupResult {
   users: Array<{ id: string; email: string; fullName: string | null; phone: string | null; userType: string; platformRole: string | null; suspended: boolean }>;
@@ -93,7 +94,7 @@ export default function PlatformLookup() {
           <Group title="Payments" count={data.payments.length}>
             {data.payments.map((p) => (
               <li key={p.id} className="p-4 text-sm space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2"><StatusBadge status={p.status} /><span>{p.currency} {p.amount.toLocaleString("en-IN")}</span><span className="text-muted-foreground capitalize">{p.provider ?? ""}</span></div>
+                <div className="flex flex-wrap items-center gap-2"><StatusBadge status={p.status} /><span>{formatMoney(p.amount, { currency: p.currency })}</span><span className="text-muted-foreground capitalize">{p.provider ?? ""}</span></div>
                 <p className="text-xs text-muted-foreground font-mono break-all">Payment {p.id}{p.providerPaymentId ? ` · Gateway ${p.providerPaymentId}` : ""}</p>
               </li>
             ))}

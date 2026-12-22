@@ -33,6 +33,7 @@ import {
   type VisitorRow,
   type VisitorView,
 } from "@/lib/visitorList";
+import { formatMoney } from "@/lib/money";
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -120,7 +121,7 @@ export default function OrganizerVisitors() {
         // One key per attempt: a retry after a failed refund must start a new one.
         idempotencyKey: `ticket-refund-${row.id}-${crypto.randomUUID()}`,
       });
-      toast.success(`Refund of ₹${Number(result.refund.amount).toLocaleString("en-IN")} started. The ticket stops working once it completes.`);
+      toast.success(`Refund of ${formatMoney(Number(result.refund.amount))} started. The ticket stops working once it completes.`);
       void queryClient.invalidateQueries({ queryKey: ["organizer-visitors"] });
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Couldn't refund this ticket");

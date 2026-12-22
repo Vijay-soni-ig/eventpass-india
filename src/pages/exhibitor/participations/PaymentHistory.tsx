@@ -12,6 +12,7 @@ import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb"
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { formatShortDate } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 export default function PaymentHistory() {
   const { id } = useParams();
@@ -80,14 +81,14 @@ export default function PaymentHistory() {
                     <p className="font-mono">{b.stall?.code ?? b.stallId.slice(0, 6)}</p>
                     {(b.addOnItems ?? []).map((item) => (
                       <p key={item.id} className="mt-1 text-xs text-muted-foreground">
-                        {item.name} × {item.quantity} · ₹{Number(item.lineTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {item.name} × {item.quantity} · {formatMoney(Number(item.lineTotal), { fixed: true })}
                       </p>
                     ))}
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Booking subtotal: ₹{Number(b.payment?.baseAmount ?? (Number(b.amountPaid) + (b.addOnItems ?? []).reduce((sum, item) => sum + Number(item.lineTotal), 0))).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      Booking subtotal: {formatMoney(Number(b.payment?.baseAmount ?? (Number(b.amountPaid) + (b.addOnItems ?? []).reduce((sum, item) => sum + Number(item.lineTotal), 0))), { fixed: true })}
                     </p>
                   </td>
-                  <td className="p-4 font-medium">₹{Number(b.payment?.amount ?? b.amountPaid).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td className="p-4 font-medium">{formatMoney(Number(b.payment?.amount ?? b.amountPaid), { fixed: true })}</td>
                   <td className="p-4">
                     <StatusBadge status={b.payment?.status ?? b.paymentStatus} />
                   </td>
