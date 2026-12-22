@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { publicSearchRateLimit } from "../middleware/rateLimit";
 import { liveFeaturedExhibitorWhere } from "../lib/featuredSettlement";
-import { MAX_FEATURED_FIRST } from "../lib/featuredPacks";
+import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 
 // The public exhibitor directory. A business appears only when its owner switched it on, its KYC is verified, it is not
 // suspended and it has a name. Only brand fields are returned; tax, bank, address and owner details never leave here.
@@ -45,13 +45,14 @@ router.get("/exhibitor-directory", publicSearchRateLimit, async (req, res) => {
     ...(city ? { directoryCity: { equals: city, mode: "insensitive" } } : {}),
   };
   // Featured exhibitors come first on the first page (a few at most); they are taken out of the normal order so none repeats.
-  const liveIds = await prisma.featuredListing.findMany({
+  const live = await prisma.featuredListing.findMany({
     where: { AND: [liveFeaturedExhibitorWhere(), { exhibitorBusiness: { is: where } }] },
     select: { exhibitorBusinessId: true },
-    distinct: ["exhibitorBusinessId"],
-    take: Math.min(MAX_FEATURED_FIRST, limit),
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
   });
-  const featuredIds = liveIds.map((l) => l.exhibitorBusinessId).filter((id): id is string => id !== null);
+  // Everyone who paid gets the tag; when there are more of them than first places, they take turns at the top.
+  const featuredSet = new Set(live.map((l) => l.exhibitorBusinessId).filter((id): id is string => id !== null));
+  const featuredIds = featuredTurn([...featuredSet], Math.min(MAX_FEATURED_FIRST, limit));
   const featuredFirst = featuredIds.length > 0
     ? await prisma.exhibitorBusiness.findMany({ where: { AND: [where, { id: { in: featuredIds } }] }, select: PUBLIC_SELECT, orderBy: [{ companyName: "asc" }, { id: "asc" }] })
     : [];
@@ -67,7 +68,6 @@ router.get("/exhibitor-directory", publicSearchRateLimit, async (req, res) => {
       take: page === 1 ? Math.max(0, limit - featuredFirst.length) : limit,
     }),
   ]);
-  const featuredSet = new Set(featuredFirst.map((b) => b.id));
   const businesses = (page === 1 ? [...featuredFirst, ...rest] : rest).map((b) => ({ ...b, featured: featuredSet.has(b.id) }));
   return res.json({ businesses, total, page, pageSize: limit });
 });

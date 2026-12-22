@@ -61,6 +61,12 @@ export function useCancelFeaturedAttempt() {
   });
 }
 
+/** What the server says about a listing after its payment, instead of guessing from the payment itself. */
+export async function featuredListingStatus(queryClient: ReturnType<typeof useQueryClient>, listingId: string): Promise<FeaturedStatus | undefined> {
+  await refreshFeatured(queryClient);
+  return queryClient.getQueryData<FeaturedOverview>(KEY)?.listings.find((l) => l.id === listingId)?.status;
+}
+
 export function refreshFeatured(queryClient: ReturnType<typeof useQueryClient>) {
   return queryClient.invalidateQueries({ queryKey: KEY });
 }

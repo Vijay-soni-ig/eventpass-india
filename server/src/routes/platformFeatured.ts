@@ -45,8 +45,8 @@ router.post("/:id/refund", platformAdminMutationRateLimit, async (req, res) => {
       idempotencyKey: parsed.data.idempotencyKey,
       requestedByUserId: req.user!.id,
     });
-    // Stop featuring right away; the status becomes REFUNDED when the gateway confirms.
-    await prisma.featuredListing.updateMany({ where: { id: row.id, status: "ACTIVE" }, data: { endsAt: new Date() } });
+    // The listing stops showing while the refund is on the way (liveFeaturedWhere) and becomes REFUNDED when the gateway
+    // confirms. If the gateway refuses, it shows again for the days that are left.
     return res.status(201).json({ refund: { ...refund, amount: Number(refund.amount) }, paymentStatus: payment.status });
   } catch (error) {
     if (error instanceof RefundError) return res.status(error.code === "REFUND_NOT_FOUND" ? 404 : 409).json({ error: error.message, code: error.code });

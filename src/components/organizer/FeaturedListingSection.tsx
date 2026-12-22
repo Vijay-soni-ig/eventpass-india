@@ -10,6 +10,7 @@ import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog
 import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
 import { formatCurrency, cn } from "@/lib/utils";
 import {
+  featuredListingStatus,
   refreshFeatured,
   useBuyFeatured,
   useCancelFeaturedAttempt,
@@ -48,6 +49,7 @@ export function FeaturedListingSection() {
 
   const pack = data.packs.find((p) => p.id === packId) ?? data.packs[0];
   const selectedEvent = data.events.find((e) => e.id === eventId);
+  const outlastsEvent = !!selectedEvent?.endDate && new Date(selectedEvent.endDate).getTime() < Date.now() + pack.days * 86_400_000;
   const open = data.listings.filter((l) => l.status === "AWAITING_PAYMENT" || l.status === "ACTIVE");
   const history = data.listings.filter((l) => l.status === "EXPIRED" || l.status === "REFUNDED").slice(0, 5);
 
@@ -66,7 +68,7 @@ export function FeaturedListingSection() {
       <div>
         <h2 id="featured-heading" className="flex items-center gap-2 font-semibold"><Star className="h-4 w-4" aria-hidden="true" />Featured listing</h2>
         <p className="text-sm text-muted-foreground">
-          Your event gets a Featured badge and shows first in the events list for the days you choose. It starts as soon as you pay, no review needed. One run at a time per event.
+          Your event gets a Featured badge and shows first in the events list for the days you choose. It starts as soon as you pay, no review needed. One run at a time per event. When more than six events are featured, they take turns at the top.
         </p>
       </div>
 
@@ -101,6 +103,11 @@ export function FeaturedListingSection() {
                 ))}
               </div>
             </fieldset>
+            {outlastsEvent && (
+              <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-ink">
+                This event ends on {formatShortDate(selectedEvent!.endDate!)}, before {pack.days} days are over. It stops being featured when it ends, so a shorter run may suit it better.
+              </p>
+            )}
             <Button disabled={!selectedEvent || buy.isPending} onClick={() => selectedEvent && start(selectedEvent.id, pack.id, selectedEvent.title)}>
               {buy.isPending ? "Starting..." : `Pay ${formatCurrency(pack.amount)} and feature`}
             </Button>
@@ -157,9 +164,11 @@ export function FeaturedListingSection() {
             setCheckout(null);
             void refreshFeatured(queryClient);
           }}
-          onSettled={(paymentStatus) => {
-            if (paymentStatus === "paid") toast.success(`Paid. ${checkout.title} is now featured.`);
-            void refreshFeatured(queryClient);
+          onSettled={async (paymentStatus) => {
+            const status = await featuredListingStatus(queryClient, checkout.data.listingId);
+            if (status === "ACTIVE") toast.success(`Paid. ${checkout.title} is now featured.`);
+            else if (status === "EXPIRED" || status === "REFUNDED") toast.info("Your payment arrived but the Featured listing could not start, so it is being refunded in full.");
+            else if (paymentStatus === "paid") toast.success("Payment received.");
           }}
         />
       )}

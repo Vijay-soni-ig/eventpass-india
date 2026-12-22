@@ -295,7 +295,11 @@ async function applyPaymentOutcomeInner(
     }
 
     if (payment.featuredListing) {
-      await applyFeaturedPaymentOutcome(tx, payment.featuredListing, nextStatus, payment.id);
+      const featured = await applyFeaturedPaymentOutcome(tx, payment.featuredListing, nextStatus, payment.id);
+      if (featured.refundReason) {
+        requiresRefund = true;
+        refundReason = featured.refundReason;
+      }
     }
 
     if (payment.stallBooking) {

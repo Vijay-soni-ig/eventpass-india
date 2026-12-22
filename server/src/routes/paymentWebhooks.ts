@@ -14,7 +14,7 @@ const router = Router();
  * attribute the refund to would otherwise stay unrefunded and unnoticed.
  * Emit a structured, PII-free event so log alerts can pick it up.
  */
-function logCompensationSkipped(paymentId: string, source: "ticket" | "stall" | "inline") {
+function logCompensationSkipped(paymentId: string, source: "ticket" | "stall" | "featured" | "inline") {
   console.error(JSON.stringify({ event: "late_payment_compensation_skipped", paymentId, source, reason: "no_requesting_user" }));
 }
 
@@ -30,6 +30,7 @@ async function ensureLatePaymentCompensation(paymentId: string) {
     include: {
       eventTicketOrder: { include: { reservations: true } },
       stallBooking: { include: { stall: true } },
+      featuredListing: { select: { payerUserId: true, paidAt: true, startsAt: true, status: true } },
     },
   });
   if (!payment || payment.status !== "paid") return;
@@ -54,11 +55,14 @@ async function ensureLatePaymentCompensation(paymentId: string) {
         stallBooking.stall.exhibitionExhibitorId !== stallBooking.exhibitionExhibitorId)
     )
   );
-  if (!lateTicketCapture && !lateStallCapture) return;
+  // Paid, but never started: it was already featured, or no longer public, when the money arrived.
+  const featured = payment.featuredListing;
+  const unstartedFeatured = Boolean(featured && featured.paidAt && !featured.startsAt && featured.status !== "REFUNDED");
+  if (!lateTicketCapture && !lateStallCapture && !unstartedFeatured) return;
 
-  const requestedByUserId = order?.userId ?? payment.stallBooking?.buyerUserId;
+  const requestedByUserId = order?.userId ?? payment.stallBooking?.buyerUserId ?? featured?.payerUserId;
   if (!requestedByUserId) {
-    logCompensationSkipped(payment.id, lateTicketCapture ? "ticket" : "stall");
+    logCompensationSkipped(payment.id, lateTicketCapture ? "ticket" : lateStallCapture ? "stall" : "featured");
     return;
   }
 
@@ -67,7 +71,9 @@ async function ensureLatePaymentCompensation(paymentId: string) {
     reason: "ADMINISTRATIVE",
     reasonNote: lateTicketCapture
       ? "Captured payment arrived after the ticket reservation expired or was cancelled"
-      : "Captured exhibitor stall payment arrived after the payment attempt was cancelled; booking state was not reactivated",
+      : lateStallCapture
+        ? "Captured exhibitor stall payment arrived after the payment attempt was cancelled; booking state was not reactivated"
+        : "Featured listing was paid but could not start",
     idempotencyKey: `late-payment-compensation:${payment.id}`,
     requestedByUserId,
   });
@@ -242,7 +248,7 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
   const payment = event.providerOrderId
     ? await prisma.payment.findUnique({
         where: { providerOrderId: event.providerOrderId },
-        include: { eventTicketOrder: true, stallBooking: true },
+        include: { eventTicketOrder: true, stallBooking: true, featuredListing: { select: { payerUserId: true } } },
       })
     : null;
 
@@ -308,7 +314,7 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
       failureReason: event.failureReason,
     });
     if (event.outcome === "paid" && "requiresRefund" in outcomeResult && outcomeResult.requiresRefund && outcomeResult.payment) {
-      const requestedByUserId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId;
+      const requestedByUserId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId ?? payment.featuredListing?.payerUserId;
       if (requestedByUserId) {
         await requestRefund({
           paymentId: payment.id,

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { applyAsExhibitor, bootstrapOrganizer, cleanupOrganizers, login } from "./helpers/entitlementFixtures";
-import { FEATURED_EXHIBITOR_PACKS, FEATURED_PACKS, featuredExhibitorPack, featuredPack } from "../src/lib/featuredPacks";
+import { FEATURED_EXHIBITOR_PACKS, FEATURED_PACKS, featuredExhibitorPack, featuredPack, featuredTurn } from "../src/lib/featuredPacks";
+import { MockPaymentProvider, getPaymentProvider } from "../src/lib/payments";
 import { expireFeaturedListings } from "../src/lib/featuredSettlement";
 
 let baseUrl: string;
@@ -183,4 +184,94 @@ test("featured exhibitor: must be listed, pay, first in the directory, one at a 
   assert.equal((await dir())[0].id, bizB.id);
   await prisma.exhibitorBusiness.update({ where: { id: bizB.id }, data: { suspended: true } });
   assert.ok(!(await dir()).some((x) => x.id === bizB.id));
+});
+
+test("more featured than places: they take turns and everyone gets the same share", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  assert.deepEqual(featuredTurn(["a", "b"], 6), ["a", "b"]);
+  assert.deepEqual(featuredTurn(ids, 0), []);
+  const shown = new Map<string, number>();
+  for (let hour = 0; hour < 8; hour++) {
+    const turn = featuredTurn(ids, 6, new Date(hour * 3_600_000));
+    assert.equal(new Set(turn).size, 6, "nobody twice in one turn");
+    for (const id of turn) shown.set(id, (shown.get(id) ?? 0) + 1);
+  }
+  assert.deepEqual(ids.map((id) => shown.get(id)), Array(8).fill(6));
+});
+
+test("a payment that cannot start a run is refunded in full, and a refused refund gives the run back", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "feat-late", ts + 20);
+  organizerIds.push(owner.organizerId);
+  const eventId = await publishedEventFor(owner.firstExhibitionId);
+  const admin = await login(baseUrl, "platform.admin@eventpass.test");
+  type Started = { listingId: string; payment: { id: string } };
+  const buy = async (packId: string) => {
+    const res = await api("/api/organizer/featured", owner.token, { method: "POST", ...json({ eventId, packId }) });
+    assert.equal(res.status, 201, JSON.stringify(await res.clone().json()));
+    const body = (await res.json()) as Started;
+    paymentIds.push(body.payment.id);
+    return body;
+  };
+  const pay = async (id: string) => assert.equal((await api(`/api/payments/${id}/mock-complete`, owner.token, { method: "POST", ...json({ outcome: "success" }) })).status, 200);
+  const listing = (id: string) => prisma.featuredListing.findUniqueOrThrow({ where: { id } });
+  const isFeatured = async () => (await publicList()).find((e) => e.id === eventId)?.featured ?? false;
+
+  // Two checkouts open for one event (the first replaced by the second), and both get paid at the same moment.
+  const one = await buy("week");
+  const two = await buy("month");
+  await Promise.all([pay(one.payment.id), pay(two.payment.id)]);
+  const rows = [await listing(one.listingId), await listing(two.listingId)];
+  assert.equal(rows.filter((r) => r.status === "ACTIVE").length, 1, "only one run starts");
+  const loser = rows.find((r) => r.status !== "ACTIVE")!;
+  const winner = rows.find((r) => r.status === "ACTIVE")!;
+  assert.ok(loser.paidAt, "the second payment is on record");
+  assert.equal(loser.startsAt, null);
+  const autoRefunds = await prisma.refund.findMany({ where: { paymentId: loser.paymentId! } });
+  assert.equal(autoRefunds.length, 1);
+  assert.equal(Number(autoRefunds[0].amount), Number(loser.amount), "refunded in full");
+  assert.equal(await prisma.refund.count({ where: { paymentId: winner.paymentId! } }), 0);
+  assert.equal(await isFeatured(), true);
+
+  // A cancel tap that lands after the payment does not undo a paid run.
+  assert.equal((await api(`/api/organizer/featured/${winner.id}`, owner.token, { method: "DELETE" })).status, 409);
+
+  // An admin refund hides the listing at once. The gateway refuses it: the money stays with us, so the run comes back.
+  const refund = (n: number) => api(`/api/platform/featured-listings/${winner.id}/refund`, admin, { method: "POST", ...json({ reason: "ADMINISTRATIVE", reasonNote: "Test refund", idempotencyKey: `feat-late-${ts}-${n}` }) });
+  assert.equal((await refund(1)).status, 201);
+  const pending = await prisma.refund.findFirstOrThrow({ where: { paymentId: winner.paymentId! } });
+  assert.equal(pending.status, "PROCESSING");
+  assert.equal(await isFeatured(), false, "hidden while the refund is on the way");
+  assert.equal((await api(`/api/platform/featured-listings/${winner.id}/refunds/${pending.id}/mock-complete`, admin, { method: "POST", ...json({ outcome: "failure" }) })).status, 200);
+  assert.equal(await isFeatured(), true, "back after the refund failed");
+  assert.equal((await listing(winner.id)).endsAt?.getTime(), winner.endsAt?.getTime(), "no days lost");
+  assert.equal((await refund(2)).status, 201);
+  const second = await prisma.refund.findFirstOrThrow({ where: { paymentId: winner.paymentId!, status: "PROCESSING" } });
+  assert.equal((await api(`/api/platform/featured-listings/${winner.id}/refunds/${second.id}/mock-complete`, admin, { method: "POST", ...json({ outcome: "success" }) })).status, 200);
+  assert.equal((await listing(winner.id)).status, "REFUNDED");
+
+  // The event is unpublished while the organizer is on the payment page.
+  const three = await buy("week");
+  await prisma.event.update({ where: { id: eventId }, data: { status: "DRAFT" } });
+  await pay(three.payment.id);
+  assert.equal((await listing(three.listingId)).startsAt, null, "not started for a hidden event");
+  assert.equal(await prisma.refund.count({ where: { paymentId: three.payment.id } }), 1);
+});
+
+test("the payment webhook also refunds a Featured payment that cannot start, once", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "feat-hook", ts + 30);
+  organizerIds.push(owner.organizerId);
+  const eventId = await publishedEventFor(owner.firstExhibitionId);
+  const started = (await (await api("/api/organizer/featured", owner.token, { method: "POST", ...json({ eventId, packId: "week" }) })).json()) as { listingId: string; payment: { id: string; amount: string; providerOrderId: string } };
+  paymentIds.push(started.payment.id);
+  await prisma.event.update({ where: { id: eventId }, data: { status: "DRAFT" } });
+  const provider = getPaymentProvider() as MockPaymentProvider;
+  const send = (n: number) => {
+    const raw = JSON.stringify({ eventId: `feat-hook-${ts}-${n}`, eventType: "payment.captured", providerOrderId: started.payment.providerOrderId, providerPaymentId: `mock_pay_${started.payment.id}`, amount: Number(started.payment.amount), currency: "INR", outcome: "paid" });
+    return fetch(`${baseUrl}/api/webhooks/payments/mock`, { method: "POST", headers: { "Content-Type": "application/json", "x-mock-signature": provider.sign(raw) }, body: raw });
+  };
+  assert.equal((await send(1)).status, 200);
+  assert.equal((await send(2)).status, 200, "a second delivery is harmless");
+  const row = await prisma.featuredListing.findUniqueOrThrow({ where: { id: started.listingId } });
+  assert.equal(row.startsAt, null);
+  assert.equal(await prisma.refund.count({ where: { paymentId: started.payment.id } }), 1);
 });
