@@ -53,10 +53,14 @@ before(async () => {
   bystanderRegistrationId = (await prisma.eventRegistration.create({
     data: { eventId: eventB.id, fullName: "Someone Else", email: `bystander-${ts}@example.com`, consentAccepted: true, status: "CONFIRMED" },
   })).id;
+  await prisma.newsletterSubscriber.createMany({
+    data: [email, `bystander-${ts}@example.com`].map((address) => ({ email: address, source: "guides", consentText: "Yes" })),
+  });
 });
 
 after(async () => {
   await prisma.dataRequest.deleteMany({ where: { userId } });
+  await prisma.newsletterSubscriber.deleteMany({ where: { email: { in: [email, `bystander-${ts}@example.com`] } } });
   await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
   await prisma.organizer.deleteMany({ where: { id: organizerId } });
   await stop();
@@ -76,6 +80,7 @@ test("a signed-in person can download their own data", async () => {
     "the export lists my registrations (signed-in and guest) and nobody else's",
   );
   assert.ok(Array.isArray(data.eventTickets));
+  assert.equal(data.newsletter?.email, email, "the export includes my sign-up for guides and updates");
   assert.equal(data.consents[0]?.purpose, "TERMS_AND_PRIVACY", "signup records proof of consent");
   assert.ok(data.consents[0].version && data.consents[0].acceptedAt);
 });
@@ -112,6 +117,8 @@ test("erasure is requested once, completed by a super admin, and anonymises the 
   assert.equal(await prisma.eventRegistrationNote.count({ where: { registrationId: linkedRegistrationId } }), 0, "organizer notes about the person are deleted");
   const bystander = await prisma.eventRegistration.findUniqueOrThrow({ where: { id: bystanderRegistrationId } });
   assert.equal(bystander.fullName, "Someone Else", "other people's registrations are untouched");
+  assert.equal(await prisma.newsletterSubscriber.count({ where: { email } }), 0, "the person is taken off the guides and updates list");
+  assert.equal(await prisma.newsletterSubscriber.count({ where: { email: `bystander-${ts}@example.com` } }), 1);
   assert.equal((await call(`/api/platform/data-requests/${request.id}/complete`, { method: "POST", auth: adminToken })).status, 409);
 
   const login = await call("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password: "TestPassword123!" }) });

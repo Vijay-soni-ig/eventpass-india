@@ -4,11 +4,9 @@ import test from "node:test";
 import { GUIDES } from "../../src/content/guides";
 import { getDefaultRobots } from "../../src/lib/seo";
 import { HELP_ARTICLES } from "../../src/content/help";
-import { CASE_STUDIES } from "../../src/content/caseStudies";
-import { PUBLISHED_CASE_STUDY_SLUGS } from "../src/lib/publishedCaseStudies";
 import { PUBLISHED_GUIDE_SLUGS } from "../src/lib/publishedGuides";
 import { PUBLISHED_HELP_SLUGS } from "../src/lib/publishedHelp";
-import { caseStudySitemapPaths, guideSitemapPaths } from "../src/routes/sitemap";
+import { guideSitemapPaths } from "../src/routes/sitemap";
 
 test("the sitemap guide list matches the guides marked published in the web app", () => {
   const published = GUIDES.filter((g) => g.status === "published").map((g) => g.slug).sort();
@@ -38,11 +36,6 @@ test("the sitemap help list matches the help articles in the web app", () => {
   assert.equal(getDefaultRobots("/help/create-and-publish-an-event"), "index,follow");
 });
 
-test("the sitemap case study list matches the studies marked published, and drafts stay out", () => {
-  const published = CASE_STUDIES.filter((c) => c.status === "published").map((c) => c.slug).sort();
-  assert.deepEqual([...PUBLISHED_CASE_STUDY_SLUGS].sort(), published);
-  assert.deepEqual(caseStudySitemapPaths([]), []);
-  assert.deepEqual(caseStudySitemapPaths(["a"]), ["/case-studies", "/case-studies/a"]);
-  assert.equal(getDefaultRobots("/case-studies/a"), "index,follow");
+test("the integrations page is indexable", () => {
   assert.equal(getDefaultRobots("/integrations"), "index,follow");
 });

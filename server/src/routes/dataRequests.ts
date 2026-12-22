@@ -21,7 +21,7 @@ export const dataRequestsAdminRouter = Router();
 
 dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
   const userId = req.user!.id;
-  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets] = await Promise.all([
+  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets, newsletter] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
@@ -51,10 +51,15 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       select: { id: true, eventId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, status: true, issuedAt: true, checkedInAt: true },
       orderBy: { issuedAt: "desc" },
     }),
+    // The guides and updates list is keyed by email (stored in lower case), not by account.
+    prisma.newsletterSubscriber.findUnique({
+      where: { email: req.user!.email.toLowerCase() },
+      select: { email: true, source: true, consentText: true, consentAt: true, unsubscribedAt: true },
+    }),
   ]);
   await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
   res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
-  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents });
+  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents, newsletter });
 });
 
 dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
@@ -151,6 +156,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     await tx.eventRegistrationReportSchedule.deleteMany({ where: { userId } });
     await tx.eventTicket.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
     await tx.eventLead.updateMany({ where: { visitorUserId: userId }, data: { visitorName: "Erased", visitorEmail: null, visitorPhone: null, companyName: null } });
+    await tx.newsletterSubscriber.deleteMany({ where: { email: originalEmail.toLowerCase() } });
     await revokeAllUserSessions(userId, tx);
     await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
   });

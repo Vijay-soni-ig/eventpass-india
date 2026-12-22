@@ -6,8 +6,9 @@ export const sellEventTickets: Guide = {
   description:
     "Set ticket types and limits, sell online, send QR tickets, and check visitors in quickly on the day, with a plan for refunds and duplicates.",
   category: "Ticketing",
-  status: "draft",
-  updatedOn: "2026-12-21",
+  status: "published",
+  publishedOn: "2026-12-22",
+  updatedOn: "2026-12-22",
   blocks: [
     {
       type: "p",
@@ -19,14 +20,14 @@ export const sellEventTickets: Guide = {
       items: [
         "General entry: the standard ticket for the public.",
         "Trade or business pass: free or priced differently, for buyers in your industry.",
-        "Multi-day pass: if the event runs for several days.",
+        "Day or full-event ticket: if the event runs for several days, say clearly which days each ticket covers.",
         "Group or early-bird tickets: use sparingly, with an end date, so they do not confuse the price.",
       ],
     },
     { type: "h2", text: "Set limits that match the venue" },
     {
       type: "p",
-      text: "Set a limit for each ticket type, and make sure the limits add up to what the venue can safely hold, not to what you hope to sell. The system should enforce limits on its own when two people buy the last ticket at the same time.",
+      text: "Set a limit for each ticket type, and make sure they do not add up to more than what the venue can safely hold, not to what you hope to sell. The system should enforce limits on its own when two people buy the last ticket at the same time.",
     },
     { type: "h2", text: "Make the event page do the selling" },
     {
@@ -40,7 +41,7 @@ export const sellEventTickets: Guide = {
     { type: "h2", text: "Entry on the day" },
     {
       type: "p",
-      text: "Each paid ticket carries a QR code. At the gate, scanning checks that the ticket belongs to this event, has been paid for, is not cancelled or refunded and has not already been used. A second scan of the same ticket should be refused, so a shared screenshot gets only one person in.",
+      text: "Each paid ticket carries a QR code. At the gate, scanning checks that the ticket belongs to this event, has been paid for, is not cancelled or refunded and has not already been used. A second scan of a used ticket should be refused, so a shared screenshot does not let a second person in. At an event that runs for several days, the same visitor may need to come back, so check how your ticketing system handles return visits.",
     },
     {
       type: "ul",
@@ -64,7 +65,7 @@ export const sellEventTickets: Guide = {
     {
       question: "What stops one ticket being used by two people?",
       answer:
-        "Each ticket's QR code can be checked in once. A second scan is refused and recorded, so the first person in is the only one admitted on that ticket.",
+        "On ExhibitTix, a ticket for a one-day event can be checked in once. A second scan is refused and recorded. For an event that runs several days, a ticket can be used once per day. If you limit tickets to entry zones, it can be used once per zone each day.",
     },
   ],
   related: [

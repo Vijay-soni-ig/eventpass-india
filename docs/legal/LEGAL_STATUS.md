@@ -31,6 +31,7 @@ Office address, support phone and Grievance Officer: Super Admin > Settings.
 - No ad or analytics trackers. Token and preferences live in browser local storage; sessions last 8 hours.
 - DPDP: consent recorded at signup (`TERMS_VERSION` in `server/src/lib/consent.ts`), data download and erasure request in Account settings, erasure anonymises, payment/order/tax records kept, retention job (login codes 7 days, read notifications 365 days).
 - Grievance: acknowledge in 48 hours, resolve within one month (E-Commerce Rules 2020).
+- Guides and updates emails: opt-in box starts unticked, consent text and time stored, signed unsubscribe link per person, erased with the account. The list is exported to a mailing tool: name that tool in the Privacy policy (section 4) if it is not Resend, and put each person's unsubscribe link in every email.
 - Service providers named: Razorpay, Resend, OpenStreetMap tiles, cloud hosting, browser push.
 
 ## When you change a page
