@@ -7,6 +7,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
 import { ticketOrderLinesLabel } from "@/lib/ticketOrderLines";
+import { formatMoney } from "@/lib/money";
 
 interface AwaitingOrder {
   orderId: string;
@@ -85,7 +86,7 @@ export function DirectPaymentsAwaiting({ canManage }: { canManage: boolean }) {
               <li key={order.orderId} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">
-                    ₹{order.amount.toLocaleString("en-IN")} · UTR <span className="font-mono">{order.utr}</span>
+                    {formatMoney(order.amount)} · UTR <span className="font-mono">{order.utr}</span>
                   </p>
                   <p>{order.buyerName ?? order.buyerEmail} · {ticketOrderLinesLabel(order.lines.map((line) => ({ name: line.ticketType, quantity: line.quantity })))} · {order.event.title}</p>
                   <p className="text-xs text-muted-foreground">

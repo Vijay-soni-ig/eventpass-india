@@ -3,6 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
+import { formatMoney } from "@/lib/money";
 
 interface DisputeRow {
   id: string;
@@ -43,7 +44,7 @@ export function PaymentDisputesAwaiting() {
         <ul className="divide-y">
           {disputes.map((dispute) => (
             <li key={dispute.id} className="space-y-1 py-3 text-sm">
-              <p className="font-medium">₹{Number(dispute.amount).toLocaleString("en-IN")} · {dispute.title}</p>
+              <p className="font-medium">{formatMoney(Number(dispute.amount))} · {dispute.title}</p>
               <p className="text-xs text-muted-foreground">
                 {dispute.status === "UNDER_REVIEW" ? "Under review by the bank" : "Needs your answer"}
                 {dispute.respondBy ? ` · respond by ${formatDateTime(dispute.respondBy)}` : ""}

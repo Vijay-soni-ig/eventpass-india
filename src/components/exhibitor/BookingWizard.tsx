@@ -15,6 +15,7 @@ import { parseTerms } from "@/lib/eventTerms";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import type { Business, StallBooking } from "@/types/exhibitor";
 import { formatPlace } from "@/lib/place";
+import { formatMoney } from "@/lib/money";
 
 export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder }
 export type AddOnSelection = { addOnId: string; quantity: number };
@@ -22,7 +23,7 @@ export type AddOnSelection = { addOnId: string; quantity: number };
 export type InitiateResult = { ok: boolean; promoError?: string };
 
 const money = (value: number | string | null | undefined) =>
-  `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  formatMoney(Number(value ?? 0), { fixed: true });
 
 const STEPS = ["Review", "Add-ons", "Payment"] as const;
 

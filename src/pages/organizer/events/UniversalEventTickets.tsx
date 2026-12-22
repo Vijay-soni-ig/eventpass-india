@@ -24,11 +24,12 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import { GetPaidNotice } from "@/components/organizer/GetPaidNotice";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { formatMoney } from "@/lib/money";
 
 function formatPrice(price: string, currency: string) {
   const amount = Number(price);
   if (amount === 0) return "Free";
-  return `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return formatMoney(amount, { currency });
 }
 
 /** The one label that tells the organizer what visitors will see for this ticket right now. */

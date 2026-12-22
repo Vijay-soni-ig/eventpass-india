@@ -17,9 +17,10 @@ import { WRITTEN_LAUNCH_OFFERS, foundingOfferText, formatDeadline, withLivePlans
 import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { commissionShort, hasCommission } from "@/lib/commission";
 import { useOrganizerPlanQuotes, type PlanQuote, type PlanOfferCode, type ReferralSummary } from "@/hooks/organizer/useSubscription";
+import { formatMoney } from "@/lib/money";
 
 // Whole rupees stay whole; a half price such as 7,499.50 keeps both decimals instead of "7,499.5".
-const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
+const inr = (amount: number) => formatMoney(amount);
 
 const PRICE_UNIT = (code: PlanQuote["code"]) => planInfo(code)?.cadence ?? "";
 

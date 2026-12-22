@@ -7,8 +7,9 @@ import { ApiError } from "@/lib/apiClient";
 import { useParticipationInvoice, useParticipationPass } from "@/hooks/exhibitor/useBookingDocuments";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission } from "@/lib/permissions";
+import { formatMoney } from "@/lib/money";
 
-const money = (value: number) => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (value: number) => formatMoney(value, { fixed: true });
 
 /**
  * "Booking Confirmed": shown after a verified payment and reachable again from My Bookings.

@@ -23,6 +23,7 @@ import {
   useUpdateExhibitionAddOn,
   type ExhibitionAddOn,
 } from "@/hooks/organizer/useExhibitionAddOns";
+import { formatMoney } from "@/lib/money";
 
 interface ExhibitionAddOnsDialogProps {
   open: boolean;
@@ -168,7 +169,7 @@ export function ExhibitionAddOnsDialog({ open, onOpenChange, exhibitionId, exhib
                       {!item.archivedAt && <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">{item.status === "active" ? "Active" : "Inactive"}</span>}
                     </div>
                     {item.description && <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>}
-                    <p className="mt-2 text-sm">₹{Number(item.price).toLocaleString("en-IN")} · Up to {item.maxQuantityPerBooking} per booking</p>
+                    <p className="mt-2 text-sm">{formatMoney(Number(item.price))} · Up to {item.maxQuantityPerBooking} per booking</p>
                     {(item.availableFrom || item.availableUntil) && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         Availability: {item.availableFrom ? formatDateTime(item.availableFrom) : "Any time"} – {item.availableUntil ? formatDateTime(item.availableUntil) : "No end date"}

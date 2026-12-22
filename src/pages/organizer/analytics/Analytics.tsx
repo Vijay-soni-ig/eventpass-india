@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Line, LineChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, ResponsiveContainer, Tooltip } from "recharts";
 import { useExhibitions } from "@/hooks/exhibitor/useExhibitions";
 import { useExhibitionAnalytics } from "@/hooks/organizer/useAnalytics";
+import { formatMoney } from "@/lib/money";
 
 const CHART_COLOR = "hsl(var(--primary))";
 const SECONDARY_COLOR = "hsl(var(--muted-foreground))";
@@ -177,7 +178,7 @@ export default function OrganizerAnalytics() {
                       <td className="p-4 text-muted-foreground">
                         {t.sold} / {t.capacity}
                       </td>
-                      {data.revenue && <td className="p-4">₹{t.revenue.toLocaleString("en-IN")}</td>}
+                      {data.revenue && <td className="p-4">{formatMoney(t.revenue)}</td>}
                     </tr>
                   ))}
                   {data.ticketSales.length === 0 && (
@@ -192,9 +193,9 @@ export default function OrganizerAnalytics() {
             </div>
             {data.revenue && (
               <div className="p-4 border-t border-border flex justify-end gap-6 text-sm">
-                <span className="text-muted-foreground">Ticket Revenue: ₹{(data.revenue.ticket ?? 0).toLocaleString("en-IN")}</span>
-                <span className="text-muted-foreground">Stall Revenue: ₹{(data.revenue.stall ?? 0).toLocaleString("en-IN")}</span>
-                <span className="font-semibold">Total: ₹{data.revenue.total.toLocaleString("en-IN")}</span>
+                <span className="text-muted-foreground">Ticket Revenue: {formatMoney((data.revenue.ticket ?? 0))}</span>
+                <span className="text-muted-foreground">Stall Revenue: {formatMoney((data.revenue.stall ?? 0))}</span>
+                <span className="font-semibold">Total: {formatMoney(data.revenue.total)}</span>
               </div>
             )}
           </div>

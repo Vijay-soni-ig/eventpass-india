@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
+import { formatMoney } from "@/lib/money";
 
 // The brand type scale (tailwind.config.ts) adds custom font-size names. Without telling
 // tailwind-merge about them it reads `text-page-title` as a text colour and drops it when a colour
@@ -25,7 +26,7 @@ export function formatCurrencyCompact(amount: number) {
 
 /** Exact rupee amount for tables/tooltips, e.g. ₹18,500 */
 export function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+  return formatMoney(amount);
 }
 
 export function formatPercent(value: number, digits = 1) {

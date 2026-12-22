@@ -23,6 +23,7 @@ import {
   useUpdateDashboardWidget,
   type DashboardWidget,
 } from "@/hooks/useDashboards";
+import { formatMoney } from "@/lib/money";
 
 const WIDGETS = [
   { id: "ORGANIZER_EVENT_KPI", label: "Events", description: "Total events in the selected period.", permission: "event:view" as Permission, icon: BarChart3, width: 3, height: 2 },
@@ -42,7 +43,7 @@ const definitionFor = (widgetType: string) => WIDGETS.find((item) => item.id ===
 
 function formatValue(value: number, unit: "COUNT" | "PERCENT" | "CURRENCY") {
   if (unit === "PERCENT") return `${value}%`;
-  if (unit === "CURRENCY") return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  if (unit === "CURRENCY") return formatMoney(value);
   return value.toLocaleString("en-IN");
 }
 

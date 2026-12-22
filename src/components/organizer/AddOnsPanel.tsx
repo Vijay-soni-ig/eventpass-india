@@ -12,8 +12,9 @@ import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog
 import { api } from "@/lib/apiClient";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { useOrganizerAddOns, type AddOnKind, type AddOnOffer, type AddOnPurchaseRecord } from "@/hooks/organizer/useSubscription";
+import { formatMoney } from "@/lib/money";
 
-const inr = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const inr = (amount: number) => formatMoney(amount);
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 const KIND_TEXT: Record<AddOnKind, { title: string; unit: (n: number) => string; help: string }> = {
