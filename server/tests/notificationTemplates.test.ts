@@ -80,6 +80,7 @@ test("notification template registry contains every foundation event", () => {
     "EVENT_CANCELLED_EXHIBITOR",
     "ORGANIZER_NUDGE_FIRST_EVENT",
     "ORGANIZER_NUDGE_PUBLISH",
+    "ORGANIZER_PENDING_REMINDER",
   ].sort());
 
   for (const eventType of FOLLOWER_EVENTS) {

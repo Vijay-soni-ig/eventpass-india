@@ -6,6 +6,8 @@ import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 import { runOrganizerNudgeTick } from "./lib/organizerNudges";
+import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
+import { runAdminDigestTick } from "./lib/adminDigest";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
 
 async function main(): Promise<void> {
@@ -72,6 +74,20 @@ async function main(): Promise<void> {
           if (nudged > 0) console.log(JSON.stringify({ event: "organizer_nudges_queued", workerId, count: nudged }));
         } catch (error) {
           console.error(JSON.stringify({ event: "organizer_nudge_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // Weekly reminder to organizers who have exhibitor applications or refund requests waiting 3+ days (checks hourly).
+        try {
+          const reminded = await runOrganizerPendingReminderTick();
+          if (reminded > 0) console.log(JSON.stringify({ event: "organizer_pending_reminders_queued", workerId, count: reminded }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "organizer_pending_reminder_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // "What is waiting for you" email to the operators (checks every 15 minutes, sends rarely).
+        try {
+          const digest = await runAdminDigestTick();
+          if (digest) console.log(JSON.stringify({ event: "admin_digest_sent", workerId }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "admin_digest_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         // Tell waiting people when a sold-out ticket frees up.
         try {
