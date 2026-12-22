@@ -119,7 +119,8 @@ test("an organizer without a payment account lets ExhibitTix collect, adds a ban
     const organizerId = state.organizers[0].organizer.id as string;
     const waiting = await (await request.get("/api/platform/payouts/bank-accounts", { headers: withToken(adminToken) })).json();
     expect(waiting.accounts.some((account: { organizerId: string; accountNumberMasked: string }) => account.organizerId === organizerId && account.accountNumberMasked === "XXXXXX9012")).toBe(true);
-    expect((await request.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, { headers: withToken(adminToken), data: {} })).status()).toBe(200);
+    const shown = waiting.accounts.find((account: { organizerId: string }) => account.organizerId === organizerId);
+    expect((await request.post(`/api/platform/payouts/bank-accounts/${organizerId}/verify`, { headers: withToken(adminToken), data: { updatedAt: shown.updatedAt } })).status()).toBe(200);
     expect((await request.patch(`/api/platform/organizers/${organizerId}/kyc`, { headers: withToken(adminToken), data: { verified: true, reason: "Documents checked in test" } })).status()).toBe(200);
     await page.reload();
     await expect(page.getByText("Your payouts")).toBeVisible();

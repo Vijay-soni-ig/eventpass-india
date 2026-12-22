@@ -4517,6 +4517,10 @@ model OrganizerPayout {
   rail               String       @default("MANUAL") @db.VarChar(20)
   /// RazorpayX's id for the transfer, set once it has been sent.
   providerPayoutId   String?      @unique @db.VarChar(100)
+  /// RazorpayX's id for the destination, saved before the first transfer so a retry sends exactly the same request.
+  providerFundAccountId String?   @db.VarChar(100)
+  /// When an admin took the full bank details to pay this by hand. The organizer cannot cancel it after that.
+  bankDetailsSharedAt DateTime?
   /// True when the weekly run created this payout instead of the organizer.
   automatic          Boolean      @default(false)
   requestedAt        DateTime     @default(now())

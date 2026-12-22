@@ -157,7 +157,8 @@ export async function postRefundDebit(db: Db, refundId: string): Promise<void> {
   const share = Number(payment.organizerAmount);
   const total = Number(payment.amount);
   const already = await db.organizerLedgerEntry.aggregate({
-    where: { paymentId: payment.id, type: "REFUND", NOT: { idempotencyKey: `refund:${refund.id}` } },
+    // A lost dispute already took its part of the share, exactly as postDisputeLossDebit counts refunds.
+    where: { paymentId: payment.id, type: { in: ["REFUND", "ADJUSTMENT"] }, amount: { lt: 0 }, NOT: { idempotencyKey: `refund:${refund.id}` } },
     _sum: { amount: true },
   });
   const debitedSoFar = -Number(already._sum.amount ?? 0);
@@ -247,39 +248,148 @@ export interface OrganizerBalance {
   disputeHold: number;
 }
 
-/** Their share of every open or under-review dispute on payments we collected for them. */
-async function openDisputeHold(organizerId: string, db: Db): Promise<number> {
-  const disputes = await db.paymentDispute.findMany({
-    where: { status: { in: ["OPEN", "UNDER_REVIEW"] }, payment: { collectedForOrganizerId: organizerId } },
-    select: { amount: true, payment: { select: { amount: true, organizerAmount: true } } },
+interface BalanceHold {
+  /** Released by date, but the event has since been moved to a later day (its release waits for the new date). */
+  upcoming: number;
+  /** The organizer's share of open disputes, on money that would otherwise be payable now. */
+  disputed: number;
+  nextReleaseAt: Date | null;
+}
+
+/**
+ * Money whose release date has passed but that must still wait, per organizer. Ledger rows are never edited, so an
+ * event that is postponed after tickets were sold is caught here, from the event's current dates.
+ */
+async function balanceHolds(db: Db, now: Date, organizerIds?: string[]): Promise<Map<string, BalanceHold>> {
+  const { payoutHoldDays } = await getPayoutSettings(db);
+  const waitMs = (1 + payoutHoldDays) * DAY_MS;
+  // An event whose last day is after this is not over, or its hold has not passed yet.
+  const cutoff = new Date(now.getTime() - waitMs);
+  const holds = new Map<string, BalanceHold>();
+  const holdFor = (organizerId: string) => {
+    const hold = holds.get(organizerId) ?? { upcoming: 0, disputed: 0, nextReleaseAt: null };
+    holds.set(organizerId, hold);
+    return hold;
+  };
+
+  const events = await db.event.findMany({
+    where: {
+      ...(organizerIds ? { organizerId: { in: organizerIds } } : {}),
+      // Whole days in the database, so one day wider here and exact below.
+      OR: [{ endDate: { gte: new Date(cutoff.getTime() - DAY_MS) } }, { endDate: null, startDate: { gte: new Date(cutoff.getTime() - DAY_MS) } }],
+    },
+    select: { id: true, startDate: true, endDate: true },
   });
-  let hold = 0;
+  const lastDay = new Map(events.map((event) => [event.id, (event.endDate ?? event.startDate)!] as const).filter(([, day]) => day > cutoff));
+  const waiting = await db.organizerLedgerEntry.groupBy({
+    by: ["organizerId", "eventId"],
+    where: { ...(organizerIds ? { organizerId: { in: organizerIds } } : {}), eventId: { in: [...lastDay.keys()] }, availableAt: { lte: now } },
+    _sum: { amount: true },
+  });
+  for (const row of waiting) {
+    const amount = Number(row._sum.amount ?? 0);
+    if (amount <= 0) continue;
+    const hold = holdFor(row.organizerId);
+    hold.upcoming += amount;
+    const releasesAt = new Date(lastDay.get(row.eventId!)!.getTime() + waitMs);
+    if (!hold.nextReleaseAt || releasesAt < hold.nextReleaseAt) hold.nextReleaseAt = releasesAt;
+  }
+
+  const disputes = await db.paymentDispute.findMany({
+    where: { status: { in: ["OPEN", "UNDER_REVIEW"] }, payment: { collectedForOrganizerId: organizerIds ? { in: organizerIds } : { not: null } } },
+    select: { amount: true, paymentId: true, payment: { select: { amount: true, organizerAmount: true, collectedForOrganizerId: true } } },
+  });
+  const entries = await db.organizerLedgerEntry.findMany({
+    where: { paymentId: { in: disputes.map((dispute) => dispute.paymentId) } },
+    select: { paymentId: true, type: true, amount: true, availableAt: true, eventId: true },
+  });
+  const disputedShare = new Map<string, number>();
   for (const dispute of disputes) {
     const total = Number(dispute.payment.amount);
     if (total <= 0) continue;
     const disputed = dispute.amount === null ? total : Math.min(Number(dispute.amount), total);
-    hold += (Number(dispute.payment.organizerAmount) * disputed) / total;
+    disputedShare.set(dispute.paymentId, (disputedShare.get(dispute.paymentId) ?? 0) + (Number(dispute.payment.organizerAmount) * disputed) / total);
   }
-  return round2(hold);
+  for (const [paymentId, share] of disputedShare) {
+    const own = entries.filter((entry) => entry.paymentId === paymentId);
+    const sale = own.find((entry) => entry.type === "SALE");
+    // Not credited, or not payable yet: there is nothing in the available balance to hold.
+    if (!sale || sale.availableAt > now || (sale.eventId && lastDay.has(sale.eventId))) continue;
+    // Refunds and lost disputes already took their part.
+    const left = own.reduce((sum, entry) => sum + Number(entry.amount), 0);
+    const amount = Math.min(share, left);
+    if (amount > 0) holdFor(disputes.find((dispute) => dispute.paymentId === paymentId)!.payment.collectedForOrganizerId!).disputed += amount;
+  }
+  return holds;
+}
+
+/** What each organizer can be paid now and what is still held, for several organizers at once (all of them by default). */
+export async function getBalancesByOrganizer(db: Db = prisma, now: Date = new Date(), organizerIds?: string[]) {
+  const scope = organizerIds ? { organizerId: { in: organizerIds } } : {};
+  const [released, waiting, holds] = await Promise.all([
+    db.organizerLedgerEntry.groupBy({ by: ["organizerId"], where: { ...scope, availableAt: { lte: now } }, _sum: { amount: true } }),
+    db.organizerLedgerEntry.groupBy({ by: ["organizerId"], where: { ...scope, availableAt: { gt: now } }, _sum: { amount: true } }),
+    balanceHolds(db, now, organizerIds),
+  ]);
+  const releasedOf = new Map(released.map((row) => [row.organizerId, Number(row._sum.amount ?? 0)]));
+  const waitingOf = new Map(waiting.map((row) => [row.organizerId, Number(row._sum.amount ?? 0)]));
+  return new Map([...new Set([...releasedOf.keys(), ...waitingOf.keys()])].map((id) => {
+    const hold = holds.get(id);
+    return [id, {
+      available: round2((releasedOf.get(id) ?? 0) - (hold?.upcoming ?? 0) - (hold?.disputed ?? 0)),
+      pending: round2((waitingOf.get(id) ?? 0) + (hold?.upcoming ?? 0)),
+      disputeHold: round2(hold?.disputed ?? 0),
+      heldReleaseAt: hold?.nextReleaseAt ?? null,
+    }] as const;
+  }));
 }
 
 export async function getOrganizerBalance(organizerId: string, db: Db = prisma, now: Date = new Date()): Promise<OrganizerBalance> {
-  const [availableRow, pendingRow, nextRelease, paidRow, requestedRow, disputeHold] = await Promise.all([
-    db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { lte: now } }, _sum: { amount: true } }),
-    db.organizerLedgerEntry.aggregate({ where: { organizerId, availableAt: { gt: now } }, _sum: { amount: true } }),
+  const [balances, nextRelease, paidRow, requestedRow] = await Promise.all([
+    getBalancesByOrganizer(db, now, [organizerId]),
     db.organizerLedgerEntry.findFirst({ where: { organizerId, availableAt: { gt: now }, amount: { gt: 0 } }, orderBy: { availableAt: "asc" }, select: { availableAt: true } }),
     db.organizerPayout.aggregate({ where: { organizerId, status: "PAID" }, _sum: { amount: true } }),
     db.organizerPayout.aggregate({ where: { organizerId, status: { in: ["REQUESTED", "PROCESSING"] } }, _sum: { amount: true } }),
-    openDisputeHold(organizerId, db),
   ]);
+  const balance = balances.get(organizerId);
+  const releases = [nextRelease?.availableAt, balance?.heldReleaseAt].filter((date): date is Date => Boolean(date));
   return {
-    available: round2(Number(availableRow._sum.amount ?? 0) - disputeHold),
-    pending: round2(Number(pendingRow._sum.amount ?? 0)),
-    nextReleaseAt: nextRelease?.availableAt ?? null,
+    available: balance?.available ?? 0,
+    pending: balance?.pending ?? 0,
+    nextReleaseAt: releases.length > 0 ? new Date(Math.min(...releases.map((date) => date.getTime()))) : null,
     paidOut: round2(Number(paidRow._sum.amount ?? 0)),
     requested: round2(Number(requestedRow._sum.amount ?? 0)),
-    disputeHold,
+    disputeHold: balance?.disputeHold ?? 0,
   };
+}
+
+export type PayoutHoldReason = "SUSPENDED" | "NOT_VERIFIED" | "BALANCE_TAKEN";
+
+/**
+ * Why a waiting request must not be paid right now, for the organizers that have a reason. A request already took its
+ * amount out of the balance, so a balance below zero means a refund or dispute has since taken money it was counting on.
+ */
+export async function payoutHoldReasons(organizerIds: string[], db: Db = prisma): Promise<Map<string, PayoutHoldReason>> {
+  const ids = [...new Set(organizerIds)];
+  const [organizers, balances] = await Promise.all([
+    db.organizer.findMany({ where: { id: { in: ids } }, select: { id: true, suspended: true, kycStatus: true } }),
+    getBalancesByOrganizer(db, new Date(), ids),
+  ]);
+  const reasons = new Map<string, PayoutHoldReason>();
+  for (const { id, suspended, kycStatus } of organizers) {
+    if (suspended) reasons.set(id, "SUSPENDED");
+    else if (kycStatus !== "verified") reasons.set(id, "NOT_VERIFIED");
+    else if ((balances.get(id)?.available ?? 0) < -0.005) reasons.set(id, "BALANCE_TAKEN");
+  }
+  return reasons;
+}
+
+/** Stops a transfer that is about to leave when the organizer can no longer be paid it. */
+export async function assertPayable(db: Db, organizerId: string) {
+  const reason = (await payoutHoldReasons([organizerId], db)).get(organizerId);
+  if (reason === "SUSPENDED") throw new LedgerError("ORGANIZER_SUSPENDED", "This organizer account is suspended, so payouts are paused.");
+  if (reason === "NOT_VERIFIED") throw new LedgerError("ORGANIZER_NOT_VERIFIED", "This organizer is not verified any more, so payouts are paused.");
+  if (reason === "BALANCE_TAKEN") throw new LedgerError("INSUFFICIENT_BALANCE", "A refund or card dispute has taken part of this money since it was requested. Decline this request; the organizer can ask again for what is left.");
 }
 
 /** A payout as an organizer may see it: never the stored account number. */
@@ -310,7 +420,9 @@ export async function requestPayout(params: { organizerId: string; userId: strin
     if (!settings.managedPaymentsEnabled) throw new LedgerError("MANAGED_PAYMENTS_OFF", "Payouts are not switched on.");
     const organizer = await tx.organizer.findUnique({ where: { id: params.organizerId }, select: { paymentCollectionMode: true, kycStatus: true, suspended: true, payoutAccount: true } });
     if (organizer?.suspended) throw new LedgerError("ORGANIZER_SUSPENDED", "This organizer account is suspended, so payouts are paused.");
-    if (organizer?.paymentCollectionMode !== "PLATFORM_MANAGED") throw new LedgerError("NOT_MANAGED", "This organizer is not set up for payouts.");
+    // Going back to their own gateway only affects new sales: what we already owe them can still be paid out.
+    const owed = organizer?.paymentCollectionMode === "PLATFORM_MANAGED" || (await tx.organizerLedgerEntry.findFirst({ where: { organizerId: params.organizerId }, select: { id: true } }));
+    if (!organizer || !owed) throw new LedgerError("NOT_MANAGED", "This organizer is not set up for payouts.");
     if (!organizer.payoutAccount) throw new LedgerError("NO_PAYOUT_ACCOUNT", "Add your bank account before requesting a payout.");
     // Money only leaves to a known organizer and a bank account an admin has matched to their KYC details.
     if (organizer.kycStatus !== "verified") throw new LedgerError("ORGANIZER_NOT_VERIFIED", "Your organizer details are being verified by ExhibitTix. Payouts open once that is done.");
@@ -378,6 +490,8 @@ async function closePayoutAndReturnMoney(params: { payoutId: string; userId: str
   return prisma.$transaction(async (tx) => {
     const payout = await openPayoutForUpdate(tx, params.payoutId);
     if (params.organizerId && payout.organizerId !== params.organizerId) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
+    // The bank transfer may already have been made: returning the money now would let it be paid twice.
+    if (params.status === "CANCELLED" && payout.bankDetailsSharedAt) throw new LedgerError("PAYOUT_NOT_OPEN", "ExhibitTix has started paying this request, so it can no longer be cancelled.");
     const updated = await tx.organizerPayout.update({
       where: { id: payout.id },
       data: { status: params.status, processedByUserId: params.userId, processedAt: new Date(), rejectionReason: params.reason },
@@ -395,6 +509,14 @@ async function closePayoutAndReturnMoney(params: { payoutId: string; userId: str
     });
     return updated;
   });
+}
+
+/**
+ * An admin is taking the full bank details of these waiting requests to pay them by hand. Marks them first, so the
+ * organizer cannot cancel (and ask again for) money that is on its way out.
+ */
+export async function markBankDetailsShared(payoutIds: string[]): Promise<void> {
+  await prisma.organizerPayout.updateMany({ where: { id: { in: payoutIds }, status: "REQUESTED", bankDetailsSharedAt: null }, data: { bankDetailsSharedAt: new Date() } });
 }
 
 /** The platform declines the request; the money goes back to the organizer's available balance. */

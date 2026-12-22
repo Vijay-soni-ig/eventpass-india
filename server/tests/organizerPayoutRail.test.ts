@@ -75,7 +75,7 @@ test("sending a payout moves it to processing, pays the saved account, and the b
   const fund = calls.find((c) => c.name === "fund")!;
   assert.equal(fund.args.accountNumber, "123456789012");
   assert.equal(calls.find((c) => c.name === "payout")!.args.amountRupees, 900);
-  assert.equal(calls.find((c) => c.name === "payout")!.args.idempotencyKey, `exhibittix-payout-${payout.id}`);
+  assert.equal(calls.find((c) => c.name === "payout")!.args.idempotencyKey, payout.id);
 
   // While it is on its way the money stays held, and nobody can pay or send it a second time.
   const held = await getOrganizerBalance(organizer.id);

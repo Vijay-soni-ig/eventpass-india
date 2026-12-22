@@ -1,7 +1,8 @@
 import { prisma } from "./prisma";
 import { decryptSecret } from "./paymentAccounts";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
-import { LedgerError, assertOrganizerNotSuspended } from "./organizerLedger";
+import { LedgerError, assertOrganizerNotSuspended, assertPayable } from "./organizerLedger";
+import { sendOpsAlert } from "./opsAlert";
 import { RazorpayXClient, RazorpayXError, razorpayXConfigFromEnv, type RazorpayXPayoutEvent } from "./payments/razorpayX";
 
 /** Tells the organizer's payment managers. A failed notice must never undo the payout, so errors are only logged. */
@@ -25,8 +26,9 @@ interface DestinationShape { accountHolderName: string; ifsc: string }
 
 /**
  * The admin sends a waiting request through RazorpayX instead of paying by hand. The payout moves to PROCESSING
- * first (under a row lock), so two admins cannot both send it; the transfer carries an idempotency key, so
- * pressing Send again after an unclear failure never pays twice. The bank's answer arrives by webhook.
+ * first (under a row lock), so two admins cannot both send it. Razorpay only recognises a repeat when both the
+ * idempotency key and the body are the same, so the destination it gave us is saved before the first transfer and
+ * reused: pressing Send again after an unclear failure never pays twice. The bank's answer arrives by webhook.
  */
 export async function sendPayoutViaRazorpayX(params: { payoutId: string; adminUserId: string; client?: RazorpayXClient }) {
   const client = params.client ?? (() => {
@@ -41,28 +43,24 @@ export async function sendPayoutViaRazorpayX(params: { payoutId: string; adminUs
     if (!current) throw new LedgerError("PAYOUT_NOT_FOUND", "Payout not found.");
     const retryable = current.status === "PROCESSING" && !current.providerPayoutId;
     if (current.status !== "REQUESTED" && !retryable) throw new LedgerError("PAYOUT_NOT_OPEN", "This payout has already been handled.");
-    await assertOrganizerNotSuspended(tx, current.organizerId);
+    // A retry may only be repeating a transfer that already left, so it is not checked against the balance again.
+    if (retryable) await assertOrganizerNotSuspended(tx, current.organizerId);
+    else await assertPayable(tx, current.organizerId);
     return tx.organizerPayout.update({
       where: { id: current.id },
       data: { status: "PROCESSING", rail: "RAZORPAYX", processedByUserId: params.adminUserId },
     });
   });
 
-  const destination = payout.destination as unknown as DestinationShape;
+  const fundAccountId = payout.providerFundAccountId ?? (await prepareFundAccount(client, payout));
   try {
-    const contactId = await client.createContact({ name: destination.accountHolderName, referenceId: payout.organizerId });
-    const fundAccountId = await client.createFundAccount({
-      contactId,
-      name: destination.accountHolderName,
-      ifsc: destination.ifsc,
-      accountNumber: decryptSecret(payout.accountNumberEncrypted),
-    });
     const sent = await client.createPayout({
       fundAccountId,
       amountRupees: Number(payout.amount),
       referenceId: payout.id,
       narration: "ExhibitTix payout",
-      idempotencyKey: `exhibittix-payout-${payout.id}`,
+      // Razorpay accepts 4 to 36 characters here; a payout id is a 36 character UUID.
+      idempotencyKey: payout.id,
     });
     return await prisma.organizerPayout.update({ where: { id: payout.id }, data: { providerPayoutId: sent.providerPayoutId } });
   } catch (error) {
@@ -71,11 +69,40 @@ export async function sendPayoutViaRazorpayX(params: { payoutId: string; adminUs
       await prisma.organizerPayout.updateMany({ where: { id: payout.id, status: "PROCESSING", providerPayoutId: null }, data: { status: "REQUESTED", rail: "MANUAL" } });
       throw new LedgerError("RAIL_REFUSED", `Razorpay did not accept this payout: ${error.message}`);
     }
-    if (error instanceof RazorpayXError) {
-      throw new LedgerError("RAIL_UNSURE", "We could not confirm whether Razorpay received this payout. Press Send again in a moment; it will not pay twice.");
-    }
+    if (error instanceof RazorpayXError) throw unsure();
     throw error;
   }
+}
+
+const unsure = () => new LedgerError("RAIL_UNSURE", "We could not confirm whether Razorpay received this payout. Press Send again in a moment; it will not pay twice.");
+
+/** Registers the bank account with RazorpayX. No money moves here, so any failure simply frees the request again. */
+async function prepareFundAccount(client: RazorpayXClient, payout: { id: string; organizerId: string; destination: unknown; accountNumberEncrypted: string }): Promise<string> {
+  const destination = payout.destination as DestinationShape;
+  let fundAccountId: string;
+  try {
+    const contactId = await client.createContact({ name: destination.accountHolderName, referenceId: payout.organizerId });
+    fundAccountId = await client.createFundAccount({
+      contactId,
+      name: destination.accountHolderName,
+      ifsc: destination.ifsc,
+      accountNumber: decryptSecret(payout.accountNumberEncrypted),
+    });
+  } catch (error) {
+    const freed = await prisma.organizerPayout.updateMany({
+      where: { id: payout.id, status: "PROCESSING", providerPayoutId: null, providerFundAccountId: null },
+      data: { status: "REQUESTED", rail: "MANUAL" },
+    });
+    // Another admin pressed Send at the same time and got further: their transfer may be on its way.
+    if (freed.count === 0) throw unsure();
+    if (error instanceof RazorpayXError) throw new LedgerError("RAIL_REFUSED", `Razorpay did not accept this payout: ${error.message}`);
+    throw error;
+  }
+  // The first one saved wins, so two sends at the same moment still make the same transfer request.
+  await prisma.organizerPayout.updateMany({ where: { id: payout.id, providerFundAccountId: null }, data: { providerFundAccountId: fundAccountId } });
+  const saved = await prisma.organizerPayout.findUniqueOrThrow({ where: { id: payout.id }, select: { status: true, providerFundAccountId: true } });
+  if (saved.status !== "PROCESSING" || !saved.providerFundAccountId) throw new LedgerError("PAYOUT_NOT_OPEN", "This payout has already been handled.");
+  return saved.providerFundAccountId;
 }
 
 export interface AppliedPayoutEvent {
@@ -89,7 +116,7 @@ export interface AppliedPayoutEvent {
  */
 export async function applyRazorpayXPayoutEvent(event: RazorpayXPayoutEvent): Promise<AppliedPayoutEvent | null> {
   const payout = await prisma.organizerPayout.findFirst({
-    where: { OR: [{ providerPayoutId: event.providerPayoutId }, ...(event.referenceId ? [{ id: event.referenceId, rail: "RAZORPAYX" }] : [])] },
+    where: { OR: [{ providerPayoutId: event.providerPayoutId }, ...(event.referenceId ? [{ id: event.referenceId }] : [])] },
     select: { id: true },
   });
   if (!payout) return null;
@@ -101,15 +128,17 @@ export async function applyRazorpayXPayoutEvent(event: RazorpayXPayoutEvent): Pr
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "organizer_payouts" WHERE "id" = ${payout.id} FOR UPDATE`;
     const current = await tx.organizerPayout.findUniqueOrThrow({ where: { id: payout.id } });
-    if (current.rail !== "RAZORPAYX") return { outcome: "ignored" as const, current };
     if (isSuccess) {
-      if (current.status !== "PROCESSING") return { outcome: "ignored" as const, current };
+      if (current.status === "PAID" && current.providerPayoutId === event.providerPayoutId) return { outcome: "ignored" as const, current };
+      // The bank says this money has left. That also settles a request that had gone back to the waiting list.
+      if (current.status !== "PROCESSING" && current.status !== "REQUESTED") return { outcome: "ignored" as const, current, conflict: true };
       const updated = await tx.organizerPayout.update({
         where: { id: current.id },
-        data: { status: "PAID", processedAt: new Date(), bankReference: event.utr ?? event.providerPayoutId, providerPayoutId: current.providerPayoutId ?? event.providerPayoutId },
+        data: { status: "PAID", rail: "RAZORPAYX", processedAt: new Date(), bankReference: event.utr ?? event.providerPayoutId, providerPayoutId: current.providerPayoutId ?? event.providerPayoutId },
       });
       return { outcome: "paid" as const, current: updated };
     }
+    if (current.rail !== "RAZORPAYX" || (current.providerPayoutId && current.providerPayoutId !== event.providerPayoutId)) return { outcome: "ignored" as const, current };
     // Failure: allowed while processing, or after "paid" when the bank sends the money back (payout.reversed).
     if (current.status !== "PROCESSING" && !(current.status === "PAID" && event.eventType === "payout.reversed")) return { outcome: "ignored" as const, current };
     const reason = `Bank transfer failed${event.failureReason ? `: ${event.failureReason}` : ""}`.slice(0, 300);
@@ -131,6 +160,14 @@ export async function applyRazorpayXPayoutEvent(event: RazorpayXPayoutEvent): Pr
     return { outcome: "returned" as const, current: updated };
   });
 
+  if ("conflict" in result) {
+    void sendOpsAlert({
+      kind: "payout",
+      key: `payout:${payout.id}`,
+      summary: "RazorpayX paid a payout that was already closed here; check that it was not paid twice",
+      details: { payoutId: payout.id, status: result.current.status, providerPayoutId: event.providerPayoutId },
+    });
+  }
   if (result.outcome === "paid") {
     await notifyPayoutOutcome("PAYOUT_PAID", result.current.id, null, { organizerId: result.current.organizerId, amount: Number(result.current.amount).toFixed(2), bankReference: result.current.bankReference ?? "" });
   } else if (result.outcome === "returned") {

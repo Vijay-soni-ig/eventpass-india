@@ -70,7 +70,7 @@ router.get("/", async (req, res) => {
         where: { organizerId: organizer.id },
         orderBy: { requestedAt: "desc" },
         take: 25,
-        select: { id: true, amount: true, status: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true },
+        select: { id: true, amount: true, status: true, automatic: true, destination: true, requestedAt: true, processedAt: true, bankReference: true, rejectionReason: true, bankDetailsSharedAt: true },
       }),
     ]);
     return {
@@ -80,7 +80,7 @@ router.get("/", async (req, res) => {
       autoPayoutEnabled: organizer.autoPayoutEnabled,
       bankAccount: bankView(organizer.payoutAccount),
       balance,
-      payouts: payouts.map((p) => ({ ...p, amount: Number(p.amount) })),
+      payouts: payouts.map(({ bankDetailsSharedAt, ...p }) => ({ ...p, amount: Number(p.amount), beingPaid: p.status === "REQUESTED" && bankDetailsSharedAt !== null })),
     };
   }));
   res.json({

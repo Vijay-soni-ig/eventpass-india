@@ -161,7 +161,7 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
                   <TableRow key={payout.id}>
                     <TableCell>{dateFormat.format(new Date(payout.requestedAt))}</TableCell>
                     <TableCell className="text-right font-medium">{formatRupees(payout.amount)}</TableCell>
-                    <TableCell><StatusBadge status={style.status} label={style.label} /></TableCell>
+                    <TableCell><StatusBadge status={style.status} label={payout.beingPaid ? "Being paid" : style.label} /></TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {payout.status === "PAID" && `Bank reference ${payout.bankReference ?? ""}, ${payout.processedAt ? dateFormat.format(new Date(payout.processedAt)) : ""}`}
                       {payout.status === "REJECTED" && (payout.rejectionReason ?? "Declined")}
@@ -169,7 +169,7 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
                       {payout.status === "CANCELLED" && "You cancelled this request"}
                     </TableCell>
                     <TableCell className="text-right">
-                      {payout.status === "REQUESTED" && row.canManage && (
+                      {payout.status === "REQUESTED" && !payout.beingPaid && row.canManage && (
                         <Button type="button" variant="ghost" size="sm" onClick={() => cancelRequest(payout)} disabled={cancel.isPending}>Cancel</Button>
                       )}
                     </TableCell>
