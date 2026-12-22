@@ -16,6 +16,7 @@ import { eventCountLabel } from "@/lib/eventLabels";
 import { landingPath } from "@/lib/landingPaths";
 import { useCity } from "@/hooks/useCityContext";
 import { cn } from "@/lib/utils";
+import { FaqList } from "@/components/ui/faq-list";
 
 const SITE_URL = "https://exhibittix.com";
 
@@ -218,17 +219,7 @@ export default function EventLanding() {
         <section aria-labelledby="landing-faq-heading" className="mt-12 grid gap-8 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <h2 id="landing-faq-heading" className="font-display text-xl font-semibold md:text-2xl">Questions</h2>
-            <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
-              {copy.faqs.map((faq) => (
-                <details key={faq.question} className="group px-5 py-4">
-                  <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-3 font-medium">
-                    {faq.question}
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
-                  </summary>
-                  <p className="mt-2 text-muted-foreground">{faq.answer}</p>
-                </details>
-              ))}
-            </div>
+            <FaqList className="mt-4" items={copy.faqs} />
           </div>
           {copy.intro.length > 1 && (
             <aside className="rounded-xl border border-border bg-muted/40 p-5">

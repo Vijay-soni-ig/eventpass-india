@@ -12,6 +12,7 @@ import { buildGuideJsonLd, findGuide, guidePath, guideReadingMinutes } from "@/l
 import { NewsletterSignup } from "@/components/content/NewsletterSignup";
 import { GuideBlocks } from "@/components/content/GuideBlocks";
 import NotFound from "./NotFound";
+import { FaqList } from "@/components/ui/faq-list";
 
 const GuideArticle = () => {
   const { slug } = useParams();
@@ -56,14 +57,7 @@ const GuideArticle = () => {
             {guide.faqs && guide.faqs.length > 0 && (
               <section aria-labelledby="guide-faq-heading">
                 <h2 id="guide-faq-heading" className="mt-10 mb-3 font-display text-2xl font-semibold">Common questions</h2>
-                <dl className="space-y-4">
-                  {guide.faqs.map((faq) => (
-                    <div key={faq.question}>
-                      <dt className="font-medium">{faq.question}</dt>
-                      <dd className="mt-1 text-muted-foreground">{faq.answer}</dd>
-                    </div>
-                  ))}
-                </dl>
+                <FaqList items={guide.faqs} />
               </section>
             )}
 

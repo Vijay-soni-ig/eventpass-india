@@ -6,7 +6,6 @@ import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { buildFaqJsonLd } from "@/lib/faqSchema";
@@ -16,6 +15,7 @@ import { PLAN_CATALOGUE, plansFor, type CataloguePlanInfo, type PlanAudience, ty
 import { addOnsFromRates, annualOfferText, foundingOfferText, withLivePlans } from "@/lib/livePlans";
 import { usePublicPlans } from "@/hooks/usePublicPlans";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FaqList } from "@/components/ui/faq-list";
 
 const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 
@@ -324,14 +324,7 @@ const Pricing = () => {
               <p className="mt-3 text-muted-foreground">What you pay, what your buyers pay, and what ExhibitTix never charges.</p>
             </div>
 
-            <Accordion type="single" collapsible className="mt-8">
-              {faqs.map((faq, index) => (
-                <AccordionItem key={faq.q} value={String(index)}>
-                  <AccordionTrigger className="text-left">{faq.q}</AccordionTrigger>
-                  <AccordionContent className="leading-7 text-muted-foreground">{faq.a}</AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+            <FaqList className="mt-8" items={faqs.map((faq) => ({ question: faq.q, answer: faq.a }))} />
           </div>
         </section>
 

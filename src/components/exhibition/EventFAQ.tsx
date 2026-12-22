@@ -1,4 +1,4 @@
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { FaqList } from "@/components/ui/faq-list";
 
 interface FAQItem {
   id: string;
@@ -17,18 +17,7 @@ export function EventFAQ({ faqs }: { faqs: FAQItem[] | undefined }) {
   return (
     <div>
       <h2 className="font-display text-xl font-semibold mb-4">Frequently asked questions</h2>
-      <Accordion type="single" collapsible className="space-y-3">
-        {items.map((item) => (
-          <AccordionItem key={item.id} value={item.id} className="card-premium border rounded-xl px-4">
-            <AccordionTrigger className="hover:no-underline text-left py-4 min-h-[44px]">
-              <span className="font-medium">{item.question}</span>
-            </AccordionTrigger>
-            <AccordionContent className="text-sm text-muted-foreground whitespace-pre-line">
-              {item.answer}
-            </AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
+      <FaqList items={items} />
     </div>
   );
 }
