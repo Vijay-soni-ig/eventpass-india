@@ -3,7 +3,6 @@ import { prisma } from "../lib/prisma";
 import { listLandingPaths } from "../lib/landingPages";
 import { PUBLISHED_GUIDE_SLUGS } from "../lib/publishedGuides";
 import { PUBLISHED_HELP_SLUGS } from "../lib/publishedHelp";
-import { PUBLISHED_CASE_STUDY_SLUGS } from "../lib/publishedCaseStudies";
 import { listedBusinessWhere } from "./publicExhibitorDirectory";
 
 const router = Router();
@@ -51,11 +50,6 @@ export function guideSitemapPaths(slugs: readonly string[] = PUBLISHED_GUIDE_SLU
   return slugs.length === 0 ? [] : ["/guides", ...slugs.map((slug) => `/guides/${slug}`)];
 }
 
-/** The stories list and each published story. Empty until a story is approved and published. */
-export function caseStudySitemapPaths(slugs: readonly string[] = PUBLISHED_CASE_STUDY_SLUGS): string[] {
-  return slugs.length === 0 ? [] : ["/case-studies", ...slugs.map((slug) => `/case-studies/${slug}`)];
-}
-
 export function publicEventUrl(id: string): string {
   return `${SITE_URL}/event/${encodeURIComponent(id)}`;
 }
@@ -91,7 +85,6 @@ router.get("/sitemap.xml", async (_req, res) => {
   const urls: Array<{ loc: string; lastmod?: Date }> = [
     ...MARKETING_SITEMAP_PATHS.map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...PUBLISHED_HELP_SLUGS.map((slug) => ({ loc: `${SITE_URL}/help/${slug}` })),
-    ...caseStudySitemapPaths().map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...guideSitemapPaths().map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...(listedExhibitors.length > 0 ? [{ loc: `${SITE_URL}/exhibitor-directory` }] : []),
     ...listedExhibitors.map((b) => ({ loc: `${SITE_URL}/exhibitor-directory/${encodeURIComponent(b.id)}`, lastmod: b.updatedAt })),

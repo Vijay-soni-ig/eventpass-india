@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-22",
+    title: "Organizer guides",
+    items: [
+      "Three new guides: running a trade show in India, pricing and selling stalls, and selling event tickets online.",
+      "You can sign up on the Guides page to get new guides by email, and unsubscribe at any time.",
+    ],
+  },
+  {
     date: "2026-12-21",
     title: "Guides and step-by-step help",
     items: [

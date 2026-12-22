@@ -6,12 +6,13 @@ export const sellExhibitionStalls: Guide = {
   description:
     "How to set stall prices, lay out the floor plan, and take bookings without double-booking or chasing payments by phone.",
   category: "Exhibitors",
-  status: "draft",
-  updatedOn: "2026-12-21",
+  status: "published",
+  publishedOn: "2026-12-22",
+  updatedOn: "2026-12-22",
   blocks: [
     {
       type: "p",
-      text: "Stall sales are usually the largest source of money for an exhibition organizer, and the part most likely to go wrong: two exhibitors promised the same stall, a verbal \"yes\" that never turns into payment, or a price list that changes by who asks. This guide covers how to set it up so it does not.",
+      text: "Stall sales are a main source of money for many exhibition organizers, and there is a lot that can go wrong: two exhibitors promised the same stall, a verbal \"yes\" that never turns into payment, or a price list that changes by who asks. This guide covers how to set it up so it does not.",
     },
     { type: "h2", text: "Start with the floor plan, not the price list" },
     {
@@ -29,7 +30,7 @@ export const sellExhibitionStalls: Guide = {
     },
     {
       type: "p",
-      text: "Whichever you choose, write down what a price includes. Disputes at the venue almost always start with \"I thought power was included.\"",
+      text: "Whichever you choose, write down what a price includes. It saves you the \"I thought power was included\" conversation at the venue.",
     },
     { type: "h2", text: "Set rules exhibitors can follow" },
     {
@@ -59,6 +60,10 @@ export const sellExhibitionStalls: Guide = {
         "Send each exhibitor their stall number, set-up times and entry arrangements.",
         "Keep a short list of waiting exhibitors for stalls that free up.",
       ],
+    },
+    {
+      type: "callout",
+      text: "Say on your price list whether tax is included. How tax applies to stall fees depends on your business, so check with an accountant before you publish prices.",
     },
   ],
   faqs: [

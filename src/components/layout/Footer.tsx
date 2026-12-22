@@ -5,7 +5,6 @@ import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { CurrencyPicker } from "@/components/ui/currency-picker";
 import { publishedGuides } from "@/lib/guides";
-import { publishedCaseStudies } from "@/lib/caseStudies";
 import { STATUS_PAGE_URL } from "@/lib/statusPage";
 
 const Footer = () => {
@@ -52,9 +51,6 @@ const Footer = () => {
               )}
               <li><Link to="/exhibitor-directory" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor directory</Link></li>
               <li><Link to="/integrations" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Integrations</Link></li>
-              {publishedCaseStudies().length > 0 && (
-                <li><Link to="/case-studies" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Organizer stories</Link></li>
-              )}
               <li><Link to={listExhibitionHref} className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">List your event</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (

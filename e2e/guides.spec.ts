@@ -1,18 +1,23 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("organizer guides", () => {
-  test("the guides list shows an honest empty state while every guide is still a draft", async ({ page }) => {
+  test("the guides list shows the published guides, is open to search engines and is linked from the footer", async ({ page }) => {
     await page.goto("/guides");
     await expect(page.getByRole("heading", { name: "Guides for event organizers", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Guides are on the way" })).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(page.locator("main").getByRole("link", { name: /How to run a trade show in India/ })).toBeVisible();
+    await expect(page.locator("main").getByRole("link", { name: /How to price and sell exhibition stalls/ })).toBeVisible();
+    await expect(page.locator("main").getByRole("link", { name: /How to sell event tickets online/ })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /^index/);
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Organizer guides" })).toBeVisible();
   });
 
-  test("a draft guide opens by its URL, says it is a draft and is hidden from search engines", async ({ page }) => {
-    await page.goto("/guides/how-to-run-a-trade-show-in-india");
+  test("a published guide opens from the list with no draft notice", async ({ page }) => {
+    await page.goto("/guides");
+    await page.locator("main").getByRole("link", { name: /How to run a trade show in India/ }).click();
+    await expect(page).toHaveURL(/\/guides\/how-to-run-a-trade-show-in-india$/);
     await expect(page.getByRole("heading", { name: /How to run a trade show in India/, level: 1 })).toBeVisible();
-    await expect(page.getByText("Draft for review")).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(page.getByText("Draft for review")).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /^index/);
     await expect(page.getByRole("link", { name: "Create your event" })).toBeVisible();
   });
 
@@ -82,7 +87,7 @@ test.describe("invite organizers page", () => {
   });
 });
 
-test.describe("integrations and organizer stories", () => {
+test.describe("integrations", () => {
   test("the integrations page says what exists and takes a request", async ({ page }) => {
     await page.goto("/integrations");
     await expect(page.getByRole("heading", { name: "Integrations and API", level: 1 })).toBeVisible();
@@ -94,12 +99,6 @@ test.describe("integrations and organizer stories", () => {
     await page.getByLabel("What do you want to connect, and why?").fill("Send my attendee list to Tally every night.");
     await page.getByRole("button", { name: "Send request" }).click();
     await expect(page.getByText("Thanks, we've got your request")).toBeVisible();
-  });
-
-  test("the stories page is honest when there are no approved stories", async ({ page }) => {
-    await page.goto("/case-studies");
-    await expect(page.getByRole("heading", { name: "Stories are coming" })).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 });
 

@@ -32,6 +32,7 @@ export const PrivacyContent = () => {
         <li><strong>Leads:</strong> when you interact with an exhibitor, for example by letting them scan your ticket, they may receive your name and contact details, plus notes they add.</li>
         <li><strong>Technical:</strong> IP address, browser and device type, and security and audit logs (for example sign-ins and who changed what), needed to run and protect the Platform.</li>
         <li><strong>Messages:</strong> what you send our support, and a record of notices we send you.</li>
+        <li><strong>Guides and updates by email:</strong> if you sign up for these, your email address, the page you signed up on, the wording you agreed to and when.</li>
       </ul>
       <p>We do not collect your data to sell it, and we do not run advertising trackers.</p>
 
@@ -42,6 +43,7 @@ export const PrivacyContent = () => {
         <li>to sell and deliver tickets and stall bookings, take and verify payments, issue refunds and send QR tickets;</li>
         <li>to let organizers run their events: registrations, check-in, exhibitor and lead management, reports;</li>
         <li>to send you service messages: confirmations, payment and refund updates, event changes and cancellations, security codes;</li>
+        <li>to email you guides and product updates, only if you ticked the box to get them;</li>
         <li>to give support, prevent fraud and abuse, and keep audit records;</li>
         <li>to meet legal, tax and accounting duties.</li>
       </ul>
@@ -87,6 +89,7 @@ export const PrivacyContent = () => {
         <li>Read in-app notifications: about 1 year.</li>
         <li>Sign-in sessions: expire after 8 hours and expired ones are cleared.</li>
         <li>Orders, payments, refunds, invoices and audit records: kept for as long as tax, accounting and other laws require, even if you ask for erasure (see below), but no longer identifying you by name after erasure.</li>
+        <li>Guides and updates list: until you ask us to delete it. If you unsubscribe, we stop emailing you and keep only the record of your sign-up and that you left.</li>
         <li>Everything else: while your account is active or as needed for the purposes above, then erased or anonymised.</li>
       </ul>
 
@@ -96,7 +99,7 @@ export const PrivacyContent = () => {
         <li><strong>Get a copy</strong> of your data. Sign in, open <em>Account settings</em> and choose <strong>Download my data</strong> to get a file instantly.</li>
         <li><strong>Correct</strong> your details in <em>Account settings</em>, or ask us to.</li>
         <li><strong>Ask for erasure.</strong> In <em>Account settings</em> choose <strong>Request erasure</strong>. Our team reviews it, anonymises your account, registrations, tickets and leads, and emails you when it is done. Payment, order and tax records are kept as the law requires but no longer name you.</li>
-        <li><strong>Withdraw consent</strong> for anything that depends on it, and unsubscribe from non-essential messages. Some services need your data to work, so withdrawing may mean we cannot provide them.</li>
+        <li><strong>Withdraw consent</strong> for anything that depends on it, and unsubscribe from non-essential messages. Guide and update emails carry an unsubscribe link. Some services need your data to work, so withdrawing may mean we cannot provide them.</li>
         <li><strong>Nominate</strong> someone to exercise these rights if you die or cannot act. Write to us to arrange it.</li>
         <li><strong>Complain.</strong> Write to our Grievance Officer (section 11). If you are not satisfied, you can approach the Data Protection Board of India.</li>
       </ul>

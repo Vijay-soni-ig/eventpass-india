@@ -4,4 +4,8 @@
  * test (server/tests/guidesSitemap.test.ts) fails when the two disagree. Add a slug here in the
  * same change that sets the guide's status to "published".
  */
-export const PUBLISHED_GUIDE_SLUGS: readonly string[] = [];
+export const PUBLISHED_GUIDE_SLUGS: readonly string[] = [
+  "how-to-run-a-trade-show-in-india",
+  "how-to-price-and-sell-exhibition-stalls",
+  "how-to-sell-event-tickets-online",
+];
