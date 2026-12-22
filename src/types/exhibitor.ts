@@ -94,6 +94,9 @@ export interface Business {
   taxCategory: string | null;
   invoicePreference: string | null;
   bankVerified: boolean;
+  directoryListed?: boolean;
+  directoryTagline?: string | null;
+  directoryCity?: string | null;
   createdAt: string;
   updatedAt: string;
 }

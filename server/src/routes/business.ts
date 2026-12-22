@@ -179,6 +179,10 @@ const upsertSchema = z.object({
   bankIfsc: optionalIndiaIdentifier(11, /^[A-Z]{4}0[A-Z0-9]{6}$/i, "IFSC"),
   taxCategory: optionalTrimmedText(40),
   invoicePreference: optionalTrimmedText(40),
+  // Public directory: opt-in, with a short line and a city. Shown only once KYC is verified.
+  directoryListed: z.boolean().optional(),
+  directoryTagline: z.string().trim().max(160).optional(),
+  directoryCity: z.string().trim().max(120).optional(),
 });
 
 router.put("/", eventMutationRateLimit, async (req, res) => {

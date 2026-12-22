@@ -102,3 +102,19 @@ test.describe("integrations and organizer stories", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   });
 });
+
+test.describe("exhibitor directory", () => {
+  test("the directory opens, searches and says when nothing is listed", async ({ page }) => {
+    await page.goto("/exhibitor-directory");
+    await expect(page.getByRole("heading", { name: "Exhibitor directory", level: 1 })).toBeVisible();
+    await expect(page.getByLabel("Search exhibitors")).toBeVisible();
+    await page.getByLabel("Search exhibitors").fill("zzzz-no-such-exhibitor");
+    await expect(page.getByRole("heading", { name: "No exhibitors match" })).toBeVisible();
+  });
+
+  test("an unknown exhibitor shows not found and stays out of search engines", async ({ page }) => {
+    await page.goto("/exhibitor-directory/00000000-0000-4000-8000-000000000000");
+    await expect(page.getByRole("heading", { name: "Exhibitor not found" })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  });
+});

@@ -50,6 +50,7 @@ const Footer = () => {
               {publishedGuides().length > 0 && (
                 <li><Link to="/guides" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Organizer guides</Link></li>
               )}
+              <li><Link to="/exhibitor-directory" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor directory</Link></li>
               <li><Link to="/integrations" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Integrations</Link></li>
               {publishedCaseStudies().length > 0 && (
                 <li><Link to="/case-studies" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Organizer stories</Link></li>

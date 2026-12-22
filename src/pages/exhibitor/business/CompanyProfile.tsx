@@ -16,6 +16,7 @@ import { useBusiness, useUpdateBusiness, useUploadLogo } from "@/hooks/exhibitor
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { getKycMeta } from "@/lib/exhibitorKyc";
+import { DirectoryListingCard } from "@/components/exhibitor/DirectoryListingCard";
 
 export default function CompanyProfile() {
   const { data: business, isLoading, isError, isSelectionRequired, refetch } = useBusiness();
@@ -276,6 +277,8 @@ export default function CompanyProfile() {
           </div>
         </div>
       </div>
+
+      {business && <DirectoryListingCard business={business} canManage={canManage} />}
 
       {/* Actions */}
       <div className="flex justify-end gap-3">

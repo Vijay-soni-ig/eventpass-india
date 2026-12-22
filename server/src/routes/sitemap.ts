@@ -4,6 +4,7 @@ import { listLandingPaths } from "../lib/landingPages";
 import { PUBLISHED_GUIDE_SLUGS } from "../lib/publishedGuides";
 import { PUBLISHED_HELP_SLUGS } from "../lib/publishedHelp";
 import { PUBLISHED_CASE_STUDY_SLUGS } from "../lib/publishedCaseStudies";
+import { listedBusinessWhere } from "./publicExhibitorDirectory";
 
 const router = Router();
 
@@ -81,6 +82,9 @@ router.get("/sitemap.xml", async (_req, res) => {
     orderBy: { updatedAt: "desc" },
   });
 
+  // The exhibitor directory and each listed business (only once at least one has opted in and been verified).
+  const listedExhibitors = await prisma.exhibitorBusiness.findMany({ where: listedBusinessWhere, select: { id: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 5000 });
+
   // Search landing pages (a city, a category, a city and category): only those with upcoming events.
   const landingPaths = await listLandingPaths();
 
@@ -89,6 +93,8 @@ router.get("/sitemap.xml", async (_req, res) => {
     ...PUBLISHED_HELP_SLUGS.map((slug) => ({ loc: `${SITE_URL}/help/${slug}` })),
     ...caseStudySitemapPaths().map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...guideSitemapPaths().map((path) => ({ loc: `${SITE_URL}${path}` })),
+    ...(listedExhibitors.length > 0 ? [{ loc: `${SITE_URL}/exhibitor-directory` }] : []),
+    ...listedExhibitors.map((b) => ({ loc: `${SITE_URL}/exhibitor-directory/${encodeURIComponent(b.id)}`, lastmod: b.updatedAt })),
     ...landingPaths.map((path) => ({ loc: `${SITE_URL}${path}` })),
     ...events.map((event) => ({
       loc: publicEventUrl(event.id),
