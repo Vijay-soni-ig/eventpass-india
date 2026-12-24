@@ -13,7 +13,31 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { formatShortDate } from "@/lib/dateFormat";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ROLE_HELP, ROLE_LABEL, useChangeAdmin, useGrantAdmin, usePlatformAdminList, type AdminRole, type PlatformAdminRow } from "@/hooks/platform/usePlatformAdmins";
+import { ROLE_HELP, ROLE_LABEL, useChangeAdmin, useGrantAdmin, usePlatformAdminList, usePlatformPermissionOptions, type AccessLevel, type AdminRole, type PlatformAdminRow, type PlatformPermissionOptions, type PlatformPermissions } from "@/hooks/platform/usePlatformAdmins";
+
+const LEVEL_LABEL: Record<AccessLevel, string> = { none: "Hidden", view: "View only", manage: "View and change" };
+
+/** One choice per admin area for a support or finance person. */
+function AreaAccess({ areas, value, onChange }: { areas: PlatformPermissionOptions["areas"]; value: Record<string, AccessLevel>; onChange: (key: string, level: AccessLevel) => void }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">What this person can open and change</legend>
+      <div className="max-h-64 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+        {areas.map((area) => (
+          <div key={area.key} className="flex flex-col gap-1.5 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-sm">{area.label}</span>
+            <Select value={value[area.key] ?? "none"} onValueChange={(v) => onChange(area.key, v as AccessLevel)}>
+              <SelectTrigger className="sm:w-44 shrink-0" aria-label={`${area.label}: access`}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(["none", "view", "manage"] as AccessLevel[]).filter((level) => level !== "manage" || area.canManage).map((level) => <SelectItem key={level} value={level}>{LEVEL_LABEL[level]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 type Action = { kind: "grant" } | { kind: "remove" | "reset-2fa" | "role"; admin: PlatformAdminRow };
 
@@ -21,10 +45,17 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
   const grant = useGrantAdmin();
   const change = useChangeAdmin();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<AdminRole>(action.kind === "role" ? (action.admin.role === "super_admin" ? "support" : "super_admin") : "support");
+  const [role, setRole] = useState<AdminRole>(action.kind === "role" ? (action.admin.role === "super_admin" ? "support" : action.admin.role) : "support");
   const [password, setPassword] = useState("");
   const [reason, setReason] = useState("");
   const pending = grant.isPending || change.isPending;
+  const { data: options } = usePlatformPermissionOptions();
+  // Only what was changed by hand; everything else follows the person's current access, or the role's own.
+  const [edits, setEdits] = useState<Record<string, AccessLevel>>({});
+  const staffRole = role === "super_admin" ? null : role;
+  const starting = !staffRole || !options ? null : action.kind === "role" && action.admin.role === staffRole && action.admin.access ? action.admin.access : options.roles[staffRole];
+  const access = starting ? { ...starting, ...edits } : null;
+  const permissions = access ? (Object.fromEntries(Object.entries(access).filter(([, level]) => level !== "none")) as PlatformPermissions) : undefined;
 
   const copy = {
     grant: { title: "Add a team member", body: "They must already have an account with a confirmed email, and will be asked to turn on two-factor sign-in. Pick how much they can do.", cta: "Add team member" },
@@ -35,13 +66,13 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
 
   const submit = () => {
     const done = (message: string) => ({ onSuccess: () => { toast.success(message); onClose(); }, onError: (err: unknown) => toast.error(err instanceof ApiError ? err.message : "That didn't work") });
-    if (action.kind === "grant") grant.mutate({ email: email.trim(), password, reason: reason.trim(), role }, done("Team member added"));
-    else change.mutate({ id: action.admin.id, action: action.kind, password, reason: reason.trim(), ...(action.kind === "role" ? { role } : {}) }, done(action.kind === "remove" ? "Access removed" : action.kind === "role" ? "Access level changed" : "Two-factor reset"));
+    if (action.kind === "grant") grant.mutate({ email: email.trim(), password, reason: reason.trim(), role, permissions }, done("Team member added"));
+    else change.mutate({ id: action.admin.id, action: action.kind, password, reason: reason.trim(), ...(action.kind === "role" ? { role, permissions } : {}) }, done(action.kind === "remove" ? "Access removed" : action.kind === "role" ? "Access level changed" : "Two-factor reset"));
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{action.kind !== "grant" ? `${action.admin.fullName ?? action.admin.email}. ` : ""}{copy.body}</DialogDescription>
@@ -56,7 +87,7 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
           {(action.kind === "grant" || action.kind === "role") && (
             <div className="space-y-1.5">
               <Label htmlFor="admin-role">Access level</Label>
-              <Select value={role} onValueChange={(v) => setRole(v as AdminRole)}>
+              <Select value={role} onValueChange={(v) => { setRole(v as AdminRole); setEdits({}); }}>
                 <SelectTrigger id="admin-role"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {(Object.keys(ROLE_LABEL) as AdminRole[]).map((r) => <SelectItem key={r} value={r}>{ROLE_LABEL[r]}</SelectItem>)}
@@ -64,6 +95,9 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
               </Select>
               <p className="text-xs text-muted-foreground">{ROLE_HELP[role]}</p>
             </div>
+          )}
+          {(action.kind === "grant" || action.kind === "role") && access && options && (
+            <AreaAccess areas={options.areas} value={access} onChange={(key, level) => setEdits((current) => ({ ...current, [key]: level }))} />
           )}
           <div className="space-y-1.5">
             <Label htmlFor="admin-reason">Reason (recorded in the audit log)</Label>
@@ -101,7 +135,7 @@ export default function PlatformAdministrators() {
           {admins.map((a) => (
             <li key={a.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex-1 min-w-0 space-y-0.5">
-                <p className="text-sm font-medium">{a.fullName ?? a.email}<span className="ml-2 text-xs rounded-full bg-secondary px-2 py-0.5 font-normal">{ROLE_LABEL[a.role]}</span>{a.isYou && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}{a.suspended && <span className="ml-2 text-xs text-destructive">Suspended</span>}</p>
+                <p className="text-sm font-medium">{a.fullName ?? a.email}<span className="ml-2 text-xs rounded-full bg-secondary px-2 py-0.5 font-normal">{ROLE_LABEL[a.role]}{a.custom ? " (custom)" : ""}</span>{a.isYou && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}{a.suspended && <span className="ml-2 text-xs text-destructive">Suspended</span>}</p>
                 <p className="text-xs text-muted-foreground break-all">{a.email} · added {formatShortDate(a.createdAt)}</p>
                 <p className={a.twoFactorEnabled ? "text-xs text-success-ink flex items-center gap-1" : "text-xs text-warning-ink flex items-center gap-1"}>
                   {a.twoFactorEnabled ? <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />}

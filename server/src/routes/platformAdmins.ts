@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
+import { AREA_KEYS, PLATFORM_AREAS, STAFF_ROLES, isPlatformStaffRole, platformAccess, storedPlatformPermissions, type PlatformPermissions } from "../lib/platformRoles";
 import { compareLoginPassword } from "../lib/authCredentials";
 import { revokeAllUserSessions } from "../lib/authSession";
 
@@ -15,11 +17,19 @@ import { revokeAllUserSessions } from "../lib/authSession";
 const router = Router();
 router.use(requireAuth, requirePlatformAdmin);
 
+/** The areas and each role's starting set, for the tick boxes. */
+router.get("/permission-options", (_req, res) => {
+  res.json({
+    areas: PLATFORM_AREAS.map(({ key, label, canManage }) => ({ key, label, canManage })),
+    roles: Object.fromEntries(STAFF_ROLES.map((role) => [role, platformAccess(role)])),
+  });
+});
+
 router.get("/", async (req, res) => {
   const admins = await prisma.user.findMany({
     where: { platformRole: { not: null } },
     orderBy: { createdAt: "asc" },
-    select: { id: true, email: true, fullName: true, platformRole: true, suspended: true, emailVerifiedAt: true, twoFactorEnabledAt: true, createdAt: true },
+    select: { id: true, email: true, fullName: true, platformRole: true, platformPermissions: true, suspended: true, emailVerifiedAt: true, twoFactorEnabledAt: true, createdAt: true },
   });
   res.json({
     admins: admins.map((a) => ({
@@ -27,6 +37,9 @@ router.get("/", async (req, res) => {
       email: a.email,
       fullName: a.fullName,
       role: a.platformRole,
+      /** What a staff member can do per area; `custom` says it differs from their role. */
+      access: isPlatformStaffRole(a.platformRole) ? platformAccess(a.platformRole, a.platformPermissions) : null,
+      custom: a.platformPermissions !== null,
       suspended: a.suspended,
       emailVerified: a.emailVerifiedAt !== null,
       twoFactorEnabled: a.twoFactorEnabledAt !== null,
@@ -41,8 +54,13 @@ const guard = z.object({
   reason: z.string().trim().min(5, "Say why (at least 5 characters)").max(500),
 });
 const ROLE = z.enum(["super_admin", "support", "finance"]);
-const grantSchema = guard.extend({ email: z.string().trim().toLowerCase().email().max(254), role: ROLE.default("super_admin") }).strict();
-const roleSchema = guard.extend({ role: ROLE }).strict();
+const PERMISSIONS = z
+  .record(z.string(), z.enum(["view", "manage"]))
+  .refine((value) => Object.keys(value).every((key) => AREA_KEYS.includes(key)), "Unknown admin area")
+  .nullable()
+  .optional();
+const grantSchema = guard.extend({ email: z.string().trim().toLowerCase().email().max(254), role: ROLE.default("super_admin"), permissions: PERMISSIONS }).strict();
+const roleSchema = guard.extend({ role: ROLE, permissions: PERMISSIONS }).strict();
 const changeSchema = guard.strict();
 
 async function confirmCaller(req: import("express").Request, password: string) {
@@ -58,8 +76,9 @@ router.post("/", platformAdminMutationRateLimit, async (req, res) => {
   if (target.platformRole) return res.status(409).json({ error: "That person is already an administrator." });
   if (target.suspended) return res.status(409).json({ error: "That account is suspended." });
   if (!target.emailVerifiedAt) return res.status(409).json({ error: "They must confirm their email address before they can be made an administrator." });
-  await prisma.user.update({ where: { id: target.id }, data: { platformRole: parsed.data.role } });
-  await logAudit({ actorUserId: req.user!.id, action: "platform.admin_granted", entityType: "User", entityId: target.id, metadata: { email: target.email, role: parsed.data.role, reason: parsed.data.reason } });
+  const permissions = storedPlatformPermissions(parsed.data.role, parsed.data.permissions as PlatformPermissions | null | undefined);
+  await prisma.user.update({ where: { id: target.id }, data: { platformRole: parsed.data.role, platformPermissions: permissions ?? Prisma.DbNull } });
+  await logAudit({ actorUserId: req.user!.id, action: "platform.admin_granted", entityType: "User", entityId: target.id, metadata: { email: target.email, role: parsed.data.role, permissions, reason: parsed.data.reason } });
   res.status(201).json({ id: target.id });
 });
 
@@ -75,7 +94,7 @@ router.post("/:id/remove", platformAdminMutationRateLimit, async (req, res) => {
     if (!target) return { error: 404 as const };
     const count = await tx.user.count({ where: { platformRole: "super_admin", suspended: false } });
     if (target.platformRole === "super_admin" && count <= 1) return { error: 409 as const };
-    await tx.user.update({ where: { id: target.id }, data: { platformRole: null } });
+    await tx.user.update({ where: { id: target.id }, data: { platformRole: null, platformPermissions: Prisma.DbNull } });
     await revokeAllUserSessions(target.id, tx);
     return { target };
   });
@@ -97,12 +116,14 @@ router.post("/:id/role", platformAdminMutationRateLimit, async (req, res) => {
     const target = await tx.user.findFirst({ where: { id: req.params.id, platformRole: { not: null } } });
     if (!target) return { status: 404 as const };
     if (target.platformRole === "super_admin" && parsed.data.role !== "super_admin" && (await tx.user.count({ where: { platformRole: "super_admin", suspended: false } })) <= 1) return { status: 409 as const };
-    await tx.user.update({ where: { id: target.id }, data: { platformRole: parsed.data.role } });
+    // New ticks win; otherwise the person starts again from the role's own set.
+    const permissions = storedPlatformPermissions(parsed.data.role, parsed.data.permissions as PlatformPermissions | null | undefined);
+    await tx.user.update({ where: { id: target.id }, data: { platformRole: parsed.data.role, platformPermissions: permissions ?? Prisma.DbNull } });
     await revokeAllUserSessions(target.id, tx);
-    return { status: 200 as const, target };
+    return { status: 200 as const, target, permissions };
   });
   if (result.status !== 200) return res.status(result.status).json({ error: result.status === 404 ? "Administrator not found" : "At least one full administrator must remain." });
-  await logAudit({ actorUserId: req.user!.id, action: "platform.admin_role_changed", entityType: "User", entityId: result.target.id, metadata: { email: result.target.email, from: result.target.platformRole, to: parsed.data.role, reason: parsed.data.reason } });
+  await logAudit({ actorUserId: req.user!.id, action: "platform.admin_role_changed", entityType: "User", entityId: result.target.id, metadata: { email: result.target.email, from: result.target.platformRole, to: parsed.data.role, previousPermissions: result.target.platformPermissions, permissions: result.permissions, reason: parsed.data.reason } });
   res.json({ ok: true });
 });
 

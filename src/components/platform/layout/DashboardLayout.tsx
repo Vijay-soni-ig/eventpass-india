@@ -92,15 +92,50 @@ const mobileNavItems: NavItem[] = [
   { label: "Settings", icon: Settings, path: "/platform/settings" },
 ];
 
-// Mirrors server/src/lib/platformRoles.ts: what each staff role does not see. The API is what enforces it.
-const HIDDEN_FOR_ROLE: Record<"support" | "finance", string[]> = {
-  support: ["/platform/admins", "/platform/settings", "/platform/payouts", "/platform/pricing", "/platform/plans", "/platform/money", "/platform/broadcasts", "/platform/site-pages"],
-  finance: ["/platform/admins", "/platform/settings", "/platform/support", "/platform/data-requests", "/platform/early-access", "/platform/notification-log", "/platform/broadcasts", "/platform/site-pages", "/platform/newsletter"],
+// Which admin area (server/src/lib/platformRoles.ts) each screen belongs to. The API is what enforces access.
+export const NAV_AREA: Record<string, string> = {
+  "/platform/organizers": "organizers",
+  "/platform/exhibitors": "exhibitors",
+  "/platform/exhibitors/kyc-review": "exhibitors",
+  "/platform/visitors": "visitors",
+  "/platform/events": "events",
+  "/platform/exhibitions": "events",
+  "/platform/event-reviews": "events",
+  "/platform/venues": "events",
+  "/platform/banners": "promotion",
+  "/platform/featured": "promotion",
+  "/platform/event-categories": "catalogue",
+  "/platform/event-languages": "catalogue",
+  "/platform/event-formats": "catalogue",
+  "/platform/cities": "catalogue",
+  "/platform/payments": "payments",
+  "/platform/subscriptions": "payments",
+  "/platform/purchases": "plan_purchases",
+  "/platform/money": "money",
+  "/platform/payouts": "payouts",
+  "/platform/plans": "pricing",
+  "/platform/pricing": "pricing",
+  "/platform/reports": "overview",
+  "/platform/lookup": "overview",
+  "/platform/audit-logs": "overview",
+  "/platform/support": "support",
+  "/platform/data-requests": "data_requests",
+  "/platform/newsletter": "outreach",
+  "/platform/early-access": "outreach",
+  "/platform/notification-log": "outreach",
+  "/platform/broadcasts": "broadcasts",
+  "/platform/site-pages": "site_pages",
+  "/platform/settings": "settings",
 };
 
-export function navForRole(items: NavItem[], role: string | null | undefined): NavItem[] {
+/** Staff see the home page and the screens of the areas open to them. Administrator accounts are never theirs. */
+export function navForUser(items: NavItem[], role: string | null | undefined, access: Record<string, string> | null | undefined): NavItem[] {
   if (role !== "support" && role !== "finance") return items;
-  return items.filter((item) => !HIDDEN_FOR_ROLE[role].some((p) => item.path === p || item.path.startsWith(`${p}/`)));
+  return items.filter((item) => {
+    if (item.path === HOME_PATH) return true;
+    const level = access?.[NAV_AREA[item.path] ?? ""];
+    return level === "view" || level === "manage";
+  });
 }
 
 export function DashboardLayout() {
@@ -109,8 +144,8 @@ export function DashboardLayout() {
 
   return (
     <Shell
-      navItems={navForRole(platformNavItems, user?.platformRole)}
-      mobileNavItems={navForRole(mobileNavItems, user?.platformRole)}
+      navItems={navForUser(platformNavItems, user?.platformRole, user?.platformAccess)}
+      mobileNavItems={navForUser(mobileNavItems, user?.platformRole, user?.platformAccess)}
       homePath={HOME_PATH}
       brandLabel="ExhibitTix Platform"
       workspaceName={workspaceName}

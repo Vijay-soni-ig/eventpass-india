@@ -122,7 +122,7 @@ export function requirePlatformAdmin(req: Request, res: Response, next: NextFunc
   if (role !== "super_admin") {
     // Support and finance staff pass only where lib/platformRoles allows their role to read or change.
     const path = req.originalUrl.split("?")[0].replace(/^\/api\/platform/, "") || "/";
-    if (!isPlatformStaffRole(role) || !req.originalUrl.startsWith("/api/platform") || !platformRoleMayAccess(role, req.method, path)) {
+    if (!isPlatformStaffRole(role) || !req.originalUrl.startsWith("/api/platform") || !platformRoleMayAccess(role, req.method, path, req.user!.platformPermissions)) {
       return res.status(403).json({ error: "Platform admin access required" });
     }
   }
