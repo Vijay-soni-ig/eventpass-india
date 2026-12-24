@@ -206,7 +206,7 @@ export default function OrganizerVisitors() {
       ) : (
         <>
           <div>
-            <div role="group" aria-label="Filter by check-in status" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div role="group" aria-label="Filter by check-in status" className="count-row grid grid-cols-2 gap-3 lg:grid-cols-4">
               {VISITOR_VIEWS.map((tile) => (
                 <button
                   key={tile.value}

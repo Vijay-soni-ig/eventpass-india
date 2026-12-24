@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
@@ -258,37 +259,39 @@ export default function PlatformSubscriptions() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input aria-label="Search subscriptions" placeholder="Search subscriptions..." className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
             </div>
-            <Select value={filter === "expiringSoon" ? "all" : filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
-              <SelectTrigger aria-label="Filter by status" className="w-40">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All status</SelectItem>
-                {STATUS_OPTIONS.map((s) => (
-                  <SelectItem key={s} value={s} className="capitalize">
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={planFilter} onValueChange={(value) => { setPlanFilter(value); setPage(1); }}>
-              <SelectTrigger aria-label="Filter by plan" className="w-40">
-                <SelectValue placeholder="Plan" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All plans</SelectItem>
-                {plans.map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {hasActiveFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
+            <PhoneFilters>
+              <Select value={filter === "expiringSoon" ? "all" : filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
+                <SelectTrigger aria-label="Filter by status" className="w-40">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All status</SelectItem>
+                  {STATUS_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s} className="capitalize">
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={planFilter} onValueChange={(value) => { setPlanFilter(value); setPage(1); }}>
+                <SelectTrigger aria-label="Filter by plan" className="w-40">
+                  <SelectValue placeholder="Plan" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All plans</SelectItem>
+                  {plans.map(([id, name]) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </PhoneFilters>
           </div>
 
           {rows.length === 0 ? (

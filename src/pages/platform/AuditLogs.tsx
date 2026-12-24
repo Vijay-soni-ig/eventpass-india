@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { useEffect, useState } from "react";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
@@ -77,15 +78,17 @@ export default function PlatformAuditLogs() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Filter audit logs by action" placeholder="Action contains… (e.g. suspended, platform.)" className="pl-9" value={actionInput} onChange={(e) => setActionInput(e.target.value)} />
         </div>
-        <Input aria-label="Filter audit logs by entity type" placeholder="Entity type contains… (e.g. Organizer)" className="lg:w-64" value={entityInput} onChange={(e) => setEntityInput(e.target.value)} />
-        <div className="flex items-center gap-2">
-          <Input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="w-40" />
-          <span className="text-sm text-muted-foreground">to</span>
-          <Input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" />
-        </div>
-        <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0}>
-          <Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}
-        </Button>
+        <PhoneFilters>
+          <Input aria-label="Filter audit logs by entity type" placeholder="Entity type contains… (e.g. Organizer)" className="lg:w-64" value={entityInput} onChange={(e) => setEntityInput(e.target.value)} />
+          <div className="flex items-center gap-2">
+            <Input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" />
+          </div>
+          <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0}>
+            <Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}
+          </Button>
+        </PhoneFilters>
       </div>
       {rangeInvalid && <p role="alert" className="text-sm text-destructive">The start date must be before the end date.</p>}
 

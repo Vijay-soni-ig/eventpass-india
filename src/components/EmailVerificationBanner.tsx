@@ -96,10 +96,13 @@ export function EmailVerificationBanner() {
     <div ref={ref} role="region" aria-label="Account reminder" className="relative border-b bg-muted/60 px-4 py-2 pr-10 text-sm">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
         <MailCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <p className="min-w-[12rem] flex-1">Confirm your email so we can reach you about tickets and bookings.</p>
+        <p className="min-w-0 flex-1 sm:min-w-[12rem]">
+          <span className="sm:hidden">Confirm your email</span>
+          <span className="hidden sm:inline">Confirm your email so we can reach you about tickets and bookings.</span>
+        </p>
         {step === "idle" ? (
           <Button size="sm" variant="outline" onClick={send} disabled={busy}>
-            Send confirmation code
+            <span className="sm:hidden">Send code</span><span className="hidden sm:inline">Send confirmation code</span>
           </Button>
         ) : (
           <form onSubmit={confirm} className="flex flex-wrap items-center gap-2">

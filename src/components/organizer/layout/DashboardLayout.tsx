@@ -18,10 +18,12 @@ import {
   Megaphone,
   Star,
   LifeBuoy,
+  Menu,
 } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
+import { MENU_PATH } from "@/components/dashboard/MobileNavigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvents } from "@/hooks/useEvents";
 import { filterNavForEventKinds, mergeNavGroups } from "@/lib/organizerNav";
@@ -52,13 +54,15 @@ export const organizerNavItems: NavItem[] = [
   { label: "Settings", icon: Settings, path: "/organizer/settings", section: "Workspace" },
 ];
 
+// Phone bottom bar: the everyday destinations; "More" opens the menu with every section.
+// Exhibitors is swapped for Tickets when the organizer runs no exhibition.
 const allMobileNavItems: NavItem[] = [
   { label: "Home", icon: LayoutDashboard, path: "/organizer" },
-  { label: "Support", icon: LifeBuoy, path: "/organizer/support", permission: "dashboard:view" },
   { label: "Events", icon: Calendar, path: "/organizer/events", permission: "event:view" },
-  { label: "Tickets", icon: Ticket, path: "/organizer/tickets", permission: "ticketType:manage" },
   { label: "Check-in", icon: QrCode, path: "/organizer/checkin", permission: "scanner:use" },
-  { label: "Settings", icon: Settings, path: "/organizer/settings" },
+  { label: "Exhibitors", icon: Building2, path: "/organizer/exhibitors", permission: "exhibitionExhibitor:view" },
+  { label: "Tickets", icon: Ticket, path: "/organizer/tickets", permission: "ticketType:manage" },
+  { label: "More", icon: Menu, path: MENU_PATH },
 ];
 
 export function DashboardLayout() {
@@ -74,7 +78,9 @@ export function DashboardLayout() {
     filterNavForEventKinds(filterNavByPermission(organizerNavItems, hasPermission), hasExhibition, pathname),
     { attendees: Users, promote: Megaphone },
   );
-  const mobileNavItems = filterNavByPermission(allMobileNavItems, hasPermission);
+  const permitted = filterNavByPermission(allMobileNavItems, hasPermission);
+  const thirdChoice = hasExhibition !== false && permitted.some((item) => item.label === "Exhibitors") ? "Tickets" : "Exhibitors";
+  const mobileNavItems = permitted.filter((item) => item.label !== thirdChoice);
 
   return (
     <Shell

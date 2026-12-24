@@ -221,7 +221,7 @@ export default function ExhibitionsList() {
           <div
             role="group"
             aria-label="Filter by status"
-            className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3", tiles.length > 6 ? "lg:grid-cols-7" : "lg:grid-cols-6")}
+            className={cn("count-row grid grid-cols-2 gap-3 sm:grid-cols-3", tiles.length > 6 ? "lg:grid-cols-7" : "lg:grid-cols-6")}
           >
             {tiles.map((tile) => (
               <button

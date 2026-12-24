@@ -13,13 +13,14 @@ import {
   Compass,
   LifeBuoy,
   Search,
-  UserRound,
+  Menu,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
+import { MENU_PATH } from "@/components/dashboard/MobileNavigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
@@ -45,14 +46,14 @@ const allNavItems: NavItem[] = [
   { label: "Settings", icon: Settings, path: "/exhibitor-dashboard/settings" },
 ];
 
-// Phone bottom bar: the five everyday destinations. Everything else (Leads, Documents,
-// Analytics, Settings, ...) stays reachable from the menu sheet, which lists allNavItems.
+// Phone bottom bar: the everyday destinations, with scanning in the middle. "More" opens the
+// menu with every section (Leads, My business, Documents, Settings, ...).
 const allMobileNavItems: NavItem[] = [
   { label: "Home", icon: LayoutDashboard, path: "/exhibitor-dashboard" },
   { label: "Search", icon: Search, path: "/exhibitor-dashboard/discover" },
+  { label: "Scan", icon: QrCode, path: "/exhibitor-dashboard/leads/capture", permission: "lead:capture" },
   { label: "Bookings", icon: ClipboardList, path: "/exhibitor-dashboard/participations", permission: "exhibitionExhibitor:view" },
-  { label: "Support", icon: LifeBuoy, path: "/exhibitor-dashboard/support", permission: "exhibitorBusiness:view" },
-  { label: "Profile", icon: UserRound, path: "/exhibitor-dashboard/business", permission: "exhibitorBusiness:view" },
+  { label: "More", icon: Menu, path: MENU_PATH },
 ];
 
 export function DashboardLayout() {

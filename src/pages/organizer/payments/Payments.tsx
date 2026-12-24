@@ -130,7 +130,7 @@ export default function OrganizerPayments() {
       ) : (
         <>
           <div>
-            <div role="group" aria-label="Filter by payment status" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div role="group" aria-label="Filter by payment status" className="count-row grid grid-cols-2 gap-3 lg:grid-cols-4">
               {PAYMENT_VIEWS.map((tile) => (
                 <button
                   key={tile.value}

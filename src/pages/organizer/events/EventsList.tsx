@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { useEffect, useState } from "react";
 import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
@@ -114,19 +115,21 @@ export default function EventsList() {
       <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input aria-label="Search events" className="pl-9" placeholder="Search events..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
       </div>
-      <Select value={eventType} onValueChange={(value) => { setEventType(value); setPage(1); }}>
-        <SelectTrigger aria-label="Filter by event type" className="w-full sm:w-48"><Filter className="mr-2 h-4 w-4" /><SelectValue placeholder="Event type" /></SelectTrigger>
-        <SelectContent><SelectItem value="all">All event types</SelectItem>{EVENT_TYPES.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-      </Select>
-      <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-        <SelectTrigger aria-label="Filter by status" className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
-        <SelectContent><SelectItem value="all">All statuses</SelectItem><SelectItem value="DRAFT">Draft</SelectItem><SelectItem value="PUBLISHED">Published</SelectItem><SelectItem value="PAUSED">Paused</SelectItem><SelectItem value="COMPLETED">Completed</SelectItem><SelectItem value="CANCELLED">Cancelled</SelectItem></SelectContent>
-      </Select>
-      <Select value={sort} onValueChange={(value) => { setSort(value); setPage(1); }}>
-        <SelectTrigger aria-label="Sort events" className="w-full sm:w-44"><SelectValue placeholder="Sort" /></SelectTrigger>
-        <SelectContent><SelectItem value="createdAt_desc">Newest</SelectItem><SelectItem value="startDate_asc">Soonest</SelectItem><SelectItem value="startDate_desc">Latest</SelectItem><SelectItem value="title_asc">Title A–Z</SelectItem><SelectItem value="title_desc">Title Z–A</SelectItem></SelectContent>
-      </Select>
-      <Button variant={archived ? "default" : "outline"} onClick={() => { setArchived(!archived); setPage(1); }}>{archived ? "Showing archived" : "Show archived"}</Button>
+      <PhoneFilters active={eventType !== "all" || status !== "all" || archived}>
+        <Select value={eventType} onValueChange={(value) => { setEventType(value); setPage(1); }}>
+          <SelectTrigger aria-label="Filter by event type" className="w-full sm:w-48"><Filter className="mr-2 h-4 w-4" /><SelectValue placeholder="Event type" /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All event types</SelectItem>{EVENT_TYPES.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All statuses</SelectItem><SelectItem value="DRAFT">Draft</SelectItem><SelectItem value="PUBLISHED">Published</SelectItem><SelectItem value="PAUSED">Paused</SelectItem><SelectItem value="COMPLETED">Completed</SelectItem><SelectItem value="CANCELLED">Cancelled</SelectItem></SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={(value) => { setSort(value); setPage(1); }}>
+          <SelectTrigger aria-label="Sort events" className="w-full sm:w-44"><SelectValue placeholder="Sort" /></SelectTrigger>
+          <SelectContent><SelectItem value="createdAt_desc">Newest</SelectItem><SelectItem value="startDate_asc">Soonest</SelectItem><SelectItem value="startDate_desc">Latest</SelectItem><SelectItem value="title_asc">Title A–Z</SelectItem><SelectItem value="title_desc">Title Z–A</SelectItem></SelectContent>
+        </Select>
+        <Button variant={archived ? "default" : "outline"} onClick={() => { setArchived(!archived); setPage(1); }}>{archived ? "Showing archived" : "Show archived"}</Button>
+      </PhoneFilters>
     </div>
     {isLoading ? <LoadingState label="Loading events..." centered /> : isError ? <ErrorState centered description="Couldn't load your events." onRetry={() => refetch()} /> : events.length === 0 ? (
       <EmptyState icon={Calendar} title={archived ? "No archived events" : "No events found"}

@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
@@ -38,20 +39,22 @@ export default function PlatformExhibitions() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input aria-label="Search exhibitions" placeholder="Search exhibitions..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <Input aria-label="Filter exhibitions by city" placeholder="City" className="w-40" value={city} onChange={(e) => setCity(e.target.value)} />
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger aria-label="Filter by status" className="w-40">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All status</SelectItem>
-            {STATUS_OPTIONS.map((s) => (
-              <SelectItem key={s} value={s} className="capitalize">
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <PhoneFilters active={status !== "all" || city !== ""}>
+          <Input aria-label="Filter exhibitions by city" placeholder="City" className="w-40" value={city} onChange={(e) => setCity(e.target.value)} />
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger aria-label="Filter by status" className="w-40">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All status</SelectItem>
+              {STATUS_OPTIONS.map((s) => (
+                <SelectItem key={s} value={s} className="capitalize">
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PhoneFilters>
       </div>
 
       {isLoading ? (
