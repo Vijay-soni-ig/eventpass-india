@@ -259,7 +259,7 @@ export default function Stalls({ exhibitionId: fixedExhibitionId }: { exhibition
             </div>
           </div>
 
-          <div role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div role="group" aria-label="Filter by status" className="count-row grid grid-cols-2 gap-3 sm:grid-cols-5">
             {STATUS_TILES.map((tile) => (
               <button
                 key={tile.value}

@@ -101,7 +101,7 @@ export default function Applications() {
         </div>
       )}
 
-      <div role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div role="group" aria-label="Filter by status" className="count-row grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {STAGE_TILES.map((tile) => (
           <button
             key={tile.value}

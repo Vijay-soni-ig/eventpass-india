@@ -4,6 +4,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import type { NavItem } from "./DashboardSidebar";
 import { groupNavItems } from "@/lib/navGroups";
 
+/** A bottom-bar item with this path opens the menu with every section instead of going to a page. */
+export const MENU_PATH = "#menu";
+
 interface MobileNavigationProps {
   navItems: NavItem[];
   allNavItems: NavItem[];
@@ -25,7 +28,12 @@ export function MobileNavigation({
     <>
       <nav aria-label="Primary mobile navigation" className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border safe-area-bottom">
         <div className="flex items-center justify-around h-16 px-1">
-          {navItems.map((item) => (
+          {navItems.map((item) => item.path === MENU_PATH ? (
+            <button key={item.path} type="button" aria-haspopup="dialog" onClick={() => onMenuOpenChange(true)} className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-2 text-muted-foreground transition-all duration-200 hover:text-foreground active:scale-95">
+              <span className="rounded-lg p-1.5"><item.icon className="h-5 w-5" aria-hidden="true" /></span>
+              <span className="max-w-full truncate text-xs font-medium">{item.label}</span>
+            </button>
+          ) : (
             <NavLink
               key={item.path}
               to={item.path}

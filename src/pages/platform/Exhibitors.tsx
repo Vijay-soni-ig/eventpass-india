@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
@@ -52,26 +53,28 @@ export default function PlatformExhibitors() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input aria-label="Search exhibitors by business or email" placeholder="Search by business or email..." className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
-        <Select value={kycStatus} onValueChange={setKycStatus}>
-          <SelectTrigger aria-label="Filter by KYC status" className="w-40">
-            <SelectValue placeholder="KYC" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All KYC</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="verified">Verified</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={suspended} onValueChange={setSuspended}>
-          <SelectTrigger aria-label="Filter by status" className="w-40">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All status</SelectItem>
-            <SelectItem value="false">Active</SelectItem>
-            <SelectItem value="true">Suspended</SelectItem>
-          </SelectContent>
-        </Select>
+        <PhoneFilters active={suspended !== "all" || kycStatus !== "all"}>
+          <Select value={kycStatus} onValueChange={setKycStatus}>
+            <SelectTrigger aria-label="Filter by KYC status" className="w-40">
+              <SelectValue placeholder="KYC" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All KYC</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="verified">Verified</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={suspended} onValueChange={setSuspended}>
+            <SelectTrigger aria-label="Filter by status" className="w-40">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All status</SelectItem>
+              <SelectItem value="false">Active</SelectItem>
+              <SelectItem value="true">Suspended</SelectItem>
+            </SelectContent>
+          </Select>
+        </PhoneFilters>
       </div>
 
       {isLoading ? (

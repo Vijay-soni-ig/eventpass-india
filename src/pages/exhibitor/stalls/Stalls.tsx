@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useMemo, useState } from "react";
@@ -200,20 +201,22 @@ export default function Stalls() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
-              <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
-                <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Exhibition" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All exhibitions</SelectItem>
-                {exhibitionOptions.map(([id, name]) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PhoneFilters>
+              <Select value={exhibitionFilter} onValueChange={setExhibitionFilter}>
+                <SelectTrigger aria-label="Filter by exhibition" className="w-full sm:w-48">
+                  <Filter className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Exhibition" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All exhibitions</SelectItem>
+                  {exhibitionOptions.map(([id, name]) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </PhoneFilters>
           </div>
 
           <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">

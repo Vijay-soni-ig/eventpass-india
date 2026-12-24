@@ -74,7 +74,7 @@ function NextStep({ row, permissions }: { row: ExhibitorListRow; permissions: Pe
 
   if (step === "review" && canReview) {
     return (
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap gap-2 sm:flex-nowrap sm:justify-end">
         <RejectApplicationDialog
           businessName={rejecting ? name : null}
           pending={review.isPending}
@@ -224,7 +224,7 @@ export default function OrganizerExhibitors({ exhibitionId }: { exhibitionId?: s
         <ErrorState description="Couldn't load exhibitors." onRetry={() => refetch()} />
       ) : (
         <>
-          <div role="group" aria-label="Filter by status" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div role="group" aria-label="Filter by status" className="count-row grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {STAGE_TILES.map((tile) => (
               <button
                 key={tile.value}

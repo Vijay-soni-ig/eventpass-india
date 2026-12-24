@@ -333,3 +333,16 @@
     bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+/* A list's count tiles stay on one scrolling row on a phone, so the list starts higher up. */
+@media (max-width: 639px) {
+  .count-row {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+  }
+  .count-row > * {
+    flex: 1 0 7rem;
+    padding: 0.5rem 0.75rem;
+  }
+}

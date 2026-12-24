@@ -126,7 +126,7 @@ export default function OrganizerLeads() {
         <ErrorState description="Could not load leads." onRetry={() => refetch()} />
       ) : (
         <>
-          <div role="group" aria-label="Filter by lead status" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div role="group" aria-label="Filter by lead status" className="count-row grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {LEAD_VIEWS.map((tile) => (
               <button
                 key={tile.value}
