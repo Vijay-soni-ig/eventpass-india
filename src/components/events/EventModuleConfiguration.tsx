@@ -1,3 +1,4 @@
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronsUpDown, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
   const { user } = useAuth();
   const canUpdate = hasOrganizerPermission(user?.roles, "event:update");
   const setModule = useSetEventModule();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   // Archived events do not expose the module endpoint (409), so read-only state comes from the event payload.
   const archivedModules = event?.moduleEnablements;
@@ -53,8 +55,18 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
   const isLoading = eventLoading || (!isArchived && modulesLoading);
   const isError = eventError || (!isArchived && modulesError);
 
-  const toggle = (moduleType: EventModule, checked: boolean) => {
+  const toggle = async (moduleType: EventModule, checked: boolean) => {
     if (!canUpdate || isArchived || (eventIsStandalone && STANDALONE_UNSUPPORTED_MODULES.has(moduleType))) return;
+    if (!checked) {
+      const label = MODULES.find((item) => item.value === moduleType)?.label ?? moduleType;
+      const ok = await confirm({
+        title: `Turn off ${label}?`,
+        description: "Its pages and actions stop working for this event, including on the public page. What is already saved is kept, and you can turn it on again.",
+        confirmLabel: "Turn off",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     setModule.mutate({ eventId, moduleType, enabled: checked }, {
       onSuccess: () => toast.success(`${MODULES.find((item) => item.value === moduleType)?.label ?? moduleType} module ${checked ? "enabled" : "disabled"}`),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update module"),
@@ -91,7 +103,7 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
               {MODULES.map((module) => {
                 const unsupported = eventIsStandalone && STANDALONE_UNSUPPORTED_MODULES.has(module.value);
                 const isEnabled = enabled.get(module.value) === true;
-                return <CommandItem key={module.value} value={`${module.label} ${module.description}`} disabled={unsupported || (setModule.isPending && setModule.variables?.moduleType === module.value)} onSelect={() => toggle(module.value, !isEnabled)}>
+                return <CommandItem key={module.value} value={`${module.label} ${module.description}`} disabled={unsupported || (setModule.isPending && setModule.variables?.moduleType === module.value)} onSelect={() => { setOpen(!isEnabled); void toggle(module.value, !isEnabled); }}>
                   <Check className={cn("mr-2 h-4 w-4 shrink-0", isEnabled ? "opacity-100" : "opacity-0")} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{module.label}</span>
@@ -111,7 +123,7 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
         const busy = setModule.isPending && setModule.variables?.moduleType === module.value;
         return <li key={module.value} className="inline-flex items-center gap-1 rounded-full border bg-secondary py-1 pl-3 pr-1 text-sm">
           {module.label}
-          <button type="button" disabled={locked || busy} onClick={() => toggle(module.value, false)} aria-label={`Remove ${module.label}`} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
+          <button type="button" disabled={locked || busy} onClick={() => void toggle(module.value, false)} aria-label={`Remove ${module.label}`} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
             {busy ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <X className="h-3 w-3" aria-hidden="true" />}
           </button>
         </li>;
