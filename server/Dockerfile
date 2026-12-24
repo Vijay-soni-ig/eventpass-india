@@ -17,11 +17,17 @@ COPY package*.json ./
 # Prisma CLI is currently a devDependency and is required by the startup
 # migration contract. Keep it in the runtime image until migrations move to a
 # dedicated deployment job.
-RUN npm ci
+# --include=dev keeps tsx, which the one-off operator commands in scripts/ need
+# (provision:first-super-admin, reconcile:payments); NODE_ENV=production would otherwise skip it.
+RUN npm ci --include=dev
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
+# Source and scripts for the one-off operator commands only; the API itself runs from dist.
+COPY tsconfig.json ./
+COPY src ./src
+COPY scripts ./scripts
 RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 

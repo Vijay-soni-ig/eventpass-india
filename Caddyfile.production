@@ -1,0 +1,15 @@
+# Used by docker-compose.vps.yml. Caddy gets and renews the HTTPS certificates by itself once the
+# DNS records for these host names point at this server and ports 80 and 443 are open.
+{$FRONTEND_HOST} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}
+
+www.{$FRONTEND_HOST} {
+	redir https://{$FRONTEND_HOST}{uri} permanent
+}
+
+{$API_HOST} {
+	encode zstd gzip
+	reverse_proxy api:4000
+}
