@@ -85,7 +85,7 @@ export default function Details() {
     // Cancelled is terminal and only set by the cancel flow; never send it back.
     const { status, ...rest } = settings;
     updateExhibition.mutate(
-      { id: exhibition.id, ...rest, ...(venueId !== savedVenueId ? { venueId } : {}), ...(status === "cancelled" ? {} : { status }) },
+      { id: exhibition.id, ...rest, ...(venueId !== savedVenueId ? { venueId } : {}), ...(exhibition.eventId || status === "cancelled" ? {} : { status }) },
       {
         onSuccess: () => toast.success("Exhibition updated"),
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update exhibition"),
@@ -128,7 +128,7 @@ export default function Details() {
             disabled={!canEdit}
           />
         </div>
-        <div className="space-y-2">
+        {!exhibition.eventId && <div className="space-y-2">
           <Label htmlFor="exhibition-status">Status</Label>
           <Select
             value={settings.status}
@@ -146,7 +146,7 @@ export default function Details() {
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </div>}
         <div id="field-description" className="space-y-2 md:col-span-2">
           <Label htmlFor="exhibition-description">Description</Label>
           <Textarea

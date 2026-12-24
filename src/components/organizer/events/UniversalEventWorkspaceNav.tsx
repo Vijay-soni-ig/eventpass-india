@@ -35,7 +35,7 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
     { label: "Event settings", to: `/organizer/events/${eventId}/edit`, icon: Settings, show: true },
     { label: "Applications", to: `${exhibitionBase}/applications`, icon: Building2, show: Boolean(exhibitionBase) && canViewApplications },
     { label: "Floor plan", to: `${exhibitionBase}/floor-plan`, icon: LayoutGrid, show: Boolean(exhibitionBase) && canManageStalls },
-    { label: "Exhibitors", to: `${exhibitionBase}/participants`, icon: Store, show: Boolean(exhibitionBase) && canManageExhibition },
+    { label: "Exhibitors", to: `${exhibitionBase}/exhibitors`, icon: Store, show: Boolean(exhibitionBase) && canManageExhibition },
     { label: "Public page", to: `${exhibitionBase}/content`, icon: FileText, show: Boolean(exhibitionBase) && canManageExhibition },
     {
       label: "Exhibitor applications",

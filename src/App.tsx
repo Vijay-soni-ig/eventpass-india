@@ -92,6 +92,7 @@ const EventDetails = lazy(() => import("./pages/organizer/exhibitions/workspace/
 const EventContent = lazy(() => import("./pages/organizer/exhibitions/workspace/Content"));
 const EventApplications = lazy(() => import("./pages/organizer/exhibitions/workspace/Applications"));
 const EventFloorPlan = lazy(() => import("./pages/organizer/exhibitions/workspace/FloorPlan"));
+const EventExhibitors = lazy(() => import("./pages/organizer/exhibitions/workspace/Exhibitors"));
 const EventParticipants = lazy(() => import("./pages/organizer/exhibitions/workspace/Participants"));
 const EventTickets = lazy(() => import("./pages/organizer/exhibitions/workspace/Tickets"));
 const EventAttendees = lazy(() => import("./pages/organizer/exhibitions/workspace/Attendees"));
@@ -300,6 +301,7 @@ const App = () => (
                     <Route path="content" element={<EventContent />} />
                     <Route path="applications" element={<EventApplications />} />
                     <Route path="floor-plan" element={<EventFloorPlan />} />
+                    <Route path="exhibitors" element={<EventExhibitors />} />
                     <Route path="participants" element={<EventParticipants />} />
                     <Route path="tickets" element={<EventTickets />} />
                     <Route path="attendees" element={<EventAttendees />} />

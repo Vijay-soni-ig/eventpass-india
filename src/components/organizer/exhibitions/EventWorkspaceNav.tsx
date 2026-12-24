@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import LinkedEventTabs from "@/components/organizer/events/LinkedEventTabs";
 
-export type EventWorkspaceSection = "overview" | "details" | "content" | "applications" | "floor-plan" | "participants" | "tickets" | "attendees";
+export type EventWorkspaceSection = "overview" | "details" | "content" | "applications" | "floor-plan" | "exhibitors" | "participants" | "tickets" | "attendees";
 
 interface EventWorkspaceNavProps {
   exhibitionId: string;
@@ -52,6 +52,7 @@ export function EventWorkspaceNav({
     { label: "Content", path: `${base}/content`, show: true },
     { label: "Applications", path: `${base}/applications`, show: canViewApplications },
     { label: "Floor plan", path: `${base}/floor-plan`, show: canManageStalls },
+    { label: "Exhibitors", path: `${base}/exhibitors`, show: canViewApplications },
     { label: "Participants", path: `${base}/participants`, show: canManageParticipants },
     { label: "Tickets", path: `${base}/tickets`, show: canManageTickets },
     { label: "Attendees", path: `${base}/attendees`, show: canViewBookings },

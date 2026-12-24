@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { lifecycleConfirmCopy, type LifecycleTarget } from "@/lib/eventLifecycleConfirm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -73,6 +74,7 @@ export default function UniversalEventOverview() {
   const [shareOpen, setShareOpen] = useState(arrivedPublished);
   const [justPublished, setJustPublished] = useState(arrivedPublished);
   const updateEvent = useUpdateEvent();
+  const updateExhibition = useUpdateExhibition();
   const archiveEvent = useArchiveEvent();
   const restoreEvent = useRestoreEvent();
   const cancelEvent = useCancelEvent();
@@ -116,17 +118,26 @@ export default function UniversalEventOverview() {
       });
       return;
     }
-    updateEvent.mutate({ id: event.id, data: { status } }, {
+    const handlers = {
       onSuccess: () => {
         toast.success(status === "PAUSED" ? "Event paused" : "Event marked as completed");
         queryClient.invalidateQueries({ queryKey: eventSummaryQueryKey(event.id) });
       },
-      onError: (error) => toast.error(error instanceof Error ? error.message : `Failed to ${labels[status]} event`),
-    });
+      onError: (error: unknown) => toast.error(error instanceof Error ? error.message : `Failed to ${labels[status]} event`),
+    };
+    // An exhibition owns its event's status, so the event route refuses a status change for it.
+    if (event.exhibition) {
+      updateExhibition.mutate({ id: event.exhibition.id, status: status === "PAUSED" ? "paused" : "completed" }, handlers);
+    } else {
+      updateEvent.mutate({ id: event.id, data: { status } }, handlers);
+    }
   };
 
   const checklistItems: ChecklistItem[] = event ? [
-    ...getEventChecklist(event, { hasPaidTickets, canTakePaidOrders }),
+    // An exhibition keeps these fields on its Details tab, not on the settings page.
+    ...getEventChecklist(event, { hasPaidTickets, canTakePaidOrders }).map((item) => exhibitionId
+      ? { ...item, to: item.to.replace(`/organizer/events/${event.id}/edit#`, `/organizer/exhibitions/${exhibitionId}/details#`) }
+      : item),
     ...(exhibitionId && floorPlans.data ? [{ key: "floor-plan", label: "Floor plan", done: floorPlans.data.length > 0, required: false, hint: "Lets exhibitors see and pick their stall on a map", to: `/organizer/exhibitions/${exhibitionId}/floor-plan` }] : []),
   ] : [];
   if (isLoading) return <LoadingState label="Loading event..." />;

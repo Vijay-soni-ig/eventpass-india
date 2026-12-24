@@ -241,7 +241,8 @@ router.get("/:id/summary", async (req, res) => {
   const [ticketCounts, registrationCounts, checkIns, paidOrders, gross, refunded, stallBookings] = await Promise.all([
     prisma.eventTicket.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
     prisma.eventRegistration.groupBy({ by: ["status"], where: { eventId: event.id }, _count: { _all: true } }),
-    prisma.eventTicketCheckIn.count({ where: { eventId: event.id } }),
+    // Tickets checked in, not scans: a ticket let in on two days or zones counts once.
+    prisma.eventTicket.count({ where: { eventId: event.id, checkIns: { some: {} } } }),
     prisma.eventTicketOrder.count({ where: { eventId: event.id, status: "PAID" } }),
     canSeeFinancials
       ? prisma.eventTicketOrder.aggregate({ where: { eventId: event.id, status: { in: ["PAID", "REFUNDED"] } }, _sum: { totalAmount: true } })
