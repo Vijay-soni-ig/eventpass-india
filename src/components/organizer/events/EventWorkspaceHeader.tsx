@@ -37,7 +37,8 @@ export interface EventWorkspaceHeaderProps {
 export function EventWorkspaceHeader({ title, badges, place, dates, backTo, backLabel, crumbs, actions }: EventWorkspaceHeaderProps) {
   return (
     <div className="space-y-3">
-      <DashboardBreadcrumb items={crumbs.items} page={crumbs.page} />
+      {/* On phones the back arrow and the tab bar already say where you are. */}
+      <div className="hidden sm:block"><DashboardBreadcrumb items={crumbs.items} page={crumbs.page} /></div>
       <PageHeader
         leading={
           <Button variant="ghost" size="icon" className="shrink-0" asChild>
@@ -52,7 +53,7 @@ export function EventWorkspaceHeader({ title, badges, place, dates, backTo, back
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
               {badges && <span className="flex flex-wrap items-center gap-2">{badges}</span>}
               {place && (
-                <span className="inline-flex items-center gap-1">
+                <span className="hidden items-center gap-1 sm:inline-flex">
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                   {place}
                 </span>
@@ -66,7 +67,8 @@ export function EventWorkspaceHeader({ title, badges, place, dates, backTo, back
             </span>
           ) : undefined
         }
-        actions={actions}
+        // One row that scrolls sideways on phones, instead of three rows of buttons above the tabs.
+        actions={actions ? <div className="flex w-full gap-2 overflow-x-auto pb-1 [&>*]:shrink-0 sm:contents">{actions}</div> : undefined}
       />
     </div>
   );

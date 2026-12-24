@@ -2,11 +2,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useEventSummary } from "@/hooks/useEvents";
+import { useExhibitionStalls } from "@/hooks/exhibitor/useExhibitions";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import { eventKpis } from "@/lib/eventKpis";
 
 /** Live numbers on the event hub overview, from GET /api/events/:id/summary (tenant-scoped server-side). */
-export default function EventKpiTiles({ eventId }: { eventId: string }) {
+export default function EventKpiTiles({ eventId, exhibitionId }: { eventId: string; exhibitionId?: string }) {
   const { data, isLoading, isError, refetch, isFetching } = useEventSummary(eventId);
+  const { user } = useAuth();
+  const stalls = useExhibitionStalls(hasOrganizerPermission(user?.roles, "stall:manage") ? exhibitionId : undefined);
 
   if (isLoading) {
     return (
@@ -26,7 +31,7 @@ export default function EventKpiTiles({ eventId }: { eventId: string }) {
     );
   }
 
-  const tiles = eventKpis(data);
+  const tiles = eventKpis(data, stalls.data?.length);
   return (
     <section aria-label="Event numbers">
       <dl className="grid gap-4 grid-cols-2 lg:grid-cols-4">

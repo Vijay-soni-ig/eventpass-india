@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { ExternalLink } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -99,26 +100,33 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
         </ul>
       </nav>
       {activeTab && activeTab.children.length > 1 && (
-        <nav aria-label={`${activeTab.label} views`}>
-          <ul className="flex flex-wrap gap-2">
-            {activeTab.children.map((child) => (
-              <li key={child.to}>
-                <NavLink
-                  to={child.to}
-                  end
-                  className={({ isActive }) =>
-                    cn(
-                      "inline-flex min-h-11 items-center rounded-full border px-4 py-1.5 text-sm transition-colors md:min-h-0",
-                      isActive ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted-foreground hover:text-foreground",
-                    )
-                  }
-                >
-                  {child.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <nav aria-label={`${activeTab.label} views`}>
+              <ul className="flex flex-wrap gap-2">
+                {activeTab.children.map((child) => (
+                  <li key={child.to}>
+                    <NavLink
+                      to={child.to}
+                      end
+                      className={({ isActive }) =>
+                        cn(
+                          "inline-flex min-h-11 items-center rounded-full border px-4 py-1.5 text-sm transition-colors md:min-h-0",
+                          isActive ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted-foreground hover:text-foreground",
+                        )
+                      }
+                    >
+                      {child.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          {activeTab.label === "Event page" && event && (
+            event.status === "PUBLISHED" && event.visibility === "public"
+              ? <a href={`/event/${eventId}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline md:min-h-0">View public page <ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
+              : <p className="text-sm text-muted-foreground">Visitors see this page once the event is published.</p>
+          )}
+        </div>
       )}
     </div>
   );

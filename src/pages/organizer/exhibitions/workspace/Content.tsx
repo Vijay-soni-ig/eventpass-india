@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { Plus, ChevronUp, ChevronDown, Upload } from "lucide-react";
+import { Plus, ChevronUp, ChevronDown, Upload, Check, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +15,11 @@ import {
 } from "@/hooks/exhibitor/useExhibitionContent";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
-const HIGHLIGHT_ICON_OPTIONS = ["users", "store", "mic", "handshake", "award", "zap", "calendar", "ticket", "shield-check", "building2"];
+// The keys the server accepts, with the names an organizer reads.
+const HIGHLIGHT_ICONS: Record<string, string> = {
+  users: "People", store: "Stall", mic: "Speaker", handshake: "Handshake", award: "Award",
+  zap: "Lightning", calendar: "Calendar", ticket: "Ticket", "shield-check": "Safety", building2: "Building",
+};
 
 // Shared row shell — every content type gets identical reorder/active/edit
 // affordances so an organizer only has to learn this pattern once. "Delete"
@@ -114,7 +118,7 @@ function FAQSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit: 
   };
 
   return (
-    <section>
+    <section id="content-faq" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="font-semibold text-lg">Frequently asked questions</h2>
@@ -214,7 +218,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
   const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
-    <section>
+    <section id="content-expect" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="font-semibold text-lg">What to expect</h2>
@@ -242,7 +246,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
                   <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No icon</SelectItem>
-                    {HIGHLIGHT_ICON_OPTIONS.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+                    {Object.entries(HIGHLIGHT_ICONS).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <div className="flex gap-2">
@@ -278,7 +282,7 @@ function HighlightsSection({ exhibitionId, canEdit }: { exhibitionId: string; ca
             <SelectTrigger aria-label="Icon"><SelectValue placeholder="Icon (optional)" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">No icon</SelectItem>
-              {HIGHLIGHT_ICON_OPTIONS.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+              {Object.entries(HIGHLIGHT_ICONS).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
             </SelectContent>
           </Select>
           <div className="flex gap-2">
@@ -328,7 +332,7 @@ function AudienceSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
   const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
-    <section>
+    <section id="content-audience" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="font-semibold text-lg">Who should attend</h2>
@@ -431,7 +435,7 @@ function ScheduleSection({ exhibitionId, canEdit }: { exhibitionId: string; canE
   const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
-    <section>
+    <section id="content-schedule" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="font-semibold text-lg">Dates &amp; schedule</h2>
@@ -536,7 +540,7 @@ function MediaSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit
   const move = (idx: number, dir: -1 | 1) => reorder.mutate(reorderPayload(items, idx, idx + dir), { onError: failed("Couldn't change the order") });
 
   return (
-    <section>
+    <section id="content-gallery" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="font-semibold text-lg">Gallery</h2>
@@ -606,10 +610,46 @@ function MediaSection({ exhibitionId, canEdit }: { exhibitionId: string; canEdit
   );
 }
 
+/** Which parts of the public page have something visitors can see, with a jump to each. */
+function ContentProgress({ exhibitionId }: { exhibitionId: string }) {
+  const sections = [
+    { id: "gallery", label: "Gallery", query: mediaHooks.useList(exhibitionId) },
+    { id: "schedule", label: "Schedule", query: scheduleHooks.useList(exhibitionId) },
+    { id: "expect", label: "What to expect", query: highlightHooks.useList(exhibitionId) },
+    { id: "audience", label: "Who should attend", query: audienceHooks.useList(exhibitionId) },
+    { id: "faq", label: "Questions", query: faqHooks.useList(exhibitionId) },
+  ];
+  if (sections.some((section) => !section.query.data)) return null;
+  const rows = sections.map((section) => ({ ...section, filled: section.query.data!.some((item: { active?: boolean }) => item.active !== false) }));
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <p className="text-sm font-medium" aria-live="polite">{rows.filter((row) => row.filled).length} of {rows.length} page sections filled</p>
+      <ul className="flex flex-wrap gap-2">
+        {rows.map((row) => (
+          <li key={row.id}>
+            <button
+              type="button"
+              onClick={() => document.getElementById(`content-${row.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm hover:border-primary/50 md:min-h-0"
+            >
+              {row.filled ? <Check className="h-4 w-4 text-success" aria-hidden="true" /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+              {row.label}
+              <span className="sr-only">{row.filled ? "filled" : "empty"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function Content() {
   const { exhibition, canEdit } = useOutletContext<EventWorkspaceContext>();
 
   return (
+    <div className="space-y-4">
+    <ContentProgress exhibitionId={exhibition.id} />
     <div className="bg-card border border-border rounded-xl p-6 space-y-8 divide-y divide-border [&>section]:pt-8 [&>section:first-child]:pt-0">
       <p className="text-sm text-muted-foreground -mb-4">
         This information appears on your public exhibition page.
@@ -619,6 +659,7 @@ export default function Content() {
       <HighlightsSection exhibitionId={exhibition.id} canEdit={canEdit} />
       <AudienceSection exhibitionId={exhibition.id} canEdit={canEdit} />
       <FAQSection exhibitionId={exhibition.id} canEdit={canEdit} />
+    </div>
     </div>
   );
 }

@@ -219,7 +219,7 @@ export default function EditEvent() {
       </p>
     </div>}
 
-    {participantsEnabled && <div className="flex flex-wrap gap-2">
+    {participantsEnabled && !linkedExhibition && <div className="flex flex-wrap gap-2">
       <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage Participants <ExternalLink className="ml-2 h-4 w-4" /></Link></Button>
     </div>}
 
@@ -231,9 +231,10 @@ export default function EditEvent() {
 
     <div className="rounded-xl border border-border bg-card p-6 space-y-6">
       <fieldset disabled={!canUpdate} className="contents">
-        <div className="rounded-lg bg-muted/50 px-4 py-3 text-sm">
+        {!linkedExhibition && <div className="rounded-lg bg-muted/50 px-4 py-3 text-sm">
           <span className="font-medium">{eventTypeLabel(event.eventType)}</span> · Event ID {event.id}
-        </div>
+        </div>}
+        {linkedExhibition && <h2 className="text-lg font-semibold">Visibility and times</h2>}
 
         <div className="grid gap-6 md:grid-cols-2">
           {!linkedExhibition && <>
@@ -284,6 +285,7 @@ export default function EditEvent() {
           </div>
 
           {!linkedExhibition && <div id="field-refund" className="space-y-2 md:col-span-2"><Label htmlFor="event-refund-policy">Refund policy</Label><Textarea id="event-refund-policy" value={form.refundPolicy} onChange={(e) => set("refundPolicy", e.target.value)} rows={3} /></div>}
+          {linkedExhibition && <h2 className="-mb-3 text-lg font-semibold md:col-span-2">Refunds</h2>}
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="event-refund-cutoff">Stop refund requests before the event (hours)</Label>
             <Input id="event-refund-cutoff" type="number" inputMode="numeric" min={0} max={720} step={1} className="max-w-40" placeholder="No cutoff" value={form.refundCutoffHours} onChange={(e) => set("refundCutoffHours", e.target.value)} aria-invalid={cutoffInvalid || undefined} aria-describedby="event-refund-cutoff-help" />
@@ -298,6 +300,14 @@ export default function EditEvent() {
         {canUpdate ? <Button onClick={submit} disabled={saving}>{saving ? "Saving..." : draftMode ? "Save draft" : "Save changes"} <Check className="ml-2 h-4 w-4" /></Button> : <span className="self-center text-sm text-muted-foreground">View only</span>}
       </div>
     </div>
+
+    {linkedExhibition && <div className="rounded-xl border border-border bg-card p-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 className="font-semibold">Pause or cancel</h2>
+        <p className="text-sm text-muted-foreground">Unpublish, pause, complete or cancel from the overview's More actions. You see who is affected before anything happens.</p>
+      </div>
+      <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}`}>Go to overview</Link></Button>
+    </div>}
   </div>;
 }
 

@@ -12,7 +12,7 @@ export interface EventKpi {
  * KPI tiles for the organizer event hub (UX review P1 #7). Money is shown only when the server
  * returned it (payment:view); gross and refunds are kept apart rather than mixed into one number.
  */
-export function eventKpis(summary: EventSummary): EventKpi[] {
+export function eventKpis(summary: EventSummary, totalStalls?: number): EventKpi[] {
   const sold = summary.tickets.sold;
   const tiles: EventKpi[] = [
     {
@@ -49,6 +49,7 @@ export function eventKpis(summary: EventSummary): EventKpi[] {
       key: "stalls",
       label: "Stalls booked",
       value: summary.exhibition.confirmedStallBookings.toLocaleString("en-IN"),
+      hint: totalStalls ? `of ${totalStalls.toLocaleString("en-IN")} stalls` : undefined,
     });
   }
   return tiles;
