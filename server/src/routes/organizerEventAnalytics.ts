@@ -64,7 +64,8 @@ router.get("/:id", async (req, res) => {
       where: { eventId: event.id },
       _count: { _all: true },
     }),
-    prisma.eventTicketCheckIn.count({ where: { eventId: event.id } }),
+    // Tickets checked in, not scans: a ticket let in on two days or zones counts once.
+    prisma.eventTicket.count({ where: { eventId: event.id, checkIns: { some: {} } } }),
     prisma.eventTicketType.findMany({
       where: { eventId: event.id },
       orderBy: { sortOrder: "asc" },

@@ -174,6 +174,35 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByText("Universal Event workspace")).toHaveCount(0);
   });
 
+  test("an exhibition's Exhibitors tab lists exhibitors, and its status is changed only through the exhibition", async ({ page }) => {
+    await login(page);
+    const LINKED_EVENT = "e2e-linked-event-001";
+    const LINKED_EXHIBITION = "e2e-linked-exhibition-001";
+
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/exhibitors`);
+    await expect(page.getByRole("heading", { name: "Exhibitors", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event Participants" })).toHaveCount(0);
+
+    // Details has no status dropdown: a status change always asks first, on the overview.
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/details`);
+    await expect(page.getByLabel("Exhibition name")).toBeVisible();
+    await expect(page.getByLabel("Status", { exact: true })).toHaveCount(0);
+
+    // The event route refuses a status change for an exhibition event, so pausing must go to the exhibition.
+    // The request is answered here, so the shared seed event is left as it was.
+    let sent: unknown = null;
+    await page.route(`**/api/exhibitions/${LINKED_EXHIBITION}`, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      sent = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ exhibition: { id: LINKED_EXHIBITION } }) });
+    });
+    await page.goto(`/organizer/events/${LINKED_EVENT}`);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Pause event" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /Pause/ }).click();
+    await expect.poll(() => sent).toEqual({ status: "paused" });
+  });
+
   test("hides event edit and lifecycle actions from read-only organizer roles", async ({ page }) => {
     await login(page, "org1.scanner@eventpass.test");
     await page.goto(`/organizer/events/${EVENT_ID}`);

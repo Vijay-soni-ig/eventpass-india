@@ -40,7 +40,7 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
     { label: "Content", to: `${base}/content`, show: true },
     { label: "Applications", to: `${base}/applications`, show: hasOrganizerPermission(roles, "exhibitionExhibitor:view") },
     { label: "Floor plan", to: `${base}/floor-plan`, show: hasOrganizerPermission(roles, "stall:manage") },
-    { label: "Exhibitors", to: `${base}/participants`, show: hasOrganizerPermission(roles, "exhibition:update") },
+    { label: "Exhibitors", to: `${base}/exhibitors`, show: hasOrganizerPermission(roles, "exhibitionExhibitor:view") },
     {
       label: "Participants",
       to: `${hub}/participants`,

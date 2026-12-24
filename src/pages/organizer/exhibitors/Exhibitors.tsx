@@ -130,7 +130,8 @@ function NextStep({ row, permissions }: { row: ExhibitorListRow; permissions: Pe
   return null;
 }
 
-export default function OrganizerExhibitors() {
+/** All exhibitors, or one exhibition's when it is shown as that exhibition's Exhibitors tab. */
+export default function OrganizerExhibitors({ exhibitionId }: { exhibitionId?: string }) {
   const { user } = useAuth();
   const canManage = hasOrganizerPermission(user?.roles, "exhibitionExhibitor:manage");
   const canManageEvents = hasOrganizerPermission(user?.roles, "eventExhibitor:manage");
@@ -139,7 +140,7 @@ export default function OrganizerExhibitors() {
   const { rows, events, isLoading, isError, refetch } = useOrganizerExhibitorsOverview();
   const [searchParams, setSearchParams] = useSearchParams();
   // `?event=exhibition:<id>` or `?event=event:<id>`; older `?exhibitionId=` links still work.
-  const eventFilter = visitorEventFromParams(searchParams);
+  const eventFilter = exhibitionId ? `exhibition:${exhibitionId}` : visitorEventFromParams(searchParams);
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState<ExhibitorStage>("all");
   const [page, setPage] = useState(1);
@@ -175,6 +176,18 @@ export default function OrganizerExhibitors() {
 
   return (
     <div className="space-y-6">
+      {exhibitionId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">Exhibitors</h2>
+            <p className="text-sm text-muted-foreground">Businesses that applied or booked a stall at this exhibition</p>
+          </div>
+          <Button variant="outline" onClick={handleExport} disabled={filteredRows.length === 0} title={filteredRows.length === 0 ? "No exhibitors to export" : "Export the exhibitors in this list"}>
+          <Download className="w-4 h-4 mr-2" />
+          Export
+        </Button>
+        </div>
+      ) : (
       <PageHeader
         title="Exhibitors"
         description="Exhibitor applications and bookings across your exhibitions and events"
@@ -185,13 +198,14 @@ export default function OrganizerExhibitors() {
           </Button>
         }
       />
+      )}
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Search exhibitors by business or stall" placeholder="Search by business or stall..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <Select value={eventFilter} onValueChange={setEventFilter}>
+        {!exhibitionId && <Select value={eventFilter} onValueChange={setEventFilter}>
           <SelectTrigger aria-label="Filter by event" className="sm:w-64">
             <SelectValue placeholder="All events" />
           </SelectTrigger>
@@ -201,7 +215,7 @@ export default function OrganizerExhibitors() {
               <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
             ))}
           </SelectContent>
-        </Select>
+        </Select>}
       </div>
 
       {isLoading ? (
@@ -231,8 +245,8 @@ export default function OrganizerExhibitors() {
           {filteredRows.length === 0 ? (
             <EmptyState
               icon={Building2}
-              title={rows.length === 0 ? "No exhibitor applications yet" : "No exhibitors match your filters"}
-              description={rows.length === 0 ? "Applications appear here once exhibitors apply to your exhibitions and events." : "Try another search, status or event."}
+              title={eventRows.length === 0 ? "No exhibitor applications yet" : "No exhibitors match your filters"}
+              description={rows.length === 0 ? "Applications appear here once exhibitors apply to your exhibitions and events." : exhibitionId && eventRows.length === 0 ? "Exhibitors appear here once they apply to this exhibition." : "Try another search, status or event."}
             />
           ) : (
             <div className="bg-card border border-border rounded-xl overflow-hidden">

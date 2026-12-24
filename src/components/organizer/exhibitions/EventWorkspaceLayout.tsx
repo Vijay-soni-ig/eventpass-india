@@ -35,6 +35,7 @@ const SECTION_LABELS: Record<EventWorkspaceSection, string> = {
   content: "Content",
   applications: "Applications",
   "floor-plan": "Floor Plan",
+  exhibitors: "Exhibitors",
   participants: "Participants",
   tickets: "Tickets",
   attendees: "Attendees",

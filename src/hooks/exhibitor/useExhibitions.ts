@@ -110,6 +110,9 @@ export function useUpdateExhibition() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
       queryClient.invalidateQueries({ queryKey: ["exhibitions", variables.id] });
+      // The linked event mirrors these fields, so its pages must reload too.
+      queryClient.invalidateQueries({ queryKey: ["event"] });
+      queryClient.invalidateQueries({ queryKey: ["events"] });
     },
   });
 }
