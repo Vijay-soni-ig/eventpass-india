@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import ShareEventLinks from "@/components/organizer/ShareEventLinks";
 import { EventSeriesManager } from "@/components/organizer/EventSeriesManager";
 import SocialShareKit from "@/components/organizer/SocialShareKit";
+import ExhibitionNextSteps from "@/components/organizer/events/ExhibitionNextSteps";
 import EventKpiTiles from "@/components/organizer/events/EventKpiTiles";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
@@ -172,8 +173,11 @@ export default function UniversalEventOverview() {
         actions={<>
           {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <SocialShareKit event={{ id: event.id, title: event.title, description: event.description, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, venue: event.venue, city: event.city, coverImageUrl: event.coverImageUrl, category: event.category?.name ?? null, online: event.attendanceMode === "ONLINE" }} />}
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} exhibitorsEnabled={(modulesQuery.data ?? []).some((module) => module.enabled && module.moduleType === "EXHIBITORS")} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
+          {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <Button asChild variant="outline">
+            <a href={`/event/${event.id}`} target="_blank" rel="noopener noreferrer">View page <ExternalLink className="ml-2 h-4 w-4" aria-hidden="true" /></a>
+          </Button>}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
-            <Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : `/organizer/events/${event.id}/edit`}>Edit event <ExternalLink className="ml-2 h-4 w-4" /></Link>
+            <Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : `/organizer/events/${event.id}/edit`}>Edit event <Pencil className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
           </Button>}
           {canDelete && !event.archivedAt && <Button variant="ghost" className="text-destructive" onClick={async () => {
             const ok = await confirm({
@@ -209,20 +213,23 @@ export default function UniversalEventOverview() {
 
       {event.status === "CANCELLED" && <EventCancellationStatus eventId={event.id} canRetry={canCancel} />}
 
-      {!event.archivedAt && <EventKpiTiles eventId={event.id} />}
+      {!event.archivedAt && exhibitionId && event.status !== "CANCELLED" && event.status !== "COMPLETED" && <ExhibitionNextSteps exhibitionId={exhibitionId} draft={isDraft(event)} />}
 
-      {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, "exhibition:create")} />}
+      {!event.archivedAt && <EventKpiTiles eventId={event.id} exhibitionId={exhibitionId} />}
 
-      <Card>
-        <CardHeader><CardTitle>Enabled modules</CardTitle></CardHeader>
-        <CardContent>
-          {event.archivedAt ? <p className="text-sm text-muted-foreground">Module access is unavailable while this event is archived.</p> :
-            modulesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading modules...</p> :
-            modulesQuery.isError ? <div role="alert" className="space-y-3"><p className="text-sm text-destructive">Could not load event modules.</p><Button variant="outline" onClick={() => modulesQuery.refetch()} disabled={modulesQuery.isFetching}>{modulesQuery.isFetching ? "Retrying..." : "Try again"}</Button></div> :
-            enabledModules.length === 0 ? <p className="text-sm text-muted-foreground">No optional modules are enabled yet.</p> :
-            <div className="flex flex-wrap gap-2">{enabledModules.map((module) => <Badge key={module.moduleType} variant="secondary">{MODULE_LABELS[module.moduleType] ?? module.moduleType}</Badge>)}</div>}
-        </CardContent>
-      </Card>
+
+      {!event.exhibition && (
+        <Card>
+          <CardHeader><CardTitle>Enabled modules</CardTitle></CardHeader>
+          <CardContent>
+            {event.archivedAt ? <p className="text-sm text-muted-foreground">Module access is unavailable while this event is archived.</p> :
+              modulesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading modules...</p> :
+              modulesQuery.isError ? <div role="alert" className="space-y-3"><p className="text-sm text-destructive">Could not load event modules.</p><Button variant="outline" onClick={() => modulesQuery.refetch()} disabled={modulesQuery.isFetching}>{modulesQuery.isFetching ? "Retrying..." : "Try again"}</Button></div> :
+              enabledModules.length === 0 ? <p className="text-sm text-muted-foreground">No optional modules are enabled yet.</p> :
+              <div className="flex flex-wrap gap-2">{enabledModules.map((module) => <Badge key={module.moduleType} variant="secondary">{MODULE_LABELS[module.moduleType] ?? module.moduleType}</Badge>)}</div>}
+          </CardContent>
+        </Card>
+      )}
 
       {!event.archivedAt && <div className="flex flex-wrap gap-3">
         {canUpdate && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED" && (
@@ -247,7 +254,7 @@ export default function UniversalEventOverview() {
           <Button asChild variant="outline"><Link to={`/event/${event.id}/register`}>Preview registration</Link></Button>}
         {enabledModules.some((module) => module.moduleType === "TICKETING") &&
           <Button asChild variant="outline"><Link to={`/event/${event.id}/tickets`}>Preview ticketing</Link></Button>}
-        {participantsEnabled && <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage participants</Link></Button>}
+        {participantsEnabled && !event.exhibition && <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage participants</Link></Button>}
         {/* Lifecycle changes are rare and consequential, so they sit in a menu, not as a row of buttons.
             Allowed transitions mirror ALLOWED_EVENT_STATUS_TRANSITIONS in server/src/routes/events.ts. */}
         {canUpdate && (event.status === "PUBLISHED" || (event.status === "PAUSED" && canCancel)) && (
@@ -265,6 +272,8 @@ export default function UniversalEventOverview() {
           </DropdownMenu>
         )}
       </div>}
+      {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, "exhibition:create")} />}
+
       {event.archivedAt && (
         <Card className="border-destructive/40">
           <CardContent className="pt-6 text-sm text-muted-foreground">
