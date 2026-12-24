@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
 import { MENU_PATH } from "@/components/dashboard/MobileNavigation";
+import type { TabGroup } from "@/lib/navTabs";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
@@ -44,6 +45,24 @@ const allNavItems: NavItem[] = [
   { label: "Analytics", icon: BarChart3, path: "/exhibitor-dashboard/analytics", permission: "lead:view" },
   { label: "Support", icon: LifeBuoy, path: "/exhibitor-dashboard/support", permission: "exhibitorBusiness:view" },
   { label: "Settings", icon: Settings, path: "/exhibitor-dashboard/settings" },
+];
+
+// One menu item per area; the pages inside it are tabs.
+const TAB_GROUPS: TabGroup[] = [
+  { label: "My business", members: [
+    { label: "Profile", path: "/exhibitor-dashboard/business" },
+    { label: "KYC verification", path: "/exhibitor-dashboard/kyc" },
+    { label: "Documents", path: "/exhibitor-dashboard/documents" },
+  ] },
+  { label: "My bookings", members: [
+    { label: "Bookings", path: "/exhibitor-dashboard/participations" },
+    { label: "Stalls", path: "/exhibitor-dashboard/stalls" },
+    { label: "Sales", path: "/exhibitor-dashboard/sales" },
+  ] },
+  { label: "Leads", members: [
+    { label: "All leads", path: "/exhibitor-dashboard/leads" },
+    { label: "Analytics", path: "/exhibitor-dashboard/analytics" },
+  ] },
 ];
 
 // Phone bottom bar: the everyday destinations, with scanning in the middle. "More" opens the
@@ -141,6 +160,7 @@ export function DashboardLayout() {
       )}
       <Shell
         navItems={navItems}
+        tabGroups={TAB_GROUPS}
         mobileNavItems={mobileNavItems}
         homePath={HOME_PATH}
         brandLabel="ExhibitTix Exhibitor"
