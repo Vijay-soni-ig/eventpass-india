@@ -5,7 +5,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { financialMutationRateLimit } from "../middleware/rateLimit";
 import { isPlatformAdmin, organizerIdsWithPermission } from "../lib/access";
-import { can, organizerRoleToRole, type Permission } from "../lib/permissions";
+import { can, type Permission, organizerCan } from "../lib/permissions";
 import { lockOrganizerForEntitlement } from "../lib/entitlementService";
 import { applyPaymentOutcome } from "../lib/paymentService";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
@@ -55,9 +55,9 @@ async function lockAndCheckOrganizerPaymentPermission(
       status: "active",
       organizer: { suspended: false },
     },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  return Boolean(membership && can(organizerRoleToRole(membership.role), permission));
+  return Boolean(membership && organizerCan(membership, permission));
 }
 
 async function withLockedOrganizerPaymentPermission<T>(

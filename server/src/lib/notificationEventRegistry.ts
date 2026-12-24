@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import type { NotificationChannel } from "./notificationOutboxService";
 import { getNotificationTemplate } from "./notificationTemplates";
-import { can, organizerRoleToRole } from "./permissions";
+import { organizerCan, exhibitorCan } from "./permissions";
 
 export interface ResolvedNotificationRecipient {
   userId: string;
@@ -127,13 +127,13 @@ async function resolveExhibitorKycRecipients(
     select: {
       ownerId: true,
       memberships: {
-        where: { status: "active", role: { in: ["owner", "admin"] }, user: { suspended: false } },
-        select: { userId: true },
+        where: { status: "active", user: { suspended: false } },
+        select: { userId: true, role: true, customPermissions: true },
       },
     },
   });
   if (!business) return [];
-  const ids = new Set([business.ownerId, ...business.memberships.map((membership) => membership.userId).filter((id): id is string => Boolean(id))]);
+  const ids = new Set([business.ownerId, ...business.memberships.filter((membership) => exhibitorCan(membership, "exhibitorBusiness:manage")).map((membership) => membership.userId).filter((id): id is string => Boolean(id))]);
   const users = await prisma.user.findMany({ where: { id: { in: [...ids] }, suspended: false }, select: { id: true } });
   return users.map((user) => ({ userId: user.id, channels: ["IN_APP", "EMAIL", "PUSH"] as NotificationChannel[] }));
 }
@@ -152,9 +152,8 @@ async function resolveOrganizerParticipationRecipients(
             select: {
               suspended: true,
               memberships: {
-                // These are exactly the organizer roles granted application-management permission.
-                where: { status: "active", role: { in: ["owner", "admin", "operations"] }, user: { suspended: false } },
-                select: { userId: true },
+                where: { status: "active", user: { suspended: false } },
+                select: { userId: true, role: true, customPermissions: true },
               },
             },
           },
@@ -165,7 +164,7 @@ async function resolveOrganizerParticipationRecipients(
   const organizer = participation?.exhibition.organizer;
   if (!organizer || organizer.suspended) return [];
   const candidateIds = [...new Set(
-    organizer.memberships.map((membership) => membership.userId).filter((id): id is string => Boolean(id)),
+    organizer.memberships.filter((membership) => organizerCan(membership, "exhibitionExhibitor:manage")).map((membership) => membership.userId).filter((id): id is string => Boolean(id)),
   )];
   if (candidateIds.length === 0) return [];
   const users = await prisma.user.findMany({
@@ -187,8 +186,8 @@ async function resolveExhibitorParticipationRecipients(
           ownerId: true,
           suspended: true,
           memberships: {
-            where: { status: "active", role: { in: ["owner", "admin"] }, user: { suspended: false } },
-            select: { userId: true },
+            where: { status: "active", user: { suspended: false } },
+            select: { userId: true, role: true, customPermissions: true },
           },
         },
       },
@@ -198,7 +197,7 @@ async function resolveExhibitorParticipationRecipients(
   if (!business || business.suspended) return [];
   const candidateIds = [...new Set([
     business.ownerId,
-    ...business.memberships.map((membership) => membership.userId),
+    ...business.memberships.filter((membership) => exhibitorCan(membership, "exhibitionExhibitor:manage")).map((membership) => membership.userId),
   ].filter((id): id is string => Boolean(id)))];
   const users = await prisma.user.findMany({
     where: { id: { in: candidateIds }, suspended: false },
@@ -303,10 +302,10 @@ async function resolveRefundRequestedRecipients(payload: Record<string, unknown>
   if (!organizerId) return [];
   const organizer = await prisma.organizer.findUnique({
     where: { id: organizerId },
-    select: { suspended: true, memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true } } },
+    select: { suspended: true, memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true, customPermissions: true } } },
   });
   if (!organizer || organizer.suspended) return [];
-  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && can(organizerRoleToRole(m.role), "payment:manage")).map((m) => m.userId as string))];
+  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && organizerCan(m, "payment:manage")).map((m) => m.userId as string))];
   return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 
@@ -315,9 +314,9 @@ export async function broadcastRecipientUserIds(audience: string): Promise<strin
   if (audience === "organizers") {
     const members = await prisma.organizerMembership.findMany({
       where: { status: "active", userId: { not: null }, user: { suspended: false }, organizer: { suspended: false } },
-      select: { userId: true, role: true },
+      select: { userId: true, role: true, customPermissions: true },
     });
-    return [...new Set(members.filter((m) => can(organizerRoleToRole(m.role), "event:update")).map((m) => m.userId as string))];
+    return [...new Set(members.filter((m) => organizerCan(m, "event:update")).map((m) => m.userId as string))];
   }
   if (audience === "exhibitors") {
     const members = await prisma.exhibitorMembership.findMany({
@@ -341,10 +340,10 @@ async function resolveEventModerationRecipients(payload: Record<string, unknown>
   if (!organizerId) return [];
   const organizer = await prisma.organizer.findUnique({
     where: { id: organizerId },
-    select: { memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true } } },
+    select: { memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true, customPermissions: true } } },
   });
   if (!organizer) return [];
-  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && can(organizerRoleToRole(m.role), "event:update")).map((m) => m.userId as string))];
+  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && organizerCan(m, "event:update")).map((m) => m.userId as string))];
   return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 
@@ -354,10 +353,10 @@ async function resolvePayoutRecipients(payload: Record<string, unknown>): Promis
   if (!organizerId) return [];
   const organizer = await prisma.organizer.findUnique({
     where: { id: organizerId },
-    select: { memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true } } },
+    select: { memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true, customPermissions: true } } },
   });
   if (!organizer) return [];
-  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && can(organizerRoleToRole(m.role), "payment:manage")).map((m) => m.userId as string))];
+  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && organizerCan(m, "payment:manage")).map((m) => m.userId as string))];
   return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 

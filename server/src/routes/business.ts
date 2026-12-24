@@ -7,7 +7,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
 import { uploadLogo, fileUrl, handleUpload } from "../middleware/upload";
 import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatformAdmin } from "../lib/access";
-import { can, exhibitorRoleToRole } from "../lib/permissions";
+import { can, exhibitorCan } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
@@ -65,9 +65,9 @@ async function updateBusinessForManager(
           status: "active",
           business: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(exhibitorRoleToRole(membership.role), "exhibitorBusiness:manage")) {
+      if (!membership || !exhibitorCan(membership, "exhibitorBusiness:manage")) {
         throw new Error("Business management permission changed; refresh and try again");
       }
     }
@@ -129,16 +129,16 @@ router.get("/", async (req, res) => {
               status: "active",
               business: { suspended: false },
             },
-            select: { role: true },
+            select: { role: true, customPermissions: true },
           });
-          if (!membership || !can(exhibitorRoleToRole(membership.role), "exhibitorBusiness:view")) {
+          if (!membership || !exhibitorCan(membership, "exhibitorBusiness:view")) {
             return null;
           }
 
           const currentBusiness = await tx.exhibitorBusiness.findUnique({ where: { id: selectedBusinessId } });
           if (!currentBusiness) return null;
 
-          if (!can(exhibitorRoleToRole(membership.role), "exhibitorBusiness:manage")) {
+          if (!exhibitorCan(membership, "exhibitorBusiness:manage")) {
             for (const field of BANK_AND_TAX_FIELDS) {
               (currentBusiness as Record<string, unknown>)[field] = null;
             }

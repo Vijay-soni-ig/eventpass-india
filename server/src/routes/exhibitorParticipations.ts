@@ -4,7 +4,7 @@ import { buyerOrder, buyerPayment } from "../lib/buyerPayment";
 import { canReserveDespiteHold } from "../lib/stallHolds";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { can, exhibitorRoleToRole } from "../lib/permissions";
+import { can, exhibitorCan } from "../lib/permissions";
 import type { Permission } from "../lib/permissions";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
@@ -48,10 +48,10 @@ async function lockAndCheckExhibitorManage(
       status: "active",
       business: { suspended: false },
     },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
 
-  return !!membership && can(exhibitorRoleToRole(membership.role), "exhibitionExhibitor:manage");
+  return !!membership && exhibitorCan(membership, "exhibitionExhibitor:manage");
 }
 
 /**
@@ -81,9 +81,9 @@ async function withExhibitorReadPermission<T>(
           status: "active",
           business: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (membership && can(exhibitorRoleToRole(membership.role), permission)) {
+      if (membership && exhibitorCan(membership, permission)) {
         authorizedBusinessIds.push(businessId);
       }
     }

@@ -8,7 +8,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { uploadOrganizerLogo, uploadOrganizerCover, fileUrl, handleUpload } from "../middleware/upload";
 import { profileMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
 import { hasAnyOrganizerMembership } from "../lib/access";
-import { can, organizerRoleToRole } from "../lib/permissions";
+import { can, organizerCan } from "../lib/permissions";
 import { resolveOrganizerId } from "../lib/organizer";
 import { logAudit } from "../lib/audit";
 import { isOrganizerActivationComplete } from "../lib/onboarding";
@@ -28,10 +28,10 @@ import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
 async function profileOrganizer(user: User): Promise<{ organizerId: string; canManage: boolean } | null> {
   const memberships = await prisma.organizerMembership.findMany({
     where: { userId: user.id, status: "active", organizer: { suspended: false } },
-    select: { organizerId: true, role: true },
+    select: { organizerId: true, role: true, customPermissions: true },
     orderBy: [{ createdAt: "asc" }, { organizerId: "asc" }],
   });
-  const manageable = memberships.find((membership) => can(organizerRoleToRole(membership.role), "organizerProfile:manage"));
+  const manageable = memberships.find((membership) => organizerCan(membership, "organizerProfile:manage"));
   if (manageable) return { organizerId: manageable.organizerId, canManage: true };
   return memberships[0] ? { organizerId: memberships[0].organizerId, canManage: false } : null;
 }

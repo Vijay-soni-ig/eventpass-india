@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { can, hasOrganizerPermission } from "@/lib/permissions";
+import { hasOrganizerPermission, memberCan } from "@/lib/permissions";
 import { api } from "@/lib/apiClient";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -33,7 +33,7 @@ export default function VenueManagement() {
   const canView = hasOrganizerPermission(user?.roles, "venue:view");
   const canManage = hasOrganizerPermission(user?.roles, "venue:manage");
   // Organizations this person can manage venues for; with more than one, the add form asks which.
-  const organizers = useMemo(() => (user?.roles.organizer ?? []).filter((m) => can(m.role, "venue:manage")), [user]);
+  const organizers = useMemo(() => (user?.roles.organizer ?? []).filter((m) => memberCan(m, "venue:manage")), [user]);
 
   const [tab, setTab] = useState<Tab>("active");
   const [searchInput, setSearchInput] = useState("");

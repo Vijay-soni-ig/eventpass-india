@@ -16,7 +16,7 @@ import { copyExhibitionInTx } from "../lib/exhibitionDuplicate";
 import { exhibitionMutationRateLimit } from "../middleware/rateLimit";
 import { resolveOrganizerId } from "../lib/organizer";
 import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
-import { can, organizerRoleToRole } from "../lib/permissions";
+import { can, organizerCan } from "../lib/permissions";
 import { dateString } from "../lib/validation";
 import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
 import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
@@ -1823,9 +1823,9 @@ router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, asyn
             status: "active",
             organizer: { suspended: false },
           },
-          select: { role: true },
+          select: { role: true, customPermissions: true },
         });
-        if (!currentMembership || !can(organizerRoleToRole(currentMembership.role), "exhibitionExhibitor:manage")) {
+        if (!currentMembership || !organizerCan(currentMembership, "exhibitionExhibitor:manage")) {
           return { kind: "forbidden" as const };
         }
       }

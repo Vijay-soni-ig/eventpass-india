@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
-import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, RotateCcw } from "lucide-react";
+import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,10 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
+import { EditAccessDialog } from "@/components/team/EditAccessDialog";
+import { PermissionPicker, usePermissionOptions } from "@/components/team/PermissionPicker";
+import { EXHIBITOR_PERMISSION_GROUPS } from "@/components/team/permissionCatalogue";
+import type { Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
@@ -78,6 +82,10 @@ export default function TeamRoles() {
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<ExhibitorRole | "">("");
+  const [invitePermissions, setInvitePermissions] = useState<Permission[] | null>(null);
+  const [editing, setEditing] = useState<ExhibitorMembership | null>(null);
+  const permissionOptions = usePermissionOptions("exhibitor").data;
+  const yourPermissions = user?.roles?.exhibitor.find((membership) => membership.exhibitorBusinessId === business?.id)?.permissions;
   const [memberToRemove, setMemberToRemove] = useState<{ id: string; email: string | null } | null>(null);
 
   const handleInvite = () => {
@@ -86,13 +94,14 @@ export default function TeamRoles() {
       return;
     }
     inviteMember.mutate(
-      { invitedEmail: inviteEmail, role: inviteRole },
+      { invitedEmail: inviteEmail, role: inviteRole, permissions: invitePermissions },
       {
         onSuccess: () => {
           toast.success("Invitation sent. It expires in 7 days.");
           setIsInviteOpen(false);
           setInviteEmail("");
           setInviteRole("");
+          setInvitePermissions(null);
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to invite member"),
       }
@@ -124,7 +133,7 @@ export default function TeamRoles() {
     return <div className="space-y-4"><Link to="/exhibitor-dashboard/business" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">← Back to My Business</Link><div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Choose an active business from the selector above to manage its team.</div></div>;
   }
   if (!canManage) {
-    return <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Only business owners and administrators can view or manage team members.</div>;
+    return <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">You don't have access to manage this team. Ask a business owner or administrator.</div>;
   }
 
   return (
@@ -142,7 +151,7 @@ export default function TeamRoles() {
                 Invite member
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Invite team member</DialogTitle>
               </DialogHeader>
@@ -159,7 +168,7 @@ export default function TeamRoles() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="exhibitor-team-invite-role">Role</Label>
-                  <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as ExhibitorRole)}>
+                  <Select value={inviteRole} onValueChange={(v) => { setInviteRole(v as ExhibitorRole); setInvitePermissions(null); }}>
                     <SelectTrigger id="exhibitor-team-invite-role" aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
@@ -172,6 +181,15 @@ export default function TeamRoles() {
                     </SelectContent>
                   </Select>
                 </div>
+                {inviteRole && permissionOptions && (
+                  <PermissionPicker
+                    groups={EXHIBITOR_PERMISSION_GROUPS}
+                    roleDefaults={permissionOptions.roles[inviteRole] ?? []}
+                    yourPermissions={yourPermissions}
+                    value={invitePermissions}
+                    onChange={setInvitePermissions}
+                  />
+                )}
                 <div className="flex justify-end gap-3 pt-4">
                   <Button variant="outline" onClick={() => setIsInviteOpen(false)}>
                     Cancel
@@ -253,7 +271,7 @@ export default function TeamRoles() {
                 </div>
                 <div className="flex items-center gap-3 flex-wrap justify-end">
                   <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
-                    {roleLabels[member.role]}
+                    {roleLabels[member.role]}{member.customPermissions ? " (custom)" : ""}
                   </span>
                   <StatusBadge status={invitationExpired ? "expired" : member.status} />
                   {canManage && member.status === "invited" && member.invitedEmail && (
@@ -278,6 +296,10 @@ export default function TeamRoles() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEditing(member)}>
+                          <SlidersHorizontal className="w-4 h-4 mr-2" />
+                          Edit access
+                        </DropdownMenuItem>
                         {invitableRoles
                           .filter((r) => r !== member.role)
                           .map((role) => (
@@ -301,6 +323,29 @@ export default function TeamRoles() {
           </div>
         )}
       </div>
+
+      {editing && (
+        <EditAccessDialog
+          key={editing.id}
+          name={memberEmail(editing) ?? "Team member"}
+          initialRole={editing.role}
+          initialPermissions={editing.customPermissions ?? null}
+          roles={invitableRoles}
+          roleLabels={roleLabels}
+          groups={EXHIBITOR_PERMISSION_GROUPS}
+          options={permissionOptions}
+          yourPermissions={yourPermissions}
+          pending={updateMember.isPending}
+          onClose={() => setEditing(null)}
+          onSave={(role, permissions) => updateMember.mutate(
+            { id: editing.id, role, permissions },
+            {
+              onSuccess: () => { toast.success("Access updated"); setEditing(null); },
+              onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update access"),
+            }
+          )}
+        />
+      )}
 
       <AlertDialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null); }}>
         <AlertDialogContent>

@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { can, organizerRoleToRole, exhibitorRoleToRole, type Permission } from "./permissions";
+import { organizerCan, exhibitorCan, organizerPermissions, exhibitorPermissions, organizerRoleToRole, exhibitorRoleToRole, type Permission } from "./permissions";
 import type { User } from "@prisma/client";
 
 export function isPlatformAdmin(user: User): boolean {
@@ -23,9 +23,9 @@ export async function organizerIdsWithPermission(user: User, permission: Permiss
     // a cosmetic flag. Their membership rows are untouched (so reactivating
     // restores exactly what they had), only resolution is blocked.
     where: { userId: user.id, status: "active", organizer: { suspended: false } },
-    select: { organizerId: true, role: true },
+    select: { organizerId: true, role: true, customPermissions: true },
   });
-  return memberships.filter((m) => can(organizerRoleToRole(m.role), permission)).map((m) => m.organizerId);
+  return memberships.filter((m) => organizerCan(m, permission)).map((m) => m.organizerId);
 }
 
 /** Same idea, scoped to ExhibitorBusiness / ExhibitorMembership. */
@@ -39,9 +39,9 @@ export async function exhibitorBusinessIdsWithPermission(user: User, permission:
     // mirrors organizerIdsWithPermission's identical suspended-organizer
     // check above.
     where: { userId: user.id, status: "active", business: { suspended: false } },
-    select: { exhibitorBusinessId: true, role: true },
+    select: { exhibitorBusinessId: true, role: true, customPermissions: true },
   });
-  return memberships.filter((m) => can(exhibitorRoleToRole(m.role), permission)).map((m) => m.exhibitorBusinessId);
+  return memberships.filter((m) => exhibitorCan(m, permission)).map((m) => m.exhibitorBusinessId);
 }
 
 // Deliberately NOT filtered by organizer.suspended — this answers "does the
@@ -76,13 +76,13 @@ export async function getRoleContext(user: User) {
   const [organizerMemberships, exhibitorMemberships] = await Promise.all([
     prisma.organizerMembership.findMany({
       where: { userId: user.id, status: "active", organizer: { suspended: false } },
-      select: { organizerId: true, role: true, organizer: { select: { name: true } } },
+      select: { organizerId: true, role: true, customPermissions: true, organizer: { select: { name: true } } },
       // Oldest first, so screens that act on "your first organizer" always mean the same one.
       orderBy: [{ createdAt: "asc" }, { organizerId: "asc" }],
     }),
     prisma.exhibitorMembership.findMany({
       where: { userId: user.id, status: "active", business: { suspended: false } },
-      select: { exhibitorBusinessId: true, role: true, business: { select: { companyName: true } } },
+      select: { exhibitorBusinessId: true, role: true, customPermissions: true, business: { select: { companyName: true } } },
       orderBy: [{ createdAt: "asc" }, { exhibitorBusinessId: "asc" }],
     }),
   ]);
@@ -93,11 +93,13 @@ export async function getRoleContext(user: User) {
       organizerId: m.organizerId,
       name: m.organizer.name,
       role: organizerRoleToRole(m.role),
+      permissions: organizerPermissions(m),
     })),
     exhibitor: exhibitorMemberships.map((m) => ({
       exhibitorBusinessId: m.exhibitorBusinessId,
       name: m.business.companyName,
       role: exhibitorRoleToRole(m.role),
+      permissions: exhibitorPermissions(m),
     })),
   };
 }

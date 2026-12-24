@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { can } from "@/lib/permissions";
+import { memberCan } from "@/lib/permissions";
 import { api } from "@/lib/apiClient";
 import { VenueForm, emptyVenueForm, validateVenueForm, venuePayload, type VenueFormValues } from "./VenueForm";
 import type { SavedVenue } from "./VenuePicker";
@@ -19,7 +19,7 @@ interface Props {
 export function AddVenueDialog({ open, onOpenChange, onCreated }: Props) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const organizers = useMemo(() => (user?.roles.organizer ?? []).filter((m) => can(m.role, "venue:manage")), [user]);
+  const organizers = useMemo(() => (user?.roles.organizer ?? []).filter((m) => memberCan(m, "venue:manage")), [user]);
   const [form, setForm] = useState<VenueFormValues>(() => emptyVenueForm(organizers.length === 1 ? organizers[0].organizerId : ""));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);

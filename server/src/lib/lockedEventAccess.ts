@@ -1,7 +1,7 @@
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { isPlatformAdmin } from "./access";
-import { can, organizerRoleToRole, type Permission } from "./permissions";
+import { type Permission, organizerCan } from "./permissions";
 import { lockOrganizerForEntitlement } from "./entitlementService";
 
 type EventPermission = Extract<Permission, "event:view" | "event:update" | "scanner:use" | "ticketType:manage">;
@@ -48,9 +48,9 @@ export async function withLockedEventAccess<T>(
           status: "active",
           organizer: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(organizerRoleToRole(membership.role), permission)) return null;
+      if (!membership || !organizerCan(membership, permission)) return null;
     }
 
     return work(tx, event);
