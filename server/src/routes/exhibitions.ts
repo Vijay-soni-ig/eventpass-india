@@ -1,4 +1,5 @@
 import { notifyScheduleChange } from "../lib/eventScheduleChange";
+import { isWithinSaleWindow } from "../lib/eventTicketHolds";
 import { compareStallCodes } from "../lib/stallCodes";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { createHash } from "node:crypto";
@@ -264,7 +265,15 @@ const ticketInput = z.object({
   quantity: z.number().int().nonnegative(),
   taxPercent: z.number().nonnegative().default(0),
   visible: z.boolean().default(true),
+  description: z.string().trim().max(2000).nullable().optional(),
+  saleStartsAt: z.string().datetime().nullable().optional(),
+  saleEndsAt: z.string().datetime().nullable().optional(),
 });
+
+/** A sale window that closes before it opens would never sell. */
+function saleWindowError(start?: string | Date | null, end?: string | Date | null) {
+  return start && end && new Date(start).getTime() >= new Date(end).getTime() ? "Sale end must be after sale start" : null;
+}
 
 const stallInput = z.object({
   code: z.string().optional(),
@@ -311,6 +320,8 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
     return res.status(403).json({ error: "New exhibition creation is temporarily disabled." });
   }
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  const badWindow = parsed.data.ticketTypes.map((t) => saleWindowError(t.saleStartsAt, t.saleEndsAt)).find(Boolean);
+  if (badWindow) return res.status(400).json({ error: badWindow });
   const { ticketTypes, stalls, startDate, endDate, venueId, seoTitle, seoDescription, seoImageUrl, ...rest } = parsed.data;
   const resolvedStartDate = startDate ? new Date(startDate) : null;
   const resolvedEndDate = endDate ? new Date(endDate) : null;
@@ -998,6 +1009,8 @@ router.post("/:id/tickets", exhibitionMutationRateLimit, async (req, res) => {
 
   const parsed = ticketInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const windowError = saleWindowError(parsed.data.saleStartsAt, parsed.data.saleEndsAt);
+  if (windowError) return res.status(400).json({ error: windowError });
 
   const ticket = await prisma.$transaction(async (tx) => {
     if (existing.eventId) {
@@ -1025,6 +1038,12 @@ router.put("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req, re
     await tx.$queryRaw`SELECT "id" FROM "ticket_types" WHERE "id" = ${req.params.ticketId} AND "exhibitionId" = ${existing.id} FOR UPDATE`;
     const before = await tx.ticketType.findUnique({ where: { id: req.params.ticketId, exhibitionId: existing.id } });
     if (!before) return { kind: "not_found" as const };
+    // Checked against what is already saved, so changing one end can't cross the other.
+    const windowError = saleWindowError(
+      parsed.data.saleStartsAt === undefined ? before.saleStartsAt : parsed.data.saleStartsAt,
+      parsed.data.saleEndsAt === undefined ? before.saleEndsAt : parsed.data.saleEndsAt,
+    );
+    if (windowError) return { kind: "bad_window" as const, message: windowError };
     // Tickets already sold can't be taken back by lowering the quantity.
     if (parsed.data.quantity !== undefined && parsed.data.quantity < before.quantity) {
       const sold = await exhibitionTicketTypeSold(before.id);
@@ -1038,6 +1057,7 @@ router.put("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req, re
     return { kind: "ok" as const, before, ticket };
   });
   if (result.kind === "not_found") return res.status(404).json({ error: "Ticket type not found" });
+  if (result.kind === "bad_window") return res.status(400).json({ error: result.message });
   if (result.kind === "below_sold") {
     return res.status(409).json({
       error: `${result.sold} ${result.sold === 1 ? "ticket is" : "tickets are"} already sold, so the quantity can't go below ${result.sold}.`,
@@ -1046,10 +1066,15 @@ router.put("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req, re
     });
   }
   const { before, ticket } = result;
-  const wasAvailable = before ? before.quantity > 0 && before.visible : false;
+  const wasAvailable = before ? isTicketAvailable(before) : false;
   await notifyIfTicketsNowAvailable(existing, wasAvailable, ticket);
   res.json({ ticket });
 });
+
+/** On sale right now: has stock, is not hidden and is inside its sale window. */
+function isTicketAvailable(ticket: { quantity: number; visible: boolean; saleStartsAt: Date | null; saleEndsAt: Date | null }, now = new Date()) {
+  return ticket.quantity > 0 && ticket.visible && isWithinSaleWindow({ ...ticket, status: "ACTIVE" }, now.getTime());
+}
 
 // Phase 22.3 — EVENT_TICKETS_AVAILABLE fires only on the true
 // unavailable->available transition for a live+public event, never on
@@ -1058,10 +1083,10 @@ router.put("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req, re
 async function notifyIfTicketsNowAvailable(
   exhibition: { id: string; organizerId: string; name: string; status: string; visibility: string },
   wasAvailable: boolean,
-  ticket: { id: string; quantity: number; visible: boolean; updatedAt: Date }
+  ticket: { id: string; quantity: number; visible: boolean; updatedAt: Date; saleStartsAt: Date | null; saleEndsAt: Date | null }
 ) {
   const isLivePublic = exhibition.status === "live" && exhibition.visibility === "public";
-  const isAvailable = ticket.quantity > 0 && ticket.visible;
+  const isAvailable = isTicketAvailable(ticket);
   if (!isLivePublic || wasAvailable || !isAvailable) return;
 
   await generateFollowerNotifications({

@@ -1412,6 +1412,11 @@ model TicketType {
   quantity        Int              @default(0)
   taxPercent      Decimal          @default(0) @db.Decimal(5, 2)
   visible         Boolean          @default(true)
+  /// Shown to visitors under the ticket name. Copied to the linked Event ticket type.
+  description     String?
+  /// Sale window (optional). Copied to the linked Event ticket type, where checkout enforces it.
+  saleStartsAt    DateTime?
+  saleEndsAt      DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   bookings        TicketBooking[]

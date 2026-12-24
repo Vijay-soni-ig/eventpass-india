@@ -1,5 +1,5 @@
 import { StackTable } from "@/components/ui/stack-table";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Eye, EyeOff, Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/E
 import type { TicketType } from "@/types/exhibitor";
 import { SALE_STATUS, type OrganizerTicketTypeRow } from "@/lib/ticketTypeList";
 import { EMPTY_TICKET_FORM, readTicketForm, type TicketFormValues } from "@/lib/exhibitionTicketForm";
+import { describeSaleWindow, isoToLocalInput } from "@/lib/eventTicketForm";
 import { formatCurrency } from "@/lib/utils";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
@@ -84,7 +85,15 @@ export default function Tickets() {
 
   const startEditTicketType = (ticket: TicketType) => {
     setEditingTicketId(ticket.id);
-    setEditTicket({ name: ticket.name, price: String(Number(ticket.price)), quantity: String(ticket.quantity), tax: String(Number(ticket.taxPercent)) });
+    setEditTicket({
+      name: ticket.name,
+      price: String(Number(ticket.price)),
+      quantity: String(ticket.quantity),
+      tax: String(Number(ticket.taxPercent)),
+      description: ticket.description ?? "",
+      saleStartsAt: isoToLocalInput(ticket.saleStartsAt),
+      saleEndsAt: isoToLocalInput(ticket.saleEndsAt),
+    });
   };
 
   const handleSaveTicketType = (ticket: TicketType) => {
@@ -104,6 +113,17 @@ export default function Tickets() {
       }
     );
   };
+
+  const editActions = (ticket: TicketType) => (
+    <>
+      <Button size="sm" onClick={() => handleSaveTicketType(ticket)} disabled={updateTicketType.isPending}>
+        {updateTicketType.isPending ? "Saving..." : "Save"}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setEditingTicketId(null)}>
+        Cancel
+      </Button>
+    </>
+  );
 
   const columns = canManageTickets ? 6 + (showRevenue ? 1 : 0) : 5 + (showRevenue ? 1 : 0);
 
@@ -128,11 +148,17 @@ export default function Tickets() {
               <Label htmlFor="new-ticket-tax" className="text-xs">Tax (%)</Label>
               <Input id="new-ticket-tax" type="number" min={0} max={100} step="0.01" value={newTicket.tax} onChange={(e) => setNewTicket({ ...newTicket, tax: e.target.value })} />
             </div>
-            <Button type="submit" disabled={createTicketType.isPending}>
+            <Button type="submit" className="max-md:hidden" disabled={createTicketType.isPending}>
               <Plus className="w-4 h-4 mr-2" />
               {createTicketType.isPending ? "Adding..." : "Add"}
             </Button>
           </div>
+          <SaleDetailsFields idPrefix="new-ticket" values={newTicket} onChange={setNewTicket} />
+          {/* On a phone the fields stack, so Add comes after the last of them. */}
+          <Button type="submit" className="mt-3 w-full md:hidden" disabled={createTicketType.isPending}>
+            <Plus className="w-4 h-4 mr-2" />
+            {createTicketType.isPending ? "Adding..." : "Add"}
+          </Button>
         </form>
       )}
 
@@ -163,7 +189,8 @@ export default function Tickets() {
               const sales = salesOf(ticket);
               if (editingTicketId === ticket.id) {
                 return (
-                  <tr key={ticket.id} className="bg-secondary/20">
+                  <Fragment key={ticket.id}>
+                  <tr className="bg-secondary/20">
                     <td className="p-2">
                       <Input aria-label="Ticket name" value={editTicket.name} onChange={(e) => setEditTicket({ ...editTicket, name: e.target.value })} />
                     </td>
@@ -177,16 +204,17 @@ export default function Tickets() {
                     <td className="p-2">
                       <Input aria-label="Tax (%)" type="number" min={0} max={100} step="0.01" value={editTicket.tax} onChange={(e) => setEditTicket({ ...editTicket, tax: e.target.value })} />
                     </td>
-                    {showRevenue && <td className="p-2" />}
-                    <td className="p-2 text-right whitespace-nowrap">
-                      <Button size="sm" onClick={() => handleSaveTicketType(ticket)} disabled={updateTicketType.isPending}>
-                        {updateTicketType.isPending ? "Saving..." : "Save"}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEditingTicketId(null)}>
-                        Cancel
-                      </Button>
+                    {showRevenue && <td className="p-2 max-md:!hidden" />}
+                    {/* On a phone the row stacks, so Save sits after the last field instead (below). */}
+                    <td className="p-2 text-right whitespace-nowrap max-md:!hidden">{editActions(ticket)}</td>
+                  </tr>
+                  <tr className="bg-secondary/20">
+                    <td className="p-2 pt-0" colSpan={columns}>
+                      <SaleDetailsFields idPrefix="edit-ticket" values={editTicket} onChange={setEditTicket} />
+                      <div className="mt-3 flex gap-2 md:hidden">{editActions(ticket)}</div>
                     </td>
                   </tr>
+                  </Fragment>
                 );
               }
               const status = sales ? SALE_STATUS[sales.status] : null;
@@ -194,7 +222,11 @@ export default function Tickets() {
               const hasSales = (sales?.sold ?? 0) > 0 || (sales?.held ?? 0) > 0;
               return (
                 <tr key={ticket.id} className="hover:bg-secondary/30">
-                  <td className="p-4 font-medium">{ticket.name}</td>
+                  <td className="p-4 font-medium">
+                    {ticket.name}
+                    {ticket.description && <p className="mt-0.5 max-w-xs text-xs font-normal text-muted-foreground line-clamp-2">{ticket.description}</p>}
+                    {(ticket.saleStartsAt || ticket.saleEndsAt) && <p className="mt-0.5 text-xs font-normal text-muted-foreground">{describeSaleWindow(ticket.saleStartsAt, ticket.saleEndsAt)}</p>}
+                  </td>
                   <td className="p-4">{Number(ticket.price) === 0 ? "Free" : money(Number(ticket.price))}</td>
                   <td className="p-4">
                     {salesError ? (
@@ -263,6 +295,26 @@ export default function Tickets() {
       )}
       {exhibition.eventId && ticketTypes.length > 0 && <EventCheckoutQuestions eventId={exhibition.eventId} canEdit={canManageTickets} />}
       {canManageTickets && exhibition.eventId && <EventPromoCodes eventId={exhibition.eventId} canEdit={canManageTickets} />}
+    </div>
+  );
+}
+
+/** The optional part of a ticket type: what visitors read about it, and when it is on sale. */
+function SaleDetailsFields({ idPrefix, values, onChange }: { idPrefix: string; values: TicketFormValues; onChange: (values: TicketFormValues) => void }) {
+  return (
+    <div className="mt-3 grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div className="space-y-1.5 md:col-span-2">
+        <Label htmlFor={`${idPrefix}-description`} className="text-xs">Description (optional)</Label>
+        <Input id={`${idPrefix}-description`} maxLength={2000} placeholder="e.g. Entry on all days with lunch" value={values.description} onChange={(e) => onChange({ ...values, description: e.target.value })} />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-sale-starts`} className="text-xs">Sales start (optional)</Label>
+        <Input id={`${idPrefix}-sale-starts`} type="datetime-local" value={values.saleStartsAt} onChange={(e) => onChange({ ...values, saleStartsAt: e.target.value })} />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-sale-ends`} className="text-xs">Sales end (optional)</Label>
+        <Input id={`${idPrefix}-sale-ends`} type="datetime-local" value={values.saleEndsAt} onChange={(e) => onChange({ ...values, saleEndsAt: e.target.value })} />
+      </div>
     </div>
   );
 }
