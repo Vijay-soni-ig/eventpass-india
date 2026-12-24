@@ -8,7 +8,7 @@ import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
 import { uploadDocument, fileUrl, handleUpload } from "../middleware/upload";
 import { exhibitorBusinessIdsWithPermission, isPlatformAdmin } from "../lib/access";
-import { can, exhibitorRoleToRole } from "../lib/permissions";
+import { can, exhibitorCan } from "../lib/permissions";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { uploadRateLimit, documentDeleteRateLimit, privateDocumentDownloadRateLimit } from "../middleware/rateLimit";
 import { deleteStoredFile, getStoredObject, privateStoredFileReference } from "../lib/storage";
@@ -51,9 +51,9 @@ async function withDocumentManagePermission<T>(
           status: "active",
           business: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(exhibitorRoleToRole(membership.role), "document:manage")) {
+      if (!membership || !exhibitorCan(membership, "document:manage")) {
         throw new Error(DOCUMENT_PERMISSION_CHANGED);
       }
     }
@@ -84,9 +84,9 @@ async function withDocumentViewPermission<T>(
           status: "active",
           business: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(exhibitorRoleToRole(membership.role), "document:view")) return null;
+      if (!membership || !exhibitorCan(membership, "document:view")) return null;
     }
 
     return operation(tx);

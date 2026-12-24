@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { exhibitorBusinessIdsWithPermission, organizerIdsWithPermission, isPlatformAdmin } from "../lib/access";
-import { can, exhibitorRoleToRole, organizerRoleToRole } from "../lib/permissions";
+import { can, organizerCan, exhibitorCan } from "../lib/permissions";
 import { logAudit } from "../lib/audit";
 import { leadMutationRateLimit } from "../middleware/rateLimit";
 import { escapeCsvCell } from "../lib/csv";
@@ -162,9 +162,9 @@ async function withCurrentLeadViewAccess<T>(
             status: "active",
             business: { suspended: false },
           },
-          select: { role: true },
+          select: { role: true, customPermissions: true },
         });
-        if (membership && can(exhibitorRoleToRole(membership.role), "lead:view")) {
+        if (membership && exhibitorCan(membership, "lead:view")) {
           exhibitorIds.push(businessId);
         }
       }
@@ -178,9 +178,9 @@ async function withCurrentLeadViewAccess<T>(
             status: "active",
             organizer: { suspended: false },
           },
-          select: { role: true },
+          select: { role: true, customPermissions: true },
         });
-        if (membership && can(organizerRoleToRole(membership.role), "lead:view")) {
+        if (membership && organizerCan(membership, "lead:view")) {
           organizerIds.push(organizerId);
         }
       }
@@ -296,22 +296,19 @@ async function withCurrentLeadManageAccess<T>(
     const [organizerMembership, exhibitorMembership] = await Promise.all([
       tx.organizerMembership.findFirst({
         where: { userId: user.id, organizerId: event.organizerId, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       }),
       initial.exhibitorBusinessId
         ? tx.exhibitorMembership.findFirst({
             where: { userId: user.id, exhibitorBusinessId: initial.exhibitorBusinessId, status: "active", business: { suspended: false } },
-            select: { role: true },
+            select: { role: true, customPermissions: true },
           })
         : Promise.resolve(null),
     ]);
 
     const isAdmin = user.platformRole === "super_admin";
-    const organizerAllowed = !!organizerMembership && can(
-      ({ owner: "ORGANIZER_OWNER", admin: "ORGANIZER_ADMIN", operations: "ORGANIZER_OPERATIONS", finance: "ORGANIZER_FINANCE", marketing: "ORGANIZER_MARKETING", scanner: "ORGANIZER_SCANNER" } as const)[organizerMembership.role],
-      "lead:manage",
-    );
-    const exhibitorAllowed = !!exhibitorMembership && can(exhibitorRoleToRole(exhibitorMembership.role), "lead:manage");
+    const organizerAllowed = !!organizerMembership && organizerCan(organizerMembership, "lead:manage");
+    const exhibitorAllowed = !!exhibitorMembership && exhibitorCan(exhibitorMembership, "lead:manage");
     if (!isAdmin && !organizerAllowed && !exhibitorAllowed) return { kind: "not_found" as const };
 
     const currentLead = await tx.eventLead.findUnique({ where: { id: leadId } });
@@ -399,9 +396,9 @@ async function createTicketLeadWithCurrentAccess(
         status: "active",
         business: { suspended: false },
       },
-      select: { role: true },
+      select: { role: true, customPermissions: true },
     });
-    if (!membership || !can(exhibitorRoleToRole(membership.role), "lead:capture")) {
+    if (!membership || !exhibitorCan(membership, "lead:capture")) {
       return { kind: "forbidden" as const };
     }
 
@@ -884,9 +881,9 @@ router.get("/export", async (req, res) => {
       await tx.$queryRaw`SELECT "id" FROM "exhibitor_businesses" WHERE "id" IN (${Prisma.join(allowedIds)}) ORDER BY "id" FOR UPDATE`;
       const memberships = await tx.exhibitorMembership.findMany({
         where: { userId: req.user!.id, exhibitorBusinessId: { in: allowedIds }, status: "active", business: { suspended: false } },
-        select: { exhibitorBusinessId: true, role: true },
+        select: { exhibitorBusinessId: true, role: true, customPermissions: true },
       });
-      allowedIds = memberships.filter((membership) => can(exhibitorRoleToRole(membership.role), "lead:export")).map((membership) => membership.exhibitorBusinessId);
+      allowedIds = memberships.filter((membership) => exhibitorCan(membership, "lead:export")).map((membership) => membership.exhibitorBusinessId);
     }
     if (allowedIds.length === 0) return null;
     const activeEvents = await tx.event.findMany({
@@ -1198,16 +1195,16 @@ router.post("/", leadMutationRateLimit, async (req, res) => {
     const [organizerMembership, exhibitorMembership] = await Promise.all([
       tx.organizerMembership.findFirst({
         where: { userId: req.user!.id, organizerId: event.organizerId, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       }),
       leadBusinessId ? tx.exhibitorMembership.findFirst({
         where: { userId: req.user!.id, exhibitorBusinessId: leadBusinessId, status: "active", business: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       }) : null,
     ]);
     const platformAdmin = req.user!.platformRole === "super_admin";
-    const organizerAllowed = !!organizerMembership && can(organizerRoleToRole(organizerMembership.role), "lead:manage");
-    const exhibitorAllowed = !!exhibitorMembership && can(exhibitorRoleToRole(exhibitorMembership.role), "lead:manage");
+    const organizerAllowed = !!organizerMembership && organizerCan(organizerMembership, "lead:manage");
+    const exhibitorAllowed = !!exhibitorMembership && exhibitorCan(exhibitorMembership, "lead:manage");
     if (!platformAdmin && !organizerAllowed && !exhibitorAllowed) return null;
 
     // Serialize ticket-linked lead creation with refund finalization. Refunds

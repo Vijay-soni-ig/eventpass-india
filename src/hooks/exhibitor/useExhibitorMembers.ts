@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { Permission } from "@/lib/permissions";
 
 export type ExhibitorRole = "owner" | "admin" | "staff";
 export type ExhibitorMembershipStatus = "active" | "invited";
@@ -10,6 +11,7 @@ export interface ExhibitorMembership {
   userId: string | null;
   invitedEmail: string | null;
   role: ExhibitorRole;
+  customPermissions?: Permission[] | null;
   status: ExhibitorMembershipStatus;
   invitationExpiresAt: string | null;
   createdAt: string;
@@ -59,7 +61,7 @@ export function useExhibitorMembers(exhibitorBusinessId: string | undefined, ena
 export function useInviteExhibitorMember(exhibitorBusinessId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { invitedEmail: string; role: ExhibitorRole }) =>
+    mutationFn: (data: { invitedEmail: string; role: ExhibitorRole; permissions?: Permission[] | null }) =>
       api
         .post<{ member: ExhibitorMembership }>(`/api/exhibitor-members/${exhibitorBusinessId}`, data)
         .then((r) => r.member),
@@ -81,7 +83,7 @@ export function useResendExhibitorInvitation(exhibitorBusinessId: string | undef
 export function useUpdateExhibitorMember(exhibitorBusinessId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; role?: ExhibitorRole; status?: ExhibitorMembershipStatus }) =>
+    mutationFn: ({ id, ...data }: { id: string; role?: ExhibitorRole; status?: ExhibitorMembershipStatus; permissions?: Permission[] | null }) =>
       api.patch<{ member: ExhibitorMembership }>(`/api/exhibitor-members/member/${id}`, data).then((r) => r.member),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exhibitor-members", exhibitorBusinessId] }),
   });

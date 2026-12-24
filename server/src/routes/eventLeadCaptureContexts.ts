@@ -3,7 +3,7 @@ import { EventExhibitorParticipationStatus, ParticipationStatus, Prisma, type Us
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
 import { exhibitorBusinessIdsWithPermission, isPlatformAdmin } from "../lib/access";
-import { can, exhibitorRoleToRole } from "../lib/permissions";
+import { can, exhibitorCan } from "../lib/permissions";
 import type { Permission } from "../lib/permissions";
 import { getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { lockOrganizerForEntitlement } from "../lib/entitlementService";
@@ -37,9 +37,9 @@ async function withCurrentLeadCaptureAccess<T>(
           status: "active",
           business: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (membership && can(exhibitorRoleToRole(membership.role), LEAD_CAPTURE_PERMISSION)) {
+      if (membership && exhibitorCan(membership, LEAD_CAPTURE_PERMISSION)) {
         authorized.push(businessId);
       }
     }

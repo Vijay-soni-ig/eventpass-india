@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { Prisma, type EventCancellation, type EventCancellationItem, type EventCancellationItemKind, type User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { isPlatformAdmin } from "./access";
-import { can, organizerRoleToRole } from "./permissions";
+import { organizerCan } from "./permissions";
 import { lockOrganizerForEntitlement } from "./entitlementService";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { getRefundTotals, requestRefund, RefundError } from "./refundService";
@@ -80,11 +80,10 @@ async function assertCanCancelUnderLock(tx: Prisma.TransactionClient, organizerI
   if (isPlatformAdmin(user)) return;
   const membership = await tx.organizerMembership.findFirst({
     where: { organizerId, userId: user.id, status: "active", organizer: { suspended: false } },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
   if (!membership) throw new EventCancellationError("NOT_FOUND", "Event not found");
-  const role = organizerRoleToRole(membership.role);
-  if (!can(role, "event:update") || !can(role, "payment:manage")) {
+  if (!organizerCan(membership, "event:update") || !organizerCan(membership, "payment:manage")) {
     throw new EventCancellationError("FORBIDDEN", "Only an organizer owner or admin can cancel an event, because cancelling refunds payments.");
   }
 }
@@ -99,9 +98,9 @@ async function loadVisibleEvent(eventId: string, user: User) {
   if (isPlatformAdmin(user)) return event;
   const membership = await prisma.organizerMembership.findFirst({
     where: { organizerId: event.organizerId, userId: user.id, status: "active", organizer: { suspended: false } },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  if (!membership || !can(organizerRoleToRole(membership.role), "event:view")) return null;
+  if (!membership || !organizerCan(membership, "event:view")) return null;
   return { ...event, role: membership.role };
 }
 
@@ -109,9 +108,9 @@ async function canSeeMoney(user: User, organizerId: string): Promise<boolean> {
   if (isPlatformAdmin(user)) return true;
   const membership = await prisma.organizerMembership.findFirst({
     where: { organizerId, userId: user.id, status: "active", organizer: { suspended: false } },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  return Boolean(membership && can(organizerRoleToRole(membership.role), "payment:view"));
+  return Boolean(membership && organizerCan(membership, "payment:view"));
 }
 
 // ---------------------------------------------------------------------------

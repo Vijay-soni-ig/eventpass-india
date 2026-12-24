@@ -1,7 +1,7 @@
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { isPlatformAdmin } from "./access";
-import { can, organizerRoleToRole, type Permission } from "./permissions";
+import { type Permission, organizerCan } from "./permissions";
 import { lockOrganizerForEntitlement } from "./entitlementService";
 
 type ExhibitionPermission = Extract<Permission, "scanner:use" | "checkin:override" | "booking:view">;
@@ -81,9 +81,9 @@ export async function withLockedExhibitionAccess<T>(
           status: "active",
           organizer: { suspended: false },
         },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(organizerRoleToRole(membership.role), permission)) return null;
+      if (!membership || !organizerCan(membership, permission)) return null;
     }
 
     return work(tx, exhibition);

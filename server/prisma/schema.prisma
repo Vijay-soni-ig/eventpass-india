@@ -1029,6 +1029,8 @@ model OrganizerMembership {
   status               OrganizerMemberStatus @default(invited)
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
+  /// Permissions ticked for this person. Null means the role's own set. Ignored for owners.
+  customPermissions    Json?
   invitationTokenHash  String?               @unique
   invitationExpiresAt  DateTime?
   invitationAcceptedAt DateTime?
@@ -1163,6 +1165,8 @@ model ExhibitorMembership {
   status               ExhibitorMemberStatus @default(invited)
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
+  /// Permissions ticked for this person. Null means the role's own set. Ignored for owners.
+  customPermissions    Json?
   invitationTokenHash  String?               @unique
   invitationExpiresAt  DateTime?
   invitationAcceptedAt DateTime?

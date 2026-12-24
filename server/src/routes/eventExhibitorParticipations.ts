@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { hasAnyExhibitorMembership, isPlatformAdmin, organizerIdsWithPermission } from "../lib/access";
-import { can, exhibitorRoleToRole, organizerRoleToRole } from "../lib/permissions";
+import { organizerCan, exhibitorCan } from "../lib/permissions";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
 import { BUSINESS_NAME_REQUIRED, exhibitorBusinessHasName, resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { lockOrganizerForEntitlement } from "../lib/entitlementService";
@@ -21,9 +21,9 @@ const reviewSchema = z.object({ status: z.enum(["CONFIRMED", "REJECTED"]), revie
 async function memberBusinessIds(user: AuthUser, permission: "eventExhibitor:manage" | "eventExhibitor:view", includeSuspended = false) {
   const memberships = await prisma.exhibitorMembership.findMany({
     where: { userId: user.id, status: "active", ...(includeSuspended ? {} : { business: { suspended: false } }) },
-    select: { exhibitorBusinessId: true, role: true },
+    select: { exhibitorBusinessId: true, role: true, customPermissions: true },
   });
-  return memberships.filter((membership) => can(exhibitorRoleToRole(membership.role), permission)).map((membership) => membership.exhibitorBusinessId);
+  return memberships.filter((membership) => exhibitorCan(membership, permission)).map((membership) => membership.exhibitorBusinessId);
 }
 
 async function resolveBusiness(user: AuthUser, requested?: string) {
@@ -55,9 +55,9 @@ async function lockBusinessPermission(tx: Prisma.TransactionClient, user: AuthUs
       status: "active",
       ...(permission === "eventExhibitor:view" || allowSuspended ? {} : { business: { suspended: false } }),
     },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  return !!membership && can(exhibitorRoleToRole(membership.role), permission);
+  return !!membership && exhibitorCan(membership, permission);
 }
 
 router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
@@ -173,9 +173,9 @@ router.get("/events/:eventId", async (req, res) => {
     if (!isPlatformAdmin(req.user!)) {
       const membership = await tx.organizerMembership.findFirst({
         where: { organizerId: event.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(organizerRoleToRole(membership.role), "eventExhibitor:view")) return { kind: "forbidden" as const };
+      if (!membership || !organizerCan(membership, "eventExhibitor:view")) return { kind: "forbidden" as const };
     }
     const enabled = await tx.event.findFirst({
       where: { id: event.id, organizerId: event.organizerId, archivedAt: null, eventType: { not: "EXHIBITION" }, exhibition: { is: null },
@@ -226,9 +226,9 @@ router.patch("/events/:eventId/:participationId/review", eventMutationRateLimit,
     if (!isPlatformAdmin(req.user!)) {
       const membership = await tx.organizerMembership.findFirst({
         where: { organizerId: event.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!membership || !can(organizerRoleToRole(membership.role), "eventExhibitor:manage")) return { kind: "forbidden" as const };
+      if (!membership || !organizerCan(membership, "eventExhibitor:manage")) return { kind: "forbidden" as const };
     }
     const business = await tx.exhibitorBusiness.findUnique({ where: { id: candidate.exhibitorBusinessId }, select: { suspended: true } });
     if (!business || (business.suspended && parsed.data.status === "CONFIRMED")) return { kind: "business_unavailable" as const };

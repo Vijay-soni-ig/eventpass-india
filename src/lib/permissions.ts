@@ -137,22 +137,33 @@ export function can(role: Role, permission: Permission): boolean {
 
 export interface RoleContext {
   platformAdmin: boolean;
-  organizer: { organizerId: string; name: string; role: Role }[];
-  exhibitor: { exhibitorBusinessId: string; name: string | null; role: Role }[];
+  organizer: OrganizerRoleEntry[];
+  exhibitor: ExhibitorRoleEntry[];
+}
+
+export type OrganizerRoleEntry = { organizerId: string; name: string; role: Role; permissions?: Permission[] };
+export type ExhibitorRoleEntry = { exhibitorBusinessId: string; name: string | null; role: Role; permissions?: Permission[] };
+
+/**
+ * What one membership may do. The server sends the person's own list (which may have been customised);
+ * the role table is only the fallback.
+ */
+export function memberCan(membership: { role: Role; permissions?: Permission[] }, permission: Permission): boolean {
+  return membership.permissions ? membership.permissions.includes(permission) : can(membership.role, permission);
 }
 
 /** True if the user has `permission` in at least one organizer they belong to. */
 export function hasOrganizerPermission(roles: RoleContext | undefined, permission: Permission): boolean {
   if (!roles) return false;
   if (roles.platformAdmin) return true;
-  return roles.organizer.some((m) => can(m.role, permission));
+  return roles.organizer.some((m) => memberCan(m, permission));
 }
 
 /** True if the user has `permission` in at least one exhibitor business they belong to. */
 export function hasExhibitorPermission(roles: RoleContext | undefined, permission: Permission): boolean {
   if (!roles) return false;
   if (roles.platformAdmin) return true;
-  return roles.exhibitor.some((m) => can(m.role, permission));
+  return roles.exhibitor.some((m) => memberCan(m, permission));
 }
 
 /** Permission check scoped to the currently selected exhibitor business. */
@@ -164,7 +175,7 @@ export function hasExhibitorPermissionForBusiness(
   if (!roles || !exhibitorBusinessId) return false;
   if (roles.platformAdmin) return true;
   const membership = roles.exhibitor.find((m) => m.exhibitorBusinessId === exhibitorBusinessId);
-  return !!membership && can(membership.role, permission);
+  return !!membership && memberCan(membership, permission);
 }
 
 /**

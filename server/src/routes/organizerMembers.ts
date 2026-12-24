@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { organizerMemberMutationRateLimit } from "../middleware/rateLimit";
-import { can, organizerRoleToRole } from "../lib/permissions";
+import { organizerCan, organizerRoleToRole, organizerPermissions, customPermissionsFor, isWithin, BEYOND_YOUR_ACCESS, ORGANIZER_GRANTABLE, ROLE_PERMISSIONS, type OrganizerAccess, type Permission } from "../lib/permissions";
 import { lockOrganizerForEntitlement, assertCanInviteTeamMember, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 import { createInvitationToken, hashInvitationToken, invitationExpiresAt, invitationUrl } from "../lib/teamInvitations";
 import { sendTeamInvitationEmail } from "../lib/notificationProviders";
@@ -20,32 +20,44 @@ const organizerMembershipResponseSelect = {
   userId: true,
   invitedEmail: true,
   role: true,
+  customPermissions: true,
   status: true,
   invitationExpiresAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OrganizerMembershipSelect;
 
-async function getCallerRole(organizerId: string, userId: string) {
+async function getCaller(organizerId: string, userId: string) {
   const membership = await prisma.organizerMembership.findFirst({
     where: { organizerId, userId, status: "active", organizer: { suspended: false } },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  return membership?.role ?? null;
+  return membership;
 }
 
-function canManageMembers(role: Awaited<ReturnType<typeof getCallerRole>>) {
-  return !!role && can(organizerRoleToRole(role), "organizerMember:manage");
+function canManageMembers(caller: OrganizerAccess | null) {
+  return !!caller && organizerCan(caller, "organizerMember:manage");
 }
 
-function isOwner(role: Awaited<ReturnType<typeof getCallerRole>>) {
-  return role === "owner";
+/** The permission list to store for an invitation or change; owners never carry one. */
+function storedPermissions(role: OrganizerAccess["role"], requested: Permission[] | null | undefined) {
+  return role === "owner" ? null : customPermissionsFor(organizerRoleToRole(role), requested);
+}
+
+function assertWithinCaller(caller: OrganizerAccess, ...targets: OrganizerAccess[]) {
+  for (const target of targets) {
+    if (!isWithin(organizerPermissions(target), organizerPermissions(caller))) throw new Error(BEYOND_YOUR_ACCESS);
+  }
+}
+
+function isOwner(caller: OrganizerAccess | null) {
+  return caller?.role === "owner";
 }
 
 async function assertOwnerRoleInvariant(
   tx: Prisma.TransactionClient,
   organizerId: string,
-  callerRole: Awaited<ReturnType<typeof getCallerRole>>,
+  callerRole: OrganizerAccess | null,
   targetRole: string,
   targetStatus: string,
   targetWasActiveOwner: boolean,
@@ -65,6 +77,12 @@ async function assertOwnerRoleInvariant(
     }
   }
 }
+
+/** What can be ticked for a person and what each role starts with, so the team screen never keeps its own copy. */
+router.get("/permission-options", (_req, res) => {
+  const roles = (["admin", "operations", "finance", "marketing", "scanner"] as const).map((role) => [role, ROLE_PERMISSIONS[organizerRoleToRole(role) as keyof typeof ROLE_PERMISSIONS]]);
+  res.json({ grantable: ORGANIZER_GRANTABLE, roles: Object.fromEntries(roles) });
+});
 
 router.get("/", async (req, res) => {
   const memberships = await prisma.organizerMembership.findMany({
@@ -90,10 +108,10 @@ router.get("/:organizerId", async (req, res) => {
         status: "active",
         organizer: { suspended: false },
       },
-      select: { role: true },
+      select: { role: true, customPermissions: true },
     });
     if (!currentCaller) return { kind: "not_found" as const };
-    if (!can(organizerRoleToRole(currentCaller.role), "organizerMember:view")) {
+    if (!organizerCan(currentCaller, "organizerMember:view")) {
       return { kind: "forbidden" as const };
     }
 
@@ -119,19 +137,21 @@ router.get("/:organizerId", async (req, res) => {
 const inviteSchema = z.object({
   invitedEmail: z.string().email(),
   role: z.enum(["owner", "admin", "operations", "finance", "marketing", "scanner"]),
+  permissions: z.array(z.enum(ORGANIZER_GRANTABLE as [Permission, ...Permission[]])).max(80).nullable().optional(),
 });
 
 router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) => {
-  const role = await getCallerRole(req.params.organizerId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(req.params.organizerId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
   const parsed = inviteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  if (parsed.data.role === "owner" && !isOwner(role)) {
+  if (parsed.data.role === "owner" && !isOwner(caller)) {
     return res.status(403).json({ error: "Only an organizer owner can invite another owner" });
   }
 
   const invitedEmail = parsed.data.invitedEmail.trim().toLowerCase();
   const token = createInvitationToken();
+  const customPermissions = storedPermissions(parsed.data.role, parsed.data.permissions);
   try {
     const member = await prisma.$transaction(async (tx) => {
       // Serialize invitation creation per organizer, then re-check against
@@ -142,14 +162,15 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
       // the caller's active membership before creating an invitation.
       const currentCaller = await tx.organizerMembership.findFirst({
         where: { organizerId: req.params.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       if (parsed.data.role === "owner" && currentCaller.role !== "owner") {
         throw new Error("Only an organizer owner can invite another owner");
       }
+      assertWithinCaller(currentCaller, { role: parsed.data.role, customPermissions });
       const now = new Date();
       const existing = await tx.organizerMembership.findMany({
         where: { organizerId: req.params.organizerId, invitedEmail, status: { in: ["active", "invited"] } },
@@ -172,6 +193,7 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
           where: { id: expired.id },
           data: {
             role: parsed.data.role,
+            customPermissions: customPermissions ?? Prisma.DbNull,
             invitationTokenHash: hashInvitationToken(token),
             invitationExpiresAt: invitationExpiresAt(),
             invitationAcceptedAt: null,
@@ -188,6 +210,7 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
           invitedEmail,
           userId: null,
           role: parsed.data.role,
+          customPermissions: customPermissions ?? Prisma.DbNull,
           status: "invited",
           invitationTokenHash: hashInvitationToken(token),
           invitationExpiresAt: invitationExpiresAt(),
@@ -228,7 +251,7 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
     if (err instanceof Error && err.message === "A team membership already exists for this email") {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Only an organizer owner can invite another owner") {
@@ -245,8 +268,8 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
 // Send a pending invitation again with a new link and a fresh 7-day expiry; the old link stops working.
 router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit, async (req, res) => {
   const { organizerId, id } = req.params;
-  const role = await getCallerRole(organizerId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(organizerId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   const token = createInvitationToken();
   try {
@@ -254,14 +277,14 @@ router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit,
       await lockOrganizerForEntitlement(tx, organizerId);
       const currentCaller = await tx.organizerMembership.findFirst({
         where: { organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const target = await tx.organizerMembership.findFirst({
         where: { id, organizerId },
-        select: { id: true, status: true, userId: true, invitedEmail: true, role: true, invitationExpiresAt: true },
+        select: { id: true, status: true, userId: true, invitedEmail: true, role: true, customPermissions: true, invitationExpiresAt: true },
       });
       if (!target || target.status !== "invited" || target.userId !== null || !target.invitedEmail) {
         throw new Error("Pending invitation not found");
@@ -269,6 +292,7 @@ router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit,
       if (target.role === "owner" && currentCaller.role !== "owner") {
         throw new Error("Only an organizer owner can resend an owner invitation");
       }
+      assertWithinCaller(currentCaller, target);
       // An expired invitation held no seat; sending it again takes one, so the plan limit applies.
       if (target.invitationExpiresAt !== null && target.invitationExpiresAt < new Date()) {
         await assertCanInviteTeamMember(tx, organizerId);
@@ -299,7 +323,7 @@ router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit,
     const { organizer: _organizer, ...member } = invitation;
     return res.json({ member });
   } catch (err) {
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") return res.status(403).json({ error: err.message });
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) return res.status(403).json({ error: err.message });
     if (err instanceof Error && err.message === "Only an organizer owner can resend an owner invitation") return res.status(403).json({ error: err.message });
     if (err instanceof Error && err.message === "Pending invitation not found") return res.status(404).json({ error: err.message });
     if (err instanceof EntitlementError) {
@@ -314,6 +338,7 @@ router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit,
 // generic role edits. Arbitrary status changes can bypass acceptance or strand members.
 const updateSchema = z.object({
   role: z.enum(["owner", "admin", "operations", "finance", "marketing", "scanner"]).optional(),
+  permissions: z.array(z.enum(ORGANIZER_GRANTABLE as [Permission, ...Permission[]])).max(80).nullable().optional(),
 }).strict().refine((data) => Object.keys(data).length > 0, {
   message: "At least one supported field must be provided",
 });
@@ -322,8 +347,8 @@ router.patch("/member/:id", organizerMemberMutationRateLimit, async (req, res) =
   const target = await prisma.organizerMembership.findUnique({ where: { id: req.params.id } });
   if (!target) return res.status(404).json({ error: "Member not found" });
 
-  const role = await getCallerRole(target.organizerId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(target.organizerId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -335,32 +360,40 @@ router.patch("/member/:id", organizerMemberMutationRateLimit, async (req, res) =
       // membership mutations; the pre-transaction authorization may be stale.
       const currentCaller = await tx.organizerMembership.findFirst({
         where: { organizerId: target.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const currentTarget = await tx.organizerMembership.findUnique({ where: { id: target.id } });
       if (!currentTarget) throw new Error("Member not found");
+      const nextRole = parsed.data.role ?? currentTarget.role;
+      // New ticks win; otherwise a role change starts again from the new role's own set.
+      const nextPermissions = nextRole === "owner" ? null
+        : parsed.data.permissions !== undefined ? storedPermissions(nextRole, parsed.data.permissions)
+        : nextRole !== currentTarget.role ? null
+        : currentTarget.customPermissions;
       await assertOwnerRoleInvariant(
         tx,
         currentTarget.organizerId,
-        currentCaller.role,
+        currentCaller,
         parsed.data.role ?? currentTarget.role,
         currentTarget.status,
         currentTarget.role === "owner" && currentTarget.status === "active",
       );
+      assertWithinCaller(currentCaller, currentTarget, { role: nextRole, customPermissions: nextPermissions });
       const member = await tx.organizerMembership.update({
         where: { id: currentTarget.id },
-        data: parsed.data,
+        data: { role: nextRole, customPermissions: nextPermissions ?? Prisma.DbNull },
         select: organizerMembershipResponseSelect,
       });
-      return { member, previousRole: currentTarget.role };
+      return { member, previousRole: currentTarget.role, previousPermissions: currentTarget.customPermissions };
     });
-    if (updated.previousRole !== updated.member.role) {
+    const permissionsChanged = JSON.stringify(updated.previousPermissions) !== JSON.stringify(updated.member.customPermissions);
+    if (updated.previousRole !== updated.member.role || permissionsChanged) {
       await logAudit({
         actorUserId: req.user!.id,
-        action: "organizer_member.role_changed",
+        action: updated.previousRole !== updated.member.role ? "organizer_member.role_changed" : "organizer_member.permissions_changed",
         entityType: "OrganizerMembership",
         entityId: updated.member.id,
         metadata: {
@@ -369,6 +402,8 @@ router.patch("/member/:id", organizerMemberMutationRateLimit, async (req, res) =
           invitedEmail: updated.member.invitedEmail,
           previousRole: updated.previousRole,
           newRole: updated.member.role,
+          previousPermissions: updated.previousPermissions,
+          newPermissions: updated.member.customPermissions,
         },
       });
     }
@@ -377,7 +412,7 @@ router.patch("/member/:id", organizerMemberMutationRateLimit, async (req, res) =
     if (err instanceof Error && /owner membership|active owner/.test(err.message)) {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Member not found") return res.status(404).json({ error: err.message });
@@ -389,17 +424,17 @@ router.delete("/member/:id", organizerMemberMutationRateLimit, async (req, res) 
   const target = await prisma.organizerMembership.findUnique({ where: { id: req.params.id } });
   if (!target) return res.status(404).json({ error: "Member not found" });
 
-  const role = await getCallerRole(target.organizerId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(target.organizerId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   try {
     const removed = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM organizers WHERE id = ${target.organizerId} FOR UPDATE`;
       const currentCaller = await tx.organizerMembership.findFirst({
         where: { organizerId: target.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const currentTarget = await tx.organizerMembership.findUnique({ where: { id: target.id } });
@@ -407,11 +442,12 @@ router.delete("/member/:id", organizerMemberMutationRateLimit, async (req, res) 
       await assertOwnerRoleInvariant(
         tx,
         currentTarget.organizerId,
-        currentCaller.role,
+        currentCaller,
         currentTarget.role,
         "deleted",
         currentTarget.role === "owner" && currentTarget.status === "active",
       );
+      assertWithinCaller(currentCaller, currentTarget);
       await tx.organizerMembership.delete({ where: { id: currentTarget.id } });
       return currentTarget;
     });
@@ -432,7 +468,7 @@ router.delete("/member/:id", organizerMemberMutationRateLimit, async (req, res) 
     if (err instanceof Error && /owner membership|active owner/.test(err.message)) {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Member not found") return res.status(404).json({ error: err.message });

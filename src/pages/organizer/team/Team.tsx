@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, Send } from "lucide-react";
+import { Users, Plus, Mail, MoreHorizontal, Trash2, Edit, Send, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +13,12 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
+import { EditAccessDialog } from "@/components/team/EditAccessDialog";
+import { PermissionPicker, usePermissionOptions } from "@/components/team/PermissionPicker";
+import { ORGANIZER_PERMISSION_GROUPS } from "@/components/team/permissionCatalogue";
+import type { Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
-import { can } from "@/lib/permissions";
+import { memberCan } from "@/lib/permissions";
 import { inviteIsExpired, teamOrganizerChoice } from "@/lib/teamList";
 import {
   useOrganizerMembers,
@@ -73,7 +77,7 @@ export default function Team() {
   // The organizer whose team is shown: the one picked, else the first the user can manage the team of.
   const current = teamOrganizerChoice(organizers, chosenOrganizerId);
   const organizerId = current?.organizerId;
-  const canManage = !!current && can(current.role, "organizerMember:manage");
+  const canManage = !!current && memberCan(current, "organizerMember:manage");
 
   const { data: members = [], isLoading, isError, refetch } = useOrganizerMembers(organizerId);
   const inviteMember = useInviteOrganizerMember(organizerId);
@@ -84,6 +88,10 @@ export default function Team() {
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<OrganizerRole | "">("");
+  const [invitePermissions, setInvitePermissions] = useState<Permission[] | null>(null);
+  const [editing, setEditing] = useState<OrganizerMembership | null>(null);
+  const permissionOptions = usePermissionOptions("organizer").data;
+  const yourPermissions = current?.permissions;
   const [memberToRemove, setMemberToRemove] = useState<{ id: string; email: string | null } | null>(null);
 
   const handleInvite = () => {
@@ -92,13 +100,14 @@ export default function Team() {
       return;
     }
     inviteMember.mutate(
-      { invitedEmail: inviteEmail, role: inviteRole },
+      { invitedEmail: inviteEmail, role: inviteRole, permissions: invitePermissions },
       {
         onSuccess: () => {
           toast.success("Invitation sent. It expires in 7 days.");
           setIsInviteOpen(false);
           setInviteEmail("");
           setInviteRole("");
+          setInvitePermissions(null);
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to invite member"),
       }
@@ -146,7 +155,7 @@ export default function Team() {
                 Invite member
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Invite team member</DialogTitle>
                 <DialogDescription>They get an email with a link to join. The invitation expires in 7 days.</DialogDescription>
@@ -164,7 +173,7 @@ export default function Team() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="organizer-team-invite-role">Role</Label>
-                  <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as OrganizerRole)}>
+                  <Select value={inviteRole} onValueChange={(v) => { setInviteRole(v as OrganizerRole); setInvitePermissions(null); }}>
                     <SelectTrigger id="organizer-team-invite-role" aria-label="Role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
@@ -178,6 +187,15 @@ export default function Team() {
                   </Select>
                   {inviteRole && <p className="text-xs text-muted-foreground" role="status">{roleDescriptions[inviteRole]}</p>}
                 </div>
+                {inviteRole && permissionOptions && (
+                  <PermissionPicker
+                    groups={ORGANIZER_PERMISSION_GROUPS}
+                    roleDefaults={permissionOptions.roles[inviteRole] ?? []}
+                    yourPermissions={yourPermissions}
+                    value={invitePermissions}
+                    onChange={setInvitePermissions}
+                  />
+                )}
                 <div className="flex justify-end gap-3 pt-4">
                   <Button variant="outline" onClick={() => setIsInviteOpen(false)}>
                     Cancel
@@ -268,7 +286,7 @@ export default function Team() {
                 </div>
                 <div className="ml-auto flex items-center gap-3">
                   <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
-                    {roleLabels[member.role]}
+                    {roleLabels[member.role]}{member.customPermissions ? " (custom)" : ""}
                   </span>
                   <StatusBadge status={statusOf(member).badge} label={statusOf(member).label} />
                   {canManage && member.role !== "owner" && (
@@ -279,6 +297,10 @@ export default function Team() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEditing(member)}>
+                          <SlidersHorizontal className="w-4 h-4 mr-2" />
+                          Edit access
+                        </DropdownMenuItem>
                         {member.status === "invited" && (
                           <DropdownMenuItem onClick={() => handleResend(member.id)} disabled={resendInvitation.isPending}>
                             <Send className="w-4 h-4 mr-2" />
@@ -307,6 +329,29 @@ export default function Team() {
           </div>
         )}
       </div>
+
+      {editing && (
+        <EditAccessDialog
+          key={editing.id}
+          name={memberEmail(editing) ?? "Team member"}
+          initialRole={editing.role}
+          initialPermissions={editing.customPermissions ?? null}
+          roles={invitableRoles}
+          roleLabels={roleLabels}
+          groups={ORGANIZER_PERMISSION_GROUPS}
+          options={permissionOptions}
+          yourPermissions={yourPermissions}
+          pending={updateMember.isPending}
+          onClose={() => setEditing(null)}
+          onSave={(role, permissions) => updateMember.mutate(
+            { id: editing.id, role, permissions },
+            {
+              onSuccess: () => { toast.success("Access updated"); setEditing(null); },
+              onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update access"),
+            }
+          )}
+        />
+      )}
 
       <AlertDialog open={!!memberToRemove} onOpenChange={(open) => { if (!open) setMemberToRemove(null); }}>
         <AlertDialogContent>

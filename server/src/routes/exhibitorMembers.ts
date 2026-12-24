@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { exhibitorMemberMutationRateLimit } from "../middleware/rateLimit";
-import { can, exhibitorRoleToRole } from "../lib/permissions";
+import { exhibitorCan, exhibitorRoleToRole, exhibitorPermissions, customPermissionsFor, isWithin, BEYOND_YOUR_ACCESS, EXHIBITOR_GRANTABLE, ROLE_PERMISSIONS, type ExhibitorAccess, type Permission } from "../lib/permissions";
 import { createInvitationToken, hashInvitationToken, invitationExpiresAt, invitationUrl } from "../lib/teamInvitations";
 import { sendTeamInvitationEmail } from "../lib/notificationProviders";
 import { logAudit } from "../lib/audit";
@@ -21,6 +21,7 @@ const membershipResponseSelect = {
   userId: true,
   invitedEmail: true,
   role: true,
+  customPermissions: true,
   status: true,
   invitationExpiresAt: true,
   revokedAt: true,
@@ -29,26 +30,37 @@ const membershipResponseSelect = {
   updatedAt: true,
 } satisfies Prisma.ExhibitorMembershipSelect;
 
-async function getCallerRole(exhibitorBusinessId: string, userId: string) {
+async function getCaller(exhibitorBusinessId: string, userId: string) {
   const membership = await prisma.exhibitorMembership.findFirst({
     where: { exhibitorBusinessId, userId, status: "active", business: { suspended: false } },
-    select: { role: true },
+    select: { role: true, customPermissions: true },
   });
-  return membership?.role ?? null;
+  return membership;
 }
 
-function canManageMembers(role: Awaited<ReturnType<typeof getCallerRole>>) {
-  return !!role && can(exhibitorRoleToRole(role), "exhibitorMember:manage");
+function canManageMembers(caller: ExhibitorAccess | null) {
+  return !!caller && exhibitorCan(caller, "exhibitorMember:manage");
 }
 
-function isOwner(role: Awaited<ReturnType<typeof getCallerRole>>) {
-  return role === "owner";
+/** The permission list to store for an invitation or change; owners never carry one. */
+function storedPermissions(role: ExhibitorAccess["role"], requested: Permission[] | null | undefined) {
+  return role === "owner" ? null : customPermissionsFor(exhibitorRoleToRole(role), requested);
+}
+
+function assertWithinCaller(caller: ExhibitorAccess, ...targets: ExhibitorAccess[]) {
+  for (const target of targets) {
+    if (!isWithin(exhibitorPermissions(target), exhibitorPermissions(caller))) throw new Error(BEYOND_YOUR_ACCESS);
+  }
+}
+
+function isOwner(caller: ExhibitorAccess | null) {
+  return caller?.role === "owner";
 }
 
 async function assertOwnerRoleInvariant(
   tx: Prisma.TransactionClient,
   exhibitorBusinessId: string,
-  callerRole: Awaited<ReturnType<typeof getCallerRole>>,
+  callerRole: ExhibitorAccess | null,
   targetRole: string,
   targetStatus: string,
   targetWasActiveOwner: boolean,
@@ -68,6 +80,12 @@ async function assertOwnerRoleInvariant(
     }
   }
 }
+
+/** What can be ticked for a person and what each role starts with, so the team screen never keeps its own copy. */
+router.get("/permission-options", (_req, res) => {
+  const roles = (["admin", "staff"] as const).map((role) => [role, ROLE_PERMISSIONS[exhibitorRoleToRole(role) as keyof typeof ROLE_PERMISSIONS]]);
+  res.json({ grantable: EXHIBITOR_GRANTABLE, roles: Object.fromEntries(roles) });
+});
 
 router.get("/", async (req, res) => {
   const memberships = await prisma.exhibitorMembership.findMany({
@@ -93,10 +111,10 @@ router.get("/:exhibitorBusinessId", async (req, res) => {
         status: "active",
         business: { suspended: false },
       },
-      select: { role: true },
+      select: { role: true, customPermissions: true },
     });
     if (!currentCaller) return { kind: "not_found" as const };
-    if (!can(exhibitorRoleToRole(currentCaller.role), "exhibitorMember:view")) {
+    if (!exhibitorCan(currentCaller, "exhibitorMember:view")) {
       return { kind: "forbidden" as const };
     }
 
@@ -122,20 +140,22 @@ router.get("/:exhibitorBusinessId", async (req, res) => {
 const inviteSchema = z.object({
   invitedEmail: z.string().email(),
   role: z.enum(["owner", "admin", "staff"]),
+  permissions: z.array(z.enum(EXHIBITOR_GRANTABLE as [Permission, ...Permission[]])).max(80).nullable().optional(),
 });
 
 router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (req, res) => {
-  const role = await getCallerRole(req.params.exhibitorBusinessId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(req.params.exhibitorBusinessId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   const parsed = inviteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  if (parsed.data.role === "owner" && !isOwner(role)) {
+  if (parsed.data.role === "owner" && !isOwner(caller)) {
     return res.status(403).json({ error: "Only an exhibitor owner can invite another owner" });
   }
 
   const invitedEmail = parsed.data.invitedEmail.trim().toLowerCase();
   const token = createInvitationToken();
+  const customPermissions = storedPermissions(parsed.data.role, parsed.data.permissions);
   let member;
   try {
     member = await prisma.$transaction(async (tx) => {
@@ -146,14 +166,15 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
       // committed after the initial authorization check.
       const currentCaller = await tx.exhibitorMembership.findFirst({
         where: { exhibitorBusinessId: req.params.exhibitorBusinessId, userId: req.user!.id, status: "active", business: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       if (parsed.data.role === "owner" && currentCaller.role !== "owner") {
         throw new Error("Only an exhibitor owner can invite another owner");
       }
+      assertWithinCaller(currentCaller, { role: parsed.data.role, customPermissions });
       const existingMemberships = await tx.exhibitorMembership.findMany({
         where: { exhibitorBusinessId: req.params.exhibitorBusinessId, invitedEmail, status: { in: ["active", "invited"] } },
         select: { id: true, userId: true, status: true, invitationExpiresAt: true },
@@ -183,6 +204,7 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
           where: { id: expiredInvitation.id },
           data: {
             role: parsed.data.role,
+            customPermissions: customPermissions ?? Prisma.DbNull,
             invitationTokenHash: hashInvitationToken(token),
             invitationExpiresAt: invitationExpiresAt(),
             invitationAcceptedAt: null,
@@ -197,6 +219,7 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
           invitedEmail,
           userId: null,
           role: parsed.data.role,
+          customPermissions: customPermissions ?? Prisma.DbNull,
           status: "invited",
           invitationTokenHash: hashInvitationToken(token),
           invitationExpiresAt: invitationExpiresAt(),
@@ -208,7 +231,7 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
     if (err instanceof Error && err.message === "A team membership already exists for this email") {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Only an exhibitor owner can invite another owner") {
@@ -249,6 +272,7 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
       userId: member.userId,
       invitedEmail: member.invitedEmail,
       role: member.role,
+      customPermissions: member.customPermissions,
       status: member.status,
       invitationExpiresAt: member.invitationExpiresAt,
       createdAt: member.createdAt,
@@ -268,8 +292,8 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
  */
 router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRateLimit, async (req, res) => {
   const { exhibitorBusinessId, id } = req.params;
-  const role = await getCallerRole(exhibitorBusinessId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(exhibitorBusinessId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   const token = createInvitationToken();
   const tokenHash = hashInvitationToken(token);
@@ -287,9 +311,9 @@ router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRa
       await tx.$queryRaw`SELECT "id" FROM "exhibitor_businesses" WHERE "id" = ${exhibitorBusinessId} FOR UPDATE`;
       const currentCaller = await tx.exhibitorMembership.findFirst({
         where: { exhibitorBusinessId, userId: req.user!.id, status: "active", business: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const target = await tx.exhibitorMembership.findFirst({
@@ -299,6 +323,7 @@ router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRa
           exhibitorBusinessId: true,
           invitedEmail: true,
           role: true,
+          customPermissions: true,
           status: true,
           userId: true,
           invitationTokenHash: true,
@@ -313,6 +338,7 @@ router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRa
       if (target.role === "owner" && currentCaller.role !== "owner") {
         throw new Error("Only an exhibitor owner can resend an owner invitation");
       }
+      assertWithinCaller(currentCaller, target);
       const updated = await tx.exhibitorMembership.update({
         where: { id: target.id },
         data: { invitationTokenHash: tokenHash, invitationExpiresAt: invitationExpiresAt() },
@@ -328,7 +354,7 @@ router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRa
       return updated;
     });
   } catch (err) {
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Pending invitation not found") {
@@ -387,6 +413,7 @@ router.post("/:exhibitorBusinessId/member/:id/resend", exhibitorMemberMutationRa
 // edits. This prevents bypassing email acceptance or stranding active members.
 const updateSchema = z.object({
   role: z.enum(["owner", "admin", "staff"]).optional(),
+  permissions: z.array(z.enum(EXHIBITOR_GRANTABLE as [Permission, ...Permission[]])).max(80).nullable().optional(),
 }).strict().refine((data) => Object.keys(data).length > 0, {
   message: "At least one supported field must be provided",
 });
@@ -395,8 +422,8 @@ router.patch("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) =
   const target = await prisma.exhibitorMembership.findUnique({ where: { id: req.params.id } });
   if (!target) return res.status(404).json({ error: "Member not found" });
 
-  const role = await getCallerRole(target.exhibitorBusinessId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(target.exhibitorBusinessId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -408,32 +435,40 @@ router.patch("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) =
       // membership mutations; the pre-transaction authorization may be stale.
       const currentCaller = await tx.exhibitorMembership.findFirst({
         where: { exhibitorBusinessId: target.exhibitorBusinessId, userId: req.user!.id, status: "active", business: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const currentTarget = await tx.exhibitorMembership.findUnique({ where: { id: target.id } });
       if (!currentTarget || currentTarget.status === "revoked") throw new Error("Member not found");
+      const nextRole = parsed.data.role ?? currentTarget.role;
+      // New ticks win; otherwise a role change starts again from the new role's own set.
+      const nextPermissions = nextRole === "owner" ? null
+        : parsed.data.permissions !== undefined ? storedPermissions(nextRole, parsed.data.permissions)
+        : nextRole !== currentTarget.role ? null
+        : currentTarget.customPermissions;
       await assertOwnerRoleInvariant(
         tx,
         currentTarget.exhibitorBusinessId,
-        currentCaller.role,
+        currentCaller,
         parsed.data.role ?? currentTarget.role,
         currentTarget.status,
         currentTarget.role === "owner" && currentTarget.status === "active",
       );
+      assertWithinCaller(currentCaller, currentTarget, { role: nextRole, customPermissions: nextPermissions });
       const member = await tx.exhibitorMembership.update({
         where: { id: currentTarget.id },
-        data: parsed.data,
+        data: { role: nextRole, customPermissions: nextPermissions ?? Prisma.DbNull },
         select: membershipResponseSelect,
       });
-      return { member, previousRole: currentTarget.role };
+      return { member, previousRole: currentTarget.role, previousPermissions: currentTarget.customPermissions };
     });
-    if (updated.previousRole !== updated.member.role) {
+    const permissionsChanged = JSON.stringify(updated.previousPermissions) !== JSON.stringify(updated.member.customPermissions);
+    if (updated.previousRole !== updated.member.role || permissionsChanged) {
       await logAudit({
         actorUserId: req.user!.id,
-        action: "exhibitor_member.role_changed",
+        action: updated.previousRole !== updated.member.role ? "exhibitor_member.role_changed" : "exhibitor_member.permissions_changed",
         entityType: "ExhibitorMembership",
         entityId: updated.member.id,
         metadata: {
@@ -442,6 +477,8 @@ router.patch("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) =
           invitedEmail: updated.member.invitedEmail,
           previousRole: updated.previousRole,
           newRole: updated.member.role,
+          previousPermissions: updated.previousPermissions,
+          newPermissions: updated.member.customPermissions,
         },
       });
     }
@@ -450,7 +487,7 @@ router.patch("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) =
     if (err instanceof Error && /owner membership|active owner/.test(err.message)) {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Member not found") return res.status(404).json({ error: err.message });
@@ -462,17 +499,17 @@ router.delete("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) 
   const target = await prisma.exhibitorMembership.findUnique({ where: { id: req.params.id } });
   if (!target) return res.status(404).json({ error: "Member not found" });
 
-  const role = await getCallerRole(target.exhibitorBusinessId, req.user!.id);
-  if (!canManageMembers(role)) return res.status(403).json({ error: "Owner or admin access required" });
+  const caller = await getCaller(target.exhibitorBusinessId, req.user!.id);
+  if (!canManageMembers(caller)) return res.status(403).json({ error: "Owner or admin access required" });
 
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM exhibitor_businesses WHERE id = ${target.exhibitorBusinessId} FOR UPDATE`;
       const currentCaller = await tx.exhibitorMembership.findFirst({
         where: { exhibitorBusinessId: target.exhibitorBusinessId, userId: req.user!.id, status: "active", business: { suspended: false } },
-        select: { role: true },
+        select: { role: true, customPermissions: true },
       });
-      if (!currentCaller || !canManageMembers(currentCaller.role)) {
+      if (!currentCaller || !canManageMembers(currentCaller)) {
         throw new Error("Membership permissions changed; refresh and try again");
       }
       const currentTarget = await tx.exhibitorMembership.findUnique({ where: { id: target.id } });
@@ -480,11 +517,12 @@ router.delete("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) 
       await assertOwnerRoleInvariant(
         tx,
         currentTarget.exhibitorBusinessId,
-        currentCaller.role,
+        currentCaller,
         currentTarget.role,
         "deleted",
         currentTarget.role === "owner" && currentTarget.status === "active",
       );
+      assertWithinCaller(currentCaller, currentTarget);
       if (currentTarget.status === "revoked") throw new Error("Member not found");
       await tx.exhibitorMembership.update({
         where: { id: currentTarget.id },
@@ -514,7 +552,7 @@ router.delete("/member/:id", exhibitorMemberMutationRateLimit, async (req, res) 
     if (err instanceof Error && /owner membership|active owner/.test(err.message)) {
       return res.status(409).json({ error: err.message });
     }
-    if (err instanceof Error && err.message === "Membership permissions changed; refresh and try again") {
+    if (err instanceof Error && (err.message === "Membership permissions changed; refresh and try again" || err.message === BEYOND_YOUR_ACCESS)) {
       return res.status(403).json({ error: err.message });
     }
     if (err instanceof Error && err.message === "Member not found") return res.status(404).json({ error: err.message });

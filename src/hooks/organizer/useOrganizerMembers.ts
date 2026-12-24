@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { Permission } from "@/lib/permissions";
 
 export type OrganizerRole = "owner" | "admin" | "operations" | "finance" | "marketing" | "scanner";
 export type OrganizerMembershipStatus = "active" | "invited";
@@ -10,6 +11,7 @@ export interface OrganizerMembership {
   userId: string | null;
   invitedEmail: string | null;
   role: OrganizerRole;
+  customPermissions?: Permission[] | null;
   status: OrganizerMembershipStatus;
   /** When a pending invitation stops working. */
   invitationExpiresAt?: string | null;
@@ -31,7 +33,7 @@ export function useOrganizerMembers(organizerId: string | undefined) {
 export function useInviteOrganizerMember(organizerId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { invitedEmail: string; role: OrganizerRole }) =>
+    mutationFn: (data: { invitedEmail: string; role: OrganizerRole; permissions?: Permission[] | null }) =>
       api
         .post<{ member: OrganizerMembership }>(`/api/organizer-members/${organizerId}`, data)
         .then((r) => r.member),
@@ -42,7 +44,7 @@ export function useInviteOrganizerMember(organizerId: string | undefined) {
 export function useUpdateOrganizerMember(organizerId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; role?: OrganizerRole; status?: OrganizerMembershipStatus }) =>
+    mutationFn: ({ id, ...data }: { id: string; role?: OrganizerRole; status?: OrganizerMembershipStatus; permissions?: Permission[] | null }) =>
       api.patch<{ member: OrganizerMembership }>(`/api/organizer-members/member/${id}`, data).then((r) => r.member),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["organizer-members", organizerId] }),
   });
