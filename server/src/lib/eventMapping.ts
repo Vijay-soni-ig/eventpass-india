@@ -134,14 +134,14 @@ export async function syncLegacyTicketTypeToEventTicketType(
   const mirrored = {
     eventId,
     name: ticketType.name,
-    description: null,
+    description: ticketType.description,
     price: ticketType.price,
     currency: "INR",
     capacity: Math.max(0, ticketType.quantity),
     maxPerOrder: ticketType.quantity > 0 ? Math.min(10, ticketType.quantity) : 1,
     maxPerAttendee: null,
-    saleStartsAt: null,
-    saleEndsAt: null,
+    saleStartsAt: ticketType.saleStartsAt,
+    saleEndsAt: ticketType.saleEndsAt,
     status: ticketType.visible ? "ACTIVE" as const : "INACTIVE" as const,
     sortOrder,
   };
@@ -170,8 +170,8 @@ export async function syncLegacyTicketTypeToEventTicketType(
     existing.capacity !== mirrored.capacity ||
     existing.maxPerOrder !== mirrored.maxPerOrder ||
     existing.maxPerAttendee !== mirrored.maxPerAttendee ||
-    existing.saleStartsAt !== mirrored.saleStartsAt ||
-    existing.saleEndsAt !== mirrored.saleEndsAt ||
+    existing.saleStartsAt?.getTime() !== mirrored.saleStartsAt?.getTime() ||
+    existing.saleEndsAt?.getTime() !== mirrored.saleEndsAt?.getTime() ||
     existing.status !== mirrored.status ||
     existing.sortOrder !== mirrored.sortOrder;
 

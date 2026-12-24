@@ -109,6 +109,9 @@ export interface TicketType {
   quantity: number;
   taxPercent: string | number;
   visible: boolean;
+  description: string | null;
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
   createdAt: string;
   // Phase 21C (P2-3): only populated by GET /api/public/exhibitions/:id
   // (the public exhibition detail endpoint) — actual remaining stock

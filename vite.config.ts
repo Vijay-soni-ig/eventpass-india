@@ -42,6 +42,8 @@ export default defineConfig(() => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      // See the file: async functions are native in every browser we build for.
+      "regenerator-runtime/runtime": path.resolve(__dirname, "./src/lib/noRegeneratorRuntime.ts"),
     },
   },
 }));

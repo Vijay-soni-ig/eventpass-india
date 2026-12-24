@@ -1,4 +1,5 @@
 import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
+import { isWithinSaleWindow } from "../lib/eventTicketHolds";
 import { Router } from "express";
 import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
@@ -1135,7 +1136,17 @@ export async function getPublicTicketSummaries(events: Array<{ id: string; exhib
 
   const [legacyTypes, eventTypes] = await Promise.all([
     exhibitionIds.length
-      ? prisma.ticketType.findMany({ where: { exhibitionId: { in: exhibitionIds }, visible: true }, select: { id: true, exhibitionId: true, price: true, quantity: true } })
+      ? prisma.ticketType.findMany({
+          where: {
+            exhibitionId: { in: exhibitionIds },
+            visible: true,
+            AND: [
+              { OR: [{ saleStartsAt: null }, { saleStartsAt: { lte: now } }] },
+              { OR: [{ saleEndsAt: null }, { saleEndsAt: { gt: now } }] },
+            ],
+          },
+          select: { id: true, exhibitionId: true, price: true, quantity: true },
+        })
       : [],
     standaloneIds.length
       ? prisma.eventTicketType.findMany({
@@ -1737,7 +1748,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
           ticketTypes: {
             where: { visible: true },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: { id: true, name: true, price: true, quantity: true },
+            select: { id: true, name: true, price: true, quantity: true, description: true, saleStartsAt: true, saleEndsAt: true },
           },
         },
       },
@@ -1809,18 +1820,21 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
   // flags are enabled and every visible legacy ticket maps to this Event;
   // otherwise the visitor is sent back through the legacy BookingFlow.
   if (event.exhibition) {
-    const legacyTickets = await withRemainingStock(event.exhibition.ticketTypes, event.id);
+    // As for other events, a type outside its sale window is not listed.
+    const onSaleTypes = event.exhibition.ticketTypes.filter((ticket) => isWithinSaleWindow({ ...ticket, status: "ACTIVE" }));
+    const legacyTickets = await withRemainingStock(onSaleTypes, event.id);
     const ticketTypes = legacyTickets.map((ticket, index) => ({
       id: ticket.id,
       eventTicketTypeId: ticket.eventTicketTypeId,
       name: ticket.name,
+      description: ticket.description,
       price: ticket.price,
       currency: "INR",
       capacity: ticket.quantity,
       maxPerOrder: 10,
       maxPerAttendee: null,
-      saleStartsAt: null,
-      saleEndsAt: null,
+      saleStartsAt: ticket.saleStartsAt,
+      saleEndsAt: ticket.saleEndsAt,
       sortOrder: index,
       remaining: ticket.remaining,
       soldOut: ticket.remaining <= 0,

@@ -138,14 +138,14 @@ export async function verifyEventTicketTypeMappingInvariants(): Promise<EventTic
     const expected = {
       eventId,
       name: ticketType.name,
-      description: null,
+      description: ticketType.description,
       price: Number(ticketType.price),
       currency: "INR",
       capacity: Math.max(0, ticketType.quantity),
       maxPerOrder: ticketType.quantity > 0 ? Math.min(10, ticketType.quantity) : 1,
       maxPerAttendee: null,
-      saleStartsAt: null,
-      saleEndsAt: null,
+      saleStartsAt: ticketType.saleStartsAt?.getTime() ?? null,
+      saleEndsAt: ticketType.saleEndsAt?.getTime() ?? null,
       status: ticketType.visible ? "ACTIVE" : "INACTIVE",
       sortOrder,
     };
@@ -158,8 +158,8 @@ export async function verifyEventTicketTypeMappingInvariants(): Promise<EventTic
       capacity: mirror.capacity,
       maxPerOrder: mirror.maxPerOrder,
       maxPerAttendee: mirror.maxPerAttendee,
-      saleStartsAt: mirror.saleStartsAt,
-      saleEndsAt: mirror.saleEndsAt,
+      saleStartsAt: mirror.saleStartsAt?.getTime() ?? null,
+      saleEndsAt: mirror.saleEndsAt?.getTime() ?? null,
       status: mirror.status,
       sortOrder: mirror.sortOrder,
     };
