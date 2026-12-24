@@ -81,6 +81,22 @@ export default function UniversalEventOverview() {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
 
+  // Takes a published exhibition off the site without pausing or cancelling it; it can be published again.
+  const unpublishExhibition = async () => {
+    if (!event?.exhibition) return;
+    const ok = await confirm({
+      title: `Unpublish ${event.title}?`,
+      description: "Unpublishing hides it from visitors. Existing bookings and tickets are kept.",
+      confirmLabel: "Unpublish",
+      destructive: true,
+    });
+    if (!ok) return;
+    updateExhibition.mutate({ id: event.exhibition.id, status: "draft" }, {
+      onSuccess: () => toast.success("Exhibition unpublished"),
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to unpublish"),
+    });
+  };
+
   const changeLifecycle = async (status: LifecycleTarget) => {
     if (!event) return;
     const labels = { PAUSED: "pause", COMPLETED: "complete", CANCELLED: "cancel" };
@@ -240,6 +256,7 @@ export default function UniversalEventOverview() {
               <Button variant="outline" disabled={updateEvent.isPending || cancelEvent.isPending}>More actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {event.status === "PUBLISHED" && event.exhibition && hasOrganizerPermission(user?.roles, "exhibition:update") && <DropdownMenuItem onSelect={() => void unpublishExhibition()}>Unpublish</DropdownMenuItem>}
               {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("PAUSED")}>Pause event</DropdownMenuItem>}
               {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("COMPLETED")}>Mark as completed</DropdownMenuItem>}
               {event.status === "PUBLISHED" && canCancel && <DropdownMenuSeparator />}

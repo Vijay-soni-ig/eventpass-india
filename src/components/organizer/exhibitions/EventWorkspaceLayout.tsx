@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { EventWorkspaceHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { EventPageHeader, EventWorkspaceHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 import { Badge } from "@/components/ui/badge";
 import { EventWorkspaceNav, type EventWorkspaceSection } from "./EventWorkspaceNav";
 import { useExhibition, useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
+import { useEvent } from "@/hooks/useEvents";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { toast } from "sonner";
@@ -32,11 +33,12 @@ export interface EventWorkspaceContext {
 const SECTION_LABELS: Record<EventWorkspaceSection, string> = {
   overview: "Overview",
   details: "Details",
-  content: "Content",
+  content: "Page content",
   applications: "Applications",
-  "floor-plan": "Floor Plan",
+  "floor-plan": "Floor plan",
+  stalls: "Stall list",
   exhibitors: "Exhibitors",
-  participants: "Participants",
+  participants: "People",
   tickets: "Tickets",
   attendees: "Attendees",
 };
@@ -61,6 +63,7 @@ export default function EventWorkspaceLayout() {
 
   const { data: exhibition, isLoading, isError, refetch } = useExhibition(id);
   const updateExhibition = useUpdateExhibition();
+  const { data: linkedEvent } = useEvent(exhibition?.eventId ?? undefined);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [justPublished, setJustPublished] = useState(false);
   const navigate = useNavigate();
@@ -117,43 +120,50 @@ export default function EventWorkspaceLayout() {
 
   return (
     <div className="space-y-6 animate-slide-up">
-      <EventWorkspaceHeader
-        title={exhibition.name}
-        badges={
-          <>
-            <Badge variant="secondary">Exhibition</Badge>
-            <StatusBadge status={exhibition.status} label={eventHub && exhibition.status === "live" ? "Published" : undefined} />
-          </>
-        }
-        place={[exhibition.venue, exhibition.city].filter(Boolean).join(", ") || "No venue set"}
-        dates={exhibition.startDate && exhibition.endDate ? `${formatShortDate(exhibition.startDate)} - ${formatShortDate(exhibition.endDate)}` : null}
-        backTo={eventHub ?? "/organizer/exhibitions"}
-        backLabel={eventHub ? "Back to event overview" : "Back to exhibitions"}
-        crumbs={{
-          items: eventHub ? [{ label: "Events", to: "/organizer/events" }, { label: exhibition.name, to: eventHub }] : [{ label: "Exhibitions", to: "/organizer/exhibitions" }],
-          page: pageLabel,
-        }}
-        actions={
-          canEdit && (exhibition.status === "live" || exhibition.status === "draft") ? (
-            <Button
-              variant={exhibition.status === "live" ? "outline" : "default"}
-              onClick={() => setPublishDialogOpen(true)}
-              disabled={updateExhibition.isPending}
-            >
-              {exhibition.status === "live" ? "Unpublish" : "Publish"}
-            </Button>
-          ) : undefined
-        }
-      />
+      {/* With an event, the header is the event's own, the same on every tab; publish and unpublish are on Overview. */}
+      {linkedEvent ? (
+        <EventPageHeader event={linkedEvent} section={pageLabel} />
+      ) : (
+        <>
+          <EventWorkspaceHeader
+            title={exhibition.name}
+            badges={
+              <>
+                <Badge variant="secondary">Exhibition</Badge>
+                <StatusBadge status={exhibition.status} label={eventHub && exhibition.status === "live" ? "Published" : undefined} />
+              </>
+            }
+            place={[exhibition.venue, exhibition.city].filter(Boolean).join(", ") || "No venue set"}
+            dates={exhibition.startDate && exhibition.endDate ? `${formatShortDate(exhibition.startDate)} - ${formatShortDate(exhibition.endDate)}` : null}
+            backTo={eventHub ?? "/organizer/exhibitions"}
+            backLabel={eventHub ? "Back to event overview" : "Back to exhibitions"}
+            crumbs={{
+              items: eventHub ? [{ label: "Events", to: "/organizer/events" }, { label: exhibition.name, to: eventHub }] : [{ label: "Exhibitions", to: "/organizer/exhibitions" }],
+              page: pageLabel,
+            }}
+            actions={
+              canEdit && (exhibition.status === "live" || exhibition.status === "draft") ? (
+                <Button
+                  variant={exhibition.status === "live" ? "outline" : "default"}
+                  onClick={() => setPublishDialogOpen(true)}
+                  disabled={updateExhibition.isPending}
+                >
+                  {exhibition.status === "live" ? "Unpublish" : "Publish"}
+                </Button>
+              ) : undefined
+            }
+          />
 
-      <PublishDialog
-        open={publishDialogOpen}
-        onOpenChange={setPublishDialogOpen}
-        exhibition={exhibition}
-        mode={exhibition.status === "live" ? "unpublish" : "publish"}
-        pending={updateExhibition.isPending}
-        onConfirm={handlePublishToggle}
-      />
+          <PublishDialog
+            open={publishDialogOpen}
+            onOpenChange={setPublishDialogOpen}
+            exhibition={exhibition}
+            mode={exhibition.status === "live" ? "unpublish" : "publish"}
+            pending={updateExhibition.isPending}
+            onConfirm={handlePublishToggle}
+          />
+        </>
+      )}
 
       <EventWorkspaceNav
         exhibitionId={exhibition.id}

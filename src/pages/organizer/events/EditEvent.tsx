@@ -215,7 +215,7 @@ export default function EditEvent() {
     {linkedExhibition && <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
       <p className="font-medium">Exhibition event</p>
       <p className="mt-1 text-muted-foreground">
-        Name, description, category, venue, dates, cover image, refund policy and terms are on the <Link className="font-medium text-primary underline" to={`/organizer/exhibitions/${linkedExhibition.id}/details`}>Details tab</Link>. Publish, pause or cancel from the overview.
+        Name, description, category, venue, dates, cover image, refund policy and terms are on the <Link className="font-medium text-primary underline" to={`/organizer/exhibitions/${linkedExhibition.id}/details`}>Event page tab</Link>. Publish, pause or cancel from the overview.
       </p>
     </div>}
 
