@@ -186,7 +186,7 @@ export default function OrganizerScanner() {
   const sessionDuplicates = recent.filter((r) => r.state === "duplicate").length;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Check-in"
         description="Pick the event, then scan tickets at the entrance."
@@ -242,8 +242,9 @@ export default function OrganizerScanner() {
         )}
       </div>
 
+      {/* The camera comes first on a phone: the counts move below it. */}
       {selectedEventId && summary && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Check-in summary">
+        <div className="grid grid-cols-2 gap-3 max-lg:order-last lg:grid-cols-4" aria-label="Check-in summary">
           <div className="rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">Valid tickets</p>
             <p className="mt-1 text-2xl font-semibold">{summary.counts.active + summary.counts.used}</p>

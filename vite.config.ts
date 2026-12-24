@@ -25,6 +25,8 @@ export default defineConfig(() => ({
   },
   plugins: [react()],
   build: {
+    // terser output is a few percent smaller than the default minifier; the total JS budget is tight.
+    minify: "terser",
     rollupOptions: {
       output: {
         // The optional text reader (stall-number OCR) loads only on demand. Its engine, worker and language data go in

@@ -187,7 +187,7 @@ export default function CreateExhibition() {
               </span>
             </div>
             {index < steps.length - 1 && (
-              <div className={cn("w-8 sm:w-16 h-0.5 mx-3", currentStep > step.id ? "bg-success" : "bg-border")} />
+              <div className={cn("mx-1.5 h-0.5 w-3 sm:mx-3 sm:w-16", currentStep > step.id ? "bg-success" : "bg-border")} />
             )}
           </div>
         ))}

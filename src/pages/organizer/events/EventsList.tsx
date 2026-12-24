@@ -14,13 +14,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import { useArchiveExhibition, useRestoreExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { useArchiveEvent, useDuplicateEvent, useEvents, usePublishEvent, useRestoreEvent } from "@/hooks/useEvents";
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatShortDate } from "@/lib/dateFormat";
 
 const EVENT_TYPES = [
-  ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
+  ["EXHIBITION", "Exhibition"], ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
   ["FESTIVAL", "Festival"], ["SPORTS", "Sports"], ["COMMUNITY", "Community"], ["OTHER", "Other"],
 ] as const;
 
@@ -37,13 +38,15 @@ export default function EventsList() {
     const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-  const { data, isLoading, isError, refetch } = useEvents({ search, eventType: eventType === "all" ? undefined : eventType, status: status === "all" ? undefined : status, sort, archived, excludeExhibitions: true, page, limit: 20 });
+  const { data, isLoading, isError, refetch } = useEvents({ search, eventType: eventType === "all" ? undefined : eventType, status: status === "all" ? undefined : status, sort, archived, page, limit: 20 });
   const archiveEvent = useArchiveEvent(); const restoreEvent = useRestoreEvent(); const publishEvent = usePublishEvent();
+  // An exhibition owns its event, so it is archived and restored as an exhibition.
+  const archiveExhibition = useArchiveExhibition(); const restoreExhibition = useRestoreExhibition();
   const duplicateEvent = useDuplicateEvent(); const navigate = useNavigate();
   const events = data?.events ?? [];
   const confirm = useConfirm();
 
-  const handleArchive = async (id: string) => {
+  const handleArchive = async (id: string, exhibitionId?: string) => {
     const ok = await confirm({
       title: "Archive this event?",
       description: "It leaves your active event list and public discovery, and its public page stops loading. Tickets, orders and payments are kept, and you can restore it later from Archived.",
@@ -51,7 +54,8 @@ export default function EventsList() {
       destructive: true,
     });
     if (!ok) return;
-    archiveEvent.mutate(id, {
+    const mutation = exhibitionId ? archiveExhibition : archiveEvent;
+    mutation.mutate(exhibitionId ?? id, {
       onSuccess: () => toast.success("Event archived"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
     });
@@ -82,14 +86,15 @@ export default function EventsList() {
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to copy event"),
     });
   };
-  const handleRestore = async (id: string) => {
+  const handleRestore = async (id: string, exhibitionId?: string) => {
     const ok = await confirm({
       title: "Restore this event?",
       description: "It comes back to your active event list. If it was published and public, it is visible to visitors again straight away.",
       confirmLabel: "Restore event",
     });
     if (!ok) return;
-    restoreEvent.mutate(id, {
+    const mutation = exhibitionId ? restoreExhibition : restoreEvent;
+    mutation.mutate(exhibitionId ?? id, {
       onSuccess: () => toast.success("Event restored"),
       onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to restore event"),
     });
@@ -128,7 +133,7 @@ export default function EventsList() {
         description={archived ? "Archived events will appear here." : "Create your first event to start selling tickets or taking registrations."}
         action={!archived && canCreate ? <Button asChild><Link to="/organizer/events/new">Create your first event</Link></Button> : undefined} />
     ) : <>
-      <div className="grid gap-4">{events.map((event) => <div key={event.id} className="rounded-xl border border-border bg-card p-5">
+      <div className="grid grid-cols-1 gap-4">{events.map((event) => <div key={event.id} className="rounded-xl border border-border bg-card p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold"><Link to={"/organizer/events/" + event.id} className="hover:text-primary hover:underline">{event.title}</Link></h2>
             <StatusBadge status={event.status.toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{eventTypeLabel(event.eventType)}</span></div>
@@ -137,20 +142,20 @@ export default function EventsList() {
               {event.startDate && <span>{formatShortDate(event.startDate)}</span>}
               {event.category && <span className="text-primary">{event.category.name}</span>}
             </div>
-            {isDraft(event) && (() => {
+            {isDraft(event) && !event.exhibition && (() => {
               const gaps = getPublishGaps(event);
               return gaps.length === 0
                 ? <p className="mt-2 text-xs font-medium text-success-ink">Ready to publish</p>
                 : <p className="mt-2 text-xs text-muted-foreground">Draft — still needs: {gaps.map((gap) => gap.label.toLowerCase()).join(", ")}</p>;
             })()}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id}>Open</Link></Button>
-            {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={"/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
-            {!archived && canUpdate && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
-            {!archived && canCreate && <Button variant="outline" size="sm" onClick={() => handleDuplicate(event.id, event.title)} disabled={duplicateEvent.isPending}><Copy className="mr-2 h-4 w-4" />Copy</Button>}
-            {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id)} disabled={restoreEvent.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
-              : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id)} disabled={archiveEvent.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
+            {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : "/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
+            {!archived && canUpdate && !event.exhibition && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
+            {!archived && canCreate && !event.exhibition && <Button variant="outline" size="sm" onClick={() => handleDuplicate(event.id, event.title)} disabled={duplicateEvent.isPending}><Copy className="mr-2 h-4 w-4" />Copy</Button>}
+            {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id, event.exhibition?.id)} disabled={restoreEvent.isPending || restoreExhibition.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
+              : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id, event.exhibition?.id)} disabled={archiveEvent.isPending || archiveExhibition.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
           </div>
         </div>
       </div>)}</div>

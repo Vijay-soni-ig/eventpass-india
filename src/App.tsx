@@ -233,8 +233,8 @@ const App = () => (
                 <Route path="/interested" element={<ProtectedRoute><InterestedEvents /></ProtectedRoute>} />
                 <Route path="/following" element={<ProtectedRoute><FollowingOrganizers /></ProtectedRoute>} />
                 <Route path="/account/support" element={<ProtectedRoute><AccountSupport /></ProtectedRoute>} />
-                {/* Backward-compatible alias for existing bookmarks/links. Visitor navigation uses /saved-events. */}
-                <Route path="/dashboard" element={<Navigate to="/saved-events" replace />} />
+                {/* Backward-compatible alias for existing bookmarks/links. A visitor starts on their tickets. */}
+                <Route path="/dashboard" element={<Navigate to="/my-tickets" replace />} />
                 {/* Public "become an organizer" entry: any signed-in user, no dashboard shell. POST /api/exhibitions bootstraps their organizer on first use. */}
                 <Route path="/host/exhibitions/new" element={<ProtectedRoute><CreateExhibition /></ProtectedRoute>} />
                 <Route path="/account/settings" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
