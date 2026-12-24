@@ -221,8 +221,8 @@ export default function EventDetail() {
           <BreadcrumbList className="min-h-11 flex-nowrap">
             {crumbs.map((crumb, index) => (
               <Fragment key={crumb.to}>
-                <BreadcrumbItem className="shrink-0"><BreadcrumbLink asChild><Link to={crumb.to} className="inline-flex min-h-11 items-center">{crumb.name}</Link></BreadcrumbLink></BreadcrumbItem>
-                <BreadcrumbSeparator className={index === crumbs.length - 1 ? "hidden sm:block" : undefined} />
+                <BreadcrumbItem className={index < crumbs.length - 1 ? "hidden shrink-0 sm:inline-flex" : "min-w-0"}><BreadcrumbLink asChild><Link to={crumb.to} className="inline-flex min-h-11 items-center"><span className="truncate">{crumb.name}</span></Link></BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden sm:block" />
               </Fragment>
             ))}
             <BreadcrumbItem className="hidden min-w-0 sm:inline-flex"><BreadcrumbPage className="truncate">{event.title}</BreadcrumbPage></BreadcrumbItem>

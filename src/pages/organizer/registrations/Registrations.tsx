@@ -3,7 +3,7 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CheckCircle2, Mail, ChevronLeft, ChevronRight, Download, NotebookPen, Search, Settings2, UserPlus, UserRoundCheck, XCircle } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "@/lib/apiClient";
 import { useAllEvents } from "@/hooks/useEvents";
 import { Button } from "@/components/ui/button";
@@ -383,7 +383,12 @@ export default function OrganizerRegistrations() {
   };
 
   if (eventsLoading) return <LoadingState label="Loading events..." />;
-  if (!events.length) return <EmptyState icon={UserRoundCheck} title="No registration-enabled events" description="Enable the Registration module for an event to manage visitor registrations here." />;
+  if (!events.length) return (
+    <div className="space-y-6">
+      <SectionTabs group="attendees" />
+      <EmptyState icon={UserRoundCheck} title="No events take registrations yet" description="To collect sign-ups, open an event, go to its settings and turn on Registration." action={<Button asChild><Link to="/organizer/events">Go to events</Link></Button>} />
+    </div>
+  );
 
   const total = data?.total ?? 0;
   const pageSize = data?.pageSize ?? PAGE_SIZE;

@@ -115,14 +115,19 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByRole("link", { name: "Open Exhibition" })).toHaveCount(0);
     await expect(page).not.toHaveURL(/\/organizer\/exhibitions\//);
   });
-  test("keeps linked Exhibitions out of the Universal Event list and in Exhibition management", async ({ page }) => {
+  test("lists linked Exhibitions in All events, leading to their event, and in Exhibition management", async ({ page }) => {
     const token = await login(page);
     const title = "E2E Linked Exhibition Event 2026";
 
     await page.goto("/organizer/events");
     await page.getByPlaceholder("Search events...").fill(title);
-    await expect(page.getByText("No events found")).toBeVisible();
+    await expect(page.getByText("of 1 events")).toBeVisible();
+    await expect(page.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", "/organizer/events/e2e-linked-event-001");
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveAttribute("href", "/organizer/exhibitions/e2e-linked-exhibition-001/details");
+    // An exhibition is copied from Exhibitions, where its halls and stalls come with it.
+    await expect(page.getByRole("button", { name: "Copy" })).toHaveCount(0);
 
+    // The API still leaves exhibitions out when asked to.
     const eventsResponse = await page.request.get("/api/events?search=" + encodeURIComponent(title) + "&excludeExhibitions=true", {
       headers: { Authorization: `Bearer ${token}` },
     });
