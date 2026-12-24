@@ -43,6 +43,7 @@ export default function OrganizerSettings() {
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [revokingSession, setRevokingSession] = useState<string | null>(null);
   const [revokingOthers, setRevokingOthers] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -66,7 +67,6 @@ export default function OrganizerSettings() {
   const confirm = useConfirm();
   if (!user) return null;
 
-  const [showAllSessions, setShowAllSessions] = useState(false);
 
   const formatSessionDate = (value: string) =>
     new Intl.DateTimeFormat("en-IN", {
