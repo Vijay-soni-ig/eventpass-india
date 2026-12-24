@@ -66,8 +66,10 @@ export default function OrganizerSettings() {
   const confirm = useConfirm();
   if (!user) return null;
 
+  const [showAllSessions, setShowAllSessions] = useState(false);
+
   const formatSessionDate = (value: string) =>
-    new Intl.DateTimeFormat(undefined, {
+    new Intl.DateTimeFormat("en-IN", {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(value));
@@ -301,7 +303,7 @@ export default function OrganizerSettings() {
 
           {!loadingSessions && sessions.length > 0 && (
             <div className="space-y-2">
-              {sessions.map((session) => (
+              {(showAllSessions ? sessions : [...sessions].sort((a, b) => Number(b.current) - Number(a.current)).slice(0, 5)).map((session) => (
                 <div
                   key={session.id}
                   className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -330,6 +332,11 @@ export default function OrganizerSettings() {
                   )}
                 </div>
               ))}
+              {sessions.length > 5 && (
+                <Button type="button" variant="ghost" size="sm" aria-expanded={showAllSessions} onClick={() => setShowAllSessions((all) => !all)}>
+                  {showAllSessions ? "Show fewer" : `Show all ${sessions.length} sessions`}
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

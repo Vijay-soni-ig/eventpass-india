@@ -128,7 +128,7 @@ export default function EventCheckoutQuestions({ eventId, canEdit }: { eventId: 
           </form>
         )}
         {query.isLoading ? <LoadingState label="Loading checkout questions..." />
-          : moduleOff ? <p className="text-sm text-muted-foreground">Checkout questions need the Ticketing module. Turn it on for this event to ask buyers anything.</p>
+          : moduleOff ? <p className="text-sm text-muted-foreground">Checkout questions need Ticketing. Turn it on for this event to ask buyers anything.</p>
           : query.isError ? <ErrorState title="Couldn't load checkout questions" onRetry={() => query.refetch()} />
           : questions.length === 0 ? <p className="text-sm text-muted-foreground">Buyers are only asked for their name, email and phone. Add a question to also collect things like a company name or a t-shirt size.</p>
           : (

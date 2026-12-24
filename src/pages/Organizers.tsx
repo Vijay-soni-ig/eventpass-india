@@ -31,7 +31,7 @@ const capabilities = [
     eyebrow: "01",
     title: "Event management",
     description:
-      "Create, publish and manage every event from one organizer workspace. Keep event details, modules, teams and operational settings connected.",
+      "Create, publish and manage every event from one organizer workspace. Keep event details, features, teams and operational settings connected.",
     bullets: ["Event creation and publishing", "Event status and configuration", "Organizer team access"],
   },
   {

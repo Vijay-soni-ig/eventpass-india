@@ -277,7 +277,7 @@ const ExhibitionListing = () => {
             <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !dateRange.from && "text-muted-foreground")}>
               <CalendarIcon className="mr-2 h-4 w-4" aria-hidden="true" />
               {dateRange.from ? (
-                dateRange.to ? <>{format(dateRange.from, "MMM d")} - {format(dateRange.to, "MMM d, yyyy")}</> : format(dateRange.from, "PPP")
+                dateRange.to ? <>{format(dateRange.from, "d MMM")} - {format(dateRange.to, "d MMM yyyy")}</> : format(dateRange.from, "d MMM yyyy")
               ) : (
                 <span>Select dates</span>
               )}
@@ -382,7 +382,7 @@ const ExhibitionListing = () => {
                 <Button variant="outline" className={cn("gap-1.5 h-10", !dateRange.from && "text-muted-foreground")} aria-pressed={!!dateRange.from}>
                   <CalendarIcon className="w-4 h-4 text-primary" aria-hidden="true" />
                   {dateRange.from ? (
-                    dateRange.to ? <>{format(dateRange.from, "MMM d")} - {format(dateRange.to, "MMM d")}</> : format(dateRange.from, "MMM d, yyyy")
+                    dateRange.to ? <>{format(dateRange.from, "d MMM")} - {format(dateRange.to, "d MMM")}</> : format(dateRange.from, "d MMM yyyy")
                   ) : (
                     "Any Date"
                   )}
@@ -529,7 +529,7 @@ const ExhibitionListing = () => {
             {priceFilterActive && (
               <Badge variant="secondary" className="gap-1">
                 <IndianRupee className="w-3 h-3" aria-hidden="true" />
-                {priceRange[0].toLocaleString()} - {priceRange[1].toLocaleString()}
+                {priceRange[0].toLocaleString("en-IN")} - {priceRange[1].toLocaleString("en-IN")}
                 <button type="button" aria-label="Clear price filter" onClick={() => commitPriceRange([PRICE_SLIDER_MIN, PRICE_SLIDER_MAX])} className="rounded-full hover:bg-foreground/10 p-0.5 -m-0.5">
                   <X className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -538,8 +538,8 @@ const ExhibitionListing = () => {
             {dateFrom && (
               <Badge variant="secondary" className="gap-1">
                 <CalendarIcon className="w-3 h-3" aria-hidden="true" />
-                {dateRange.from ? format(dateRange.from, "MMM d") : dateFrom}
-                {dateRange.to && ` - ${format(dateRange.to, "MMM d")}`}
+                {dateRange.from ? format(dateRange.from, "d MMM") : dateFrom}
+                {dateRange.to && ` - ${format(dateRange.to, "d MMM")}`}
                 <button type="button" aria-label="Clear date filter" onClick={() => applyDateRange({ from: undefined, to: undefined })} className="rounded-full hover:bg-foreground/10 p-0.5 -m-0.5">
                   <X className="w-3 h-3" aria-hidden="true" />
                 </button>

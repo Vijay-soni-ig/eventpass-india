@@ -148,7 +148,7 @@ export default function OrganizerScanner() {
         const state: ScanState = duplicate ? "duplicate" : apiError ? "rejected" : "error";
         const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
         const message = duplicate && firstScan
-          ? `This ticket was already checked in at ${new Date(firstScan).toLocaleTimeString()}${new Date(firstScan).toDateString() === new Date().toDateString() ? "" : ` on ${new Date(firstScan).toLocaleDateString()}`}.`
+          ? `This ticket was already checked in at ${new Date(firstScan).toLocaleTimeString("en-IN")}${new Date(firstScan).toDateString() === new Date().toDateString() ? "" : ` on ${new Date(firstScan).toLocaleDateString("en-IN")}`}.`
           : apiError?.message ?? "The check-in request failed. Please try again.";
         record({ state, title: duplicate ? "Already Checked In" : "Check-in Rejected", message, timestamp: new Date() });
         toast.error(duplicate ? "Already checked in" : "Check-in rejected", { description: message });
@@ -237,7 +237,7 @@ export default function OrganizerScanner() {
           <p className="mt-3 text-sm text-muted-foreground">
             {publishedEvents.length === 0
               ? "You have no published events yet. Publish an event to start checking people in."
-              : "None of your published events has Check-in turned on. Turn on the Check-in module in an event's settings to scan tickets for it."}
+              : "None of your published events has Check-in turned on. Turn on Check-in in an event's settings to scan tickets for it."}
           </p>
         )}
       </div>
@@ -337,7 +337,7 @@ export default function OrganizerScanner() {
                         ) : (
                           <div className="text-right">
                             <StatusBadge status={status.badge} label={status.label} />
-                            {ticket.checkedInAt && <p className="mt-1 text-xs text-muted-foreground">{new Date(ticket.checkedInAt).toLocaleTimeString()}</p>}
+                            {ticket.checkedInAt && <p className="mt-1 text-xs text-muted-foreground">{new Date(ticket.checkedInAt).toLocaleTimeString("en-IN")}</p>}
                           </div>
                         )}
                       </li>
@@ -382,7 +382,7 @@ export default function OrganizerScanner() {
               )}
               <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
                 <Clock3 className="h-3.5 w-3.5" />
-                {lastResult.timestamp.toLocaleTimeString()}
+                {lastResult.timestamp.toLocaleTimeString("en-IN")}
               </p>
             </div>
           ) : (
@@ -416,7 +416,7 @@ export default function OrganizerScanner() {
                         <p className="truncate text-xs text-muted-foreground">{scan.ticketCode || scan.ticketTypeName || scan.message}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{scan.timestamp.toLocaleTimeString()}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{scan.timestamp.toLocaleTimeString("en-IN")}</span>
                   </div>
                 ))
               ) : summary?.recentScans?.length ? (
@@ -431,7 +431,7 @@ export default function OrganizerScanner() {
                         </p>
                       </div>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{new Date(scan.scannedAt).toLocaleTimeString()}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{new Date(scan.scannedAt).toLocaleTimeString("en-IN")}</span>
                   </div>
                 ))
               ) : (

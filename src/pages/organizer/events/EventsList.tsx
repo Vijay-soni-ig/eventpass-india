@@ -64,7 +64,7 @@ export default function EventsList() {
   const handlePublish = async (id: string, title: string) => {
     const ok = await confirm({
       title: `Publish “${title}”?`,
-      description: "Visitors can find it in discovery and open its public page. Ticket sales and registration open for the modules you enabled.",
+      description: "Visitors can find it in discovery and open its public page. Ticket sales and registration open for the features you turned on.",
       confirmLabel: "Publish event",
       cancelLabel: "Not yet",
     });
@@ -77,7 +77,7 @@ export default function EventsList() {
   const handleDuplicate = async (id: string, title: string) => {
     const ok = await confirm({
       title: `Copy “${title}”?`,
-      description: "You get a new draft with the same details, modules and ticket types. Dates, ticket sales and attendees are not copied, so pick new dates before you publish.",
+      description: "You get a new draft with the same details, features and ticket types. Dates, ticket sales and attendees are not copied, so pick new dates before you publish.",
       confirmLabel: "Copy event",
       cancelLabel: "Not now",
     });

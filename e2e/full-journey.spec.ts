@@ -85,7 +85,7 @@ test.describe("Full journey with new accounts", () => {
     // Check-in, exhibitors and leads are added from the module picker.
     await org.goto(`/organizer/events/${eventId}/edit`);
     for (const name of ["Check-in", "Exhibitors", "Leads"]) {
-      await org.getByText("Search and add modules").first().click();
+      await org.getByText("Search and add features").first().click();
       const added = org.waitForResponse((r) => r.url().includes(`/api/events/${eventId}/modules`) && r.request().method() !== "GET");
       await org.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
       expect((await added).ok()).toBeTruthy();

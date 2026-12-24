@@ -55,7 +55,7 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
       show: can("event:update") && PARTICIPANT_MODULES.some((module) => enabled.has(module as (typeof modules)[number]["moduleType"])),
     }] },
     { label: "Settings", children: [
-      { label: "Modules & settings", to: `${hub}/edit`, show: true },
+      { label: "Features & settings", to: `${hub}/edit`, show: true },
       { label: "Venue spaces", to: `${hub}/venue`, show: Boolean(event?.venueId) },
     ] },
   ];

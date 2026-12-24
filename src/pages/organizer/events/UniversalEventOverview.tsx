@@ -220,12 +220,12 @@ export default function UniversalEventOverview() {
 
       {!event.exhibition && (
         <Card>
-          <CardHeader><CardTitle>Enabled modules</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Features turned on</CardTitle></CardHeader>
           <CardContent>
-            {event.archivedAt ? <p className="text-sm text-muted-foreground">Module access is unavailable while this event is archived.</p> :
-              modulesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading modules...</p> :
-              modulesQuery.isError ? <div role="alert" className="space-y-3"><p className="text-sm text-destructive">Could not load event modules.</p><Button variant="outline" onClick={() => modulesQuery.refetch()} disabled={modulesQuery.isFetching}>{modulesQuery.isFetching ? "Retrying..." : "Try again"}</Button></div> :
-              enabledModules.length === 0 ? <p className="text-sm text-muted-foreground">No optional modules are enabled yet.</p> :
+            {event.archivedAt ? <p className="text-sm text-muted-foreground">Features are unavailable while this event is archived.</p> :
+              modulesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading features...</p> :
+              modulesQuery.isError ? <div role="alert" className="space-y-3"><p className="text-sm text-destructive">Could not load event features.</p><Button variant="outline" onClick={() => modulesQuery.refetch()} disabled={modulesQuery.isFetching}>{modulesQuery.isFetching ? "Retrying..." : "Try again"}</Button></div> :
+              enabledModules.length === 0 ? <p className="text-sm text-muted-foreground">No optional features are turned on yet.</p> :
               <div className="flex flex-wrap gap-2">{enabledModules.map((module) => <Badge key={module.moduleType} variant="secondary">{MODULE_LABELS[module.moduleType] ?? module.moduleType}</Badge>)}</div>}
           </CardContent>
         </Card>

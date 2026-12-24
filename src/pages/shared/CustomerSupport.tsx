@@ -45,7 +45,7 @@ const statusLabels: Record<SupportStatus, string> = {
   resolved: "Resolved",
   closed: "Closed",
 };
-const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const formatDate = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const ownerQuery = (owner: OwnerSelection) => encodeURIComponent(JSON.stringify(owner));
 
 export default function CustomerSupport({ workspaceType }: { workspaceType: WorkspaceType }) {
