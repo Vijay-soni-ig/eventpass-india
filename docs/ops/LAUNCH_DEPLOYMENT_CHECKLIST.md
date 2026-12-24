@@ -12,6 +12,8 @@ see [Changing prices, plans, fees and offers](PRICING_AND_PLANS_ADMIN_GUIDE.md).
 
 ## 0. Accounts you need before starting
 
+> Running everything on one VPS (database, scanner and HTTPS included)? Follow [HOSTINGER_VPS_SETUP.md](HOSTINGER_VPS_SETUP.md) for the server steps (it uses `docker-compose.vps.yml`), and this page for the rest.
+
 | What | Why | Where |
 |---|---|---|
 | Domain + DNS access | `exhibittix.com` (web) and `api.exhibittix.com` (API) | your registrar |
