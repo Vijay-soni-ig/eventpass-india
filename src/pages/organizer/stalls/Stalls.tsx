@@ -55,7 +55,8 @@ const STATUS_TILES: { value: StallStatusFilter; label: string; tone: string }[] 
   { value: "sold", label: "Sold", tone: "text-success-ink" },
 ];
 
-export default function Stalls() {
+/** Every exhibition's stalls, or one exhibition's when shown as that exhibition's stall list. */
+export default function Stalls({ exhibitionId: fixedExhibitionId }: { exhibitionId?: string }) {
   const { data: exhibitions = [], isLoading, isError, refetch } = useExhibitions();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
@@ -74,7 +75,7 @@ export default function Stalls() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   // The page always shows one exhibition: the one in the link (?exhibitionId=), else the next live one.
-  const exhibitionId = defaultStallsExhibitionId(exhibitions, searchParams.get("exhibitionId"));
+  const exhibitionId = fixedExhibitionId ?? defaultStallsExhibitionId(exhibitions, searchParams.get("exhibitionId"));
   const exhibition = exhibitions.find((e) => e.id === exhibitionId);
   const chooseExhibition = (id: string) => {
     const next = new URLSearchParams(searchParams);
@@ -166,10 +167,12 @@ export default function Stalls() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Stalls"
-        description="Stall inventory and bookings for one exhibition at a time"
-        actions={
+      {fixedExhibitionId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">Stall list</h2>
+            <p className="text-sm text-muted-foreground">Prices, holds and bookings for this exhibition's stalls</p>
+          </div>
           <div className="flex flex-wrap gap-3">
             {canManage && (
               <Button onClick={openAdd} disabled={!exhibition}>
@@ -181,25 +184,44 @@ export default function Stalls() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
-            {exhibition && (
-              <Button variant="outline" asChild>
-                <Link to={`/organizer/exhibitions/${exhibition.id}/floor-plan`}>
-                  <Grid3X3 className="w-4 h-4 mr-2" />
-                  Manage layout
-                </Link>
-              </Button>
-            )}
-            {exhibition && canManage && (
-              <Button variant="outline" asChild>
-                <Link to={`/organizer/exhibitions/${exhibition.id}/details#field-booking-add-ons`}>
-                  <PackagePlus className="w-4 h-4 mr-2" />
-                  Booking add-ons
-                </Link>
-              </Button>
-            )}
           </div>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title="Stalls"
+          description="Stall inventory and bookings for one exhibition at a time"
+          actions={
+            <div className="flex flex-wrap gap-3">
+              {canManage && (
+                <Button onClick={openAdd} disabled={!exhibition}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add stall
+                </Button>
+              )}
+              <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0} title={filteredStalls.length === 0 ? "No stalls to export" : "Export the stalls in this list"}>
+                <Download className="w-4 h-4 mr-2" />
+                Export
+              </Button>
+              {exhibition && (
+                <Button variant="outline" asChild>
+                  <Link to={`/organizer/exhibitions/${exhibition.id}/floor-plan`}>
+                    <Grid3X3 className="w-4 h-4 mr-2" />
+                    Manage layout
+                  </Link>
+                </Button>
+              )}
+              {exhibition && canManage && (
+                <Button variant="outline" asChild>
+                  <Link to={`/organizer/exhibitions/${exhibition.id}/stalls#field-booking-add-ons`}>
+                    <PackagePlus className="w-4 h-4 mr-2" />
+                    Booking add-ons
+                  </Link>
+                </Button>
+              )}
+            </div>
+          }
+        />
+      )}
 
       {exhibitions.length === 0 ? (
         <div className="bg-card border border-border rounded-xl p-8 text-center space-y-3">
@@ -211,18 +233,20 @@ export default function Stalls() {
       ) : (
         <>
           <div className="flex flex-col sm:flex-row gap-3">
-            <Select value={exhibitionId} onValueChange={chooseExhibition}>
-              <SelectTrigger className="w-full sm:w-72" aria-label="Exhibition">
-                <SelectValue placeholder="Choose an exhibition" />
-              </SelectTrigger>
-              <SelectContent>
-                {exhibitions.map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {!fixedExhibitionId && (
+              <Select value={exhibitionId} onValueChange={chooseExhibition}>
+                <SelectTrigger className="w-full sm:w-72" aria-label="Exhibition">
+                  <SelectValue placeholder="Choose an exhibition" />
+                </SelectTrigger>
+                <SelectContent>
+                  {exhibitions.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input

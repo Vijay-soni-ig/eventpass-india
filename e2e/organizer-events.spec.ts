@@ -167,8 +167,9 @@ test.describe("Organizer Universal Event flows", () => {
     }));
     await page.goto(`/organizer/events/${LINKED_EVENT}`);
     const sections = page.getByRole("navigation", { name: "Event workspace sections" });
-    await expect(sections.getByRole("link", { name: "Applications" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/applications`);
-    await expect(sections.getByRole("link", { name: "Floor plan" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/floor-plan`);
+    await expect(sections.getByRole("link", { name: "Exhibitors" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/applications`);
+    await expect(sections.getByRole("link", { name: "Stalls" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/floor-plan`);
+    await expect(sections.getByRole("link", { name: "Event page" })).toHaveAttribute("href", `/organizer/exhibitions/${LINKED_EXHIBITION}/details`);
     await expect(sections.getByRole("link", { name: "Exhibition tools" })).toHaveCount(0);
     await expect(page.getByTestId("event-kpi-stalls")).toContainText("Stalls booked");
     await expect(page.getByText("Universal Event workspace")).toHaveCount(0);
@@ -182,6 +183,10 @@ test.describe("Organizer Universal Event flows", () => {
     await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/exhibitors`);
     await expect(page.getByRole("heading", { name: "Exhibitors", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Event Participants" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Exhibitors views" }).getByRole("link", { name: "Applications" })).toBeVisible();
+    await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/stalls`);
+    await expect(page.getByRole("heading", { name: "Stall list" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Manage add-ons" })).toBeVisible();
 
     // Details has no status dropdown: a status change always asks first, on the overview.
     await page.goto(`/organizer/exhibitions/${LINKED_EXHIBITION}/details`);

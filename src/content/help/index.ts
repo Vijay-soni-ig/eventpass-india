@@ -53,7 +53,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       {
         type: "ol",
         items: [
-          "Open the exhibition and go to its Applications tab.",
+          "Open the exhibition and go to its Exhibitors tab, then Applications.",
           "Turn on \"Approve verified exhibitors automatically\".",
         ],
       },

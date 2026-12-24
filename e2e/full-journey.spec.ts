@@ -204,10 +204,10 @@ test.describe("Full journey with new accounts", () => {
     await org.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(org.getByRole("dialog").getByText("Your event is live")).toBeVisible();
     await org.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
-    // The exhibition itself is live, not only its event: its own screens offer Unpublish, not Publish.
+    // The exhibition itself is live, not only its event: its own screens say Published and offer no Publish.
     const exhibitionId = ((await (await request.get(`/api/events/${eventId}`, { headers: { Authorization: `Bearer ${organizer.token}` } })).json()) as { event: { exhibition: { id: string } } }).event.exhibition.id;
     await org.goto(`/organizer/exhibitions/${exhibitionId}/applications`);
-    await expect(org.getByRole("button", { name: "Unpublish" })).toBeVisible();
+    await expect(org.getByText("Published", { exact: true })).toBeVisible();
     await expect(org.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
 
     const visitor = await signUp(request, "visitor", `expo-${run}`);

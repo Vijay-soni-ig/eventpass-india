@@ -101,7 +101,7 @@ const HelpCenter = () => {
     },
     {
       question: "Can an organizer approve exhibitors automatically?",
-      answer: "Yes. In an exhibition's Applications tab, turn on \"Approve verified exhibitors automatically\". Exhibitors whose business verification is already approved can then pick a stall straight away. Everyone else still waits for your review. It is off by default.",
+      answer: "Yes. In an exhibition's Exhibitors tab, under Applications, turn on \"Approve verified exhibitors automatically\". Exhibitors whose business verification is already approved can then pick a stall straight away. Everyone else still waits for your review. It is off by default.",
     },
     {
       question: "How do I reuse an event I ran before?",
