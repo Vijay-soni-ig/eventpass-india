@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { navForRole, platformNavItems } from "@/components/platform/layout/DashboardLayout";
+import { NAV_AREA, navForUser, platformNavItems } from "@/components/platform/layout/DashboardLayout";
 import { groupNavItems } from "@/lib/navGroups";
+import { AREA_KEYS, platformAccess } from "../../../../server/src/lib/platformRoles";
 
 describe("platform admin menu", () => {
   const groups = groupNavItems(platformNavItems);
@@ -24,14 +25,24 @@ describe("platform admin menu", () => {
   });
 
   it("keeps money and settings away from support staff, and admin tools away from finance staff", () => {
-    const support = navForRole(platformNavItems, "support").map((i) => i.path);
+    const support = navForUser(platformNavItems, "support", platformAccess("support")).map((i) => i.path);
     expect(support).not.toContain("/platform/payouts");
     expect(support).not.toContain("/platform/admins");
     expect(support).toContain("/platform/support");
-    const finance = navForRole(platformNavItems, "finance").map((i) => i.path);
+    const finance = navForUser(platformNavItems, "finance", platformAccess("finance")).map((i) => i.path);
     expect(finance).toContain("/platform/money");
     expect(finance).not.toContain("/platform/support");
     expect(finance).not.toContain("/platform/settings");
-    expect(navForRole(platformNavItems, "super_admin")).toHaveLength(platformNavItems.length);
+    expect(navForUser(platformNavItems, "super_admin", null)).toHaveLength(platformNavItems.length);
+  });
+
+  it("puts every screen except the home page and administrators in an area the server knows", () => {
+    const screens = platformNavItems.map((i) => i.path).filter((p) => p !== "/platform" && p !== "/platform/admins");
+    expect(screens.filter((p) => !AREA_KEYS.includes(NAV_AREA[p]))).toEqual([]);
+  });
+
+  it("follows one person's own settings", () => {
+    const access = platformAccess("support", { payouts: "view" });
+    expect(navForUser(platformNavItems, "support", access).map((i) => i.path)).toEqual(["/platform", "/platform/payouts"]);
   });
 });

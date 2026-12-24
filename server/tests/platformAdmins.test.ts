@@ -3,6 +3,7 @@ import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
 import { login } from "./helpers/entitlementFixtures";
+import { PLATFORM_AREAS, platformRoleMayAccess } from "../src/lib/platformRoles";
 
 // Super admin account management: grant, remove, and reset 2FA, each behind the caller's password and a reason.
 const ts = Date.now();
@@ -127,4 +128,61 @@ test("support and finance staff: can read, can change only their own area, canno
   assert.equal((await call(s, "GET", "/api/platform/dashboard")).status, 401, "old session ended");
   const adminRow = await prisma.user.findUniqueOrThrow({ where: { email: "platform.admin@eventpass.test" } });
   assert.equal((await call(admin, "POST", `/api/platform/admins/${adminRow.id}/role`, { password: PASSWORD, reason: "demote myself", role: "support" })).status, 409, "not yourself");
+});
+
+test("every area of the admin area starts exactly as the support and finance roles did", () => {
+  const writable = { support: ["/support"], finance: ["/money", "/payouts", "/plan-purchases"] };
+  const hidden = {
+    support: ["/admins", "/settings", "/payouts", "/pricing-versions", "/plan-catalogue", "/payment-reconciliation", "/money", "/broadcasts", "/site-pages"],
+    finance: ["/admins", "/settings", "/support", "/data-requests", "/early-access", "/notification-log", "/broadcasts", "/site-pages", "/newsletter"],
+  };
+  const all = ["/admins", "/dashboard", ...PLATFORM_AREAS.flatMap((area) => area.paths)];
+  for (const role of ["support", "finance"] as const) {
+    for (const path of all) {
+      assert.equal(platformRoleMayAccess(role, "GET", path), !hidden[role].includes(path), `${role} GET ${path}`);
+      assert.equal(platformRoleMayAccess(role, "POST", path), writable[role].includes(path), `${role} POST ${path}`);
+    }
+    assert.equal(platformRoleMayAccess(role, "GET", "/something-new"), false, "a route in no area is closed");
+    assert.equal(platformRoleMayAccess(role, "GET", "/admins", { overview: "manage" }), false);
+  }
+});
+
+test("a full administrator can set what one staff member sees and changes", async () => {
+  const admin = await login(baseUrl, "platform.admin@eventpass.test");
+  const staff = await signup("custom");
+  const grant = { email: staff.email, password: PASSWORD, reason: "payments helper", role: "support" };
+  assert.equal((await call(admin, "POST", "/api/platform/admins", { ...grant, permissions: { admins: "manage" } })).status, 400);
+  assert.equal((await call(admin, "POST", "/api/platform/admins", { ...grant, permissions: { payouts: "view", organizers: "view" } })).status, 201);
+
+  let token = await login(baseUrl, staff.email, PASSWORD);
+  const status = async (method: string, path: string, body?: unknown) => (await call(token, method, path, body)).status;
+  assert.equal(await status("GET", "/api/platform/dashboard"), 200);
+  assert.equal(await status("GET", "/api/platform/payouts"), 200);
+  assert.equal(await status("POST", "/api/platform/payouts/run-weekly", {}), 403);
+  assert.equal(await status("GET", "/api/platform/support"), 403, "taken away from the support role");
+  assert.equal(await status("GET", "/api/platform/visitors"), 403);
+  assert.equal(await status("GET", "/api/platform/admins"), 403);
+  assert.equal(await status("GET", "/api/platform/admins/permission-options"), 403);
+  const me = await (await call(token, "GET", "/api/auth/me")).json() as { user: { platformAccess: Record<string, string> } };
+  assert.equal(me.user.platformAccess.payouts, "view");
+  assert.equal(me.user.platformAccess.support, "none");
+
+  const changed = await call(admin, "POST", `/api/platform/admins/${staff.id}/role`, { password: PASSWORD, reason: "more to do", role: "support", permissions: { visitors: "manage" } });
+  assert.equal(changed.status, 200);
+  assert.equal(await status("GET", "/api/auth/me"), 401, "signed out on a change of access");
+  token = await login(baseUrl, staff.email, PASSWORD);
+  assert.equal(await status("GET", "/api/platform/visitors"), 200);
+  assert.equal(await status("GET", "/api/platform/payouts"), 403);
+
+  // Even with visitors to manage, a team member's own account is out of reach.
+  const adminUser = await prisma.user.findUniqueOrThrow({ where: { email: "platform.admin@eventpass.test" }, select: { id: true } });
+  assert.notEqual(await status("PATCH", `/api/platform/visitors/${adminUser.id}/suspend`, { suspended: true, reason: "no" }), 200);
+
+  const list = await (await call(admin, "GET", "/api/platform/admins")).json() as { admins: Array<{ id: string; custom: boolean; access: Record<string, string> | null }> };
+  assert.equal(list.admins.find((a) => a.id === staff.id)?.custom, true);
+  assert.ok(await prisma.auditLog.findFirst({ where: { action: "platform.admin_role_changed", entityId: staff.id } }));
+
+  // Picking the role again without ticks goes back to the role's own access.
+  await call(admin, "POST", `/api/platform/admins/${staff.id}/role`, { password: PASSWORD, reason: "back to normal", role: "support" });
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: staff.id } })).platformPermissions, null);
 });

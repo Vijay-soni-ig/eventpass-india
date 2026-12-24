@@ -1568,6 +1568,9 @@ router.patch("/visitors/:id/suspend", platformAdminMutationRateLimit, async (req
 
   const existing = await prisma.user.findFirst({ where: VISITOR_WHERE(req.params.id) });
   if (!existing) return res.status(404).json({ error: "Visitor not found" });
+  if (existing.platformRole && req.user!.platformRole !== "super_admin") {
+    return res.status(403).json({ error: "Only a full administrator can suspend a team member's account." });
+  }
 
   const user = await prisma.user.update({
     where: { id: existing.id },

@@ -36,6 +36,8 @@ model User {
   phone                              String?
   userType                           UserType                          @default(visitor)
   platformRole                       PlatformRole?
+  /// Staff only: what this person may view or change per admin area. Null means the role's own set.
+  platformPermissions                Json?
   suspended                          Boolean                           @default(false)
   suspendedReason                    String?
   suspendedAt                        DateTime?

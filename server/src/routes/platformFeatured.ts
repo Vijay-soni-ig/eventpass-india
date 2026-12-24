@@ -7,6 +7,7 @@ import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { RefundError, finalizeRefundFailure, finalizeRefundSuccess, requestRefund } from "../lib/refundService";
 import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
 import { expireFeaturedListings, liveFeaturedExhibitorWhere, liveFeaturedWhere } from "../lib/featuredSettlement";
+import { platformRoleMayAccess } from "../lib/platformRoles";
 
 // Platform admins see every Featured listing and can return the money for a paid one (in full). Global, so Super Admin only.
 const router = Router();
@@ -61,7 +62,7 @@ router.get("/", async (req, res) => {
     prisma.featuredListing.aggregate({ where: { paidAt: { not: null }, status: { not: "REFUNDED" } }, _sum: { amount: true } }),
   ]);
   const showingIds = new Set((await prisma.featuredListing.findMany({ where: { AND: [showingWhere, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id));
-  const mayRefund = req.user!.platformRole === "super_admin";
+  const mayRefund = platformRoleMayAccess(req.user!.platformRole, "POST", "/featured-listings", req.user!.platformPermissions);
   return res.json({
     listings: rows.map(({ event, organizer, exhibitorBusiness, payment, amount, ...r }) => {
       const refunds = payment?.refunds ?? [];

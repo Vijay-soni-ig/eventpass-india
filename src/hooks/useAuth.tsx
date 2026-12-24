@@ -34,6 +34,8 @@ export interface AppUser {
   phone: string | null;
   userType: 'visitor' | 'exhibitor' | 'organizer';
   platformRole: 'super_admin' | 'support' | 'finance' | null;
+  /** Staff only: what each admin area allows this person. */
+  platformAccess?: Record<string, 'none' | 'view' | 'manage'> | null;
   /** False until the person enters the code mailed to their address. Never blocks buying. */
   emailVerified?: boolean;
   /** Super admins who turned on the authenticator-app second step. */
