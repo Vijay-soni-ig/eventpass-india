@@ -80,7 +80,7 @@ test.describe("Universal Event participant API and workspace", () => {
       throw new Error("Participant workspace did not render. URL=" + page.url() + "\nBROWSER_ERRORS=" + browserErrors.join(" | ") + "\nBODY=" + (await page.locator("body").innerText()).slice(0, 3000));
     }
 
-    await expect(page.getByText("Participant modules")).toBeVisible();
+    await expect(page.getByText("Participant types")).toBeVisible();
     await expect(page.getByRole("button", { name: /Participants: On/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Speakers: On/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Sponsors: On/ })).toBeVisible();
@@ -168,7 +168,7 @@ test.describe("Universal event participant route", () => {
     await page.goto("/organizer/events/" + EVENT_ID + "/participants");
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: "Event Participants" })).toBeVisible();
-    await expect(page.getByText("Participant modules")).toBeVisible();
+    await expect(page.getByText("Participant types")).toBeVisible();
     await expect(page.getByRole("button", { name: "Partners", exact: true })).toBeVisible();
   });
 });

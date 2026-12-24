@@ -183,7 +183,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
       { moduleType, enabled: !turningOff },
       {
         onSuccess: () => toast.success(`${MODULE_LABEL[moduleType]} turned ${turningOff ? "off" : "on"}`),
-        onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't change the module"),
+        onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't change that"),
       },
     );
   };
@@ -202,8 +202,8 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
       {canEdit && (
         <div className="rounded-xl border bg-card p-4">
           <div className="mb-3">
-            <h3 className="font-semibold">Participant modules</h3>
-            <p className="text-sm text-muted-foreground">Turn on only what this event uses. Each module adds its tab here and its section on the event page. Staff belong to Participants and are never shown publicly.</p>
+            <h3 className="font-semibold">Participant types</h3>
+            <p className="text-sm text-muted-foreground">Turn on only what this event uses. Each type adds its tab here and its section on the event page. Staff belong to Participants and are never shown publicly.</p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {(Object.keys(MODULE_LABEL) as ParticipantModule[]).map((moduleType) => {

@@ -39,10 +39,9 @@ test.describe("Exhibitor core screens", () => {
     await expect(page.getByText("Confirmed Stalls", { exact: true })).toBeVisible();
 
     const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation" });
-    await expect(workspaceNav.getByRole("link", { name: "Documents", exact: true })).toBeVisible({ timeout: 10_000 });
-    await expect(workspaceNav.getByRole("link", { name: "Sales", exact: true })).toBeVisible();
-
-    await workspaceNav.getByRole("link", { name: "Sales", exact: true }).click();
+    // Sales is a tab of My bookings, and Documents a tab of My business.
+    await workspaceNav.getByRole("link", { name: "My bookings", exact: true }).click({ timeout: 10_000 });
+    await page.getByRole("navigation", { name: "My bookings pages" }).getByRole("link", { name: "Sales", exact: true }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/sales$/);
     await expect(page.getByRole("heading", { name: "Sales", exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(
@@ -52,7 +51,8 @@ test.describe("Exhibitor core screens", () => {
     await expect(page.getByRole("heading", { name: "Financial access restricted", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Could not load stall payments", exact: true })).toHaveCount(0);
 
-    await workspaceNav.getByRole("link", { name: "Documents", exact: true }).click();
+    await workspaceNav.getByRole("link", { name: "My business", exact: true }).click();
+    await page.getByRole("navigation", { name: "My business pages" }).getByRole("link", { name: "Documents", exact: true }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/documents$/);
     await expect(page.getByRole("heading", { name: "Documents", exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("group", { name: "Document status filter" })).toBeVisible();

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
+import type { TabGroup } from "@/lib/navTabs";
 import { useAuth } from "@/hooks/useAuth";
 
 const HOME_PATH = "/platform";
@@ -83,10 +84,61 @@ export const platformNavItems: NavItem[] = [
   { label: "System settings", icon: Settings, path: "/platform/settings", section: "System" },
 ];
 
+// One menu item per area; the pages inside it are tabs. Every page keeps its own address.
+export const PLATFORM_TAB_GROUPS: TabGroup[] = [
+  { label: "Events", members: [
+    { label: "All events", path: "/platform/events" },
+    { label: "Exhibition sales", path: "/platform/exhibitions" },
+    { label: "Event reviews", path: "/platform/event-reviews" },
+    { label: "Venues", path: "/platform/venues" },
+  ] },
+  { label: "Promotion", members: [
+    { label: "Homepage banners", path: "/platform/banners" },
+    { label: "Featured listings", path: "/platform/featured" },
+  ] },
+  { label: "Catalogue", members: [
+    { label: "Categories", path: "/platform/event-categories" },
+    { label: "Languages", path: "/platform/event-languages" },
+    { label: "Formats", path: "/platform/event-formats" },
+    { label: "Cities", path: "/platform/cities" },
+  ] },
+  { label: "Exhibitors", members: [
+    { label: "Exhibitors", path: "/platform/exhibitors" },
+    { label: "KYC review", path: "/platform/exhibitors/kyc-review" },
+  ] },
+  { label: "Payments", members: [
+    { label: "Payments", path: "/platform/payments" },
+    { label: "Money problems", path: "/platform/money" },
+    { label: "Payouts", path: "/platform/payouts" },
+  ] },
+  { label: "Plans & fees", members: [
+    { label: "Plan purchases", path: "/platform/purchases" },
+    { label: "Subscriptions", path: "/platform/subscriptions" },
+    { label: "Plans", path: "/platform/plans" },
+    { label: "Fees & pricing", path: "/platform/pricing" },
+  ] },
+  { label: "Support", members: [
+    { label: "Support tickets", path: "/platform/support" },
+    { label: "Data requests", path: "/platform/data-requests" },
+  ] },
+  { label: "Messaging", members: [
+    { label: "Announcements", path: "/platform/broadcasts" },
+    { label: "Notification log", path: "/platform/notification-log" },
+    { label: "Newsletter", path: "/platform/newsletter" },
+    { label: "Early access", path: "/platform/early-access" },
+  ] },
+  { label: "Settings", members: [
+    { label: "System settings", path: "/platform/settings" },
+    { label: "Administrators", path: "/platform/admins" },
+    { label: "Site pages", path: "/platform/site-pages" },
+    { label: "Audit logs", path: "/platform/audit-logs" },
+  ] },
+];
+
 const mobileNavItems: NavItem[] = [
   { label: "Home", icon: LayoutDashboard, path: "/platform" },
   { label: "Orgs", icon: Landmark, path: "/platform/organizers" },
-  { label: "Events", icon: Calendar, path: "/platform/exhibitions" },
+  { label: "Events", icon: Calendar, path: "/platform/events" },
   { label: "KYC", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review" },
   { label: "Payments", icon: CreditCard, path: "/platform/payments" },
   { label: "Settings", icon: Settings, path: "/platform/settings" },
@@ -146,6 +198,7 @@ export function DashboardLayout() {
     <Shell
       navItems={navForUser(platformNavItems, user?.platformRole, user?.platformAccess)}
       mobileNavItems={navForUser(mobileNavItems, user?.platformRole, user?.platformAccess)}
+      tabGroups={PLATFORM_TAB_GROUPS}
       homePath={HOME_PATH}
       brandLabel="ExhibitTix Platform"
       workspaceName={workspaceName}

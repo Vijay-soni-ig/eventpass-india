@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { NavItem } from "./DashboardSidebar";
@@ -24,6 +24,7 @@ export function MobileNavigation({
   menuOpen,
   onMenuOpenChange,
 }: MobileNavigationProps) {
+  const { pathname } = useLocation();
   return (
     <>
       <nav aria-label="Primary mobile navigation" className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-md border-t border-border safe-area-bottom">
@@ -85,7 +86,7 @@ export function MobileNavigation({
                           className={({ isActive }) =>
                             cn(
                               "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
-                              isActive
+                              isActive || (item.alsoActivePrefixes ?? []).some((prefix) => pathname.startsWith(prefix))
                                 ? "bg-primary/10 font-medium text-primary"
                                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
                             )

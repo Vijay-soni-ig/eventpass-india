@@ -112,7 +112,7 @@ export default function EventAnalytics() {
         }
       />
       {loading ? <LoadingState label="Loading event analytics..." /> : moduleOff ? (
-        <EmptyState icon={BarChart3} title="Analytics is turned off for this event" description="Turn on the Analytics module in the event settings to see registrations, tickets and sales here." action={<Button asChild variant="outline"><Link to={`/organizer/events/${eventId}/edit`}>Open event settings</Link></Button>} />
+        <EmptyState icon={BarChart3} title="Analytics is turned off for this event" description="Turn on Analytics in the event settings to see registrations, tickets and sales here." action={<Button asChild variant="outline"><Link to={`/organizer/events/${eventId}/edit`}>Open event settings</Link></Button>} />
       ) : error || !analytics ? (
         <ErrorState title="Couldn't load event analytics" description="Please try again." onRetry={() => setRetryKey((value) => value + 1)} />
       ) : (

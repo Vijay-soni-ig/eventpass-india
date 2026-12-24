@@ -86,7 +86,7 @@ export default function EventPromoCodes({ eventId, canEdit, defaultAppliesTo = "
         )}
         {query.isLoading ? <LoadingState label="Loading promo codes..." />
           : query.isError && query.error instanceof ApiError && query.error.status === 409
-            ? <p className="text-sm text-muted-foreground">Promo codes need the Ticketing module. Turn it on for this event to create codes.</p>
+            ? <p className="text-sm text-muted-foreground">Promo codes need Ticketing. Turn it on for this event to create codes.</p>
           : query.isError ? <ErrorState title="Couldn't load promo codes" onRetry={() => query.refetch()} />
           : promos.length === 0 ? <p className="text-sm text-muted-foreground">No promo codes yet. Add one to run an early-bird or partner offer.</p>
           : (

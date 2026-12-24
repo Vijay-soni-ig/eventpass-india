@@ -5,6 +5,8 @@ import { dashboardPageTitle } from "@/lib/dashboardTitle";
 import { DashboardSidebar, type NavItem } from "./DashboardSidebar";
 import { DashboardHeader } from "./DashboardHeader";
 import { MobileNavigation } from "./MobileNavigation";
+import { NavTabs } from "./NavTabs";
+import { groupNavByTabs, tabsFor, type TabGroup } from "@/lib/navTabs";
 import { PageTransition } from "@/components/exhibitor/layout/PageTransition";
 
 interface DashboardLayoutProps {
@@ -15,6 +17,8 @@ interface DashboardLayoutProps {
   workspaceName: string;
   profilePath: string;
   settingsPath: string;
+  /** Areas shown as one menu item, with their pages as tabs. */
+  tabGroups?: TabGroup[];
 }
 
 /**
@@ -30,10 +34,13 @@ export function DashboardLayout({
   workspaceName,
   profilePath,
   settingsPath,
+  tabGroups = [],
 }: DashboardLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const menuItems = groupNavByTabs(navItems, tabGroups);
+  const tabs = tabsFor(navItems, tabGroups, pathname);
 
   // Give each screen its own tab title. A page that sets its own title (its effect runs before this one) keeps it.
   useEffect(() => {
@@ -47,7 +54,7 @@ export function DashboardLayout({
       <DashboardSidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        navItems={navItems}
+        navItems={menuItems}
         homePath={homePath}
         brandLabel={brandLabel}
       />
@@ -60,13 +67,14 @@ export function DashboardLayout({
         />
         <main id="dashboard-main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto p-4 pb-20 md:p-6 lg:pb-6">
           <PageTransition>
+            {tabs && <NavTabs {...tabs} />}
             <Outlet />
           </PageTransition>
         </main>
       </div>
       <MobileNavigation
         navItems={mobileNavItems}
-        allNavItems={navItems}
+        allNavItems={menuItems}
         homePath={homePath}
         brandLabel={brandLabel}
         menuOpen={mobileMenuOpen}

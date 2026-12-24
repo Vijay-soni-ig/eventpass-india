@@ -206,7 +206,7 @@ export default function EditEvent() {
   const saving = updateEvent.isPending || updateExhibition.isPending;
 
   return <div className="space-y-6">
-    <EventPageHeader event={event} section={linkedExhibition ? "Modules & settings" : "Edit event"} />
+    <EventPageHeader event={event} section={linkedExhibition ? "Features & settings" : "Edit event"} />
 
     <UniversalEventWorkspaceNav eventId={event.id} />
 

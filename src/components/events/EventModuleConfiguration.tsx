@@ -68,37 +68,37 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
       if (!ok) return;
     }
     setModule.mutate({ eventId, moduleType, enabled: checked }, {
-      onSuccess: () => toast.success(`${MODULES.find((item) => item.value === moduleType)?.label ?? moduleType} module ${checked ? "enabled" : "disabled"}`),
-      onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update module"),
+      onSuccess: () => toast.success(`${MODULES.find((item) => item.value === moduleType)?.label ?? moduleType} turned ${checked ? "on" : "off"}`),
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update this feature"),
     });
   };
 
-  if (isLoading) return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading modules...</div>;
-  if (isError || !event) return <div className="rounded-xl border border-destructive/30 bg-card p-6 text-sm text-destructive"><AlertCircle className="mr-2 inline h-4 w-4" />Could not load event modules. Refresh and try again.</div>;
+  if (isLoading) return <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading features...</div>;
+  if (isError || !event) return <div className="rounded-xl border border-destructive/30 bg-card p-6 text-sm text-destructive"><AlertCircle className="mr-2 inline h-4 w-4" />Could not load event features. Refresh and try again.</div>;
 
   const enabledModules = MODULES.filter((module) => enabled.get(module.value) === true);
   const locked = !canUpdate || isArchived;
 
   return <section className="rounded-xl border border-border bg-card p-6 space-y-3">
     <div>
-      <h2 className="text-lg font-semibold">Event modules</h2>
+      <h2 className="text-lg font-semibold">Event features</h2>
       <p className="text-sm text-muted-foreground">Pick only what this event needs. Changes save as soon as you make them.</p>
-      {isArchived && <p className="mt-2 text-sm text-warning-ink">This event is archived. Restore it before changing modules.</p>}
-      {!canUpdate && !isArchived && <p className="mt-2 text-sm text-warning-ink">You have view-only access to this event. Module changes require event update permission.</p>}
+      {isArchived && <p className="mt-2 text-sm text-warning-ink">This event is archived. Restore it before changing features.</p>}
+      {!canUpdate && !isArchived && <p className="mt-2 text-sm text-warning-ink">You have view-only access to this event. Feature changes require event update permission.</p>}
     </div>
 
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Add a module" disabled={locked} className="w-full justify-between font-normal text-muted-foreground">
-          <span>Search and add modules</span>
+        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Add a feature" disabled={locked} className="w-full justify-between font-normal text-muted-foreground">
+          <span>Search and add features</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search modules" aria-label="Search modules" />
+          <CommandInput placeholder="Search features" aria-label="Search features" />
           <CommandList className="max-h-72">
-            <CommandEmpty>No module matches.</CommandEmpty>
+            <CommandEmpty>No feature matches.</CommandEmpty>
             <CommandGroup>
               {MODULES.map((module) => {
                 const unsupported = eventIsStandalone && STANDALONE_UNSUPPORTED_MODULES.has(module.value);
@@ -117,8 +117,8 @@ export default function EventModuleConfiguration({ eventId }: { eventId: string 
       </PopoverContent>
     </Popover>
 
-    <ul className="flex flex-wrap gap-2" aria-label="Enabled modules">
-      {enabledModules.length === 0 && <li className="text-sm text-muted-foreground">No modules enabled yet.</li>}
+    <ul className="flex flex-wrap gap-2" aria-label="Features turned on">
+      {enabledModules.length === 0 && <li className="text-sm text-muted-foreground">No features turned on yet.</li>}
       {enabledModules.map((module) => {
         const busy = setModule.isPending && setModule.variables?.moduleType === module.value;
         return <li key={module.value} className="inline-flex items-center gap-1 rounded-full border bg-secondary py-1 pl-3 pr-1 text-sm">

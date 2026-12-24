@@ -106,9 +106,9 @@ test.describe("Organizer Universal Event flows", () => {
 
     await page.getByRole("link", { name: "Edit event" }).click();
     await expect(page).toHaveURL(new RegExp("/organizer/events/" + EVENT_ID + "/edit$"));
-    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Modules & settings/ })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Features & settings/ })).toBeVisible();
     await expect(page.getByText("Event ID " + EVENT_ID)).toBeVisible();
-    await expect(page.getByText("Event modules")).toBeVisible();
+    await expect(page.getByText("Event features")).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage Participants" })).toHaveCount(0);
     // The legacy Exhibition editor can expose this phrase in non-visible UI state; the
     // meaningful regression checks are the absence of its legacy workspace link and route.
@@ -295,11 +295,11 @@ test.describe("Organizer Universal Event flows", () => {
     const token = await login(page, "org1.admin@eventpass.test");
 
     await page.goto(`/organizer/events/${EVENT_ID}/edit`);
-    await expect(page.getByText("Event modules")).toBeVisible();
+    await expect(page.getByText("Event features")).toBeVisible();
 
     // Event-native exhibitor participation and lead capture are supported;
     // stall booking remains Exhibition-bound until standalone inventory exists.
-    await page.getByRole("combobox", { name: "Add a module" }).click();
+    await page.getByRole("combobox", { name: "Add a feature" }).click();
     const stallOption = page.getByRole("option", { name: /Stall booking/ });
     await expect(stallOption).toBeVisible();
     await expect(stallOption).toHaveAttribute("aria-disabled", "true");
@@ -516,7 +516,7 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(shareDialog).toHaveCount(0);
 
     await page.getByRole("link", { name: "Edit event" }).click();
-    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Modules & settings/ })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: /Edit event|Features & settings/ })).toBeVisible();
     await expect(page.getByLabel("Venue Latitude (Optional)")).toHaveCount(0);
     await expect(page.getByLabel("Venue Longitude (Optional)")).toHaveCount(0);
   });
@@ -905,8 +905,8 @@ test.describe("Universal Event overview module loading recovery", () => {
 
     await page.goto("/organizer/events/" + EVENT_ID);
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("Could not load event modules.", { timeout: 15_000 });
-    await expect(page.getByText("No optional modules are enabled yet")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText("Could not load event features.", { timeout: 15_000 });
+    await expect(page.getByText("No optional features are turned on yet")).toHaveCount(0);
 
     const failedRequests = requests;
     allowRecovery = true;

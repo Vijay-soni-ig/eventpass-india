@@ -184,12 +184,12 @@ export default function UniversalEventTickets() {
       {modulesQuery.isLoading ? (
         <LoadingState label="Loading ticketing..." />
       ) : modulesQuery.isError ? (
-        <ErrorState title="Couldn't load this event's modules" onRetry={() => modulesQuery.refetch()} />
+        <ErrorState title="Couldn't load this event's features" onRetry={() => modulesQuery.refetch()} />
       ) : modulesKnown && !ticketingEnabled ? (
         <EmptyState
           icon={Ticket}
           title="Ticketing is turned off for this event"
-          description="Turn on the Ticketing module in the event settings to create ticket types."
+          description="Turn on Ticketing in the event settings to create ticket types."
           action={<Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/edit`}>Open event settings</Link></Button>}
         />
       ) : ticketsQuery.isLoading ? (
