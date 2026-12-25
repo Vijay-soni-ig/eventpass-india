@@ -2,6 +2,10 @@ import type { PublicEventTicketType } from "@/hooks/usePublicEvents";
 import { basketToParam, type Basket } from "@/lib/ticketOrderLines";
 import { bestGroupTier, groupDiscountAmount, type GroupDiscountTier } from "@/lib/groupDiscount";
 
+/** "Free" or "₹1,500"; other currencies keep their code. */
+export const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
+
+
 /** What a basket costs before fees, as the event page shows it. Checkout prices it again on the server. */
 export function basketSummary<T extends Pick<PublicEventTicketType, "id" | "price">>(basket: Basket, tickets: T[], tiers: GroupDiscountTier[] | undefined) {
   const lines = tickets.filter((ticket) => (basket[ticket.id] ?? 0) > 0).map((ticket) => ({ ticket, quantity: basket[ticket.id] }));

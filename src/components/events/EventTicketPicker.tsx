@@ -5,9 +5,8 @@ import { ApproxPrice } from "@/components/ui/approx-price";
 import type { PublicEventTicketType } from "@/hooks/usePublicEvents";
 import { maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
 import { formatPercent, groupDiscountLabel, nextGroupTier, type GroupDiscountTier } from "@/lib/groupDiscount";
-import { basketSummary, checkoutPath } from "@/lib/eventTicketBasket";
-
-const money = (amount: number) => (amount === 0 ? "Free" : `₹${amount.toLocaleString("en-IN")}`);
+import { basketSummary, checkoutPath, ticketPrice } from "@/lib/eventTicketBasket";
+import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
 
 /**
  * Pick tickets on the event page: how many of each type, a running total with the group discount, then on
@@ -23,6 +22,7 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
 }) {
   const summary = basketSummary(basket, tickets, groupDiscounts);
   const nextTier = nextGroupTier(groupDiscounts, summary.quantity);
+  const currency = tickets[0]?.currency ?? "INR";
   const setCount = (ticket: PublicEventTicketType, count: number) => onChange({ ...basket, [ticket.id]: Math.max(0, Math.min(count, maxPerOrderNow(ticket))) });
 
   return (
@@ -45,7 +45,7 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
                     {ticket.lowStock && !ticket.soldOut && !notOnSale && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}
                   </p>
                 </div>
-                <p className="font-display text-lg font-semibold whitespace-nowrap">{money(Number(ticket.price))}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</p>
+                <p className="font-display text-lg font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</p>
                 {pickable && (
                   <div className="flex items-center gap-3">
                     {/* The ticket type is in the description, so the buttons read "Fewer tickets, General Entry". */}
@@ -54,8 +54,10 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
                     <Button variant="outline" size="icon" aria-label="More tickets" aria-describedby={`picker-ticket-${ticket.id}`} onClick={() => setCount(ticket, count + 1)} disabled={count >= max}><Plus className="h-4 w-4" /></Button>
                   </div>
                 )}
-                {seated && !ticket.soldOut && !notOnSale && <Link to={`/event/${eventId}/tickets?ticket=${encodeURIComponent(ticket.id)}`} className="text-sm font-medium text-primary underline underline-offset-4">Choose seats</Link>}
+                {seated && !ticket.soldOut && !notOnSale && <Link to={`/event/${eventId}/tickets`} className="text-sm font-medium text-primary underline underline-offset-4">Choose seats at checkout</Link>}
               </div>
+              {pickable && <p className="mt-3 text-xs text-muted-foreground">Maximum {max} per order</p>}
+              {ticket.soldOut && !notOnSale && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${eventId}`} />}
             </li>
           );
         })}
@@ -71,12 +73,13 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
       )}
 
       {summary.quantity > 0 && (
-        <div className="space-y-2 rounded-xl bg-muted/50 p-4" role="region" aria-label="Your order" data-testid="picker-summary">
+        <div className="space-y-2 rounded-xl bg-muted/50 p-4" data-testid="picker-summary">
+          <h3 className="text-sm font-semibold">Order summary</h3>
           {summary.lines.map(({ ticket, quantity }) => (
-            <div key={ticket.id} className="flex justify-between gap-3 text-sm"><span>{quantity} × {ticket.name}</span><span>{money(Number(ticket.price) * quantity)}</span></div>
+            <div key={ticket.id} className="flex justify-between gap-3 text-sm"><span><span className="font-medium">{ticket.name}</span> × {quantity}</span><span>{ticketPrice(Number(ticket.price) * quantity, ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price) * quantity} />}</span></div>
           ))}
-          {summary.tier && summary.discount > 0 && <div className="flex justify-between gap-3 text-sm text-success-ink"><span>{groupDiscountLabel(summary.tier)}</span><span>−{money(summary.discount)}</span></div>}
-          <div className="flex justify-between gap-3 border-t pt-2 font-semibold" aria-live="polite"><span>Total</span><span>{money(summary.total)}</span></div>
+          {summary.tier && summary.discount > 0 && <div className="flex justify-between gap-3 text-sm text-success-ink"><span>{groupDiscountLabel(summary.tier)}</span><span>−{ticketPrice(summary.discount, currency)}</span></div>}
+          <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><span>Total</span><span>{ticketPrice(summary.total, currency)}{currency === "INR" && <ApproxPrice inr={summary.total} />}</span></div>
           <p className="text-xs text-muted-foreground">Any fees are shown at checkout before you pay.</p>
           <Button asChild className="mt-2 w-full gap-2" size="lg"><Link to={checkoutPath(eventId, basket)}><Ticket className="h-4 w-4" aria-hidden="true" />Continue to checkout</Link></Button>
         </div>

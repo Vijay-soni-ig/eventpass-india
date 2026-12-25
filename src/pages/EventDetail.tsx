@@ -38,7 +38,7 @@ import { EventSeriesDates } from "@/components/events/EventSeriesDates";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
 import { EventTicketPicker } from "@/components/events/EventTicketPicker";
-import { basketSummary, checkoutPath } from "@/lib/eventTicketBasket";
+import { basketSummary, checkoutPath, ticketPrice } from "@/lib/eventTicketBasket";
 import { clampBasket, type Basket } from "@/lib/ticketOrderLines";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
@@ -68,8 +68,6 @@ function timeRange(start?: string | null, end?: string | null) {
   if (!start) return "";
   return end ? `${label(start)} – ${label(end)}` : `From ${label(start)}`;
 }
-/** "Free" or "₹1,500"; other currencies keep their code. */
-const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
 
 /** "Up to 2 days before", "Up to 6 hours before", or "Until it starts". */
 function refundCutoffLabel(hours: number) {
