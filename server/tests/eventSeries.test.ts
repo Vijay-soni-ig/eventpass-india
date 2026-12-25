@@ -129,3 +129,58 @@ test("manage: list the dates, rename, remove a date, dissolve at one; another or
   assert.equal(await prisma.eventSeries.count({ where: { id: series.id } }), 0, "a series of one is dissolved");
   assert.equal(await prisma.eventSeriesEvent.count({ where: { eventId: sourceEventId } }), 0);
 });
+
+test("repeat a standalone event: draft copies with their own tickets, sale windows moved with the date", async () => {
+  const org = await bootstrapOrganizer(baseUrl, "series-ev", ts + 20);
+  const other = await bootstrapOrganizer(baseUrl, "series-ev-other", ts + 21);
+  organizerIds.push(org.organizerId, other.organizerId);
+  await setSubscription(org.organizerId, "growth", "active");
+  const auth = { "Content-Type": "application/json", Authorization: `Bearer ${org.token}` };
+  const made = await fetch(`${baseUrl}/api/events`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ eventType: "WORKSHOP", title: "Pottery class", description: "Hands on", startDate: "2027-03-06", endDate: "2027-03-06", venue: "Studio 4", city: "Pune" }),
+  });
+  assert.equal(made.status, 201, await made.clone().text());
+  const sourceId = ((await made.json()) as { event: { id: string } }).event.id;
+  await prisma.event.update({ where: { id: sourceId }, data: { status: "PUBLISHED" } });
+  await prisma.eventTicketType.create({
+    data: { eventId: sourceId, name: "Seat", price: 900, capacity: 12, saleStartsAt: new Date("2027-02-01T04:30:00Z"), saleEndsAt: new Date("2027-03-05T18:30:00Z"), accessZones: ["Studio"] },
+  });
+  await prisma.eventTicketType.create({ data: { eventId: sourceId, name: "Retired", price: 1, capacity: 1, status: "ARCHIVED" } });
+
+  const post = (headers: Record<string, string>, body: unknown) =>
+    fetch(`${baseUrl}/api/organizer/event-series/repeat`, { method: "POST", headers, body: JSON.stringify(body) });
+
+  const res = await post(auth, { eventId: sourceId, occurrences: [{ startDate: "2027-03-13" }, { startDate: "2027-04-03", city: "Mumbai" }] });
+  const body = (await res.json()) as { series: { id: string; name: string }; events: Array<{ id: string; title: string; city: string | null }> };
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(body.series.name, "Pottery class", "the series is named after the event");
+  assert.deepEqual(body.events.map((e) => e.title), ["Pottery class", "Pottery class – Mumbai"]);
+
+  const first = await prisma.event.findUniqueOrThrow({ where: { id: body.events[0].id }, include: { ticketTypes: true } });
+  assert.equal(first.status, "DRAFT");
+  assert.equal(first.startDate?.toISOString().slice(0, 10), "2027-03-13");
+  assert.equal(first.endDate?.toISOString().slice(0, 10), "2027-03-13");
+  assert.equal(first.city, "Pune");
+  assert.equal(first.ticketTypes.length, 1, "archived ticket types stay behind");
+  const seat = first.ticketTypes[0];
+  assert.equal(seat.name, "Seat");
+  assert.equal(seat.saleStartsAt?.toISOString(), "2027-02-08T04:30:00.000Z", "sales open a week later, like the date");
+  assert.equal(seat.saleEndsAt?.toISOString(), "2027-03-12T18:30:00.000Z");
+  assert.deepEqual(seat.accessZones, ["Studio"]);
+  assert.equal(await prisma.eventTicket.count({ where: { eventId: first.id } }), 0);
+  const second = await prisma.event.findUniqueOrThrow({ where: { id: body.events[1].id }, include: { ticketTypes: true } });
+  assert.equal(second.city, "Mumbai");
+  assert.equal(second.ticketTypes[0].saleStartsAt?.toISOString(), "2027-03-01T04:30:00.000Z", "four weeks later");
+  assert.equal(await prisma.eventSeriesEvent.count({ where: { seriesId: body.series.id } }), 3);
+  assert.equal((await prisma.event.findUniqueOrThrow({ where: { id: sourceId } })).status, "PUBLISHED", "the original is untouched");
+
+  // Another organizer can't repeat it; an exhibition's event goes through the exhibition; an undated event can't.
+  assert.equal((await post({ "Content-Type": "application/json", Authorization: `Bearer ${other.token}` }, { eventId: sourceId, occurrences: [{ startDate: "2027-05-01" }] })).status, 404);
+  const exhibitionEventId = (await prisma.exhibition.findUniqueOrThrow({ where: { id: org.firstExhibitionId }, select: { eventId: true } })).eventId as string;
+  assert.equal((await post(auth, { eventId: exhibitionEventId, occurrences: [{ startDate: "2027-05-01" }] })).status, 400);
+  assert.equal((await post(auth, { eventId: sourceId, exhibitionId: org.firstExhibitionId, occurrences: [{ startDate: "2027-05-01" }] })).status, 400, "one source only");
+  await prisma.event.update({ where: { id: body.events[0].id }, data: { startDate: null, endDate: null } });
+  assert.equal((await post(auth, { eventId: body.events[0].id, occurrences: [{ startDate: "2027-05-01" }] })).status, 409);
+});

@@ -14,7 +14,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { RepeatExhibitionDialog } from "@/components/organizer/RepeatExhibitionDialog";
+import { RepeatDialog } from "@/components/organizer/RepeatDialog";
 import {
   useArchiveExhibition,
   useDeleteExhibition,
@@ -290,7 +290,7 @@ export default function ExhibitionsList() {
           )}
         </>
       )}
-      {repeatRow && (<RepeatExhibitionDialog key={repeatRow.id} exhibitionId={repeatRow.id} name={repeatRow.name} startDate={repeatRow.startDate ? repeatRow.startDate.slice(0, 10) : null} open onOpenChange={(open) => { if (!open) setRepeatRow(null); }} />)}
+      {repeatRow && (<RepeatDialog key={repeatRow.id} source={{ kind: "exhibition", id: repeatRow.id }} name={repeatRow.name} startDate={repeatRow.startDate ? repeatRow.startDate.slice(0, 10) : null} open onOpenChange={(open) => { if (!open) setRepeatRow(null); }} />)}
     </div>
   );
 }
