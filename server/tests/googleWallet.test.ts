@@ -81,6 +81,10 @@ after(async () => {
   }
 });
 
+// The pass JSON, read loosely: the assertions below say what each field must hold.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type WalletJson = Record<string, any>;
+
 let issued = 0;
 async function issueTicket() {
   issued += 1;
@@ -137,7 +141,7 @@ test("switched on: the holder gets a signed save link with the ticket's own QR; 
   assert.ok(res.body.url.startsWith(prefix));
   const claims = jwt.verify(res.body.url.slice(prefix.length), publicKey.export({ type: "spki", format: "pem" }).toString(), { algorithms: ["RS256"] }) as {
     iss: string; aud: string; typ: string;
-    payload: { eventTicketClasses: Array<Record<string, any>>; eventTicketObjects: Array<Record<string, any>> };
+    payload: { eventTicketClasses: WalletJson[]; eventTicketObjects: WalletJson[] };
   };
   assert.equal(claims.iss, "wallet@example-project.iam.gserviceaccount.com");
   assert.equal(claims.aud, "google");
