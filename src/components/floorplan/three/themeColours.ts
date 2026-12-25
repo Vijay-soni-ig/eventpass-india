@@ -11,7 +11,7 @@ export interface ResolvedColour {
   alpha: number;
 }
 
-/** Parses what getComputedStyle returns: "rgb(1, 2, 3)", "rgba(1, 2, 3, 0.5)" or "rgb(1 2 3 / 0.5)". Channels 0..1. */
+/** Parses what getComputedStyle returns: rgb or rgba, with commas or with spaces and a slash before the alpha. Channels 0..1. */
 export function parseCssColour(value: string): ResolvedColour | null {
   const match = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i.exec(value);
   if (!match) return null;
