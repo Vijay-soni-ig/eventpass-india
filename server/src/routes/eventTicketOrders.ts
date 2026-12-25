@@ -15,7 +15,8 @@ import { countSeatsOfType, holdSeats, SEAT_ERRORS } from "../lib/eventSeats";
 import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
-import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode, resolvePromoCode } from "../lib/promoCodes";
+import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode } from "../lib/promoCodes";
+import { discountOrderData, invoiceDiscountLabel, resolveTicketDiscount } from "../lib/groupDiscounts";
 import { cleanSourceTag } from "../lib/trafficSource";
 import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
@@ -200,8 +201,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       });
       return true;
     }
-    const requestedPromo = parsed.data.promoCode ? normalizePromoCode(parsed.data.promoCode) : null;
-    if ((existing.promoCode?.code ?? null) !== requestedPromo) {
+    if (!promoMatches(existing, parsed.data.promoCode)) {
       res.status(409).json({ error: "Idempotency key has already been used with a different promo code" });
       return true;
     }
@@ -279,15 +279,14 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
 
       const subtotal = Number(current.unitPrice) * current.quantity;
       // Registration tickets take a promo code too; it is checked here under the Event lock.
-      const promo = parsed.data.promoCode
-        ? await resolvePromoCode(tx, { eventId: current.eventId, code: parsed.data.promoCode, userId: current.userId, subtotal, now: new Date() })
-        : null;
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: promo?.discountAmount ?? 0 });
+      // A group discount for several tickets applies here too; it never combines with a code.
+      const discount = await resolveTicketDiscount(tx, { eventId: current.eventId, userId: current.userId, quantity: current.quantity, subtotal, promoCode: parsed.data.promoCode, now: new Date() });
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: discount.discountAmount });
       const isFree = breakdown.totalAmount === 0;
       const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.provider.name, paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId, collectedForOrganizerId: isFree ? null : checkoutAccount.collectedForOrganizerId, status: "created" } });
       paymentId = payment.id;
       const order = await tx.eventTicketOrder.create({
-        data: { eventId: current.eventId, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, promoCodeId: promo?.promo.id ?? null, discountAmount: promo?.discountAmount ?? 0 },
+        data: { eventId: current.eventId, userId: current.userId, paymentId: payment.id, quantity: current.quantity, unitPrice: current.unitPrice, subtotal, totalAmount: breakdown.totalAmount, currency: current.currency, status: "PAYMENT_PENDING", idempotencyKey, ...discountOrderData(discount), discountAmount: breakdown.discountAmount },
         include: { payment: true },
       });
       // The order covers this one reservation through reservation.orderId, like a multi-type order.
@@ -361,9 +360,18 @@ const checkoutSchema = z.object({
 type CheckoutRequest = z.infer<typeof checkoutSchema>;
 
 /** Whether an order created earlier with this Idempotency-Key was for exactly this request. */
-function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; reservations: Array<{ id?: string; seats?: Array<{ id: string }>; eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
+/**
+ * Does a stored order carry the promo code this request asked for? When a group discount beat the code, the order
+ * keeps no code (it was not used), so any code on the retry matches.
+ */
+function promoMatches(order: { promoCode?: { code: string } | null; groupDiscountMinQuantity?: number | null }, requested: string | null | undefined): boolean {
+  if (order.groupDiscountMinQuantity != null) return true;
+  return (order.promoCode?.code ?? null) === (requested ? normalizePromoCode(requested) : null);
+}
+
+function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; groupDiscountMinQuantity?: number | null; reservations: Array<{ id?: string; seats?: Array<{ id: string }>; eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
   if (order.reservations.length !== request.lines.length) return false;
-  if ((order.promoCode?.code ?? null) !== (request.promoCode ? normalizePromoCode(request.promoCode) : null)) return false;
+  if (!promoMatches(order, request.promoCode)) return false;
   return request.lines.every((line) => order.reservations.some((reservation) =>
     reservation.eventTicketTypeId === line.eventTicketTypeId &&
     reservation.quantity === line.quantity &&
@@ -479,9 +487,11 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketProcessingFeePaidBy: true } });
       const currency = tickets[0].ticket.currency;
       // A promo code is checked under the Event lock, so the last redemption goes to one buyer only.
-      const promo = request.promoCode ? await resolvePromoCode(tx, { eventId, code: request.promoCode, userId, subtotal, now }) : null;
+      // A group discount for several tickets is checked here too; the buyer gets the larger of the two, never both.
+      const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
+      const discount = await resolveTicketDiscount(tx, { eventId, userId, quantity: totalQuantity, subtotal, promoCode: request.promoCode, now });
       // No gateway takes a fee on money paid straight to the organizer.
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: promo?.discountAmount ?? 0 });
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: discount.discountAmount });
       // A code that takes the whole price off makes a free order: no gateway, no UPI step.
       // Free from the start or made free by a code: either way nothing is charged and no gateway is involved.
       const isFree = breakdown.totalAmount === 0;
@@ -497,7 +507,6 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         ...(direct && !isFree ? { providerOrderId: directProviderOrderId(newPaymentId) } : {}),
       } });
       paymentId = payment.id;
-      const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
       const order = await tx.eventTicketOrder.create({
         data: {
           eventId,
@@ -508,8 +517,8 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
           unitPrice: tickets.length === 1 ? tickets[0].ticket.price : null,
           subtotal,
           totalAmount: breakdown.totalAmount,
+          ...discountOrderData(discount),
           discountAmount: breakdown.discountAmount,
-          promoCodeId: promo?.promo.id ?? null,
           currency,
           status: "PAYMENT_PENDING",
           idempotencyKey,
@@ -546,12 +555,13 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
         where: { id: order.id },
         include: { payment: true, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
       });
-      return { order: fullOrder, payment, breakdown, expiresAt, promoCode: promo?.promo.code ?? null };
+      return { order: fullOrder, payment, breakdown, expiresAt, promoCode: discount.promo?.code ?? null, groupDiscount: discount.group };
     });
 
     const auditMetadata = {
       eventId,
       promoCode: created.promoCode,
+      groupDiscount: created.groupDiscount,
       discountAmount: created.breakdown.discountAmount,
       paymentId: created.payment.id,
       lines: created.order.reservations.map((reservation) => ({ eventTicketTypeId: reservation.eventTicketTypeId, reservationId: reservation.id, quantity: reservation.quantity })),
@@ -641,12 +651,13 @@ router.post("/checkout/quote", eventTicketOrderRateLimit, async (req, res) => {
   if (types.some((type) => type.eventId !== eventId)) return res.status(400).json({ error: "All tickets in one order must be for the same event" });
   const quantityById = new Map(lines.map((line) => [line.eventTicketTypeId, line.quantity]));
   const subtotal = types.reduce((sum, type) => sum + Number(type.price) * (quantityById.get(type.id) ?? 0), 0);
+  const quantity = lines.reduce((sum, line) => sum + line.quantity, 0);
   try {
-    const promo = promoCode ? await resolvePromoCode(prisma, { eventId, code: promoCode, userId: req.user!.id, subtotal, now: new Date(), lock: false }) : null;
+    const discount = await resolveTicketDiscount(prisma, { eventId, userId: req.user!.id, quantity, subtotal, promoCode, now: new Date(), lock: false });
     const breakdown = await calculatePricing(subtotal, {
       processingFeePaidBy: types[0].event.ticketProcessingFeePaidBy,
       noProcessingFee: paymentMethod === "direct",
-      discountAmount: promo?.discountAmount ?? 0,
+      discountAmount: discount.discountAmount,
     });
     return res.json({
       currency: types[0].currency,
@@ -654,7 +665,11 @@ router.post("/checkout/quote", eventTicketOrderRateLimit, async (req, res) => {
       discountAmount: breakdown.discountAmount,
       processingFee: breakdown.processingFeePaidBy === "buyer" ? breakdown.gatewayFeeAmount : 0,
       totalAmount: breakdown.totalAmount,
-      promoCode: promo?.promo.code ?? null,
+      promoCode: discount.promo?.code ?? null,
+      /** The group tier that applied instead of (or without) a code. */
+      groupDiscount: discount.group,
+      /** A valid code was typed but the group discount saves more, so the code is not used. */
+      promoSkipped: discount.promoSkipped,
     });
   } catch (error) {
     if (error instanceof PromoCodeError) return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
@@ -750,6 +765,7 @@ router.get("/:orderId/invoice", async (req, res) => {
       reservations: { include: { eventTicketType: { select: { name: true } } }, orderBy: { id: "asc" } },
       event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true, organizer: { select: { name: true, address: true, gst: true, pan: true } } } },
       user: { select: { fullName: true, email: true } },
+      promoCode: { select: { code: true } },
     },
   });
   if (!order) return res.status(404).json({ error: "Order not found" });
@@ -787,7 +803,7 @@ router.get("/:orderId/invoice", async (req, res) => {
     entityId: payment.id,
     metadata: { orderId: order.id, invoiceNumber: invoice.invoiceNumber },
   });
-  return res.json({ invoice });
+  return res.json({ invoice: { ...invoice, discountLabel: invoiceDiscountLabel(order) } });
 });
 
 export default router;

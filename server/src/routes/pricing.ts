@@ -25,6 +25,8 @@ const quoteQuerySchema = z
     baseAmount: z.coerce.number().min(0),
     eventId: z.string().trim().min(1).max(100).optional(),
     kind: z.enum(["ticket", "stall"]).optional(),
+    /** A group discount the page already worked out from the event's public tiers; display only, checkout recomputes it. */
+    discountAmount: z.coerce.number().min(0).optional(),
   })
   .refine((value) => (value.eventId === undefined) === (value.kind === undefined), {
     message: "eventId and kind must be sent together",
@@ -44,7 +46,7 @@ router.get("/quote", publicReadRateLimit, async (req, res) => {
     processingFeePaidBy = parsed.data.kind === "stall" ? event.stallProcessingFeePaidBy : event.ticketProcessingFeePaidBy;
   }
 
-  const breakdown = await calculatePricing(parsed.data.baseAmount, { processingFeePaidBy });
+  const breakdown = await calculatePricing(parsed.data.baseAmount, { processingFeePaidBy, discountAmount: parsed.data.discountAmount });
   res.json({ breakdown });
 });
 

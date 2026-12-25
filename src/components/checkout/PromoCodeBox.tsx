@@ -37,6 +37,14 @@ export function PromoCodeBox({
     setError(null);
     try {
       const result = await api.post<PromoQuote>("/api/event-ticket-orders/checkout/quote", { lines, promoCode: code, paymentMethod: paymentMethod === "direct" ? "direct" : undefined });
+      if (result.promoSkipped) {
+        // The order's group discount already takes more off than this code; the two never combine.
+        quotedKey.current = null;
+        onChange(null);
+        setOpen(true);
+        setError("Your group discount already saves more than this code, so the code was not used.");
+        return;
+      }
       quotedKey.current = key;
       onChange(result);
       setText("");
