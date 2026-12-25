@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video } from "lucide-react";
+import { ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -30,6 +30,8 @@ type TicketDetail = EventTicketRow & {
   refundCutoffHours?: number | null;
   refundClosesAt?: string | null;
   refundWindowOpen?: boolean;
+  /** This site can make Google Wallet passes (switched on by the server's settings). */
+  googleWalletAvailable?: boolean;
   startTime: string | null;
   endTime: string | null;
   checkedInAt: string | null;
@@ -56,6 +58,7 @@ function hoursBetween(start: ReturnType<typeof clock>, end: ReturnType<typeof cl
 export default function EventTicketDetail() {
   const { ticketId } = useParams();
   const [downloading, setDownloading] = useState(false);
+  const [savingToWallet, setSavingToWallet] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
@@ -96,6 +99,18 @@ export default function EventTicketDetail() {
       toast.error(error instanceof ApiError ? error.message : "Couldn't send the ticket. Please try again.");
     } finally {
       setEmailing(false);
+    }
+  };
+
+  // Google's save page adds the pass on a phone, or asks which account to save it to on a computer.
+  const saveToGoogleWallet = async () => {
+    setSavingToWallet(true);
+    try {
+      const { url } = await api.get<{ url: string }>("/api/event-tickets/" + t.id + "/google-wallet");
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Couldn't add the ticket to Google Wallet. Please try again.");
+      setSavingToWallet(false);
     }
   };
 
@@ -177,6 +192,7 @@ export default function EventTicketDetail() {
           {showsQr && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
           {showsQr && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
           {showsQr && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
+          {showsQr && t.googleWalletAvailable && <Button type="button" variant="outline" onClick={() => void saveToGoogleWallet()} disabled={savingToWallet}><Wallet className="mr-2 h-4 w-4" aria-hidden="true" />{savingToWallet ? "Opening Google Wallet…" : "Add to Google Wallet"}</Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
           {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
           {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}

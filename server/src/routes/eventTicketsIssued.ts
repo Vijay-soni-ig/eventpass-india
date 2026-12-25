@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { refundWindowOf } from "../lib/refundWindow";
+import { eventStartInstant, refundWindowOf } from "../lib/refundWindow";
+import { googleWalletConfigFromEnv, googleWalletSaveUrl } from "../lib/googleWallet";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
@@ -86,6 +87,8 @@ router.get("/:id", async (req, res) => {
   });
   ticket.refundClosesAt = window.closesAt;
   ticket.refundWindowOpen = window.open;
+  // Whether this server can make wallet passes at all; the ticket page also needs a usable QR code to offer one.
+  ticket.googleWalletAvailable = googleWalletConfigFromEnv() !== null;
   res.json({ ticket });
 });
 
@@ -249,6 +252,56 @@ router.get("/:id/qr", async (req, res) => {
   const payload = buildQrPayload(ticket.id, ticket.ticketCode);
   const qrImage = await QRCode.toDataURL(payload, { errorCorrectionLevel: "M", margin: 1, width: 512 });
   res.json({ ticketId: ticket.id, ticketCode: ticket.ticketCode, payload, qrImage });
+});
+
+/**
+ * "Add to Google Wallet": a signed save link for the ticket's owner, under the same rule as its QR code. The pass
+ * carries the same QR payload, so a ticket transferred later stops opening the door from the old holder's wallet.
+ */
+router.get("/:id/google-wallet", ticketPdfRateLimit, async (req, res) => {
+  const config = googleWalletConfigFromEnv();
+  if (!config) return res.status(503).json({ error: "Google Wallet isn't set up on this site yet." });
+  const rows = await prisma.$queryRawUnsafe<Array<{
+    id: string; ticketCode: string; status: string; attendeeName: string; seatLabel: string | null; ticketTypeName: string;
+    eventId: string; eventTitle: string; venue: string | null; city: string | null; startDate: Date | null; endDate: Date | null;
+    startTime: string | null; endTime: string | null; timezone: string; visitDate: Date | null; organizerName: string;
+  }>>(
+    `SELECT t."id", t."ticket_code" AS "ticketCode", t."status", t."attendee_name" AS "attendeeName", t."seat_label" AS "seatLabel",
+       tt."name" AS "ticketTypeName", e."id" AS "eventId", e."title" AS "eventTitle", e."venue", e."city",
+       e."startDate" AS "startDate", e."endDate" AS "endDate", e."startTime" AS "startTime", e."endTime" AS "endTime",
+       e."timezone" AS "timezone", r."visitDate" AS "visitDate", org."name" AS "organizerName"
+      FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
+      JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
+      JOIN "organizers" org ON org."id" = e."organizerId"
+      LEFT JOIN "event_ticket_reservations" r ON r."orderId" = t."event_ticket_order_id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
+      WHERE t."id" = $1 AND t."user_id" = $2 LIMIT 1`,
+    req.params.id,
+    req.user!.id,
+  );
+  const ticket = rows[0];
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  const firstDay = ticket.visitDate ?? ticket.startDate;
+  const lastDay = ticket.visitDate ?? ticket.endDate ?? ticket.startDate;
+  if (!ticketShowsQr(ticket.status, lastDay, new Date(), ticket.timezone)) return res.status(409).json({ error: "This ticket does not have a usable QR code" });
+  const startsAt = eventStartInstant({ startDate: firstDay, startTime: ticket.startTime, timezone: ticket.timezone });
+  const endsAt = eventStartInstant({ startDate: lastDay, startTime: ticket.endTime ?? "23:59", timezone: ticket.timezone });
+  const url = googleWalletSaveUrl(config, {
+    id: ticket.id,
+    ticketCode: ticket.ticketCode,
+    qrPayload: buildQrPayload(ticket.id, ticket.ticketCode),
+    attendeeName: ticket.attendeeName,
+    ticketTypeName: ticket.ticketTypeName,
+    seatLabel: ticket.seatLabel,
+    eventId: ticket.eventId,
+    eventTitle: ticket.eventTitle,
+    venue: ticket.venue,
+    city: ticket.city,
+    startsAt: startsAt?.toISOString() ?? null,
+    endsAt: endsAt && startsAt && endsAt > startsAt ? endsAt.toISOString() : null,
+    organizerName: ticket.organizerName,
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.json({ url });
 });
 
 // The ticket as a PDF for its owner, under the same rule as its QR code (lib/eventDays.ts ticketShowsQr).
