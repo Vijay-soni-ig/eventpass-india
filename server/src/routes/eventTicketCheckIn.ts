@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { buildQrPayload, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { BADGES_PER_SHEET, isCompanyQuestion, renderBadgesPdf, type BadgeInput, type BadgeLayout } from "../lib/badgePdf";
 import { isAfterLastDay, isMultiDayEvent, localDay } from "../lib/eventDays";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
-import { eventTicketCheckInRateLimit } from "../middleware/rateLimit";
+import { badgePdfRateLimit, eventTicketCheckInRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 router.use(requireAuth);
@@ -90,6 +91,81 @@ router.get("/lookup", async (req, res) => {
   if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
   if (result.kind === "module_disabled") return res.status(409).json({ error: "Check-in module is not enabled for this event" });
   return res.json({ tickets: result.tickets });
+});
+
+/** At most this many badges in one PDF (100 A4 sheets). */
+const BADGE_LIMIT = 600;
+
+const badgeQuerySchema = z.object({
+  eventId: z.string().trim().min(1).max(128),
+  /** One ticket's badge, e.g. right after checking them in. */
+  ticketId: z.string().trim().uuid().optional(),
+  ticketTypeId: z.string().trim().uuid().optional(),
+  /** "yes": only people already checked in; "no": only people not yet here. */
+  checkedIn: z.enum(["yes", "no"]).optional(),
+  layout: z.enum(["label", "sheet"]).optional(),
+});
+
+/**
+ * Name badges as a PDF: one ticket's (default layout: one 4 x 3 inch badge) or many (default: six per A4 sheet).
+ * Only live tickets (not cancelled or refunded). The company line comes from a checkout question that asks for it.
+ */
+router.get("/badges.pdf", badgePdfRateLimit, async (req, res) => {
+  const parsed = badgeQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid badge request" });
+  const query = parsed.data;
+
+  const result = await withLockedEventAccess(query.eventId, req.user!, "scanner:use", async (tx, event) => {
+    const checkInModule = await tx.eventModuleEnablement.findUnique({
+      where: { eventId_moduleType: { eventId: event.id, moduleType: "CHECK_IN" } },
+      select: { enabled: true },
+    });
+    if (!checkInModule?.enabled) return { kind: "module_disabled" as const };
+    const details = await tx.event.findUniqueOrThrow({ where: { id: event.id }, select: { title: true } });
+    const tickets = await tx.eventTicket.findMany({
+      where: {
+        eventId: event.id,
+        status: query.checkedIn === "yes" ? "USED" : query.checkedIn === "no" ? "ACTIVE" : { in: ["ACTIVE", "USED"] },
+        ...(query.ticketId ? { id: query.ticketId } : {}),
+        ...(query.ticketTypeId ? { eventTicketTypeId: query.ticketTypeId } : {}),
+      },
+      orderBy: [{ attendeeName: "asc" }, { ticketCode: "asc" }],
+      take: BADGE_LIMIT + 1,
+      select: {
+        id: true,
+        ticketCode: true,
+        attendeeName: true,
+        eventTicketOrderId: true,
+        eventTicketType: { select: { name: true } },
+        eventTicketOrder: { select: { answers: { select: { questionLabel: true, answer: true } } } },
+      },
+    });
+    return { kind: "ok" as const, title: details.title, tickets };
+  }, true);
+
+  if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
+  if (result.kind === "module_disabled") return res.status(409).json({ error: "Check-in module is not enabled for this event" });
+  if (query.ticketId && result.tickets.length === 0) return res.status(404).json({ error: "No live ticket with that id for this event" });
+  if (result.tickets.length === 0) return res.status(404).json({ error: "No tickets match. There are no badges to print." });
+  if (result.tickets.length > BADGE_LIMIT) return res.status(413).json({ error: `More than ${BADGE_LIMIT} badges. Print those checked in and those not yet arrived separately.` });
+
+  const badges: BadgeInput[] = result.tickets.map((ticket) => ({
+    attendeeName: ticket.attendeeName,
+    company: ticket.eventTicketOrder.answers.find((answer) => isCompanyQuestion(answer.questionLabel) && answer.answer.trim())?.answer.trim() ?? null,
+    ticketTypeName: ticket.eventTicketType.name,
+    eventTitle: result.title,
+    ticketCode: ticket.ticketCode,
+    qrPayload: buildQrPayload(ticket.id, ticket.ticketCode),
+  }));
+  const layout: BadgeLayout = query.layout ?? (query.ticketId ? "label" : "sheet");
+  const pdf = await renderBadgesPdf(badges, layout);
+  const pages = layout === "label" ? badges.length : Math.ceil(badges.length / BADGES_PER_SHEET);
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${query.ticketId ? `badge-${badges[0].ticketCode}` : "badges"}.pdf"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Badge-Count", String(badges.length));
+  res.setHeader("X-Badge-Pages", String(pages));
+  return res.send(pdf);
 });
 
 /** The zones tickets of this event are limited to (empty when every ticket works everywhere): the scanner's entrance list. */

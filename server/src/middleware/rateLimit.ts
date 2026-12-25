@@ -53,6 +53,17 @@ export const followRateLimit = rateLimit({
  * easily be 20-30 requests/minute) — this exists to stop scripted scraping/
  * abuse, not to make normal discovery feel rate-limited.
  */
+/** Badge PDFs: one per check-in at a busy door, plus the odd batch; each batch can be a hundred pages. */
+export const badgePdfRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // Per staff member: several scanners at one door often share a connection.
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many badge downloads. Please wait a moment." },
+});
+
 export const publicReadRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
   limit: 300,

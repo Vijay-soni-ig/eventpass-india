@@ -80,4 +80,30 @@ test.describe("Universal event check-in scanner UI", () => {
     await page.reload();
     await expect(page.getByRole("combobox", { name: "Event" })).toContainText(EVENT_TITLE);
   });
+
+  test("prints name badges in bulk and remembers the print-at-check-in switch on this device", async ({ page }) => {
+    await loginAsOrganizer(page);
+    await page.goto("/organizer/checkin");
+    await page.getByRole("combobox", { name: "Event" }).click();
+    await page.getByRole("option", { name: EVENT_TITLE }).click();
+
+    await expect(page.getByRole("heading", { name: "Name badges" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Print badges for" }).click();
+    await page.getByRole("option", { name: "Already checked in" }).click();
+    const badgeResponsePromise = page.waitForResponse((response) => response.url().includes("/api/event-ticket-check-ins/badges.pdf"));
+    await page.getByRole("button", { name: "Download PDF" }).click();
+    const badgeResponse = await badgeResponsePromise;
+    expect(badgeResponse.status()).toBe(200);
+    expect(badgeResponse.url()).toContain("checkedIn=yes");
+    expect(badgeResponse.url()).toContain("layout=sheet");
+    expect(badgeResponse.headers()["content-type"]).toContain("application/pdf");
+    expect(Number(badgeResponse.headers()["x-badge-count"])).toBeGreaterThan(0);
+
+    const autoPrint = page.getByRole("switch", { name: "Print a badge at each check-in" });
+    await expect(autoPrint).not.toBeChecked();
+    await autoPrint.click();
+    await expect(autoPrint).toBeChecked();
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Print a badge at each check-in" })).toBeChecked();
+  });
 });
