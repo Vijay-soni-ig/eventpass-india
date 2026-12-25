@@ -22,6 +22,7 @@ import { PromoCodeBox } from "@/components/checkout/PromoCodeBox";
 import { CheckoutQuestionFields } from "@/components/checkout/CheckoutQuestionFields";
 import { answersPayload, firstUnanswered, type CheckoutQuestion } from "@/lib/checkoutQuestions";
 import type { PromoQuote } from "@/lib/promoQuote";
+import { bestGroupTier, formatPercent, groupDiscountAmount, groupDiscountLabel, nextGroupTier, type GroupDiscountTier } from "@/lib/groupDiscount";
 import { api, ApiError } from "@/lib/apiClient";
 import { recallSource } from "@/lib/trafficSource";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
@@ -67,6 +68,8 @@ type TicketResponse = {
   ticketTypes: TicketType[];
   /** Extra questions the organizer asks every buyer. */
   checkoutQuestions?: CheckoutQuestion[];
+  /** Automatic "N or more tickets, X% off" discounts. */
+  groupDiscounts?: GroupDiscountTier[];
   legacyExhibitionId?: string | null;
   linkedEventCheckoutEnabled?: boolean;
   /** True once the event is over: the server sells no tickets and returns an empty list. */
@@ -182,7 +185,15 @@ export default function EventTicketCheckout() {
     visitDate && (!startDate || visitDate >= startDate) && (!endDate || visitDate <= endDate)
   );
   const subtotal = basketLines.reduce((sum, line) => sum + Number(line.ticket.price) * line.quantity, 0);
-  const pricingQuery = usePricingQuote(subtotal, { eventId: data?.event.id, kind: "ticket" });
+  // A registered attendee buys one ticket, so no group discount applies.
+  const groupTiers = registrationId ? [] : (data?.groupDiscounts ?? []);
+  const groupTier = bestGroupTier(groupTiers, totalQuantity);
+  const nextTier = nextGroupTier(groupTiers, totalQuantity);
+  const groupDiscount = groupDiscountAmount(groupTier, subtotal);
+  // Declared before the quote so the group discount is left out while a promo code prices the order.
+  const [appliedPromo, setAppliedPromo] = useState<PromoQuote | null>(null);
+  const promoActive = Boolean(appliedPromo?.promoCode);
+  const pricingQuery = usePricingQuote(subtotal, { eventId: data?.event.id, kind: "ticket", discountAmount: promoActive ? 0 : groupDiscount });
   const pricingBreakdown = pricingQuery.data;
   const pricingRequired = !legacyExhibitionId || linkedCheckoutEnabled;
   const pricingReady = !pricingRequired || (Boolean(pricingBreakdown) && !pricingQuery.isFetching && !pricingQuery.isError);
@@ -195,8 +206,6 @@ export default function EventTicketCheckout() {
   const directFeeSaving = payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" ? pricingBreakdown.gatewayFeeAmount : 0;
   const checkoutTicketTypeId = (ticket: TicketType) => (linkedCheckoutEnabled ? ticket.eventTicketTypeId : ticket.id);
   // A promo code is priced by the server for the current basket and payment method; it replaces the generic quote.
-  const [appliedPromo, setAppliedPromo] = useState<PromoQuote | null>(null);
-  const promoActive = Boolean(appliedPromo?.promoCode);
   const total = promoActive ? appliedPromo!.totalAmount : (pricingBreakdown?.totalAmount ?? subtotal) - directFeeSaving;
   const holdMinutes = payingDirect ? 15 : 10;
   // A registered attendee already gave their details when registering; the questions are for ticket buyers.
@@ -467,6 +476,16 @@ export default function EventTicketCheckout() {
                     Choose a day within the Exhibition dates. Your selected date will appear on your ticket.
                   </p>
                 </div>}
+                {groupTiers.length > 0 && (
+                  <p className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm" data-testid="group-discount-hint" aria-live="polite">
+                    {nextTier
+                      ? <>Add {nextTier.minQuantity - totalQuantity} more ticket{nextTier.minQuantity - totalQuantity === 1 ? "" : "s"} to save {formatPercent(nextTier.percentOff)}.{groupTier ? ` You already save ${formatPercent(groupTier.percentOff)}.` : ""}</>
+                      : groupTier
+                        ? <>You save {formatPercent(groupTier.percentOff)} for buying {groupTier.minQuantity} or more tickets.</>
+                        : null}
+                    <span className="mt-1 block text-xs text-muted-foreground">Group discounts: {groupTiers.map((tier) => `${tier.minQuantity}+ tickets ${formatPercent(tier.percentOff)} off`).join(" · ")}. Not combined with promo codes.</span>
+                  </p>
+                )}
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
                 {mobileTotal}
                 <Button className="w-full" size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || seatsMissing || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
@@ -542,7 +561,7 @@ export default function EventTicketCheckout() {
             {pricingReady && !payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && (pricingBreakdown?.taxAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Tax</span><span>₹{pricingBreakdown!.taxAmount.toLocaleString("en-IN")}</span></div>}
             {promoActive && appliedPromo!.discountAmount > 0 && <div className="flex justify-between text-sm text-success-ink"><span>Promo code {appliedPromo!.promoCode}</span><span>−₹{appliedPromo!.discountAmount.toLocaleString("en-IN")}</span></div>}
-            {!promoActive && pricingReady && (pricingBreakdown?.discountAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Discount</span><span>−₹{pricingBreakdown!.discountAmount.toLocaleString("en-IN")}</span></div>}
+            {!promoActive && pricingReady && (pricingBreakdown?.discountAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-success-ink" data-testid="group-discount-line"><span>{groupTier ? groupDiscountLabel(groupTier) : "Discount"}</span><span>−₹{pricingBreakdown!.discountAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && pricingBreakdown?.feePaidBy === "organizer" && pricingBreakdown.platformFeeAmount > 0 && <p className="text-xs text-muted-foreground">The organizer covers the platform fee.</p>}
             {pricingRequired && pricingQuery.isError && <div role="alert" className="text-xs text-destructive">Current pricing could not be loaded. Checkout is paused until the quote is available.</div>}
             {pricingRequired && pricingQuery.isFetching && <p className="text-xs text-muted-foreground">Updating the current total…</p>}

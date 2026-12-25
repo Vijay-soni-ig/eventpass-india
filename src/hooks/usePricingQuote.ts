@@ -20,6 +20,8 @@ export interface PricingBreakdown {
 export interface PricingQuoteContext {
   eventId: string | null | undefined;
   kind: "ticket" | "stall";
+  /** A group discount the page worked out; the server prices the fees and tax on the discounted amount. */
+  discountAmount?: number;
 }
 
 /**
@@ -33,14 +35,16 @@ export interface PricingQuoteContext {
 export function usePricingQuote(baseAmount: number, context?: PricingQuoteContext) {
   const eventId = context?.eventId ?? null;
   const kind = context?.kind ?? null;
+  const discountAmount = context?.discountAmount ?? 0;
   return useQuery({
-    queryKey: ["pricing-quote", baseAmount, eventId, kind],
+    queryKey: ["pricing-quote", baseAmount, eventId, kind, discountAmount],
     queryFn: () => {
       const params = new URLSearchParams({ baseAmount: String(baseAmount) });
       if (eventId && kind) {
         params.set("eventId", eventId);
         params.set("kind", kind);
       }
+      if (discountAmount > 0) params.set("discountAmount", String(discountAmount));
       return api.get<{ breakdown: PricingBreakdown }>(`/api/pricing/quote?${params.toString()}`).then((r) => r.breakdown);
     },
     // With a context, wait until the event is known so the first total shown is the right one.

@@ -7,6 +7,7 @@ import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
 import { PROMO_CODE_PATTERN, countPromoRedemptions, countPromoRedemptionsMany, normalizePromoCode } from "../lib/promoCodes";
+import { MAX_GROUP_DISCOUNT_TIERS, listGroupTiers } from "../lib/groupDiscounts";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -55,6 +56,62 @@ async function withRedemptions<T extends { id: string }>(promos: T[]) {
   const counts = await countPromoRedemptionsMany(prisma, promos.map((p) => p.id));
   return promos.map((promo) => ({ ...promo, redemptions: counts.get(promo.id) ?? 0 }));
 }
+
+const groupTiersSchema = z.object({
+  eventId: z.string().uuid(),
+  tiers: z.array(z.object({
+    minQuantity: z.number().int().min(2, "A group needs at least 2 tickets").max(1000),
+    percentOff: z.number().finite().min(1, "The discount must be at least 1%").max(90, "The discount can be at most 90%")
+      .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use at most 2 decimal places"),
+  }).strict()).max(MAX_GROUP_DISCOUNT_TIERS, `Up to ${MAX_GROUP_DISCOUNT_TIERS} group discounts per event`),
+}).strict().superRefine((body, ctx) => {
+  const sizes = body.tiers.map((tier) => tier.minQuantity);
+  if (new Set(sizes).size !== sizes.length) ctx.addIssue({ code: "custom", path: ["tiers"], message: "Each group size can appear only once" });
+  // A bigger group must never get a smaller discount than a smaller group.
+  const sorted = [...body.tiers].sort((a, b) => a.minQuantity - b.minQuantity);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].percentOff <= sorted[i - 1].percentOff) {
+      ctx.addIssue({ code: "custom", path: ["tiers"], message: "A bigger group must get a bigger discount" });
+      break;
+    }
+  }
+});
+
+/** Automatic discounts for buying several tickets in one order. Read with the promo codes; saved as a whole list. */
+router.get("/group-discounts", async (req, res) => {
+  const eventId = z.string().uuid().safeParse(req.query.eventId);
+  if (!eventId.success) return res.status(400).json({ error: "eventId is required" });
+  const access = await withLockedEventAccess(eventId.data, req.user!, "ticketType:manage", async (tx, event) => {
+    if (!(await ticketingEnabled(tx, event.id))) return { kind: "module_disabled" } as const;
+    return { kind: "ok", tiers: await listGroupTiers(tx, event.id) } as const;
+  });
+  if (!access) return res.status(404).json({ error: "Event not found" });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: MODULE_DISABLED });
+  return res.json({ tiers: access.tiers });
+});
+
+router.put("/group-discounts", eventTicketMutationRateLimit, async (req, res) => {
+  const parsed = groupTiersSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const body = parsed.data;
+  const access = await withLockedEventAccess(body.eventId, req.user!, "ticketType:manage", async (tx, event) => {
+    if (!(await ticketingEnabled(tx, event.id))) return { kind: "module_disabled" } as const;
+    const before = await listGroupTiers(tx, event.id);
+    // Orders already placed keep the tier they got (stored on the order), so replacing the list is safe.
+    await tx.eventGroupDiscount.deleteMany({ where: { eventId: event.id } });
+    if (body.tiers.length > 0) {
+      await tx.eventGroupDiscount.createMany({ data: body.tiers.map((tier) => ({ eventId: event.id, minQuantity: tier.minQuantity, percentOff: tier.percentOff })) });
+    }
+    return { kind: "ok", before, tiers: await listGroupTiers(tx, event.id) } as const;
+  });
+  if (!access) return res.status(404).json({ error: "Event not found" });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: MODULE_DISABLED });
+  await logAudit({
+    actorUserId: req.user!.id, action: "eventGroupDiscount.updated", entityType: "Event", entityId: body.eventId,
+    metadata: { before: access.before, after: access.tiers },
+  });
+  return res.json({ tiers: access.tiers });
+});
 
 router.get("/", async (req, res) => {
   const eventId = z.string().uuid().safeParse(req.query.eventId);

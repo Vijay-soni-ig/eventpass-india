@@ -1,3 +1,4 @@
+import { listGroupTiers } from "../lib/groupDiscounts";
 import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
 import { isWithinSaleWindow } from "../lib/eventTicketHolds";
 import { Router } from "express";
@@ -1872,6 +1873,8 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       legacyExhibitionId: event.exhibition.id,
       linkedEventCheckoutEnabled,
       checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
+      /** "N or more tickets, X% off", applied automatically at checkout. */
+      groupDiscounts: await listGroupTiers(prisma, event.id),
       ...(await paymentFields(event.organizerId)),
     });
   }
@@ -1920,6 +1923,8 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     legacyExhibitionId: null,
     linkedEventCheckoutEnabled: false,
     checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
+    /** "N or more tickets, X% off", applied automatically at checkout. */
+    groupDiscounts: await listGroupTiers(prisma, event.id),
     ...(await paymentFields(event.organizerId)),
   });
 });

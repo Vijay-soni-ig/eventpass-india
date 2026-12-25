@@ -21,6 +21,8 @@ export type InvoiceDocumentData = {
   tax: { percent: number | null; amount: number } | null;
   processingFee?: number | null;
   discount: number;
+  /** What the discount was, e.g. "Promo code EARLYBIRD" or "Group discount (10% off 5+ tickets)". */
+  discountLabel?: string | null;
   total: number;
   refunded: number;
 };
@@ -110,7 +112,7 @@ export function InvoiceDocument({ invoice, subtitle, place, backTo }: {
           {invoice.platformFee && <div className="flex justify-between"><dt className="text-muted-foreground">Platform fee{invoice.platformFee.paidBy === "organizer" ? " (paid by organizer)" : ""}</dt><dd className="tabular-nums">{money(invoice.platformFee.amount)}</dd></div>}
           {invoice.processingFee ? <div className="flex justify-between"><dt className="text-muted-foreground">Payment processing fee</dt><dd className="tabular-nums">{money(invoice.processingFee)}</dd></div> : null}
           {invoice.tax && <div className="flex justify-between"><dt className="text-muted-foreground">Tax{invoice.tax.percent !== null ? ` (${invoice.tax.percent}%)` : ""}</dt><dd className="tabular-nums">{money(invoice.tax.amount)}</dd></div>}
-          {invoice.discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="tabular-nums">−{money(invoice.discount)}</dd></div>}
+          {invoice.discount > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">{invoice.discountLabel ?? "Discount"}</dt><dd className="tabular-nums">−{money(invoice.discount)}</dd></div>}
           <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(invoice.total)} {invoice.currency}</dd></div>
           {invoice.refunded > 0 && <div className="flex justify-between text-muted-foreground"><dt>Refunded</dt><dd className="tabular-nums">−{money(invoice.refunded)}</dd></div>}
         </dl>
