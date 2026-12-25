@@ -6,6 +6,7 @@ import { useJoinWaitlist, useLeaveWaitlist, useParticipationFloorPlans, useParti
 import type { BookingBlock } from "@/lib/exhibitorKyc";
 import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
+import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -34,6 +35,8 @@ export function ParticipationStallMap({
   const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved");
   const joinWaitlist = useJoinWaitlist(participation.id);
   const leaveWaitlist = useLeaveWaitlist(participation.id);
+  const { data: business } = useBusiness();
+  const brand = business ? { name: business.companyName, logoUrl: business.logoUrl, primaryColor: business.brandPrimaryColor, secondaryColor: business.brandSecondaryColor } : null;
 
   // Start from fresh availability whenever a participation's map is opened.
   useEffect(() => {
@@ -99,6 +102,7 @@ export function ParticipationStallMap({
             readOnly={!!reason}
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
+            brand={brand}
             waitlist={
               participation.status === "approved" && canManage
                 ? {

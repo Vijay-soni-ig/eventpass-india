@@ -5,6 +5,7 @@ import {
   CanvasTexture,
   Color,
   CylinderGeometry,
+  DoubleSide,
   DirectionalLight,
   Float32BufferAttribute,
   Group,
@@ -82,6 +83,33 @@ export interface Quad {
 }
 
 const UP = new Vector3(0, 1, 0);
+const ROUTE_WIDTH = 0.45;
+/** Height of the approach view: high enough that the line of sight clears the 2.5 m walls across the aisle. */
+const APPROACH_HEIGHT = 13;
+
+/** A flat strip of the given width along a polyline, lying just above the floor. */
+export function ribbonGeometry(points: Array<{ x: number; z: number }>, width: number, y: number): BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  points.forEach((p, i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = (-dz / len) * (width / 2);
+    const nz = (dx / len) * (width / 2);
+    pos.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz);
+    if (i > 0) {
+      const k = i * 2;
+      idx.push(k - 2, k, k - 1, k - 1, k, k + 1);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 const LOW_WALL = 0.25;
 const FLOOR_TILE = 0.06;
 const CLICK_SLOP_PX = 6;
@@ -253,6 +281,8 @@ interface Flight {
   start: number;
   duration: number;
   rise: boolean;
+  /** Booth height share at the start, so an interrupted rise carries on from where it was. */
+  riseFrom: number;
 }
 
 export class HallRenderer {
@@ -268,6 +298,7 @@ export class HallRenderer {
   private boothsGroup = new Group();
   private labelsGroup = new Group();
   private backgroundMesh: Mesh | null = null;
+  private routeMesh: Mesh | null = null;
   private backgroundKey = "";
   private labelsKey = "";
   private cancelLabels: (() => void) | null = null;
@@ -340,6 +371,28 @@ export class HallRenderer {
     this.flyTo(new Vector3(x, 9, z + 11), new Vector3(x, 0, z), 0.8);
   }
 
+  /** Draws a walk on the floor as a ribbon (hall points, in order), or removes it with null. */
+  showRoute(points: Array<{ x: number; z: number }> | null, tint: RGB) {
+    if (this.routeMesh) {
+      this.world.remove(this.routeMesh);
+      disposeTree(this.routeMesh);
+      this.routeMesh = null;
+    }
+    if (points && points.length >= 2) {
+      this.routeMesh = new Mesh(ribbonGeometry(points, ROUTE_WIDTH, 0.025), new MeshBasicMaterial({ color: colour(tint), toneMapped: false, side: DoubleSide }));
+      this.world.add(this.routeMesh);
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Look at a stall from a hall point on the visitor's approach. The camera hovers over the aisle (a few metres up)
+   * rather than at eye height: in a packed hall the neighbouring booths' walls would hide the stall otherwise.
+   */
+  lookFrom(from: { x: number; z: number }, at: { x: number; z: number }) {
+    this.flyTo(new Vector3(from.x, APPROACH_HEIGHT, from.z), new Vector3(at.x, 1, at.z), 1.6);
+  }
+
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
@@ -393,7 +446,9 @@ export class HallRenderer {
       this.requestRender();
       return;
     }
-    this.flight = { fromPos: this.camera.position.clone(), toPos: pos, fromTarget: this.controls.target.clone(), toTarget: target, start: performance.now(), duration, rise };
+    // A new flight that interrupts the opening finishes raising the booths on the way.
+    const stillRising = rise || this.rising.scale.y < 1;
+    this.flight = { fromPos: this.camera.position.clone(), toPos: pos, fromTarget: this.controls.target.clone(), toTarget: target, start: performance.now(), duration, rise: stillRising, riseFrom: this.rising.scale.y };
     this.requestRender();
   }
 
@@ -572,7 +627,7 @@ export class HallRenderer {
       const e = easeInOut(t);
       this.camera.position.lerpVectors(f.fromPos, f.toPos, e);
       this.controls.target.lerpVectors(f.fromTarget, f.toTarget, e);
-      if (f.rise) this.setRise(0.02 + 0.98 * easeOut(clamp01((t - 0.15) / 0.85)));
+      if (f.rise) this.setRise(f.riseFrom + (1 - f.riseFrom) * easeOut(clamp01((t - 0.15) / 0.85)));
       if (t >= 1) this.flight = null;
       again = true;
     }

@@ -20,6 +20,14 @@ export function parseCssColour(value: string): ResolvedColour | null {
   return { rgb: [Number(match[1]) / 255, Number(match[2]) / 255, Number(match[3]) / 255], alpha };
 }
 
+/** A six- or three-digit hex colour (an exhibitor's brand colour) as channels 0..1; null for anything else. */
+export function parseHex(value: string | null | undefined): RGB | null {
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((value ?? "").trim());
+  if (!match) return null;
+  const hex = match[1].length === 3 ? match[1].split("").map((c) => c + c).join("") : match[1];
+  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as RGB;
+}
+
 /** `t` of the way from a to b. */
 export function mix(a: RGB, b: RGB, t: number): RGB {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

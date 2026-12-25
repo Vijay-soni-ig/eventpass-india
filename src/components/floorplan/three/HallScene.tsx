@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { HallRenderer, type HallData } from "./hallRenderer";
+import type { RGB } from "./themeColours";
 
 export type { BoothLook, ElementLook } from "./hallRenderer";
 
@@ -11,10 +12,14 @@ export interface HallSceneProps extends HallData {
   focus: { x: number; z: number; token: number } | null;
   /** Rise the hall out of the plan on first show; off for reduced motion. */
   animate: boolean;
+  /** A walk drawn on the floor (hall points), e.g. from the entrance to a stall. */
+  route?: { points: Array<{ x: number; z: number }>; tint: RGB } | null;
+  /** Stand at `from` and look at `at` whenever `token` changes. */
+  lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, resetToken, focus, animate, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -49,6 +54,16 @@ export default function HallScene({ onSelect, resetToken, focus, animate, ...dat
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.token]);
+
+  useEffect(() => {
+    rendererRef.current?.showRoute(route?.points ?? null, route?.tint ?? [0, 0, 0]);
+  }, [route]);
+
+  useEffect(() => {
+    if (lookFrom) rendererRef.current?.lookFrom(lookFrom.from, lookFrom.at);
+    // Only a new token is a new request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookFrom?.token]);
 
   return <div ref={hostRef} className="h-full w-full" />;
 }

@@ -22,6 +22,9 @@ interface ZoomableFloorPlanCanvasProps {
    * the 3D view gets "reset view" requests and the same focus requests as the 2D map.
    */
   view3d?: (controls: View3DControls) => ReactNode;
+  /** Controls 2D / 3D from the page (e.g. a "see it in 3D" button); otherwise the switch keeps its own state. */
+  viewMode?: "2d" | "3d";
+  onViewModeChange?: (mode: "2d" | "3d") => void;
 }
 
 export interface View3DControls {
@@ -58,8 +61,13 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d }: ZoomableFloorPlanCanvasProps) {
-  const [mode, setMode] = useState<"2d" | "3d">("2d");
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange }: ZoomableFloorPlanCanvasProps) {
+  const [ownMode, setOwnMode] = useState<"2d" | "3d">("2d");
+  const mode = viewMode ?? ownMode;
+  const setMode = (next: "2d" | "3d") => {
+    setOwnMode(next);
+    onViewModeChange?.(next);
+  };
   const [resetToken, setResetToken] = useState(0);
   const offer3d = !!view3d && canUseWebGL();
   const in3d = offer3d && mode === "3d";
