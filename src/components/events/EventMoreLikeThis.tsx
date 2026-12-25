@@ -54,8 +54,11 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
     { to: "/events", label: "All events" },
   ].filter((link): link is { to: string; label: string } => Boolean(link));
 
+  // Nothing until every source has answered, so the heading and the row don't change under the visitor.
+  if (series.isLoading || fromOrganizer.isLoading || similar.isLoading) return null;
+
   const lead = otherDates.length > 0
-    ? "Other dates of this event first, then more like it."
+    ? `Other dates of ${series.data!.series!.name} first, then more like it.`
     : "More from this organizer and events like this one.";
 
   return (
@@ -64,9 +67,9 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
         <h2 id="more-like-this-heading" className="font-display text-2xl font-semibold">{items.length > 0 ? "You might also like" : "Find more events"}</h2>
         {items.length > 0 && (
           <>
-            <p className="mt-1 text-muted-foreground">{lead}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{lead}</p>
             {/* Phones: one row to swipe through, so the suggestions don't make the page four cards longer. */}
-            <ul className="-mx-4 mt-6 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 [&>li]:w-64 [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-auto">
+            <ul className="-mx-4 mt-5 flex snap-x snap-mandatory scroll-px-4 scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 [&>li]:w-60 [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-auto">
               {items.map((item) => <EventListCard key={item.id} event={item} ended={false} />)}
             </ul>
           </>
@@ -74,7 +77,7 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
         <nav aria-label="Browse more events" className="mt-5">
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {browse.map((link) => (
-              <li key={link.to}><Link to={link.to} className="inline-flex min-h-11 items-center text-primary hover:underline">{link.label}</Link></li>
+              <li key={link.to}><Link to={link.to} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{link.label}</Link></li>
             ))}
           </ul>
         </nav>
