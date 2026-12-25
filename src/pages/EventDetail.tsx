@@ -28,9 +28,7 @@ import { HallPlans } from "@/components/floorplan/HallPlans";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
-import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
-import { SimilarEvents } from "@/components/events/SimilarEvents";
-import { EventSeriesDates } from "@/components/events/EventSeriesDates";
+import { EventMoreLikeThis } from "@/components/events/EventMoreLikeThis";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
 import { EventTicketPicker, TicketOrderSummary } from "@/components/events/EventTicketPicker";
@@ -415,7 +413,7 @@ export default function EventDetail() {
 
       <EventSectionNav sections={sections} action={showEventTickets && !ended && stage !== "soldout" ? <Button asChild size="sm" className="gap-2">{ticketsPath.startsWith("#") ? <a href={ticketsPath}>{ticketIcon}Get tickets</a> : <Link to={ticketsPath}>{ticketIcon}Get tickets</Link>}</Button> : undefined} />
 
-      <section className={`container mx-auto px-4 pb-8 pt-6 ${(ticketingEnabled || myTickets.length > 0) && !(isExhibition && !ended) ? "pb-28 lg:pb-8" : ""}`}>
+      <section className="container mx-auto px-4 pb-12 pt-6">
         {/* Happening now: what a visitor at or on the way to the event needs first. */}
         {stage === "live" && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/25 bg-destructive/5 p-5" data-testid="event-live-band">
@@ -503,49 +501,35 @@ export default function EventDetail() {
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
 
             <EventOrganizerCard organizer={event.organizer} returnTo={canonicalPath} />
-            <Card><CardHeader><CardTitle as="h2">Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
-              {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
-              {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
-              {event.category?.id && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}`}>{event.category.name} events</Link>}
-              {event.category?.id && event.genre && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}&genreId=${encodeURIComponent(event.genre.id)}`}>{event.genre.name} events</Link>}
-              <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to="/events">Browse all events</Link>
-            </div></CardContent></Card>
             <div className="flex justify-center lg:justify-start"><ReportEventButton eventId={event.id} returnTo={canonicalPath} /></div>
           </div>
 
           {showAside && <aside className="hidden lg:sticky lg:top-48 lg:block lg:self-start">{bookingCard}</aside>}
         </div>
-        {!ended && <div className="mt-14 border-t border-border/60 pt-10 empty:hidden"><EventSeriesDates eventId={event.id} /></div>}
-        {exhibition && (
-          <div className="mt-14 border-t border-border/60 pt-10">
-            <RelatedExhibitions currentExhibitionId={exhibition.id} category={exhibition.category} city={exhibition.city} />
-          </div>
-        )}
-        {!exhibition && !ended && (
-          <div className="mt-14 border-t border-border/60 pt-10 empty:hidden">
-            <SimilarEvents currentEventId={event.id} categoryId={event.category?.id ?? null} eventType={event.eventType ?? null} />
-          </div>
+      </section>
+      {/* Below the page: want more, then (exhibitions) the band for exhibitors. On phones the bottom bar sits over the end, so the end makes room for it. */}
+      <div className={(ticketingEnabled && !ticketsQuery.isError) || myTickets.length > 0 ? "pb-24 lg:pb-0" : undefined}>
+        <EventMoreLikeThis event={event} />
+        {/* For exhibitors: one band at the very end; stalls and applying are on their own page. */}
+        {isExhibition && !ended && (
+          <section className="gradient-hero text-on-brand" data-testid="event-exhibit-band">
+            <div className="container mx-auto flex flex-wrap items-center justify-between gap-5 px-4 py-10">
+              <div className="min-w-0">
+                <h2 className="font-display text-2xl font-semibold">{stallsAvailable > 0 ? `Exhibiting? ${stallsAvailable} stall${stallsAvailable === 1 ? " is" : "s are"} still available` : "Exhibiting at this event?"}</h2>
+                <p className="mt-1 text-on-brand/80">See the hall map and apply. Once the organizer approves you, pick your stall and pay.</p>
+              </div>
+              <Button asChild variant="hero" size="lg" className="gap-2"><Link to={`${canonicalPath}/exhibit`}><Building2 className="h-4 w-4" aria-hidden="true" />See stalls and apply</Link></Button>
+            </div>
+          </section>
         )}
         {event.madeWithBadge && (
-          <p className="mt-10 text-center text-xs text-muted-foreground" data-testid="made-with-badge">
+          <p className="py-6 text-center text-xs text-muted-foreground" data-testid="made-with-badge">
             <Link to="/pricing?utm_source=made_with_badge" className="underline-offset-4 hover:text-foreground hover:underline">
               Made with ExhibitTix · Run your own event free
             </Link>
           </p>
         )}
-      </section>
-      {/* For exhibitors: one band at the very end; stalls and applying are on their own page. */}
-      {isExhibition && !ended && (
-        <section className={`gradient-hero text-on-brand ${ticketingEnabled || myTickets.length > 0 ? "pb-24 lg:pb-0" : ""}`} data-testid="event-exhibit-band">
-          <div className="container mx-auto flex flex-wrap items-center justify-between gap-5 px-4 py-10">
-            <div className="min-w-0">
-              <h2 className="font-display text-2xl font-semibold">{stallsAvailable > 0 ? `Exhibiting? ${stallsAvailable} stall${stallsAvailable === 1 ? " is" : "s are"} still available` : "Exhibiting at this event?"}</h2>
-              <p className="mt-1 text-on-brand/80">See the hall map and apply. Once the organizer approves you, pick your stall and pay.</p>
-            </div>
-            <Button asChild variant="hero" size="lg" className="gap-2"><Link to={`${canonicalPath}/exhibit`}><Building2 className="h-4 w-4" aria-hidden="true" />See stalls and apply</Link></Button>
-          </div>
-        </section>
-      )}
+      </div>
       {/* Phones: the booking card's job, kept reachable at the bottom of the screen. */}
       {((ticketingEnabled && !ticketsQuery.isError) || myTickets.length > 0) && (
         <div
