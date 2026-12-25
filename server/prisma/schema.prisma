@@ -2719,6 +2719,8 @@ model Event {
   refundPolicy                String?
   // Hours before the event starts after which visitors and exhibitors can no longer ask for a refund. Null = no automatic cutoff.
   refundCutoffHours           Int?
+  // Minimum age to attend (e.g. 18 means "18+"), shown on the public event page. Null = all ages / not stated.
+  ageLimit                    Int?
   terms                       String?
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.
