@@ -35,6 +35,10 @@ export interface UniversalEventParticipant {
 }
 export interface UniversalEventDetail extends Omit<UniversalEventListItem, "category" | "organizer"> {
   refundPolicy: string | null; terms: string | null;
+  /** Hours before the start after which refunds can no longer be requested; null = no automatic cutoff. */
+  refundCutoffHours?: number | null;
+  /** Minimum age to attend (18 = "18+"); null = not stated. */
+  ageLimit?: number | null;
   /** How many visitors marked the event "interested" (public count only). */
   interestedCount?: number;
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;

@@ -67,6 +67,8 @@ export interface PublicEventTicketType {
   id: string; eventTicketTypeId?: string | null; name: string; description: string | null; price: number | string; currency: string;
   capacity: number; maxPerOrder: number; maxPerAttendee: number; saleStartsAt: string | null;
   saleEndsAt: string | null; sortOrder: number; remaining: number; soldOut: boolean;
+  /** The organizer's "Filling fast" rule, decided by the server. */
+  lowStock?: boolean;
 }
 export interface PublicEventTicketsResponse {
   event: Pick<UniversalEventDetail, "id" | "title" | "startDate" | "endDate" | "timezone" | "venue" | "city" | "coverImageUrl">;

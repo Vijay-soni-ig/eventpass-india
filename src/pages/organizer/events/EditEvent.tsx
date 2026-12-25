@@ -52,7 +52,7 @@ export default function EditEvent() {
     title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
-    refundPolicy: "", refundCutoffHours: "", terms: "",
+    refundPolicy: "", refundCutoffHours: "", ageLimit: "", terms: "",
     ticketProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
     stallProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
   });
@@ -82,6 +82,7 @@ export default function EditEvent() {
       seoImageUrl: event.seoImageUrl ?? "",
       refundPolicy: event.refundPolicy ?? "",
       refundCutoffHours: event.refundCutoffHours === null || event.refundCutoffHours === undefined ? "" : String(event.refundCutoffHours),
+      ageLimit: event.ageLimit === null || event.ageLimit === undefined ? "" : String(event.ageLimit),
       terms: event.terms ?? "",
       ticketProcessingFeePaidBy: event.ticketProcessingFeePaidBy ?? "organizer",
       stallProcessingFeePaidBy: event.stallProcessingFeePaidBy ?? "organizer",
@@ -99,12 +100,17 @@ export default function EditEvent() {
   // full readiness rules when it is published. Anything already published (or
   // being published) stays strictly validated.
   const draftMode = !linkedExhibition && event.status === "DRAFT";
-  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "refundCutoffHours" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "refundCutoffHours" | "ageLimit" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
   // Empty means no automatic cutoff; otherwise whole hours from 0 to 720 (30 days).
   const cutoffText = form.refundCutoffHours.trim();
   const refundCutoffHours = cutoffText === "" ? null : Number(cutoffText);
   const cutoffInvalid = refundCutoffHours !== null && (!Number.isInteger(refundCutoffHours) || refundCutoffHours < 0 || refundCutoffHours > 720);
   const cutoffChanged = !cutoffInvalid && refundCutoffHours !== (event.refundCutoffHours ?? null);
+  // Empty means no age limit; otherwise the minimum age in whole years from 1 to 21 ("18" shows as 18+).
+  const ageText = form.ageLimit.trim();
+  const ageLimit = ageText === "" ? null : Number(ageText);
+  const ageInvalid = ageLimit !== null && (!Number.isInteger(ageLimit) || ageLimit < 1 || ageLimit > 21);
+  const ageChanged = !ageInvalid && ageLimit !== (event.ageLimit ?? null);
   const feeSettings = { ticketProcessingFeePaidBy: form.ticketProcessingFeePaidBy, stallProcessingFeePaidBy: form.stallProcessingFeePaidBy };
   const feeSettingsChanged =
     form.ticketProcessingFeePaidBy !== (event.ticketProcessingFeePaidBy ?? "organizer") ||
@@ -125,10 +131,14 @@ export default function EditEvent() {
       toast.error("Refund cutoff must be a whole number of hours from 0 to 720");
       return;
     }
+    if (ageInvalid) {
+      toast.error("Age limit must be a whole number from 1 to 21");
+      return;
+    }
     const timesChanged = form.startTime !== (event.startTime ?? "") || form.endTime !== (event.endTime ?? "");
     try {
-      if (feeSettingsChanged || seoChanged || cutoffChanged || timesChanged) {
-        await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, refundCutoffHours, startTime: form.startTime || null, endTime: form.endTime || null, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
+      if (feeSettingsChanged || seoChanged || cutoffChanged || ageChanged || timesChanged) {
+        await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, refundCutoffHours, ageLimit, startTime: form.startTime || null, endTime: form.endTime || null, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
       }
       if (form.visibility !== event.visibility) await updateExhibition.mutateAsync({ id: linkedExhibition!.id, visibility: form.visibility });
       toast.success("Settings saved");
@@ -155,6 +165,10 @@ export default function EditEvent() {
     }
     if (cutoffInvalid) {
       toast.error("Refund cutoff must be a whole number of hours from 0 to 720");
+      return;
+    }
+    if (ageInvalid) {
+      toast.error("Age limit must be a whole number from 1 to 21");
       return;
     }
 
@@ -190,6 +204,7 @@ export default function EditEvent() {
         seoImageUrl: form.seoImageUrl.trim(),
         refundPolicy: form.refundPolicy.trim(),
         refundCutoffHours,
+        ageLimit,
         terms: form.terms.trim(),
         ...feeSettings,
       },
@@ -256,6 +271,11 @@ export default function EditEvent() {
           {!linkedExhibition && <EventAttendanceFields attendanceMode={form.attendanceMode} onlineJoinUrl={form.onlineJoinUrl} onOnlineJoinUrlChange={(onlineJoinUrl) => setForm((current) => ({ ...current, onlineJoinUrl }))} formatId={form.formatId} existingFormat={event.format} onFormatIdChange={(formatId) => setForm((current) => ({ ...current, formatId }))}
             onAttendanceModeChange={(attendanceMode) => setForm((current) => ({ ...current, attendanceMode, ...(attendanceMode === "ONLINE" ? { city: "", venue: "", venueId: null } : {}) }))} />}
           {!linkedExhibition && <EventLanguagesField value={form.languageIds} onChange={(languageIds) => setForm((current) => ({ ...current, languageIds }))} existing={event.languages} />}
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="event-age-limit">Age limit (minimum age)</Label>
+            <Input id="event-age-limit" type="number" inputMode="numeric" min={1} max={21} step={1} className="max-w-40" placeholder="No limit" value={form.ageLimit} onChange={(e) => set("ageLimit", e.target.value)} aria-invalid={ageInvalid || undefined} aria-describedby="event-age-limit-help" />
+            <p id="event-age-limit-help" className={`text-xs ${ageInvalid ? "text-destructive" : "text-muted-foreground"}`}>{ageInvalid ? "Enter a whole number from 1 to 21, or leave it empty." : "For example 18: the event page shows 18+. Leave empty if there is no age limit."}</p>
+          </div>
           {!linkedExhibition && form.attendanceMode !== "ONLINE" && <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>}
           {!linkedExhibition && form.attendanceMode !== "ONLINE" && <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>}
           {!linkedExhibition && <div id="field-dates" className="grid gap-6 sm:grid-cols-2 md:col-span-2">

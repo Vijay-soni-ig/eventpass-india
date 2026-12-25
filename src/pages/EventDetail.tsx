@@ -2,7 +2,8 @@ import { Fragment, lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Link2, Mail, MapPin, Monitor, Phone, Share2, Ticket, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Languages, Link2, Mail, MapPin, Monitor, Phone, Radio, RotateCcw, Share2, Tag, Ticket, UserCheck, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,8 @@ import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
+import { eventPhase } from "@/lib/eventCountdown";
+import { eventStage, stageChipLabel, type EventStage } from "@/lib/eventStage";
 
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
@@ -64,6 +67,25 @@ function timeRange(start?: string | null, end?: string | null) {
 }
 /** "Free" or "₹1,500"; other currencies keep their code. */
 const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
+
+/** "Up to 2 days before", "Up to 6 hours before", or "Until it starts". */
+function refundCutoffLabel(hours: number) {
+  if (hours === 0) return "Until it starts";
+  if (hours >= 48 && hours % 24 === 0) return `Up to ${hours / 24} days before`;
+  return `Up to ${hours} hour${hours === 1 ? "" : "s"} before`;
+}
+
+// The hero's status chip, on the cover's dark scrim.
+const STAGE_CHIP_CLASS: Record<EventStage, string> = {
+  live: "bg-destructive text-destructive-foreground",
+  few: "bg-warning text-brand-navy-deep",
+  onsale: "bg-success-ink text-on-brand",
+  soldout: "bg-card text-foreground",
+  ended: "bg-card text-foreground",
+  info: "",
+};
+// Tailwind needs whole class names: one column per fact on wide screens.
+const GLANCE_LG_COLS: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" };
 
 const PUBLIC_PARTICIPANT_MODULES = new Set(["PARTICIPANTS", "SPEAKERS", "SPONSORS", "VENDORS", "PARTNERS"]);
 const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
@@ -138,10 +160,49 @@ export default function EventDetail() {
   const buyableTickets = availableTickets.filter(ticket => !notOnSale(ticket));
   const minTicket = buyableTickets.length ? Math.min(...buyableTickets.map(ticket => Number(ticket.price))) : null;
   const minTicketCurrency = buyableTickets[0]?.currency ?? "INR";
+  const maxTicket = buyableTickets.length ? Math.max(...buyableTickets.map(ticket => Number(ticket.price))) : null;
   const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
   const mapUrl = event.attendanceMode === "ONLINE" ? null : pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+
+  // Where the event stands for a visitor right now: drives the hero's chip and action card.
+  const stage = eventStage({
+    ended,
+    phase: eventPhase(event, Date.now()).kind,
+    ticketing: ticketingEnabled,
+    tickets: ticketsQuery.data?.ticketTypes.map((ticket) => ({ soldOut: ticket.soldOut, lowStock: ticket.lowStock, buyable: !notOnSale(ticket) })),
+  });
+  const chipLabel = stageChipLabel(stage);
+  const eventTime = timeRange(event.startTime, event.endTime) ? `${timeRange(event.startTime, event.endTime)} ${event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}` : "";
+  const attendanceLabel = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label : undefined;
+  const heroMeta = [event.category?.name ?? event.eventType, event.genre?.name, event.format?.name, attendanceLabel].filter((part): part is string => Boolean(part));
+  const registrationOpen = !ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
+  const ticketsPath = `/event/${event.id}/tickets`;
+  // The first-screen action, by stage. Phones get the fixed bottom bar instead.
+  type HeroAction = { testId: string; kicker: string; title: string; cta: string; to: string; icon: ReactNode; outline?: boolean; note?: string };
+  const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
+  const heroAction: HeroAction | null = ended ? null
+    : showEventTickets ? (
+      stage === "soldout" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: "Sold out", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true, note: "Every ticket has been sold." }
+      : minTicket !== null ? { testId: "event-first-screen-cta", kicker: "Tickets from", title: ticketPrice(minTicket, minTicketCurrency), cta: "Get tickets", to: ticketsPath, icon: ticketIcon, note: stage === "few" ? "Filling fast. Book soon." : stage === "live" ? "On today. Tickets are still on sale." : undefined }
+      : { testId: "event-first-screen-cta", kicker: "Tickets", title: ticketsQuery.isLoading ? "Checking tickets…" : "Not on sale yet", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true }
+    )
+    : registrationOpen ? { testId: "event-first-screen-register", kicker: "Registration", title: "Register to attend", cta: "Register", to: `/event/${event.id}/register`, icon: <Users className="h-4 w-4" aria-hidden="true" /> }
+    : null;
+
+  // At a glance: only the facts this event has.
+  const glanceIcon = "h-3.5 w-3.5";
+  const refundText = exhibition?.refundPolicy ?? event.refundPolicy;
+  const glance: Array<{ label: string; icon: ReactNode; value: ReactNode; extra?: ReactNode }> = [
+    { label: "When", icon: <Calendar className={glanceIcon} aria-hidden="true" />, value: dateRange(event.startDate, event.endDate), extra: eventTime || undefined },
+    { label: "Where", icon: event.attendanceMode === "ONLINE" ? <Monitor className={glanceIcon} aria-hidden="true" /> : <MapPin className={glanceIcon} aria-hidden="true" />, value: eventPlaceLabel(event, "Venue TBA"), extra: mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="h-3 w-3" aria-hidden="true" /></a> : undefined },
+    ...(showEventTickets ? [{ label: "Price", icon: <Tag className={glanceIcon} aria-hidden="true" />, value: ticketsQuery.isLoading ? <Skeleton className="h-6 w-16" /> : minTicket !== null ? <>{minTicket === 0 ? (maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}` : "Free") : `From ${ticketPrice(minTicket, minTicketCurrency)}`}{minTicketCurrency === "INR" && minTicket > 0 && <ApproxPrice inr={minTicket} />}</> : stage === "soldout" ? "Sold out" : "Not on sale yet" }] : []),
+    ...(event.languages && event.languages.length > 0 ? [{ label: "Language", icon: <Languages className={glanceIcon} aria-hidden="true" />, value: event.languages.map((language) => language.name).join(", ") }] : []),
+    ...(event.ageLimit ? [{ label: "Age", icon: <UserCheck className={glanceIcon} aria-hidden="true" />, value: `${event.ageLimit}+`, extra: `${event.ageLimit} years and over` }] : []),
+    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
+      : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
+  ];
 
   const shareEvent = async () => {
     const shareData = { title: event.title, text: `Check out ${event.title}`, url: window.location.href };
@@ -233,7 +294,49 @@ export default function EventDetail() {
         </div>
       </div></section>
 
-      <section className={`container mx-auto px-4 py-8 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
+      {/* Hero: the cover, full width, with what a visitor needs to decide laid over it. */}
+      <section className="relative isolate overflow-hidden bg-brand-navy-deep" data-testid="event-hero">
+        <div className="absolute inset-0 -z-10">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="h-full w-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-brand-navy-deep via-brand-navy-deep/75 to-brand-navy-deep/25" aria-hidden="true" />
+        <div className="container mx-auto flex min-h-[26rem] flex-col justify-end gap-8 px-4 pb-24 pt-16 md:min-h-[30rem] lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 max-w-3xl text-on-brand">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              {chipLabel && <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${STAGE_CHIP_CLASS[stage]}`} data-testid="event-stage-chip">{stage === "live" && <Radio className="h-3.5 w-3.5" aria-hidden="true" />}{chipLabel}</span>}
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-on-brand/85">
+                {heroMeta.map((part, index) => <Fragment key={index}>{index > 0 && <span aria-hidden="true">·</span>}<span>{part}</span></Fragment>)}
+              </span>
+            </div>
+            <h1 className="mt-4 font-display text-3xl font-semibold leading-tight sm:text-4xl lg:text-5xl">{event.title}</h1>
+            <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-on-brand/90">
+              <span className="inline-flex items-center gap-2"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}{eventTime && <span className="text-on-brand/75">· {eventTime}</span>}</span>
+              <span className="inline-flex items-center gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="h-4 w-4 shrink-0" aria-hidden="true" /> : <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</span>
+            </p>
+            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-brand/80">
+              <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by <span className="font-medium text-on-brand">{event.organizer.name}</span>
+              {event.organizer.verified && <span className="inline-flex items-center gap-1 font-medium text-on-brand" data-testid="organizer-verified"><BadgeCheck className="h-4 w-4" aria-hidden="true" />Verified organizer</span>}
+            </p>
+          </div>
+          {heroAction && <div className="hidden w-full max-w-sm shrink-0 rounded-2xl bg-card p-5 text-card-foreground shadow-xl lg:block" data-testid={heroAction.testId}>
+            <p className="text-xs font-medium text-muted-foreground">{heroAction.kicker}</p>
+            <p className="mt-1 font-display text-2xl font-semibold">{heroAction.title}</p>
+            <Button asChild variant={heroAction.outline ? "outline" : "default"} className="mt-4 w-full gap-2"><Link to={heroAction.to}>{heroAction.icon}{heroAction.cta}</Link></Button>
+            {heroAction.note && <p className={`mt-3 text-xs ${stage === "few" ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{heroAction.note}</p>}
+          </div>}
+        </div>
+      </section>
+
+      {/* At a glance: the facts that decide a visit, overlapping the bottom of the hero. */}
+      <div className="container relative z-10 mx-auto -mt-14 px-4">
+        <dl className={`grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl border bg-card p-5 shadow-lg sm:grid-cols-3 md:p-6 ${GLANCE_LG_COLS[glance.length] ?? "lg:grid-cols-6"}`} data-testid="event-glance">
+          {glance.map((cell) => <div key={cell.label} className="min-w-0">
+            <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{cell.icon}{cell.label}</dt>
+            <dd className="mt-1 font-semibold text-foreground">{cell.value}</dd>
+            {cell.extra && <dd className="text-sm text-muted-foreground">{cell.extra}</dd>}
+          </div>)}
+        </dl>
+      </div>
+
+      <section className={`container mx-auto px-4 pb-8 pt-6 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
         {ended && (
           <Alert variant="info" className="mb-6" data-testid="event-ended-notice">
             <AlertTitle>This event has ended</AlertTitle>
@@ -243,28 +346,8 @@ export default function EventDetail() {
             </AlertDescription>
           </Alert>
         )}
-        <div className="overflow-hidden rounded-2xl border bg-card">
-          <div className="h-56 w-full bg-muted sm:h-72 lg:h-80">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="w-full h-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
-          <div className="p-6 md:p-8">
-            <div className="flex flex-wrap gap-2 mb-3"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.category?.name ?? event.eventType}</span>{event.genre && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.genre.name}</span>}{event.format && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.format.name}</span>}{event.attendanceMode && event.attendanceMode !== "IN_PERSON" && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label}</span>}{event.languages && event.languages.length > 0 && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">{event.languages.map((language) => language.name).join(", ")}</span>}</div>
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <h1 className="font-display text-3xl md:text-4xl font-semibold">{event.title}</h1>
-              {showEventTickets && !ended && (
-                <div className="hidden shrink-0 items-center gap-4 rounded-xl border bg-muted/40 px-4 py-3 lg:flex" data-testid="event-first-screen-cta">
-                  {minTicket !== null && <div><p className="text-xs text-muted-foreground">Tickets from</p><p className="font-display text-xl font-semibold">{ticketPrice(minTicket, minTicketCurrency)}</p></div>}
-                  <Button asChild className="gap-2"><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" />Get tickets</Link></Button>
-                </div>
-              )}
-            </div>
-            <EventSocialProof eventId={event.id} interestedCount={event.interestedCount ?? 0} followerCount={event.organizer.followerCount} linkedExhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} />
-            {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
-            <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Calendar className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">When</p><p className="text-muted-foreground">{dateRange(event.startDate, event.endDate)}</p>{timeRange(event.startTime, event.endTime) && <p className="text-muted-foreground">{timeRange(event.startTime, event.endTime)} {event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}</p>}</div></div>
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4">{event.attendanceMode === "ONLINE" ? <Monitor className="w-5 h-5 text-primary shrink-0" /> : <MapPin className="w-5 h-5 text-primary shrink-0" />}<div><p className="font-medium">Where</p><p className="text-muted-foreground">{eventPlaceLabel(event, "Venue TBA")}</p>{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="w-3 h-3" /></a>}</div></div>
-              <div className="flex gap-3 rounded-xl bg-muted/50 p-4"><Building2 className="w-5 h-5 text-primary shrink-0" /><div><p className="font-medium">Organized by</p><p className="text-muted-foreground">{event.organizer.name}</p>{event.organizer.verified && <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-success-ink" data-testid="organizer-verified"><BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />Verified organizer</p>}</div></div>
-            </div>
-          </div>
-        </div>
+        <EventSocialProof eventId={event.id} interestedCount={event.interestedCount ?? 0} followerCount={event.organizer.followerCount} linkedExhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} />
+        {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
 
         <div className="grid lg:grid-cols-3 gap-8 mt-8">
           <div className="lg:col-span-2 space-y-8">
@@ -347,7 +430,7 @@ export default function EventDetail() {
             )}
             {linkedExhibitionId && <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />}
 
-            <div className="rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
+            <div id="refund-policy" className="scroll-mt-24 rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
             {exhibition && <div className="rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
 
             <Card><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.followerCount ? <p className="text-sm text-muted-foreground" data-testid="organizer-follower-count">{followerCountLabel(event.organizer.followerCount)}</p> : null}{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div>{event.organizer.slug && <div className="mt-4"><FollowButton organizerId={event.organizer.id} slug={event.organizer.slug} returnTo={canonicalPath} /></div>}</CardContent></Card>

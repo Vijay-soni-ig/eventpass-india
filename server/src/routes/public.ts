@@ -1507,6 +1507,8 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       physicalVenue: { select: { id: true, name: true, code: true, description: true, address: true, city: true, state: true, country: true, postalCode: true, latitude: true, longitude: true, status: true, archivedAt: true } },
       coverImageUrl: true,
       refundPolicy: true,
+      refundCutoffHours: true,
+      ageLimit: true,
       terms: true,
       seoTitle: true,
       seoDescription: true,
