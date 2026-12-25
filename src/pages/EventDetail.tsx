@@ -37,6 +37,9 @@ import { SimilarEvents } from "@/components/events/SimilarEvents";
 import { EventSeriesDates } from "@/components/events/EventSeriesDates";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
+import { EventTicketPicker } from "@/components/events/EventTicketPicker";
+import { basketSummary, checkoutPath, ticketPrice } from "@/lib/eventTicketBasket";
+import { clampBasket, type Basket } from "@/lib/ticketOrderLines";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
@@ -65,8 +68,6 @@ function timeRange(start?: string | null, end?: string | null) {
   if (!start) return "";
   return end ? `${label(start)} – ${label(end)}` : `From ${label(start)}`;
 }
-/** "Free" or "₹1,500"; other currencies keep their code. */
-const ticketPrice = (amount: number, currency: string) => amount === 0 ? "Free" : `${currency === "INR" ? "₹" : `${currency} `}${amount.toLocaleString("en-IN")}`;
 
 /** "Up to 2 days before", "Up to 6 hours before", or "Until it starts". */
 function refundCutoffLabel(hours: number) {
@@ -119,6 +120,8 @@ export default function EventDetail() {
   const [searchParams] = useSearchParams();
   const [floorPlanView, setFloorPlanView] = useState<"map" | "list">("map");
   const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
+  // Tickets picked on this page, by ticket type id; checkout receives them in its link.
+  const [pickedTickets, setPickedTickets] = useState<Basket>({});
   const findStallOnMap = (stallId: string) => {
     setFloorPlanView("map");
     setMapFocus({ stallId, token: Date.now() });
@@ -153,7 +156,6 @@ export default function EventDetail() {
     return groups;
   }, {});
   const availableTickets = ticketsQuery.data?.ticketTypes.filter(ticket => !ticket.soldOut) ?? [];
-  const ticketPreview = availableTickets.slice(0, 3);
   // Until the organizer can be paid, paid tickets are listed but not on sale; free ones still are.
   const paidNotOnSale = ticketsQuery.data?.paidTicketsOnSale === false;
   const notOnSale = (ticket: { price: number | string }) => paidNotOnSale && Number(ticket.price) > 0;
@@ -161,6 +163,12 @@ export default function EventDetail() {
   const minTicket = buyableTickets.length ? Math.min(...buyableTickets.map(ticket => Number(ticket.price))) : null;
   const minTicketCurrency = buyableTickets[0]?.currency ?? "INR";
   const maxTicket = buyableTickets.length ? Math.max(...buyableTickets.map(ticket => Number(ticket.price))) : null;
+  const catalog = ticketsQuery.data?.ticketTypes ?? [];
+  // Only what can still be picked here: seated types are chosen at checkout.
+  const basket = clampBasket(pickedTickets, buyableTickets.filter((ticket) => !ticket.seated));
+  const order = basketSummary(basket, catalog, ticketsQuery.data?.groupDiscounts);
+  // With the list on the page, "Get tickets" goes to it; otherwise straight to checkout.
+  const ticketsTarget = catalog.length > 0 ? "#tickets" : `/event/${event.id}/tickets`;
   const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
@@ -178,7 +186,7 @@ export default function EventDetail() {
   const attendanceLabel = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label : undefined;
   const heroMeta = [event.category?.name ?? event.eventType, event.genre?.name, event.format?.name, attendanceLabel].filter((part): part is string => Boolean(part));
   const registrationOpen = !ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
-  const ticketsPath = `/event/${event.id}/tickets`;
+  const ticketsPath = ticketsTarget;
   // The first-screen action, by stage. Phones get the fixed bottom bar instead.
   type HeroAction = { testId: string; kicker: string; title: string; cta: string; to: string; icon: ReactNode; outline?: boolean; note?: string };
   const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
@@ -334,7 +342,7 @@ export default function EventDetail() {
           {heroAction && <div className="hidden w-full max-w-sm shrink-0 rounded-2xl bg-card p-5 text-card-foreground shadow-xl lg:block" data-testid={heroAction.testId}>
             <p className="text-xs font-medium text-muted-foreground">{heroAction.kicker}</p>
             <p className="mt-1 font-display text-2xl font-semibold">{heroAction.title}</p>
-            <Button asChild variant={heroAction.outline ? "outline" : "default"} className="mt-4 w-full gap-2"><Link to={heroAction.to}>{heroAction.icon}{heroAction.cta}</Link></Button>
+            <Button asChild variant={heroAction.outline ? "outline" : "default"} className="mt-4 w-full gap-2">{heroAction.to.startsWith("#") ? <a href={heroAction.to}>{heroAction.icon}{heroAction.cta}</a> : <Link to={heroAction.to}>{heroAction.icon}{heroAction.cta}</Link>}</Button>
             {heroAction.note && <p className={`mt-3 text-xs ${stage === "few" ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{heroAction.note}</p>}
           </div>}
         </div>
@@ -351,7 +359,7 @@ export default function EventDetail() {
         </dl>
       </div>
 
-      <EventSectionNav sections={sections} action={showEventTickets && !ended && stage !== "soldout" ? <Button asChild size="sm" className="gap-2"><Link to={ticketsPath}>{ticketIcon}Get tickets</Link></Button> : undefined} />
+      <EventSectionNav sections={sections} action={showEventTickets && !ended && stage !== "soldout" ? <Button asChild size="sm" className="gap-2">{ticketsPath.startsWith("#") ? <a href={ticketsPath}>{ticketIcon}Get tickets</a> : <Link to={ticketsPath}>{ticketIcon}Get tickets</Link>}</Button> : undefined} />
 
       <section className={`container mx-auto px-4 pb-8 pt-6 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
         {/* Happening now: what a visitor at or on the way to the event needs first. */}
@@ -394,10 +402,9 @@ export default function EventDetail() {
             {showEventTickets && !ticketsQuery.isLoading && !ticketsQuery.isError && ticketsQuery.data && <Card>
               <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                {ticketsQuery.data.ticketTypes.length === 0 ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p> : ticketPreview.length === 0 ? <p className="text-sm text-muted-foreground">All currently listed tickets are sold out.</p> : <>
-                  <div className="grid sm:grid-cols-2 gap-3">{ticketPreview.map(ticket => <div key={ticket.id} className="rounded-xl border p-4 transition-shadow duration-base ease-standard hover:shadow-md"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{ticket.name}</p>{ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}</div><span className="font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</span></div>{notOnSale(ticket) ? <p className="mt-3 text-xs text-muted-foreground">Paid tickets aren't on sale yet</p> : <p className={`mt-3 text-xs ${Number(ticket.remaining) <= 10 ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{Number(ticket.remaining) <= 10 ? `Only ${ticket.remaining} left` : `${ticket.remaining} remaining`}</p>}</div>)}</div>
-                  {minTicket !== null && <p className="text-sm text-muted-foreground">Tickets from <span className="font-medium text-foreground">{ticketPrice(minTicket, minTicketCurrency)}</span>{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}.</p>}
-                </>}
+                {ticketsQuery.data.ticketTypes.length === 0
+                  ? <p className="text-sm text-muted-foreground">Ticket sales are not available yet.</p>
+                  : <EventTicketPicker eventId={event.id} tickets={ticketsQuery.data.ticketTypes} groupDiscounts={ticketsQuery.data.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} />}
               </CardContent>
             </Card>}
             </div>
@@ -539,20 +546,31 @@ export default function EventDetail() {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
-          <div className="flex items-center gap-3">
-            {minTicket !== null && (
-              <div className="shrink-0 leading-tight">
-                <p className="text-xs text-muted-foreground">From</p>
-                <p className="font-display text-lg font-semibold">{ticketPrice(minTicket, minTicketCurrency)}</p>
+          {order.quantity > 0 ? (
+            <div className="flex items-center gap-3" role="region" aria-label="Your order">
+              <div className="shrink-0 leading-tight" aria-live="polite">
+                <p className="text-xs text-muted-foreground">{order.quantity} ticket{order.quantity === 1 ? "" : "s"}</p>
+                <p className="font-display text-lg font-semibold">{ticketPrice(order.total, minTicketCurrency)}</p>
               </div>
-            )}
-            <Button className="flex-1 gap-2" size="lg" asChild>
-              <Link to={`/event/${event.id}/tickets`}>
-                <Ticket className="w-4 h-4" />
-                {buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}
-              </Link>
-            </Button>
-          </div>
+              <Button className="flex-1 gap-2" size="lg" asChild>
+                <Link to={checkoutPath(event.id, basket)}><Ticket className="w-4 h-4" />Continue</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              {minTicket !== null && (
+                <div className="shrink-0 leading-tight">
+                  <p className="text-xs text-muted-foreground">From</p>
+                  <p className="font-display text-lg font-semibold">{ticketPrice(minTicket, minTicketCurrency)}</p>
+                </div>
+              )}
+              <Button className="flex-1 gap-2" size="lg" asChild>
+                {ticketsTarget.startsWith("#")
+                  ? <a href={ticketsTarget}><Ticket className="w-4 h-4" />{buyableTickets.length === 0 ? "View ticket options" : "Get tickets"}</a>
+                  : <Link to={ticketsTarget}><Ticket className="w-4 h-4" />{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}</Link>}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </main>
