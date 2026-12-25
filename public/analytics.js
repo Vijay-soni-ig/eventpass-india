@@ -5,7 +5,7 @@
   var KEY = "exhibittix-analytics-consent";
   // Keep in step with isAnalyticsBlockedPath in src/lib/analyticsConsent.ts (a test compares them).
   function blockedPath(path) {
-    return /^\/(auth|forgot-password|reset-password|account|my-tickets)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
+    return /^\/(auth|forgot-password|reset-password|account|my-tickets|feedback)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
   }
   function sensitivePage() {
     return blockedPath(window.location.pathname);

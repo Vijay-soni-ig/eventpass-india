@@ -399,6 +399,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_TICKETS_CONFIRMED: { eventType: "EVENT_TICKETS_CONFIRMED", resolveRecipients: resolveTicketConfirmationRecipient },
   EVENT_REMINDER_DAY_BEFORE: { eventType: "EVENT_REMINDER_DAY_BEFORE", resolveRecipients: resolveRegistrationRecipient },
   EVENT_REMINDER_MORNING: { eventType: "EVENT_REMINDER_MORNING", resolveRecipients: resolveRegistrationRecipient },
+  EVENT_FEEDBACK_REQUEST: { eventType: "EVENT_FEEDBACK_REQUEST", resolveRecipients: resolveRegistrationRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
   REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
   PAYMENT_DISPUTE_OPENED: { eventType: "PAYMENT_DISPUTE_OPENED", resolveRecipients: resolveRefundRequestedRecipients },

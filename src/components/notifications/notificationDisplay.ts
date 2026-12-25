@@ -1,10 +1,10 @@
-import { Calendar, CalendarClock, CalendarX, Ticket, Sparkles, Building2, Store, ClipboardList, UserRound, Presentation, Handshake, Store as VendorIcon, MessageCircle, CheckCircle2, XCircle, CreditCard, type LucideIcon } from "lucide-react";
+import { Calendar, CalendarClock, Star, CalendarX, Ticket, Sparkles, Building2, Store, ClipboardList, UserRound, Presentation, Handshake, Store as VendorIcon, MessageCircle, CheckCircle2, XCircle, CreditCard, type LucideIcon } from "lucide-react";
 import type { NotificationType } from "@/types/notification";
 
 export const NOTIFICATION_TYPE_ICON: Record<NotificationType, LucideIcon> = {
   EVENT_PUBLISHED: Sparkles, EVENT_UPDATED: Calendar, EVENT_DATE_CHANGED: CalendarClock, EVENT_TICKETS_AVAILABLE: Ticket, ORGANIZER_PROFILE_UPDATED: Building2,
   EVENT_CANCELLED_ATTENDEE: CalendarX, EVENT_CANCELLED_EXHIBITOR: CalendarX,
-  EVENT_TICKET_RECEIVED: Ticket, EVENT_REMINDER_DAY_BEFORE: CalendarClock, EVENT_REMINDER_MORNING: CalendarClock,
+  EVENT_TICKET_RECEIVED: Ticket, EVENT_REMINDER_DAY_BEFORE: CalendarClock, EVENT_REMINDER_MORNING: CalendarClock, EVENT_FEEDBACK_REQUEST: Star,
   STALL_RESERVATION_EXPIRED: Store, REGISTRATION_SUBMITTED: ClipboardList, REGISTRATION_CONFIRMED: ClipboardList, REGISTRATION_CANCELLED: ClipboardList,
   PARTICIPANT_CREATED: UserRound, PARTICIPANT_UPDATED: UserRound, PARTICIPANT_SESSION_ASSIGNED: Presentation, PARTICIPANT_SPONSOR_PACKAGE_ASSIGNED: Handshake, PARTICIPANT_VENDOR_SERVICE_ASSIGNED: VendorIcon, WHATSAPP_CAMPAIGN: MessageCircle,
   EXHIBITOR_APPLICATION_SUBMITTED: ClipboardList, EXHIBITOR_APPLICATION_APPROVED: CheckCircle2, EXHIBITOR_APPLICATION_REJECTED: XCircle,
@@ -13,7 +13,7 @@ export const NOTIFICATION_TYPE_ICON: Record<NotificationType, LucideIcon> = {
 export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   EVENT_PUBLISHED: "New event", EVENT_UPDATED: "Event updated", EVENT_DATE_CHANGED: "Date changed", EVENT_TICKETS_AVAILABLE: "Tickets available", ORGANIZER_PROFILE_UPDATED: "Organizer update",
   EVENT_CANCELLED_ATTENDEE: "Event cancelled", EVENT_CANCELLED_EXHIBITOR: "Event cancelled",
-  EVENT_TICKET_RECEIVED: "Ticket received", EVENT_REMINDER_DAY_BEFORE: "Event tomorrow", EVENT_REMINDER_MORNING: "Event today",
+  EVENT_TICKET_RECEIVED: "Ticket received", EVENT_REMINDER_DAY_BEFORE: "Event tomorrow", EVENT_REMINDER_MORNING: "Event today", EVENT_FEEDBACK_REQUEST: "How was it?",
   STALL_RESERVATION_EXPIRED: "Reservation expired", REGISTRATION_SUBMITTED: "Registration submitted", REGISTRATION_CONFIRMED: "Registration confirmed", REGISTRATION_CANCELLED: "Registration cancelled",
   PARTICIPANT_CREATED: "Participant added", PARTICIPANT_UPDATED: "Participant updated", PARTICIPANT_SESSION_ASSIGNED: "Session assignment", PARTICIPANT_SPONSOR_PACKAGE_ASSIGNED: "Sponsor package assignment", PARTICIPANT_VENDOR_SERVICE_ASSIGNED: "Vendor service assignment", WHATSAPP_CAMPAIGN: "WhatsApp campaign",
   EXHIBITOR_APPLICATION_SUBMITTED: "New exhibitor application", EXHIBITOR_APPLICATION_APPROVED: "Application approved", EXHIBITOR_APPLICATION_REJECTED: "Application not approved",
