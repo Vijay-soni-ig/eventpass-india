@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Languages, Link2, Mail, MapPin, Monitor, Phone, Radio, RotateCcw, Share2, Tag, Ticket, UserCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,6 +36,7 @@ import { RelatedExhibitions } from "@/components/exhibition/RelatedExhibitions";
 import { SimilarEvents } from "@/components/events/SimilarEvents";
 import { EventSeriesDates } from "@/components/events/EventSeriesDates";
 import { EventCountdown } from "@/components/events/EventCountdown";
+import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
@@ -204,6 +204,21 @@ export default function EventDetail() {
       : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
   ];
 
+  // The section tabs, in page order. A section that renders nothing is left out by the nav itself.
+  const hasSchedule = (exhibition?.schedules?.length ?? 0) > 0;
+  const sections: EventSection[] = [
+    { id: "overview", label: "Overview" },
+    ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
+    ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
+    ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
+    ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
+    ...(pin ? [{ id: "venue", label: "Venue" }] : []),
+    ...(exhibition ? [{ id: "stall-map", label: "Stalls" }, { id: "exhibitors", label: "Exhibitors" }, { id: "faq", label: "FAQ" }] : []),
+    { id: "refund-policy", label: "Refunds" },
+    { id: "organizer", label: "Organizer" },
+  ];
+  const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
+
   const shareEvent = async () => {
     const shareData = { title: event.title, text: `Check out ${event.title}`, url: window.location.href };
     try {
@@ -336,43 +351,44 @@ export default function EventDetail() {
         </dl>
       </div>
 
+      <EventSectionNav sections={sections} action={showEventTickets && !ended && stage !== "soldout" ? <Button asChild size="sm" className="gap-2"><Link to={ticketsPath}>{ticketIcon}Get tickets</Link></Button> : undefined} />
+
       <section className={`container mx-auto px-4 pb-8 pt-6 ${ticketingEnabled ? "pb-28 lg:pb-8" : ""}`}>
+        {/* Happening now: what a visitor at or on the way to the event needs first. */}
+        {stage === "live" && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/25 bg-destructive/5 p-5" data-testid="event-live-band">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-sm font-medium text-destructive-ink"><Radio className="h-4 w-4" aria-hidden="true" />On today</p>
+              <h2 className="mt-1 font-display text-xl font-semibold">{eventTime ? `Open ${eventTime}` : "Open today"}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{eventPlaceLabel(event, "Venue TBA")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {hasSchedule && <Button asChild className="gap-2"><a href="#schedule"><Calendar className="h-4 w-4" aria-hidden="true" />Today's schedule</a></Button>}
+              {mapUrl && <Button asChild variant="outline" className="gap-2"><a href={mapUrl} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>}
+            </div>
+          </div>
+        )}
+        {/* Over: say so plainly, and point to what is still worth seeing. */}
         {ended && (
-          <Alert variant="info" className="mb-6" data-testid="event-ended-notice">
-            <AlertTitle>This event has ended</AlertTitle>
-            <AlertDescription>
-              Tickets and registration are closed. You can still read the details below.{" "}
-              <Link to="/events" className="font-medium text-primary underline underline-offset-4">Browse upcoming events</Link>
-            </AlertDescription>
-          </Alert>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-5 md:p-6" data-testid="event-ended-notice">
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-semibold">This event has ended</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Tickets and registration are closed. You can still read the details below.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {hasPhotos && <Button asChild variant="outline"><a href="#gallery">See photos</a></Button>}
+              <Button asChild><Link to="/events">Browse upcoming events</Link></Button>
+            </div>
+          </div>
         )}
         <EventSocialProof eventId={event.id} interestedCount={event.interestedCount ?? 0} followerCount={event.organizer.followerCount} linkedExhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} />
         {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
 
         <div className="grid lg:grid-cols-3 gap-8 mt-8">
           <div className="lg:col-span-2 space-y-8">
-            <Card><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
+            <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
 
-            {exhibition && <>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} /></div>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
-            </>}
-
-            {pin && (
-              <Card>
-                <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={event.physicalVenue?.name ?? event.venue ?? "the venue"} />
-                  </Suspense>
-                  <p className="text-sm text-muted-foreground">{[event.physicalVenue?.name ?? event.venue, event.physicalVenue?.address, event.physicalVenue?.city ?? event.city].filter(Boolean).join(", ")}</p>
-                  <Button variant="outline" asChild className="gap-2"><a href={directionsUrl(pin.latitude, pin.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>
-                </CardContent>
-              </Card>
-            )}
-
+            <div id="tickets" className="scroll-mt-44 empty:hidden">
             {showEventTickets && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
             {showEventTickets && ticketsQuery.isError && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description="We couldn’t load ticket availability. Please try again." onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
             {showEventTickets && !ticketsQuery.isLoading && !ticketsQuery.isError && ticketsQuery.data && <Card>
@@ -384,14 +400,40 @@ export default function EventDetail() {
                 </>}
               </CardContent>
             </Card>}
+            </div>
 
+            {exhibition && <>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
+              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
+              <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} /></div>
+              <div id="gallery" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
+            </>}
+
+            <div id="participants" className="scroll-mt-44 empty:hidden">
             {participantsEnabled && participantsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 gap-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></CardContent></Card>}
             {participantsEnabled && participantsQuery.isError && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><ErrorState title="Participants temporarily unavailable" description="We couldn’t load event participants. Please try again." onRetry={() => participantsQuery.refetch()} /></CardContent></Card>}
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participantsQuery.data && participants.length === 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">No participants have been announced yet.</p></CardContent></Card>}
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participants.length > 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent className="space-y-7">{Object.entries(participantGroups).map(([group, items]) => <section key={group}><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3><div className="grid sm:grid-cols-2 gap-4">{items.map(participant => <Link key={participant.id} to={`${getPublicEventPath(event.id)}/participants/${participant.id}`} className="flex gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50">{participant.photoUrl ? <img src={participant.photoUrl} alt="" className="h-14 w-14 rounded-lg object-cover shrink-0" /> : <div className="h-14 w-14 rounded-lg bg-muted flex items-center justify-center shrink-0"><Users className="w-5 h-5 text-muted-foreground" /></div>}<div className="min-w-0"><p className="font-semibold truncate">{participant.name}</p>{(participant.title || participant.organization) && <p className="text-sm text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}{participant.bio && <p className="mt-1 text-sm text-muted-foreground line-clamp-3">{participant.bio}</p>}</div></Link>)}</div></section>)}</CardContent></Card>}
+            </div>
+
+            {pin && (
+              <Card id="venue" className="scroll-mt-44">
+                <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={event.physicalVenue?.name ?? event.venue ?? "the venue"} />
+                  </Suspense>
+                  <p className="text-sm text-muted-foreground">{[event.physicalVenue?.name ?? event.venue, event.physicalVenue?.address, event.physicalVenue?.city ?? event.city].filter(Boolean).join(", ")}</p>
+                  <Button variant="outline" asChild className="gap-2"><a href={directionsUrl(pin.latitude, pin.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>
+                </CardContent>
+              </Card>
+            )}
+
+
+
 
             {exhibition && (publishedFloorPlans.length > 0 || (exhibition.stalls ?? []).length > 0) && (
-              <div id="stall-map" className="min-w-0 scroll-mt-24">
+              <div id="stall-map" className="min-w-0 scroll-mt-44">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h2 className="font-display text-xl font-semibold">Exhibitor stall layout</h2>
                   {publishedFloorPlans.length > 0 && (
@@ -428,12 +470,12 @@ export default function EventDetail() {
                 )}
               </div>
             )}
-            {linkedExhibitionId && <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />}
+            {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 empty:hidden"><ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} /></div>}
 
-            <div id="refund-policy" className="scroll-mt-24 rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
-            {exhibition && <div className="rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
+            {exhibition && <div id="faq" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
+            <div id="refund-policy" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
 
-            <Card><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.followerCount ? <p className="text-sm text-muted-foreground" data-testid="organizer-follower-count">{followerCountLabel(event.organizer.followerCount)}</p> : null}{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div>{event.organizer.slug && <div className="mt-4"><FollowButton organizerId={event.organizer.id} slug={event.organizer.slug} returnTo={canonicalPath} /></div>}</CardContent></Card>
+            <Card id="organizer" className="scroll-mt-44"><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.followerCount ? <p className="text-sm text-muted-foreground" data-testid="organizer-follower-count">{followerCountLabel(event.organizer.followerCount)}</p> : null}{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div>{event.organizer.slug && <div className="mt-4"><FollowButton organizerId={event.organizer.id} slug={event.organizer.slug} returnTo={canonicalPath} /></div>}</CardContent></Card>
             <Card><CardHeader><CardTitle as="h2">Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
               {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
@@ -443,7 +485,7 @@ export default function EventDetail() {
             </div></CardContent></Card>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <aside className="space-y-4 lg:sticky lg:top-48 lg:self-start">
             <Card><CardHeader><CardTitle as="h2">{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
             {showEventTickets && minTicket !== null && (
               <div className="rounded-xl bg-muted/50 p-4">
