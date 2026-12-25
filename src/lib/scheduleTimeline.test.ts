@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialDay, parseClock, scheduleTimeline, todayIn } from "./scheduleTimeline";
+import { clockLabel, initialDay, mergeSchedule, parseClock, scheduleTimeline, todayIn } from "./scheduleTimeline";
 
 const entry = (id: string, date: string, startTime: string | null, endTime: string | null = null) => ({ id, date, startTime, endTime, title: id, description: null });
 // 13 Mar 2027 11:45 in India = 06:15 UTC.
@@ -57,5 +57,24 @@ describe("initialDay and todayIn", () => {
   it("reads today on the event's wall clock, with a safe fallback", () => {
     expect(todayIn(Date.UTC(2027, 2, 13, 20, 0), "Asia/Kolkata")).toBe("2027-03-14");
     expect(todayIn(Date.UTC(2027, 2, 13, 20, 0), "Not/AZone")).toBe("2027-03-14");
+  });
+});
+
+describe("mergeSchedule", () => {
+  const session = (id: string, date: string, startTime: string, endTime: string) => ({ id, title: id, description: null, date, startTime, endTime, room: "Hall A", speakers: [{ participant: { name: "Asha" } }] });
+
+  it("interleaves sessions with day entries by time, untimed entries last", () => {
+    const merged = mergeSchedule(
+      [entry("doors", "2027-03-13", "Morning"), entry("keynote", "2027-03-13", "10:00 AM"), entry("lunch", "2027-03-13", "1:00 PM")],
+      [session("panel", "2027-03-13T00:00:00.000Z", "11:30", "12:15"), session("early", "2027-03-12T00:00:00.000Z", "09:00", "10:00")],
+    );
+    expect(merged.map((e) => e.title)).toEqual(["early", "keynote", "panel", "lunch", "doors"]);
+    expect(merged[2]).toMatchObject({ id: "session-panel", startTime: "11:30 AM", endTime: "12:15 PM", room: "Hall A", speakers: ["Asha"] });
+  });
+
+  it("formats 24 hour session times as 12 hour labels", () => {
+    expect(clockLabel("00:05")).toBe("12:05 AM");
+    expect(clockLabel("12:00")).toBe("12:00 PM");
+    expect(clockLabel("18:30")).toBe("6:30 PM");
   });
 });

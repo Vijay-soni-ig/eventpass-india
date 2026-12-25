@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Radio } from "lucide-react";
+import { MapPin, Radio, Users } from "lucide-react";
 import { initialDay, scheduleTimeline, todayIn, type EntryState, type ScheduleEntry } from "@/lib/scheduleTimeline";
 
 function formatDay(dateString: string) {
@@ -24,7 +24,8 @@ function useMinute(active: boolean) {
   return now;
 }
 
-// Organizer-entered schedule (ExhibitionSchedule), optional and never fabricated: with none, this renders
+// Organizer-entered schedule (an exhibition's day entries merged with the event's published sessions, see
+// mergeSchedule), optional and never fabricated: with none, this renders
 // nothing. A timeline per day: what is done, what is on now and what is up next, on the event's own clock.
 export function EventScheduleSection({ schedule, timezone }: { schedule: ScheduleEntry[] | undefined; timezone?: string | null }) {
   const items = schedule ?? [];
@@ -86,6 +87,12 @@ export function EventScheduleSection({ schedule, timezone }: { schedule: Schedul
                     </span>
                   )}
                 </div>
+                {(entry.room || (entry.speakers && entry.speakers.length > 0)) && (
+                  <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    {entry.room && <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4" aria-hidden="true" />{entry.room}</span>}
+                    {entry.speakers && entry.speakers.length > 0 && <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{entry.speakers.join(", ")}</span>}
+                  </p>
+                )}
                 {entry.description && <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>}
               </div>
             </li>

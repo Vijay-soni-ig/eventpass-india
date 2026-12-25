@@ -57,3 +57,37 @@ test.describe("Organizer schedule", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Event page schedule", () => {
+  test("shows published sessions with room and speakers, never drafts", async ({ page }) => {
+    const token = await login(page);
+    const stamp = Date.now();
+    const on = await page.request.put(`/api/events/${EVENT_ID}/modules/SESSIONS`, { headers: auth(token), data: { enabled: true } });
+    expect(on.ok()).toBeTruthy();
+    const eventResponse = await page.request.get(`/api/public/events/${EVENT_ID}`);
+    expect(eventResponse.ok()).toBeTruthy();
+    const eventBody = await eventResponse.json();
+    const date = String(eventBody.event.startDate).slice(0, 10);
+
+    const ids: string[] = [];
+    for (const [title, status] of [[`E2E published talk ${stamp}`, "PUBLISHED"], [`E2E draft talk ${stamp}`, "DRAFT"]] as const) {
+      const created = await page.request.post(`/api/events/${EVENT_ID}/sessions`, {
+        headers: auth(token),
+        data: { title, date, startTime: "09:05", endTime: "09:50", room: "Hall B", status },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      ids.push((await created.json()).session.id);
+    }
+
+    try {
+      await page.goto(`/event/${EVENT_ID}`);
+      const schedule = page.locator("#schedule");
+      await expect(schedule.getByText(`E2E published talk ${stamp}`)).toBeVisible();
+      await expect(schedule).toContainText("9:05 AM – 9:50 AM");
+      await expect(schedule).toContainText("Hall B");
+      await expect(page.getByText(`E2E draft talk ${stamp}`)).toHaveCount(0);
+    } finally {
+      for (const sessionId of ids) await page.request.delete(`/api/events/${EVENT_ID}/sessions/${sessionId}`, { headers: auth(token) });
+    }
+  });
+});

@@ -5,7 +5,11 @@
 // otherwise only shown: an entry without a readable start never gets a live state.
 import { zonedInstant } from "@/lib/eventCountdown";
 
-export interface ScheduleEntry { id: string; date: string; startTime: string | null; endTime: string | null; title: string; description: string | null }
+export interface ScheduleEntry {
+  id: string; date: string; startTime: string | null; endTime: string | null; title: string; description: string | null;
+  /** Sessions only: where it happens and who speaks. */
+  room?: string | null; speakers?: string[];
+}
 export type EntryState = "done" | "now" | "next" | "later";
 export interface TimelineDay<T extends ScheduleEntry = ScheduleEntry> { key: string; entries: Array<T & { state: EntryState }> }
 
@@ -82,4 +86,42 @@ export function todayIn(now: number, timeZone?: string | null): string {
     }
   }
   return new Date(now).toISOString().slice(0, 10);
+}
+
+/** A published session as the public sessions API returns it. */
+export interface ScheduleSession {
+  id: string; title: string; description: string | null; date: string; startTime: string; endTime: string; room: string | null;
+  speakers: Array<{ participant: { name: string } }>;
+}
+
+/** "14:30" → "2:30 PM", the way organizers write the exhibition's own entries. */
+export function clockLabel(time: string): string {
+  const [hours, minutes] = time.split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return time;
+  return `${((hours + 11) % 12) + 1}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
+}
+
+/**
+ * One timeline from the exhibition's day entries and the event's sessions. Within a day, entries with a readable
+ * start come in time order; entries without one ("Morning") follow, in the organizer's order.
+ */
+export function mergeSchedule(entries: ScheduleEntry[], sessions: ScheduleSession[]): ScheduleEntry[] {
+  const all: ScheduleEntry[] = [
+    ...entries,
+    ...sessions.map((session) => ({
+      id: `session-${session.id}`,
+      date: session.date,
+      startTime: clockLabel(session.startTime),
+      endTime: clockLabel(session.endTime),
+      title: session.title,
+      description: session.description,
+      room: session.room,
+      speakers: session.speakers.map((speaker) => speaker.participant.name),
+    })),
+  ];
+  const order = (entry: ScheduleEntry) => parseClock(entry.startTime) ?? "99:99";
+  return all
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => dayKey(a.entry.date).localeCompare(dayKey(b.entry.date)) || order(a.entry).localeCompare(order(b.entry)) || a.index - b.index)
+    .map(({ entry }) => entry);
 }
