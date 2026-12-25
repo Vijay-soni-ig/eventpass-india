@@ -234,7 +234,7 @@ test.describe("Floor plan", () => {
 
     const visitor = await browser.newPage();
     try {
-      await visitor.goto(`/exhibition/${EXHIBITION_ID}`);
+      await visitor.goto(`/exhibition/${EXHIBITION_ID}/exhibit`);
       const summary = visitor.getByTestId("floor-plan-summary");
       await expect(summary).toBeVisible();
       await expect(summary).toHaveText(`${total} stalls · ${Math.round((booked / total) * 100)}% booked`);
@@ -323,7 +323,7 @@ test.describe("Floor plan", () => {
     // Visitors: tabs appear because there is more than one hall.
     const visitor = await browser.newPage();
     try {
-      await visitor.goto(`/exhibition/${EXHIBITION_ID}`);
+      await visitor.goto(`/exhibition/${EXHIBITION_ID}/exhibit`);
       const mainTab = visitor.getByRole("tab", { name: /^Main Hall/ });
       const hallBTab = visitor.getByRole("tab", { name: /^E2E Hall B/ });
       await expect(mainTab).toBeVisible();

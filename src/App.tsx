@@ -30,6 +30,7 @@ const EventDetail = lazy(() => import("./pages/EventDetail"));
 const ParticipantPublicProfile = lazy(() => import("./pages/ParticipantPublicProfile"));
 const EventRegistration = lazy(() => import("./pages/EventRegistration"));
 const EventTicketCheckout = lazy(() => import("./pages/EventTicketCheckout"));
+const EventExhibit = lazy(() => import("./pages/EventExhibit"));
 const LegacyExhibitionRoute = lazy(() => import("./pages/LegacyExhibitionRoute"));
 const OrganizerPublicProfile = lazy(() => import("./pages/OrganizerPublicProfile"));
 const Notifications = lazy(() => import("./pages/Notifications"));
@@ -219,6 +220,7 @@ const App = () => (
                 <Route path="/event/:id" element={<EventDetail />} />
                 <Route path="/event/:id/participants/:participantId" element={<ParticipantPublicProfile />} />
                 <Route path="/event/:id/register" element={<LoginRequired action="register for this event"><EventRegistration /></LoginRequired>} />
+                <Route path="/event/:id/exhibit" element={<EventExhibit />} />
                 <Route path="/event/:id/tickets" element={<LoginRequired action="buy tickets"><EventTicketCheckout /></LoginRequired>} />
                 <Route path="/discover" element={<Navigate to="/exhibitions" replace />} />
                 <Route path="/exhibition/:id" element={<LegacyExhibitionRoute />} />

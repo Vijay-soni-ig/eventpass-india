@@ -41,7 +41,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Exhibitors</CardTitle>
+          <CardTitle as="h2">Who's exhibiting</CardTitle>
         </CardHeader>
         <CardContent>
           <LoadingState label="Loading exhibitors..." />
@@ -54,7 +54,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Exhibitors</CardTitle>
+          <CardTitle as="h2">Who's exhibiting</CardTitle>
         </CardHeader>
         <CardContent>
           <ErrorState title="Couldn't load exhibitors" onRetry={() => refetch()} />
@@ -72,8 +72,9 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Exhibitors ({data.total})</CardTitle>
+      <CardHeader className="flex-row flex-wrap items-baseline justify-between gap-2 space-y-0">
+        <CardTitle as="h2">Who's exhibiting</CardTitle>
+        <p className="text-sm text-muted-foreground">{data.total} exhibitor{data.total === 1 ? "" : "s"}</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="relative">
@@ -90,52 +91,49 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
         {filtered.length === 0 ? (
           <EmptyState icon={Store} title="No exhibitors match your search" />
         ) : (
-          <div className="grid sm:grid-cols-2 gap-3">
-            {filtered.map((exhibitor) => (
-              <div
-                key={exhibitor.id}
-                className="flex items-start gap-3 p-3 rounded-lg border border-border"
-              >
-                <Avatar className="w-10 h-10 border border-border shrink-0">
-                  <AvatarImage src={exhibitor.business.logoUrl ?? undefined} alt={exhibitor.business.companyName ?? ""} />
-                  <AvatarFallback>{(exhibitor.business.companyName ?? "?").charAt(0)}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium truncate flex items-center gap-1">
-                    {exhibitor.business.companyName ?? "Unnamed exhibitor"}
-                    {exhibitor.business.kycStatus === "verified" && (
-                      <BadgeCheck className="w-3.5 h-3.5 text-success-ink shrink-0" aria-label="Verified exhibitor" />
-                    )}
-                  </p>
-                  {exhibitor.business.businessType && (
-                    <p className="text-xs text-muted-foreground truncate">{exhibitor.business.businessType}</p>
-                  )}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {exhibitor.boothNumber && (
-                      <Badge variant="outline" className="text-xs">
-                        Booth {exhibitor.boothNumber}
-                      </Badge>
-                    )}
-                    {onFindStall &&
-                      (exhibitor.stalls ?? []).map((stall) => (
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((exhibitor) => {
+              const name = exhibitor.business.companyName ?? "Unnamed exhibitor";
+              const stalls = onFindStall ? exhibitor.stalls ?? [] : [];
+              return (
+                <li key={exhibitor.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="h-12 w-12 shrink-0 rounded-xl border border-border">
+                      <AvatarImage src={exhibitor.business.logoUrl ?? undefined} alt="" className="object-contain" />
+                      <AvatarFallback className="rounded-xl font-display font-semibold">{name.charAt(0)}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="flex items-start gap-1 font-semibold">
+                        <span className="min-w-0 break-words">{name}</span>
+                        {exhibitor.business.kycStatus === "verified" && (
+                          <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" aria-label="Verified exhibitor" />
+                        )}
+                      </p>
+                      {exhibitor.business.businessType && <p className="truncate text-sm text-muted-foreground">{exhibitor.business.businessType}</p>}
+                    </div>
+                  </div>
+                  {(exhibitor.boothNumber || stalls.length > 0) && (
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+                      {exhibitor.boothNumber ? <Badge variant="secondary">Booth {exhibitor.boothNumber}</Badge> : <span />}
+                      {stalls.map((stall) => (
                         <Button
                           key={stall.id}
                           type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 gap-1 px-2 text-xs"
-                          onClick={() => onFindStall(stall.id)}
-                          aria-label={`Find stall ${stall.code ?? ""} on the map for ${exhibitor.business.companyName ?? "this exhibitor"}`}
+                          variant="ghost"
+                          className="gap-1.5 px-2 text-primary hover:text-primary"
+                          onClick={() => onFindStall?.(stall.id)}
+                          aria-label={`Find ${name} on the map${stall.code ? `, stall ${stall.code}` : ""}`}
                         >
-                          <MapPin className="h-3 w-3" aria-hidden="true" />
-                          Stall {stall.code ?? "on map"}
+                          <MapPin className="h-4 w-4" aria-hidden="true" />
+                          {stalls.length > 1 && stall.code ? `Stall ${stall.code}` : "Find on map"}
                         </Button>
                       ))}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
 
         {totalPages > 1 && (

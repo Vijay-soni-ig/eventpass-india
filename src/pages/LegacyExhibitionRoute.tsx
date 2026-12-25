@@ -31,10 +31,9 @@ export default function LegacyExhibitionRoute() {
   if (isLoading) return <Shell />;
 
   if (exhibition?.eventId) {
-    const params = new URLSearchParams(location.search);
-    if (location.pathname.replace(/\/+$/, "").endsWith("/exhibit")) params.set("exhibit", "1");
-    const query = params.toString();
-    return <Navigate to={`${getPublicEventPath(exhibition.eventId)}${query ? `?${query}` : ""}${location.hash}`} replace />;
+    // The old "/exhibit" address is now the event's own exhibit page (stalls and applying).
+    const exhibit = location.pathname.replace(/\/+$/, "").endsWith("/exhibit") ? "/exhibit" : "";
+    return <Navigate to={`${getPublicEventPath(exhibition.eventId)}${exhibit}${location.search}${location.hash}`} replace />;
   }
 
   // There is no separate exhibition page any more. An id that is really an event's goes to the event page; anything

@@ -9,13 +9,15 @@ interface HallPlansProps {
   focusStallId?: string | null;
   /** Renders the plan for the selected hall. */
   children: (plan: PublicFloorPlan) => ReactNode;
+  /** The visitor's map: halls are named without their stall availability. */
+  visitor?: boolean;
 }
 
 /**
  * Shows one hall's plan at a time. With a single hall there is nothing to choose,
  * so no tabs appear and the page looks exactly as it did before halls existed.
  */
-export function HallPlans({ floorPlans, focusStallId, children }: HallPlansProps) {
+export function HallPlans({ floorPlans, focusStallId, children, visitor = false }: HallPlansProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   useEffect(() => {
     if (!focusStallId) return;
@@ -38,7 +40,7 @@ export function HallPlans({ floorPlans, focusStallId, children }: HallPlansProps
             return (
               <TabsTrigger key={keyOf(plan)} value={keyOf(plan)} className="gap-2">
                 {plan.hall?.name ?? plan.name}
-                <span className="text-xs font-normal text-muted-foreground">{available} available</span>
+                {!visitor && <span className="text-xs font-normal text-muted-foreground">{available} available</span>}
               </TabsTrigger>
             );
           })}
