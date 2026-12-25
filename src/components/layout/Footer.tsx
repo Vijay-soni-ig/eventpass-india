@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { openCookieSettings } from "@/lib/analyticsConsent";
 import { Mail, Phone, MapPin, Building2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
@@ -116,6 +117,7 @@ const Footer = () => {
             <Link to="/terms" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Terms</Link>
             <Link to="/privacy" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Privacy</Link>
             <Link to="/refund-policy" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Refunds</Link>
+            <button type="button" onClick={openCookieSettings} className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Cookie settings</button>
           </div>
         </div>
       </div>

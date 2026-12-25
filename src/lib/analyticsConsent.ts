@@ -31,6 +31,30 @@ export function readAnalyticsConsent(): AnalyticsConsent | null {
   }
 }
 
+/** Fired by the footer's "Cookie settings" button; CookieNotice listens and asks again. */
+export const COOKIE_SETTINGS_EVENT = "exhibittix:cookie-settings";
+
+export function openCookieSettings(): void {
+  window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT));
+}
+
+/**
+ * Turning analytics off after the tag already ran on this page: remove the Google Analytics cookies it set.
+ * The caller reloads the page so the running tag is gone too.
+ */
+export function clearAnalyticsCookies(): void {
+  if (typeof document === "undefined") return;
+  const host = window.location.hostname;
+  const domains = ["", host, `.${host}`, `.${host.split(".").slice(-2).join(".")}`];
+  for (const raw of document.cookie.split(";")) {
+    const name = raw.split("=")[0]?.trim();
+    if (!name || !/^(_ga|_gid|_gat|_gcl)/.test(name)) continue;
+    for (const domain of domains) {
+      document.cookie = `${name}=; Max-Age=0; path=/${domain ? `; domain=${domain}` : ""}`;
+    }
+  }
+}
+
 export function saveAnalyticsConsent(value: AnalyticsConsent | null): void {
   try {
     if (value === null) window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
