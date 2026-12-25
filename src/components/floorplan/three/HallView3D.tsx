@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
-import { distinctZones, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
+import { distinctZones, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, visitorTone, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
@@ -40,6 +40,12 @@ export interface HallView3DProps {
   preview?: BrandPreview | null;
   /** Walking the aisles at eye height, switched from the viewer's toolbar. */
   walk?: { walking: boolean; onWalkingChange: (walking: boolean) => void };
+  /** The visitor's map: stalls show who exhibits there, not status or price. */
+  visitor?: boolean;
+  /** A planned visit, as hall points in metres, drawn on the floor with its stops outlined. */
+  plannedRoute?: { points: Array<{ x: number; z: number }>; stallIds: string[] } | null;
+  /** When the walk starts, follow the planned route on its own. */
+  tourRoute?: boolean;
 }
 
 /** How far out from the stall's open front the "walk in" view hovers. */
@@ -67,7 +73,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -76,15 +82,20 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const range = useMemo(() => priceRange(stalls), [stalls]);
   const zones = useMemo(() => distinctZones(stalls), [stalls]);
 
+  const routeStops = useMemo(() => new Set(plannedRoute?.stallIds ?? []), [plannedRoute]);
   const booths: BoothLook[] = useMemo(() => {
     const card = theme.token("--card");
     const foreground = theme.token("--foreground");
     return floorPlan.objects.map((object) => {
       const stall = object.stall;
-      const visible = stallMatchesFilters(stall, view, disabledStallIds);
+      const visible = visitor || stallMatchesFilters(stall, view, disabledStallIds);
       // A stall this exhibitor cannot pick is greyed like on the 2D picker.
-      const tone: StallTone = disabledStallIds?.has(stall.id) && stall.status === "available" ? UNBOOKABLE_TONE : stallTone(stall, view, range, zones);
-      const mark = emphasis?.(stall) ?? null;
+      const tone: StallTone = visitor
+        ? visitorTone(stall)
+        : disabledStallIds?.has(stall.id) && stall.status === "available"
+          ? UNBOOKABLE_TONE
+          : stallTone(stall, view, range, zones);
+      const mark = emphasis?.(stall) ?? (routeStops.has(stall.id) ? "mine" : null);
       const selected = selectedStallId === stall.id;
       const lead = selected ? "--primary" : mark ? EMPHASIS_TOKEN[mark] : tone.token;
       // Lit 3D surfaces wash colours out, so floors carry a stronger share of the colour than the 2D tiles do.
@@ -108,7 +119,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
           : null,
       };
     });
-  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect]);
+  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect, visitor, routeStops]);
 
   const previewIndex = preview ? floorPlan.objects.findIndex((o) => o.stallId === preview.stallId) : -1;
   const brandTint = useMemo(() => parseHex(preview?.primaryColor) ?? theme.token("--primary"), [preview?.primaryColor, theme]);
@@ -146,7 +157,11 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     // Recomputed for a new stall or plan, not for each new token.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, preview?.stallId, previewIndex]);
-  const route = useMemo(() => (approach && approach.walk.length >= 2 ? { points: approach.walk, tint: brandTint } : null), [approach, brandTint]);
+  const route = useMemo(() => {
+    if (approach && approach.walk.length >= 2) return { points: approach.walk, tint: brandTint };
+    if (plannedRoute && plannedRoute.points.length >= 2) return { points: plannedRoute.points, tint: theme.token("--primary") };
+    return null;
+  }, [approach, brandTint, plannedRoute, theme]);
   const lookFrom = useMemo(() => {
     if (!preview || previewIndex < 0 || !approach) return null;
     const booth = scene.booths[previewIndex];
@@ -194,8 +209,16 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const sceneWalk = useMemo(() => {
     if (!walking) return null;
     const grid = buildWalkGrid(scene);
-    return { start: walkStart(scene, grid), move: (x: number, z: number, dx: number, dz: number) => moveWithin(grid, x, z, dx, dz) };
-  }, [walking, scene]);
+    const move = (x: number, z: number, dx: number, dz: number) => moveWithin(grid, x, z, dx, dz);
+    const tour = tourRoute && plannedRoute && plannedRoute.points.length >= 2 ? plannedRoute.points : null;
+    if (tour) {
+      const [a, b] = tour;
+      return { start: { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) }, move, tour };
+    }
+    return { start: walkStart(scene, grid), move };
+    // A new route while walking does not restart the walk.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walking, scene, tourRoute]);
   const [walkInput, setWalkInput] = useState({ move: 0, turn: 0 });
   useEffect(() => {
     if (!walking) setWalkInput({ move: 0, turn: 0 });

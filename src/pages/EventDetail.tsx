@@ -506,7 +506,7 @@ export default function EventDetail() {
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
               {hasExhibitorOnMap && <div id="hall-map" className="min-w-0 scroll-mt-44 rounded-xl border bg-card p-4 md:p-6">
                 <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId} visitor>
-                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor />}
+                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor exhibitionId={linkedExhibitionId} />}
                 </HallPlans>
               </div>}
             </div>}

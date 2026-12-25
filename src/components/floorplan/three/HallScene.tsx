@@ -17,7 +17,12 @@ export interface HallSceneProps extends HallData {
   /** Stand at `from` and look at `at` whenever `token` changes. */
   lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
   /** While set, walk the aisles from `start`; `move` keeps the walker in the aisles. Cleared: back to the overview. */
-  walk?: { start: { x: number; z: number; yaw: number }; move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number } } | null;
+  walk?: {
+    start: { x: number; z: number; yaw: number };
+    move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number };
+    /** A path (hall points) to walk along on its own until the walker takes over. */
+    tour?: Array<{ x: number; z: number }> | null;
+  } | null;
   /** The on-screen walk buttons held: move -1 back / 1 forward, turn -1 left / 1 right. */
   walkInput?: { move: number; turn: number };
   /** The walk ended from inside the view (Esc, a search, Reset view). */
@@ -76,7 +81,7 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
   }, [lookFrom?.token]);
 
   useEffect(() => {
-    if (walk) rendererRef.current?.startWalk(walk.start, walk.move);
+    if (walk) rendererRef.current?.startWalk(walk.start, walk.move, walk.tour ?? null);
     else rendererRef.current?.stopWalk();
   }, [walk]);
 

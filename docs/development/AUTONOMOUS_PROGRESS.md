@@ -17,8 +17,9 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | PR | State | What |
 |----|-------|------|
 | #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
-| #1560 | open | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
-| (this PR) | open | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
+| #1560 | merged | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
+| #1561 | merged | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
+| (this PR) | open | 4a. My route (visitors): "Add to my route" on exhibitor cards and in stall details; the map orders the stops for the shortest walk from the entrance, draws it in 2D and 3D, and "Walk my route in 3D" walks it at eye height; kept in this browser. 3D is now offered on the visitor map too |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
@@ -37,10 +38,15 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 - Bundle budget: PASS, 4.05 MiB counted.
 - PR 2: `src/components/floorplan/walk/stallInsights.test.ts` (routing around stalls and pillars, a front stall ranks above a corner stall, neighbours, assumed entrance, the walk from the entrance); e2e "visitors see the published plan..." now checks the Location section; browser check of the brand preview on the 127-stall plan, no console errors.
 - PR 3: walk tests in `stallInsights.test.ts` (start at the entrance facing in, no walking into stalls or out of the hall, sliding along a wall); the 3D e2e now walks and stops with Esc; browser check: eye-level start, keys and pad move, Esc back to the overview, focus kept on the toolbar button, no console errors.
+- PR 4a: `walk/route.test.ts` (2-opt, near stall first, unreachable stall left out), `lib/myRoute.test.ts` (per-exhibition storage, bad data ignored, cap), `visitorTone` test; browser check on the 127-stall plan with 4 stops: panel order and walk time, numbered badges and line on the 2D map, guided walk at eye height along the route, route and outlined stops in the 3D overview, no console errors.
 
 ## Not done / risks
 - Text on name boards is small on very large plans until you zoom or search (by design: the overview shows the whole hall).
 - On plans with very narrow aisles the booths across the aisle still cover the bottom of the previewed stall.
 - The walk stays in the aisles: booths, pillars, stage and amenities block it (0.5 m walk grid, 0.25 m body radius, slides along walls). You cannot step inside a booth.
 - While walking, the arrow keys belong to the walk (page scrolling with them is off); text fields and widgets that use arrows themselves keep them.
-- PRs 4-7 not started.
+- PR 4 is split: 4a (this, browser only) and 4b (save the route to the visitor's account and show it with their ticket: new model + endpoints). Splitting keeps the server change small and separately reviewable.
+- The route's order: nearest neighbour from the entrance, then 2-opt, over real walking distances on the walk grid; an open path (it ends at the last stop). Stalls no aisle reaches are listed, not walked to.
+- The public floor plan response does not carry `exhibitionId` (its TypeScript type says it does), so the visitor map is given the exhibition id by the event page.
+- No e2e for the visitor's route yet: the e2e seed has no event page with exhibitors placed on a published plan. Covered by unit tests (route order, storage) and a browser check.
+- PRs 4b-7 not started.

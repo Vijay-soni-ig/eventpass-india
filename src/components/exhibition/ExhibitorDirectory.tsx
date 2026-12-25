@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Search, Store, BadgeCheck, MapPin } from "lucide-react";
+import { Search, Store, BadgeCheck, MapPin, Plus, Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { usePublicExhibitionExhibitors } from "@/hooks/usePublicExhibitions";
+import { MAX_ROUTE_STOPS, toggleRouteStop, useMyRoute } from "@/lib/myRoute";
 
 // Phase 24 — public exhibitor directory. Only `status: "confirmed"`
 // participations are ever returned by the backing endpoint (see
@@ -29,6 +30,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
     return () => window.clearTimeout(timer);
   }, [search]);
   const { data, isLoading, isError, refetch } = usePublicExhibitionExhibitors(exhibitionId, page, query);
+  const route = useMyRoute(exhibitionId);
   // The section is hidden for an event with no confirmed exhibitors at all, but a search that finds nothing must keep it visible.
   const [hasAny, setHasAny] = useState(false);
   useEffect(() => {
@@ -95,6 +97,11 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
             {filtered.map((exhibitor) => {
               const name = exhibitor.business.companyName ?? "Unnamed exhibitor";
               const stalls = onFindStall ? exhibitor.stalls ?? [] : [];
+              // "My route": the first stall stands for the exhibitor; the map plans the walk.
+              const routeStall = stalls[0];
+              const onRoute = !!routeStall && route.includes(routeStall.id);
+              const routeFull = !onRoute && route.length >= MAX_ROUTE_STOPS;
+              const routeText = onRoute ? "On my route" : routeFull ? `${MAX_ROUTE_STOPS} stops already` : "Add to my route";
               return (
                 <li key={exhibitor.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                   <div className="flex min-w-0 items-center gap-3">
@@ -115,6 +122,20 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
                   {(exhibitor.boothNumber || stalls.length > 0) && (
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                       {exhibitor.boothNumber ? <Badge variant="secondary">Booth {exhibitor.boothNumber}</Badge> : <span />}
+                      {routeStall && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="gap-1.5 px-2 text-primary hover:text-primary"
+                          aria-pressed={onRoute}
+                          aria-label={`${routeText}, ${name}`}
+                          disabled={routeFull}
+                          onClick={() => toggleRouteStop(exhibitionId, routeStall.id)}
+                        >
+                          {onRoute ? <Check className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+                          {routeText}
+                        </Button>
+                      )}
                       {stalls.map((stall) => (
                         <Button
                           key={stall.id}

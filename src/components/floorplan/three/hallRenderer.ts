@@ -96,6 +96,8 @@ const TURN_SPEED = 1.8;
 /** How far a drag turns the view, in radians per pixel. */
 const LOOK_PER_PIXEL = 0.005;
 const MAX_PITCH = 0.6;
+/** Pace of a guided walk along a planned route, in metres per second. */
+const TOUR_SPEED = 3;
 
 /** What a walker is doing: where they stand, which way they look, and what keys or buttons they are holding. */
 interface WalkState {
@@ -110,6 +112,8 @@ interface WalkState {
   pad: { move: number; turn: number };
   last: number;
   drag: { x: number; y: number } | null;
+  /** A guided walk: the points still to reach. Any key or button press hands control back to the walker. */
+  tour: { points: Array<{ x: number; z: number }>; next: number } | null;
 }
 
 const KEY_FORWARD = new Set(["ArrowUp", "w", "W"]);
@@ -439,15 +443,16 @@ export class HallRenderer {
   /**
    * Walk the aisles: the camera comes down to eye height at `start`, facing `yaw` (0 = +z, growing towards +x).
    * Arrow keys or W A S D walk and turn, Shift walks faster, a drag looks around, Esc stops. `move` keeps the
-   * walker out of booths and inside the hall.
+   * walker out of booths and inside the hall. With `tour` (hall points) the walker follows that path on their own
+   * until they press a key or a button.
    */
-  startWalk(start: { x: number; z: number; yaw: number }, move: WalkState["move"]) {
+  startWalk(start: { x: number; z: number; yaw: number }, move: WalkState["move"], tour: Array<{ x: number; z: number }> | null = null) {
     if (!this.walk) {
       window.addEventListener("keydown", this.onKeyDown);
       window.addEventListener("keyup", this.onKeyUp);
       window.addEventListener("blur", this.onBlur);
     }
-    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null };
+    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null, tour: tour && tour.length > 1 ? { points: tour, next: 1 } : null };
     this.controls.enabled = false;
     const eye = new Vector3(start.x, EYE_HEIGHT, start.z);
     this.flyTo(eye, this.lookPoint(this.walk), 1.2);
@@ -513,6 +518,8 @@ export class HallRenderer {
     const has = (keys: Set<string>) => [...walk.keys].some((k) => keys.has(k));
     const move = Math.max(-1, Math.min(1, (has(KEY_FORWARD) ? 1 : 0) - (has(KEY_BACK) ? 1 : 0) + walk.pad.move));
     const turn = Math.max(-1, Math.min(1, (has(KEY_RIGHT) ? 1 : 0) - (has(KEY_LEFT) ? 1 : 0) + walk.pad.turn));
+    if (move || turn) walk.tour = null;
+    if (walk.tour) return this.stepTour(walk, walk.tour, dt);
     if (!move && !turn) return false;
     // Turning right turns the heading away from +x (see startWalk).
     walk.yaw -= turn * TURN_SPEED * dt;
@@ -522,6 +529,38 @@ export class HallRenderer {
       walk.x = next.x;
       walk.z = next.z;
     }
+    return true;
+  }
+
+  /** Follows the guided walk: heads for the next point, turning smoothly towards it. */
+  private stepTour(walk: WalkState, tour: NonNullable<WalkState["tour"]>, dt: number): boolean {
+    let budget = TOUR_SPEED * dt;
+    while (budget > 0 && tour.next < tour.points.length) {
+      const target = tour.points[tour.next];
+      const dx = target.x - walk.x;
+      const dz = target.z - walk.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance <= budget) {
+        walk.x = target.x;
+        walk.z = target.z;
+        budget -= distance;
+        tour.next += 1;
+        continue;
+      }
+      walk.x += (dx / distance) * budget;
+      walk.z += (dz / distance) * budget;
+      budget = 0;
+    }
+    // Look where the walk goes next (a little ahead), turning no faster than a person would.
+    const ahead = tour.points[Math.min(tour.next, tour.points.length - 1)];
+    if (Math.hypot(ahead.x - walk.x, ahead.z - walk.z) > 0.05) {
+      const wanted = Math.atan2(ahead.x - walk.x, ahead.z - walk.z);
+      const diff = Math.atan2(Math.sin(wanted - walk.yaw), Math.cos(wanted - walk.yaw));
+      const maxTurn = TURN_SPEED * 1.5 * dt;
+      walk.yaw += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    }
+    walk.pitch = 0;
+    if (tour.next >= tour.points.length) walk.tour = null;
     return true;
   }
 
