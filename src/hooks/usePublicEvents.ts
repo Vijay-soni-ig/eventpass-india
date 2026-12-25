@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { GroupDiscountTier } from "@/lib/groupDiscount";
 import type { UniversalEventDetail, UniversalEventListResponse, UniversalEventParticipant } from "@/types/event";
 
 export interface PublicEventGenre { id: string; name: string; slug: string; }
@@ -69,6 +70,8 @@ export interface PublicEventTicketType {
   saleEndsAt: string | null; sortOrder: number; remaining: number; soldOut: boolean;
   /** The organizer's "Filling fast" rule, decided by the server. */
   lowStock?: boolean;
+  /** Sold by choosing a seat on the seat map (at checkout). */
+  seated?: boolean;
 }
 export interface PublicEventTicketsResponse {
   event: Pick<UniversalEventDetail, "id" | "title" | "startDate" | "endDate" | "timezone" | "venue" | "city" | "coverImageUrl">;
@@ -80,6 +83,8 @@ export interface PublicEventTicketsResponse {
   ended?: boolean;
   /** False while the organizer has no way to be paid: paid ticket types are listed but not on sale. Free ones are. */
   paidTicketsOnSale?: boolean;
+  /** Automatic group discount tiers ("5+ tickets, 10% off"). */
+  groupDiscounts?: GroupDiscountTier[];
 }
 function queryString(params: PublicEventParams) {
   const q = new URLSearchParams();
