@@ -267,7 +267,7 @@ test.describe("Floor plan", () => {
       // ...with where it sits in the hall, estimated from the plan.
       const location = visitor.getByRole("region", { name: "Location" });
       await expect(location).toBeVisible();
-      await expect(location.getByText("Passing visitors")).toBeVisible();
+      await expect(location.getByText("Passing visitors", { exact: true })).toBeVisible();
       await expect(location.getByRole("progressbar")).toBeVisible();
     } finally {
       await visitor.close();
