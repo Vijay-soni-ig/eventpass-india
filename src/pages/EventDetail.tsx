@@ -275,7 +275,7 @@ export default function EventDetail() {
               <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</p>
             </div>
             {stage === "soon"
-              ? <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" />
+              ? <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" variant={myTickets.length > 0 ? "outline" : "default"} />
               : <Button className="w-full gap-2" variant={myTickets.length > 0 ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
           </>)}
         {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link></Button>}

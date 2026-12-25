@@ -14,13 +14,15 @@ export const SALE_ALERT_RETURN_PARAM = "notify";
  * "Notify me when sales open", for an event whose tickets have a sale date ahead. One email, the moment tickets go
  * on sale. Signed-out visitors sign in and come back with the alert on; tapping again turns it off.
  */
-export function SaleAlertButton({ eventId, returnTo, className = "", size, compact = false }: {
+export function SaleAlertButton({ eventId, returnTo, className = "", size, compact = false, variant = "default" }: {
   eventId: string;
   returnTo: string;
   className?: string;
   size?: ButtonProps["size"];
   /** "Notify me", for tight spots where the sale date is shown right beside the button. */
   compact?: boolean;
+  /** Look before it is turned on; outline where something else on the card leads (a ticket holder's tickets). */
+  variant?: "default" | "outline";
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -31,6 +33,7 @@ export function SaleAlertButton({ eventId, returnTo, className = "", size, compa
 
   const onClick = () => {
     if (!user) {
+      toast.error("Please sign in to get the email when sales open");
       navigate(`/auth?redirect=${encodeURIComponent(`${returnTo}?${SALE_ALERT_RETURN_PARAM}=1`)}`);
       return;
     }
@@ -48,12 +51,12 @@ export function SaleAlertButton({ eventId, returnTo, className = "", size, compa
     <Button
       type="button"
       size={size}
-      variant={active ? "secondary" : "default"}
+      variant={active ? "secondary" : variant}
       className={`gap-2 ${className}`}
       onClick={onClick}
       disabled={pending}
       aria-pressed={active}
-      aria-label={active ? "We'll email you when sales open. Tap to stop the email." : "Notify me when sales open"}
+      aria-label={active ? "We'll email you when sales open. Turn off the email" : "Notify me when sales open"}
       data-testid="sale-alert-button"
     >
       {active ? <BellRing className="h-4 w-4" aria-hidden="true" /> : <Bell className="h-4 w-4" aria-hidden="true" />}
