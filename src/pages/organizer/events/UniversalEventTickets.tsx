@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import EventTicketTypeDialog from "@/components/events/EventTicketTypeDialog";
 import SeatLayoutCard from "@/components/events/SeatLayoutCard";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
+import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -264,6 +265,7 @@ export default function UniversalEventTickets() {
 
       {ticketingEnabled && tickets.length > 0 && canEdit && <SeatLayoutCard eventId={event.id} tickets={tickets} />}
       {ticketingEnabled && tickets.length > 0 && <EventPromoCodes eventId={event.id} canEdit={canEdit} />}
+      {ticketingEnabled && tickets.length > 0 && <EventGroupDiscounts eventId={event.id} canEdit={canEdit} />}
       {ticketingEnabled && tickets.length > 0 && <EventCheckoutQuestions eventId={event.id} canEdit={canEdit} />}
 
       <EventTicketTypeDialog open={dialogOpen} onOpenChange={handleDialogOpenChange} eventId={event.id} ticket={editing} />

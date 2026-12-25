@@ -19,6 +19,7 @@ import { describeSaleWindow, isoToLocalInput } from "@/lib/eventTicketForm";
 import { formatCurrency } from "@/lib/utils";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
+import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 
 const money = (amount: number) => formatCurrency(Math.round(amount * 100) / 100);
 
@@ -295,6 +296,7 @@ export default function Tickets() {
       )}
       {exhibition.eventId && ticketTypes.length > 0 && <EventCheckoutQuestions eventId={exhibition.eventId} canEdit={canManageTickets} />}
       {canManageTickets && exhibition.eventId && <EventPromoCodes eventId={exhibition.eventId} canEdit={canManageTickets} />}
+      {canManageTickets && exhibition.eventId && <EventGroupDiscounts eventId={exhibition.eventId} canEdit={canManageTickets} />}
     </div>
   );
 }

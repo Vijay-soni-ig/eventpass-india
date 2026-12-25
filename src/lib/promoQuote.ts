@@ -5,6 +5,10 @@ export interface PromoQuote {
   processingFee: number;
   totalAmount: number;
   promoCode: string | null;
+  /** The group tier that applied instead of a code. */
+  groupDiscount?: { minQuantity: number; percentOff: number } | null;
+  /** The code was valid, but the group discount saves more, so the code is not used. */
+  promoSkipped?: boolean;
 }
 
 /** Identifies the basket and payment method a quote was made for, so a stale quote is never used. */
