@@ -82,15 +82,17 @@ export function useEventParticipants(
   sortBy: ParticipantSort = "sortOrder",
   sortDir: "asc" | "desc" = "asc",
   enabled = true,
+  /** Rows per page; the server allows up to 100. */
+  limit = 25,
 ) {
   return useQuery({
-    queryKey: ["event-participants", eventId, type, search, status, page, sortBy, sortDir],
+    queryKey: ["event-participants", eventId, type, search, status, page, sortBy, sortDir, limit],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search.trim()) params.set("search", search.trim());
       if (status) params.set("status", status);
       params.set("page", String(page));
-      params.set("limit", "25");
+      params.set("limit", String(limit));
       params.set("sortBy", sortBy);
       params.set("sortDir", sortDir);
       const response = await api.get<Record<string, EventParticipant[]> & { total: number; page: number; pageSize: number }>(

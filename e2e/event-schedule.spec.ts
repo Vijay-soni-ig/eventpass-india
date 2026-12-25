@@ -1,0 +1,59 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const EVENT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001";
+const EMAIL = "org1.owner@eventpass.test";
+const PASSWORD = "DevPassword123!";
+
+async function login(page: Page) {
+  const response = await page.request.post("/api/auth/login", { data: { email: EMAIL, password: PASSWORD } });
+  expect(response.ok()).toBeTruthy();
+  const payload = await response.json();
+  await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), payload.token);
+  return payload.token as string;
+}
+
+const auth = (token: string) => ({ Authorization: "Bearer " + token });
+
+test.describe("Organizer schedule", () => {
+  test("turns on Sessions, adds a session shown on the event page, then deletes it", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const token = await login(page);
+    const title = "E2E keynote " + Date.now();
+
+    // Start from Sessions switched off, so the page offers to turn it on.
+    const off = await page.request.put(`/api/events/${EVENT_ID}/modules/SESSIONS`, { headers: auth(token), data: { enabled: false } });
+    expect(off.ok()).toBeTruthy();
+
+    await page.goto(`/organizer/events/${EVENT_ID}/schedule`);
+    await expect(page.getByRole("heading", { name: "Sessions is off for this event" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Schedule" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Turn on Sessions" }).click();
+
+    await page.getByRole("button", { name: "Add session" }).click();
+    const form = page.getByRole("form", { name: "Add session" });
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Room or stage").fill("Main stage");
+    await form.getByLabel("Starts").fill("10:30");
+    await form.getByLabel("Ends").fill("11:15");
+    await expect(form.getByRole("switch", { name: "Show on event page" })).toBeChecked();
+    const created = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes(`/api/events/${EVENT_ID}/sessions`));
+    await form.getByRole("button", { name: "Add session" }).click();
+    expect((await created).ok()).toBeTruthy();
+
+    const row = page.getByTestId("schedule-session").filter({ hasText: title });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("10:30 AM – 11:15 AM");
+    await expect(row).toContainText("Main stage");
+
+    // Published, so the public schedule has it.
+    const publicList = await page.request.get(`/api/public/events/${EVENT_ID}/sessions`);
+    expect(publicList.ok()).toBeTruthy();
+    expect(JSON.stringify(await publicList.json())).toContain(title);
+
+    await row.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Delete session" }).click();
+    await expect(row).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

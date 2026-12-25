@@ -86,6 +86,7 @@ const OrganizerCreateEvent = lazy(() => import("./pages/organizer/events/CreateE
 const OrganizerEditEvent = lazy(() => import("./pages/organizer/events/EditEvent"));
 const UniversalEventOverview = lazy(() => import("./pages/organizer/events/UniversalEventOverview"));
 const UniversalEventParticipants = lazy(() => import("./pages/organizer/events/UniversalEventParticipants"));
+const UniversalEventSchedule = lazy(() => import("./pages/organizer/events/UniversalEventSchedule"));
 const EventVenueAllocations = lazy(() => import("./pages/organizer/events/EventVenueAllocations"));
 const UniversalEventTickets = lazy(() => import("./pages/organizer/events/UniversalEventTickets"));
 const UniversalEventFeedback = lazy(() => import("./pages/organizer/events/UniversalEventFeedback"));
@@ -294,6 +295,7 @@ const App = () => (
                   <Route path="/organizer/events/:id" element={<UniversalEventOverview />} />
                   <Route path="/organizer/events/:id/edit" element={<OrganizerEditEvent />} />
                   <Route path="/organizer/events/:id/participants" element={<UniversalEventParticipants />} />
+                  <Route path="/organizer/events/:id/schedule" element={<UniversalEventSchedule />} />
                   <Route path="/organizer/events/:id/exhibitor-applications" element={<UniversalEventExhibitorApplications />} />
                   <Route path="/organizer/events/:id/venue" element={<EventVenueAllocations />} />
                   <Route path="/organizer/events/:id/tickets" element={<UniversalEventTickets />} />

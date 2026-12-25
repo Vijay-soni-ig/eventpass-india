@@ -1,4 +1,4 @@
-import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store, MapPin, MessageSquare } from "lucide-react";
+import { CalendarClock, CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store, MapPin, MessageSquare } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -49,6 +49,8 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
       icon: Users,
       show: canManageParticipants && PARTICIPANT_MODULES.some((module) => enabled.has(module as typeof modules[number]["moduleType"])),
     },
+    // Sessions with times, rooms and speakers. Shown even while Sessions is off: the page offers to turn it on.
+    { label: "Schedule", to: `/organizer/events/${eventId}/schedule`, icon: CalendarClock, show: hasOrganizerPermission(user?.roles, "event:view") },
     { label: "Venue spaces", to: `/organizer/events/${eventId}/venue`, icon: MapPin, show: Boolean(event?.venueId) },
     {
       label: "Tickets",
