@@ -65,6 +65,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     reason: "One-click unsubscribe from optional emails: the HMAC-signed token in the link names the user and the one notification type, so it cannot touch anyone or anything else (rate limited)",
     routes: ["POST /api/public/email-unsubscribe"],
   },
+  {
+    reason: "After-event feedback link: the HMAC-signed token names one event and one attendee, who must still hold a used ticket or a confirmed registration; it reads or writes only that person's answer for that event, only while feedback is open (rate limited)",
+    routes: ["GET /api/public/event-feedback", "POST /api/public/event-feedback"],
+  },
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },

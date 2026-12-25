@@ -92,6 +92,7 @@ model User {
   eventLeadFollowUps                 EventLeadFollowUp[]               @relation("EventLeadFollowUpAssignee")
   notificationPreference             NotificationPreference?
   registrations                      EventRegistration[]
+  eventFeedback                      EventFeedback[]
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
   sentEventMessages                  EventOrganizerMessage[]
@@ -945,6 +946,7 @@ enum NotificationType {
   EVENT_CANCELLED_EXHIBITOR
   EVENT_REMINDER_DAY_BEFORE
   EVENT_REMINDER_MORNING
+  EVENT_FEEDBACK_REQUEST
   EVENT_TICKET_RECEIVED
   EVENT_SCHEDULE_CHANGED_ATTENDEE
   EVENT_SCHEDULE_CHANGED_EXHIBITOR
@@ -2693,6 +2695,8 @@ model Event {
   attendanceMode              EventAttendanceMode               @default(IN_PERSON)
   // Where ticket holders join an online or hybrid event. Shown only to people who hold a ticket, never on the public page.
   onlineJoinUrl               String?
+  // Ask checked-in ticket holders and confirmed registrants for a rating the morning after the event ends.
+  feedbackEnabled             Boolean                           @default(true) @map("feedback_enabled")
   // Session style (Talk, Workshop, Screening...): one entry of the platform-managed format list.
   formatId                    String?
   format                      EventFormat?                      @relation("EventFormatEvents", fields: [formatId], references: [id], onDelete: SetNull)
@@ -2772,6 +2776,7 @@ model Event {
   whatsAppCampaigns           WhatsAppCampaign[]
   cancellation                EventCancellation?
   reminderRuns                EventReminderRun[]
+  feedback                    EventFeedback[]
   checkoutQuestions           EventCheckoutQuestion[]
 
   seriesMembership EventSeriesEvent?
@@ -4284,6 +4289,25 @@ model NewsletterSubscriber {
 
 /// One row per reminder already sent for an event ("DAY_BEFORE" or "MORNING"), so the worker
 /// never sends the same reminder twice however many times it ticks.
+/// One attendee's rating of an event they went to, from the link in the after-event email. One per person per
+/// event; sending it again replaces it. See lib/eventFeedback.ts.
+model EventFeedback {
+  id        String   @id @default(uuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 1 (poor) to 5 (excellent).
+  rating    Int
+  comment   String?  @db.VarChar(2000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([eventId, createdAt])
+  @@map("event_feedback")
+}
+
 model EventReminderRun {
   id         String   @id @default(uuid())
   eventId    String

@@ -294,6 +294,12 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Your event is today", "An event you have a ticket or a seat for is today.", "/my-tickets"),
   },
+  EVENT_FEEDBACK_REQUEST: {
+    key: "event-feedback-request",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "How was the event?", "Tell the organizer how the event went. It takes a few seconds.", "/my-tickets"),
+  },
 
   REFUND_REQUESTED: {
     key: "refund-requested",
