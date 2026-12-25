@@ -8,7 +8,7 @@ import { zonedInstant } from "@/lib/eventCountdown";
 export interface ScheduleEntry {
   id: string; date: string; startTime: string | null; endTime: string | null; title: string; description: string | null;
   /** Sessions only: where it happens and who speaks. */
-  room?: string | null; speakers?: string[];
+  room?: string | null; speakers?: Array<{ id: string; name: string }>;
 }
 export type EntryState = "done" | "now" | "next" | "later";
 export interface TimelineDay<T extends ScheduleEntry = ScheduleEntry> { key: string; entries: Array<T & { state: EntryState }> }
@@ -91,7 +91,7 @@ export function todayIn(now: number, timeZone?: string | null): string {
 /** A published session as the public sessions API returns it. */
 export interface ScheduleSession {
   id: string; title: string; description: string | null; date: string; startTime: string; endTime: string; room: string | null;
-  speakers: Array<{ participant: { name: string } }>;
+  speakers: Array<{ participant: { id: string; name: string } }>;
 }
 
 /** "14:30" → "2:30 PM", the way organizers write the exhibition's own entries. */
@@ -116,7 +116,7 @@ export function mergeSchedule(entries: ScheduleEntry[], sessions: ScheduleSessio
       title: session.title,
       description: session.description,
       room: session.room,
-      speakers: session.speakers.map((speaker) => speaker.participant.name),
+      speakers: session.speakers.map((speaker) => ({ id: speaker.participant.id, name: speaker.participant.name })),
     })),
   ];
   const order = (entry: ScheduleEntry) => parseClock(entry.startTime) ?? "99:99";

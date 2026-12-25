@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { MapPin, Radio, Users } from "lucide-react";
 import { initialDay, scheduleTimeline, todayIn, type EntryState, type ScheduleEntry } from "@/lib/scheduleTimeline";
 
@@ -27,7 +28,7 @@ function useMinute(active: boolean) {
 // Organizer-entered schedule (an exhibition's day entries merged with the event's published sessions, see
 // mergeSchedule), optional and never fabricated: with none, this renders
 // nothing. A timeline per day: what is done, what is on now and what is up next, on the event's own clock.
-export function EventScheduleSection({ schedule, timezone }: { schedule: ScheduleEntry[] | undefined; timezone?: string | null }) {
+export function EventScheduleSection({ schedule, timezone, eventId }: { schedule: ScheduleEntry[] | undefined; timezone?: string | null; eventId?: string }) {
   const items = schedule ?? [];
   const today = todayIn(Date.now(), timezone);
   const isToday = items.some((item) => item.date.slice(0, 10) === today);
@@ -88,9 +89,14 @@ export function EventScheduleSection({ schedule, timezone }: { schedule: Schedul
                   )}
                 </div>
                 {(entry.room || (entry.speakers && entry.speakers.length > 0)) && (
-                  <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                     {entry.room && <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4" aria-hidden="true" />{entry.room}</span>}
-                    {entry.speakers && entry.speakers.length > 0 && <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{entry.speakers.join(", ")}</span>}
+                    {entry.speakers && entry.speakers.length > 0 && <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" /><span>{entry.speakers.map((speaker, i) => (
+                      <Fragment key={speaker.id}>
+                        {i > 0 && ", "}
+                        {eventId ? <Link to={`/event/${eventId}/participants/${speaker.id}`} className="text-primary hover:underline">{speaker.name}</Link> : speaker.name}
+                      </Fragment>
+                    ))}</span></span>}
                   </p>
                 )}
                 {entry.description && <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>}
