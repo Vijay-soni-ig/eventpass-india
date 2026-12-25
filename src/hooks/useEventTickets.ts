@@ -38,6 +38,16 @@ export function useEventTicketTypes(eventId: string | undefined, enabled = true)
   });
 }
 
+/** How many visitors asked to be emailed when this event's tickets go on sale. */
+export function useSaleAlertsWaiting(eventId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["event-tickets", "organizer", eventId, "sale-alerts"],
+    queryFn: () => api.get<{ waiting: number }>("/api/organizer/event-tickets/sale-alerts?eventId=" + eventId).then((r) => r.waiting),
+    enabled: !!eventId && enabled,
+    retry: false,
+  });
+}
+
 export function useCreateEventTicketType(eventId: string) {
   const queryClient = useQueryClient();
   return useMutation({

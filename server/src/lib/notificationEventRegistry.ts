@@ -406,6 +406,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_ORGANIZER_MESSAGE: { eventType: "EVENT_ORGANIZER_MESSAGE", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_CHECKOUT_REMINDER: { eventType: "EVENT_CHECKOUT_REMINDER", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_WAITLIST_SPOT: { eventType: "EVENT_WAITLIST_SPOT", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_SALES_OPEN: { eventType: "EVENT_SALES_OPEN", resolveRecipients: resolveCancelledEventAttendee },
   ORGANIZER_NUDGE_FIRST_EVENT: { eventType: "ORGANIZER_NUDGE_FIRST_EVENT", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_NUDGE_PUBLISH: { eventType: "ORGANIZER_NUDGE_PUBLISH", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_PENDING_REMINDER: { eventType: "ORGANIZER_PENDING_REMINDER", resolveRecipients: resolveEventModerationRecipients },

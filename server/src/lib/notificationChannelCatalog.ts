@@ -63,6 +63,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_WAITLIST_SPOT", audience: "attendee", label: "Waitlist ticket available", description: "When a sold-out ticket you are waiting for frees up", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_SALES_OPEN", audience: "attendee", label: "Tickets on sale", description: "When tickets go on sale for an event you asked to hear about", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_ORGANIZER_MESSAGE", audience: "attendee", label: "Messages from organizers", description: "A note from the organizer of an event you have a ticket or registration for", recipientChannels: IN_APP_EMAIL },
   { eventType: "ORGANIZER_NUDGE_FIRST_EVENT", audience: "organizer", label: "Getting started: first event", description: "One tip if you have not created an event a couple of days after signing up (team members who edit events)", recipientChannels: IN_APP_EMAIL },
   { eventType: "ORGANIZER_NUDGE_PUBLISH", audience: "organizer", label: "Getting started: publish your event", description: "One reminder if your first event is still a draft a few days later (team members who edit events)", recipientChannels: IN_APP_EMAIL },
