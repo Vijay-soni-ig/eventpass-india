@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLDEST_HEAT, heatLevel, recentActivity, summarizeLive, timeAgo, type LiveStall } from "./liveMap";
+import { busiestStalls, COLDEST_HEAT, heatLevel, pulseLevels, quietStalls, recentActivity, summarizeLive, timeAgo, type LiveStall } from "./liveMap";
 
 const NOW = new Date("2026-06-10T12:00:00Z").getTime();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -66,5 +66,33 @@ describe("recentActivity", () => {
       2
     );
     expect(list.map((s) => s.id)).toEqual(["new", "mid"]);
+  });
+});
+
+describe("live hall pulse", () => {
+  const pulse = [
+    { stallId: "busy", last15: 4, last60: 10 },
+    { stallId: "some", last15: 0, last60: 1 },
+    { stallId: "none", last15: 0, last60: 0 },
+  ];
+
+  it("scales scans to the busiest stall, with a visible floor for any scan", () => {
+    const levels = pulseLevels(pulse);
+    expect(levels.get("busy")).toBe(1);
+    expect(levels.get("some")).toBe(COLDEST_HEAT);
+    expect(levels.has("none")).toBe(false);
+    expect(pulseLevels([]).size).toBe(0);
+  });
+
+  it("lists the busiest and the quiet booked stalls", () => {
+    const stalls = [
+      stall({ id: "busy", code: "A2", status: "sold" }),
+      stall({ id: "some", code: "A1", status: "sold" }),
+      stall({ id: "q10", code: "B10", status: "sold" }),
+      stall({ id: "q2", code: "B2", status: "reserved" }),
+      stall({ id: "free", code: "C1" }),
+    ];
+    expect(busiestStalls(stalls, pulse).map((row) => row.stall.id)).toEqual(["busy", "some"]);
+    expect(quietStalls(stalls, pulse).map((s) => s.id)).toEqual(["q2", "q10"]);
   });
 });

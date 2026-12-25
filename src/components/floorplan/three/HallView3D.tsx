@@ -25,6 +25,11 @@ export type StallEmphasis = "mine" | "held" | "queued" | null;
 
 export interface HallView3DProps {
   floorPlan: PublicFloorPlan;
+  /**
+   * The organizer's live map: how hot each stall is, 0 to 1 (recent bookings or visitor scans). Hot stalls glow in
+   * the alert colour by their level; the rest stand plain.
+   */
+  heat?: ReadonlyMap<string, number> | null;
   /** Colouring and filters, exactly as on the 2D map. */
   view: MapView;
   disabledStallIds?: Set<string>;
@@ -81,7 +86,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null, heat = null }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -101,6 +106,19 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       const stall = object.stall;
       // Not taken yet at this point of the replay: a low, plain outline that cannot be opened.
       if (replayTaken && !replayTaken.has(stall.id)) return { floor: muted, wall: mutedWall, raised: false, selectable: false, outline: null, label: null };
+      if (heat) {
+        const level = heat.get(stall.id) ?? 0;
+        return {
+          floor: level > 0 ? theme.token("--destructive", 0.25 + 0.6 * level) : muted,
+          wall: level > 0 ? theme.token("--destructive", 0.08 + 0.17 * level) : mutedWall,
+          raised: true,
+          selectable: false,
+          outline: level >= 0.8 ? theme.token("--destructive") : null,
+          label: object.labelVisible
+            ? { title: stall.code ?? stall.stallType ?? "Stall", subtitle: stall.exhibitor?.name ?? null, logoUrl: stall.exhibitor?.logoUrl ?? null, background: card, foreground, accent: level > 0 ? theme.token("--destructive") : null, aspect: 8 }
+            : null,
+        };
+      }
       const visible = visitor || stallMatchesFilters(stall, view, disabledStallIds);
       // A stall this exhibitor cannot pick is greyed like on the 2D picker.
       const tone: StallTone = visitor
@@ -133,7 +151,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
           : null,
       };
     });
-  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect, visitor, routeStops, replay?.taken]);
+  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect, visitor, routeStops, replay?.taken, heat]);
 
   const previewIndex = preview ? floorPlan.objects.findIndex((o) => o.stallId === preview.stallId) : -1;
   const brandTint = useMemo(() => parseHex(preview?.primaryColor) ?? theme.token("--primary"), [preview?.primaryColor, theme]);
@@ -261,7 +279,9 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       label={
         walking
           ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn."
-          : "3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
+          : shownBooths.some((booth) => booth.selectable)
+            ? "3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
+            : "3D view of the hall. Switch to 2D to read each stall."
       }
     />
     {walking && <WalkPad onChange={setWalkInput} />}

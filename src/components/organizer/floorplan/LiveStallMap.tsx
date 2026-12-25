@@ -9,15 +9,19 @@ import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPla
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
 import { STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { useFloorPlan, useFloorPlans } from "@/hooks/organizer/useFloorPlanLayout";
-import { useLiveStalls } from "@/hooks/organizer/useLiveStalls";
+import { useLiveLeads, useLiveStalls } from "@/hooks/organizer/useLiveStalls";
+import { HallView3D } from "@/components/floorplan/hallView3dSupport";
+import { DEFAULT_VIEW } from "@/components/floorplan/floorPlanView";
+import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
+import type { StallType } from "@/types/exhibitor";
 import { cn, resolveAssetUrl } from "@/lib/utils";
-import { COLDEST_HEAT, heatLevel, recentActivity, summarizeLive, timeAgo, type LiveStall } from "@/lib/liveMap";
+import { busiestStalls, COLDEST_HEAT, heatLevel, pulseLevels, quietStalls, recentActivity, summarizeLive, timeAgo, type LiveStall } from "@/lib/liveMap";
 import { openPrintWindow, type PrintModel } from "@/lib/printFloorPlan";
 import { formatShortDate } from "@/lib/dateFormat";
 import { stallsOnMap } from "@/lib/floorPlanPage";
 import { formatMoney } from "@/lib/money";
 
-type Mode = "status" | "heat";
+type Mode = "status" | "heat" | "pulse";
 
 const money = (value: number) => formatMoney(Math.round(value));
 const toNumber = (value: string | number) => (typeof value === "number" ? value : Number(value));
@@ -32,6 +36,9 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   const { data: detail, isLoading: detailLoading, isError: detailError } = useFloorPlan(exhibitionId, published?.id);
   const live = useLiveStalls(exhibitionId);
   const [mode, setMode] = useState<Mode>("status");
+  // Visitor scans are read only while that colouring is on.
+  const leads = useLiveLeads(exhibitionId, mode === "pulse");
+  const pulse = useMemo(() => leads.data?.stalls ?? [], [leads.data]);
 
   const stallById = useMemo(() => new Map((live.data?.stalls ?? []).map((s) => [s.id, s])), [live.data]);
   // The counts and the activity list are about this hall's map, not every stall of the exhibition.
@@ -42,6 +49,69 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   const summary = useMemo(() => summarizeLive(mapStalls), [mapStalls]);
   const activity = useMemo(() => recentActivity(mapStalls, 8), [mapStalls]);
   const offMap = (live.data?.stalls.length ?? 0) - mapStalls.length;
+  // In the visitor colouring the scans are refreshed too, and "Updated" follows the older of the two reads.
+  const refreshing = live.isFetching || (mode === "pulse" && leads.isFetching);
+  const asOf = mode === "pulse" && leads.data && live.data && leads.data.asOf < live.data.asOf ? leads.data.asOf : live.data?.asOf ?? new Date().toISOString();
+  const refreshNow = () => {
+    void live.refetch();
+    if (mode === "pulse") void leads.refetch();
+  };
+  const busiest = useMemo(() => busiestStalls(mapStalls, pulse), [mapStalls, pulse]);
+  const quiet = useMemo(() => quietStalls(mapStalls, pulse), [mapStalls, pulse]);
+
+  // How hot each stall is in the chosen colouring, shared by the 2D map and the 3D hall.
+  const heat = useMemo(() => {
+    if (mode === "pulse") return pulseLevels(pulse);
+    if (mode === "heat") {
+      const now = Date.now();
+      return new Map((live.data?.stalls ?? []).map((stall) => [stall.id, heatLevel(stall, now)]));
+    }
+    return null;
+  }, [mode, pulse, live.data]);
+
+  // The same hall for the 3D view: who has each stall, a held stall reading as reserved like it does to the public.
+  const hall: PublicFloorPlan | null = useMemo(() => {
+    if (!detail) return null;
+    return {
+      id: detail.floorPlan.id,
+      exhibitionId,
+      name: detail.floorPlan.name,
+      backgroundUrl: resolveAssetUrl(detail.floorPlan.backgroundUrl),
+      backgroundOpacity: detail.floorPlan.backgroundOpacity,
+      backgroundBrightness: detail.floorPlan.backgroundBrightness,
+      backgroundFit: detail.floorPlan.backgroundFit,
+      canvasWidth: detail.floorPlan.canvasWidth,
+      canvasHeight: detail.floorPlan.canvasHeight,
+      publishedAt: detail.floorPlan.publishedAt,
+      elements: detail.elements ?? [],
+      objects: detail.objects.flatMap((object) => {
+        const stall = stallById.get(object.stallId);
+        if (!stall) return [];
+        const name = stall.exhibitorName ?? (stall.holdActive ? stall.heldForName : null);
+        return [{
+          id: object.id,
+          stallId: object.stallId,
+          x: object.x,
+          y: object.y,
+          width: object.width,
+          height: object.height,
+          rotation: object.rotation,
+          zIndex: object.zIndex,
+          labelVisible: object.labelVisible,
+          stall: {
+            id: stall.id,
+            code: stall.code,
+            // The live read sends the type as plain text; it is one of the known stall types.
+            stallType: stall.stallType as StallType | null,
+            zone: stall.zone,
+            price: stall.price,
+            status: stall.status === "available" && stall.holdActive ? "reserved" : stall.status,
+            ...(name ? { exhibitor: { name, logoUrl: null } } : {}),
+          },
+        }];
+      }),
+    };
+  }, [detail, exhibitionId, stallById]);
 
   if (plansLoading || (published && detailLoading) || (live.isLoading && !live.data)) return <LoadingState label="Loading the live map..." />;
   if (plansError || detailError || live.isError) {
@@ -52,7 +122,6 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   }
 
   const objects = detail.objects.filter((o) => stallById.has(o.stallId));
-  const now = Date.now();
 
   function print(withExhibitors: boolean) {
     if (!detail) return;
@@ -103,13 +172,16 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           <Button type="button" size="sm" variant={mode === "heat" ? "secondary" : "outline"} aria-pressed={mode === "heat"} onClick={() => setMode("heat")}>
             Recent bookings
           </Button>
+          <Button type="button" size="sm" variant={mode === "pulse" ? "secondary" : "outline"} aria-pressed={mode === "pulse"} onClick={() => setMode("pulse")}>
+            Visitor activity
+          </Button>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground" aria-live="polite" data-testid="live-updated">
-            {live.isFetching ? "Updating..." : `Updated ${timeAgo(live.data?.asOf ?? new Date().toISOString())}`} · refreshes every 15 s
+            {refreshing ? "Updating..." : `Updated ${timeAgo(asOf)}`} · refreshes every 15 s
           </span>
-          <Button type="button" size="icon" variant="outline" aria-label="Refresh now" onClick={() => void live.refetch()} disabled={live.isFetching}>
-            <RefreshCw className={cn("h-4 w-4", live.isFetching && "animate-spin")} />
+          <Button type="button" size="icon" variant="outline" aria-label="Refresh now" onClick={refreshNow} disabled={refreshing}>
+            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => print(false)}>
             <Printer className="mr-1 h-4 w-4" />
@@ -135,6 +207,20 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
         </div>
       )}
 
+      {mode === "pulse" && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Activity scale">
+          <span>No scans</span>
+          <div className="flex overflow-hidden rounded border border-border" aria-hidden>
+            {[0, COLDEST_HEAT, 0.4, 0.6, 0.8, 1].map((level) => (
+              <div key={level} className={cn("h-3 w-6", level === 0 && "bg-muted")} style={level > 0 ? { backgroundColor: `hsl(var(--destructive) / ${level})` } : undefined} />
+            ))}
+          </div>
+          <span>Busiest</span>
+          <span className="ml-2">Lead scans in the last hour; the last 15 minutes count double.</span>
+          {leads.isError && <span role="alert" className="text-destructive">Couldn't load visitor activity. It retries on the next refresh.</span>}
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <ZoomableFloorPlanCanvas
           canvasWidth={toNumber(detail.floorPlan.canvasWidth)}
@@ -142,12 +228,25 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           backgroundUrl={resolveAssetUrl(detail.floorPlan.backgroundUrl)}
           background={{ opacity: detail.floorPlan.backgroundOpacity, brightness: detail.floorPlan.backgroundBrightness, fit: detail.floorPlan.backgroundFit }}
           overview={objects.map((o) => ({ x: toNumber(o.x), y: toNumber(o.y), width: toNumber(o.width), height: toNumber(o.height), emphasis: stallById.get(o.stallId)?.status !== "available" }))}
+          view3d={hall ? ({ resetToken, focus, walk }) => (
+            <HallView3D
+              floorPlan={hall}
+              view={DEFAULT_VIEW}
+              heat={heat}
+              selectedStallId={null}
+              onSelectStall={() => undefined}
+              canSelect={() => false}
+              resetToken={resetToken}
+              focus={focus}
+              walk={walk}
+            />
+          ) : undefined}
         >
           <FloorPlanElementsLayer elements={detail.elements ?? []} />
           {objects.map((object) => {
             const stall = stallById.get(object.stallId) as LiveStall;
             const held = stall.status === "available" && stall.holdActive;
-            const heat = mode === "heat" ? heatLevel(stall, now) : 0;
+            const level = heat?.get(stall.id) ?? 0;
             return (
               <div
                 key={object.id}
@@ -155,7 +254,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
                 className={cn(
                   "absolute flex flex-col items-center justify-center overflow-hidden rounded-md border-2 px-0.5 text-center",
                   mode === "status" && (held ? "border-warning bg-warning/10 border-dashed" : STALL_STATUS_CLASSES[stall.status]),
-                  mode === "heat" && (heat === 0 ? "border-border bg-muted" : "border-destructive")
+                  mode !== "status" && (level === 0 ? "border-border bg-muted" : "border-destructive")
                 )}
                 style={{
                   left: toNumber(object.x),
@@ -164,7 +263,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
                   height: toNumber(object.height),
                   zIndex: object.zIndex,
                   transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
-                  ...(mode === "heat" && heat > 0 ? { backgroundColor: `hsl(var(--destructive) / ${heat})` } : {}),
+                  ...(mode !== "status" && level > 0 ? { backgroundColor: `hsl(var(--destructive) / ${level})` } : {}),
                 }}
               >
                 {object.labelVisible && <span className="max-w-full truncate text-xs font-semibold text-foreground">{stall.code}</span>}
@@ -176,7 +275,46 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           })}
         </ZoomableFloorPlanCanvas>
 
-        <aside aria-label="Latest booking activity" className="space-y-2 rounded-xl border border-border bg-card p-3">
+        <aside aria-label={mode === "pulse" ? "Visitor activity" : "Latest booking activity"} className="space-y-2 rounded-xl border border-border bg-card p-3">
+          {mode === "pulse" && !leads.data ? (
+            <>
+              <h3 className="text-sm font-semibold">Visitor activity</h3>
+              <p className="text-sm text-muted-foreground">{leads.isError ? "Visitor activity couldn't be loaded. It retries on the next refresh." : "Loading visitor activity..."}</p>
+            </>
+          ) : mode === "pulse" ? (
+            <>
+              <h3 className="text-sm font-semibold">Busiest in the last hour</h3>
+              {busiest.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No lead scans in the last hour.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {busiest.map(({ stall: s, pulse: p }) => (
+                    <li key={s.id} className="py-2 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-medium">{s.code ?? s.id.slice(0, 6)}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{p.last60} {p.last60 === 1 ? "scan" : "scans"}</span>
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">{s.exhibitorName ?? "An exhibitor"} · {p.last15} in the last 15 min</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3 className="pt-2 text-sm font-semibold">Quiet in the last hour</h3>
+              {quiet.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Every booked stall has had a scan.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {quiet.map((s) => (
+                    <li key={s.id} className="py-2 text-sm">
+                      <span className="font-mono font-medium">{s.code ?? s.id.slice(0, 6)}</span>
+                      <p className="truncate text-xs text-muted-foreground">{s.exhibitorName ?? "An exhibitor"} · no scans</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+          <>
           <h3 className="text-sm font-semibold">Latest activity</h3>
           {activity.length === 0 ? (
             <p className="text-sm text-muted-foreground">No bookings yet. They appear here the moment they happen.</p>
@@ -194,6 +332,8 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
                 </li>
               ))}
             </ul>
+          )}
+          </>
           )}
           {published.publishedAt && <p className="pt-1 text-xs text-muted-foreground">Plan published {formatShortDate(published.publishedAt)}.</p>}
           {offMap > 0 && (

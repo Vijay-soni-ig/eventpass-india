@@ -90,3 +90,42 @@ export function recentActivity(stalls: LiveStall[], limit = 8): LiveStall[] {
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
     .slice(0, limit);
 }
+
+/** Lead scans at one stall: in the last 15 minutes and the last hour. */
+export interface StallPulse {
+  stallId: string;
+  last15: number;
+  last60: number;
+}
+
+/**
+ * How lively each stall is right now, 0 (no scans in the last hour) to 1 (the busiest stall), weighting the last
+ * 15 minutes double so the map follows the crowd. Every stall with any scan shows at least COLDEST_HEAT.
+ */
+export function pulseLevels(pulse: StallPulse[]): Map<string, number> {
+  const score = (p: StallPulse) => p.last60 + p.last15;
+  const top = Math.max(0, ...pulse.map(score));
+  const levels = new Map<string, number>();
+  if (top === 0) return levels;
+  for (const p of pulse) if (score(p) > 0) levels.set(p.stallId, Math.max(COLDEST_HEAT, score(p) / top));
+  return levels;
+}
+
+/** The busiest stalls in the last hour, most scans first (the last 15 minutes break ties). */
+export function busiestStalls<T extends { id: string }>(stalls: T[], pulse: StallPulse[], limit = 5): Array<{ stall: T; pulse: StallPulse }> {
+  const byId = new Map(pulse.map((p) => [p.stallId, p]));
+  return stalls
+    .map((stall) => ({ stall, pulse: byId.get(stall.id) }))
+    .filter((row): row is { stall: T; pulse: StallPulse } => !!row.pulse && row.pulse.last60 > 0)
+    .sort((a, b) => b.pulse.last60 - a.pulse.last60 || b.pulse.last15 - a.pulse.last15)
+    .slice(0, limit);
+}
+
+/** Booked stalls with no scans in the last hour: where an organizer might send visitors or check on the exhibitor. */
+export function quietStalls<T extends Pick<LiveStall, "id" | "status" | "code">>(stalls: T[], pulse: StallPulse[], limit = 8): T[] {
+  const active = new Set(pulse.filter((p) => p.last60 > 0).map((p) => p.stallId));
+  return stalls
+    .filter((stall) => stall.status !== "available" && !active.has(stall.id))
+    .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "", undefined, { numeric: true }))
+    .slice(0, limit);
+}
