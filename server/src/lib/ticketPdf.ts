@@ -9,10 +9,10 @@ import QRCode from "qrcode";
  * print correctly. Characters from other scripts are replaced with "?" rather than printed as junk.
  */
 
-type FontKey = "latin" | "ext" | "dev";
-type Weight = "regular" | "bold";
+export type FontKey = "latin" | "ext" | "dev";
+export type Weight = "regular" | "bold";
 
-const FONT_FILES: Record<`${FontKey}-${Weight}`, string> = {
+export const FONT_FILES: Record<`${FontKey}-${Weight}`, string> = {
   "latin-regular": "@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff",
   "latin-bold": "@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff",
   "ext-regular": "@fontsource/noto-sans/files/noto-sans-latin-ext-400-normal.woff",
@@ -61,9 +61,9 @@ function scriptOf(char: string): FontKey | null {
   return null;
 }
 
-type Run = { font: FontKey; text: string };
+export type Run = { font: FontKey; text: string };
 
-function toRuns(text: string): Run[] {
+export function toRuns(text: string): Run[] {
   const runs: Run[] = [];
   for (const char of text.normalize("NFC")) {
     if (char === "\n" || char === "\r" || char === "\t") continue;

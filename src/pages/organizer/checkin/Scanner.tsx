@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, BarChart3, CheckCircle2, Clock3, QrCode, Search, UserRound, XCircle } from "lucide-react";
+import { AlertCircle, BarChart3, CheckCircle2, Clock3, Printer, QrCode, Search, UserRound, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import TicketZonesCard from "@/components/organizer/TicketZonesCard";
+import BadgePrintCard from "@/components/organizer/BadgePrintCard";
+import { badgePdfPath, printBadgePdf, readAutoBadge, saveAutoBadge } from "@/lib/badgePrint";
 
 /**
  * One check-in scanner for every ticket an organizer issues: "ETX1.…" signed payloads, and the bare UUID on an
@@ -36,6 +38,7 @@ interface ScanResult {
   state: ScanState;
   title: string;
   message: string;
+  ticketId?: string;
   attendeeName?: string | null;
   attendeeEmail?: string | null;
   ticketCode?: string;
@@ -78,6 +81,8 @@ export default function OrganizerScanner() {
   const [lastResult, setLastResult] = useState<ScanResult | null>(null);
   const [recent, setRecent] = useState<ScanResult[]>([]);
   const [processing, setProcessing] = useState(false);
+  const [autoBadge, setAutoBadge] = useState(readAutoBadge);
+  const [printingBadge, setPrintingBadge] = useState(false);
   const checkIn = useUniversalEventTicketCheckIn();
   const { data: summary } = useUniversalEventTicketCheckInSummary(selectedEventId);
   const lookup = useEventTicketCheckInLookup(selectedEventId, lookupQuery);
@@ -126,6 +131,22 @@ export default function OrganizerScanner() {
     setRecent((items) => [result, ...items].slice(0, 10));
   }, []);
 
+  const printBadge = useCallback(async (eventId: string, ticketId: string) => {
+    setPrintingBadge(true);
+    try {
+      await printBadgePdf(badgePdfPath(eventId, { ticketId, layout: "label" }));
+    } catch (error) {
+      toast.error("Couldn't print the badge", { description: error instanceof ApiError ? error.message : "Please try again." });
+    } finally {
+      setPrintingBadge(false);
+    }
+  }, []);
+
+  const changeAutoBadge = (on: boolean) => {
+    setAutoBadge(on);
+    saveAutoBadge(on);
+  };
+
   const processUniversal = useCallback(
     async (input: UniversalCheckInInput) => {
       setProcessing(true);
@@ -134,6 +155,7 @@ export default function OrganizerScanner() {
         record({
           state: "success",
           title: "Check-in Successful",
+          ticketId: response.ticket.id,
           attendeeName: response.ticket.attendeeName,
           attendeeEmail: response.ticket.attendeeEmail,
           ticketCode: response.ticket.ticketCode,
@@ -142,6 +164,7 @@ export default function OrganizerScanner() {
           timestamp: new Date(),
         });
         toast.success("Check-in successful", { description: response.ticket.attendeeName });
+        if (autoBadge) void printBadge(response.ticket.eventId, response.ticket.id);
       } catch (error) {
         const apiError = error instanceof ApiError ? error : null;
         const duplicate = apiError?.status === 409 && apiError.message.toLowerCase().includes("already");
@@ -156,7 +179,7 @@ export default function OrganizerScanner() {
         setProcessing(false);
       }
     },
-    [checkIn, record],
+    [autoBadge, checkIn, printBadge, record],
   );
 
   const processScan = useCallback(
@@ -380,10 +403,18 @@ export default function OrganizerScanner() {
                   )}
                 </div>
               )}
-              <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                <Clock3 className="h-3.5 w-3.5" />
-                {lastResult.timestamp.toLocaleTimeString("en-IN")}
-              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {lastResult.timestamp.toLocaleTimeString("en-IN")}
+                </p>
+                {lastResult.state === "success" && lastResult.ticketId && selectedEventId && (
+                  <Button size="sm" variant="outline" disabled={printingBadge} onClick={() => void printBadge(selectedEventId, lastResult.ticketId!)}>
+                    <Printer className="mr-1.5 h-4 w-4" />
+                    {printingBadge ? "Preparing..." : "Print badge"}
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
@@ -444,6 +475,8 @@ export default function OrganizerScanner() {
 
       {/* Setup, not door work: which areas each ticket type opens. Below the scanner so staff at the door see the scanner first.
           Event ticket types (and their areas) exist only for events that are not an exhibition's own event. */}
+      {selectedEventId && <BadgePrintCard eventId={selectedEventId} autoPrint={autoBadge} onAutoPrintChange={changeAutoBadge} />}
+
       {selectedEventId && !linkedExhibitionId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
 
       <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-muted-foreground">
