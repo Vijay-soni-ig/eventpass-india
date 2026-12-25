@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/comp
 import { cn } from "@/lib/utils";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
+import { HallView3D } from "@/components/floorplan/hallView3dSupport";
 import {
   DEFAULT_VIEW,
   formatPrice,
@@ -203,6 +204,24 @@ export default function FloorPlanStallPicker({
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
+          view3d={({ resetToken, focus: focus3d }) => (
+            <HallView3D
+              floorPlan={floorPlan}
+              view={view}
+              disabledStallIds={disabledSet}
+              selectedStallId={selectedStall?.id ?? null}
+              // Same rule as the 2D tiles: available stalls can be picked, reserved ones opened to join the waitlist.
+              canSelect={(stall) =>
+                (stall.status === "available" && !disabledSet.has(stall.id)) || (!!waitlist && stall.status === "reserved" && !mineSet.has(stall.id))
+              }
+              emphasis={(stall) =>
+                mineSet.has(stall.id) ? "mine" : stall.heldForYou ? "held" : waitlist?.entries.some((e) => e.stallId === stall.id) ? "queued" : null
+              }
+              onSelectStall={setSelectedStall}
+              resetToken={resetToken}
+              focus={focus3d}
+            />
+          )}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {

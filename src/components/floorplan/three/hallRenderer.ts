@@ -1,0 +1,615 @@
+import {
+  AmbientLight,
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  Float32BufferAttribute,
+  Group,
+  HemisphereLight,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Quaternion,
+  Raycaster,
+  Scene,
+  SRGBColorSpace,
+  Texture,
+  TextureLoader,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  type Material,
+  type Object3D,
+} from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
+import { atlasCount, cellAt, drawAtlases, type LabelSpec } from "./labelAtlas";
+import type { RGB } from "./themeColours";
+
+/**
+ * Draws a HallScene with plain three.js (named imports keep the download small), renders only when something
+ * changes, and reports clicks on booths. The React side (HallScene.tsx) owns one of these per 3D view.
+ */
+
+export interface BoothLook {
+  floor: RGB;
+  wall: RGB;
+  /** False sinks the booth to a low outline (filtered out), like the faded stalls on the 2D map. */
+  raised: boolean;
+  selectable: boolean;
+  /** A coloured rim around the booth (selected, your stall...). */
+  outline: RGB | null;
+  label: LabelSpec | null;
+}
+
+export interface ElementLook {
+  fill: RGB;
+  edge: RGB;
+  label: LabelSpec | null;
+}
+
+export interface HallData {
+  scene: HallScene;
+  booths: BoothLook[];
+  elements: ElementLook[];
+  /** Around the hall. */
+  surround: RGB;
+  /** The hall floor. */
+  floor: RGB;
+  /** Light from above, and the plain backs of boards. */
+  sky: RGB;
+  fontFamily: string;
+  background: { url: string; opacity: number; brightness: number; fit: string | null } | null;
+}
+
+/** A label board: upright boards face along their turn; flat ones lie on the floor, read from the bottom of the plan. */
+export interface Quad {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  rotationY: number;
+  flat?: boolean;
+  label: LabelSpec;
+}
+
+const UP = new Vector3(0, 1, 0);
+const LOW_WALL = 0.25;
+const FLOOR_TILE = 0.06;
+const CLICK_SLOP_PX = 6;
+
+const colour = (c: RGB) => new Color().setRGB(c[0], c[1], c[2], SRGBColorSpace);
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+interface Box extends Placed {
+  y: number;
+  height: number;
+}
+
+function instancedBoxes(boxes: Box[], colours: RGB[], material: Material): InstancedMesh {
+  const mesh = new InstancedMesh(new BoxGeometry(), material, Math.max(1, boxes.length));
+  mesh.count = boxes.length;
+  const m = new Matrix4();
+  const q = new Quaternion();
+  const p = new Vector3();
+  const s = new Vector3();
+  boxes.forEach((b, i) => {
+    p.set(b.x, b.y, b.z);
+    q.setFromAxisAngle(UP, b.rotationY);
+    s.set(Math.max(b.width, 0.001), Math.max(b.height, 0.001), Math.max(b.depth, 0.001));
+    mesh.setMatrixAt(i, m.compose(p, q, s));
+    mesh.setColorAt(i, colour(colours[i]));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+function quadCorners(q: Quad): Vector3[] {
+  const c = Math.cos(q.rotationY);
+  const s = Math.sin(q.rotationY);
+  const hw = q.width / 2;
+  const hh = q.height / 2;
+  if (q.flat) {
+    const at = (lx: number, lz: number) => new Vector3(q.x + lx * c + lz * s, q.y, q.z - lx * s + lz * c);
+    return [at(-hw, hh), at(hw, hh), at(hw, -hh), at(-hw, -hh)];
+  }
+  const at = (lx: number, ly: number) => new Vector3(q.x + lx * c, q.y + ly, q.z - lx * s);
+  return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
+}
+
+/** One geometry per atlas for the printed faces, one for the plain backs of upright boards. */
+function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: BufferGeometry } {
+  const count = quads.length;
+  const per = Array.from({ length: atlasCount(count) }, () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] }));
+  const back = { pos: [] as number[], idx: [] as number[] };
+  quads.forEach((q, i) => {
+    const cell = cellAt(i, count);
+    const target = per[cell.atlas];
+    const corners = quadCorners(q);
+    const base = target.pos.length / 3;
+    corners.forEach((v) => target.pos.push(v.x, v.y, v.z));
+    target.uv.push(cell.u0, cell.v0, cell.u1, cell.v0, cell.u1, cell.v1, cell.u0, cell.v1);
+    target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (!q.flat) {
+      const b = back.pos.length / 3;
+      corners.forEach((v) => back.pos.push(v.x, v.y, v.z));
+      back.idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    }
+  });
+  const make = (pos: number[], idx: number[], uv?: number[]) => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    if (uv) g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  };
+  return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx) };
+}
+
+/** Name boards over booth fronts, and signs or floor text for plan elements. */
+export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">): Quad[] {
+  const { scene, booths, elements } = data;
+  const list: Quad[] = [];
+  scene.booths.forEach((booth, i) => {
+    const look = booths[i];
+    if (!look?.label || !look.raised) return;
+    for (const f of booth.fascias) list.push({ x: f.x, y: f.y, z: f.z, width: f.width, height: f.height, rotationY: f.rotationY, label: { ...look.label, aspect: f.width / f.height } });
+  });
+  scene.elements.forEach((element, i) => {
+    const label = elements[i]?.label;
+    if (!label || element.type === "pillar") return;
+    const facing = element.width >= element.depth ? element.rotationY : element.rotationY + Math.PI / 2;
+    if (element.type === "label" || element.type === "aisle") {
+      const width = Math.min(Math.max(element.width, element.depth), 12);
+      const height = Math.max(0.4, Math.min(element.width, element.depth, width / 4));
+      list.push({ x: element.x, y: 0.02, z: element.z, width, height, rotationY: facing, flat: true, label: { ...label, aspect: width / height } });
+      return;
+    }
+    const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
+    const height = width / 6;
+    const y = element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3;
+    for (const turn of [0, Math.PI]) list.push({ x: element.x, y, z: element.z, width, height, rotationY: facing + turn, label: { ...label, aspect: width / height } });
+  });
+  return list;
+}
+
+function elementObject(element: HallScene["elements"][number], look: ElementLook): Object3D | null {
+  const { x, z, width, depth, rotationY, type } = element;
+  const fill = new MeshStandardMaterial({ color: colour(look.fill), roughness: 0.85 });
+  if (type === "label") return null;
+  if (type === "aisle") {
+    const mesh = new Mesh(new PlaneGeometry(width, depth), fill);
+    mesh.position.set(x, 0.006, z);
+    mesh.rotation.set(-Math.PI / 2, 0, rotationY);
+    return mesh;
+  }
+  if (type === "pillar") {
+    const r = Math.max(0.15, Math.min(width, depth) / 2);
+    const mesh = new Mesh(new CylinderGeometry(r, r, 4.5, 24), fill);
+    mesh.position.set(x, 2.25, z);
+    return mesh;
+  }
+  if (type === "entrance" || type === "exit") {
+    const edge = new MeshStandardMaterial({ color: colour(look.edge) });
+    const group = new Group();
+    const mat = new Mesh(new PlaneGeometry(width, depth), fill);
+    mat.position.set(x, 0.008, z);
+    mat.rotation.set(-Math.PI / 2, 0, rotationY);
+    group.add(mat);
+    const post = 0.18;
+    const alongX = width >= depth;
+    const span = Math.max(width, depth);
+    const turn = alongX ? rotationY : rotationY + Math.PI / 2;
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    for (const sign of [-1, 1]) {
+      const p = new Mesh(new BoxGeometry(post, 2.8, post), edge);
+      p.position.set(x + sign * (span / 2) * c, 1.4, z - sign * (span / 2) * s);
+      group.add(p);
+    }
+    const beam = new Mesh(new BoxGeometry(span + post, 0.2, post), edge);
+    beam.position.set(x, 2.9, z);
+    beam.rotation.y = turn;
+    group.add(beam);
+    return group;
+  }
+  const height = type === "stage" ? 0.6 : 1.1;
+  const mesh = new Mesh(new BoxGeometry(width, height, depth), fill);
+  mesh.position.set(x, height / 2, z);
+  mesh.rotation.y = rotationY;
+  return mesh;
+}
+
+function disposeTree(root: Object3D) {
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    mesh.geometry?.dispose();
+    const material = mesh.material as Material | Material[] | undefined;
+    (Array.isArray(material) ? material : material ? [material] : []).forEach((m) => {
+      (m as MeshBasicMaterial).map?.dispose();
+      m.dispose();
+    });
+  });
+}
+
+interface Flight {
+  fromPos: Vector3;
+  toPos: Vector3;
+  fromTarget: Vector3;
+  toTarget: Vector3;
+  start: number;
+  duration: number;
+  rise: boolean;
+}
+
+export class HallRenderer {
+  private readonly renderer: WebGLRenderer;
+  private readonly camera = new PerspectiveCamera(45, 1, 0.1, 1000);
+  private readonly world = new Scene();
+  private readonly controls: OrbitControls;
+  private readonly hemisphere = new HemisphereLight();
+  private readonly raycaster = new Raycaster();
+  private readonly resizeObserver: ResizeObserver;
+  private readonly rising = new Group();
+  private statics = new Group();
+  private boothsGroup = new Group();
+  private labelsGroup = new Group();
+  private backgroundMesh: Mesh | null = null;
+  private backgroundKey = "";
+  private labelsKey = "";
+  private cancelLabels: (() => void) | null = null;
+  private pickables: Array<{ mesh: InstancedMesh; owners: number[] }> = [];
+  private data: HallData | null = null;
+  private size = 0;
+  private flight: Flight | null = null;
+  private frame = 0;
+  private pointerDown: { x: number; y: number } | null = null;
+  private disposed = false;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly options: { animate: boolean; onSelect: (boothIndex: number) => void }
+  ) {
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.domElement.style.display = "block";
+    this.renderer.domElement.setAttribute("aria-hidden", "true");
+    container.appendChild(this.renderer.domElement);
+
+    this.world.add(this.hemisphere, this.statics, this.boothsGroup, this.rising);
+    this.rising.add(this.labelsGroup);
+    const sun = new DirectionalLight(0xffffff, 1.3);
+    sun.position.set(0.4, 1, 0.6);
+    this.world.add(sun, new AmbientLight(0xffffff, 0.15));
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.12;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    this.controls.minDistance = 3;
+    this.controls.screenSpacePanning = false;
+    this.controls.listenToKeyEvents(this.renderer.domElement);
+    this.controls.addEventListener("change", this.requestRender);
+
+    const el = this.renderer.domElement;
+    el.addEventListener("pointerdown", this.onPointerDown);
+    el.addEventListener("pointerup", this.onPointerUp);
+    el.addEventListener("pointermove", this.onPointerMove);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+  }
+
+  /** Replaces what is shown. Labels and the venue image are only rebuilt when they actually change. */
+  setData(data: HallData) {
+    const first = this.data === null;
+    this.data = data;
+    this.size = Math.max(data.scene.width, data.scene.depth, 10);
+    this.hemisphere.color = colour(data.sky);
+    this.hemisphere.groundColor = colour(data.surround);
+    this.hemisphere.intensity = 1.6;
+    this.buildStatics(data);
+    this.buildBooths(data);
+    this.buildLabels(data);
+    this.buildBackground(data);
+    if (first) this.opening();
+    this.requestRender();
+  }
+
+  /** Back to the overview. */
+  reset() {
+    this.flyTo(this.overview().pos, this.overview().target, 0.7);
+  }
+
+  /** Fly to a hall point (metres). */
+  focus(x: number, z: number) {
+    this.flyTo(new Vector3(x, 9, z + 11), new Vector3(x, 0, z), 0.8);
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.cancelLabels?.();
+    this.resizeObserver.disconnect();
+    const el = this.renderer.domElement;
+    el.removeEventListener("pointerdown", this.onPointerDown);
+    el.removeEventListener("pointerup", this.onPointerUp);
+    el.removeEventListener("pointermove", this.onPointerMove);
+    this.controls.removeEventListener("change", this.requestRender);
+    this.controls.stopListenToKeyEvents();
+    this.controls.dispose();
+    disposeTree(this.world);
+    this.renderer.dispose();
+    el.remove();
+  }
+
+  /** A three-quarter view from the bottom of the plan, as close as fits the whole hall on screen. */
+  private overview() {
+    const scene = this.data?.scene;
+    const width = scene ? scene.width : this.size;
+    const depth = scene ? scene.depth : this.size;
+    const halfFov = ((this.camera.fov / 2) * Math.PI) / 180;
+    // Seen at an angle the hall's depth shrinks, so the width usually decides; 1.1 leaves a small margin.
+    const span = Math.max(width / Math.max(this.camera.aspect, 0.3), depth * 0.75) * 1.1;
+    const distance = span / 2 / Math.tan(halfFov);
+    const elevation = (42 * Math.PI) / 180;
+    return { pos: new Vector3(0, distance * Math.sin(elevation), distance * Math.cos(elevation)), target: new Vector3(0, 0, 0) };
+  }
+
+  /** From straight above (the 2D plan) down to a three-quarter view while the booths rise. */
+  private opening() {
+    const size = this.size;
+    this.camera.far = Math.max(500, size * 12);
+    this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = Math.max(30, size * 2.5);
+    if (this.options.animate) {
+      this.camera.position.set(0, size * 1.25, size * 0.02);
+      this.controls.target.set(0, 0, 0);
+      this.setRise(0.02);
+    }
+    this.flyTo(this.overview().pos, this.overview().target, 1.2, true);
+  }
+
+  private flyTo(pos: Vector3, target: Vector3, duration: number, rise = false) {
+    if (!this.options.animate) {
+      this.camera.position.copy(pos);
+      this.controls.target.copy(target);
+      this.setRise(1);
+      this.controls.update();
+      this.requestRender();
+      return;
+    }
+    this.flight = { fromPos: this.camera.position.clone(), toPos: pos, fromTarget: this.controls.target.clone(), toTarget: target, start: performance.now(), duration, rise };
+    this.requestRender();
+  }
+
+  private setRise(scale: number) {
+    this.rising.scale.y = scale;
+    const walls = this.pickables[1]?.mesh;
+    if (walls) walls.scale.y = scale;
+  }
+
+  private buildStatics(data: HallData) {
+    this.world.remove(this.statics);
+    disposeTree(this.statics);
+    this.statics = new Group();
+    const surround = new Mesh(new PlaneGeometry(data.scene.width + 4, data.scene.depth + 4), new MeshStandardMaterial({ color: colour(data.surround), roughness: 1 }));
+    surround.position.y = -0.01;
+    surround.rotation.x = -Math.PI / 2;
+    const floor = new Mesh(new PlaneGeometry(data.scene.width, data.scene.depth), new MeshStandardMaterial({ color: colour(data.floor), roughness: 1 }));
+    floor.position.y = -0.005;
+    floor.rotation.x = -Math.PI / 2;
+    this.statics.add(surround, floor);
+    data.scene.elements.forEach((element, i) => {
+      const look = data.elements[i];
+      const object = look ? elementObject(element, look) : null;
+      if (object) this.statics.add(object);
+    });
+    this.world.add(this.statics);
+  }
+
+  private buildBooths(data: HallData) {
+    this.world.remove(this.boothsGroup);
+    disposeTree(this.boothsGroup);
+    this.boothsGroup = new Group();
+    const { scene, booths } = data;
+
+    const floors = instancedBoxes(
+      scene.booths.map((b) => ({ ...b, y: FLOOR_TILE / 2, height: FLOOR_TILE })),
+      booths.map((b) => b.floor),
+      new MeshStandardMaterial({ roughness: 0.85 })
+    );
+    const wallBoxes: Box[] = [];
+    const wallColours: RGB[] = [];
+    const wallOwners: number[] = [];
+    scene.booths.forEach((booth, i) => {
+      const height = booths[i]?.raised ? BOOTH_HEIGHT : LOW_WALL;
+      for (const wall of booth.walls) {
+        wallBoxes.push({ ...wall, y: height / 2, height });
+        wallColours.push(booths[i]?.wall ?? [1, 1, 1]);
+        wallOwners.push(i);
+      }
+    });
+    const walls = instancedBoxes(wallBoxes, wallColours, new MeshStandardMaterial({ roughness: 0.6 }));
+    walls.scale.y = this.rising.scale.y;
+    this.boothsGroup.add(floors, walls);
+    this.pickables = [
+      { mesh: floors, owners: scene.booths.map((_, i) => i) },
+      { mesh: walls, owners: wallOwners },
+    ];
+
+    scene.booths.forEach((b, i) => {
+      const rim = booths[i]?.outline;
+      if (!rim) return;
+      const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: colour(rim), toneMapped: false }));
+      mesh.position.set(b.x, 0.015, b.z);
+      mesh.rotation.y = b.rotationY;
+      mesh.scale.set(b.width + 0.4, 0.03, b.depth + 0.4);
+      this.boothsGroup.add(mesh);
+    });
+    this.world.add(this.boothsGroup);
+  }
+
+  private buildLabels(data: HallData) {
+    const quads = labelQuads(data);
+    // Redrawing the atlas reloads logos, so only do it when what is printed actually changes.
+    const key = JSON.stringify([quads, data.fontFamily, data.sky]);
+    if (key === this.labelsKey) return;
+    this.labelsKey = key;
+    this.cancelLabels?.();
+    this.rising.remove(this.labelsGroup);
+    disposeTree(this.labelsGroup);
+    this.labelsGroup = new Group();
+    this.rising.add(this.labelsGroup);
+    if (quads.length === 0) return;
+
+    const geometries = buildLabelGeometries(quads);
+    const textures: Texture[] = [];
+    const drawn = drawAtlases(
+      quads.map((q) => q.label),
+      data.fontFamily,
+      (index) => {
+        if (textures[index]) textures[index].needsUpdate = true;
+        this.requestRender();
+      }
+    );
+    this.cancelLabels = drawn.cancel;
+    drawn.canvases.forEach((canvas, i) => {
+      const texture = new CanvasTexture(canvas);
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 4;
+      textures.push(texture);
+      const material = new MeshBasicMaterial({ map: texture, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 });
+      this.labelsGroup.add(new Mesh(geometries.fronts[i], material));
+    });
+    this.labelsGroup.add(new Mesh(geometries.back, new MeshStandardMaterial({ color: colour(data.sky) })));
+  }
+
+  private buildBackground(data: HallData) {
+    const bg = data.background;
+    const key = bg ? JSON.stringify([bg, data.scene.width, data.scene.depth]) : "";
+    if (key === this.backgroundKey) return;
+    this.backgroundKey = key;
+    if (this.backgroundMesh) {
+      this.world.remove(this.backgroundMesh);
+      disposeTree(this.backgroundMesh);
+      this.backgroundMesh = null;
+    }
+    if (!bg) return;
+    const loader = new TextureLoader();
+    loader.setCrossOrigin("anonymous");
+    loader.load(
+      bg.url,
+      (texture) => {
+        if (this.disposed || key !== this.backgroundKey) {
+          texture.dispose();
+          return;
+        }
+        texture.colorSpace = SRGBColorSpace;
+        const image = texture.image as { width: number; height: number };
+        const place = backgroundPlacement(bg.fit, image.width / Math.max(1, image.height), data.scene.width, data.scene.depth);
+        texture.repeat.set(place.repeatX, place.repeatY);
+        texture.offset.set(place.offsetX, place.offsetY);
+        const b = Math.min(1.6, Math.max(0.4, bg.brightness / 100));
+        const material = new MeshBasicMaterial({
+          map: texture,
+          transparent: true,
+          opacity: Math.min(1, Math.max(0.05, bg.opacity / 100)),
+          color: new Color(b, b, b),
+          toneMapped: false,
+          depthWrite: false,
+        });
+        const mesh = new Mesh(new PlaneGeometry(place.width, place.depth), material);
+        mesh.position.y = 0.003;
+        mesh.rotation.x = -Math.PI / 2;
+        this.backgroundMesh = mesh;
+        this.world.add(mesh);
+        this.requestRender();
+      },
+      undefined,
+      // The image host may not allow WebGL to read it; the hall is still complete without it.
+      () => undefined
+    );
+  }
+
+  private resize() {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (!width || !height) return;
+    this.renderer.setSize(width, height, false);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.requestRender();
+  }
+
+  private readonly requestRender = () => {
+    if (this.frame || this.disposed) return;
+    this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private readonly tick = () => {
+    this.frame = 0;
+    let again = false;
+    const f = this.flight;
+    if (f) {
+      const t = clamp01((performance.now() - f.start) / (f.duration * 1000));
+      const e = easeInOut(t);
+      this.camera.position.lerpVectors(f.fromPos, f.toPos, e);
+      this.controls.target.lerpVectors(f.fromTarget, f.toTarget, e);
+      if (f.rise) this.setRise(0.02 + 0.98 * easeOut(clamp01((t - 0.15) / 0.85)));
+      if (t >= 1) this.flight = null;
+      again = true;
+    }
+    // With damping the controls keep moving for a moment after a drag ends.
+    if (this.controls.update()) again = true;
+    this.renderer.render(this.world, this.camera);
+    if (again) this.requestRender();
+  };
+
+  private pick(event: PointerEvent): number | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.pickables.map((p) => p.mesh), false);
+    for (const hit of hits) {
+      const owners = this.pickables.find((p) => p.mesh === hit.object)?.owners;
+      if (owners && hit.instanceId !== undefined) return owners[hit.instanceId] ?? null;
+    }
+    return null;
+  }
+
+  private readonly onPointerDown = (event: PointerEvent) => {
+    this.pointerDown = { x: event.clientX, y: event.clientY };
+  };
+
+  private readonly onPointerUp = (event: PointerEvent) => {
+    const down = this.pointerDown;
+    this.pointerDown = null;
+    // A drag turns the hall; only a press without movement is a click.
+    if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP_PX) return;
+    const index = this.pick(event);
+    if (index !== null && this.data?.booths[index]?.selectable) this.options.onSelect(index);
+  };
+
+  private readonly onPointerMove = (event: PointerEvent) => {
+    if (event.buttons || event.pointerType !== "mouse") return;
+    const index = this.pick(event);
+    this.renderer.domElement.style.cursor = index !== null && this.data?.booths[index]?.selectable ? "pointer" : "";
+  };
+}

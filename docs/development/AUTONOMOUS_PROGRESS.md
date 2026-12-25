@@ -1,56 +1,37 @@
 # Autonomous progress checkpoint
 
-Last updated: 2026-12-17
+Last updated: 2026-12-25
 
 ## Task
-Online and hybrid events could be created but had no way to tell attendees how to join. Add a join link that is private to people who hold a ticket or a confirmed seat, and show it everywhere those people look.
+Make the exhibition floor plan an experience nobody else offers, built only from data we already store (rotated stall boxes, plan scale, aisles/entrances/pillars/stage, exhibitor logos, booking times, per-stall leads). Seven PRs, exhibitors first:
 
-Acceptance criteria:
-- Organizer can set, change and clear an https join link on Create and Edit event; in-person events have none.
-- The link is never returned by any public route.
-- Ticket holders see it on their ticket only while the ticket still counts (active or used).
-- Confirmed registrants see it on My registrations; pending, waitlisted and cancelled seats do not.
-- Day-before and morning reminders carry it for everyone who is reminded (paid ticket or confirmed seat); never for in-person events.
+1. Living 3D hall for exhibitors (2D/3D switch on the exhibit page and the stall picker)
+2. Stand in your stall: preview your own logo on a booth, visibility score, distances, neighbours
+3. Walk the aisles: first-person walkthrough
+4. Visitors: 3D on the event page + My route (pick exhibitors, shortest walk, fly-through, saved route)
+5. Organizer 3D preview + sell-out time-lapse (downloadable video)
+6. Live hall pulse: booths glow by lead scans during the event
+7. Booth postcard: shareable "Find us at Hall X, Stall B14" image
 
 ## Done
 | PR | State | What |
 |----|-------|------|
-| #1425 | merged | Google tag (GTM-WX9MCXGW) in `index.html`; inline part in `public/analytics.js`; CSP `script-src` allows googletagmanager.com |
-| #1426 | merged | `Event.onlineJoinUrl` (migration `20261231230000_event_online_join_url`), organizer form field, ticket detail "Join online" |
-| #1427 | merged | Reminders carry the link for ticket holders |
-| #1428 | merged (owner asked) | Confirmed registrants see the link; reminders carry it for confirmed seats too |
-| #1429 | merged | Fix: join link leaked through ticket reservations; reminders go to current ticket holders |
-| #1430 | merged | Fix: organizer messages respect moderation holds, catch more links, cannot race the daily limit |
-| #1433 | merged | vite 7.3.8: new critical advisory GHSA-p4f5-76q4-ffq7 was failing the npm audit gate on every PR |
-| #1431 | merged | Fix: organizer payment list leaked exhibitor bank/tax details; public lists leaked organizer user id |
-| #1432 | OPEN | Fix: email-code and Google sign-in on an unconfirmed account no longer hand it to whoever signed up first |
-
-#1425 to #1427 were merged before the owner asked that PRs not be merged; #1428 was merged on the owner's explicit request. #1429 and #1430 are left open for the owner. Nothing is deployed.
+| (this PR) | open | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
 
 ## Decisions
-- The link is private (ticket holders and confirmed registrants only). Public page, public lists and the ticket list never carry it.
-- Duplicating an event does not copy the link.
-- https only; blank clears it.
+- Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
+- three.js is its own on-demand chunk in `dist/assets/3d/`, left out of the total-JS budget like the OCR engine in `assets/ocr`; it still has to pass the 1 MiB per-file cap. Our own 3D code (about 22 KB) is counted as before.
+- 2D stays the default and the keyboard-accessible view; 3D is only offered where WebGL works, and has no rise animation under reduced motion.
+- Colours come only from the theme tokens and the shared element classes, read from the stylesheet at runtime (follows brand and dark mode).
+- A plan without a calibrated scale is sized from the stalls' written sizes, else a 3 m typical stall.
+- A stall's open (front) side faces free floor, preferring an aisle; corner stalls open two sides, islands all four.
 
 ## Tests run
-- `server/tests/eventOnlineJoinLink.test.ts` (2 tests), `eventReminders.test.ts` (6), `myRegistrations.test.ts` and `organizerRegistrationNote.test.ts` (3), `eventFormat.test.ts` and `securityHeaders.test.ts` (8): all passed locally.
-- `tsc --noEmit` (server and app) and eslint on the changed files: clean.
-- CI on #1425, #1426, #1427: all 9 checks green. #1428: running when this was written.
+- Unit: `src/components/floorplan/three/*.test.ts`, `floorPlanView.test.ts` (39 floor plan tests); full `vitest run` 693 tests passed.
+- Browser (headless Chromium with WebGL) on a real 127-stall published plan: 3D opens, booth click opens the stall details, search flies to the stall, dark mode repaints, picker colouring by type; no console errors.
+- E2E added: `e2e/floor-plan.spec.ts` "the published plan opens as a 3D hall..." (skips where the browser has no WebGL).
+- Bundle budget: PASS, 4.05 MiB counted.
 
 ## Not done / risks
-- Nothing deployed. Production needs the migration `20261231230000_event_online_join_url` and the Google tag (check with "Test installation" in Google Analytics).
-- The Google snippet is gtag-style with a GTM container id; if Test installation fails, the standard GTM snippet may be needed.
-- No cookie-consent step before the Google tag runs.
-- Exhibition-linked ticket bookings (`ticket_bookings`) have no join link surface.
-
-## Security review (2026-12-17)
-A read-only review of the routes added in #1405-#1428 found one high issue (the join link leaked through `POST /api/event-ticket-reservations`, fixed in #1429), one medium (reminders sent to the buyer after a transfer, #1429) and three low ones (#1430). Everything else reviewed (refund requests, disputes, waitlist, event reports, hold/release, email change, 2FA, unsubscribe, ticket resend) was found correctly scoped. Reading only; no live testing.
-
-## Security review, second pass (2026-12-17)
-Routes from #1350-#1422 reviewed read-only. Found and fixed: exhibitor bank/GST/PAN/address and payment metadata returned to organizer staff (#1431), organizer user id in public lists (#1431), pre-account takeover via email code / Google on unconfirmed accounts (#1432). Check-in, event review gate, plan invoice, floor-plan, pricing admin, genre/language/format admin routes were found correctly scoped.
-
-## CI incident
-From about 20:18 UTC on 2026-12-16 every CI job that starts the postgres service fails at "Initialize containers": the runner cannot pull `postgres:16` from Docker Hub ("authentication required" / "failed to fetch oauth token"). The workflow does not log in to Docker Hub, so this is outside the repo. #1432 passed all 9 checks at 20:00 UTC on its earlier head; the later head only merged main (#1431 and the vite bump, no overlapping files). It is not merged because no passing run exists on its final head. Retry with `gh run rerun <id> --failed`.
-
-## Next exact step
-Re-run CI on #1432 once Docker Hub pulls work again and merge it if every check is green. Possible further work: join link for exhibition-linked ticket bookings; cookie consent before the Google tag (needs a product decision).
+- Text on name boards is small on very large plans until you zoom or search (by design: the overview shows the whole hall).
+- PRs 2-7 not started.
