@@ -20,6 +20,7 @@ import { formatCurrency } from "@/lib/utils";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
 import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
+import { SaleAlertsWaitingNotice } from "@/components/organizer/SaleAlertsWaitingNotice";
 
 const money = (amount: number) => formatCurrency(Math.round(amount * 100) / 100);
 
@@ -130,6 +131,7 @@ export default function Tickets() {
 
   return (
     <div className="space-y-4">
+      {exhibition.eventId && <SaleAlertsWaitingNotice eventId={exhibition.eventId} enabled={canManageTickets} />}
       {canManageTickets && (
         <form onSubmit={handleAddTicketType} className="bg-card border border-border rounded-xl p-4" aria-label="Add a ticket type">
           <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowLeft, Bell, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
+import { ArrowLeft, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +18,14 @@ import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
-import { useArchiveEventTicketType, useEventTicketTypes, useSaleAlertsWaiting, useUpdateEventTicketType, type OrganizerEventTicket } from "@/hooks/useEventTickets";
+import { useArchiveEventTicketType, useEventTicketTypes, useUpdateEventTicketType, type OrganizerEventTicket } from "@/hooks/useEventTickets";
 import { ApiError } from "@/lib/apiClient";
 import { describeSaleWindow } from "@/lib/eventTicketForm";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { GetPaidNotice } from "@/components/organizer/GetPaidNotice";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { SaleAlertsWaitingNotice } from "@/components/organizer/SaleAlertsWaitingNotice";
 import { formatMoney } from "@/lib/money";
 
 function formatPrice(price: string, currency: string) {
@@ -54,7 +55,6 @@ export default function UniversalEventTickets() {
 
   const standalone = Boolean(event && !event.exhibition && !event.archivedAt);
   const ticketsQuery = useEventTicketTypes(id, canManage && standalone && ticketingEnabled);
-  const saleAlertsWaiting = useSaleAlertsWaiting(id, canManage && standalone && ticketingEnabled).data ?? 0;
   const updateTicket = useUpdateEventTicketType(id ?? "");
   const archiveTicket = useArchiveEventTicketType(id ?? "");
 
@@ -183,12 +183,7 @@ export default function UniversalEventTickets() {
         </div>
       )}
 
-      {!closed && saleAlertsWaiting > 0 && (
-        <div role="status" className="flex gap-3 rounded-lg border bg-muted/50 p-4 text-sm" data-testid="sale-alerts-waiting">
-          <Bell className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <p>{saleAlertsWaiting === 1 ? "1 person is" : `${saleAlertsWaiting.toLocaleString("en-IN")} people are`} waiting for sales to open. They get an email as soon as a ticket type goes on sale.</p>
-        </div>
-      )}
+      {!closed && <SaleAlertsWaitingNotice eventId={id} enabled={canManage && standalone && ticketingEnabled} />}
 
       {modulesQuery.isLoading ? (
         <LoadingState label="Loading ticketing..." />
