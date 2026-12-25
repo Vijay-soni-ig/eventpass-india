@@ -8,7 +8,7 @@ import { hasSaleAlert, joinSaleAlert, leaveSaleAlert, SaleAlertError } from "../
 const router = Router();
 router.use(requireAuth);
 
-const eventIdSchema = z.string().uuid();
+const eventIdSchema = z.string().trim().min(1).max(100);
 const joinSchema = z.object({ eventId: eventIdSchema }).strict();
 
 router.get("/:eventId", async (req, res) => {
