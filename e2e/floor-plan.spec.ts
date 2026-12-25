@@ -973,10 +973,9 @@ test.describe("Floor plan", () => {
         const [c, k] = await Promise.all([create.boundingBox(), cancel.boundingBox()]);
         return c && k ? c.y + c.height <= 844 && Math.abs(c.y - k.y) < 4 : false;
       }, { message: "Create and Cancel should settle side by side inside the screen" }).toBe(true);
+      // The poll above is the position check; reading the two boxes again one after the other could land on a late
+      // frame of the sheet's slide and fail on its own, so only the size (which the slide does not change) is read here.
       const box = await create.boundingBox();
-      const cancelBox = await cancel.boundingBox();
-      expect(box && box.y + box.height).toBeLessThanOrEqual(844);
-      expect(box && cancelBox && Math.abs(box.y - cancelBox.y)).toBeLessThan(4);
       expect(box && box.height).toBeGreaterThanOrEqual(40);
 
       // Touch: tap a box on the preview and a checkbox in the list.
