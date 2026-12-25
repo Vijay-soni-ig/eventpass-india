@@ -11,14 +11,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, ApiError } from "@/lib/apiClient";
 import { MAX_SERIES_DATES, cleanSeriesRows, followingDates, type SeriesInterval, type SeriesRow } from "@/lib/seriesDates";
 
-interface RepeatResult { series: { id: string; name: string }; exhibitions: Array<{ id: string; name: string }> }
+interface RepeatResult {
+  series: { id: string; name: string };
+  exhibitions?: Array<{ id: string; name: string }>;
+  events?: Array<{ id: string; title: string }>;
+}
+
+export type RepeatSource = { kind: "exhibition" | "event"; id: string };
 
 /**
- * "Repeat" an exhibition on more dates, optionally in other cities: a weekly workshop or a tour.
- * Each date becomes a draft copy, all grouped as one series, so the public page links the dates.
+ * "Repeat" an exhibition or an event on more dates, optionally in other cities: a weekly class, a monthly meetup or
+ * a tour. Each date becomes a draft copy, all grouped as one series, so the public page links the dates.
  */
-export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, onOpenChange }: {
-  exhibitionId: string;
+export function RepeatDialog({ source, name, startDate, open, onOpenChange }: {
+  source: RepeatSource;
   name: string;
   /** The source's own first day (YYYY-MM-DD), used to suggest the next dates. */
   startDate: string | null;
@@ -33,13 +39,21 @@ export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, on
   const [error, setError] = useState("");
 
   const repeat = useMutation({
-    mutationFn: () => api.post<RepeatResult>("/api/organizer/event-series/repeat", { exhibitionId, occurrences: cleanSeriesRows(rows) }),
+    mutationFn: () =>
+      api.post<RepeatResult>("/api/organizer/event-series/repeat", {
+        ...(source.kind === "exhibition" ? { exhibitionId: source.id } : { eventId: source.id }),
+        occurrences: cleanSeriesRows(rows),
+      }),
     onSuccess: (result) => {
-      toast.success(`${result.exhibitions.length} draft ${result.exhibitions.length === 1 ? "copy" : "copies"} created`, {
-        action: { label: "Open first", onClick: () => navigate(`/organizer/exhibitions/${result.exhibitions[0].id}/details`) },
+      const firstLink = result.exhibitions?.length
+        ? `/organizer/exhibitions/${result.exhibitions[0].id}/details`
+        : result.events?.length ? `/organizer/events/${result.events[0].id}` : null;
+      const made = result.exhibitions?.length ?? result.events?.length ?? 0;
+      toast.success(`${made} draft ${made === 1 ? "copy" : "copies"} created`, {
+        ...(firstLink ? { action: { label: "Open first", onClick: () => navigate(firstLink) } } : {}),
       });
       onOpenChange(false);
-      void queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
+      void queryClient.invalidateQueries({ queryKey: [source.kind === "exhibition" ? "exhibitions" : "events"] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : "Couldn't create the copies. Please try again."),
   });
@@ -48,7 +62,7 @@ export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, on
   const fill = () => {
     const first = startDate ?? "";
     const dates = followingDates(first, interval, Number(count));
-    if (!dates.length) return setError("Set a start date on this exhibition first, or add the dates yourself.");
+    if (!dates.length) return setError(`Set a start date on this ${source.kind} first, or add the dates yourself.`);
     setError("");
     setRows(dates.map((date) => ({ startDate: date, city: "" })));
   };
@@ -59,7 +73,10 @@ export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, on
         <DialogHeader>
           <DialogTitle>Repeat “{name}”</DialogTitle>
           <DialogDescription>
-            Each date becomes a draft copy with the same tickets, stalls and page content. Add a city to a date for a tour. The copies are linked, so each event page shows the other dates.
+            {source.kind === "exhibition"
+              ? "Each date becomes a draft copy with the same tickets, stalls and page content."
+              : "Each date becomes a draft copy with the same tickets and page content. Ticket sales open and close the same number of days before each date."}{" "}
+            Add a city to a date for a tour. The copies are linked, so each event page shows the other dates.
           </DialogDescription>
         </DialogHeader>
 
@@ -94,7 +111,7 @@ export function RepeatExhibitionDialog({ exhibitionId, name, startDate, open, on
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Label htmlFor={`repeat-city-${index}`} className={index === 0 ? undefined : "sr-only"}>City <span className="text-muted-foreground">(optional)</span></Label>
-                  <Input id={`repeat-city-${index}`} value={row.city} maxLength={120} placeholder="Same as this exhibition" onChange={(e) => setRow(index, { city: e.target.value })} />
+                  <Input id={`repeat-city-${index}`} value={row.city} maxLength={120} placeholder={`Same as this ${source.kind}`} onChange={(e) => setRow(index, { city: e.target.value })} />
                 </div>
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove date ${index + 1}`} disabled={rows.length === 1} onClick={() => setRows((current) => current.filter((_, i) => i !== index))}>
                   <Trash2 className="h-4 w-4" aria-hidden="true" />

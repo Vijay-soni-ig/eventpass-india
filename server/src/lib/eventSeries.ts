@@ -4,7 +4,9 @@ import { z } from "zod";
 export const MAX_SERIES_OCCURRENCES = 12;
 
 export const repeatSchema = z.object({
-  exhibitionId: z.string().min(1).max(64),
+  /** Repeat an exhibition (its event comes along), or a standalone event: exactly one of the two. */
+  exhibitionId: z.string().min(1).max(64).optional(),
+  eventId: z.string().min(1).max(64).optional(),
   /** What the run is called on the public page. Defaults to the source's name. */
   name: z.string().trim().min(2).max(120).optional(),
   occurrences: z
@@ -17,7 +19,7 @@ export const repeatSchema = z.object({
     )
     .min(1, "Add at least one date")
     .max(MAX_SERIES_OCCURRENCES, `You can add up to ${MAX_SERIES_OCCURRENCES} dates at a time`),
-});
+}).refine((value) => Boolean(value.exhibitionId) !== Boolean(value.eventId), { message: "Choose the exhibition or the event to repeat" });
 
 const DAY_MS = 86_400_000;
 

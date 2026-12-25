@@ -7,6 +7,7 @@ import type { EventModule, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { eventMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
+import { copyEventInTx, EVENT_COPY_INCLUDE } from "../lib/eventDuplicate";
 import { uploadEventCover, fileUrl, handleUpload } from "../middleware/upload";
 import { organizerIdsWithPermission } from "../lib/access";
 import { dateString, timeString } from "../lib/validation";
@@ -595,12 +596,7 @@ router.post("/:id/duplicate", eventMutationRateLimit, async (req, res) => {
   const source = creatableOrganizerIds.length
     ? await prisma.event.findFirst({
         where: { id: req.params.id, organizerId: { in: creatableOrganizerIds }, archivedAt: null },
-        include: {
-          languages: { select: { id: true } },
-          moduleEnablements: { select: { moduleType: true } },
-          ticketTypes: { where: { status: { not: "ARCHIVED" } }, orderBy: { sortOrder: "asc" } },
-          exhibition: { select: { id: true } },
-        },
+        include: EVENT_COPY_INCLUDE,
       })
     : null;
   if (!source) return res.status(404).json({ error: "Event not found" });
@@ -612,62 +608,7 @@ router.post("/:id/duplicate", eventMutationRateLimit, async (req, res) => {
     const copy = await prisma.$transaction(async (tx) => {
       await lockOrganizerForEntitlement(tx, source.organizerId);
       await assertCanCreateStandaloneEvent(tx, source.organizerId);
-      // The venue may have been archived since; keep it only while it is still usable by this organizer.
-      let venueId: string | null = null;
-      if (source.venueId) {
-        try { venueId = (await validateVenueForOrganizer(tx, source.organizerId, source.venueId)) ?? null; } catch { venueId = null; }
-      }
-      const created = await tx.event.create({
-        data: {
-          organizerId: source.organizerId,
-          ownerId: req.user!.id,
-          title: `${source.title} (copy)`.slice(0, 200),
-          description: source.description,
-          eventType: source.eventType,
-          categoryId: source.categoryId,
-          genreId: source.genreId,
-          formatId: source.formatId,
-          attendanceMode: source.attendanceMode,
-          ...(source.languages.length ? { languages: { connect: source.languages.map((l) => ({ id: l.id })) } } : {}),
-          status: "DRAFT",
-          visibility: source.visibility,
-          startTime: source.startTime,
-          endTime: source.endTime,
-          timezone: source.timezone,
-          venueId,
-          venue: source.venue,
-          city: source.city,
-          coverImageUrl: source.coverImageUrl,
-          seoTitle: source.seoTitle,
-          seoDescription: source.seoDescription,
-          seoImageUrl: source.seoImageUrl,
-          refundPolicy: source.refundPolicy,
-          terms: source.terms,
-          ticketProcessingFeePaidBy: source.ticketProcessingFeePaidBy,
-          stallProcessingFeePaidBy: source.stallProcessingFeePaidBy,
-        },
-      });
-      if (source.moduleEnablements.length > 0) {
-        await tx.eventModuleEnablement.createMany({
-          data: source.moduleEnablements.map(({ moduleType }) => ({ eventId: created.id, moduleType })),
-        });
-      }
-      if (source.ticketTypes.length > 0) {
-        await tx.eventTicketType.createMany({
-          data: source.ticketTypes.map((t) => ({
-            eventId: created.id,
-            name: t.name,
-            description: t.description,
-            price: t.price,
-            currency: t.currency,
-            capacity: t.capacity,
-            maxPerOrder: t.maxPerOrder,
-            maxPerAttendee: t.maxPerAttendee,
-            status: t.status,
-            sortOrder: t.sortOrder,
-          })),
-        });
-      }
+      const created = await copyEventInTx(tx, source, { ownerId: req.user!.id, title: `${source.title} (copy)`, startDate: null, endDate: null, city: source.city });
       return tx.event.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, moduleEnablements: true, ticketTypes: true } });
     });
     await logAudit({

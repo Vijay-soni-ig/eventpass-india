@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Check, Pencil, X } from "lucide-react";
+import { CalendarPlus, Check, Pencil, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { RepeatExhibitionDialog } from "@/components/organizer/RepeatExhibitionDialog";
-import { api } from "@/lib/apiClient";
+import { RepeatDialog } from "@/components/organizer/RepeatDialog";
+import { api, ApiError } from "@/lib/apiClient";
 import { formatEventRange } from "@/lib/eventKpis";
 
 interface SeriesDate { id: string; title: string; status: string; startDate: string | null; endDate: string | null; city: string | null }
@@ -18,9 +18,9 @@ interface SeriesData { id: string; name: string; events: SeriesDate[] }
 const STATUS_LABEL: Record<string, string> = { DRAFT: "Draft", PUBLISHED: "Published", PAUSED: "Paused", CANCELLED: "Cancelled", COMPLETED: "Completed" };
 
 /**
- * An event that is one of a run (a weekly workshop, a multi-city tour): every date in it, a rename, and a way to
- * take a date out. For an exhibition's event it also offers "Repeat on more dates". Hidden for an event that is
- * neither in a series nor an exhibition.
+ * An event that is one of a run (a weekly workshop, a multi-city tour): every date in it, a rename, a way to
+ * take a date out, "Repeat on more dates", and "Publish all drafts" once the copies are ready. Hidden for someone
+ * who can neither see a series here nor create one.
  */
 export function EventSeriesManager({ eventId, title, exhibition, startDate, canUpdate, canCreate }: {
   eventId: string;
@@ -54,8 +54,31 @@ export function EventSeriesManager({ eventId, title, exhibition, startDate, canU
     onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't remove the date"),
   });
 
+  // Each draft goes through the normal publish checks; the ones not ready yet stay drafts and are named.
+  const publishDrafts = useMutation({
+    mutationFn: async (drafts: SeriesDate[]) => {
+      const failed: string[] = [];
+      for (const draft of drafts) {
+        try {
+          await api.post(`/api/events/${encodeURIComponent(draft.id)}/publish`);
+        } catch (error) {
+          failed.push(`${formatEventRange(draft.startDate, draft.endDate)}: ${error instanceof ApiError ? error.message : "couldn't publish"}`);
+        }
+      }
+      return { published: drafts.length - failed.length, failed };
+    },
+    onSuccess: ({ published, failed }) => {
+      if (published > 0) toast.success(`${published} ${published === 1 ? "date" : "dates"} published`);
+      if (failed.length > 0) toast.error(`${failed.length} still ${failed.length === 1 ? "needs" : "need"} work`, { description: failed.join(" · "), duration: 12_000 });
+      void refresh();
+      void queryClient.invalidateQueries({ queryKey: ["events"] });
+    },
+  });
+
   const series = data ?? null;
-  const showRepeat = canCreate && exhibition !== null;
+  const showRepeat = canCreate;
+  // Exhibitions publish from their own screen, with the stall checks; this is for event dates only.
+  const drafts = exhibition ? [] : (series?.events ?? []).filter((date) => date.status === "DRAFT");
   if (!series && !showRepeat) return null;
 
   return (
@@ -75,9 +98,27 @@ export function EventSeriesManager({ eventId, title, exhibition, startDate, canU
             )}
           </CardTitle>
         )}
-        {showRepeat && (
-          <Button variant="outline" onClick={() => setRepeating(true)}><CalendarPlus className="mr-2 h-4 w-4" />Repeat on more dates</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canUpdate && drafts.length > 0 && (
+            <Button
+              variant="outline"
+              disabled={publishDrafts.isPending}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `Publish ${drafts.length} draft ${drafts.length === 1 ? "date" : "dates"}?`,
+                  description: "Each one goes live and opens ticket sales on its own schedule. Dates that aren't ready yet stay as drafts, and you'll see what each one still needs.",
+                  confirmLabel: "Publish all",
+                });
+                if (ok) publishDrafts.mutate(drafts);
+              }}
+            >
+              <Send className="mr-2 h-4 w-4" />{publishDrafts.isPending ? "Publishing…" : "Publish all drafts"}
+            </Button>
+          )}
+          {showRepeat && (
+            <Button variant="outline" onClick={() => setRepeating(true)}><CalendarPlus className="mr-2 h-4 w-4" />Repeat on more dates</Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         {series ? (
@@ -124,9 +165,9 @@ export function EventSeriesManager({ eventId, title, exhibition, startDate, canU
           <p className="text-sm text-muted-foreground">Run it again on other dates or in other cities. Each date becomes its own draft, and visitors see the dates together once they are published.</p>
         )}
       </CardContent>
-      {repeating && exhibition && (
-        <RepeatExhibitionDialog
-          exhibitionId={exhibition.id}
+      {repeating && (
+        <RepeatDialog
+          source={exhibition ? { kind: "exhibition", id: exhibition.id } : { kind: "event", id: eventId }}
           name={title}
           startDate={startDate ? startDate.slice(0, 10) : null}
           open

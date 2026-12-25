@@ -272,7 +272,7 @@ export default function UniversalEventOverview() {
           </DropdownMenu>
         )}
       </div>}
-      {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, "exhibition:create")} />}
+      {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, event.exhibition ? "exhibition:create" : "event:create")} />}
 
       {event.archivedAt && (
         <Card className="border-destructive/40">
