@@ -96,6 +96,7 @@ model User {
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
   eventSaleAlerts                    EventSaleAlert[]
+  exhibitionRoutes                   ExhibitionRoute[]
   sentEventMessages                  EventOrganizerMessage[]
   eventTicketOrders                  EventTicketOrder[]
   eventTickets                       EventTicket[]
@@ -1248,6 +1249,7 @@ model Exhibition {
   audiences                     ExhibitionAudience[]
   floorPlans                    FloorPlan[]
   halls                         ExhibitionHall[]
+  routes                        ExhibitionRoute[]
 
   @@index([ownerId])
   @@index([organizerId])
@@ -4326,6 +4328,23 @@ model EventSaleAlert {
   @@unique([eventId, userId])
   @@index([notifiedAt, eventId])
   @@map("event_sale_alerts")
+}
+
+/// A visitor's "My route" through an exhibition's halls: the stalls they want to visit (the order is worked out
+/// from the floor plan when it is shown). One per visitor and exhibition; only the visitor ever reads it.
+model ExhibitionRoute {
+  id           String     @id @default(uuid())
+  exhibitionId String
+  exhibition   Exhibition @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stallIds     String[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([exhibitionId, userId])
+  @@index([userId])
+  @@map("exhibition_routes")
 }
 
 model EventReminderRun {

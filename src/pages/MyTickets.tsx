@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DirectPaymentOrders } from "@/components/tickets/DirectPaymentOrders";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Ticket, Calendar, MapPin, QrCode } from "lucide-react";
+import { Ticket, Calendar, MapPin, QrCode, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ import { api } from "@/lib/apiClient";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
 import { MY_TICKET_BADGE, isForToday, sortMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
+import { getPublicEventPath } from "@/lib/publicUrls";
 
 const TABS: { key: MyTicketBucket; label: string; empty: string }[] = [
   { key: "upcoming", label: "Upcoming", empty: "No upcoming tickets. Tickets you buy appear here with their QR codes." },
@@ -42,7 +43,7 @@ function TicketQr({ ticket, large }: { ticket: MyTicket; large: boolean }) {
     : <img src={image} alt="" aria-hidden="true" className="h-16 w-16" />;
 }
 
-function TicketRow({ ticket, today }: { ticket: MyTicket; today: boolean }) {
+function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today: boolean; /** Stops on the visitor's saved route for this event. */ routeStops?: number }) {
   const badge = MY_TICKET_BADGE[ticket.status];
   const showQr = ticketShowsQr(ticket);
   return (
@@ -67,6 +68,14 @@ function TicketRow({ ticket, today }: { ticket: MyTicket; today: boolean }) {
                   <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{formatPlace(ticket.venue, ticket.city)}</span></p>
                 )}
                 <p className="flex items-center gap-2"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{ticket.ticketName}{ticket.quantity > 1 ? ` × ${ticket.quantity}` : ""}</p>
+                {routeStops > 0 && ticket.bucket === "upcoming" && (
+                  <p className="flex items-center gap-2">
+                    <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <Link to={`${getPublicEventPath(ticket.eventId)}#hall-map`} className="text-primary hover:underline" aria-label={`My route for ${ticket.title}, ${routeStops} ${routeStops === 1 ? "stop" : "stops"}`}>
+                      My route · {routeStops} {routeStops === 1 ? "stop" : "stops"}
+                    </Link>
+                  </p>
+                )}
               </div>
             </div>
             {showQr && !today && (
@@ -132,6 +141,13 @@ export default function MyTickets() {
     [eventTicketsQuery.data, today],
   );
   const { isLoading, isError } = eventTicketsQuery;
+  // Saved "My route"s, so a ticket can link to the visitor's walk through the hall. Optional: a failure shows nothing.
+  const routesQuery = useQuery({
+    queryKey: ["exhibition-routes", "mine"],
+    queryFn: () => api.get<{ routes: Array<{ eventId: string; stops: number }> }>("/api/exhibition-routes/mine").then((r) => r.routes),
+    retry: false,
+  });
+  const routeStops = useMemo(() => new Map((routesQuery.data ?? []).map((route) => [route.eventId, route.stops])), [routesQuery.data]);
 
   return (
     <VisitorAccountLayout>
@@ -171,7 +187,7 @@ export default function MyTickets() {
                   {inTab.length === 0 ? (
                     <EmptyState icon={Ticket} title={`No ${t.label.toLowerCase()} tickets`} description={t.empty} />
                   ) : (
-                    <div className="space-y-4">{inTab.map((ticket) => <TicketRow key={ticket.key} ticket={ticket} today={isForToday(ticket, today)} />)}</div>
+                    <div className="space-y-4">{inTab.map((ticket) => <TicketRow key={ticket.key} ticket={ticket} today={isForToday(ticket, today)} routeStops={routeStops.get(ticket.eventId)} />)}</div>
                   )}
                 </TabsContent>
               );

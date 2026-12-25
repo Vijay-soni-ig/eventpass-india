@@ -23,6 +23,7 @@ import { EventScheduleSection } from "@/components/exhibition/EventScheduleSecti
 import { mergeSchedule } from "@/lib/scheduleTimeline";
 import { EventGallery } from "@/components/exhibition/EventGallery";
 import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
+import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
 import { HallPlans } from "@/components/floorplan/HallPlans";
@@ -116,6 +117,14 @@ export default function EventDetail() {
   const sessionsQuery = usePublicEventSessions(id, sessionsEnabled);
   const schedule = useMemo(() => mergeSchedule(exhibition?.schedules ?? [], sessionsQuery.data?.sessions ?? []), [exhibition?.schedules, sessionsQuery.data]);
   const publishedFloorPlans = floorPlansQuery.data ?? [];
+  // A signed-in visitor's "My route" follows them to their phone; only events with a hall map have one.
+  useMyRouteSync(publishedFloorPlans.length > 0 ? linkedExhibitionId : null);
+  // "My route" on a ticket links to #hall-map; the map arrives after the page, so scroll once it is there.
+  // Also decides whether the hall map is drawn at all (hasExhibitorOnMap below).
+  const mapShown = publishedFloorPlans.some((plan) => plan.objects.some((object) => object.stall.exhibitor));
+  useEffect(() => {
+    if (mapShown && window.location.hash === "#hall-map") document.getElementById("hall-map")?.scrollIntoView({ block: "start" });
+  }, [mapShown]);
 
   // "Find on map" from the exhibitor directory opens the visitor's hall map; stalls and applying are on /event/:id/exhibit.
   const [searchParams] = useSearchParams();
@@ -289,7 +298,7 @@ export default function EventDetail() {
     </Card>
   ) : null;
   const showAside = Boolean(bookingCard);
-  const hasExhibitorOnMap = publishedFloorPlans.some((plan) => plan.objects.some((object) => object.stall.exhibitor));
+  const hasExhibitorOnMap = mapShown;
   const allStalls = publishedFloorPlans.length > 0 ? publishedFloorPlans.flatMap((plan) => plan.objects.map((object) => object.stall)) : exhibition?.stalls ?? [];
   const stallsAvailable = allStalls.filter((stall) => stall.status === "available").length;
 

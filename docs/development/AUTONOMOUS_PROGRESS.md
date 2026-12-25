@@ -19,7 +19,8 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
 | #1560 | merged | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
 | #1561 | merged | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
-| (this PR) | open | 4a. My route (visitors): "Add to my route" on exhibitor cards and in stall details; the map orders the stops for the shortest walk from the entrance, draws it in 2D and 3D, and "Walk my route in 3D" walks it at eye height; kept in this browser. 3D is now offered on the visitor map too |
+| #1563 | merged | 4a. My route (visitors): "Add to my route" on exhibitor cards and in stall details; the map orders the stops for the shortest walk from the entrance, draws it in 2D and 3D, and "Walk my route in 3D" walks it at eye height; kept in this browser. 3D is now offered on the visitor map too |
+| (this PR) | open | 4b. My route saved to the account: a signed-in visitor's route is kept on the server (new `ExhibitionRoute` table, `/api/exhibition-routes`, own route only, only that exhibition's stalls, 30 stops at most), merged with the one in the browser on sign-in, and shown as "My route · N stops" on upcoming tickets, linking to the hall map |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
@@ -45,6 +46,7 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 - On plans with very narrow aisles the booths across the aisle still cover the bottom of the previewed stall.
 - The walk stays in the aisles: booths, pillars, stage and amenities block it (0.5 m walk grid, 0.25 m body radius, slides along walls). You cannot step inside a booth.
 - While walking, the arrow keys belong to the walk (page scrolling with them is off); text fields and widgets that use arrows themselves keep them.
+- PR 4b: `exhibitionRoutes.test.ts` (signed out 401, draft 404, foreign/unknown stalls dropped, order kept, each visitor only sees their own, `/mine`, bad bodies 400, empty list deletes), `mergeRoutes` test.
 - PR 4 is split: 4a (this, browser only) and 4b (save the route to the visitor's account and show it with their ticket: new model + endpoints). Splitting keeps the server change small and separately reviewable.
 - The route's order: nearest neighbour from the entrance, then 2-opt, over real walking distances on the walk grid; an open path (it ends at the last stop). Stalls no aisle reaches are listed, not walked to.
 - The public floor plan response does not carry `exhibitionId` (its TypeScript type says it does), so the visitor map is given the exhibition id by the event page.

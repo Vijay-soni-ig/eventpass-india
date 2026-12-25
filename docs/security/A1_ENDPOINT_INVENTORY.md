@@ -22,6 +22,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/organizer/event-feedback | Organizer after-event feedback (ratings, comments, CSV, on/off) |
 | /api/organizer/event-series | Organizer event series (repeat an exhibition on new dates; list, rename and remove dates) |
 | /api/event-interests | Visitor "I'm interested" on a public event (own rows only) |
+| /api/exhibition-routes | Visitor "My route" through a public exhibition's halls (own route only) |
 | /api/organizer/event-checkout-questions | Organizer checkout questions and buyers' answers |
 | /api/event-ticket-reservations | Visitor reservation ownership |
 | /api/event-ticket-orders | Visitor order ownership |
