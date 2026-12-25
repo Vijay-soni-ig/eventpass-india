@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Store } from "lucide-react";
+import { Box, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
-import { HallView3D } from "@/components/floorplan/hallView3dSupport";
+import { HallView3D, canUseWebGL } from "@/components/floorplan/hallView3dSupport";
+import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import {
   DEFAULT_VIEW,
   formatPrice,
@@ -42,6 +43,8 @@ interface FloorPlanStallPickerProps {
   readOnlyNote?: string;
   /** The exhibitor's own stalls on this plan; they are outlined and listed in the legend. */
   mineStallIds?: string[];
+  /** The exhibitor's own branding, for "See it with my brand in 3D". */
+  brand?: { name: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null } | null;
   /** When given, stalls reserved by someone else can be queued for. */
   waitlist?: {
     entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
@@ -97,12 +100,17 @@ export default function FloorPlanStallPicker({
   readOnlyNote,
   mineStallIds,
   waitlist,
+  brand,
 }: FloorPlanStallPickerProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
+  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
+  // "See it with my brand": which stall wears the exhibitor's brand in 3D; a new token replays the walk-in view.
+  const [preview, setPreview] = useState<{ stallId: string; token: number } | null>(null);
+  const canPreview = !!brand && (!!brand.logoUrl || !!brand.name) && canUseWebGL();
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
@@ -119,6 +127,11 @@ export default function FloorPlanStallPicker({
       return updated;
     });
   }, [floorPlan]);
+
+  // The brand preview belongs to the stall it was asked for.
+  useEffect(() => {
+    setPreview((current) => (current && current.stallId !== selectedStall?.id ? null : current));
+  }, [selectedStall?.id]);
 
   // On a phone the confirm panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
@@ -204,6 +217,8 @@ export default function FloorPlanStallPicker({
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
           view3d={({ resetToken, focus: focus3d }) => (
             <HallView3D
               floorPlan={floorPlan}
@@ -220,6 +235,7 @@ export default function FloorPlanStallPicker({
               onSelectStall={setSelectedStall}
               resetToken={resetToken}
               focus={focus3d}
+              preview={preview && brand ? { ...brand, ...preview } : null}
             />
           )}
         >
@@ -311,6 +327,7 @@ export default function FloorPlanStallPicker({
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
                 <StallFacilities stall={selectedStall} />
+                <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />
                 {selectedStall.heldForYou && <p className="text-xs font-medium text-success-ink">The organizer is holding this stall for you.</p>}
                 {selectedStall.status === "reserved" && <p className="text-xs font-medium text-warning-ink">Reserved by another exhibitor.</p>}
               </div>
@@ -332,6 +349,21 @@ export default function FloorPlanStallPicker({
                   ? `Comparing ${MAX_COMPARE} already`
                   : "Compare this stall"}
             </Button>
+            {canPreview && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 w-full gap-2"
+                onClick={() => {
+                  setViewMode("3d");
+                  setPreview({ stallId: selectedStall.id, token: Date.now() });
+                  detailsRef.current?.parentElement?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+                }}
+              >
+                <Box className="w-4 h-4" />
+                {preview?.stallId === selectedStall.id ? "Walk in again" : "See it with my brand in 3D"}
+              </Button>
+            )}
             {selectedStall.status === "reserved" ? (
               waitlist && !readOnly ? (
                 (() => {

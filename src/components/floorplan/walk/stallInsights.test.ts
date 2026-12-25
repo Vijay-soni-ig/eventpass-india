@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { planToScene, type PlanInput } from "@/components/floorplan/three/planToScene";
+import { buildWalkGrid, cellOf, distanceField, nearestWalkable, walkBack } from "./walkGrid";
+import { computeHallInsights, walkFromEntrance } from "./stallInsights";
+
+const stall = (id: string, x: number, y: number, w = 30, h = 30) => ({
+  id: `o-${id}`,
+  stallId: id,
+  x,
+  y,
+  width: w,
+  height: h,
+  rotation: 0,
+  stall: { stallType: "standard", size: null },
+});
+
+// A 40 m x 30 m hall (0.1 m per unit) with the entrance in the middle of the bottom edge.
+const hall = (objects: PlanInput["objects"], elements: PlanInput["elements"] = []): PlanInput => ({
+  canvasWidth: 400,
+  canvasHeight: 300,
+  scaleMetresPerUnit: 0.1,
+  objects,
+  elements: [{ id: "gate", type: "entrance", label: "Main gate", x: 170, y: 285, width: 60, height: 15, rotation: 0 }, ...elements],
+});
+
+describe("walk grid", () => {
+  it("routes around a stall instead of through it", () => {
+    // A wide stall straight between the gate and a point behind it.
+    const scene = planToScene(hall([stall("wall", 100, 140, 200, 30)]));
+    const grid = buildWalkGrid(scene);
+    const from = nearestWalkable(grid, 0, 14);
+    const to = nearestWalkable(grid, 0, -6);
+    const path = walkBack(distanceField(grid, [from]), to);
+    expect(path.length).toBeGreaterThan(0);
+    expect(path.every((cell) => !grid.blocked[cell])).toBe(true);
+    // Straight through would be 20 m; going round the 20 m wide stall is longer.
+    expect(distanceField(grid, [from]).dist[to]).toBeGreaterThan(24);
+  });
+
+  it("treats pillars as obstacles", () => {
+    // Pillar centred on canvas (200, 150), the middle of the hall.
+    const scene = planToScene(hall([], [{ id: "p", type: "pillar", label: null, x: 195, y: 145, width: 10, height: 10, rotation: 0 }]));
+    const grid = buildWalkGrid(scene);
+    const [c, r] = cellOf(grid, 0, 0);
+    expect(grid.blocked[r * grid.cols + c]).toBe(1);
+    expect(nearestWalkable(grid, 0, 0)).not.toBe(r * grid.cols + c);
+  });
+});
+
+describe("stall insights", () => {
+  it("ranks a stall by the entrance above one in a back corner", () => {
+    const scene = planToScene(
+      hall(
+        [stall("front", 230, 220), stall("corner", 0, 0), stall("mid-a", 100, 120), stall("mid-b", 260, 120)],
+        [{ id: "food", type: "food", label: null, x: 350, y: 120, width: 40, height: 40, rotation: 0 }]
+      )
+    );
+    const insights = computeHallInsights(scene);
+    const [front, corner] = insights.stalls;
+    expect(insights.assumedEntrance).toBe(false);
+    expect(front.percentile).toBeGreaterThan(corner.percentile);
+    expect(front.toEntrance).not.toBeNull();
+    expect(front.toEntrance!).toBeLessThan(corner.toEntrance!);
+    expect(front.toFood).not.toBeNull();
+    expect(front.toStage).toBeNull();
+  });
+
+  it("finds neighbours and assumes a front entrance when the plan has none", () => {
+    const scene = planToScene({ canvasWidth: 400, canvasHeight: 300, scaleMetresPerUnit: 0.1, objects: [stall("a", 100, 100), stall("b", 130, 100), stall("far", 300, 100)] });
+    const insights = computeHallInsights(scene);
+    expect(insights.assumedEntrance).toBe(true);
+    expect(insights.stalls[0].neighbours).toEqual([1]);
+    expect(insights.stalls[2].neighbours).toEqual([]);
+  });
+
+  it("draws the walk from the entrance to the stall front", () => {
+    const scene = planToScene(hall([stall("a", 100, 100)]));
+    const insights = computeHallInsights(scene);
+    const walk = walkFromEntrance(scene, insights, 0);
+    expect(walk.length).toBeGreaterThanOrEqual(2);
+    // Starts at the gate (bottom middle), ends near the stall.
+    expect(walk[0].z).toBeGreaterThan(12);
+    expect(Math.hypot(walk[walk.length - 1].x - scene.booths[0].x, walk[walk.length - 1].z - scene.booths[0].z)).toBeLessThan(4);
+  });
+});

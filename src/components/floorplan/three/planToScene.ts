@@ -211,6 +211,13 @@ function offset(booth: Placed, lx: number, lz: number): { x: number; z: number }
   return { x: booth.x + dx, z: booth.z + dz };
 }
 
+/** A point `outward` metres outside the middle of one side of a booth (negative = inside), in hall metres. */
+export function sidePoint(booth: Placed, side: Side, outward: number): { x: number; z: number } {
+  const [dx, dz] = SIDE_DIR[side];
+  const half = side === "n" || side === "s" ? booth.depth / 2 : booth.width / 2;
+  return offset(booth, dx * (half + outward), dz * (half + outward));
+}
+
 function boothParts(booth: Placed, openSides: Side[], island: boolean): Pick<SceneBooth, "walls" | "fascias"> {
   const hw = booth.width / 2;
   const hd = booth.depth / 2;

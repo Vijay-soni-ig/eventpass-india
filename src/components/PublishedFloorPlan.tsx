@@ -23,6 +23,7 @@ import {
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
 import { FloorPlanElementsLayer } from '@/components/floorplan/FloorPlanElementShape';
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
+import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
 
 interface PublishedFloorPlanProps {
@@ -232,6 +233,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
                 {!visitor && <StallFacilities stall={selectedStall} />}
+                {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
               </div>
               <div className="text-right">
                 {visitor ? null : selectedStall.status === 'available' ? (

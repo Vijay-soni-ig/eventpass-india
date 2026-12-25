@@ -16,7 +16,8 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 ## Done
 | PR | State | What |
 |----|-------|------|
-| (this PR) | open | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
+| #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
+| (this PR) | open | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
@@ -25,13 +26,17 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 - Colours come only from the theme tokens and the shared element classes, read from the stylesheet at runtime (follows brand and dark mode).
 - A plan without a calibrated scale is sized from the stalls' written sizes, else a 3 m typical stall.
 - A stall's open (front) side faces free floor, preferring an aisle; corner stalls open two sides, islands all four.
+- Passing visitors are estimated, never measured: walks from each entrance (or the middle of the front edge when the plan marks none) to every stall front and every amenity, on a 0.5 m walk grid; a walk counts for a stall when it passes within 2.5 m of an open side. Shown as a band and a percentile within the hall, with a note that it is an estimate.
+- The brand preview hovers the camera straight out from the stall's open front, 13 m up, so it sees over the booths across the aisle; it is not an eye-level walk (that is PR 3).
 
 ## Tests run
 - Unit: `src/components/floorplan/three/*.test.ts`, `floorPlanView.test.ts` (39 floor plan tests); full `vitest run` 693 tests passed.
 - Browser (headless Chromium with WebGL) on a real 127-stall published plan: 3D opens, booth click opens the stall details, search flies to the stall, dark mode repaints, picker colouring by type; no console errors.
 - E2E added: `e2e/floor-plan.spec.ts` "the published plan opens as a 3D hall..." (skips where the browser has no WebGL).
 - Bundle budget: PASS, 4.05 MiB counted.
+- PR 2: `src/components/floorplan/walk/stallInsights.test.ts` (routing around stalls and pillars, a front stall ranks above a corner stall, neighbours, assumed entrance, the walk from the entrance); e2e "visitors see the published plan..." now checks the Location section; browser check of the brand preview on the 127-stall plan, no console errors.
 
 ## Not done / risks
 - Text on name boards is small on very large plans until you zoom or search (by design: the overview shows the whole hall).
-- PRs 2-7 not started.
+- On plans with very narrow aisles the booths across the aisle still cover the bottom of the previewed stall.
+- PRs 3-7 not started.

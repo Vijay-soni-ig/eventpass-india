@@ -4,7 +4,18 @@ import { distinctZones, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_T
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
-import { createThemeReader, type ThemeReader } from "./themeColours";
+import { createThemeReader, mix, parseHex, type ThemeReader } from "./themeColours";
+import { computeHallInsights, viewpointFor, walkFromEntrance } from "@/components/floorplan/walk/stallInsights";
+
+/** "See it with my brand": the exhibitor's own name, logo and colours on one stall. `token` replays the view. */
+export interface BrandPreview {
+  stallId: string;
+  name: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  token: number;
+}
 
 /** Extra marking a caller can put on a stall: your own, held for you, on your waitlist. */
 export type StallEmphasis = "mine" | "held" | "queued" | null;
@@ -22,7 +33,12 @@ export interface HallView3DProps {
   resetToken: number;
   /** A canvas point to fly to (same units as the 2D map's focus). */
   focus: { x: number; y: number; token: number } | null;
+  /** Dress one stall in the exhibitor's brand, draw the walk to it from the entrance and look at it from there. */
+  preview?: BrandPreview | null;
 }
+
+/** How far out from the stall's open front the "walk in" view hovers. */
+const APPROACH_METRES = 8;
 
 const EMPHASIS_TOKEN: Record<Exclude<StallEmphasis, null>, string> = { mine: "--primary", held: "--success", queued: "--warning" };
 
@@ -46,7 +62,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -89,6 +105,51 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     });
   }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect]);
 
+  const previewIndex = preview ? floorPlan.objects.findIndex((o) => o.stallId === preview.stallId) : -1;
+  const brandTint = useMemo(() => parseHex(preview?.primaryColor) ?? theme.token("--primary"), [preview?.primaryColor, theme]);
+  const shownBooths: BoothLook[] = useMemo(() => {
+    if (!preview || previewIndex < 0) return booths;
+    const card = theme.token("--card");
+    const second = parseHex(preview.secondaryColor) ?? brandTint;
+    const stall = floorPlan.objects[previewIndex].stall;
+    const next = [...booths];
+    next[previewIndex] = {
+      ...booths[previewIndex],
+      floor: mix(card, brandTint, 0.7),
+      wall: mix(card, second, 0.3),
+      raised: true,
+      outline: brandTint,
+      label: {
+        title: preview.name?.trim() || stall.code || "Your stall",
+        subtitle: preview.name?.trim() ? stall.code : null,
+        logoUrl: preview.logoUrl,
+        background: card,
+        foreground: theme.token("--foreground"),
+        accent: brandTint,
+        aspect: 8,
+      },
+    };
+    return next;
+  }, [booths, preview, previewIndex, brandTint, theme, floorPlan]);
+
+  // The walk from the entrance only matters while previewing, so the hall's walk grid is built only then.
+  const approach = useMemo(() => {
+    if (!preview || previewIndex < 0) return null;
+    const insights = computeHallInsights(scene);
+    const walk = walkFromEntrance(scene, insights, previewIndex);
+    return { walk, from: viewpointFor(scene, previewIndex, walk, APPROACH_METRES) };
+    // Recomputed for a new stall or plan, not for each new token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, preview?.stallId, previewIndex]);
+  const route = useMemo(() => (approach && approach.walk.length >= 2 ? { points: approach.walk, tint: brandTint } : null), [approach, brandTint]);
+  const lookFrom = useMemo(() => {
+    if (!preview || previewIndex < 0 || !approach) return null;
+    const booth = scene.booths[previewIndex];
+    return { from: approach.from, at: { x: booth.x, z: booth.z }, token: preview.token };
+    // A new token replays the view; other changes do not move the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview?.token, approach]);
+
   const elements: ElementLook[] = useMemo(
     () =>
       scene.elements.map((element) => {
@@ -126,8 +187,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   return (
     <HallScene
       scene={scene}
-      booths={booths}
+      booths={shownBooths}
       elements={elements}
+      route={route}
+      lookFrom={lookFrom}
       {...surfaces}
       fontFamily={theme.fontFamily}
       background={background}

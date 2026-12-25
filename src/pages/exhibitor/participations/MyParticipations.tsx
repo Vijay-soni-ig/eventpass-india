@@ -38,8 +38,8 @@ import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
-import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
+import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { getBookingBlock, type BookingBlock } from "@/lib/exhibitorKyc";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
@@ -80,6 +80,8 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     refetch: refetchFloorPlan,
   } = useParticipationFloorPlans(participation.id);
   const selectStall = useSelectStall();
+  const { data: business } = useBusiness();
+  const brand = business ? { name: business.companyName, logoUrl: business.logoUrl, primaryColor: business.brandPrimaryColor, secondaryColor: business.brandSecondaryColor } : null;
   const [view, setView] = useState<"map" | "list">("map");
   // Tapping a stall only selects it; reserving is a separate, explicit step.
   const [listSelectedId, setListSelectedId] = useState<string | null>(null);
@@ -178,7 +180,7 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
           </div>
         ) : hasMap && view === "map" ? (
           <HallPlans floorPlans={floorPlans}>
-            {(plan) => <FloorPlanStallPicker floorPlan={plan} onSelectStall={handleSelect} selecting={selectStall.isPending} />}
+            {(plan) => <FloorPlanStallPicker floorPlan={plan} onSelectStall={handleSelect} selecting={selectStall.isPending} brand={brand} />}
           </HallPlans>
         ) : availableStalls.length === 0 ? (
           <EmptyState icon={Store} title="No stalls available" description="Check back later or contact the organizer." />
