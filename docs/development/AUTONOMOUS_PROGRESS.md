@@ -18,7 +18,7 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 |----|-------|------|
 | #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
 | #1560 | merged | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
-| #1561 | open | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
+| #1561 | merged | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
 | (this PR) | open | 4a. My route (visitors): "Add to my route" on exhibitor cards and in stall details; the map orders the stops for the shortest walk from the entrance, draws it in 2D and 3D, and "Walk my route in 3D" walks it at eye height; kept in this browser. 3D is now offered on the visitor map too |
 
 ## Decisions
