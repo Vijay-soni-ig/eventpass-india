@@ -21,39 +21,26 @@ async function openEventWithDates(page: Page, dates: { startDate: string; endDat
 }
 
 test.describe("Event countdown", () => {
-  test("an upcoming event shows a live days/hours/minutes/seconds countdown", async ({ page }) => {
+  test("an upcoming event says how far off it is, in one line", async ({ page }) => {
     await openEventWithDates(page, { startDate: isoDay(10), endDate: isoDay(11) });
 
     const countdown = page.getByTestId("event-countdown");
     await expect(countdown).toBeVisible();
-    await expect(countdown).toContainText("Starts in");
-    for (const unit of ["Days", "Hours", "Minutes", "Seconds"]) await expect(countdown).toContainText(unit);
-    await expect(page.getByTestId("event-live-now")).toHaveCount(0);
-
     // About ten days out (the exact day depends on the time of day in India).
-    const days = Number(await countdown.locator(".tabular-nums").first().innerText());
-    expect(days).toBeGreaterThanOrEqual(8);
-    expect(days).toBeLessThanOrEqual(10);
-
-    // The seconds tile ticks.
-    const seconds = countdown.locator(".tabular-nums").nth(3);
-    const first = await seconds.innerText();
-    await expect.poll(async () => seconds.innerText(), { timeout: 5000 }).not.toBe(first);
-
-    // Screen readers get a single spoken summary instead of a per-second stream.
-    await expect(page.getByRole("timer", { name: /Starts in \d+ days?, \d+ hours? and \d+ minutes?/ })).toBeVisible();
+    await expect(countdown).toHaveText(/^Starts in (8|9|10) days$/);
+    await expect(page.getByRole("timer", { name: /^Starts in \d+ days?$/ })).toBeVisible();
+    await expect(page.getByTestId("event-stage-chip")).not.toHaveText(/Happening now/);
   });
 
-  test("an event that is running shows Happening now instead of a countdown", async ({ page }) => {
+  test("an event that is running says Happening now instead of a countdown", async ({ page }) => {
     await openEventWithDates(page, { startDate: isoDay(-3), endDate: isoDay(3) });
-    await expect(page.getByTestId("event-live-now")).toHaveText(/Happening now/);
+    await expect(page.getByTestId("event-stage-chip")).toHaveText(/Happening now/);
     await expect(page.getByTestId("event-countdown")).toHaveCount(0);
   });
 
-  test("a finished event shows neither", async ({ page }) => {
+  test("a finished event shows no countdown", async ({ page }) => {
     await openEventWithDates(page, { startDate: isoDay(-10), endDate: isoDay(-9), ended: true });
     await expect(page.getByTestId("event-ended-notice")).toBeVisible();
     await expect(page.getByTestId("event-countdown")).toHaveCount(0);
-    await expect(page.getByTestId("event-live-now")).toHaveCount(0);
   });
 });

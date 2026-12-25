@@ -9,7 +9,7 @@ import { useEventInterestState, useToggleEventInterest } from "@/hooks/useEventI
  * "Interested": a one-tap signal that tells other visitors the event is worth a look. Signed-out visitors are sent
  * to sign in and come straight back.
  */
-export function InterestedButton({ eventId, returnTo }: { eventId: string; returnTo: string }) {
+export function InterestedButton({ eventId, returnTo, className = "" }: { eventId: string; returnTo: string; className?: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state } = useEventInterestState(eventId, !!user);
@@ -31,7 +31,7 @@ export function InterestedButton({ eventId, returnTo }: { eventId: string; retur
     <Button
       type="button"
       variant={interested ? "secondary" : "outline"}
-      className="gap-2"
+      className={interested ? "gap-2" : `gap-2 ${className}`}
       onClick={onClick}
       disabled={pending}
       aria-pressed={interested}

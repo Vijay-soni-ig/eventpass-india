@@ -65,3 +65,36 @@ export function splitCountdown(ms: number) {
     seconds: total % 60,
   };
 }
+
+const unit = (value: number, name: string) => `${value} ${name}${value === 1 ? "" : "s"}`;
+
+/** "Starts in 55 days", "Starts in 3 hours and 20 minutes", "Starts in 12 minutes": one line, no ticking seconds. */
+export function startsInLabel(ms: number): string {
+  const { days, hours, minutes } = splitCountdown(ms);
+  if (days >= 1) return `Starts in ${unit(days, "day")}`;
+  if (hours >= 1) return minutes ? `Starts in ${unit(hours, "hour")} and ${unit(minutes, "minute")}` : `Starts in ${unit(hours, "hour")}`;
+  return `Starts in ${unit(Math.max(1, minutes), "minute")}`;
+}
+
+/**
+ * The last moment a refund can be asked for, in the event's own timezone: "Until 11 Feb" when the cutoff falls at
+ * midnight (refunds run through the day before), "Until 12 Feb, 10:00 AM" otherwise, "Until it starts" for no cutoff.
+ * Null when the event has no usable start date.
+ */
+export function refundUntilLabel(
+  event: { startDate?: string | null; startTime?: string | null; timezone?: string | null },
+  cutoffHours: number,
+): string | null {
+  if (cutoffHours === 0) return "Until it starts";
+  const start = zonedInstant(event.startDate, event.startTime, event.timezone);
+  if (start === null) return null;
+  const cutoff = start - cutoffHours * 3_600_000;
+  const timeZone = event.timezone || DEFAULT_TIMEZONE;
+  const format = (ms: number, options: Intl.DateTimeFormatOptions) => {
+    try { return new Intl.DateTimeFormat("en-IN", { ...options, timeZone }).format(new Date(ms)); }
+    catch { return new Intl.DateTimeFormat("en-IN", { ...options, timeZone: DEFAULT_TIMEZONE }).format(new Date(ms)); }
+  };
+  const clock = format(cutoff, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (clock === "00:00") return `Until ${format(cutoff - 1, { day: "numeric", month: "short" })}`;
+  return `Until ${format(cutoff, { day: "numeric", month: "short" })}, ${format(cutoff, { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()}`;
+}
