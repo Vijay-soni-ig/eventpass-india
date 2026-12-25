@@ -34,6 +34,11 @@ interface PublishedFloorPlanProps {
   applyPending?: boolean;
   /** Opens this stall and brings it into view (from the exhibitor directory). `token` makes a repeat request count. */
   focusStall?: { stallId: string; token: number } | null;
+  /**
+   * The visitor's hall map on the event page: who is where. Stalls show their exhibitor, not their status or price,
+   * and there is nothing to filter, compare or apply for.
+   */
+  visitor?: boolean;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
@@ -52,7 +57,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -113,10 +118,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
-            {exhibitionTitle && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
+            <h3 className="text-xl font-semibold text-foreground">{visitor ? floorPlan.hall?.name ?? "Hall map" : "Floor Plan"}</h3>
+            {exhibitionTitle && !visitor && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
+            {visitor && <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>}
           </div>
-          <div className="flex flex-wrap gap-4">
+          {!visitor && <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
               <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
@@ -129,10 +135,10 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`} />
               <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
             </div>
-          </div>
+          </div>}
         </div>
 
-        <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />
+        {!visitor && <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />}
 
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
@@ -142,16 +148,16 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {
             const stall = object.stall;
-            const isAvailable = stall.status === 'available';
-            const visible = stallMatchesFilters(stall, view);
-            const pv = stallVisual(stall, view, range, zones);
+            const isAvailable = !visitor && stall.status === 'available';
+            const visible = visitor || stallMatchesFilters(stall, view);
+            const pv = visitor ? null : stallVisual(stall, view, range, zones);
             return (
               <Tooltip key={object.id}>
                 <TooltipTrigger asChild>
                   <button
                     className={cn(
                       'absolute border-2 rounded-md flex items-center justify-center transition-colors',
-                      pv ? pv.className : STATUS_STYLES[stall.status],
+                      visitor ? (stall.exhibitor ? 'border-primary/40 bg-primary/10' : 'border-dashed border-border bg-card') : pv ? pv.className : STATUS_STYLES[stall.status],
                       !visible && 'opacity-20 pointer-events-none',
                       selectedStall?.id === stall.id && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
                     )}
@@ -166,7 +172,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     }}
                     onClick={() => (isAvailable || stall.exhibitor) && visible && setSelectedStall(stall)}
                     disabled={!(isAvailable || stall.exhibitor) || !visible}
-                    aria-label={stallAriaLabel(stall, isAvailable)}
+                    aria-label={visitor ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}` : stallAriaLabel(stall, isAvailable)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
                     {object.labelVisible && (
@@ -182,7 +188,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 <TooltipContent>
                   <div className="text-sm">
                     <p className="font-medium">Stall {stall.code ?? stall.id.slice(0, 6)}</p>
-                    <p className="text-muted-foreground capitalize">{stall.stallType} • {stall.status}</p>
+                    {!visitor && <p className="text-muted-foreground capitalize">{stall.stallType} • {stall.status}</p>}
                     {stall.exhibitor && <p className="font-medium">{stall.exhibitor.name}</p>}
                     {isAvailable && <p className="text-primary font-medium">{formatPrice(stall.price)}</p>}
                   </div>
@@ -192,12 +198,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           })}
         </ZoomableFloorPlanCanvas>
 
-        <StallCompare
+        {!visitor && <StallCompare
           stalls={compared}
           areaOf={(stall) => areaLabelFor(floorPlan, stall.id)}
           onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
           onClear={() => setCompareIds([])}
-        />
+        />}
 
         {selectedStall && (
           <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
@@ -205,16 +211,16 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
                 {selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
-                <p className="text-sm text-muted-foreground capitalize">
+                {!visitor && <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
-                </p>
+                </p>}
                 {areaLabelFor(floorPlan, selectedStall.id) && (
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
-                <StallFacilities stall={selectedStall} />
+                {!visitor && <StallFacilities stall={selectedStall} />}
               </div>
               <div className="text-right">
-                {selectedStall.status === 'available' ? (
+                {visitor ? null : selectedStall.status === 'available' ? (
                   <>
                     <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
                     <p className="text-xs text-muted-foreground">per event</p>
@@ -225,7 +231,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               </div>
             </div>
 
-            {selectedStall.status === 'available' && (
+            {!visitor && selectedStall.status === 'available' && (
             <>
             <Button
               type="button"
