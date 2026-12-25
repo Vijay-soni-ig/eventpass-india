@@ -38,6 +38,7 @@ import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
+import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
 import { eventStage, saleOpensLabel, stageChipLabel, type EventStage } from "@/lib/eventStage";
@@ -135,6 +136,7 @@ export default function EventDetail() {
 
   if (wantsExhibit && data.linkedExhibitionId) return <Navigate to={`${getPublicEventPath(data.event.id)}/exhibit`} replace />;
   const { event } = data;
+  const canonicalPath = getPublicEventPath(event.id);
   // One ticket list for every event, exhibitions included; "View tickets" opens the one ticket checkout.
   const showEventTickets = ticketingEnabled;
   const participants = participantsQuery.data?.participants ?? [];
@@ -181,7 +183,7 @@ export default function EventDetail() {
   const registrationOpen = !ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
   const ticketsPath = ticketsTarget;
   // The first-screen action, by stage. Phones get the fixed bottom bar instead.
-  type HeroAction = { testId: string; kicker: string; title: string; cta?: string; to: string; icon: ReactNode; outline?: boolean; note?: string };
+  type HeroAction = { testId: string; kicker: string; title: string; cta?: string; to: string; icon: ReactNode; outline?: boolean; note?: string; action?: ReactNode };
   const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
   // A ticket holder is greeted as one, before and after the event.
   const holderAction: HeroAction | null = myTickets.length > 0 ? {
@@ -195,7 +197,7 @@ export default function EventDetail() {
   } : null;
   const heroAction: HeroAction | null = holderAction ?? (ended ? null
     : showEventTickets ? (
-      stage === "soon" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: `Sales open ${salesOpen}`, to: ticketsPath, icon: ticketIcon, note: "Come back when sales open." }
+      stage === "soon" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: `Sales open ${salesOpen}`, to: ticketsPath, icon: ticketIcon, action: <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="mt-4 w-full" />, note: "One email, the moment tickets go on sale." }
       : stage === "soldout" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: "Sold out", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true, note: "Every ticket has been sold." }
       : minTicket !== null ? { testId: "event-first-screen-cta", kicker: "Tickets from", title: ticketPrice(minTicket, minTicketCurrency), cta: "Get tickets", to: ticketsPath, icon: ticketIcon, note: stage === "few" ? "Filling fast. Book soon." : stage === "live" ? "On today. Tickets are still on sale." : undefined }
       : { testId: "event-first-screen-cta", kicker: "Tickets", title: ticketsQuery.isLoading ? "Checking tickets…" : "Not on sale yet", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true }
@@ -272,7 +274,9 @@ export default function EventDetail() {
               <p className="text-xs text-muted-foreground">{minTicket !== null ? "Tickets from" : "Tickets"}</p>
               <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</p>
             </div>
-            <Button className="w-full gap-2" variant={myTickets.length > 0 ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>
+            {stage === "soon"
+              ? <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" />
+              : <Button className="w-full gap-2" variant={myTickets.length > 0 ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
           </>)}
         {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link></Button>}
       </CardContent>
@@ -284,7 +288,6 @@ export default function EventDetail() {
   const stallsAvailable = allStalls.filter((stall) => stall.status === "available").length;
 
   const seoDescription = event.seoDescription?.trim() || event.description?.trim() || `${event.title} on ExhibitTix. Discover event details, dates, venue, organizer information and ticket availability.`;
-  const canonicalPath = getPublicEventPath(event.id);
   const canonicalUrl = `https://exhibittix.com${canonicalPath}`;
   // In person: the venue. Online: a virtual location (the event page). Hybrid: both.
   const structuredPlace = event.attendanceMode !== "ONLINE" && (event.venue || event.city) ? {
@@ -341,6 +344,7 @@ export default function EventDetail() {
     <StructuredData id="event-breadcrumb" data={breadcrumbStructuredData} />
     <Header />
     <main>
+      {stage === "soon" && <SaleAlertReturn eventId={event.id} salesAhead />}
       <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4">
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="min-h-11 flex-nowrap">
@@ -394,6 +398,7 @@ export default function EventDetail() {
           {heroAction && <div className="hidden w-full max-w-sm shrink-0 rounded-2xl bg-card p-5 text-card-foreground shadow-xl lg:block" data-testid={heroAction.testId}>
             <p className="text-xs font-medium text-muted-foreground">{heroAction.kicker}</p>
             <p className="mt-1 font-display text-2xl font-semibold">{heroAction.title}</p>
+            {heroAction.action}
             {heroAction.cta && <Button asChild variant={heroAction.outline ? "outline" : "default"} className="mt-4 w-full gap-2">{heroAction.to.startsWith("#") ? <a href={heroAction.to}>{heroAction.icon}{heroAction.cta}</a> : <Link to={heroAction.to}>{heroAction.icon}{heroAction.cta}</Link>}</Button>}
             {heroAction.note && <p className={`mt-3 text-xs ${stage === "few" ? "font-medium text-warning-ink" : "text-muted-foreground"}`}>{heroAction.note}</p>}
           </div>}
@@ -533,6 +538,7 @@ export default function EventDetail() {
       {/* Phones: the booking card's job, kept reachable at the bottom of the screen. */}
       {((ticketingEnabled && !ticketsQuery.isError) || myTickets.length > 0) && (
         <div
+          data-testid="event-mobile-bar"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         >
@@ -555,6 +561,14 @@ export default function EventDetail() {
               <Button className="flex-1 gap-2" size="lg" asChild>
                 <Link to={checkoutPath(event.id, basket)}><Ticket className="w-4 h-4" aria-hidden="true" />Continue</Link>
               </Button>
+            </div>
+          ) : stage === "soon" ? (
+            <div className="flex items-center gap-3">
+              <div className="shrink-0 leading-tight">
+                <p className="text-xs text-muted-foreground">Sales open</p>
+                <p className="font-display text-lg font-semibold">{salesOpen}</p>
+              </div>
+              <SaleAlertButton eventId={event.id} returnTo={canonicalPath} size="lg" className="flex-1" compact />
             </div>
           ) : (
             <div className="flex items-center gap-3">
