@@ -48,7 +48,10 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
       { label: "All exhibitors", to: `${base}/exhibitors`, show: can("exhibitionExhibitor:view") },
     ] },
     { label: "Tickets", children: [{ label: "Tickets", to: `${base}/tickets`, show: can("ticketType:manage") }] },
-    { label: "Attendees", children: [{ label: "Attendees", to: `${base}/attendees`, show: can("booking:view") }] },
+    { label: "Attendees", children: [
+      { label: "Attendees", to: `${base}/attendees`, show: can("booking:view") },
+      { label: "Feedback", to: `${hub}/feedback`, show: can("event:view") },
+    ] },
     { label: "People", children: [{
       label: "People",
       to: `${hub}/participants`,

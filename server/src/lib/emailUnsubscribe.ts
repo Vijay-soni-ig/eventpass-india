@@ -19,6 +19,7 @@ export const OPTIONAL_EMAIL_TYPES = new Set([
   "EVENT_WAITLIST_SPOT",
   "EVENT_REMINDER_DAY_BEFORE",
   "EVENT_REMINDER_MORNING",
+  "EVENT_FEEDBACK_REQUEST",
 ]);
 
 export function isOptionalEmailType(eventType: string): boolean {
