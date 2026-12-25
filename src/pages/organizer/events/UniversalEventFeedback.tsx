@@ -1,0 +1,169 @@
+import { useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, MessageSquare, Star } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
+import { LoadingState } from "@/components/ui/loading-state";
+import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
+import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { useEvent } from "@/hooks/useEvents";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
+import { api, ApiError } from "@/lib/apiClient";
+import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
+
+type FeedbackOverview = {
+  enabled: boolean;
+  requestAt: string | null;
+  requestSent: { at: string; recipients: number } | null;
+  summary: { count: number; average: number | null; distribution: [number, number, number, number, number] };
+  responses: Array<{ id: string; rating: number; comment: string | null; name: string | null; createdAt: string; updatedAt: string }>;
+};
+
+const BASE = "/api/organizer/event-feedback";
+
+async function downloadFeedback(eventId: string) {
+  const blob = await api.download(`${BASE}/export.csv?eventId=${eventId}`);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "event-feedback.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function Stars({ value, label }: { value: number; label: string }) {
+  return (
+    <span className="inline-flex" role="img" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={n <= Math.round(value) ? "h-4 w-4 fill-primary text-primary" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />)}
+    </span>
+  );
+}
+
+/** What attendees said after the event: the average, how the stars spread, each comment, and the on/off switch. */
+export default function UniversalEventFeedback() {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const canChange = hasOrganizerPermission(user?.roles, "event:update");
+  const { data: event, isLoading, isError, refetch } = useEvent(id);
+  const queryClient = useQueryClient();
+  const feedback = useQuery({
+    queryKey: ["event-feedback", id],
+    queryFn: () => api.get<FeedbackOverview>(`${BASE}?eventId=${id}`),
+    enabled: Boolean(id),
+    retry: false,
+  });
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => api.put<{ enabled: boolean }>(`${BASE}/settings`, { eventId: id, enabled }),
+    onSuccess: ({ enabled }) => {
+      queryClient.setQueryData<FeedbackOverview>(["event-feedback", id], (current) => (current ? { ...current, enabled } : current));
+      toast.success(enabled ? "Attendees will be asked for feedback" : "Attendees won't be asked for feedback");
+    },
+    onError: (error) => toast.error("Could not change the setting", { description: error instanceof ApiError ? error.message : undefined }),
+  });
+
+  if (isLoading) return <LoadingState label="Loading event..." />;
+  if (isError || !event) return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
+
+  const data = feedback.data;
+  const summary = data?.summary;
+  const max = Math.max(1, ...(summary?.distribution ?? [0]));
+  const requestLine = !data ? null
+    : data.requestSent ? `Sent ${formatDateTime(data.requestSent.at)} to ${data.requestSent.recipients} ${data.requestSent.recipients === 1 ? "person" : "people"} who came.`
+      : !data.enabled ? "Attendees won't be asked."
+        : data.requestAt ? `We'll ask everyone who came on ${formatDateTime(data.requestAt)}, the morning after the event.`
+          : "We'll ask everyone who came the morning after the event.";
+
+  return (
+    <div className="space-y-6">
+      <EventPageHeader
+        event={event}
+        section="Feedback"
+        actions={summary && summary.count > 0 ? (
+          <Button variant="outline" onClick={() => downloadFeedback(event.id).catch(() => toast.error("Could not download the feedback"))}>
+            <Download className="mr-2 h-4 w-4" aria-hidden="true" />Download CSV
+          </Button>
+        ) : undefined}
+      />
+      <UniversalEventWorkspaceNav eventId={event.id} />
+
+      {feedback.isLoading ? <LoadingState label="Loading feedback..." />
+        : feedback.isError || !data || !summary ? <ErrorState title="Couldn't load feedback" onRetry={() => feedback.refetch()} />
+        : (
+          <>
+            <Card>
+              <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
+                <div>
+                  <p className="font-medium">Ask attendees how it went</p>
+                  <p className="text-sm text-muted-foreground">{requestLine}</p>
+                </div>
+                {canChange && !data.requestSent && (
+                  <div className="flex items-center gap-2">
+                    <Switch id="feedback-enabled" checked={data.enabled} disabled={toggle.isPending} onCheckedChange={(checked) => toggle.mutate(checked)} aria-label="Ask attendees for feedback" />
+                    <Label htmlFor="feedback-enabled" className="text-sm">{data.enabled ? "On" : "Off"}</Label>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {summary.count === 0 ? (
+              <EmptyState icon={MessageSquare} title="No feedback yet" description="Answers appear here as attendees reply to the email we send the morning after the event." />
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-3">
+                <Card>
+                  <CardHeader><CardTitle className="text-lg">Average rating</CardTitle></CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-4xl font-semibold">{summary.average?.toFixed(1)}</span>
+                      <span className="text-muted-foreground">out of 5</span>
+                    </div>
+                    <Stars value={summary.average ?? 0} label={`${summary.average?.toFixed(1)} out of 5 stars`} />
+                    <p className="text-sm text-muted-foreground">{summary.count} {summary.count === 1 ? "answer" : "answers"}</p>
+                    <ul className="space-y-2" aria-label="How the ratings spread">
+                      {[5, 4, 3, 2, 1].map((stars) => {
+                        const count = summary.distribution[stars - 1];
+                        return (
+                          <li key={stars} className="flex items-center gap-3 text-sm">
+                            <span className="w-14 shrink-0 text-muted-foreground">{stars} star{stars === 1 ? "" : "s"}</span>
+                            <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                              <span className="block h-full rounded-full bg-primary" style={{ width: `${(count / max) * 100}%` }} />
+                            </span>
+                            <span className="w-8 text-right tabular-nums">{count}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </CardContent>
+                </Card>
+                <Card className="lg:col-span-2">
+                  <CardHeader><CardTitle className="text-lg">Answers</CardTitle></CardHeader>
+                  <CardContent>
+                    <ul className="divide-y">
+                      {data.responses.map((row) => (
+                        <li key={row.id} className="space-y-1 py-3 first:pt-0">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <Stars value={row.rating} label={`${row.rating} out of 5 stars`} />
+                            <span className="text-sm font-medium">{row.name || "Attendee"}</span>
+                            <span className="text-xs text-muted-foreground">{formatShortDate(row.updatedAt)}</span>
+                          </div>
+                          {row.comment ? <p className="whitespace-pre-line text-sm">{row.comment}</p> : <p className="text-sm text-muted-foreground">No comment</p>}
+                        </li>
+                      ))}
+                    </ul>
+                    {summary.count > data.responses.length && <p className="pt-3 text-xs text-muted-foreground">Showing the latest {data.responses.length}. Download the CSV for all {summary.count}.</p>}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+          </>
+        )}
+    </div>
+  );
+}

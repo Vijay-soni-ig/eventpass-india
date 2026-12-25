@@ -15,7 +15,7 @@ declare global {
  * A tag manager can run any script its container is configured with. Same rule as public/analytics.js.
  */
 export function isAnalyticsBlockedPath(path: string): boolean {
-  return /^\/(auth|forgot-password|reset-password|account|my-tickets)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
+  return /^\/(auth|forgot-password|reset-password|account|my-tickets|feedback)(\/|$)/.test(path) || /\/(tickets|checkout|payments?|billing)(\/|$)/.test(path);
 }
 
 export function analyticsTagLoaded(): boolean {

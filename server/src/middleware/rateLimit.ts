@@ -62,6 +62,16 @@ export const publicReadRateLimit = rateLimit({
   message: { error: "Too many public requests. Please try again shortly." },
 });
 
+/** Answers from the after-event feedback link: a person answers once or twice, not hundreds of times. */
+export const eventFeedbackSubmitRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many answers from this connection. Please try again shortly." },
+});
+
 /** Homepage banner clicks are counted anonymously; a visitor clicking a lot is capped instead of inflating the count. */
 export const bannerClickRateLimit = rateLimit({
   windowMs: 60 * 1000,
