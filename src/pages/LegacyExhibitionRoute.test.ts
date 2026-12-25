@@ -62,10 +62,10 @@ describe("LegacyExhibitionRoute", () => {
     expect(where()).toBe("/event/evt-9");
   });
 
-  it("turns /exhibit into ?exhibit=1 and keeps the query string and hash", async () => {
+  it("sends /exhibit to the event's exhibit page and keeps the query string and hash", async () => {
     exhibitionState.data = { eventId: "evt-9" };
     await visit("/exhibition/ex-1/exhibit?registration=r1#top");
-    expect(where()).toBe("/event/evt-9?registration=r1&exhibit=1#top");
+    expect(where()).toBe("/event/evt-9/exhibit?registration=r1#top");
   });
 
   it("keeps a ticket choice when forwarding", async () => {
