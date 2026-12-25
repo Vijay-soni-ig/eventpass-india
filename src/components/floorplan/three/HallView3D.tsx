@@ -30,6 +30,8 @@ export interface HallView3DProps {
    * the alert colour by their level; the rest stand plain.
    */
   heat?: ReadonlyMap<string, number> | null;
+  /** Receives a way to copy the current picture into a 2D canvas (null when the view closes), e.g. for the postcard. */
+  onCapture?: (capture: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => void;
   /** Colouring and filters, exactly as on the 2D map. */
   view: MapView;
   disabledStallIds?: Set<string>;
@@ -86,7 +88,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null, heat = null }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null, heat = null, onCapture }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -275,7 +277,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       walkInput={walkInput}
       onWalkEnd={() => walk?.onWalkingChange(false)}
       orbit={!!replay && animate}
-      onCapture={replay?.onCapture}
+      onCapture={replay?.onCapture ?? onCapture}
       label={
         walking
           ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn."

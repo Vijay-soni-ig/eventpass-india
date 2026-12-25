@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Box, Store } from "lucide-react";
+import { Box, Share2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, resolveAssetUrl } from "@/lib/utils";
+import { formatDateRange } from "@/lib/dateRange";
+import { StallPostcardDialog } from "@/components/exhibitor/StallPostcardDialog";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
 import { HallView3D, canUseWebGL } from "@/components/floorplan/hallView3dSupport";
@@ -45,6 +47,8 @@ interface FloorPlanStallPickerProps {
   mineStallIds?: string[];
   /** The exhibitor's own branding, for "See it with my brand in 3D". */
   brand?: { name: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null } | null;
+  /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. */
+  event?: { name: string; startDate: string | null; endDate: string | null } | null;
   /** When given, stalls reserved by someone else can be queued for. */
   waitlist?: {
     entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
@@ -101,6 +105,7 @@ export default function FloorPlanStallPicker({
   mineStallIds,
   waitlist,
   brand,
+  event = null,
 }: FloorPlanStallPickerProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -111,6 +116,19 @@ export default function FloorPlanStallPicker({
   // "See it with my brand": which stall wears the exhibitor's brand in 3D; a new token replays the walk-in view.
   const [preview, setPreview] = useState<{ stallId: string; token: number } | null>(null);
   const canPreview = !!brand && (!!brand.logoUrl || !!brand.name) && canUseWebGL();
+  // "Share my stall": the walk-in view of the exhibitor's own stall, drawn into a postcard.
+  const [postcardOpen, setPostcardOpen] = useState(false);
+  const [capture, setCapture] = useState<((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null>(null);
+  const takeCapture = useCallback((next: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => setCapture(() => next), []);
+  const myStall = floorPlan.objects.find((o) => (mineStallIds ?? []).includes(o.stallId))?.stall ?? null;
+  const canPostcard = canPreview && !!myStall && !!event;
+  const sharePostcard = () => {
+    if (!myStall) return;
+    setSelectedStall(null);
+    setViewMode("3d");
+    setPreview({ stallId: myStall.id, token: Date.now() });
+    setPostcardOpen(true);
+  };
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
@@ -128,10 +146,11 @@ export default function FloorPlanStallPicker({
     });
   }, [floorPlan]);
 
-  // The brand preview belongs to the stall it was asked for.
+  // The brand preview belongs to the stall it was asked for (or to the exhibitor's own stall, for the postcard).
+  const ownStallId = myStall?.id;
   useEffect(() => {
-    setPreview((current) => (current && current.stallId !== selectedStall?.id ? null : current));
-  }, [selectedStall?.id]);
+    setPreview((current) => (current && current.stallId !== selectedStall?.id && current.stallId !== ownStallId ? null : current));
+  }, [selectedStall?.id, ownStallId]);
 
   // On a phone the confirm panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
@@ -213,6 +232,16 @@ export default function FloorPlanStallPicker({
 
         <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />
 
+        {canPostcard && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={sharePostcard}>
+              <Share2 className="w-3.5 h-3.5 mr-1" />
+              Share my stall
+            </Button>
+            <p className="text-sm text-muted-foreground">A picture of your stall in the hall, with where to find you, ready to post.</p>
+          </div>
+        )}
+
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
@@ -237,6 +266,7 @@ export default function FloorPlanStallPicker({
               focus={focus3d}
               walk={walk}
               preview={preview && brand ? { ...brand, ...preview } : null}
+              onCapture={canPostcard ? takeCapture : undefined}
             />
           )}
         >
@@ -408,6 +438,21 @@ export default function FloorPlanStallPicker({
           </div>
         )}
       </div>
+      {canPostcard && myStall && brand && event && (
+        <StallPostcardDialog
+          open={postcardOpen}
+          onOpenChange={setPostcardOpen}
+          capture={capture}
+          text={{
+            name: brand.name?.trim() || "Visit our stall",
+            where: `Find us at ${floorPlan.name} · Stall ${myStall.code ?? myStall.id.slice(0, 6)}`,
+            when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
+          }}
+          logoUrl={brand.logoUrl ? resolveAssetUrl(brand.logoUrl) : null}
+          accent={brand.primaryColor && /^#[0-9a-f]{6}$/i.test(brand.primaryColor) ? brand.primaryColor : null}
+          fileName={`${(brand.name ?? "stall").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "stall"}-${(myStall.code ?? "stall").toLowerCase()}.png`}
+        />
+      )}
     </TooltipProvider>
   );
 }
