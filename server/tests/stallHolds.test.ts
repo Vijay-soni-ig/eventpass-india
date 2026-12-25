@@ -175,7 +175,7 @@ test("live stalls: organizer sees who has each stall and active holds; others ge
 
   const res = await api(`/api/exhibitions/${owner.firstExhibitionId}/live-stalls`, owner.token);
   assert.equal(res.status, 200);
-  const body = (await res.json()) as { asOf: string; stalls: Array<{ id: string; status: string; price: number; exhibitorName: string | null; holdActive: boolean; heldForName: string | null; updatedAt: string }> };
+  const body = (await res.json()) as { asOf: string; stalls: Array<{ id: string; status: string; price: number; exhibitorName: string | null; holdActive: boolean; heldForName: string | null; updatedAt: string; takenAt: string | null }> };
   assert.ok(Date.parse(body.asOf) > 0);
   assert.equal(body.stalls.length, 3);
   const byId = new Map(body.stalls.map((s) => [s.id, s]));
@@ -187,6 +187,10 @@ test("live stalls: organizer sees who has each stall and active holds; others ge
   assert.ok(byId.get(ids[1])?.heldForName);
   assert.equal(byId.get(ids[2])?.holdActive, false);
   assert.equal(typeof byId.get(ids[2])?.price, "number");
+  // The sell-out replay: a reserved stall is timed from its reservation; a held or free one is not taken.
+  assert.ok(Date.parse(byId.get(ids[0])?.takenAt ?? "") > 0, "a reserved stall has a taken time");
+  assert.equal(byId.get(ids[1])?.takenAt, null);
+  assert.equal(byId.get(ids[2])?.takenAt, null);
 
   assert.equal((await api(`/api/exhibitions/${owner.firstExhibitionId}/live-stalls`, outsider.token)).status, 404);
   assert.equal((await fetch(`${baseUrl}/api/exhibitions/${owner.firstExhibitionId}/live-stalls`)).status, 401);

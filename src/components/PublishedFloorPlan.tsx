@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2 } from 'lucide-react';
+import { Building2, Download, Play, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -29,6 +29,7 @@ import { StallCompare } from '@/components/floorplan/StallCompare';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
 import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
+import { useSellOutReplay } from '@/components/floorplan/useSellOutReplay';
 import { MAX_ROUTE_STOPS, toggleRouteStop, useMyRoute, writeRoute } from '@/lib/myRoute';
 
 interface PublishedFloorPlanProps {
@@ -50,6 +51,8 @@ interface PublishedFloorPlanProps {
   hideTitle?: boolean;
   /** On the visitor's map, the exhibition whose "My route" is shown (the served plan does not carry it). */
   exhibitionId?: string;
+  /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
+  sellOut?: ReadonlyMap<string, string | null>;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
@@ -69,7 +72,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -85,6 +88,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const changeWalking = (next: boolean) => {
     setWalking(next);
     if (!next) setTouring(false);
+  };
+  const replay = useSellOutReplay(floorPlan, sellOut, `${exhibitionTitle ? `${exhibitionTitle} · ` : ''}${floorPlan.name}`);
+  const startReplay = (withVideo: boolean) => {
+    changeWalking(false);
+    setSelectedStall(null);
+    setViewMode('3d');
+    replay.play(withVideo);
   };
   const walkRoute = () => {
     setTouring(true);
@@ -168,6 +178,25 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
         {!visitor && <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />}
 
+        {replay.available && canUseWebGL() && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => (replay.playing ? replay.stop() : startReplay(false))}>
+              {replay.playing ? <Square className="w-3.5 h-3.5 mr-1" /> : <Play className="w-3.5 h-3.5 mr-1" />}
+              {replay.playing ? "Stop replay" : "Replay the sell-out"}
+            </Button>
+            {replay.videoSupported && (
+              <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" disabled={replay.playing} onClick={() => startReplay(true)}>
+                <Download className="w-3.5 h-3.5 mr-1" />
+                Download video
+              </Button>
+            )}
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {replay.caption ? `${replay.recording ? "Recording · " : ""}${replay.caption}` : "Watch the stalls fill up in the order they were booked."}
+            </p>
+            {replay.error && <p role="alert" className="text-sm text-destructive">{replay.error}</p>}
+          </div>
+        )}
+
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
@@ -189,6 +218,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               walk={walk}
               plannedRoute={planned ? { points: planned.route.points, stallIds: planned.stops.map((stall) => stall.id) } : null}
               tourRoute={touring}
+              replay={replay.replay}
             />
           )}
         >

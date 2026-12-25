@@ -405,6 +405,26 @@ export class HallRenderer {
     this.requestRender();
   }
 
+  /** Slowly circle the hall (the sell-out replay), or stop. */
+  setOrbit(on: boolean) {
+    this.controls.autoRotate = on;
+    this.controls.autoRotateSpeed = 0.6;
+    this.requestRender();
+  }
+
+  /**
+   * Draws the hall as it is now into a 2D canvas, filling `width` × `height` (cropped, not stretched), for recording.
+   * Rendered and copied in one go, as the WebGL picture is only readable straight after it is drawn.
+   */
+  captureFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    this.renderer.render(this.world, this.camera);
+    const source = this.renderer.domElement;
+    const scale = Math.max(width / source.width, height / source.height);
+    const w = source.width * scale;
+    const h = source.height * scale;
+    ctx.drawImage(source, (width - w) / 2, (height - h) / 2, w, h);
+  }
+
   /** Back to the overview. */
   reset() {
     this.endWalk(true);

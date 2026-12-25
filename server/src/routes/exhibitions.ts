@@ -449,10 +449,20 @@ router.get("/:id/live-stalls", async (req, res) => {
     },
     orderBy: [{ updatedAt: "desc" }],
   });
+  // When each stall was first taken, for the sell-out replay: its first paid booking, else when it was reserved.
+  // A stall assigned without either has no time and simply appears at the end of the replay.
+  const firstPaid = await prisma.stallBooking.groupBy({
+    by: ["stallId"],
+    where: { exhibitionId: existing.id, paymentStatus: { in: ["paid", "partially_refunded"] } },
+    _min: { createdAt: true },
+  });
+  const paidAt = new Map(firstPaid.map((row) => [row.stallId, row._min.createdAt]));
   const stalls = rows.map(({ exhibitionExhibitor, heldFor, heldForId, heldUntil, ...stall }) => {
     const holdActive = holdIsActive({ heldForId, heldUntil });
+    const taken = stall.status !== "available";
     return {
       ...stall,
+      takenAt: taken ? (paidAt.get(stall.id) ?? stall.reservedAt ?? null) : null,
       price: Number(stall.price),
       exhibitorName: stall.buyerName ?? exhibitionExhibitor?.business.companyName ?? (exhibitionExhibitor ? "An exhibitor" : null),
       holdActive,
