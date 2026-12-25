@@ -14,8 +14,6 @@ import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } fro
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
-import { FollowButton } from "@/components/organizer/FollowButton";
-import { followerCountLabel } from "@/lib/socialProof";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { downloadEventIcs } from "@/lib/calendar";
@@ -24,8 +22,8 @@ import { WhatToExpect } from "@/components/exhibition/WhatToExpect";
 import { EventScheduleSection } from "@/components/exhibition/EventScheduleSection";
 import { EventGallery } from "@/components/exhibition/EventGallery";
 import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
-import { RefundPolicySection } from "@/components/exhibition/RefundPolicySection";
-import { EventFAQ } from "@/components/exhibition/EventFAQ";
+import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
+import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -216,8 +214,8 @@ export default function EventDetail() {
     ...(showEventTickets ? [{ label: "Price", icon: <Tag className={glanceIcon} aria-hidden="true" />, value: ticketsQuery.isLoading ? <Skeleton className="h-6 w-16" /> : minTicket !== null ? <>{minTicket === 0 ? (maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}` : "Free") : `From ${ticketPrice(minTicket, minTicketCurrency)}`}{minTicketCurrency === "INR" && minTicket > 0 && <ApproxPrice inr={minTicket} />}</> : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet" }] : []),
     ...(event.languages && event.languages.length > 0 ? [{ label: "Language", icon: <Languages className={glanceIcon} aria-hidden="true" />, value: event.languages.map((language) => language.name).join(", ") }] : []),
     ...(event.ageLimit ? [{ label: "Age", icon: <UserCheck className={glanceIcon} aria-hidden="true" />, value: `${event.ageLimit}+`, extra: `${event.ageLimit} years and over` }] : []),
-    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
-      : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
+    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#good-to-know" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
+      : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#good-to-know" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
   ];
 
   // The section tabs, in page order. A section that renders nothing is left out by the nav itself.
@@ -230,8 +228,8 @@ export default function EventDetail() {
     ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
     ...(pin ? [{ id: "venue", label: "Venue" }] : []),
     ...(exhibition ? [{ id: "exhibitors", label: "Exhibitors" }] : []),
-    // FAQ and the refund policy are what a visitor checks before paying; one tab for both.
-    { id: (exhibition?.faqs?.length ?? 0) > 0 ? "faq" : "refund-policy", label: "Good to know" },
+    // Refunds, FAQ and terms: what a visitor checks before paying, in one section.
+    { id: "good-to-know", label: "Good to know" },
   ];
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
@@ -502,10 +500,9 @@ export default function EventDetail() {
               </div>}
             </div>}
 
-            {exhibition && <div id="faq" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventFAQ faqs={exhibition.faqs} /></div>}
-            <div id="refund-policy" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><RefundPolicySection refundPolicy={exhibition?.refundPolicy ?? event.refundPolicy} terms={exhibition?.terms ?? event.terms} /></div>
+            <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
 
-            <Card id="organizer" className="scroll-mt-44"><CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader><CardContent><div className="flex items-start gap-4">{event.organizer.logoUrl ? <img src={event.organizer.logoUrl} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center"><Building2 className="w-6 h-6" /></div>}<div><p className="font-semibold">{event.organizer.name}</p><p className="text-sm text-muted-foreground">{[event.organizer.city, event.organizer.state].filter(Boolean).join(", ")}</p>{event.organizer.followerCount ? <p className="text-sm text-muted-foreground" data-testid="organizer-follower-count">{followerCountLabel(event.organizer.followerCount)}</p> : null}{event.organizer.slug && <Link className="text-sm text-primary hover:underline" to={`/organizers/${event.organizer.slug}`}>View organizer</Link>}</div></div>{event.organizer.slug && <div className="mt-4"><FollowButton organizerId={event.organizer.id} slug={event.organizer.slug} returnTo={canonicalPath} /></div>}</CardContent></Card>
+            <EventOrganizerCard eventId={event.id} organizer={event.organizer} returnTo={canonicalPath} />
             <Card><CardHeader><CardTitle as="h2">Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
               {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}
