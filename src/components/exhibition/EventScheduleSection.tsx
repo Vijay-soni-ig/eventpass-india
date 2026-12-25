@@ -11,13 +11,7 @@ function formatDay(dateString: string) {
   };
 }
 
-/** "10:00 AM", from the organizer's "HH:mm". */
-function clock(time: string) {
-  const [h, m] = time.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
-
-const TAG: Record<EntryState, string | null> = { done: "Done", now: "On now", next: "Up next", later: null };
+const TAG: Record<EntryState, string | null> = { done: "Done", now: "Happening now", next: "Up next", later: null };
 
 /** The current minute, ticking only while it matters. */
 function useMinute(active: boolean) {
@@ -75,7 +69,7 @@ export function EventScheduleSection({ schedule, timezone }: { schedule: Schedul
         {selected.entries.map((entry, index) => {
           const last = index === selected.entries.length - 1;
           return (
-            <li key={entry.id} className={`flex gap-4 ${entry.state === "done" ? "opacity-60" : ""}`} aria-current={entry.state === "now" ? "time" : undefined}>
+            <li key={entry.id} className="flex gap-4" aria-current={entry.state === "now" ? "time" : undefined}>
               <div className="flex flex-col items-center" aria-hidden="true">
                 <span className={`mt-5 h-3 w-3 shrink-0 rounded-full ${entry.state === "now" ? "bg-primary ring-4 ring-primary/20" : entry.state === "done" ? "bg-muted-foreground" : "border-2 border-border bg-card"}`} />
                 {!last && <span className="w-0.5 flex-1 bg-border" />}
@@ -83,7 +77,7 @@ export function EventScheduleSection({ schedule, timezone }: { schedule: Schedul
               <div className={`mb-3 min-w-0 flex-1 rounded-xl border p-4 ${entry.state === "now" ? "border-primary ring-2 ring-primary/20" : "border-border bg-card"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                   <div className="min-w-0">
-                    {entry.startTime && <p className="text-sm text-muted-foreground">{clock(entry.startTime)}{entry.endTime ? ` – ${clock(entry.endTime)}` : ""}</p>}
+                    {(entry.startTime || entry.endTime) && <p className="text-sm text-muted-foreground">{[entry.startTime, entry.endTime].filter(Boolean).join(" – ")}</p>}
                     <p className="font-semibold">{entry.title}</p>
                   </div>
                   {TAG[entry.state] && (
