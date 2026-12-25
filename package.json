@@ -78,6 +78,7 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "tesseract.js": "7.0.0",
+    "three": "^0.170.0",
     "vaul": "^0.9.9",
     "zod": "^4.6.6"
   },
@@ -90,6 +91,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.170.0",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
     "concurrently": "^10.0.5",

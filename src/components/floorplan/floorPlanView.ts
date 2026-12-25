@@ -196,6 +196,31 @@ export function stallVisual(stall: PublicStallSummary, view: MapView, range: Pri
   return { className: "hover:brightness-95", style: { backgroundColor: colour.fill, borderColor: colour.solid } };
 }
 
+/**
+ * The same colouring as `stallVisual` / the status palette, as a theme token and a strength, for views that are not
+ * drawn with CSS classes (the 3D hall). `muted` marks stalls the 2D map greys out.
+ */
+export interface StallTone {
+  token: string;
+  alpha: number;
+  muted: boolean;
+}
+
+const STATUS_TOKEN: Record<string, string> = { available: "--success", reserved: "--warning", sold: "--destructive" };
+// Stalls that can no longer be booked: the muted surface, like "bg-muted opacity-60" on the 2D map.
+export const UNBOOKABLE_TONE: StallTone = { token: "--muted", alpha: 1, muted: true };
+
+export function stallTone(stall: PublicStallSummary, view: MapView, range: PriceRange | null, zones: string[]): StallTone {
+  if (view.mode === "status") return { token: STATUS_TOKEN[stall.status] ?? "--muted-foreground", alpha: 0.2, muted: stall.status === "sold" };
+  if (stall.status !== "available") return UNBOOKABLE_TONE;
+  if (view.mode === "price") return range ? { token: "--primary", alpha: BAND_ALPHA[priceBand(Number(stall.price), range)], muted: false } : UNBOOKABLE_TONE;
+  if (view.mode === "type") return { token: TYPE_TOKEN[stall.stallType ?? ""] ?? "--muted-foreground", alpha: 0.35, muted: false };
+  const label = (stall.zone ?? "").trim().toLowerCase();
+  const index = label ? zones.findIndex((z) => z.toLowerCase() === label) : -1;
+  if (index < 0) return { token: "--muted-foreground", alpha: 0.15, muted: false };
+  return { token: CATEGORY_TOKENS[index % CATEGORY_TOKENS.length], alpha: index >= CATEGORY_TOKENS.length ? 0.2 : 0.38, muted: false };
+}
+
 /** Appearance of one stall when the map is coloured by price. */
 export function priceVisual(stall: PublicStallSummary, range: PriceRange | null): PriceVisual {
   if (stall.status !== "available" || !range) return { className: "bg-muted border-border opacity-60" };

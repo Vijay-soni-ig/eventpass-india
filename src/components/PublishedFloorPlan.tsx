@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/comp
 import { cn } from '@/lib/utils';
 import type { PublicFloorPlan, PublicStallSummary } from '@/hooks/usePublicExhibitions';
 import { ZoomableFloorPlanCanvas } from '@/components/floorplan/ZoomableFloorPlanCanvas';
+import { HallView3D } from '@/components/floorplan/hallView3dSupport';
 import {
   DEFAULT_VIEW,
   formatPrice,
@@ -22,6 +23,7 @@ import {
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
 import { FloorPlanElementsLayer } from '@/components/floorplan/FloorPlanElementShape';
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
+import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
 
 interface PublishedFloorPlanProps {
@@ -146,6 +148,17 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
+          view3d={visitor ? undefined : ({ resetToken, focus: focus3d }) => (
+            <HallView3D
+              floorPlan={floorPlan}
+              view={view}
+              selectedStallId={selectedStall?.id ?? null}
+              canSelect={(stall) => stall.status === 'available' || !!stall.exhibitor}
+              onSelectStall={setSelectedStall}
+              resetToken={resetToken}
+              focus={focus3d}
+            />
+          )}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
           {floorPlan.objects.map((object) => {
@@ -220,6 +233,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
                 {!visitor && <StallFacilities stall={selectedStall} />}
+                {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
               </div>
               <div className="text-right">
                 {visitor ? null : selectedStall.status === 'available' ? (

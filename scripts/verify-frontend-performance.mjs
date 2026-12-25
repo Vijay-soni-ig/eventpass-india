@@ -21,11 +21,16 @@ async function walk(dir) {
 const files = await walk(distDir);
 // assets/ocr holds the on-demand text reader (WebAssembly engine, worker, language data). It is never part of a page
 // load, so it is not counted against the initial-load budget.
-const isOnDemandOcr = (file) => file.split(/[\\/]/).slice(-3, -1).join("/") === "assets/ocr";
-const jsFiles = files.filter((file) => file.endsWith(".js") && !isOnDemandOcr(file));
+// assets/3d holds three.js, loaded only when someone opens a floor plan's 3D view: also out of the total, but it
+// still has to pass the per-file cap.
+const dirOf = (file) => file.split(/[\\/]/).slice(-3, -1).join("/");
+const isOnDemandOcr = (file) => dirOf(file) === "assets/ocr";
+const is3dEngine = (file) => dirOf(file) === "assets/3d";
+const cappedJsFiles = files.filter((file) => file.endsWith(".js") && !isOnDemandOcr(file));
+const jsFiles = cappedJsFiles.filter((file) => !is3dEngine(file));
 const cssFiles = files.filter((file) => file.endsWith(".css"));
 const sizes = new Map(await Promise.all(files.map(async (file) => [file, (await stat(file)).size])));
-const largestJs = [...jsFiles].sort((a, b) => sizes.get(b) - sizes.get(a))[0];
+const largestJs = [...cappedJsFiles].sort((a, b) => sizes.get(b) - sizes.get(a))[0];
 const totalJs = jsFiles.reduce((sum, file) => sum + sizes.get(file), 0);
 
 if (!largestJs) throw new Error("No frontend JavaScript assets were produced");
