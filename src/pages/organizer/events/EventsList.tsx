@@ -4,7 +4,7 @@ import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link, useNavigate } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
-import { Calendar, Copy, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Calendar, CalendarPlus, Copy, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +20,7 @@ import { useArchiveEvent, useDuplicateEvent, useEvents, usePublishEvent, useRest
 import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatShortDate } from "@/lib/dateFormat";
+import { RepeatDialog } from "@/components/organizer/RepeatDialog";
 
 const EVENT_TYPES = [
   ["EXHIBITION", "Exhibition"], ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
@@ -34,6 +35,7 @@ export default function EventsList() {
   const [searchInput, setSearchInput] = useState(""); const [search, setSearch] = useState(""); const [eventType, setEventType] = useState("all");
   const [status, setStatus] = useState("all"); const [sort, setSort] = useState("createdAt_desc");
   const [page, setPage] = useState(1); const [archived, setArchived] = useState(false);
+  const [repeatEvent, setRepeatEvent] = useState<{ id: string; title: string; startDate: string } | null>(null);
   // Search once typing pauses, not on every key.
   useEffect(() => {
     const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
@@ -157,6 +159,7 @@ export default function EventsList() {
             {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : "/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
             {!archived && canUpdate && !event.exhibition && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
             {!archived && canCreate && !event.exhibition && <Button variant="outline" size="sm" onClick={() => handleDuplicate(event.id, event.title)} disabled={duplicateEvent.isPending}><Copy className="mr-2 h-4 w-4" />Copy</Button>}
+            {!archived && canCreate && !event.exhibition && event.startDate && <Button variant="outline" size="sm" onClick={() => setRepeatEvent({ id: event.id, title: event.title, startDate: event.startDate!.slice(0, 10) })}><CalendarPlus className="mr-2 h-4 w-4" />Repeat</Button>}
             {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id, event.exhibition?.id)} disabled={restoreEvent.isPending || restoreExhibition.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
               : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id, event.exhibition?.id)} disabled={archiveEvent.isPending || archiveExhibition.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
           </div>
@@ -167,5 +170,6 @@ export default function EventsList() {
           <Button variant="outline" disabled={!data || page * data.pageSize >= data.total} onClick={() => setPage((value) => value + 1)}>Next</Button></div>
       </div>
     </>}
+    {repeatEvent && <RepeatDialog key={repeatEvent.id} source={{ kind: "event", id: repeatEvent.id }} name={repeatEvent.title} startDate={repeatEvent.startDate} open onOpenChange={(open) => { if (!open) setRepeatEvent(null); }} />}
   </div>;
 }

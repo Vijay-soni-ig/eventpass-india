@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
@@ -7,11 +8,14 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
 import { logAudit } from "../lib/audit";
 import { copyExhibitionInTx } from "../lib/exhibitionDuplicate";
+import { copyEventInTx, EVENT_COPY_INCLUDE } from "../lib/eventDuplicate";
+import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
 import { copyEndDate, copyName, repeatSchema } from "../lib/eventSeries";
 import {
   lockOrganizerForEntitlement,
   assertCanCreateExhibition,
   assertCanCreateStall,
+  assertCanCreateStandaloneEvent,
   EntitlementError,
   sendEntitlementError,
   logTrialConsumed,
@@ -30,7 +34,9 @@ router.post("/repeat", exhibitionMutationRateLimit, async (req, res) => {
   if (!(await isExhibitionCreationAllowed())) return res.status(403).json({ error: "New exhibition creation is temporarily disabled." });
   const parsed = repeatSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid request" });
-  const { exhibitionId, occurrences } = parsed.data;
+  if (parsed.data.eventId) return repeatStandaloneEvent(req, res, parsed.data.eventId);
+  const exhibitionId = parsed.data.exhibitionId!;
+  const { occurrences } = parsed.data;
 
   const organizerIds = await organizerIdsWithPermission(req.user!, "exhibition:create");
   const source = organizerIds.length
@@ -96,6 +102,76 @@ router.post("/repeat", exhibitionMutationRateLimit, async (req, res) => {
     throw err;
   }
 });
+
+/** The series an event is in, or a new one started with it (as its first date) when it is in none. */
+async function seriesForSource(tx: Prisma.TransactionClient, source: { eventId: string; organizerId: string; name: string }, userId: string) {
+  const existing = (await tx.eventSeriesEvent.findUnique({ where: { eventId: source.eventId }, select: { series: { select: { id: true, name: true } } } }))?.series ?? null;
+  if (existing) {
+    const position = ((await tx.eventSeriesEvent.aggregate({ where: { seriesId: existing.id }, _max: { position: true } }))._max.position ?? 0) + 1;
+    return { series: existing, position };
+  }
+  const series = await tx.eventSeries.create({ data: { organizerId: source.organizerId, name: source.name, createdByUserId: userId }, select: { id: true, name: true } });
+  await tx.eventSeriesEvent.create({ data: { seriesId: series.id, eventId: source.eventId, position: 0 } });
+  return { series, position: 1 };
+}
+
+/**
+ * "Repeat this event" for a standalone event (a weekly class, a monthly meetup, a show touring cities): one draft
+ * copy per date with the same page, settings and ticket types, every ticket sale window moved by the same number of
+ * days as the date, all in one series with the original. Each copy has its own capacity, orders and check-in.
+ */
+async function repeatStandaloneEvent(req: Request, res: Response, eventId: string) {
+  const parsed = repeatSchema.parse(req.body);
+  if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
+  const organizerIds = await organizerIdsWithPermission(req.user!, "event:create");
+  const source = organizerIds.length
+    ? await prisma.event.findFirst({ where: { id: eventId, organizerId: { in: organizerIds }, archivedAt: null }, include: EVENT_COPY_INCLUDE })
+    : null;
+  if (!source) return res.status(404).json({ error: "Event not found" });
+  if (source.eventType === "EXHIBITION" || source.exhibition) return res.status(400).json({ error: "This event is an exhibition. Repeat the exhibition instead." });
+  if (!source.startDate) return res.status(409).json({ error: "Set this event's date first, so the copies know how far to move ticket sales." });
+  const sourceStart = source.startDate;
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockOrganizerForEntitlement(tx, source.organizerId);
+      const { series, position: firstPosition } = await seriesForSource(tx, { eventId: source.id, organizerId: source.organizerId, name: parsed.name ?? source.title }, req.user!.id);
+      let position = firstPosition;
+      const created: Array<{ id: string; title: string; startDate: Date | null; city: string | null }> = [];
+      for (const occurrence of parsed.occurrences) {
+        await assertCanCreateStandaloneEvent(tx, source.organizerId);
+        const start = new Date(occurrence.startDate);
+        const city = occurrence.city?.trim() ? occurrence.city.trim() : source.city;
+        const copy = await copyEventInTx(tx, source, {
+          ownerId: req.user!.id,
+          title: copyName(source.title, source.city, city),
+          startDate: start,
+          endDate: copyEndDate(source, start),
+          city,
+          shiftMs: start.getTime() - sourceStart.getTime(),
+        });
+        await tx.eventSeriesEvent.create({ data: { seriesId: series.id, eventId: copy.id, position } });
+        position += 1;
+        created.push({ id: copy.id, title: copy.title, startDate: copy.startDate, city: copy.city });
+      }
+      return { series, created };
+    });
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "eventSeries.repeated",
+      entityType: "EventSeries",
+      entityId: result.series.id,
+      metadata: { sourceEventId: source.id, copies: result.created.length },
+    });
+    return res.status(201).json({ series: result.series, events: result.created });
+  } catch (err) {
+    if (err instanceof EntitlementError) {
+      await logEntitlementBlocked(source.organizerId, req.user!.id, err);
+      return sendEntitlementError(res, err);
+    }
+    throw err;
+  }
+}
 
 /** The series an event belongs to, with every date in it (any status), for the organizer's own management screen. */
 router.get("/for-event/:eventId", async (req, res) => {
