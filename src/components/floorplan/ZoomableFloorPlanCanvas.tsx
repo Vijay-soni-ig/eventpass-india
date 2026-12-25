@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Maximize, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { Footprints, Maximize, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
@@ -31,6 +31,8 @@ export interface View3DControls {
   /** Changes when the person presses "Reset view". */
   resetToken: number;
   focus: { x: number; y: number; token: number } | null;
+  /** Walking the aisles: switched from the toolbar, ended by the view itself on Esc. */
+  walk: { walking: boolean; onWalkingChange: (walking: boolean) => void };
 }
 
 export interface OverviewBox {
@@ -71,6 +73,11 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   const [resetToken, setResetToken] = useState(0);
   const offer3d = !!view3d && canUseWebGL();
   const in3d = offer3d && mode === "3d";
+  const [walkingState, setWalking] = useState(false);
+  const walking = in3d && walkingState;
+  useEffect(() => {
+    if (!in3d) setWalking(false);
+  }, [in3d]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -186,11 +193,18 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         )}
         {in3d ? (
           <>
-            <span className="text-xs text-muted-foreground">Drag to turn, pinch or scroll to zoom</span>
-            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setResetToken((t) => t + 1)}>
-              <RotateCcw className="w-3.5 h-3.5 mr-1" />
-              Reset view
+            <span className="text-xs text-muted-foreground">{walking ? "Arrow keys or the buttons to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
+            {/* One button that keeps its place (and keyboard focus) while its label switches. */}
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setWalking(!walking)}>
+              {walking ? <X className="w-3.5 h-3.5 mr-1" /> : <Footprints className="w-3.5 h-3.5 mr-1" />}
+              {walking ? "Stop walking" : "Walk the aisles"}
             </Button>
+            {!walking && (
+              <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setResetToken((t) => t + 1)}>
+                <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                Reset view
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -214,13 +228,11 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
 
       {in3d && view3d ? (
         <div
-          role="img"
-          aria-label="3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
           data-testid="floor-plan-3d"
           className="relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30"
           style={{ touchAction: "none" }}
         >
-          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>{view3d({ resetToken, focus: focus ?? null })}</Suspense>
+          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>{view3d({ resetToken, focus: focus ?? null, walk: { walking, onWalkingChange: setWalking } })}</Suspense>
         </div>
       ) : (
       <div className="relative">

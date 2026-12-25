@@ -148,7 +148,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
-          view3d={visitor ? undefined : ({ resetToken, focus: focus3d }) => (
+          view3d={visitor ? undefined : ({ resetToken, focus: focus3d, walk }) => (
             <HallView3D
               floorPlan={floorPlan}
               view={view}
@@ -157,6 +157,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               onSelectStall={setSelectedStall}
               resetToken={resetToken}
               focus={focus3d}
+              walk={walk}
             />
           )}
         >

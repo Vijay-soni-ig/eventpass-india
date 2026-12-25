@@ -86,6 +86,45 @@ const UP = new Vector3(0, 1, 0);
 const ROUTE_WIDTH = 0.45;
 /** Height of the approach view: high enough that the line of sight clears the 2.5 m walls across the aisle. */
 const APPROACH_HEIGHT = 13;
+/** Eye height while walking the aisles, in metres. */
+const EYE_HEIGHT = 1.6;
+/** Walking pace (a brisk walk, so a big hall does not take minutes) and with Shift held, in metres per second. */
+const WALK_SPEED = 2.5;
+const RUN_SPEED = 5;
+/** Turning speed with the keys or the on-screen buttons, in radians per second. */
+const TURN_SPEED = 1.8;
+/** How far a drag turns the view, in radians per pixel. */
+const LOOK_PER_PIXEL = 0.005;
+const MAX_PITCH = 0.6;
+
+/** What a walker is doing: where they stand, which way they look, and what keys or buttons they are holding. */
+interface WalkState {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  /** Takes a step from (x, z) by (dx, dz) and says where the walker ends up (stopped or slid by walls). */
+  move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number };
+  keys: Set<string>;
+  /** Held on-screen buttons: -1 back / 1 forward, -1 left / 1 right. */
+  pad: { move: number; turn: number };
+  last: number;
+  drag: { x: number; y: number } | null;
+}
+
+const KEY_FORWARD = new Set(["ArrowUp", "w", "W"]);
+const KEY_BACK = new Set(["ArrowDown", "s", "S"]);
+const KEY_LEFT = new Set(["ArrowLeft", "a", "A"]);
+const KEY_RIGHT = new Set(["ArrowRight", "d", "D"]);
+
+/** Keys pressed here belong to that control, not to the walk. */
+function typingIn(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  if (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return true;
+  // Widgets that use the arrow keys themselves keep them.
+  return typeof el.closest === "function" && !!el.closest('[role="listbox"],[role="menu"],[role="combobox"],[role="slider"],[role="radiogroup"],[role="tablist"],[role="option"]');
+}
 
 /** A flat strip of the given width along a polyline, lying just above the floor. */
 export function ribbonGeometry(points: Array<{ x: number; z: number }>, width: number, y: number): BufferGeometry {
@@ -309,10 +348,11 @@ export class HallRenderer {
   private frame = 0;
   private pointerDown: { x: number; y: number } | null = null;
   private disposed = false;
+  private walk: WalkState | null = null;
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly options: { animate: boolean; onSelect: (boothIndex: number) => void }
+    private readonly options: { animate: boolean; onSelect: (boothIndex: number) => void; onWalkEnd?: () => void }
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -363,11 +403,13 @@ export class HallRenderer {
 
   /** Back to the overview. */
   reset() {
+    this.endWalk(true);
     this.flyTo(this.overview().pos, this.overview().target, 0.7);
   }
 
   /** Fly to a hall point (metres). */
   focus(x: number, z: number) {
+    this.endWalk(true);
     this.flyTo(new Vector3(x, 9, z + 11), new Vector3(x, 0, z), 0.8);
   }
 
@@ -390,10 +432,44 @@ export class HallRenderer {
    * rather than at eye height: in a packed hall the neighbouring booths' walls would hide the stall otherwise.
    */
   lookFrom(from: { x: number; z: number }, at: { x: number; z: number }) {
+    this.endWalk(true);
     this.flyTo(new Vector3(from.x, APPROACH_HEIGHT, from.z), new Vector3(at.x, 1, at.z), 1.6);
   }
 
+  /**
+   * Walk the aisles: the camera comes down to eye height at `start`, facing `yaw` (0 = +z, growing towards +x).
+   * Arrow keys or W A S D walk and turn, Shift walks faster, a drag looks around, Esc stops. `move` keeps the
+   * walker out of booths and inside the hall.
+   */
+  startWalk(start: { x: number; z: number; yaw: number }, move: WalkState["move"]) {
+    if (!this.walk) {
+      window.addEventListener("keydown", this.onKeyDown);
+      window.addEventListener("keyup", this.onKeyUp);
+      window.addEventListener("blur", this.onBlur);
+    }
+    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null };
+    this.controls.enabled = false;
+    const eye = new Vector3(start.x, EYE_HEIGHT, start.z);
+    this.flyTo(eye, this.lookPoint(this.walk), 1.2);
+  }
+
+  /** Back from walking to the overview. */
+  stopWalk() {
+    if (!this.walk) return;
+    this.endWalk(false);
+    this.flyTo(this.overview().pos, this.overview().target, 1);
+  }
+
+  /** The on-screen walk buttons: move -1 back / 1 forward, turn -1 left / 1 right, 0 when released. */
+  setWalkInput(input: { move: number; turn: number }) {
+    if (!this.walk) return;
+    this.walk.pad = input;
+    this.walk.last = performance.now();
+    this.requestRender();
+  }
+
   dispose() {
+    this.endWalk(false);
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.cancelLabels?.();
@@ -409,6 +485,80 @@ export class HallRenderer {
     this.renderer.dispose();
     el.remove();
   }
+
+  private lookPoint(walk: WalkState): Vector3 {
+    const flat = Math.cos(walk.pitch);
+    return new Vector3(walk.x + Math.sin(walk.yaw) * flat, EYE_HEIGHT + Math.sin(walk.pitch), walk.z + Math.cos(walk.yaw) * flat);
+  }
+
+  /** Leaves walk mode; `notify` tells the page (the walk ended from here: Esc, or another camera request). */
+  private endWalk(notify: boolean) {
+    const walk = this.walk;
+    if (!walk) return;
+    window.removeEventListener("keydown", this.onKeyDown);
+    window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("blur", this.onBlur);
+    this.walk = null;
+    // The orbit target is where the walker was looking, so the flight out starts from the walker's view.
+    if (!this.flight) this.controls.target.copy(this.lookPoint(walk));
+    this.controls.enabled = true;
+    if (notify) this.options.onWalkEnd?.();
+  }
+
+  /** Moves and turns the walker for the keys and buttons held; true while anything is held. */
+  private stepWalk(walk: WalkState): boolean {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - walk.last) / 1000);
+    walk.last = now;
+    const has = (keys: Set<string>) => [...walk.keys].some((k) => keys.has(k));
+    const move = Math.max(-1, Math.min(1, (has(KEY_FORWARD) ? 1 : 0) - (has(KEY_BACK) ? 1 : 0) + walk.pad.move));
+    const turn = Math.max(-1, Math.min(1, (has(KEY_RIGHT) ? 1 : 0) - (has(KEY_LEFT) ? 1 : 0) + walk.pad.turn));
+    if (!move && !turn) return false;
+    // Turning right turns the heading away from +x (see startWalk).
+    walk.yaw -= turn * TURN_SPEED * dt;
+    if (move) {
+      const step = move * (walk.keys.has("Shift") ? RUN_SPEED : WALK_SPEED) * dt;
+      const next = walk.move(walk.x, walk.z, Math.sin(walk.yaw) * step, Math.cos(walk.yaw) * step);
+      walk.x = next.x;
+      walk.z = next.z;
+    }
+    return true;
+  }
+
+  private readonly onKeyDown = (event: KeyboardEvent) => {
+    const walk = this.walk;
+    if (!walk || event.ctrlKey || event.metaKey || event.altKey || typingIn(event.target)) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.stopWalk();
+      this.options.onWalkEnd?.();
+      return;
+    }
+    const used = KEY_FORWARD.has(event.key) || KEY_BACK.has(event.key) || KEY_LEFT.has(event.key) || KEY_RIGHT.has(event.key) || event.key === "Shift";
+    if (!used) return;
+    // Arrow keys would scroll the page otherwise.
+    event.preventDefault();
+    if (!walk.keys.has(event.key)) {
+      walk.keys.add(event.key);
+      walk.last = performance.now();
+      this.requestRender();
+    }
+  };
+
+  private readonly onKeyUp = (event: KeyboardEvent) => {
+    const walk = this.walk;
+    if (!walk) return;
+    walk.keys.delete(event.key);
+    // Releasing Shift before the letter leaves "W" or "w" held: drop both spellings.
+    if (event.key.length === 1) {
+      walk.keys.delete(event.key.toLowerCase());
+      walk.keys.delete(event.key.toUpperCase());
+    }
+  };
+
+  private readonly onBlur = () => {
+    this.walk?.keys.clear();
+  };
 
   /** A three-quarter view from the bottom of the plan, as close as fits the whole hall on screen. */
   private overview() {
@@ -442,7 +592,9 @@ export class HallRenderer {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
       this.setRise(1);
-      this.controls.update();
+      // While walking the orbit controls are off (they would hold the camera 3 m away from what it looks at).
+      if (this.walk) this.camera.lookAt(target);
+      else this.controls.update();
       this.requestRender();
       return;
     }
@@ -622,6 +774,7 @@ export class HallRenderer {
     this.frame = 0;
     let again = false;
     const f = this.flight;
+    const walk = this.walk;
     if (f) {
       const t = clamp01((performance.now() - f.start) / (f.duration * 1000));
       const e = easeInOut(t);
@@ -629,10 +782,18 @@ export class HallRenderer {
       this.controls.target.lerpVectors(f.fromTarget, f.toTarget, e);
       if (f.rise) this.setRise(f.riseFrom + (1 - f.riseFrom) * easeOut(clamp01((t - 0.15) / 0.85)));
       if (t >= 1) this.flight = null;
+      if (walk) {
+        this.camera.lookAt(this.controls.target);
+        walk.last = performance.now();
+      }
       again = true;
+    } else if (walk) {
+      if (this.stepWalk(walk)) again = true;
+      this.camera.position.set(walk.x, EYE_HEIGHT, walk.z);
+      this.camera.lookAt(this.lookPoint(walk));
     }
     // With damping the controls keep moving for a moment after a drag ends.
-    if (this.controls.update()) again = true;
+    if (!walk && this.controls.update()) again = true;
     this.renderer.render(this.world, this.camera);
     if (again) this.requestRender();
   };
@@ -651,11 +812,13 @@ export class HallRenderer {
 
   private readonly onPointerDown = (event: PointerEvent) => {
     this.pointerDown = { x: event.clientX, y: event.clientY };
+    if (this.walk) this.walk.drag = { x: event.clientX, y: event.clientY };
   };
 
   private readonly onPointerUp = (event: PointerEvent) => {
     const down = this.pointerDown;
     this.pointerDown = null;
+    if (this.walk) this.walk.drag = null;
     // A drag turns the hall; only a press without movement is a click.
     if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP_PX) return;
     const index = this.pick(event);
@@ -663,6 +826,15 @@ export class HallRenderer {
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {
+    const walk = this.walk;
+    if (walk?.drag && event.buttons) {
+      // Drag to look around, like grabbing the view: drag right to turn left, drag down to look up.
+      walk.yaw += (event.clientX - walk.drag.x) * LOOK_PER_PIXEL;
+      walk.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walk.pitch + (event.clientY - walk.drag.y) * LOOK_PER_PIXEL));
+      walk.drag = { x: event.clientX, y: event.clientY };
+      this.requestRender();
+      return;
+    }
     if (event.buttons || event.pointerType !== "mouse") return;
     const index = this.pick(event);
     this.renderer.domElement.style.cursor = index !== null && this.data?.booths[index]?.selectable ? "pointer" : "";

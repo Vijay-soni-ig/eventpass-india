@@ -219,7 +219,7 @@ export default function FloorPlanStallPicker({
           focus={focus}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          view3d={({ resetToken, focus: focus3d }) => (
+          view3d={({ resetToken, focus: focus3d, walk }) => (
             <HallView3D
               floorPlan={floorPlan}
               view={view}
@@ -235,6 +235,7 @@ export default function FloorPlanStallPicker({
               onSelectStall={setSelectedStall}
               resetToken={resetToken}
               focus={focus3d}
+              walk={walk}
               preview={preview && brand ? { ...brand, ...preview } : null}
             />
           )}
