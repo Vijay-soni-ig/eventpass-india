@@ -18,6 +18,7 @@ const PARTICIPANT_MODULES = ["PARTICIPANTS", "SPEAKERS", "SPONSORS", "PARTNERS",
  *   Exhibitors   applications to review, and every exhibitor
  *   Tickets      ticket types, prices and promo codes
  *   Attendees    who is coming
+ *   Schedule     sessions with times, rooms and speakers (offers to turn Sessions on)
  *   People       speakers, sponsors, partners, vendors and staff (only when switched on)
  *   Settings     modules, visibility, times, fees, search listing, venue spaces
  */
@@ -52,6 +53,7 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
       { label: "Attendees", to: `${base}/attendees`, show: can("booking:view") },
       { label: "Feedback", to: `${hub}/feedback`, show: can("event:view") },
     ] },
+    { label: "Schedule", children: [{ label: "Schedule", to: `${hub}/schedule`, show: can("event:view") }] },
     { label: "People", children: [{
       label: "People",
       to: `${hub}/participants`,
