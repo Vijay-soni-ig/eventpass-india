@@ -82,7 +82,7 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
  * What's picked so far: a line per ticket type, the group discount, the total and the way on to checkout.
  * Under the ticket list on phones; in the booking card beside the page on wide screens.
  */
-export function TicketOrderSummary({ eventId, tickets, groupDiscounts, basket, title = "Order summary", className = "rounded-xl bg-muted/50 p-4" }: {
+export function TicketOrderSummary({ eventId, tickets, groupDiscounts, basket, title = "Your order", className = "rounded-xl bg-muted/50 p-4" }: {
   eventId: string;
   tickets: PublicEventTicketType[];
   groupDiscounts?: GroupDiscountTier[];

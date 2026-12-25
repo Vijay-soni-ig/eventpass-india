@@ -86,6 +86,8 @@ const STAGE_CHIP_CLASS: Record<EventStage, string> = {
   soon: "bg-primary text-primary-foreground",
   info: "",
 };
+// Outline buttons on the dark cover, as on the other navy surfaces (How exhibitions work).
+const ON_COVER_BUTTON = "border-primary-foreground/30 text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand";
 // Tailwind needs whole class names: one column per fact on wide screens.
 const GLANCE_LG_COLS: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" };
 
@@ -264,12 +266,11 @@ export default function EventDetail() {
 
   // Wide screens: one card beside the page that books. It shows the price until tickets are picked, then the
   // order and the way to checkout. Phones get the same job from the bar at the bottom of the screen.
-  const refundUntil = !ended && event.refundCutoffHours != null ? refundUntilLabel(event, event.refundCutoffHours) : null;
-  const canPickHere = buyableTickets.some((ticket) => !ticket.seated);
+  // The refund date is in the facts strip, so it is not repeated here.
   const fromPrice = ticketsQuery.isLoading ? <Skeleton className="h-8 w-20" />
     : minTicket !== null ? <>{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</>
     : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet";
-  const bookingCard = !ended && (showEventTickets || registrationOpen || myTickets.length > 0) ? (
+  const bookingCard = !ended && ((showEventTickets && !ticketsQuery.isError) || registrationOpen || myTickets.length > 0) ? (
     <Card className="shadow-lg" data-testid="event-booking-card">
       <h2 className="sr-only">Book</h2>
       <CardContent className="space-y-4 p-5">
@@ -287,11 +288,9 @@ export default function EventDetail() {
               <p className="text-xs text-muted-foreground">{minTicket !== null ? "Tickets from" : "Tickets"}</p>
               <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</p>
             </div>
-            {canPickHere && <p className="text-sm text-muted-foreground">Pick tickets in the list. Your order shows here.</p>}
             <Button className="w-full gap-2" variant={myTickets.length > 0 ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>
           </>)}
-        {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Registration</Link></Button>}
-        {refundUntil && <p className="text-xs text-muted-foreground">Refunds {refundUntil.charAt(0).toLowerCase() + refundUntil.slice(1)}.</p>}
+        {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link></Button>}
       </CardContent>
     </Card>
   ) : null;
@@ -396,9 +395,10 @@ export default function EventDetail() {
                 interestedCount={event.interestedCount ?? 0}
                 linkedExhibitionId={data.linkedExhibitionId}
                 returnTo={canonicalPath}
+                buttonClassName={ON_COVER_BUTTON}
                 actions={<>
-                  <Button type="button" variant="outline" className="gap-2" onClick={shareEvent}><Share2 className="h-4 w-4" aria-hidden="true" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
-                  {!ended && event.startDate && <Button type="button" variant="outline" className="gap-2" onClick={addToCalendar}><CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
+                  <Button type="button" variant="outline" className={`gap-2 ${ON_COVER_BUTTON}`} onClick={shareEvent}><Share2 className="h-4 w-4" aria-hidden="true" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
+                  {!ended && event.startDate && <Button type="button" variant="outline" className={`gap-2 ${ON_COVER_BUTTON}`} onClick={addToCalendar}><CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
                 </>}
                 lead={!ended ? <EventCountdown startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} /> : undefined}
               />
