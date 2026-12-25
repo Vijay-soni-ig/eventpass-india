@@ -432,7 +432,7 @@ export default function EventDetail() {
             {exhibition && <>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
-              <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} /></div>
+              <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} timezone={event.timezone} /></div>
               <div id="gallery" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
             </>}
 
