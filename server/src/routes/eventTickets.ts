@@ -137,10 +137,10 @@ function validateSaleWindow(saleStartsAt?: string | null, saleEndsAt?: string | 
 router.get("/sale-alerts", async (req, res) => {
   const parsedQuery = z.object({ eventId: z.string().uuid() }).safeParse(req.query);
   if (!parsedQuery.success) return res.status(400).json({ error: "eventId is required" });
-  const access = await withTicketEventAccess(parsedQuery.data.eventId, req.user!, async () => ({ waiting: await countSaleAlertsWaiting(parsedQuery.data.eventId) }), false);
-  if (!access || access.kind === "event_not_found") return res.status(404).json({ error: "Event not found" });
-  if (access.kind === "module_disabled") return res.status(409).json({ error: "Ticketing module is not enabled for this event" });
-  return res.json(access.value);
+  // Any event the person may manage tickets for, exhibitions included (their tickets are managed on the exhibition screens).
+  const access = await withLockedEventAccess(parsedQuery.data.eventId, req.user!, "ticketType:manage", async (_tx, scope) => ({ waiting: await countSaleAlertsWaiting(scope.id) }));
+  if (!access) return res.status(404).json({ error: "Event not found" });
+  return res.json(access);
 });
 
 /** The whole hall for the organizer: every seat of the event with its state, who sits where, the ticket types and the stage. */

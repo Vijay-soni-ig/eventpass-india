@@ -140,3 +140,21 @@ test("sale alerts: a cancelled event drops its waiting list without emailing", a
   assert.equal(await prisma.eventSaleAlert.count({ where: { eventId } }), 0);
   assert.equal((await intentsFor(eventId, fan.userId)).length, 0);
 });
+
+test("sale alerts: an exhibition's organizer sees the waiting count too", async () => {
+  const organizer = await bootstrapOrganizer(baseUrl, "sale-alerts-expo", ts);
+  organizerIds.push(organizer.organizerId);
+  const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: organizer.firstExhibitionId }, select: { eventId: true } });
+  assert.ok(exhibition.eventId, "the exhibition has its event");
+  const eventId = exhibition.eventId;
+  const fan = await visitor("expo-fan");
+  await prisma.eventSaleAlert.create({ data: { eventId, userId: fan.userId } });
+  try {
+    const res = await fetch(`${baseUrl}/api/organizer/event-tickets/sale-alerts?eventId=${eventId}`, { headers: auth(organizer.token) });
+    assert.equal(res.status, 200);
+    assert.equal(((await res.json()) as { waiting: number }).waiting, 1);
+    assert.notEqual((await fetch(`${baseUrl}/api/organizer/event-tickets/sale-alerts?eventId=${eventId}`, { headers: auth(fan.token) })).status, 200);
+  } finally {
+    await prisma.eventSaleAlert.deleteMany({ where: { eventId } });
+  }
+});
