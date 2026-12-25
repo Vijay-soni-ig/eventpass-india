@@ -40,15 +40,16 @@ test.describe("Universal public Event", () => {
   test("the event page's section tabs stay in view and jump to a section", async ({ page }) => {
     await page.goto("/event/" + EVENT_ID);
     const tabs = page.getByRole("navigation", { name: "Event sections" });
-    await expect(tabs.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
-    await expect(tabs.getByRole("link", { name: "Organizer", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "About", exact: true })).toBeVisible();
+    // Only what a visitor needs: no tab for the organizer card.
+    await expect(tabs.getByRole("link", { name: "Organizer", exact: true })).toHaveCount(0);
 
-    await tabs.getByRole("link", { name: "Organizer", exact: true }).click();
-    await expect(page).toHaveURL(/#organizer$/);
-    await expect(tabs.getByRole("link", { name: "Organizer", exact: true })).toHaveAttribute("aria-current", "location");
+    await tabs.getByRole("link", { name: "Tickets", exact: true }).click();
+    await expect(page).toHaveURL(/#tickets$/);
+    await expect(tabs.getByRole("link", { name: "Tickets", exact: true })).toHaveAttribute("aria-current", "location");
     // Still on screen after the jump: the tabs stick under the header.
     await expect(tabs).toBeInViewport();
-    await expect(page.getByRole("heading", { name: "Organizer", exact: true })).toBeInViewport();
+    await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeInViewport();
   });
 
   test("the event page has a breadcrumb that leads back to the list and ends on the event", async ({ page }) => {

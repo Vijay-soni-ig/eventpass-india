@@ -12,17 +12,18 @@ import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
  * Pick tickets on the event page: how many of each type, a running total with the group discount, then on
  * to checkout with the choice. Seated types and anything not on sale are shown but picked at checkout.
  */
-export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnSale, basket, onChange }: {
+export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnSale, basket, onChange, summaryClassName }: {
   eventId: string;
   tickets: PublicEventTicketType[];
   groupDiscounts?: GroupDiscountTier[];
   paidNotOnSale: boolean;
   basket: Basket;
   onChange: (basket: Basket) => void;
+  /** Classes for the order summary under the list, such as hiding it where the page shows it elsewhere. */
+  summaryClassName?: string;
 }) {
   const summary = basketSummary(basket, tickets, groupDiscounts);
   const nextTier = nextGroupTier(groupDiscounts, summary.quantity);
-  const currency = tickets[0]?.currency ?? "INR";
   const setCount = (ticket: PublicEventTicketType, count: number) => onChange({ ...basket, [ticket.id]: Math.max(0, Math.min(count, maxPerOrderNow(ticket))) });
 
   return (
@@ -72,18 +73,36 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
         </p>
       )}
 
-      {summary.quantity > 0 && (
-        <div className="space-y-2 rounded-xl bg-muted/50 p-4" data-testid="picker-summary">
-          <h3 className="text-sm font-semibold">Order summary</h3>
-          {summary.lines.map(({ ticket, quantity }) => (
-            <div key={ticket.id} className="flex justify-between gap-3 text-sm"><span><span className="font-medium">{ticket.name}</span> × {quantity}</span><span>{ticketPrice(Number(ticket.price) * quantity, ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price) * quantity} />}</span></div>
-          ))}
-          {summary.tier && summary.discount > 0 && <div className="flex justify-between gap-3 text-sm text-success-ink"><span>{groupDiscountLabel(summary.tier)}</span><span>−{ticketPrice(summary.discount, currency)}</span></div>}
-          <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><span>Total</span><span>{ticketPrice(summary.total, currency)}{currency === "INR" && <ApproxPrice inr={summary.total} />}</span></div>
-          <p className="text-xs text-muted-foreground">Any fees are shown at checkout before you pay.</p>
-          <Button asChild className="mt-2 w-full gap-2" size="lg"><Link to={checkoutPath(eventId, basket)}><Ticket className="h-4 w-4" aria-hidden="true" />Continue to checkout</Link></Button>
-        </div>
-      )}
+      {summary.quantity > 0 && <div className={summaryClassName}><TicketOrderSummary eventId={eventId} tickets={tickets} groupDiscounts={groupDiscounts} basket={basket} /></div>}
+    </div>
+  );
+}
+
+/**
+ * What's picked so far: a line per ticket type, the group discount, the total and the way on to checkout.
+ * Under the ticket list on phones; in the booking card beside the page on wide screens.
+ */
+export function TicketOrderSummary({ eventId, tickets, groupDiscounts, basket, title = "Order summary", className = "rounded-xl bg-muted/50 p-4" }: {
+  eventId: string;
+  tickets: PublicEventTicketType[];
+  groupDiscounts?: GroupDiscountTier[];
+  basket: Basket;
+  title?: string;
+  className?: string;
+}) {
+  const summary = basketSummary(basket, tickets, groupDiscounts);
+  const currency = tickets[0]?.currency ?? "INR";
+  if (summary.quantity === 0) return null;
+  return (
+    <div className={`space-y-2 ${className}`} data-testid="picker-summary">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {summary.lines.map(({ ticket, quantity }) => (
+        <div key={ticket.id} className="flex justify-between gap-3 text-sm"><span><span className="font-medium">{ticket.name}</span> × {quantity}</span><span>{ticketPrice(Number(ticket.price) * quantity, ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price) * quantity} />}</span></div>
+      ))}
+      {summary.tier && summary.discount > 0 && <div className="flex justify-between gap-3 text-sm text-success-ink"><span>{groupDiscountLabel(summary.tier)}</span><span>−{ticketPrice(summary.discount, currency)}</span></div>}
+      <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><span>Total</span><span>{ticketPrice(summary.total, currency)}{currency === "INR" && <ApproxPrice inr={summary.total} />}</span></div>
+      <p className="text-xs text-muted-foreground">Any fees are shown at checkout before you pay.</p>
+      <Button asChild className="mt-2 w-full gap-2" size="lg"><Link to={checkoutPath(eventId, basket)}><Ticket className="h-4 w-4" aria-hidden="true" />Continue to checkout</Link></Button>
     </div>
   );
 }

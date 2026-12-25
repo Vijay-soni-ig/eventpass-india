@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Languages, Link2, Mail, MapPin, Monitor, Phone, Radio, RotateCcw, Share2, Tag, Ticket, UserCheck, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, Tag, Ticket, UserCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,18 +37,17 @@ import { SimilarEvents } from "@/components/events/SimilarEvents";
 import { EventSeriesDates } from "@/components/events/EventSeriesDates";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
-import { EventTicketPicker } from "@/components/events/EventTicketPicker";
+import { EventTicketPicker, TicketOrderSummary } from "@/components/events/EventTicketPicker";
 import { basketSummary, checkoutPath, ticketPrice } from "@/lib/eventTicketBasket";
 import { clampBasket, type Basket } from "@/lib/ticketOrderLines";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
-import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
-import { eventPhase } from "@/lib/eventCountdown";
+import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
 import { eventStage, saleOpensLabel, stageChipLabel, type EventStage } from "@/lib/eventStage";
 import { useMyEventTickets } from "@/hooks/useMyEventTickets";
 
@@ -120,7 +119,6 @@ export default function EventDetail() {
   // Applying to exhibit, the stall map's map/list switch and "find on map" from the exhibitor directory all live here,
   // so there is one event page for every kind of visitor (the old /exhibition/:id page now redirects to this one).
   const application = useExhibitorApplication(linkedExhibitionId);
-  const contact = useSiteContact();
   const [searchParams] = useSearchParams();
   const [floorPlanView, setFloorPlanView] = useState<"map" | "list">("map");
   const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
@@ -228,22 +226,22 @@ export default function EventDetail() {
     ...(showEventTickets ? [{ label: "Price", icon: <Tag className={glanceIcon} aria-hidden="true" />, value: ticketsQuery.isLoading ? <Skeleton className="h-6 w-16" /> : minTicket !== null ? <>{minTicket === 0 ? (maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}` : "Free") : `From ${ticketPrice(minTicket, minTicketCurrency)}`}{minTicketCurrency === "INR" && minTicket > 0 && <ApproxPrice inr={minTicket} />}</> : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet" }] : []),
     ...(event.languages && event.languages.length > 0 ? [{ label: "Language", icon: <Languages className={glanceIcon} aria-hidden="true" />, value: event.languages.map((language) => language.name).join(", ") }] : []),
     ...(event.ageLimit ? [{ label: "Age", icon: <UserCheck className={glanceIcon} aria-hidden="true" />, value: `${event.ageLimit}+`, extra: `${event.ageLimit} years and over` }] : []),
-    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
+    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
       : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#refund-policy" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
   ];
 
   // The section tabs, in page order. A section that renders nothing is left out by the nav itself.
   const hasSchedule = (exhibition?.schedules?.length ?? 0) > 0;
   const sections: EventSection[] = [
-    { id: "overview", label: "Overview" },
+    { id: "overview", label: "About" },
     ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
     ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
     ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
     ...(pin ? [{ id: "venue", label: "Venue" }] : []),
-    ...(exhibition ? [{ id: "stall-map", label: "Stalls" }, { id: "exhibitors", label: "Exhibitors" }, { id: "faq", label: "FAQ" }] : []),
-    { id: "refund-policy", label: "Refunds" },
-    { id: "organizer", label: "Organizer" },
+    ...(exhibition ? [{ id: "exhibitors", label: "Exhibitors" }] : []),
+    // FAQ and the refund policy are what a visitor checks before paying; one tab for both.
+    { id: (exhibition?.faqs?.length ?? 0) > 0 ? "faq" : "refund-policy", label: "Good to know" },
   ];
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
@@ -261,6 +259,43 @@ export default function EventDetail() {
       setShareState("idle");
     }
   };
+
+  const addToCalendar = () => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href });
+
+  // Wide screens: one card beside the page that books. It shows the price until tickets are picked, then the
+  // order and the way to checkout. Phones get the same job from the bar at the bottom of the screen.
+  const refundUntil = !ended && event.refundCutoffHours != null ? refundUntilLabel(event, event.refundCutoffHours) : null;
+  const canPickHere = buyableTickets.some((ticket) => !ticket.seated);
+  const fromPrice = ticketsQuery.isLoading ? <Skeleton className="h-8 w-20" />
+    : minTicket !== null ? <>{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</>
+    : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet";
+  const bookingCard = !ended && (showEventTickets || registrationOpen || myTickets.length > 0) ? (
+    <Card className="shadow-lg" data-testid="event-booking-card">
+      <h2 className="sr-only">Book</h2>
+      <CardContent className="space-y-4 p-5">
+        {myTickets.length > 0 && (
+          <div className="rounded-xl border border-success/30 bg-success/5 p-4">
+            <p className="text-xs font-medium text-success-ink">You're going</p>
+            <p className="font-display text-lg font-semibold">{myTickets.length} ticket{myTickets.length === 1 ? "" : "s"}</p>
+            <Button asChild variant="outline" className="mt-3 w-full gap-2"><Link to={myTicketsPath}>{ticketIcon}{holderCta}</Link></Button>
+          </div>
+        )}
+        {showEventTickets && !ticketsQuery.isError && (order.quantity > 0
+          ? <TicketOrderSummary eventId={event.id} tickets={catalog} groupDiscounts={ticketsQuery.data?.groupDiscounts} basket={basket} title="Your order" className="" />
+          : <>
+            <div>
+              <p className="text-xs text-muted-foreground">{minTicket !== null ? "Tickets from" : "Tickets"}</p>
+              <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</p>
+            </div>
+            {canPickHere && <p className="text-sm text-muted-foreground">Pick tickets in the list. Your order shows here.</p>}
+            <Button className="w-full gap-2" variant={myTickets.length > 0 ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>
+          </>)}
+        {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Registration</Link></Button>}
+        {refundUntil && <p className="text-xs text-muted-foreground">Refunds {refundUntil.charAt(0).toLowerCase() + refundUntil.slice(1)}.</p>}
+      </CardContent>
+    </Card>
+  ) : null;
+  const showAside = Boolean(bookingCard) || (isExhibition && !ended && application.canApply);
 
   const seoDescription = event.seoDescription?.trim() || event.description?.trim() || `${event.title} on ExhibitTix. Discover event details, dates, venue, organizer information and ticket availability.`;
   const canonicalPath = getPublicEventPath(event.id);
@@ -320,7 +355,7 @@ export default function EventDetail() {
     <StructuredData id="event-breadcrumb" data={breadcrumbStructuredData} />
     <Header />
     <main>
-      <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4 flex items-center justify-between gap-3">
+      <section className="bg-secondary/30 py-3"><div className="container mx-auto px-4">
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="min-h-11 flex-nowrap">
             {crumbs.map((crumb, index) => (
@@ -332,9 +367,6 @@ export default function EventDetail() {
             <BreadcrumbItem className="hidden min-w-0 sm:inline-flex"><BreadcrumbPage className="truncate">{event.title}</BreadcrumbPage></BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={shareEvent} className="gap-2" aria-label="Share event"><Share2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
-        </div>
       </div></section>
 
       {/* Hero: the cover, full width, with what a visitor needs to decide laid over it. */}
@@ -358,6 +390,19 @@ export default function EventDetail() {
               <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by <span className="font-medium text-on-brand">{event.organizer.name}</span>
               {event.organizer.verified && <span className="inline-flex items-center gap-1 font-medium text-on-brand" data-testid="organizer-verified"><BadgeCheck className="h-4 w-4" aria-hidden="true" />Verified organizer</span>}
             </p>
+            <div className="mt-6 text-on-brand/85">
+              <EventSocialProof
+                eventId={event.id}
+                interestedCount={event.interestedCount ?? 0}
+                linkedExhibitionId={data.linkedExhibitionId}
+                returnTo={canonicalPath}
+                actions={<>
+                  <Button type="button" variant="outline" className="gap-2" onClick={shareEvent}><Share2 className="h-4 w-4" aria-hidden="true" />{shareState === "copied" ? "Link copied" : shareState === "shared" ? "Shared" : "Share"}</Button>
+                  {!ended && event.startDate && <Button type="button" variant="outline" className="gap-2" onClick={addToCalendar}><CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
+                </>}
+                lead={!ended ? <EventCountdown startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} /> : undefined}
+              />
+            </div>
           </div>
           {heroAction && <div className="hidden w-full max-w-sm shrink-0 rounded-2xl bg-card p-5 text-card-foreground shadow-xl lg:block" data-testid={heroAction.testId}>
             <p className="text-xs font-medium text-muted-foreground">{heroAction.kicker}</p>
@@ -409,11 +454,8 @@ export default function EventDetail() {
             </div>
           </div>
         )}
-        <EventSocialProof eventId={event.id} interestedCount={event.interestedCount ?? 0} followerCount={event.organizer.followerCount} linkedExhibitionId={data.linkedExhibitionId} returnTo={canonicalPath} />
-        {!ended && <EventCountdown className="mt-5" startDate={event.startDate} endDate={event.endDate} startTime={event.startTime} endTime={event.endTime} timezone={event.timezone} />}
-
-        <div className="grid lg:grid-cols-3 gap-8 mt-8">
-          <div className="lg:col-span-2 space-y-8">
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
             <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
 
             <div id="tickets" className="scroll-mt-44 empty:hidden">
@@ -424,7 +466,7 @@ export default function EventDetail() {
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0
                   ? <p className="text-sm text-muted-foreground">{ticketsQuery.data.nextSaleStartsAt ? `Sales open ${saleOpensLabel(ticketsQuery.data.nextSaleStartsAt, event.timezone)}.` : "Ticket sales are not available yet."}</p>
-                  : <EventTicketPicker eventId={event.id} tickets={ticketsQuery.data.ticketTypes} groupDiscounts={ticketsQuery.data.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} />}
+                  : <EventTicketPicker eventId={event.id} tickets={ticketsQuery.data.ticketTypes} groupDiscounts={ticketsQuery.data.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} summaryClassName="lg:hidden" />}
               </CardContent>
             </Card>}
             </div>
@@ -510,36 +552,13 @@ export default function EventDetail() {
               {event.category?.id && event.genre && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?categoryId=${encodeURIComponent(event.category.id)}&genreId=${encodeURIComponent(event.genre.id)}`}>{event.genre.name} events</Link>}
               <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to="/events">Browse all events</Link>
             </div></CardContent></Card>
+            <div className="flex justify-center lg:justify-start"><ReportEventButton eventId={event.id} returnTo={canonicalPath} /></div>
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-48 lg:self-start">
-            <Card><CardHeader><CardTitle as="h2">{ended ? "Event details" : "Plan your visit"}</CardTitle></CardHeader><CardContent className="space-y-3">
-            {showEventTickets && minTicket !== null && (
-              <div className="rounded-xl bg-muted/50 p-4">
-                <p className="text-xs text-muted-foreground">Tickets from</p>
-                <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</p>
-              </div>
-            )}
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
-              <li className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}</li>
-              <li className="flex gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> : <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</li>
-            </ul>
-            {showEventTickets && <Button className="w-full gap-2" asChild><Link to={`/event/${event.id}/tickets`}><Ticket className="w-4 h-4" aria-hidden="true" />{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
-            {!ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION") && <Button variant={ticketingEnabled ? "ghost" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="w-4 h-4" />Registration</Link></Button>}
-            {!ended && event.startDate && <Button variant="ghost" className="w-full gap-2" onClick={() => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href })}><CalendarPlus className="w-4 h-4" />Add to calendar</Button>}
-            <Button variant="ghost" className="w-full gap-2" onClick={shareEvent}><Link2 className="w-4 h-4" />{shareState === "copied" ? "Link copied" : "Share event"}</Button>
-            {!ended && <p className="text-xs text-muted-foreground text-center">Availability is checked from the published event catalog.</p>}
-            <div className="flex justify-center"><ReportEventButton eventId={event.id} returnTo={canonicalPath} /></div>
-          </CardContent></Card>
+          {showAside && <aside className="space-y-4 lg:sticky lg:top-48 lg:self-start">
+            {bookingCard && <div className="hidden lg:block">{bookingCard}</div>}
             {isExhibition && !ended && application.canApply && <ExhibitorApplyCard application={application} />}
-            <Card className="p-4">
-              <h4 className="mb-3 font-semibold">Need help?</h4>
-              <div className="space-y-2">
-                {contact.supportPhone && <a href={telHref(contact.supportPhone)} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><Phone className="h-4 w-4" aria-hidden="true" />{contact.supportPhone}</a>}
-                <a href={`mailto:${contact.supportEmail}`} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><Mail className="h-4 w-4" aria-hidden="true" />{contact.supportEmail}</a>
-              </div>
-            </Card>
-          </aside>
+          </aside>}
         </div>
         {!ended && <div className="mt-14 border-t border-border/60 pt-10 empty:hidden"><EventSeriesDates eventId={event.id} /></div>}
         {exhibition && (
@@ -560,7 +579,7 @@ export default function EventDetail() {
           </p>
         )}
       </section>
-      {/* Phones: keep the primary action reachable without scrolling to "Plan your visit". */}
+      {/* Phones: the booking card's job, kept reachable at the bottom of the screen. */}
       {((ticketingEnabled && !ticketsQuery.isError) || myTickets.length > 0) && (
         <div
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-4 pt-3 shadow-lg backdrop-blur-md lg:hidden"

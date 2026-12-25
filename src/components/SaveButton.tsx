@@ -13,6 +13,8 @@ interface SaveButtonProps {
   quiet?: boolean;
   /** Compact circular icon button (event card) vs a labeled button (event detail). */
   iconOnly?: boolean;
+  /** Outline style, to sit beside other outline actions (the event page's hero). */
+  outline?: boolean;
 }
 
 // Phase 23.3 — reuses the exact FollowButton pattern (redirect-to-auth when
@@ -20,7 +22,7 @@ interface SaveButtonProps {
 // event save/unsave. A distinct Bookmark icon (not Heart, which Follow
 // already uses) keeps the two independent actions visually distinguishable
 // when both appear on the same event-detail page.
-export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = false }: SaveButtonProps) {
+export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = false, outline = false }: SaveButtonProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state } = useSaveState(exhibitionId, !!user);
@@ -81,7 +83,7 @@ export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = f
 
   return (
     <Button
-      variant={quiet ? "ghost" : saved ? "outline" : "default"}
+      variant={outline ? (saved ? "secondary" : "outline") : quiet ? "ghost" : saved ? "outline" : "default"}
       size={quiet ? "sm" : undefined}
       className="gap-2"
       onClick={handleClick}

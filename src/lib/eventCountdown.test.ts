@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventPhase, splitCountdown, zonedInstant } from "./eventCountdown";
+import { eventPhase, refundUntilLabel, splitCountdown, startsInLabel, zonedInstant } from "./eventCountdown";
 
 describe("zonedInstant", () => {
   it("reads the wall clock in the event's timezone (IST is UTC+5:30)", () => {
@@ -43,5 +43,31 @@ describe("splitCountdown", () => {
   it("splits into days, hours, minutes, seconds", () => {
     expect(splitCountdown(((3 * 24 + 4) * 3600 + 12 * 60 + 9) * 1000)).toEqual({ days: 3, hours: 4, minutes: 12, seconds: 9 });
     expect(splitCountdown(-5)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  });
+});
+
+describe("startsInLabel", () => {
+  const H = 3_600_000;
+  it("reads in days, then hours and minutes, then minutes", () => {
+    expect(startsInLabel(55 * 24 * H + 5 * H)).toBe("Starts in 55 days");
+    expect(startsInLabel(24 * H)).toBe("Starts in 1 day");
+    expect(startsInLabel(3 * H + 20 * 60_000)).toBe("Starts in 3 hours and 20 minutes");
+    expect(startsInLabel(H)).toBe("Starts in 1 hour");
+    expect(startsInLabel(12 * 60_000 + 30_000)).toBe("Starts in 12 minutes");
+    expect(startsInLabel(10_000)).toBe("Starts in 1 minute");
+  });
+});
+
+describe("refundUntilLabel", () => {
+  it("a cutoff at midnight runs through the day before", () => {
+    expect(refundUntilLabel({ startDate: "2027-02-19", timezone: "Asia/Kolkata" }, 7 * 24)).toBe("Until 11 Feb");
+  });
+  it("a cutoff during the day keeps its time, in the event's timezone", () => {
+    expect(refundUntilLabel({ startDate: "2027-02-19", startTime: "10:00", timezone: "Asia/Kolkata" }, 48)).toBe("Until 17 Feb, 10:00 AM");
+    expect(refundUntilLabel({ startDate: "2027-02-19", startTime: "10:00", timezone: "Asia/Kolkata" }, 6)).toBe("Until 19 Feb, 4:00 AM");
+  });
+  it("no cutoff, or no date", () => {
+    expect(refundUntilLabel({ startDate: "2027-02-19" }, 0)).toBe("Until it starts");
+    expect(refundUntilLabel({ startDate: null }, 24)).toBeNull();
   });
 });
