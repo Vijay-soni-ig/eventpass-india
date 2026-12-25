@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ANALYTICS_CONSENT_KEY, isAnalyticsBlockedPath, readAnalyticsConsent, saveAnalyticsConsent } from "./analyticsConsent";
+import { ANALYTICS_CONSENT_KEY, COOKIE_SETTINGS_EVENT, isAnalyticsBlockedPath, openCookieSettings, readAnalyticsConsent, saveAnalyticsConsent } from "./analyticsConsent";
 
 function installStorage() {
   const data = new Map<string, string>();
@@ -43,6 +43,14 @@ describe("analytics consent", () => {
     expect(loads).toBe(1);
     saveAnalyticsConsent(null);
     expect(readAnalyticsConsent()).toBeNull();
+  });
+
+  it("Cookie settings asks the notice to open again", () => {
+    const fired: string[] = [];
+    const w = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    w.dispatchEvent = (event: Event) => { fired.push(event.type); return true; };
+    openCookieSettings();
+    expect(fired).toEqual([COOKIE_SETTINGS_EVENT]);
   });
 });
 
