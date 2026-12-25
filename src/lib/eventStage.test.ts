@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventStage, stageChipLabel } from "./eventStage";
+import { eventStage, saleOpensLabel, stageChipLabel } from "./eventStage";
 
 const onSale = { soldOut: false, buyable: true };
 
@@ -29,6 +29,15 @@ describe("eventStage", () => {
     expect(eventStage({ ended: false, phase: "upcoming", ticketing: true, tickets: undefined })).toBe("info");
     expect(eventStage({ ended: false, phase: "upcoming", ticketing: true, tickets: [] })).toBe("info");
     expect(eventStage({ ended: false, phase: "unknown", ticketing: true, tickets: [{ soldOut: false, buyable: false }] })).toBe("info");
+  });
+
+  it("is coming soon while nothing is on sale and a sale start is set", () => {
+    const soon = "2027-02-01T04:30:00.000Z";
+    expect(eventStage({ ended: false, phase: "upcoming", ticketing: true, tickets: [], nextSaleStartsAt: soon })).toBe("soon");
+    expect(eventStage({ ended: false, phase: "upcoming", ticketing: true, tickets: [{ soldOut: true, buyable: true }], nextSaleStartsAt: soon })).toBe("soon");
+    // Something already on sale wins over a later sale.
+    expect(eventStage({ ended: false, phase: "upcoming", ticketing: true, tickets: [onSale], nextSaleStartsAt: soon })).toBe("onsale");
+    expect(stageChipLabel("soon", saleOpensLabel(soon, "Asia/Kolkata"))).toMatch(/^Sales open 1 Feb,? 10:00\s?(am|AM)$/u);
   });
 
   it("labels the chip for every stage that has one", () => {

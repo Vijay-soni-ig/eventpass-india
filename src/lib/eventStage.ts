@@ -17,6 +17,8 @@ export type EventStage =
   | "onsale"
   /** Tickets were listed, and every one is sold out. */
   | "soldout"
+  /** Nothing on sale yet, and a sale start is set. */
+  | "soon"
   /** No ticket sale on this page (registration only, or tickets not on sale yet). */
   | "info";
 
@@ -33,18 +35,33 @@ export function eventStage(input: {
   ticketing: boolean;
   /** undefined while the ticket list is loading or failed. */
   tickets: StageTicket[] | undefined;
+  /** When the next ticket type goes on sale (from the ticket list), if one is still ahead. */
+  nextSaleStartsAt?: string | null;
 }): EventStage {
   if (input.ended || input.phase === "ended") return "ended";
   if (input.phase === "live") return "live";
-  if (!input.ticketing || !input.tickets || input.tickets.length === 0) return "info";
+  if (!input.ticketing || !input.tickets) return "info";
   const onSale = input.tickets.filter((ticket) => !ticket.soldOut && ticket.buyable);
+  if (onSale.length === 0 && input.nextSaleStartsAt) return "soon";
+  if (input.tickets.length === 0) return "info";
   if (onSale.length === 0) return input.tickets.every((ticket) => ticket.soldOut) ? "soldout" : "info";
   return onSale.some((ticket) => ticket.lowStock) ? "few" : "onsale";
 }
 
+/** "1 Feb, 10:00 AM" in the event's own timezone. */
+export function saleOpensLabel(iso: string, timeZone?: string | null): string {
+  const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true };
+  try {
+    return new Date(iso).toLocaleString("en-IN", { ...options, timeZone: timeZone || "Asia/Kolkata" });
+  } catch {
+    return new Date(iso).toLocaleString("en-IN", { ...options, timeZone: "Asia/Kolkata" });
+  }
+}
+
 /** The words on the hero's status chip, or null when the stage needs none. */
-export function stageChipLabel(stage: EventStage): string | null {
+export function stageChipLabel(stage: EventStage, salesOpen?: string): string | null {
   switch (stage) {
+    case "soon": return salesOpen ? `Sales open ${salesOpen}` : "Coming soon";
     case "ended": return "Ended";
     case "live": return "Happening now";
     case "few": return "Filling fast";

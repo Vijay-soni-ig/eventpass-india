@@ -1877,6 +1877,8 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
       /** "N or more tickets, X% off", applied automatically at checkout. */
       groupDiscounts: await listGroupTiers(prisma, event.id),
+      /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
+      nextSaleStartsAt: await nextSaleStart(event.id),
       ...(await paymentFields(event.organizerId)),
     });
   }
@@ -1927,9 +1929,21 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     checkoutQuestions: await listCheckoutQuestions(prisma, event.id),
     /** "N or more tickets, X% off", applied automatically at checkout. */
     groupDiscounts: await listGroupTiers(prisma, event.id),
+    /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
+    nextSaleStartsAt: await nextSaleStart(event.id),
     ...(await paymentFields(event.organizerId)),
   });
 });
+
+/** The earliest sale start still ahead among the event's active ticket types, or null. */
+async function nextSaleStart(eventId: string) {
+  const next = await prisma.eventTicketType.findFirst({
+    where: { eventId, status: "ACTIVE", saleStartsAt: { gt: new Date() } },
+    orderBy: { saleStartsAt: "asc" },
+    select: { saleStartsAt: true },
+  });
+  return next?.saleStartsAt ?? null;
+}
 
 /**
  * How buyers can pay this organizer, and whether paid tickets can be bought at all. With no
