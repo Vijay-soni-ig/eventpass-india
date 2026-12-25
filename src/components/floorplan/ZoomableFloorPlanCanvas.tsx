@@ -25,6 +25,9 @@ interface ZoomableFloorPlanCanvasProps {
   /** Controls 2D / 3D from the page (e.g. a "see it in 3D" button); otherwise the switch keeps its own state. */
   viewMode?: "2d" | "3d";
   onViewModeChange?: (mode: "2d" | "3d") => void;
+  /** Controls walking from the page (e.g. "Walk my route"); otherwise the toolbar keeps its own state. */
+  walking?: boolean;
+  onWalkingChange?: (walking: boolean) => void;
 }
 
 export interface View3DControls {
@@ -63,7 +66,7 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange }: ZoomableFloorPlanCanvasProps) {
   const [ownMode, setOwnMode] = useState<"2d" | "3d">("2d");
   const mode = viewMode ?? ownMode;
   const setMode = (next: "2d" | "3d") => {
@@ -73,11 +76,18 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   const [resetToken, setResetToken] = useState(0);
   const offer3d = !!view3d && canUseWebGL();
   const in3d = offer3d && mode === "3d";
-  const [walkingState, setWalking] = useState(false);
-  const walking = in3d && walkingState;
+  const [ownWalking, setOwnWalking] = useState(false);
+  const walking = in3d && (walkingProp ?? ownWalking);
+  const setWalking = useCallback(
+    (next: boolean) => {
+      setOwnWalking(next);
+      onWalkingChange?.(next);
+    },
+    [onWalkingChange]
+  );
   useEffect(() => {
-    if (!in3d) setWalking(false);
-  }, [in3d]);
+    if (!in3d && (walkingProp ?? ownWalking)) setWalking(false);
+  }, [in3d, walkingProp, ownWalking, setWalking]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);

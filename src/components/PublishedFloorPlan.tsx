@@ -22,9 +22,14 @@ import {
 } from '@/components/floorplan/floorPlanView';
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
 import { FloorPlanElementsLayer } from '@/components/floorplan/FloorPlanElementShape';
+import { ELEMENT_LAYER_Z_INDEX } from '@/components/floorplan/floorPlanElements';
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
+import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
+import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
+import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
+import { MAX_ROUTE_STOPS, toggleRouteStop, useMyRoute, writeRoute } from '@/lib/myRoute';
 
 interface PublishedFloorPlanProps {
   floorPlan: PublicFloorPlan;
@@ -43,9 +48,12 @@ interface PublishedFloorPlanProps {
   visitor?: boolean;
   /** Leave out the "Floor Plan" heading when the page already names the section. */
   hideTitle?: boolean;
+  /** On the visitor's map, the exhibition whose "My route" is shown (the served plan does not carry it). */
+  exhibitionId?: string;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
+const NO_STOPS: string[] = [];
 
 function toNumber(value: string | number): number {
   return typeof value === 'number' ? value : Number(value);
@@ -61,12 +69,28 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
+  // The visitor's own route through the hall, kept in this browser.
+  const routeKey = visitor ? exhibitionId ?? null : null;
+  const routeIds = useMyRoute(routeKey);
+  const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS);
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
+  const [walking, setWalking] = useState(false);
+  const [touring, setTouring] = useState(false);
+  const changeWalking = (next: boolean) => {
+    setWalking(next);
+    if (!next) setTouring(false);
+  };
+  const walkRoute = () => {
+    setTouring(true);
+    setViewMode('3d');
+    setWalking(true);
+  };
 
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
@@ -148,20 +172,39 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
-          view3d={visitor ? undefined : ({ resetToken, focus: focus3d, walk }) => (
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          walking={walking}
+          onWalkingChange={changeWalking}
+          view3d={({ resetToken, focus: focus3d, walk }) => (
             <HallView3D
               floorPlan={floorPlan}
               view={view}
+              visitor={visitor}
               selectedStallId={selectedStall?.id ?? null}
-              canSelect={(stall) => stall.status === 'available' || !!stall.exhibitor}
+              canSelect={(stall) => (visitor ? !!stall.exhibitor : stall.status === 'available' || !!stall.exhibitor)}
               onSelectStall={setSelectedStall}
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
+              plannedRoute={planned ? { points: planned.route.points, stallIds: planned.stops.map((stall) => stall.id) } : null}
+              tourRoute={touring}
             />
           )}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
+          {planned && planned.canvasPoints.length > 1 && (
+            // The walk through the aisles, under the stalls and above the plan's printed elements.
+            <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" width={canvasWidth} height={canvasHeight} style={{ zIndex: ELEMENT_LAYER_Z_INDEX + 1 }}>
+              <polyline
+                points={planned.canvasPoints.map((p) => `${p.x},${p.y}`).join(' ')}
+                className="fill-none stroke-primary"
+                strokeWidth={Math.max(2, Math.min(canvasWidth, canvasHeight) / 200)}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
           {floorPlan.objects.map((object) => {
             const stall = object.stall;
             const isAvailable = !visitor && stall.status === 'available';
@@ -188,9 +231,18 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     }}
                     onClick={() => (isAvailable || stall.exhibitor) && visible && setSelectedStall(stall)}
                     disabled={!(isAvailable || stall.exhibitor) || !visible}
-                    aria-label={visitor ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}` : stallAriaLabel(stall, isAvailable)}
+                    aria-label={
+                      visitor
+                        ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}${planned?.numberOf.has(stall.id) ? `, stop ${planned.numberOf.get(stall.id)} on my route` : ""}`
+                        : stallAriaLabel(stall, isAvailable)
+                    }
                     aria-pressed={selectedStall?.id === stall.id}
                   >
+                    {planned?.numberOf.has(stall.id) && (
+                      <span className="absolute -left-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground" aria-hidden="true">
+                        {planned.numberOf.get(stall.id)}
+                      </span>
+                    )}
                     {object.labelVisible && (
                       <span className="flex min-w-0 flex-col items-center px-1 leading-tight">
                         <span className="text-xs font-medium text-foreground truncate max-w-full">{stall.code ?? stall.stallType}</span>
@@ -213,6 +265,16 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             );
           })}
         </ZoomableFloorPlanCanvas>
+
+        {routeKey && (
+          <MyRoutePanel
+            planned={planned}
+            elsewhereOnly={planned ? 0 : routeIds.length}
+            onRemove={(stallId) => toggleRouteStop(routeKey, stallId)}
+            onClear={() => writeRoute(routeKey, [])}
+            onWalk={canUseWebGL() ? walkRoute : undefined}
+          />
+        )}
 
         {!visitor && <StallCompare
           stalls={compared}
@@ -247,6 +309,23 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 ) : null}
               </div>
             </div>
+
+            {routeKey && selectedStall.exhibitor && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 w-full"
+                aria-pressed={routeIds.includes(selectedStall.id)}
+                disabled={!routeIds.includes(selectedStall.id) && routeIds.length >= MAX_ROUTE_STOPS}
+                onClick={() => toggleRouteStop(routeKey, selectedStall.id)}
+              >
+                {routeIds.includes(selectedStall.id)
+                  ? "Remove from my route"
+                  : routeIds.length >= MAX_ROUTE_STOPS
+                    ? `${MAX_ROUTE_STOPS} stops already`
+                    : "Add to my route"}
+              </Button>
+            )}
 
             {!visitor && selectedStall.status === 'available' && (
             <>

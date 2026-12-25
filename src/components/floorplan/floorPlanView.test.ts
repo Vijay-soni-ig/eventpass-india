@@ -12,6 +12,7 @@ import {
   stallMatchesFilters,
   stallTone,
   UNBOOKABLE_TONE,
+  visitorTone,
   toggleCompare,
   type MapView,
 } from "./floorPlanView";
@@ -183,5 +184,9 @@ describe("stall colours for the 3D hall", () => {
     expect(UNBOOKABLE_TONE).toEqual({ token: "--muted", alpha: 1, muted: true });
     expect(stallTone(s("available"), { ...DEFAULT_VIEW, mode: "type" }, range, [])).toMatchObject({ token: "--warning" });
     expect(stallTone(s("available", { zone: "B" }), { ...DEFAULT_VIEW, mode: "zone" }, range, ["A", "B"])).toMatchObject({ token: "--info" });
+  });
+  it("on the visitor's map shows who is where: occupied stalls in the primary tint, empty ones muted", () => {
+    expect(visitorTone(s("sold", { exhibitor: { name: "Acme" } }))).toEqual({ token: "--primary", alpha: 0.1, muted: false });
+    expect(visitorTone(s("available"))).toBe(UNBOOKABLE_TONE);
   });
 });

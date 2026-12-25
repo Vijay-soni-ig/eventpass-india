@@ -210,6 +210,11 @@ const STATUS_TOKEN: Record<string, string> = { available: "--success", reserved:
 // Stalls that can no longer be booked: the muted surface, like "bg-muted opacity-60" on the 2D map.
 export const UNBOOKABLE_TONE: StallTone = { token: "--muted", alpha: 1, muted: true };
 
+/** The visitor's map: who is where, like VISITOR_STALL_CLASSES (occupied "bg-primary/10", empty a plain card). */
+export function visitorTone(stall: PublicStallSummary): StallTone {
+  return stall.exhibitor ? { token: "--primary", alpha: 0.1, muted: false } : UNBOOKABLE_TONE;
+}
+
 export function stallTone(stall: PublicStallSummary, view: MapView, range: PriceRange | null, zones: string[]): StallTone {
   if (view.mode === "status") return { token: STATUS_TOKEN[stall.status] ?? "--muted-foreground", alpha: 0.2, muted: stall.status === "sold" };
   if (stall.status !== "available") return UNBOOKABLE_TONE;
