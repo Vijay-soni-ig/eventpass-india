@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
 
-export interface MyEventTicket { id: string; eventId: string; status: "ACTIVE" | "USED" | "CANCELLED" | "REFUNDED"; ticketTypeName: string }
+export interface MyEventTicket { id: string; eventId: string; status: "ACTIVE" | "USED" | "CANCELLED" | "REFUNDED"; ticketTypeName: string; orderStatus?: string }
 
-/** The signed-in visitor's tickets for one event that still count (not cancelled or refunded). Empty when signed out. */
+/** The signed-in visitor's tickets for one event that still count: not cancelled or refunded, and not on an order still waiting for payment. Empty when signed out. */
 export function useMyEventTickets(eventId: string | undefined) {
   const { user } = useAuth();
   const query = useQuery({
@@ -14,5 +14,5 @@ export function useMyEventTickets(eventId: string | undefined) {
     staleTime: 60 * 1000,
     retry: false,
   });
-  return (query.data ?? []).filter((ticket) => ticket.status === "ACTIVE" || ticket.status === "USED");
+  return (query.data ?? []).filter((ticket) => (ticket.status === "ACTIVE" || ticket.status === "USED") && ticket.orderStatus !== "PAYMENT_PENDING");
 }

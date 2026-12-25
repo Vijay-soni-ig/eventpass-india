@@ -42,7 +42,9 @@ export function eventStage(input: {
   if (input.phase === "live") return "live";
   if (!input.ticketing || !input.tickets) return "info";
   const onSale = input.tickets.filter((ticket) => !ticket.soldOut && ticket.buyable);
-  if (onSale.length === 0 && input.nextSaleStartsAt) return "soon";
+  // Listed tickets held back only until the organizer can be paid are not "coming soon".
+  const heldBack = input.tickets.some((ticket) => !ticket.soldOut && !ticket.buyable);
+  if (onSale.length === 0 && input.nextSaleStartsAt && !heldBack) return "soon";
   if (input.tickets.length === 0) return "info";
   if (onSale.length === 0) return input.tickets.every((ticket) => ticket.soldOut) ? "soldout" : "info";
   return onSale.some((ticket) => ticket.lowStock) ? "few" : "onsale";
