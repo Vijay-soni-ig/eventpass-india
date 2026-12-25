@@ -85,6 +85,8 @@ export interface PublicEventTicketsResponse {
   paidTicketsOnSale?: boolean;
   /** Automatic group discount tiers ("5+ tickets, 10% off"). */
   groupDiscounts?: GroupDiscountTier[];
+  /** When the next ticket type goes on sale, while one is still ahead. */
+  nextSaleStartsAt?: string | null;
 }
 function queryString(params: PublicEventParams) {
   const q = new URLSearchParams();
