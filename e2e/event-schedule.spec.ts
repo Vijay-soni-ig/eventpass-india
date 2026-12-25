@@ -1,7 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
 const EVENT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001";
-const EMAIL = "org1.owner@eventpass.test";
+// Operations can edit events. A login of its own keeps these changes out of the per-user event-change
+// rate limit (30 per 15 minutes) that the owner's login spends across the rest of the suite.
+const EMAIL = "org1.ops@eventpass.test";
 const PASSWORD = "DevPassword123!";
 
 async function login(page: Page) {
