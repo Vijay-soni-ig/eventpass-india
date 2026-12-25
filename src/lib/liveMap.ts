@@ -9,6 +9,8 @@ export interface LiveStall {
   status: "available" | "reserved" | "sold";
   reservedAt: string | null;
   updatedAt: string;
+  /** When the stall was first taken (first paid booking, else reservation); null while free or when unknown. */
+  takenAt?: string | null;
   exhibitorName: string | null;
   holdActive: boolean;
   heldForName: string | null;

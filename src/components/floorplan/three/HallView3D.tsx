@@ -46,6 +46,14 @@ export interface HallView3DProps {
   plannedRoute?: { points: Array<{ x: number; z: number }>; stallIds: string[] } | null;
   /** When the walk starts, follow the planned route on its own. */
   tourRoute?: boolean;
+  /**
+   * The sell-out replay: only the stalls in `taken` stand up, the rest stay low walls, and the camera circles.
+   * `onCapture` receives a way to copy the picture into a 2D canvas for the video.
+   */
+  replay?: {
+    taken: Set<string>;
+    onCapture?: (capture: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => void;
+  } | null;
 }
 
 /** How far out from the stall's open front the "walk in" view hovers. */
@@ -73,7 +81,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -86,8 +94,13 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const booths: BoothLook[] = useMemo(() => {
     const card = theme.token("--card");
     const foreground = theme.token("--foreground");
+    const replayTaken = replay?.taken ?? null;
+    const muted = theme.token("--muted-foreground", 0.12);
+    const mutedWall = theme.token("--muted-foreground", 0.05);
     return floorPlan.objects.map((object) => {
       const stall = object.stall;
+      // Not taken yet at this point of the replay: a low, plain outline that cannot be opened.
+      if (replayTaken && !replayTaken.has(stall.id)) return { floor: muted, wall: mutedWall, raised: false, selectable: false, outline: null, label: null };
       const visible = visitor || stallMatchesFilters(stall, view, disabledStallIds);
       // A stall this exhibitor cannot pick is greyed like on the 2D picker.
       const tone: StallTone = visitor
@@ -95,7 +108,8 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         : disabledStallIds?.has(stall.id) && stall.status === "available"
           ? UNBOOKABLE_TONE
           : stallTone(stall, view, range, zones);
-      const mark = emphasis?.(stall) ?? (routeStops.has(stall.id) ? "mine" : null);
+      // In the replay a taken stall stands out in the brand colour (the sold status colour is deliberately quiet).
+      const mark = replayTaken ? "mine" : emphasis?.(stall) ?? (routeStops.has(stall.id) ? "mine" : null);
       const selected = selectedStallId === stall.id;
       const lead = selected ? "--primary" : mark ? EMPHASIS_TOKEN[mark] : tone.token;
       // Lit 3D surfaces wash colours out, so floors carry a stronger share of the colour than the 2D tiles do.
@@ -105,7 +119,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         wall: theme.token(lead, selected ? 0.22 : tone.muted && !mark ? 0.04 : 0.1),
         raised: visible,
         selectable: visible && canSelect(stall),
-        outline: selected ? theme.token("--primary") : mark ? theme.token(EMPHASIS_TOKEN[mark]) : null,
+        outline: selected ? theme.token("--primary") : mark && !replayTaken ? theme.token(EMPHASIS_TOKEN[mark]) : null,
         label: object.labelVisible
           ? {
               title: stall.code ?? stall.stallType ?? "Stall",
@@ -119,7 +133,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
           : null,
       };
     });
-  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect, visitor, routeStops]);
+  }, [theme, floorPlan, view, range, zones, disabledStallIds, emphasis, selectedStallId, canSelect, visitor, routeStops, replay?.taken]);
 
   const previewIndex = preview ? floorPlan.objects.findIndex((o) => o.stallId === preview.stallId) : -1;
   const brandTint = useMemo(() => parseHex(preview?.primaryColor) ?? theme.token("--primary"), [preview?.primaryColor, theme]);
@@ -242,6 +256,8 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       walk={sceneWalk}
       walkInput={walkInput}
       onWalkEnd={() => walk?.onWalkingChange(false)}
+      orbit={!!replay && animate}
+      onCapture={replay?.onCapture}
       label={
         walking
           ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn."

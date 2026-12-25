@@ -29,10 +29,14 @@ export interface HallSceneProps extends HallData {
   onWalkEnd?: () => void;
   /** What the picture shows, for screen readers. */
   label: string;
+  /** Slowly circle the hall. */
+  orbit?: boolean;
+  /** Receives a way to copy the current picture into a 2D canvas (null when the view closes), for recording. */
+  onCapture?: (capture: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => void;
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, label, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, label, orbit = false, onCapture, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -88,6 +92,17 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
   useEffect(() => {
     rendererRef.current?.setWalkInput(walkInput ?? { move: 0, turn: 0 });
   }, [walkInput]);
+
+  useEffect(() => {
+    rendererRef.current?.setOrbit(orbit);
+  }, [orbit]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !onCapture) return;
+    onCapture((ctx, width, height) => renderer.captureFrame(ctx, width, height));
+    return () => onCapture(null);
+  }, [onCapture]);
 
   return <div ref={hostRef} role="img" aria-label={label} className="h-full w-full" />;
 }

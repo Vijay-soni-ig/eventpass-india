@@ -13,6 +13,7 @@ import { FloorPlanEditor } from "@/components/organizer/floorplan/FloorPlanEdito
 import { HallBar } from "@/components/organizer/floorplan/HallBar";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { useUploadFloorPlan } from "@/hooks/exhibitor/useExhibitions";
+import { useLiveStalls } from "@/hooks/organizer/useLiveStalls";
 import {
   useHalls,
   useFloorPlans,
@@ -369,6 +370,14 @@ function FloorPlanPreview({
   stalls: Stall[];
 }) {
   const { data: detail, isLoading, isError, error, refetch } = useFloorPlan(exhibitionId, planId);
+  // Who has each stall and when it was taken: names on the booths, and the sell-out replay. Optional: without it the
+  // preview simply has neither.
+  const { data: live } = useLiveStalls(exhibitionId, true, false);
+  const liveById = useMemo(() => new Map((live?.stalls ?? []).map((stall) => [stall.id, stall])), [live]);
+  const sellOut = useMemo(
+    () => new Map((live?.stalls ?? []).filter((stall) => stall.status !== "available").map((stall) => [stall.id, stall.takenAt ?? null])),
+    [live]
+  );
 
   if (planId && isLoading) return <LoadingState label="Loading floor plan..." />;
   if (isError) {
@@ -410,11 +419,18 @@ function FloorPlanPreview({
           rotation: object.rotation,
           zIndex: object.zIndex,
           labelVisible: object.labelVisible,
-          stall: { id: stall.id, code: stall.code, stallType: stall.stallType, price: stall.price, status: stall.status },
+          stall: {
+            id: stall.id,
+            code: stall.code,
+            stallType: stall.stallType,
+            price: stall.price,
+            status: stall.status,
+            ...(liveById.get(stall.id)?.exhibitorName ? { exhibitor: { name: liveById.get(stall.id)!.exhibitorName!, logoUrl: null } } : {}),
+          },
         };
       })
       .filter((o): o is NonNullable<typeof o> => o !== null),
   };
 
-  return <PublishedFloorPlan floorPlan={publicFloorPlan} exhibitionTitle={exhibitionName} />;
+  return <PublishedFloorPlan floorPlan={publicFloorPlan} exhibitionTitle={exhibitionName} sellOut={sellOut} />;
 }
