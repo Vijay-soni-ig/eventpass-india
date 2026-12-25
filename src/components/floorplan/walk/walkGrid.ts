@@ -237,3 +237,23 @@ export function pathPoints(grid: WalkGrid, cells: number[]): Array<{ x: number; 
     return { x, z };
   });
 }
+
+/** Whether a walker of `radius` metres can stand at a hall point: inside the hall, clear of every blocked cell. */
+export function canStand(grid: WalkGrid, x: number, z: number, radius = 0.25): boolean {
+  for (const [dx, dz] of [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]]) {
+    const [c, r] = cellOf(grid, x + dx, z + dz);
+    if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows || grid.blocked[r * grid.cols + c]) return false;
+  }
+  return true;
+}
+
+/**
+ * One step of a walker from (x, z) by (dx, dz). Blocked straight ahead, it slides along the wall (keeps the free
+ * part of the step) instead of stopping dead.
+ */
+export function moveWithin(grid: WalkGrid, x: number, z: number, dx: number, dz: number, radius = 0.25): { x: number; z: number } {
+  if (canStand(grid, x + dx, z + dz, radius)) return { x: x + dx, z: z + dz };
+  if (dx && canStand(grid, x + dx, z, radius)) return { x: x + dx, z };
+  if (dz && canStand(grid, x, z + dz, radius)) return { x, z: z + dz };
+  return { x, z };
+}

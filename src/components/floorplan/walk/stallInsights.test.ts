@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planToScene, type PlanInput } from "@/components/floorplan/three/planToScene";
-import { buildWalkGrid, cellOf, distanceField, nearestWalkable, walkBack } from "./walkGrid";
-import { computeHallInsights, walkFromEntrance } from "./stallInsights";
+import { buildWalkGrid, canStand, cellOf, distanceField, moveWithin, nearestWalkable, walkBack } from "./walkGrid";
+import { computeHallInsights, walkFromEntrance, walkStart } from "./stallInsights";
 
 const stall = (id: string, x: number, y: number, w = 30, h = 30) => ({
   id: `o-${id}`,
@@ -81,5 +81,33 @@ describe("stall insights", () => {
     // Starts at the gate (bottom middle), ends near the stall.
     expect(walk[0].z).toBeGreaterThan(12);
     expect(Math.hypot(walk[walk.length - 1].x - scene.booths[0].x, walk[walk.length - 1].z - scene.booths[0].z)).toBeLessThan(4);
+  });
+});
+
+describe("walking the aisles", () => {
+  it("starts at the entrance facing into the hall", () => {
+    const scene = planToScene(hall([stall("a", 100, 100)]));
+    const start = walkStart(scene, buildWalkGrid(scene));
+    // The gate is in the middle of the bottom edge (z = +14 m); the hall lies towards -z.
+    expect(start.x).toBeCloseTo(0, 0);
+    expect(start.z).toBeGreaterThan(12);
+    expect(Math.abs(start.yaw)).toBeCloseTo(Math.PI, 1);
+  });
+
+  it("does not walk into a stall or out of the hall, and slides along a stall's wall", () => {
+    // Stall a covers x -10..-7 m, z -5..-2 m.
+    const scene = planToScene(hall([stall("a", 100, 100)]));
+    const grid = buildWalkGrid(scene);
+    expect(canStand(grid, -8.5, -3.5)).toBe(false);
+    expect(canStand(grid, -8.5, 2)).toBe(true);
+    expect(canStand(grid, 25, 0)).toBe(false);
+
+    // Walking diagonally into the stall's front keeps only the sideways part of the step.
+    const from = { x: -8.5, z: -1.4 };
+    const next = moveWithin(grid, from.x, from.z, 0.5, -0.5);
+    expect(next.z).toBeCloseTo(from.z, 5);
+    expect(next.x).toBeCloseTo(from.x + 0.5, 5);
+    // Straight into it does not move at all.
+    expect(moveWithin(grid, from.x, from.z, 0, -0.5)).toEqual(from);
   });
 });

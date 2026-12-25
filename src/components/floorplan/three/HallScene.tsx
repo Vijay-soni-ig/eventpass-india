@@ -16,18 +16,28 @@ export interface HallSceneProps extends HallData {
   route?: { points: Array<{ x: number; z: number }>; tint: RGB } | null;
   /** Stand at `from` and look at `at` whenever `token` changes. */
   lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
+  /** While set, walk the aisles from `start`; `move` keeps the walker in the aisles. Cleared: back to the overview. */
+  walk?: { start: { x: number; z: number; yaw: number }; move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number } } | null;
+  /** The on-screen walk buttons held: move -1 back / 1 forward, turn -1 left / 1 right. */
+  walkInput?: { move: number; turn: number };
+  /** The walk ended from inside the view (Esc, a search, Reset view). */
+  onWalkEnd?: () => void;
+  /** What the picture shows, for screen readers. */
+  label: string;
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, label, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onWalkEndRef = useRef(onWalkEnd);
+  onWalkEndRef.current = onWalkEnd;
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i) });
+    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i), onWalkEnd: () => onWalkEndRef.current?.() });
     rendererRef.current = renderer;
     return () => {
       renderer.dispose();
@@ -65,5 +75,14 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookFrom?.token]);
 
-  return <div ref={hostRef} className="h-full w-full" />;
+  useEffect(() => {
+    if (walk) rendererRef.current?.startWalk(walk.start, walk.move);
+    else rendererRef.current?.stopWalk();
+  }, [walk]);
+
+  useEffect(() => {
+    rendererRef.current?.setWalkInput(walkInput ?? { move: 0, turn: 0 });
+  }, [walkInput]);
+
+  return <div ref={hostRef} role="img" aria-label={label} className="h-full w-full" />;
 }

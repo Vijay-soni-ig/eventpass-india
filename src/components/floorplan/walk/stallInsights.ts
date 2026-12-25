@@ -1,6 +1,6 @@
 import type { HallScene } from "@/components/floorplan/three/planToScene";
 import { sidePoint } from "@/components/floorplan/three/planToScene";
-import { buildWalkGrid, distanceField, nearestWalkable, pathPoints, walkBack, type WalkGrid } from "./walkGrid";
+import { buildWalkGrid, centreOf, distanceField, nearestWalkable, pathPoints, walkBack, type WalkGrid } from "./walkGrid";
 
 /**
  * What a stall's position is worth, worked out from the plan alone:
@@ -64,14 +64,28 @@ export function frontCell(scene: HallScene, grid: WalkGrid, boothIndex: number):
   return nearestWalkable(grid, point.x, point.z);
 }
 
+/** The plan's entrances as walkable cells; when it marks none, the middle of the hall's front (bottom) edge. */
+export function entrancesOf(scene: HallScene, grid: WalkGrid): { entranceCells: number[]; assumedEntrance: boolean } {
+  const marked = sourcesFor(scene, grid, ["entrance"]);
+  if (marked.length > 0) return { entranceCells: marked, assumedEntrance: false };
+  const front = nearestWalkable(grid, 0, scene.depth / 2 - grid.cell);
+  return { entranceCells: front >= 0 ? [front] : [], assumedEntrance: true };
+}
+
+/**
+ * Where a walk through the hall starts: at the first entrance, facing the middle of the hall. `yaw` is the heading
+ * in radians, 0 facing +z (down the plan), growing towards +x.
+ */
+export function walkStart(scene: HallScene, grid: WalkGrid): { x: number; z: number; yaw: number } {
+  const [cell] = entrancesOf(scene, grid).entranceCells;
+  const [x, z] = cell === undefined ? [0, 0] : centreOf(grid, cell % grid.cols, Math.floor(cell / grid.cols));
+  const yaw = Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(-x, -z);
+  return { x, z, yaw };
+}
+
 export function computeHallInsights(scene: HallScene): HallInsights {
   const grid = buildWalkGrid(scene);
-  let entranceCells = sourcesFor(scene, grid, ["entrance"]);
-  const assumedEntrance = entranceCells.length === 0;
-  if (assumedEntrance) {
-    const front = nearestWalkable(grid, 0, scene.depth / 2 - grid.cell);
-    entranceCells = front >= 0 ? [front] : [];
-  }
+  const { entranceCells, assumedEntrance } = entrancesOf(scene, grid);
 
   // Which booths a passer-by standing in each cell can see: cells within SEEN_WITHIN of a booth's open sides.
   const seenFrom = new Map<number, number[]>();

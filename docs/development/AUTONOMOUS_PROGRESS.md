@@ -17,7 +17,8 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | PR | State | What |
 |----|-------|------|
 | #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
-| (this PR) | open | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
+| #1560 | open | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
+| (this PR) | open | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
@@ -35,8 +36,11 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 - E2E added: `e2e/floor-plan.spec.ts` "the published plan opens as a 3D hall..." (skips where the browser has no WebGL).
 - Bundle budget: PASS, 4.05 MiB counted.
 - PR 2: `src/components/floorplan/walk/stallInsights.test.ts` (routing around stalls and pillars, a front stall ranks above a corner stall, neighbours, assumed entrance, the walk from the entrance); e2e "visitors see the published plan..." now checks the Location section; browser check of the brand preview on the 127-stall plan, no console errors.
+- PR 3: walk tests in `stallInsights.test.ts` (start at the entrance facing in, no walking into stalls or out of the hall, sliding along a wall); the 3D e2e now walks and stops with Esc; browser check: eye-level start, keys and pad move, Esc back to the overview, focus kept on the toolbar button, no console errors.
 
 ## Not done / risks
 - Text on name boards is small on very large plans until you zoom or search (by design: the overview shows the whole hall).
 - On plans with very narrow aisles the booths across the aisle still cover the bottom of the previewed stall.
-- PRs 3-7 not started.
+- The walk stays in the aisles: booths, pillars, stage and amenities block it (0.5 m walk grid, 0.25 m body radius, slides along walls). You cannot step inside a booth.
+- While walking, the arrow keys belong to the walk (page scrolling with them is off); text fields and widgets that use arrows themselves keep them.
+- PRs 4-7 not started.

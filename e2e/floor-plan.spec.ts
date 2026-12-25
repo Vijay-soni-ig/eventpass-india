@@ -274,7 +274,7 @@ test.describe("Floor plan", () => {
     }
   });
 
-  test("the published plan opens as a 3D hall, finds a stall there and switches back to 2D", async ({ page, browser }) => {
+  test("the published plan opens as a 3D hall, finds a stall there, walks the aisles and switches back to 2D", async ({ page, browser }) => {
     test.setTimeout(90_000);
     const token = await login(page);
     const stalls = await loadStalls(page, token);
@@ -300,6 +300,15 @@ test.describe("Floor plan", () => {
       await visitor.keyboard.press("Enter");
       await expect(visitor.getByText("per event")).toBeVisible();
       await visitor.getByRole("button", { name: "Reset view" }).click();
+
+      // Walk the aisles at eye height: the walk buttons appear, Esc brings the overview back.
+      await visitor.getByRole("button", { name: "Walk the aisles" }).click();
+      await expect(visitor.getByRole("button", { name: "Stop walking" })).toBeVisible();
+      await expect(visitor.getByRole("group", { name: "Walk controls" }).getByRole("button", { name: "Walk forward" })).toBeVisible();
+      await visitor.keyboard.press("ArrowUp");
+      await visitor.keyboard.press("Escape");
+      await expect(visitor.getByRole("button", { name: "Walk the aisles" })).toBeVisible();
+      await expect(visitor.getByRole("button", { name: "Walk forward" })).toHaveCount(0);
 
       await plan.getByRole("button", { name: "2D", exact: true }).click();
       await expect(visitor.getByTestId("floor-plan-3d")).toHaveCount(0);

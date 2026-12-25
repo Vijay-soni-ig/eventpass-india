@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import { distinctZones, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
 import { createThemeReader, mix, parseHex, type ThemeReader } from "./themeColours";
-import { computeHallInsights, viewpointFor, walkFromEntrance } from "@/components/floorplan/walk/stallInsights";
+import { computeHallInsights, viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
+import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
 
 /** "See it with my brand": the exhibitor's own name, logo and colours on one stall. `token` replays the view. */
 export interface BrandPreview {
@@ -35,6 +38,8 @@ export interface HallView3DProps {
   focus: { x: number; y: number; token: number } | null;
   /** Dress one stall in the exhibitor's brand, draw the walk to it from the entrance and look at it from there. */
   preview?: BrandPreview | null;
+  /** Walking the aisles at eye height, switched from the viewer's toolbar. */
+  walk?: { walking: boolean; onWalkingChange: (walking: boolean) => void };
 }
 
 /** How far out from the stall's open front the "walk in" view hovers. */
@@ -62,7 +67,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -184,7 +189,20 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     [focus?.token]
   );
 
+  const walking = !!walk?.walking;
+  // The walk grid is only built once somebody starts walking.
+  const sceneWalk = useMemo(() => {
+    if (!walking) return null;
+    const grid = buildWalkGrid(scene);
+    return { start: walkStart(scene, grid), move: (x: number, z: number, dx: number, dz: number) => moveWithin(grid, x, z, dx, dz) };
+  }, [walking, scene]);
+  const [walkInput, setWalkInput] = useState({ move: 0, turn: 0 });
+  useEffect(() => {
+    if (!walking) setWalkInput({ move: 0, turn: 0 });
+  }, [walking]);
+
   return (
+    <>
     <HallScene
       scene={scene}
       booths={shownBooths}
@@ -198,6 +216,60 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       resetToken={resetToken}
       focus={sceneFocus}
       animate={animate}
+      walk={sceneWalk}
+      walkInput={walkInput}
+      onWalkEnd={() => walk?.onWalkingChange(false)}
+      label={
+        walking
+          ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn."
+          : "3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
+      }
     />
+    {walking && <WalkPad onChange={setWalkInput} />}
+    </>
+  );
+}
+
+const PAD_BUTTONS = [
+  { label: "Walk forward", icon: ArrowUp, input: { move: 1, turn: 0 }, place: "col-start-2" },
+  { label: "Turn left", icon: ArrowLeft, input: { move: 0, turn: -1 }, place: "col-start-1 row-start-2" },
+  { label: "Walk back", icon: ArrowDown, input: { move: -1, turn: 0 }, place: "col-start-2 row-start-2" },
+  { label: "Turn right", icon: ArrowRight, input: { move: 0, turn: 1 }, place: "col-start-3 row-start-2" },
+] as const;
+
+/** Hold-to-walk buttons over the hall, for touch screens (and anyone who prefers them to the keys). */
+function WalkPad({ onChange }: { onChange: (input: { move: number; turn: number }) => void }) {
+  const release = () => onChange({ move: 0, turn: 0 });
+  return (
+    <div role="group" aria-label="Walk controls" className="absolute bottom-3 right-3 grid grid-cols-3 gap-1">
+      {PAD_BUTTONS.map(({ label, icon: Icon, input, place }) => (
+        <Button
+          key={label}
+          type="button"
+          size="icon"
+          variant="outline"
+          aria-label={label}
+          className={`h-11 w-11 shrink-0 md:h-8 md:w-8 ${place}`}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            onChange(input);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onChange(input);
+            }
+          }}
+          onKeyUp={release}
+          onBlur={release}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <Icon className="w-4 h-4" />
+        </Button>
+      ))}
+    </div>
   );
 }
