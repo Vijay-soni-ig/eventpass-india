@@ -95,6 +95,7 @@ model User {
   eventFeedback                      EventFeedback[]
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
+  eventSaleAlerts                    EventSaleAlert[]
   sentEventMessages                  EventOrganizerMessage[]
   eventTicketOrders                  EventTicketOrder[]
   eventTickets                       EventTicket[]
@@ -947,6 +948,7 @@ enum NotificationType {
   EVENT_REMINDER_DAY_BEFORE
   EVENT_REMINDER_MORNING
   EVENT_FEEDBACK_REQUEST
+  EVENT_SALES_OPEN
   EVENT_TICKET_RECEIVED
   EVENT_SCHEDULE_CHANGED_ATTENDEE
   EVENT_SCHEDULE_CHANGED_EXHIBITOR
@@ -2753,6 +2755,7 @@ model Event {
   addOnPurchases              AddOnPurchase[]
   ticketReservations          EventTicketReservation[]
   ticketWaitlist              EventTicketWaitlist[]
+  saleAlerts                  EventSaleAlert[]
   organizerMessages           EventOrganizerMessage[]
   ticketOrders                EventTicketOrder[]
   tickets                     EventTicket[]
@@ -4308,6 +4311,21 @@ model EventFeedback {
   @@unique([eventId, userId])
   @@index([eventId, createdAt])
   @@map("event_feedback")
+}
+
+/// "Notify me when sales open": a signed-in visitor asked for one email when an event's tickets go on sale.
+model EventSaleAlert {
+  id         String    @id @default(uuid())
+  eventId    String
+  event      Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  notifiedAt DateTime?
+
+  @@unique([eventId, userId])
+  @@index([notifiedAt, eventId])
+  @@map("event_sale_alerts")
 }
 
 model EventReminderRun {

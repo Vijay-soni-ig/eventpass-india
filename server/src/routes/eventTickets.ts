@@ -9,6 +9,7 @@ import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 import { countSeatsOfType, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, seatLayoutForEvent, seatMapForEvent, SeatMoveError } from "../lib/eventSeats";
 import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
+import { countSaleAlertsWaiting } from "../lib/saleAlerts";
 
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
@@ -131,6 +132,16 @@ function validateSaleWindow(saleStartsAt?: string | null, saleEndsAt?: string | 
   }
   return null;
 }
+
+/** How many people asked to be told when this event's tickets go on sale and have not been told yet. */
+router.get("/sale-alerts", async (req, res) => {
+  const parsedQuery = z.object({ eventId: z.string().uuid() }).safeParse(req.query);
+  if (!parsedQuery.success) return res.status(400).json({ error: "eventId is required" });
+  const access = await withTicketEventAccess(parsedQuery.data.eventId, req.user!, async () => ({ waiting: await countSaleAlertsWaiting(parsedQuery.data.eventId) }), false);
+  if (!access || access.kind === "event_not_found") return res.status(404).json({ error: "Event not found" });
+  if (access.kind === "module_disabled") return res.status(409).json({ error: "Ticketing module is not enabled for this event" });
+  return res.json(access.value);
+});
 
 /** The whole hall for the organizer: every seat of the event with its state, who sits where, the ticket types and the stage. */
 router.get("/seat-map", async (req, res) => {

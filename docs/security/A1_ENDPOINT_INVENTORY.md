@@ -28,6 +28,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/event-tickets | Organizer issued-ticket inventory |
 | /api/refund-requests | Visitor and exhibitor refund requests (own tickets or stalls only; the organizer decides under /api/organizer/payments) |
 | /api/event-ticket-waitlist | Signed-in visitor joins or leaves the waitlist of a sold-out ticket type (own entries only) |
+| /api/event-sale-alerts | Signed-in visitor turns "Notify me when sales open" on or off for an event (own alerts only) |
 | /api/event-reports | Signed-in visitor reports a published event; creates a Super Admin support ticket (one open report per person and event) |
 | /api/event-messages | Organizer note to the ticket holders and confirmed registrations of their own event (needs event:update; no links, 3 per event per 24 hours, audited) |
 | /api/event-ticket-check-ins | Scanner permission + event ownership |

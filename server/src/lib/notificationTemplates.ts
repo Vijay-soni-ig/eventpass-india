@@ -409,6 +409,20 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  EVENT_SALES_OPEN: {
+    key: "event-sales-open",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "an event");
+      const price = stringValue(payload, "priceFrom", "Tickets");
+      return {
+        title: `Tickets for ${title} are on sale`,
+        body: `You asked us to tell you when tickets for ${title} go on sale, and they just have. ${price}. Popular tickets can go fast, so book soon.`,
+        actionUrl: stringValue(payload, "actionUrl", "/events"),
+      };
+    },
+  },
   EVENT_REVIEW_APPROVED: {
     key: "event-review-approved",
     version: 1,

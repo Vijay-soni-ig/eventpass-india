@@ -10,6 +10,7 @@ import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
 import { runAdminDigestTick } from "./lib/adminDigest";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
+import { runSaleAlertTick } from "./lib/saleAlerts";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -99,6 +100,13 @@ async function main(): Promise<void> {
           if (told > 0) console.log(JSON.stringify({ event: "waitlist_notices_queued", workerId, count: told }));
         } catch (error) {
           console.error(JSON.stringify({ event: "waitlist_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // "Notify me when sales open": one email each once an event's tickets go on sale.
+        try {
+          const told = await runSaleAlertTick();
+          if (told > 0) console.log(JSON.stringify({ event: "sale_alert_notices_queued", workerId, count: told }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "sale_alert_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();
