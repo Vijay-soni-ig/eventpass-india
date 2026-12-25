@@ -117,6 +117,8 @@ jobs:
       - name: Start backend
         env:
           AUTH_RATE_LIMIT_MAX: "500"
+          # Public discovery reads are capped per IP too (300 per 5 minutes); the whole suite shares one IP.
+          PUBLIC_RATE_LIMIT_MAX: "20000"
         run: npm --prefix server start > /tmp/eventpass-server.log 2>&1 &
 
       - name: Start frontend
@@ -285,6 +287,8 @@ jobs:
       - name: Start backend
         env:
           AUTH_RATE_LIMIT_MAX: "500"
+          # Public discovery reads are capped per IP too (300 per 5 minutes); the whole suite shares one IP.
+          PUBLIC_RATE_LIMIT_MAX: "20000"
         run: npm --prefix server start > /tmp/eventpass-server.log 2>&1 &
 
       - name: Start frontend
