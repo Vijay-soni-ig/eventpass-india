@@ -230,6 +230,17 @@ export interface PublicParticipantSession {
   }>;
 }
 
+/** The event's published sessions, for its schedule. Only asked for when the Sessions module is on. */
+export function usePublicEventSessions(eventId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["public-event-sessions", eventId],
+    queryFn: () => api.get<{ sessions: PublicParticipantSession[] }>(`/api/public/events/${eventId}/sessions`),
+    enabled: Boolean(eventId) && enabled,
+    retry: 1,
+    staleTime: 30 * 1000,
+  });
+}
+
 export function usePublicParticipantSessions(eventId: string | undefined, participantId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ["public-participant-sessions", eventId, participantId],

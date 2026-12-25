@@ -18,6 +18,7 @@ import { useEvent } from "@/hooks/useEvents";
 import { useEventModules, useEventParticipants, useSetEventModule } from "@/hooks/organizer/useEventParticipants";
 import { useCancelEventSession, useEventSessions, useSaveEventSession, type EventSession } from "@/hooks/organizer/useEventSessions";
 import { hasOrganizerPermission } from "@/lib/permissions";
+import { clockLabel } from "@/lib/scheduleTimeline";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
 
@@ -51,12 +52,6 @@ function eventDays(startDate: string | null | undefined, endDate: string | null 
 
 function dayLabel(day: string) {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
-
-/** "14:30" → "2:30 PM". */
-function clockLabel(time: string) {
-  const [hours, minutes] = time.split(":").map(Number);
-  return `${((hours + 11) % 12) + 1}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 }
 
 /**

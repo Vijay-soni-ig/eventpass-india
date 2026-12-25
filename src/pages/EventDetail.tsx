@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
-import { usePublicEvent, usePublicEventParticipants, usePublicEventTickets } from "@/hooks/usePublicEvents";
+import { usePublicEvent, usePublicEventParticipants, usePublicEventSessions, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
@@ -20,6 +20,7 @@ import { downloadEventIcs } from "@/lib/calendar";
 import { usePublicExhibition, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
 import { WhatToExpect } from "@/components/exhibition/WhatToExpect";
 import { EventScheduleSection } from "@/components/exhibition/EventScheduleSection";
+import { mergeSchedule } from "@/lib/scheduleTimeline";
 import { EventGallery } from "@/components/exhibition/EventGallery";
 import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
@@ -109,6 +110,11 @@ export default function EventDetail() {
   const exhibitionQuery = usePublicExhibition(linkedExhibitionId);
   const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId);
   const exhibition = exhibitionQuery.data;
+  // The schedule: the event's published sessions, merged with an exhibition's own day entries. Sessions are
+  // optional, so a failed load leaves the day entries alone instead of showing an error.
+  const sessionsEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "SESSIONS"));
+  const sessionsQuery = usePublicEventSessions(id, sessionsEnabled);
+  const schedule = useMemo(() => mergeSchedule(exhibition?.schedules ?? [], sessionsQuery.data?.sessions ?? []), [exhibition?.schedules, sessionsQuery.data]);
   const publishedFloorPlans = floorPlansQuery.data ?? [];
 
   // "Find on map" from the exhibitor directory opens the visitor's hall map; stalls and applying are on /event/:id/exhibit.
@@ -219,7 +225,7 @@ export default function EventDetail() {
   ];
 
   // The section tabs, in page order. A section that renders nothing is left out by the nav itself.
-  const hasSchedule = (exhibition?.schedules?.length ?? 0) > 0;
+  const hasSchedule = schedule.length > 0;
   const sections: EventSection[] = [
     { id: "overview", label: "About" },
     ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
@@ -466,7 +472,9 @@ export default function EventDetail() {
             {exhibition && <>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
-              <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={exhibition.schedules} timezone={event.timezone} /></div>
+            </>}
+            <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={schedule} timezone={event.timezone} eventId={event.id} /></div>
+            {exhibition && <>
               <div id="gallery" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
             </>}
 
