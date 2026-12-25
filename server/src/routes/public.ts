@@ -10,6 +10,7 @@ import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { sortByPopularity, sortByPrice } from "../lib/publicEventSort";
@@ -509,21 +510,6 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
     },
   });
 });
-
-async function publicExhibitionExists(exhibitionId: string): Promise<boolean> {
-  const event = await prisma.event.findFirst({
-    where: { exhibition: { id: exhibitionId } },
-    select: { status: true, visibility: true, archivedAt: true },
-  });
-  if (event) {
-    return (event.status === "PUBLISHED" || event.status === "COMPLETED") && event.visibility === "public" && event.archivedAt === null;
-  }
-  const exhibition = await prisma.exhibition.findFirst({
-    where: { id: exhibitionId, status: { in: ["live", "completed"] }, visibility: "public" },
-    select: { id: true },
-  });
-  return Boolean(exhibition);
-}
 
 // Phase 24 — public exhibitor directory for the event-detail page. Same
 // visibility gate as GET /exhibitions/:id above (404s the same way for a

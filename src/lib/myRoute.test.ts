@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_ROUTE_STOPS, parseRoute, readRoute, toggleRouteStop, writeRoute } from "./myRoute";
+import { MAX_ROUTE_STOPS, mergeRoutes, parseRoute, readRoute, toggleRouteStop, writeRoute } from "./myRoute";
 
 function fakeStorage() {
   const items = new Map<string, string>();
@@ -37,5 +37,13 @@ describe("my route storage", () => {
     expect(parseRoute('["s1", 2, "", "s1", "s2"]')).toEqual(["s1", "s2"]);
     writeRoute("ex1", Array.from({ length: MAX_ROUTE_STOPS + 5 }, (_, i) => `s${i}`));
     expect(readRoute("ex1")).toHaveLength(MAX_ROUTE_STOPS);
+  });
+});
+
+describe("joining a browser route with the saved one", () => {
+  it("keeps the saved stops first, adds the new local ones, and counts each stall once", () => {
+    expect(mergeRoutes(["s3", "s1"], ["s1", "s2"])).toEqual(["s1", "s2", "s3"]);
+    expect(mergeRoutes([], ["s1"])).toEqual(["s1"]);
+    expect(mergeRoutes(["s1"], [])).toEqual(["s1"]);
   });
 });

@@ -26,6 +26,8 @@ export interface EventTicketRow {
 export interface MyTicket {
   key: string;
   id: string;
+  /** The event the ticket is for. */
+  eventId: string;
   title: string;
   /** The day to show: the chosen visit date, else the event's first day. */
   date: string | null;
@@ -68,6 +70,7 @@ export function fromEventTicket(ticket: EventTicketRow, today: string): MyTicket
   return {
     key: `event:${ticket.id}`,
     id: ticket.id,
+    eventId: ticket.eventId,
     title: ticket.eventTitle,
     date,
     lastDay,

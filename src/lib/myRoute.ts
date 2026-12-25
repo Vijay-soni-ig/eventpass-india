@@ -68,3 +68,11 @@ export function useMyRoute(exhibitionId: string | null | undefined): string[] {
   const raw = useSyncExternalStore(subscribe, () => (exhibitionId ? readRaw(exhibitionId) : ""), () => "");
   return useMemo(() => parseRoute(raw), [raw]);
 }
+
+/**
+ * Joins the route kept in this browser with the one saved to the visitor's account: the saved stops first, in their
+ * order, then any stops added here that the account did not have yet. Capped like any route.
+ */
+export function mergeRoutes(local: string[], saved: string[]): string[] {
+  return [...new Set([...saved, ...local])].slice(0, MAX_ROUTE_STOPS);
+}
