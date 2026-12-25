@@ -1,4 +1,4 @@
-import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store, MapPin } from "lucide-react";
+import { CalendarDays, Settings, Ticket, Users, Building2, LayoutGrid, FileText, Store, MapPin, MessageSquare } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent, useEventModules } from "@/hooks/useEvents";
@@ -56,6 +56,8 @@ export default function UniversalEventWorkspaceNav({ eventId }: UniversalEventWo
       icon: Ticket,
       show: canManageTickets && enabled.has("TICKETING"),
     },
+    // What attendees said afterwards: for any event people can come to with a ticket or a registration.
+    { label: "Feedback", to: `/organizer/events/${eventId}/feedback`, icon: MessageSquare, show: enabled.has("TICKETING") || enabled.has("REGISTRATION") },
   ].filter((item) => item.show);
 
   return (

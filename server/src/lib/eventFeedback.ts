@@ -1,0 +1,179 @@
+import crypto from "node:crypto";
+import { prisma } from "./prisma";
+import { enqueueNotificationIntent } from "./notificationOutboxService";
+import { zonedWallTimeToUtc } from "./eventReminders";
+
+/**
+ * Post-event feedback. The morning after an event ends, everyone who went (a ticket that was scanned at the door,
+ * or a confirmed registration) gets one message asking for a 1-5 rating and an optional comment. The link in it
+ * carries a signed token naming the event and the person, so they can answer without signing in; answering again
+ * replaces their earlier answer.
+ *
+ * The notification worker calls runFeedbackRequestTick. event_reminder_runs (kind FEEDBACK) records that an event's
+ * request went out, so ticking often never sends twice, and each person's notification has its own idempotency key.
+ * Organizers can switch it off per event (Event.feedbackEnabled). A request more than two days late is skipped.
+ */
+
+export const FEEDBACK_EVENT_TYPE = "EVENT_FEEDBACK_REQUEST";
+export const FEEDBACK_RUN_KIND = "FEEDBACK";
+const FEEDBACK_AT = "10:00";
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
+const STALE_AFTER_MS = 2 * 24 * 60 * 60_000;
+/** How long a feedback link keeps working after the event ends. */
+const LINK_VALID_DAYS = 30;
+const DAY_MS = 24 * 60 * 60_000;
+
+export interface FeedbackEventTiming {
+  startDate: Date;
+  endDate: Date | null;
+  timezone: string | null;
+}
+
+function lastDay(event: FeedbackEventTiming): string {
+  return (event.endDate ?? event.startDate).toISOString().slice(0, 10);
+}
+
+/** 10:00 on the day after the event's last day, in the event's own timezone. */
+export function feedbackDueAt(event: FeedbackEventTiming): Date {
+  const next = new Date(Date.parse(`${lastDay(event)}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+  return zonedWallTimeToUtc(next, FEEDBACK_AT, event.timezone ?? DEFAULT_TIMEZONE);
+}
+
+export function isFeedbackDue(event: FeedbackEventTiming, now: Date): boolean {
+  const due = feedbackDueAt(event).getTime();
+  return now.getTime() >= due && now.getTime() - due <= STALE_AFTER_MS;
+}
+
+/** Until when a feedback link for this event works. */
+export function feedbackOpenUntil(event: FeedbackEventTiming): Date {
+  return new Date(feedbackDueAt(event).getTime() + LINK_VALID_DAYS * DAY_MS);
+}
+
+function secret(): string {
+  const value = process.env.JWT_SECRET;
+  if (!value) throw new Error("JWT_SECRET is required to sign feedback links");
+  return `event-feedback:${value}`;
+}
+
+function sign(payload: string): string {
+  return crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
+}
+
+export function createFeedbackToken(eventId: string, userId: string): string {
+  const payload = Buffer.from(JSON.stringify({ e: eventId, u: userId })).toString("base64url");
+  return `${payload}.${sign(payload)}`;
+}
+
+export function readFeedbackToken(token: string): { eventId: string; userId: string } | null {
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra !== undefined) return null;
+  const a = Buffer.from(signature);
+  const b = Buffer.from(sign(payload));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { e?: unknown; u?: unknown };
+    if (typeof parsed.e !== "string" || typeof parsed.u !== "string") return null;
+    return { eventId: parsed.e, userId: parsed.u };
+  } catch {
+    return null;
+  }
+}
+
+/** Did this person go to the event: a ticket scanned at the door, or a confirmed registration. */
+export async function attendedEvent(eventId: string, userId: string): Promise<boolean> {
+  const [ticket, registration] = await Promise.all([
+    prisma.eventTicket.findFirst({ where: { eventId, userId, status: "USED" }, select: { id: true } }),
+    prisma.eventRegistration.findFirst({ where: { eventId, userId, status: "CONFIRMED" }, select: { id: true } }),
+  ]);
+  return Boolean(ticket || registration);
+}
+
+/** Everyone to ask: holders of a ticket scanned at the door, and people with a confirmed registration. */
+export async function listFeedbackRecipients(eventId: string): Promise<string[]> {
+  const [tickets, registrations] = await Promise.all([
+    prisma.eventTicket.findMany({ where: { eventId, status: "USED" }, select: { userId: true }, distinct: ["userId"] }),
+    prisma.eventRegistration.findMany({ where: { eventId, status: "CONFIRMED", userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
+  ]);
+  const ids = new Set<string>();
+  for (const row of tickets) ids.add(row.userId);
+  for (const row of registrations) if (row.userId) ids.add(row.userId);
+  return [...ids];
+}
+
+async function sendFeedbackRequests(event: { id: string; title: string }): Promise<number> {
+  const claimed = await prisma.eventReminderRun.createMany({ data: [{ eventId: event.id, kind: FEEDBACK_RUN_KIND }], skipDuplicates: true });
+  if (claimed.count === 0) return 0;
+  try {
+    const recipients = await listFeedbackRecipients(event.id);
+    for (const userId of recipients) {
+      await enqueueNotificationIntent({
+        eventKey: `event-feedback:${event.id}`,
+        idempotencyKey: `event-feedback:${event.id}:${userId}`,
+        eventType: FEEDBACK_EVENT_TYPE,
+        entityType: "Event",
+        entityId: event.id,
+        payload: {
+          userId,
+          eventId: event.id,
+          eventTitle: event.title,
+          title: `How was ${event.title}?`,
+          message: `Thanks for coming to ${event.title}. Tell the organizer how it went: it takes a few seconds.`,
+          actionUrl: `/feedback/${createFeedbackToken(event.id, userId)}`,
+        },
+      });
+    }
+    await prisma.eventReminderRun.update({ where: { eventId_kind: { eventId: event.id, kind: FEEDBACK_RUN_KIND } }, data: { recipients: recipients.length } });
+    return recipients.length;
+  } catch (error) {
+    // Release the claim so the next tick retries; the per-person keys stop anyone getting it twice.
+    await prisma.eventReminderRun.deleteMany({ where: { eventId: event.id, kind: FEEDBACK_RUN_KIND } });
+    throw error;
+  }
+}
+
+/** Sends every feedback request that has come due. Returns how many events' requests went out in this call. */
+export async function runFeedbackRequestTick(now: Date = new Date(), limit = 50): Promise<number> {
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  // Events whose last day was in the last few days. Ended events stay PUBLISHED; cancelled ones are not asked.
+  const window = { gte: new Date(today - 4 * DAY_MS), lte: new Date(today) };
+  const events = await prisma.event.findMany({
+    where: {
+      status: "PUBLISHED",
+      archivedAt: null,
+      feedbackEnabled: true,
+      OR: [{ endDate: window }, { endDate: null, startDate: window }],
+      reminderRuns: { none: { kind: FEEDBACK_RUN_KIND } },
+    },
+    orderBy: { startDate: "asc" },
+    take: limit,
+    select: { id: true, title: true, startDate: true, endDate: true, timezone: true },
+  });
+
+  let sent = 0;
+  for (const row of events) {
+    if (!row.startDate) continue;
+    const timing = { startDate: row.startDate, endDate: row.endDate, timezone: row.timezone };
+    if (!isFeedbackDue(timing, now)) continue;
+    try {
+      if ((await sendFeedbackRequests(row)) > 0) sent += 1;
+    } catch (error) {
+      console.error(JSON.stringify({ event: "event_feedback_request_failed", eventId: row.id, message: error instanceof Error ? error.message : "Unknown error" }));
+    }
+  }
+  return sent;
+}
+
+export type FeedbackSummary = {
+  count: number;
+  average: number | null;
+  /** How many answers gave 1, 2, 3, 4 and 5 stars. */
+  distribution: [number, number, number, number, number];
+};
+
+export function summarizeRatings(ratings: number[]): FeedbackSummary {
+  const distribution: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+  for (const rating of ratings) if (rating >= 1 && rating <= 5) distribution[rating - 1] += 1;
+  const count = distribution.reduce((sum, n) => sum + n, 0);
+  const total = distribution.reduce((sum, n, i) => sum + n * (i + 1), 0);
+  return { count, average: count === 0 ? null : Math.round((total / count) * 10) / 10, distribution };
+}

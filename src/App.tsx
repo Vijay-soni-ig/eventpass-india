@@ -87,6 +87,7 @@ const UniversalEventOverview = lazy(() => import("./pages/organizer/events/Unive
 const UniversalEventParticipants = lazy(() => import("./pages/organizer/events/UniversalEventParticipants"));
 const EventVenueAllocations = lazy(() => import("./pages/organizer/events/EventVenueAllocations"));
 const UniversalEventTickets = lazy(() => import("./pages/organizer/events/UniversalEventTickets"));
+const UniversalEventFeedback = lazy(() => import("./pages/organizer/events/UniversalEventFeedback"));
 const EventOverview = lazy(() => import("./pages/organizer/exhibitions/workspace/Overview"));
 const EventDetails = lazy(() => import("./pages/organizer/exhibitions/workspace/Details"));
 const EventContent = lazy(() => import("./pages/organizer/exhibitions/workspace/Content"));
@@ -159,6 +160,7 @@ const Auth = lazy(() => import("./pages/Auth"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
+const EventFeedbackPage = lazy(() => import("./pages/EventFeedbackPage"));
 const TeamInvitationAccept = lazy(() => import("./pages/TeamInvitationAccept"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const AboutUs = lazy(() => import("./pages/AboutUs"));
@@ -293,6 +295,7 @@ const App = () => (
                   <Route path="/organizer/events/:id/exhibitor-applications" element={<UniversalEventExhibitorApplications />} />
                   <Route path="/organizer/events/:id/venue" element={<EventVenueAllocations />} />
                   <Route path="/organizer/events/:id/tickets" element={<UniversalEventTickets />} />
+                  <Route path="/organizer/events/:id/feedback" element={<UniversalEventFeedback />} />
                   <Route path="/organizer/exhibitions" element={<OrganizerExhibitionsList />} />
                   <Route path="/organizer/exhibitions/new" element={<OrganizerCreateExhibition />} />
                   <Route path="/organizer/exhibitions/:id" element={<EventWorkspaceLayout />}>
@@ -382,6 +385,7 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />
+                <Route path="/feedback/:token" element={<EventFeedbackPage />} />
                 <Route path="/newsletter/unsubscribe" element={<NewsletterUnsubscribe />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
