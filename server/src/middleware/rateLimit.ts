@@ -1,5 +1,6 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request } from "express";
+import { resolvePublicRequestLimit } from "../lib/publicRateLimitConfig";
 
 // Phase 22.1 hardening — a shared factory on top of the same
 // express-rate-limit dependency routes/auth.ts already uses (no second
@@ -44,15 +45,6 @@ export const followRateLimit = rateLimit({
   message: { error: "Too many follow/unfollow requests. Please try again shortly." },
 });
 
-/**
- * Phase 22.4 — public discovery/search (GET /api/public/discover). Always
- * IP-keyed (never keyByUserOrIp): this route runs before any auth
- * middleware and is intended for anonymous browsing, so there is no
- * req.user to key by in the common case. The limit is deliberately
- * generous (debounced typing + pagination clicks from one real visitor can
- * easily be 20-30 requests/minute) — this exists to stop scripted scraping/
- * abuse, not to make normal discovery feel rate-limited.
- */
 /** Badge PDFs: one per check-in at a busy door, plus the odd batch; each batch can be a hundred pages. */
 export const badgePdfRateLimit = rateLimit({
   windowMs: 60 * 1000,
@@ -64,9 +56,18 @@ export const badgePdfRateLimit = rateLimit({
   message: { error: "Too many badge downloads. Please wait a moment." },
 });
 
+/**
+ * Phase 22.4 — public discovery/search (GET /api/public/discover). Always
+ * IP-keyed (never keyByUserOrIp): this route runs before any auth
+ * middleware and is intended for anonymous browsing, so there is no
+ * req.user to key by in the common case. The limit is deliberately
+ * generous (debounced typing + pagination clicks from one real visitor can
+ * easily be 20-30 requests/minute) — this exists to stop scripted scraping/
+ * abuse, not to make normal discovery feel rate-limited.
+ */
 export const publicReadRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
-  limit: 300,
+  limit: resolvePublicRequestLimit(),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
@@ -95,7 +96,7 @@ export const bannerClickRateLimit = rateLimit({
 
 export const publicSearchRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
-  limit: 300,
+  limit: resolvePublicRequestLimit(),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
