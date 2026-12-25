@@ -539,11 +539,11 @@ export default function EventDetail() {
       </section>
       {/* For exhibitors: one band at the very end; stalls and applying are on their own page. */}
       {isExhibition && !ended && (
-        <section className={`bg-brand-navy-deep text-on-brand ${ticketingEnabled || myTickets.length > 0 ? "pb-24 lg:pb-0" : ""}`} data-testid="event-exhibit-band">
+        <section className={`gradient-hero text-on-brand ${ticketingEnabled || myTickets.length > 0 ? "pb-24 lg:pb-0" : ""}`} data-testid="event-exhibit-band">
           <div className="container mx-auto flex flex-wrap items-center justify-between gap-5 px-4 py-10">
             <div className="min-w-0">
               <h2 className="font-display text-2xl font-semibold">{stallsAvailable > 0 ? `Exhibiting? ${stallsAvailable} stall${stallsAvailable === 1 ? " is" : "s are"} still available` : "Exhibiting at this event?"}</h2>
-              <p className="mt-1 text-on-brand/80">See the hall map, pick a stall and apply. The organizer approves, then you pay.</p>
+              <p className="mt-1 text-on-brand/80">See the hall map and apply. Once the organizer approves you, pick your stall and pay.</p>
             </div>
             <Button asChild variant="hero" size="lg" className="gap-2"><Link to={`${canonicalPath}/exhibit`}><Building2 className="h-4 w-4" aria-hidden="true" />See stalls and apply</Link></Button>
           </div>

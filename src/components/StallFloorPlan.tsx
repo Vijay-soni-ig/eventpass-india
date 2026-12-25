@@ -11,6 +11,8 @@ import type { Stall } from '@/types/exhibitor';
 interface StallFloorPlanProps {
   exhibitionId: string;
   exhibitionTitle?: string;
+  /** Leave out the "Floor Plan" heading when the page already names the section. */
+  hideTitle?: boolean;
   stalls: Stall[];
   // Stalls are never purchased directly by a visitor — they're allocated to
   // exhibitor businesses through the apply -> organizer-approves -> select-
@@ -25,7 +27,7 @@ interface StallFloorPlanProps {
   applyPending?: boolean;
 }
 
-const StallFloorPlan = ({ exhibitionTitle, stalls: unsortedStalls, onApply, canApply, applyPending }: StallFloorPlanProps) => {
+const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedStalls, onApply, canApply, applyPending }: StallFloorPlanProps) => {
   const stalls = sortByStallCode(unsortedStalls);
   const [selectedStall, setSelectedStall] = useState<Stall | null>(null);
 
@@ -63,12 +65,12 @@ const StallFloorPlan = ({ exhibitionTitle, stalls: unsortedStalls, onApply, canA
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
+          {!hideTitle && <div>
             <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
             {exhibitionTitle && (
               <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>
             )}
-          </div>
+          </div>}
 
           {/* Legend */}
           <div className="flex flex-wrap gap-4">

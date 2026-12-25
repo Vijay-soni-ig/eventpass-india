@@ -9,6 +9,12 @@ export const STALL_STATUS_CLASSES = {
   sold: "bg-destructive/20 border-destructive/50 cursor-not-allowed opacity-60",
 } as const;
 
+/** The visitor's hall map shows who is where, not availability: a stall has an exhibitor or it is empty. */
+export const VISITOR_STALL_CLASSES = {
+  occupied: "border-primary/40 bg-primary/10",
+  empty: "border-dashed border-border bg-card",
+} as const;
+
 /** Legend swatches: slightly stronger fill than the stall tiles. */
 export const STALL_LEGEND_SWATCH = {
   available: "bg-success/40 border-success",

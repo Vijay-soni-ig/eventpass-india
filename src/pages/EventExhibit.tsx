@@ -25,7 +25,7 @@ function dateRange(start: string | null, end: string | null) {
   return `${format(start)} – ${format(end)}`;
 }
 
-const STEPS = ["Pick a stall and apply", "The organizer reviews your application", "Pay, and the stall is yours"];
+const STEPS = ["Apply to exhibit", "The organizer reviews your application", "Pick your stall and pay"];
 
 /**
  * Exhibit at an exhibition: the hall map with every stall's status and price, and the application. Kept off the
@@ -50,7 +50,6 @@ export default function EventExhibit() {
   const exhibition = exhibitionQuery.data;
   const floorPlans = floorPlansQuery.data ?? [];
   const stalls = floorPlans.length > 0 ? floorPlans.flatMap((plan) => plan.objects.map((object) => object.stall)) : exhibition?.stalls ?? [];
-  const available = stalls.filter((stall) => stall.status === "available").length;
   const eventPath = getPublicEventPath(event.id);
   const canApply = !data.ended && application.canApply;
   const back = <Link to={eventPath} className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" aria-hidden="true" />Back to event</Link>;
@@ -62,7 +61,7 @@ export default function EventExhibit() {
       {back}
       <h1 className="font-display text-3xl font-semibold leading-tight">Exhibit at {event.title}</h1>
       <p className="mt-2 text-muted-foreground">
-        {[dateRange(event.startDate, event.endDate), eventPlaceLabel(event, "Venue TBA"), stalls.length > 0 && !data.ended ? `${available} of ${stalls.length} stall${stalls.length === 1 ? "" : "s"} available` : null].filter(Boolean).join(" · ")}
+        {dateRange(event.startDate, event.endDate)} · {eventPlaceLabel(event, "Venue TBA")}
       </p>
 
       {data.ended ? (
@@ -75,7 +74,7 @@ export default function EventExhibit() {
         <ol className="mt-6 flex flex-wrap gap-3" aria-label="How exhibiting works">
           {STEPS.map((step, index) => (
             <li key={step} className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground" aria-hidden="true">{index + 1}</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-brand" aria-hidden="true">{index + 1}</span>
               {step}
             </li>
           ))}
@@ -94,23 +93,25 @@ export default function EventExhibit() {
                 </Tabs>
               )}
             </div>
-            {stalls.length === 0 ? (
+            {exhibitionQuery.isError || floorPlansQuery.isError ? (
+              <ErrorState title="Couldn't load stalls" description="Please try again." onRetry={() => { void exhibitionQuery.refetch(); void floorPlansQuery.refetch(); }} />
+            ) : stalls.length === 0 ? (
               <p className="text-sm text-muted-foreground">The organizer hasn't published stalls yet. You can still apply; you'll pick a stall once they're listed.</p>
             ) : floorPlans.length > 0 && view === "map" ? (
               <HallPlans floorPlans={floorPlans}>
-                {(plan) => <PublishedFloorPlan floorPlan={plan} exhibitionTitle={exhibition?.name} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
+                {(plan) => <PublishedFloorPlan floorPlan={plan} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
               </HallPlans>
             ) : (
-              <StallFloorPlan exhibitionId={linkedExhibitionId} exhibitionTitle={exhibition?.name ?? event.title} stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
+              <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
             )}
           </section>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            {canApply || application.applied ? <ExhibitorApplyCard application={application} /> : (
+            {canApply || application.applied ? <ExhibitorApplyCard application={application} title="Apply to exhibit" headingLevel="h2" /> : (
               <div className="rounded-2xl border bg-card p-5">
-                <p className="flex items-center gap-2 font-semibold"><Building2 className="h-4 w-4 text-primary" aria-hidden="true" />Exhibit with a business account</p>
+                <h2 className="flex items-center gap-2 font-semibold"><Building2 className="h-4 w-4 text-primary" aria-hidden="true" />Exhibit with a business account</h2>
                 <p className="mt-2 text-sm text-muted-foreground">This account can't apply to exhibit. Sign in with your exhibitor account to apply.</p>
-                <Button asChild variant="outline" className="mt-4 w-full"><Link to="/exhibitors">How exhibiting works</Link></Button>
+                <Button asChild variant="outline" className="mt-4 w-full"><Link to="/how-exhibitions-work">How exhibiting works</Link></Button>
               </div>
             )}
           </aside>

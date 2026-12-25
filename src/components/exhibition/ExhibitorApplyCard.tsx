@@ -8,12 +8,21 @@ import { BusinessNameField } from "@/components/exhibitor/BusinessNameField";
 import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 
 /** "Are you an exhibitor?" box on an event page: pick the business (when there are several) and apply to exhibit. */
-export function ExhibitorApplyCard({ application, id = "exhibitor-cta", className }: { application: ExhibitorApplication; id?: string; className?: string }) {
+export function ExhibitorApplyCard({ application, id = "exhibitor-cta", className, title = "Are you an exhibitor?", headingLevel = "h4" }: {
+  application: ExhibitorApplication;
+  id?: string;
+  className?: string;
+  /** The box's heading; on a page that is already about exhibiting, "Apply to exhibit". */
+  title?: string;
+  /** The heading element, so the box fits the page's outline. */
+  headingLevel?: "h2" | "h3" | "h4";
+}) {
+  const Heading = headingLevel;
   const { user, memberships, membershipsError, selectedBusinessId, selectBusiness, apply, applying, applied, applyBlocked, askForName, businessName, setBusinessName, nameError } = application;
   if (applied) {
     return (
       <Card id={id} className={`scroll-mt-24 border-success/30 bg-success/10 p-4 ${className ?? ""}`} role="status">
-        <h4 className="mb-2 flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4 text-success-ink" aria-hidden="true" />Application sent</h4>
+        <Heading className="mb-2 flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4 text-success-ink" aria-hidden="true" />Application sent</Heading>
         <p className="mb-3 text-sm text-muted-foreground">The organizer will review it. Once approved, you pick your stall from My bookings.</p>
         <Link to="/exhibitor-dashboard/participations" className="text-sm font-medium text-primary hover:underline">Go to My bookings</Link>
       </Card>
@@ -21,7 +30,7 @@ export function ExhibitorApplyCard({ application, id = "exhibitor-cta", classNam
   }
   return (
     <Card id={id} className={`scroll-mt-24 border-primary/20 bg-primary/5 p-4 ${className ?? ""}`}>
-      <h4 className="mb-2 font-semibold">Are you an exhibitor?</h4>
+      <Heading className="mb-2 font-semibold">{title}</Heading>
       <p className="mb-3 text-sm text-muted-foreground">Apply to exhibit. The organizer will review your application, and you'll pick a stall once approved.</p>
       {user && memberships.length > 1 && (
         <div className="mb-3 space-y-1.5">

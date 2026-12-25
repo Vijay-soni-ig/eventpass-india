@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
+import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -39,6 +39,8 @@ interface PublishedFloorPlanProps {
    * and there is nothing to filter, compare or apply for.
    */
   visitor?: boolean;
+  /** Leave out the "Floor Plan" heading when the page already names the section. */
+  hideTitle?: boolean;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
@@ -57,7 +59,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -117,11 +119,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     <TooltipProvider>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h3 className="text-xl font-semibold text-foreground">{visitor ? floorPlan.hall?.name ?? "Hall map" : "Floor Plan"}</h3>
+          {!hideTitle && <div>
+            <h3 className="text-xl font-semibold text-foreground">{visitor ? "Hall map" : "Floor Plan"}</h3>
             {exhibitionTitle && !visitor && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
             {visitor && <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>}
-          </div>
+          </div>}
           {!visitor && <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
@@ -157,7 +159,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                   <button
                     className={cn(
                       'absolute border-2 rounded-md flex items-center justify-center transition-colors',
-                      visitor ? (stall.exhibitor ? 'border-primary/40 bg-primary/10' : 'border-dashed border-border bg-card') : pv ? pv.className : STATUS_STYLES[stall.status],
+                      visitor ? (stall.exhibitor ? VISITOR_STALL_CLASSES.occupied : VISITOR_STALL_CLASSES.empty) : pv ? pv.className : STATUS_STYLES[stall.status],
                       !visible && 'opacity-20 pointer-events-none',
                       selectedStall?.id === stall.id && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
                     )}
