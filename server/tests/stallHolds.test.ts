@@ -195,3 +195,37 @@ test("live stalls: organizer sees who has each stall and active holds; others ge
   assert.equal((await api(`/api/exhibitions/${owner.firstExhibitionId}/live-stalls`, outsider.token)).status, 404);
   assert.equal((await fetch(`${baseUrl}/api/exhibitions/${owner.firstExhibitionId}/live-stalls`)).status, 401);
 });
+
+test("live leads: scans per stall in the last 15 and 60 minutes, organizer only", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "stall-pulse-owner", ts + 30);
+  const outsider = await bootstrapOrganizer(baseUrl, "stall-pulse-outsider", ts + 31);
+  organizerIds.push(owner.organizerId, outsider.organizerId);
+  const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: owner.firstExhibitionId }, select: { eventId: true } });
+  assert.ok(exhibition.eventId, "a new exhibition has its event");
+  const eventId = exhibition.eventId!;
+  const stallA = (await createStall(baseUrl, owner.token, owner.firstExhibitionId, 4000)).body.stall.id as string;
+  const stallB = (await createStall(baseUrl, owner.token, owner.firstExhibitionId, 4001)).body.stall.id as string;
+  const a = await applyAsExhibitor(baseUrl, owner.firstExhibitionId, "pulse-a", ts + 30);
+  await approveParticipation(baseUrl, owner.token, owner.firstExhibitionId, a.participationId);
+  assert.equal((await selectStall(baseUrl, a.token, a.participationId, stallB)).status, 200);
+  const participation = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: a.participationId }, select: { exhibitorBusinessId: true } });
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+  const lead = (extra: Record<string, unknown>, at: Date, n: number) =>
+    prisma.eventLead.create({ data: { eventId, exhibitorBusinessId: participation.exhibitorBusinessId, visitorName: `Pulse ${n}`, visitorEmail: `pulse-${ts}-${n}@example.com`, capturedAt: at, ...extra } });
+  await lead({ stallId: stallA }, minutesAgo(5), 1);
+  await lead({ stallId: stallA }, minutesAgo(40), 2);
+  await lead({ stallId: stallA }, minutesAgo(90), 3); // older than an hour: not counted
+  await lead({ exhibitionExhibitorId: a.participationId }, minutesAgo(2), 4); // no stall: counts for the exhibitor's stall
+
+  const res = await api(`/api/exhibitions/${owner.firstExhibitionId}/live-leads`, owner.token);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { asOf: string; stalls: Array<{ stallId: string; last15: number; last60: number }> };
+  assert.ok(Date.parse(body.asOf) > 0);
+  const byId = new Map(body.stalls.map((s) => [s.stallId, s]));
+  assert.deepEqual(byId.get(stallA), { stallId: stallA, last15: 1, last60: 2 });
+  assert.deepEqual(byId.get(stallB), { stallId: stallB, last15: 1, last60: 1 });
+
+  assert.equal((await api(`/api/exhibitions/${owner.firstExhibitionId}/live-leads`, outsider.token)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/exhibitions/${owner.firstExhibitionId}/live-leads`)).status, 401);
+  await prisma.eventLead.deleteMany({ where: { eventId } });
+});

@@ -472,6 +472,39 @@ router.get("/:id/live-stalls", async (req, res) => {
   res.json({ stalls, asOf: new Date().toISOString() });
 });
 
+// The live hall pulse: lead scans per stall in the last 15 and 60 minutes, for the organizer's live map. Counts only,
+// no visitor details. A lead without a stall counts for the stall its exhibitor was given.
+router.get("/:id/live-leads", async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibition:view");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const now = Date.now();
+  const asOf = new Date(now).toISOString();
+  if (!existing.eventId) return res.json({ stalls: [], asOf });
+  const hourAgo = new Date(now - 60 * 60_000);
+  const quarterAgo = now - 15 * 60_000;
+  const [leads, stalls] = await Promise.all([
+    prisma.eventLead.findMany({
+      where: { eventId: existing.eventId, capturedAt: { gte: hourAgo }, OR: [{ stallId: { not: null } }, { exhibitionExhibitorId: { not: null } }] },
+      select: { stallId: true, exhibitionExhibitorId: true, capturedAt: true },
+      take: 50_000,
+    }),
+    prisma.stall.findMany({ where: { exhibitionId: existing.id }, select: { id: true, exhibitionExhibitorId: true } }),
+  ]);
+  const stallIds = new Set(stalls.map((stall) => stall.id));
+  const stallOfExhibitor = new Map<string, string>();
+  for (const stall of stalls) if (stall.exhibitionExhibitorId && !stallOfExhibitor.has(stall.exhibitionExhibitorId)) stallOfExhibitor.set(stall.exhibitionExhibitorId, stall.id);
+  const counts = new Map<string, { last15: number; last60: number }>();
+  for (const lead of leads) {
+    const stallId = lead.stallId && stallIds.has(lead.stallId) ? lead.stallId : lead.exhibitionExhibitorId ? stallOfExhibitor.get(lead.exhibitionExhibitorId) : undefined;
+    if (!stallId) continue;
+    const count = counts.get(stallId) ?? { last15: 0, last60: 0 };
+    count.last60 += 1;
+    if (lead.capturedAt.getTime() >= quarterAgo) count.last15 += 1;
+    counts.set(stallId, count);
+  }
+  res.json({ stalls: [...counts].map(([stallId, count]) => ({ stallId, ...count })), asOf });
+});
+
 // Every exhibitor application and participation across the exhibitions the
 // user may view exhibitors for, in one request (the organizer's Exhibitors
 // page used to fan out one call per exhibition). Same scope as
