@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CalendarClock, Clock, MapPin, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { CalendarClock, Clock, MapPin, Pencil, Plus, Users, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,7 +16,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvent } from "@/hooks/useEvents";
 import { useEventModules, useEventParticipants, useSetEventModule } from "@/hooks/organizer/useEventParticipants";
-import { useDeleteEventSession, useEventSessions, useSaveEventSession, type EventSession } from "@/hooks/organizer/useEventSessions";
+import { useCancelEventSession, useEventSessions, useSaveEventSession, type EventSession } from "@/hooks/organizer/useEventSessions";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
@@ -78,7 +78,7 @@ export default function UniversalEventSchedule() {
   const sessions = useEventSessions(id, sessionsOn);
   const speakers = useEventParticipants(id, "SPEAKER", "", "ACTIVE", 1, "name", "asc", sessionsOn && speakersOn && canEdit, 100);
   const save = useSaveEventSession(id);
-  const remove = useDeleteEventSession(id);
+  const remove = useCancelEventSession(id);
 
   const days = useMemo(() => eventDays(event?.startDate, event?.endDate), [event?.startDate, event?.endDate]);
   const emptyForm = (): SessionForm => ({ title: "", date: days[0] ?? "", startTime: "10:00", endTime: "11:00", room: "", description: "", speakerIds: [], published: true, cancelled: false });
@@ -140,17 +140,20 @@ export default function UniversalEventSchedule() {
     }
   };
 
-  const deleteSession = async (session: EventSession) => {
+  // The server keeps a session once made: removing it marks it cancelled, which takes it off the event page.
+  // Editing it and switching Cancelled off brings it back.
+  const cancelSession = async (session: EventSession) => {
     const ok = await confirm({
-      title: `Delete "${session.title}"?`,
-      description: "It is removed from the schedule and the event page. To keep it visible as called off, edit it and mark it cancelled instead.",
-      confirmLabel: "Delete session",
+      title: `Cancel "${session.title}"?`,
+      description: "It comes off the event page and stays here marked cancelled. To bring it back, edit it and switch Cancelled off.",
+      confirmLabel: "Cancel session",
+      cancelLabel: "Keep session",
       destructive: true,
     });
     if (!ok) return;
     remove.mutate(session.id, {
-      onSuccess: () => { toast.success("Session deleted"); if (editing?.id === session.id) close(); },
-      onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't delete the session"),
+      onSuccess: () => { toast.success("Session cancelled"); if (editing?.id === session.id) close(); },
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't cancel the session"),
     });
   };
 
@@ -316,7 +319,7 @@ export default function UniversalEventSchedule() {
                             {canEdit && (
                               <div className="flex gap-2">
                                 <Button size="sm" variant="outline" onClick={() => openEdit(session)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>
-                                <Button size="sm" variant="ghost" onClick={() => void deleteSession(session)} disabled={remove.isPending}><Trash2 className="mr-1 h-4 w-4" />Delete</Button>
+                                {session.status !== "CANCELLED" && <Button size="sm" variant="ghost" onClick={() => void cancelSession(session)} disabled={remove.isPending}><XCircle className="mr-1 h-4 w-4" />Cancel</Button>}
                               </div>
                             )}
                           </div>

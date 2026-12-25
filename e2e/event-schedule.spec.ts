@@ -17,7 +17,7 @@ async function login(page: Page) {
 const auth = (token: string) => ({ Authorization: "Bearer " + token });
 
 test.describe("Organizer schedule", () => {
-  test("turns on Sessions, adds a session shown on the event page, then deletes it", async ({ page }) => {
+  test("turns on Sessions, adds a session shown on the event page, then cancels it", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const token = await login(page);
@@ -53,9 +53,15 @@ test.describe("Organizer schedule", () => {
     expect(publicList.ok()).toBeTruthy();
     expect(JSON.stringify(await publicList.json())).toContain(title);
 
-    await row.getByRole("button", { name: "Delete" }).click();
-    await page.getByRole("button", { name: "Delete session" }).click();
-    await expect(row).toHaveCount(0);
+    // Cancelling keeps the session here, marked cancelled, and takes it off the public schedule.
+    const cancelled = page.waitForResponse((response) => response.request().method() === "DELETE" && response.url().includes(`/api/events/${EVENT_ID}/sessions/`));
+    await row.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Cancel session" }).click();
+    expect((await cancelled).ok()).toBeTruthy();
+    await expect(row).toContainText("Cancelled");
+    await expect(row.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    const afterCancel = await page.request.get(`/api/public/events/${EVENT_ID}/sessions`);
+    expect(JSON.stringify(await afterCancel.json())).not.toContain(title);
     expect(errors).toEqual([]);
   });
 });

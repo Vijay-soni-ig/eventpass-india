@@ -56,7 +56,8 @@ export function useSaveEventSession(eventId: string | undefined) {
   });
 }
 
-export function useDeleteEventSession(eventId: string | undefined) {
+/** The server never deletes a session: DELETE marks it cancelled. */
+export function useCancelEventSession(eventId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/events/${eventId}/sessions/${id}`),
