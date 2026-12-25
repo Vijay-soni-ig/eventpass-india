@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Maximize, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
+import { canUseWebGL } from "@/components/floorplan/hallView3dSupport";
 
 interface ZoomableFloorPlanCanvasProps {
   canvasWidth: number;
@@ -15,6 +17,17 @@ interface ZoomableFloorPlanCanvasProps {
   overview?: OverviewBox[];
   /** Centre the view on this canvas point (zooming in if needed) whenever `token` changes. */
   focus?: { x: number; y: number; token: number } | null;
+  /**
+   * The same plan as a 3D hall. When given (and the browser can draw WebGL) a 2D / 3D switch appears;
+   * the 3D view gets "reset view" requests and the same focus requests as the 2D map.
+   */
+  view3d?: (controls: View3DControls) => ReactNode;
+}
+
+export interface View3DControls {
+  /** Changes when the person presses "Reset view". */
+  resetToken: number;
+  focus: { x: number; y: number; token: number } | null;
 }
 
 export interface OverviewBox {
@@ -45,7 +58,11 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d }: ZoomableFloorPlanCanvasProps) {
+  const [mode, setMode] = useState<"2d" | "3d">("2d");
+  const [resetToken, setResetToken] = useState(0);
+  const offer3d = !!view3d && canUseWebGL();
+  const in3d = offer3d && mode === "3d";
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -148,8 +165,28 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
 
   return (
     <div className="min-w-0 max-w-full space-y-2">
-      <div className="flex items-center justify-end gap-2">
-        <span className="text-xs text-muted-foreground mr-auto sm:hidden">Pinch or use + to zoom, drag to move</span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {offer3d && (
+          <div className="mr-auto flex items-center gap-2" role="group" aria-label="Show the plan as">
+            <Button type="button" size="sm" variant={in3d ? "outline" : "secondary"} aria-pressed={!in3d} className="h-11 md:h-8" onClick={() => setMode("2d")}>
+              2D
+            </Button>
+            <Button type="button" size="sm" variant={in3d ? "secondary" : "outline"} aria-pressed={in3d} className="h-11 md:h-8" onClick={() => setMode("3d")}>
+              3D
+            </Button>
+          </div>
+        )}
+        {in3d ? (
+          <>
+            <span className="text-xs text-muted-foreground">Drag to turn, pinch or scroll to zoom</span>
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setResetToken((t) => t + 1)}>
+              <RotateCcw className="w-3.5 h-3.5 mr-1" />
+              Reset view
+            </Button>
+          </>
+        ) : (
+          <>
+        <span className={offer3d ? "text-xs text-muted-foreground sm:hidden" : "text-xs text-muted-foreground mr-auto sm:hidden"}>Pinch or use + to zoom, drag to move</span>
         <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom / ZOOM_STEP)}>
           <ZoomOut className="w-4 h-4" />
         </Button>
@@ -163,8 +200,21 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           <Maximize className="w-3.5 h-3.5 mr-1" />
           Fit
         </Button>
+          </>
+        )}
       </div>
 
+      {in3d && view3d ? (
+        <div
+          role="img"
+          aria-label="3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
+          data-testid="floor-plan-3d"
+          className="relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30"
+          style={{ touchAction: "none" }}
+        >
+          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>{view3d({ resetToken, focus: focus ?? null })}</Suspense>
+        </div>
+      ) : (
       <div className="relative">
       <div
         ref={containerRef}
@@ -252,6 +302,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         </div>
       )}
       </div>
+      )}
     </div>
   );
 }

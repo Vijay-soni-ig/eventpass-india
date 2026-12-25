@@ -38,6 +38,11 @@ export default defineConfig(() => ({
           if (/^tesseract-core.*\.wasm\.js$/.test(name) || name === "worker.min.js") return "assets/ocr/[name]-[hash][extname]";
           return "assets/[name]-[hash][extname]";
         },
+        // three.js (the 3D hall's engine) is fetched only when someone opens the 3D view of a floor plan, like the
+        // OCR engine above. It gets its own chunk in assets/3d/, kept out of the total-size budget; our own 3D code
+        // stays in normal chunks and is counted.
+        manualChunks: (id) => (/[\\/]node_modules[\\/]three[\\/]/.test(id) ? "three-engine" : undefined),
+        chunkFileNames: (chunk) => (chunk.name === "three-engine" ? "assets/3d/[name]-[hash].js" : "assets/[name]-[hash].js"),
       },
     },
   },

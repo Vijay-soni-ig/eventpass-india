@@ -269,6 +269,41 @@ test.describe("Floor plan", () => {
     }
   });
 
+  test("the published plan opens as a 3D hall, finds a stall there and switches back to 2D", async ({ page, browser }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const stalls = await loadStalls(page, token);
+    const available = stalls.filter((s) => s.status === "available" && s.code);
+    expect(available.length).toBeGreaterThan(0);
+    await publishedPlan(page, token, stalls);
+
+    const visitor = await browser.newPage();
+    try {
+      await visitor.goto(`/exhibition/${EXHIBITION_ID}/exhibit`);
+      await expect(visitor.getByTestId("floor-plan-summary")).toBeVisible();
+      const webgl = await visitor.evaluate(() => !!document.createElement("canvas").getContext("webgl"));
+      test.skip(!webgl, "This browser cannot draw WebGL, so the 3D switch is not offered.");
+
+      const plan = visitor.getByRole("group", { name: "Show the plan as" });
+      await plan.getByRole("button", { name: "3D", exact: true }).click();
+      await expect(plan.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(visitor.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
+      await expect(visitor.getByRole("button", { name: "Reset view" })).toBeVisible();
+
+      // Search works the same in 3D: the stall opens and the camera flies to it.
+      await visitor.getByPlaceholder(/Stall or company/).fill(available[0].code!);
+      await visitor.keyboard.press("Enter");
+      await expect(visitor.getByText("per event")).toBeVisible();
+      await visitor.getByRole("button", { name: "Reset view" }).click();
+
+      await plan.getByRole("button", { name: "2D", exact: true }).click();
+      await expect(visitor.getByTestId("floor-plan-3d")).toHaveCount(0);
+      await expect(visitor.getByRole("button", { name: "Zoom in" }).last()).toBeVisible();
+    } finally {
+      await visitor.close();
+    }
+  });
+
   test("an exhibition can be split into halls: each hall has its own plan and visitors get a tab per hall", async ({ page, browser }) => {
     test.setTimeout(120_000);
     const token = await login(page);

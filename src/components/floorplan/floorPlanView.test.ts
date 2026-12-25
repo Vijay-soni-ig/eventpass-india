@@ -10,6 +10,8 @@ import {
   findStallByCode,
   isFiltered,
   stallMatchesFilters,
+  stallTone,
+  UNBOOKABLE_TONE,
   toggleCompare,
   type MapView,
 } from "./floorPlanView";
@@ -164,5 +166,22 @@ describe("find a company on the map", () => {
     expect(findStallByQuery(stalls, "zen")?.id).toBe("B-1");
     expect(findStallByQuery(stalls, "acme")).toBeNull();
     expect(findStallByQuery(stalls, "z")).toBeNull();
+  });
+});
+
+describe("stall colours for the 3D hall", () => {
+  const s = (status: string, extra: Record<string, unknown> = {}) => ({ id: status, code: status, stallType: "premium", price: 100, status, zone: null, ...extra }) as unknown as PublicStallSummary;
+  it("uses the status palette's tokens, greying sold stalls", () => {
+    expect(stallTone(s("available"), DEFAULT_VIEW, null, [])).toMatchObject({ token: "--success", muted: false });
+    expect(stallTone(s("reserved"), DEFAULT_VIEW, null, [])).toMatchObject({ token: "--warning", muted: false });
+    expect(stallTone(s("sold"), DEFAULT_VIEW, null, [])).toMatchObject({ token: "--destructive", muted: true });
+  });
+  it("follows the price, type and zone colourings, greying stalls that can no longer be booked", () => {
+    const range = { min: 100, max: 500 };
+    expect(stallTone(s("available"), { ...DEFAULT_VIEW, mode: "price" }, range, [])).toEqual({ token: "--primary", alpha: 0.12, muted: false });
+    expect(stallTone(s("sold"), { ...DEFAULT_VIEW, mode: "price" }, range, [])).toBe(UNBOOKABLE_TONE);
+    expect(UNBOOKABLE_TONE).toEqual({ token: "--muted", alpha: 1, muted: true });
+    expect(stallTone(s("available"), { ...DEFAULT_VIEW, mode: "type" }, range, [])).toMatchObject({ token: "--warning" });
+    expect(stallTone(s("available", { zone: "B" }), { ...DEFAULT_VIEW, mode: "zone" }, range, ["A", "B"])).toMatchObject({ token: "--info" });
   });
 });
