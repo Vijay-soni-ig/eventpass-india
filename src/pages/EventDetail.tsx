@@ -502,7 +502,7 @@ export default function EventDetail() {
 
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
 
-            <EventOrganizerCard eventId={event.id} organizer={event.organizer} returnTo={canonicalPath} />
+            <EventOrganizerCard organizer={event.organizer} returnTo={canonicalPath} />
             <Card><CardHeader><CardTitle as="h2">Explore more events</CardTitle></CardHeader><CardContent><div className="flex flex-wrap gap-2">
               {event.city && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?city=${encodeURIComponent(event.city)}`}>Events in {event.city}</Link>}
               {event.eventType && <Link className="rounded-full border px-3 py-2.5 text-sm hover:bg-muted md:py-1.5" to={`/events?eventType=${encodeURIComponent(event.eventType)}`}>{event.eventType.charAt(0) + event.eventType.slice(1).toLowerCase()} events</Link>}

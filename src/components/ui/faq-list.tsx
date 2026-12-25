@@ -9,16 +9,19 @@ export interface FaqListItem {
 interface FaqListProps {
   items: FaqListItem[];
   className?: string;
+  /** Which item is open (`faq-<index>`), when the page controls it; empty string for none. */
+  value?: string;
+  onValueChange?: (value: string) => void;
 }
 
 /**
  * The one way to show questions and answers anywhere on the site (Help centre, Contact, Pricing,
  * Organizers, guides, city landing pages, event pages): one card per question, one open at a time.
  */
-export function FaqList({ items, className }: FaqListProps) {
+export function FaqList({ items, className, value, onValueChange }: FaqListProps) {
   if (items.length === 0) return null;
   return (
-    <Accordion type="single" collapsible className={cn("space-y-3", className)}>
+    <Accordion type="single" collapsible {...(value !== undefined ? { value, onValueChange } : {})} className={cn("space-y-3", className)}>
       {items.map((item, index) => (
         <AccordionItem
           key={`${index}-${item.question}`}
