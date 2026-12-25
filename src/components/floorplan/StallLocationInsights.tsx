@@ -49,10 +49,12 @@ export function StallLocationInsights({ floorPlan, stallId }: { floorPlan: Publi
         Location
       </h5>
       <div className="space-y-1">
-        <div className="flex justify-between gap-2 text-sm">
-          <span className="text-muted-foreground">Passing visitors</span>
-          <span className={insight.band === "high" ? "font-medium text-success-ink" : "font-medium"}>{BAND_LABEL[insight.band]}</span>
-        </div>
+        <dl className="text-sm">
+          <div className="flex justify-between gap-2">
+            <dt className="text-muted-foreground">Passing visitors</dt>
+            <dd className={insight.band === "high" ? "text-success-ink" : undefined}>{BAND_LABEL[insight.band]}</dd>
+          </div>
+        </dl>
         <Progress value={insight.percentile} aria-label="Passing visitors compared with the other stalls in this hall" />
         <p className="text-xs text-muted-foreground">More passing visitors than {insight.percentile}% of stalls in this hall.</p>
       </div>
@@ -69,7 +71,7 @@ export function StallLocationInsights({ floorPlan, stallId }: { floorPlan: Publi
       {neighbours.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Next to</p>
-          <ul className="flex flex-wrap gap-1" aria-label="Neighbouring stalls">
+          <ul className="flex flex-wrap gap-1" aria-label="Next to">
             {neighbours.slice(0, 6).map((name, i) => (
               <li key={`${name}-${i}`} className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-foreground">
                 {name}
