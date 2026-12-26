@@ -2,6 +2,8 @@
 export interface FocusRequest {
   stallId: string;
   token: number;
+  /** Asked for with the keyboard, which then moves on to the details. */
+  byKeyboard?: boolean;
 }
 
 const answered = new WeakSet<FocusRequest>();

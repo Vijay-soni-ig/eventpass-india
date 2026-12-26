@@ -1,15 +1,10 @@
 import { Progress } from "@/components/ui/progress";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
-import { WALK_METRES_PER_MINUTE, type StallInsight } from "@/components/floorplan/walk/stallInsights";
+import type { StallInsight } from "@/components/floorplan/walk/stallInsights";
+import { busierThan, walkLabel } from "@/components/floorplan/walk/walkLabel";
 import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 
 const BAND_LABEL: Record<StallInsight["band"], string> = { high: "High", good: "Good", average: "Average", quiet: "Quiet" };
-
-function walkLabel(metres: number): string {
-  const rounded = metres < 100 ? Math.max(5, Math.round(metres / 5) * 5) : Math.round(metres / 10) * 10;
-  const minutes = Math.max(1, Math.round(metres / WALK_METRES_PER_MINUTE));
-  return `${rounded} m · about ${minutes} min`;
-}
 
 /**
  * Where a stall sits in the hall: how much passing traffic the layout sends past it compared with the other
@@ -60,7 +55,7 @@ export function StallLocationInsights({ floorPlan, stallId }: { floorPlan: Publi
           </div>
         </dl>
         <Progress value={insight.percentile} aria-label="Passing visitors compared with the other stalls in this hall" />
-        <p className="text-xs text-muted-foreground">More passing visitors than {insight.percentile}% of stalls in this hall.</p>
+        <p className="text-xs text-muted-foreground">More passing visitors than {busierThan(insight.percentile)}% of stalls in this hall.</p>
       </div>
       {distances.length > 0 && (
         <dl className="space-y-1 text-sm">
