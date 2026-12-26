@@ -63,5 +63,7 @@ export function tagLink(url: string, source: string | null, campaign?: string | 
 
 export function sourceLabel(source: string | null): string {
   if (!source) return "Direct or untagged";
+  // Added by the QR code on an exhibitor's stall postcard; not a place an organizer shares from.
+  if (source === "postcard") return "Stall postcard";
   return SHARE_SOURCES.find((item) => item.value === source)?.label ?? source;
 }

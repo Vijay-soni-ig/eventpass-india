@@ -2,10 +2,11 @@ import { Router } from "express";
 import QRCode from "qrcode";
 import { prisma } from "../lib/prisma";
 import { publicSearchRateLimit } from "../middleware/rateLimit";
+import { PUBLIC_EVENT_STATUSES } from "../lib/eventLifecycle";
 import { publicEventUrl } from "./sitemap";
 
 /**
- * A QR code that opens a published event's public page, for the poster in the organizer's social
+ * A QR code that opens a public event's public page, for the poster in the organizer's social
  * share kit. It encodes only the public event link (the same address anyone can see), optionally
  * tagged with where the poster is shared so sales can be traced back to it. With `stall` (one of the event's own
  * stalls) it opens the hall map on that stall, for the exhibitor's stall postcard.
@@ -19,7 +20,7 @@ router.get("/events/:id/qr.png", publicSearchRateLimit, async (req, res) => {
   const id = req.params.id;
   if (!UUID.test(id)) return res.status(404).json({ error: "Event not found" });
   const event = await prisma.event.findFirst({
-    where: { id, status: "PUBLISHED", visibility: "public", archivedAt: null },
+    where: { id, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null },
     select: { id: true, exhibition: { select: { id: true } } },
   });
   if (!event) return res.status(404).json({ error: "Event not found" });

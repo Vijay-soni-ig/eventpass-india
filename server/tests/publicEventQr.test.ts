@@ -41,6 +41,10 @@ test("event QR: a PNG for a published public event, nothing for drafts, private 
   assert.equal(bytes.subarray(1, 4).toString("ascii"), "PNG");
 
   assert.equal((await fetch(`${baseUrl}/api/public/events/not-an-id/qr.png`)).status, 404);
+
+  // A finished event keeps its page, so its code keeps working.
+  await prisma.event.update({ where: { id }, data: { status: "COMPLETED" } });
+  assert.equal((await fetch(`${baseUrl}/api/public/events/${id}/qr.png`)).status, 200, "completed");
 });
 
 test("event QR for a stall: opens the hall map on that stall, only for the event's own stalls", async () => {

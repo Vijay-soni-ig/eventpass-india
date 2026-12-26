@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, SquareParking, Star, Tag, Ticket, TrainFront, UserCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -13,6 +14,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventSessions, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
+import { holdInView } from "@/lib/holdInView";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
 import SeoHead from "@/components/SeoHead";
@@ -146,9 +148,15 @@ export default function EventDetail() {
   // A stall's own link (?stall=…, shared or scanned from an exhibitor's postcard) opens the map on it, once.
   const linkedStall = searchParams.get("stall");
   const linkedStallShown = mapShown && !!linkedStall && publishedFloorPlans.some((plan) => plan.objects.some((object) => object.stallId === linkedStall));
+  const linkedStallMissing = !!linkedStall && floorPlansQuery.isSuccess && !linkedStallShown;
   useEffect(() => {
-    if (linkedStallShown && linkedStall) findStallOnMap(linkedStall);
+    if (!linkedStallShown || !linkedStall) return;
+    findStallOnMap(linkedStall);
+    return holdInView("hall-map");
   }, [linkedStallShown, linkedStall]);
+  useEffect(() => {
+    if (linkedStallMissing) toast.info("That stall isn't on the hall map right now.");
+  }, [linkedStallMissing]);
 
   // Old links ended in /exhibit (or ?exhibit=1) to reach the exhibitor box; that is now its own page.
   const wantsExhibit = searchParams.has("exhibit");
@@ -267,11 +275,14 @@ export default function EventDetail() {
   ];
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
+  // This page's address without the stall it may have been opened on: sharing and the calendar are about the event.
+  const eventUrl = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("stall");
+    return url.toString();
+  };
   const shareEvent = async () => {
-    // The event is shared, not the stall this page may have been opened on.
-    const pageUrl = new URL(window.location.href);
-    pageUrl.searchParams.delete("stall");
-    const shareData = { title: event.title, text: `Check out ${event.title}`, url: pageUrl.toString() };
+    const shareData = { title: event.title, text: `Check out ${event.title}`, url: eventUrl() };
     try {
       if (navigator.share) {
         await navigator.share(shareData);
@@ -285,7 +296,7 @@ export default function EventDetail() {
     }
   };
 
-  const addToCalendar = () => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: window.location.href });
+  const addToCalendar = () => downloadEventIcs({ id: event.id, title: event.title, venue: event.venue, city: event.city, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, endTime: event.endTime, timezone: event.timezone, url: eventUrl() });
 
   // Wide screens: one card beside the page that books. It shows the price until tickets are picked, then the
   // order and the way to checkout. Phones get the same job from the bar at the bottom of the screen.
