@@ -444,6 +444,10 @@ test.describe("Floor plan", () => {
     await expect(full).toBeVisible();
     await full.getByRole("button", { name: "Close stall details" }).click();
     await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeHidden();
+    // Tapping a stall keeps the way out on screen.
+    await full.getByRole("button", { name: "Stall S-7, Zenith Robotics" }).click();
+    await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeInViewport();
+    await expect(full.getByRole("button", { name: "Close full screen" })).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(full).toBeHidden();
     await expect(map.getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
