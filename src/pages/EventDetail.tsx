@@ -6,6 +6,7 @@ import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
@@ -27,6 +28,7 @@ import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
@@ -121,6 +123,7 @@ export default function EventDetail() {
   const sessionsQuery = usePublicEventSessions(id, sessionsEnabled);
   const schedule = useMemo(() => mergeSchedule(exhibition?.schedules ?? [], sessionsQuery.data?.sessions ?? []), [exhibition?.schedules, sessionsQuery.data]);
   const publishedFloorPlans = floorPlansQuery.data ?? [];
+  const hallOptions = useMemo(() => hallSearchOptions(floorPlansQuery.data ?? []), [floorPlansQuery.data]);
   // A signed-in visitor's "My route" follows them to their phone; only events with a hall map have one.
   useMyRouteSync(publishedFloorPlans.length > 0 ? linkedExhibitionId : null);
   // "My route" on a ticket links to #hall-map; the map arrives after the page, so scroll once it is there.
@@ -339,6 +342,15 @@ export default function EventDetail() {
       url: event.organizer.slug ? `https://exhibittix.com/organizers/${encodeURIComponent(event.organizer.slug)}` : undefined,
     },
     aggregateRating: event.rating ? { "@type": "AggregateRating", ratingValue: event.rating.average, ratingCount: event.rating.count, bestRating: 5, worstRating: 1 } : undefined,
+    // The comments shown under "What people said", as reviews: the same words, stars and short name visitors see.
+    review: event.testimonials?.length
+      ? event.testimonials.map((item) => ({
+          "@type": "Review",
+          reviewRating: { "@type": "Rating", ratingValue: item.rating, bestRating: 5, worstRating: 1 },
+          author: { "@type": "Person", name: item.name ?? "Attendee" },
+          reviewBody: item.comment,
+        }))
+      : undefined,
   };
   // Home > Events > City > Category > this event. City and category are left out when the event has none.
   const crumbs: Array<{ name: string; to: string }> = [
@@ -536,8 +548,25 @@ export default function EventDetail() {
             {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 space-y-4 empty:hidden">
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
-              {hasExhibitorOnMap && <div id="hall-map" className="min-w-0 scroll-mt-44 rounded-xl border bg-card p-4 md:p-6">
-                <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId} visitor>
+              {hasExhibitorOnMap && <div id="hall-map" className="min-w-0 scroll-mt-44 space-y-4 rounded-xl border bg-card p-4 md:p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 className="text-xl font-semibold text-foreground">Hall map</h3>
+                    <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>
+                  </div>
+                  {/* A jump, not a choice that is kept: it opens the right hall and flies to the stall, in 2D or 3D. */}
+                  <SearchableSelect
+                    value=""
+                    onValueChange={findStallOnMap}
+                    options={hallOptions}
+                    aria-label="Find a company or stall on the map"
+                    placeholder="Find a company or stall"
+                    searchPlaceholder="Company or stall number"
+                    emptyText="No exhibitor with that name or stall number."
+                    className="sm:w-72"
+                  />
+                </div>
+                <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId} focusToken={mapFocus?.token} visitor>
                   {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor exhibitionId={linkedExhibitionId} />}
                 </HallPlans>
               </div>}

@@ -345,6 +345,71 @@ test.describe("Floor plan", () => {
     }
   });
 
+  test("a visitor finds a company or stall number from the hall map, in whichever hall it is", async ({ page }) => {
+    // Who is where is made up here (two halls, three exhibitors), so the test does not depend on sold stalls in the seed.
+    const hall = (name: string, stalls: Array<[code: string, company: string | null]>) => ({
+      id: `e2e-plan-${name}`,
+      hall: { id: `e2e-${name}`, name },
+      name,
+      canvasWidth: 1000,
+      canvasHeight: 600,
+      backgroundUrl: null,
+      publishedAt: new Date().toISOString(),
+      elements: [],
+      objects: stalls.map(([code, company], i) => ({
+        id: `e2e-object-${code}`,
+        stallId: `e2e-stall-${code}`,
+        x: 60 + i * 250,
+        y: 60,
+        width: 180,
+        height: 120,
+        rotation: 0,
+        zIndex: i,
+        labelVisible: true,
+        stall: { id: `e2e-stall-${code}`, code, stallType: "standard", price: 1000, status: company ? "sold" : "available", ...(company ? { exhibitor: { name: company, logoUrl: null } } : {}) },
+      })),
+    });
+    await page.route(`**/api/public/exhibitions/${EXHIBITION_ID}/floor-plans`, (route) =>
+      route.fulfill({ json: { floorPlans: [hall("North Hall", [["N-1", "Acme Foods"], ["N-2", null]]), hall("South Hall", [["S-7", "Zenith Robotics"], ["S-8", "Acme Tools"]])] } })
+    );
+
+    await page.goto(`/exhibition/${EXHIBITION_ID}`);
+    const map = page.locator("#hall-map");
+    await expect(map.getByRole("heading", { name: "Hall map" })).toBeVisible();
+    const find = map.getByRole("combobox", { name: "Find a company or stall on the map" });
+
+    // By company: every match, with its stall and hall. Choosing one opens the other hall on that stall.
+    await find.click();
+    const box = page.getByPlaceholder("Company or stall number");
+    await box.fill("acme");
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await box.fill("zenith");
+    await expect(page.getByRole("option")).toHaveText(/Zenith Robotics.*S-7 · South Hall/);
+    await page.keyboard.press("Enter");
+    await expect(map.getByRole("tab", { name: "South Hall" })).toHaveAttribute("aria-selected", "true");
+    await expect(map.getByRole("heading", { name: "Stall S-7" })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Stall S-7, Zenith Robotics" })).toHaveAttribute("aria-pressed", "true");
+
+    // By stall number, typed without its dash, back in the first hall.
+    await find.click();
+    await box.fill("n1");
+    await page.keyboard.press("Enter");
+    await expect(map.getByRole("tab", { name: "North Hall" })).toHaveAttribute("aria-selected", "true");
+    await expect(map.getByRole("heading", { name: "Stall N-1" })).toBeVisible();
+
+    // The same search again after switching halls by hand goes back to the stall's hall.
+    await map.getByRole("tab", { name: "South Hall" }).click();
+    await find.click();
+    await box.fill("n1");
+    await page.keyboard.press("Enter");
+    await expect(map.getByRole("tab", { name: "North Hall" })).toHaveAttribute("aria-selected", "true");
+    await expect(map.getByRole("heading", { name: "Stall N-1" })).toBeVisible();
+
+    await find.click();
+    await box.fill("nobody here");
+    await expect(page.getByText("No exhibitor with that name or stall number.")).toBeVisible();
+  });
+
   test("the organizer's live map shows visitor activity: plain while it loads, then the busiest and quiet stalls", async ({ page }) => {
     test.setTimeout(90_000);
     const token = await login(page);

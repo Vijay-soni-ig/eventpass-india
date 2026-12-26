@@ -788,6 +788,8 @@ const discoverQuerySchema = z.object({
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().min(0).optional(),
   sort: z.string().optional(),
+  // Organizers only: "4" keeps organizers with a public rating of 4 or more (see organizerPublicRatings).
+  rated: z.enum(["4"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(DISCOVER_PAGE_SIZE_MAX).default(DISCOVER_PAGE_SIZE_DEFAULT),
 });
@@ -802,7 +804,7 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
   }
   const parsed = discoverQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const { type, q, category, city, state, country, dateFrom, dateTo, minPrice, maxPrice, sort, page, limit, } = parsed.data;
+  const { type, q, category, city, state, country, dateFrom, dateTo, minPrice, maxPrice, sort, rated, page, limit, } = parsed.data;
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     return res.status(400).json({ error: "minPrice must not exceed maxPrice" });
   }
@@ -835,7 +837,7 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
         : {}),
     };
 
-    const [total, candidates] = await Promise.all([
+    const [countAll, allCandidates] = await Promise.all([
       prisma.organizer.count({ where }),
       prisma.organizer.findMany({
         where,
@@ -861,6 +863,10 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
         take: MAX_CANDIDATES,
       }),
     ]);
+    // Each organizer's public rating (events that show theirs, with enough answers), for the card, "Top rated" and "Rated 4+".
+    const ratings = await organizerPublicRatings(allCandidates.map((organizer) => organizer.id));
+    const candidates = rated ? allCandidates.filter((organizer) => (ratings.get(organizer.id)?.average ?? 0) >= Number(rated)) : allCandidates;
+    const total = rated ? candidates.length : countAll;
 
     // An explicitly requested sort (followers/events/newest) always wins,
     // even with a search term present — relevance is only the DEFAULT
@@ -879,13 +885,23 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
       case "newest":
         ranked = [...candidates].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         break;
+      case "rating":
+        // Rated organizers first, by average then by how many answered; the rest by followers.
+        ranked = [...candidates].sort((a, b) => {
+          const ra = ratings.get(a.id);
+          const rb = ratings.get(b.id);
+          if (ra && rb) return rb.average - ra.average || rb.count - ra.count || b._count.follows - a._count.follows;
+          if (ra || rb) return ra ? -1 : 1;
+          return b._count.follows - a._count.follows;
+        });
+        break;
       default:
         ranked = query
           ? [...candidates].sort((a, b) => relevanceScore(a.name, query) - relevanceScore(b.name, query))
           : [...candidates].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     }
 
-    const items = ranked.slice((page - 1) * limit, (page - 1) * limit + limit);
+    const items = ranked.slice((page - 1) * limit, (page - 1) * limit + limit).map((organizer) => ({ ...organizer, rating: ratings.get(organizer.id) ?? null }));
     return res.json({ type, items, total, page, pageSize: limit });
   }
 

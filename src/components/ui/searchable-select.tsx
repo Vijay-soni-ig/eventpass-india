@@ -114,7 +114,7 @@ export function SearchableSelect({
                     <CommandItem key={option.value} value={option.value} onSelect={() => choose(option.value)}>
                       <Check className={cn("mr-2 h-4 w-4 shrink-0", value === option.value ? "opacity-100" : "opacity-0")} aria-hidden="true" />
                       <span className="truncate">{option.label}</span>
-                      {option.hint && <span className="ml-auto pl-3 text-xs text-muted-foreground">{option.hint}</span>}
+                      {option.hint && <span className="ml-auto max-w-[60%] shrink-0 truncate pl-3 text-xs text-muted-foreground">{option.hint}</span>}
                     </CommandItem>
                   ))}
                   {customChoice && (
