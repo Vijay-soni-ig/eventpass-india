@@ -27,23 +27,16 @@ export function readingOrder(candidates: RectCandidate[]): RectCandidate[] {
  * free number with the given prefix (from `start`), counting in reading order. Existing exhibition codes and
  * codes already handed out are skipped for the generated ones; labels are kept as written so
  * the organizer sees (and fixes) clashes instead of having them silently renamed.
- * `reuse` hands existing unplaced codes, in the order given, to those of its stalls that have no label, before new names are made up.
  */
-export function assignCodes(candidates: RectCandidate[], labels: Map<string, string>, existingCodes: string[], prefix = "S-", start = 1, reuse?: { codes: string[]; ids: Set<string> }): Map<string, string> {
+export function assignCodes(candidates: RectCandidate[], labels: Map<string, string>, existingCodes: string[], prefix = "S-", start = 1): Map<string, string> {
   const taken = new Set(existingCodes.map((c) => c.trim().toLowerCase()));
-  const labelsTaken = new Set(Array.from(labels.values(), (label) => label.trim().toLowerCase()));
-  labelsTaken.forEach((label) => taken.add(label));
-  const pool = (reuse?.codes ?? []).filter((code) => !labelsTaken.has(code.trim().toLowerCase()));
+  for (const label of labels.values()) taken.add(label.trim().toLowerCase());
   const codes = new Map<string, string>();
   let n = Math.max(1, Math.floor(start) || 1);
   for (const c of readingOrder(candidates)) {
     const label = labels.get(c.id)?.trim();
     if (label) {
       codes.set(c.id, label);
-      continue;
-    }
-    if (reuse?.ids.has(c.id) && pool.length > 0) {
-      codes.set(c.id, pool.shift()!);
       continue;
     }
     let code = `${prefix}${String(n).padStart(3, "0")}`;
