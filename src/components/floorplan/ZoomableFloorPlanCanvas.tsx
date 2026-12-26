@@ -1,9 +1,11 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Footprints, Maximize, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { toast } from "sonner";
+import { LoadBoundary } from "@/components/LoadBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
-import { canUseWebGL } from "@/components/floorplan/hallView3dSupport";
+import { canUseWebGL, retryHallView3D } from "@/components/floorplan/hallView3dSupport";
 
 interface ZoomableFloorPlanCanvasProps {
   canvasWidth: number;
@@ -265,9 +267,18 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           className={`relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
           style={{ touchAction: "none" }}
         >
-          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
-            {near ? view3d({ resetToken, focus: focus3d, walk: { walking, onWalkingChange: setWalking } }) : <Skeleton className="h-full w-full rounded-xl" />}
-          </Suspense>
+          <LoadBoundary
+            fallback={null}
+            onError={() => {
+              retryHallView3D();
+              setMode("2d");
+              toast.info(navigator.onLine ? "The 3D view could not be opened. Here is the flat map." : "The 3D view needs internet the first time. Here is the flat map.");
+            }}
+          >
+            <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
+              {near ? view3d({ resetToken, focus: focus3d, walk: { walking, onWalkingChange: setWalking } }) : <Skeleton className="h-full w-full rounded-xl" />}
+            </Suspense>
+          </LoadBoundary>
         </div>
       ) : (
       <div className="relative">

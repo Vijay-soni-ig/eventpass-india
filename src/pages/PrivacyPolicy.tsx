@@ -68,6 +68,7 @@ export const PrivacyContent = () => {
       <p>
         ExhibitTix does not use advertising cookies. With your permission only (the choice shown the first time you visit), we load Google Tag Manager to measure anonymous usage. It is never loaded on sign-in, password-reset, account, ticket-purchase, payment or event-feedback pages, and you can say no without losing anything. To change your mind at any time, use &ldquo;Cookie settings&rdquo; at the bottom of any page; turning analytics off removes the Google Analytics cookies and reloads the page without the tag. To keep you signed in and remember choices, the Platform stores a sign-in
         token and a few preferences (for example your display currency) in your browser&apos;s local storage. Sign-in sessions expire after 8 hours.
+        When you open an event&apos;s hall map, the browser also keeps that event&apos;s public page and map, so they open again without internet; the next map you open replaces it.
         You can clear this in your browser, which signs you out. Third parties such as Razorpay&apos;s checkout may set their own cookies on their pages under their own policies.
       </p>
 

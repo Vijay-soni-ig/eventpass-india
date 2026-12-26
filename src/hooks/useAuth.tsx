@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { api, ApiError, getToken, setToken, setActiveExhibitorBusinessId } from '@/lib/apiClient';
+import { api, ApiError, isUnreachable, getToken, setToken, setActiveExhibitorBusinessId } from '@/lib/apiClient';
 import type { RoleContext } from '@/lib/permissions';
 
 export interface OnboardingStep {
@@ -71,6 +71,9 @@ interface AuthContextType {
   replaceUser: (user: AppUser) => void;
 }
 
+/** How soon to ask who is signed in again after the server could not be reached. */
+const RETRY_MS = 15_000;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -78,17 +81,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = getToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-
-    api
-      .get<{ user: AppUser }>('/api/auth/me')
-      .then(({ user }) => setUser(user))
-      .catch(() => setToken(null))
-      .finally(() => setLoading(false));
+    let stopped = false;
+    let timer = 0;
+    const load = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', load);
+      const token = getToken();
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      api
+        .get<{ user: AppUser }>('/api/auth/me')
+        .then(({ user }) => {
+          // Signed out, or in as someone else, while this was on its way.
+          if (!stopped && getToken() === token) setUser(user);
+        })
+        .catch((error) => {
+          if (stopped || getToken() !== token) return;
+          if (!isUnreachable(error)) {
+            setToken(null);
+            return;
+          }
+          // No internet is not a reason to sign someone out: ask again when it is back.
+          timer = window.setTimeout(load, RETRY_MS);
+          window.addEventListener('online', load);
+        })
+        .finally(() => {
+          if (!stopped) setLoading(false);
+        });
+    };
+    load();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('online', load);
+    };
   }, []);
 
   const signUp = async (email: string, password: string, fullName: string, userType: 'visitor' | 'exhibitor' | 'organizer', extras: SignUpExtras = {}) => {

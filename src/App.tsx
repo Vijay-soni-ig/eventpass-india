@@ -3,13 +3,16 @@ import { InstallPrompt } from "@/components/InstallPrompt";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { CookieNotice } from "@/components/CookieNotice";
 import { AnalyticsRouteGuard } from "@/components/AnalyticsRouteGuard";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { CityProvider } from "@/hooks/useCityContext";
+import { isLoadFailure } from "@/lib/loadFailure";
+import { LoadBoundary } from "@/components/LoadBoundary";
+import { ErrorState } from "@/components/ui/error-state";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { LoginRequired } from "@/components/auth/LoginRequired";
 import ExhibitorRoute from "@/components/ExhibitorRoute";
@@ -193,6 +196,25 @@ function RouteFallback() {
   return <div className="min-h-[40vh] flex items-center justify-center text-sm text-muted-foreground" role="status" aria-live="polite">Loading page…</div>;
 }
 
+/** A page that could not be loaded says so, and going to another page (or back) works. */
+function PageBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <LoadBoundary
+      resetKey={pathname}
+      fallback={(error) => (
+        <main className="container mx-auto px-4">
+          {isLoadFailure(error)
+            ? <ErrorState centered title="This page could not be opened" description="Check your internet connection and try again, or go back." onRetry={() => window.location.reload()} />
+            : <ErrorState centered description="This page ran into a problem. Try again, or go back." onRetry={() => window.location.reload()} />}
+        </main>
+      )}
+    >
+      {children}
+    </LoadBoundary>
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -208,6 +230,7 @@ const App = () => (
             <InstallPrompt />
             <CookieNotice />
             <AnalyticsRouteGuard>
+            <PageBoundary>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Index />} />
@@ -415,6 +438,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </PageBoundary>
             </AnalyticsRouteGuard>
           </BrowserRouter>
           </ConfirmProvider>

@@ -29,6 +29,8 @@ import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
+import { LoadBoundary } from "@/components/LoadBoundary";
+import { isUnreachable } from "@/lib/apiClient";
 import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { VisitorHallMap } from "@/components/floorplan/VisitorHallMap";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -99,7 +101,7 @@ const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const [shareState, setShareState] = useState<"idle" | "copied" | "shared">("idle");
-  const { data, isLoading, isError, refetch } = usePublicEvent(id);
+  const { data, isLoading, error, refetch } = usePublicEvent(id, true, true);
   // /api/public/events/:id only returns modules that are enabled (and no `enabled` flag).
   // Each participant module (Speakers, Sponsors...) shows its people on its own, not only with the general Participants one.
   const participantsEnabled = Boolean(data?.event.moduleEnablements.some(m => PUBLIC_PARTICIPANT_MODULES.has(m.moduleType)));
@@ -115,8 +117,8 @@ export default function EventDetail() {
   // exhibitors, FAQ) lives on the linked Exhibition. This is the page every
   // card links to, so show it here instead of hiding it behind another page.
   const linkedExhibitionId = data?.linkedExhibitionId ?? undefined;
-  const exhibitionQuery = usePublicExhibition(linkedExhibitionId);
-  const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId);
+  const exhibitionQuery = usePublicExhibition(linkedExhibitionId, true);
+  const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId, true);
   const exhibition = exhibitionQuery.data;
   // The schedule: the event's published sessions, merged with an exhibition's own day entries. Sessions are
   // optional, so a failed load leaves the day entries alone instead of showing an error.
@@ -193,7 +195,11 @@ export default function EventDetail() {
 
   if (isLoading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-8 w-2/3" /><Skeleton className="aspect-[21/9] w-full" /><Skeleton className="h-32 w-full" /></main><Footer /></div>;
 
-  if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
+  // Losing the connection does not take away a page that is already open.
+  const unreachable = !!error && isUnreachable(error);
+  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description="Check your internet connection and try again." onRetry={() => refetch()} /></main><Footer /></div>;
+
+  if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
   if (wantsExhibit && data.linkedExhibitionId) return <Navigate to={`${getPublicEventPath(data.event.id)}/exhibit`} replace />;
   const { event } = data;
@@ -571,9 +577,9 @@ export default function EventDetail() {
               <Card id="venue" className="scroll-mt-44">
                 <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
-                  {pin && <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                  {pin && <LoadBoundary fallback={null}><Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
                     <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={venuePin?.name ?? event.venue ?? "the venue"} />
-                  </Suspense>}
+                  </Suspense></LoadBoundary>}
                   {venueAddress && <p className="text-sm text-muted-foreground">{venueAddress}</p>}
                   {gettingThere.length > 0 && <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2" data-testid="getting-there">
                     {gettingThere.map((row) => <div key={row.key} className="min-w-0">

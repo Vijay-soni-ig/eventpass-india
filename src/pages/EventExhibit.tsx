@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SavedCopyNote } from "@/components/floorplan/SavedCopyNote";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import StallFloorPlan from "@/components/StallFloorPlan";
@@ -15,6 +16,8 @@ import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { usePublicEvent } from "@/hooks/usePublicEvents";
 import { usePublicExhibition, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
+import { isUnreachable } from "@/lib/apiClient";
+import { mapAnswers, useAnswersFrom } from "@/lib/offlineMap";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventPlaceLabel } from "@/lib/attendanceMode";
 
@@ -33,16 +36,20 @@ const STEPS = ["Apply to exhibit", "The organizer reviews your application", "Pi
  */
 export default function EventExhibit() {
   const { id } = useParams<{ id: string }>();
-  const { data, isLoading, isError, refetch } = usePublicEvent(id);
+  const { data, isLoading, error, refetch } = usePublicEvent(id, true, true);
   const linkedExhibitionId = data?.linkedExhibitionId ?? undefined;
-  const exhibitionQuery = usePublicExhibition(linkedExhibitionId);
-  const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId);
+  const exhibitionQuery = usePublicExhibition(linkedExhibitionId, true);
+  const floorPlansQuery = usePublicFloorPlans(linkedExhibitionId, true);
+  // The visitor's map keeps these answers on the device, so this page can be showing them too.
+  const savedFrom = useAnswersFrom(linkedExhibitionId ? [mapAnswers.exhibition(linkedExhibitionId), mapAnswers.floorPlans(linkedExhibitionId)] : []);
   const application = useExhibitorApplication(linkedExhibitionId);
   const [view, setView] = useState<"map" | "list">("map");
 
   const loading = isLoading || (Boolean(linkedExhibitionId) && (exhibitionQuery.isLoading || floorPlansQuery.isLoading));
   if (loading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-96 w-full" /></main><Footer /></div>;
-  if (isError || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
+  const unreachable = !!error && isUnreachable(error);
+  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description="Check your internet connection and try again." onRetry={() => refetch()} /></main><Footer /></div>;
+  if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
   // Only an exhibition has stalls; any other event's link goes back to its page.
   if (!linkedExhibitionId) return <Navigate to={getPublicEventPath(data.event.id)} replace />;
 
@@ -63,6 +70,9 @@ export default function EventExhibit() {
       <p className="mt-2 text-muted-foreground">
         {dateRange(event.startDate, event.endDate)} · {eventPlaceLabel(event, "Venue TBA")}
       </p>
+      <div className={savedFrom === null ? undefined : "mt-6"}>
+        <SavedCopyNote from={savedFrom} what="page" hint="Stalls may have been taken since, and applying needs internet." />
+      </div>
 
       {data.ended ? (
         <div className="mt-8 rounded-2xl border bg-card p-6" data-testid="exhibit-ended">

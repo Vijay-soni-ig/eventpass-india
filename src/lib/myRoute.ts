@@ -8,6 +8,8 @@ import { useMemo, useSyncExternalStore } from "react";
 const PREFIX = "myRoute:";
 /** The stops already visited: kept on the phone in hand only, as that is the one being walked with. */
 const VISITED_PREFIX = "myRouteVisited:";
+/** The route as this device and the visitor's account last agreed on it. */
+const SYNCED_PREFIX = "myRouteSynced:";
 /** Enough for a full day at a show; stops anyone filling storage by accident. */
 export const MAX_ROUTE_STOPS = 30;
 const listeners = new Set<() => void>();
@@ -90,10 +92,30 @@ export function useVisited(exhibitionId: string | null | undefined): string[] {
   return useMemo(() => parseRoute(raw), [raw]);
 }
 
+/** The route this device and the account of this visitor last agreed on; empty when they never did. */
+export function readSynced(exhibitionId: string, userId: string): string[] {
+  try {
+    const value = JSON.parse(readRaw(exhibitionId, SYNCED_PREFIX) || "null") as { userId?: unknown; stallIds?: unknown } | null;
+    return value?.userId === userId ? parseRoute(JSON.stringify(value.stallIds)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSynced(exhibitionId: string, userId: string, stallIds: string[]) {
+  try {
+    window.localStorage.setItem(SYNCED_PREFIX + exhibitionId, JSON.stringify({ userId, stallIds }));
+  } catch {
+    // Storage blocked: routes are joined as if they never met.
+  }
+}
+
 /**
  * Joins the route kept in this browser with the one saved to the visitor's account: the saved stops first, in their
- * order, then any stops added here that the account did not have yet. Capped like any route.
+ * order, then any stops added here that the account did not have yet. A stop both had when they last agreed
+ * (`synced`) and one has dropped since, as while offline, stays off. Capped like any route.
  */
-export function mergeRoutes(local: string[], saved: string[]): string[] {
-  return [...new Set([...saved, ...local])].slice(0, MAX_ROUTE_STOPS);
+export function mergeRoutes(local: string[], saved: string[], synced: string[] = []): string[] {
+  const dropped = new Set(synced.filter((id) => !local.includes(id) || !saved.includes(id)));
+  return [...new Set([...saved, ...local])].filter((id) => !dropped.has(id)).slice(0, MAX_ROUTE_STOPS);
 }
