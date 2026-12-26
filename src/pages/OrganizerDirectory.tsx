@@ -15,6 +15,7 @@ import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { useOrganizerDirectory, type OrganizerDirectorySort } from "@/hooks/useDiscover";
 import { usePublicEventCities } from "@/hooks/usePublicEvents";
+import { QUICK_FILTER_ROW, quickFilterChip } from "@/lib/quickFilterChip";
 import { organizerRatingLabel } from "@/lib/socialProof";
 import { cn, resolveAssetUrl } from "@/lib/utils";
 import type { OrganizerSearchResult } from "@/types/discovery";
@@ -202,16 +203,8 @@ export default function OrganizerDirectory() {
         </Select>
       </div>
 
-      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Quick filters">
-        <button
-          type="button"
-          aria-pressed={rated}
-          onClick={() => update("rated", rated ? "" : "4")}
-          className={cn(
-            "min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors duration-fast ease-standard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-            rated ? "border-primary bg-primary text-on-brand" : "border-border bg-card text-foreground hover:bg-muted",
-          )}
-        >
+      <div className={QUICK_FILTER_ROW} role="group" aria-label="Quick filters">
+        <button type="button" aria-pressed={rated} onClick={() => update("rated", rated ? "" : "4")} className={quickFilterChip(rated)}>
           Rated 4+
         </button>
       </div>

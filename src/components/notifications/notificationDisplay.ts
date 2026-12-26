@@ -1,10 +1,10 @@
-import { Calendar, CalendarClock, Star, CalendarX, Ticket, Sparkles, Building2, Store, ClipboardList, UserRound, Presentation, Handshake, Store as VendorIcon, MessageCircle, CheckCircle2, XCircle, CreditCard, type LucideIcon } from "lucide-react";
+import { Calendar, CalendarClock, Star, Flag, CalendarX, Ticket, Sparkles, Building2, Store, ClipboardList, UserRound, Presentation, Handshake, Store as VendorIcon, MessageCircle, CheckCircle2, XCircle, CreditCard, type LucideIcon } from "lucide-react";
 import type { NotificationType } from "@/types/notification";
 
 export const NOTIFICATION_TYPE_ICON: Record<NotificationType, LucideIcon> = {
   EVENT_PUBLISHED: Sparkles, EVENT_UPDATED: Calendar, EVENT_DATE_CHANGED: CalendarClock, EVENT_TICKETS_AVAILABLE: Ticket, ORGANIZER_PROFILE_UPDATED: Building2,
   EVENT_CANCELLED_ATTENDEE: CalendarX, EVENT_CANCELLED_EXHIBITOR: CalendarX,
-  EVENT_TICKET_RECEIVED: Ticket, EVENT_REMINDER_DAY_BEFORE: CalendarClock, EVENT_REMINDER_MORNING: CalendarClock, EVENT_FEEDBACK_REQUEST: Star, EVENT_FEEDBACK_DIGEST: Star, EVENT_FEEDBACK_REMOVED: Star, EVENT_SALES_OPEN: Ticket,
+  EVENT_TICKET_RECEIVED: Ticket, EVENT_REMINDER_DAY_BEFORE: CalendarClock, EVENT_REMINDER_MORNING: CalendarClock, EVENT_FEEDBACK_REQUEST: Star, EVENT_FEEDBACK_DIGEST: Star, EVENT_FEEDBACK_REMOVED: Flag, EVENT_SALES_OPEN: Ticket,
   STALL_RESERVATION_EXPIRED: Store, REGISTRATION_SUBMITTED: ClipboardList, REGISTRATION_CONFIRMED: ClipboardList, REGISTRATION_CANCELLED: ClipboardList,
   PARTICIPANT_CREATED: UserRound, PARTICIPANT_UPDATED: UserRound, PARTICIPANT_SESSION_ASSIGNED: Presentation, PARTICIPANT_SPONSOR_PACKAGE_ASSIGNED: Handshake, PARTICIPANT_VENDOR_SERVICE_ASSIGNED: VendorIcon, WHATSAPP_CAMPAIGN: MessageCircle,
   EXHIBITOR_APPLICATION_SUBMITTED: ClipboardList, EXHIBITOR_APPLICATION_APPROVED: CheckCircle2, EXHIBITOR_APPLICATION_REJECTED: XCircle,
