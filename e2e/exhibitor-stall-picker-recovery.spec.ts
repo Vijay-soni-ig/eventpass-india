@@ -278,6 +278,8 @@ test.describe("Exhibitor stall picker recovery", () => {
 
     await page.goto("/exhibitor-dashboard/stalls");
     await expect(page.getByRole("heading", { name: "Stalls", exact: true })).toBeVisible();
+    // The page opens on the map; the export belongs to the list.
+    await page.getByRole("tab", { name: /My stalls/ }).click();
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
