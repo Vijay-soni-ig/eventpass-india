@@ -65,7 +65,7 @@ export function DashboardLayout({
           profilePath={profilePath}
           settingsPath={settingsPath}
         />
-        <main id="dashboard-main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto p-4 pb-20 md:p-6 lg:pb-6">
+        <main id="dashboard-main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto p-4 pb-20 md:p-6 md:pb-20 lg:pb-6">
           <PageTransition>
             {tabs && <NavTabs {...tabs} />}
             <Outlet />

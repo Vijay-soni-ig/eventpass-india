@@ -268,10 +268,14 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card") }), [theme]);
 
   const sceneFocus = useMemo(
-    () =>
-      focus
-        ? { x: (focus.x - Number(floorPlan.canvasWidth) / 2) * scene.metresPerUnit, z: (focus.y - Number(floorPlan.canvasHeight) / 2) * scene.metresPerUnit, token: focus.token }
-        : null,
+    () => {
+      if (!focus) return null;
+      const x = (focus.x - Number(floorPlan.canvasWidth) / 2) * scene.metresPerUnit;
+      const z = (focus.y - Number(floorPlan.canvasHeight) / 2) * scene.metresPerUnit;
+      // A stall is seen from its front, where its name is, not from behind its back wall.
+      const index = scene.booths.findIndex((booth) => Math.hypot(booth.x - x, booth.z - z) < 0.1);
+      return { x, z, from: index < 0 ? undefined : viewpointFor(scene, index, [], 9), token: focus.token };
+    },
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [focus?.token]

@@ -10,8 +10,8 @@ export interface HallSceneProps extends HallData {
   onSelectElement?: (elementIndex: number) => void;
   /** Bumped to fly back to the overview. */
   resetToken: number;
-  /** A hall point (metres) to fly to when the view opens with one and whenever `token` changes. */
-  focus: { x: number; z: number; token: number } | null;
+  /** A hall point (metres) to fly to when the view opens with one and whenever `token` changes, seen from `from` when given. */
+  focus: { x: number; z: number; from?: { x: number; z: number }; token: number } | null;
   /** Rise the hall out of the plan on first show; off for reduced motion. */
   animate: boolean;
   /** A walk drawn on the floor (hall points), e.g. from the entrance to a stall. */
@@ -81,7 +81,7 @@ export default function HallScene({ onSelect, onSelectElement, resetToken, focus
   }, [resetToken]);
 
   useEffect(() => {
-    if (focus) rendererRef.current?.focus(focus.x, focus.z);
+    if (focus) rendererRef.current?.focus(focus.x, focus.z, focus.from);
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.token]);

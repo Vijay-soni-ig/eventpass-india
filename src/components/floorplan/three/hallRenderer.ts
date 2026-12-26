@@ -506,10 +506,10 @@ export class HallRenderer {
     this.flyTo(target.clone().add(offset.setLength(distance)), target, 0.3);
   }
 
-  /** Fly to a hall point (metres). */
-  focus(x: number, z: number) {
+  /** Fly to a hall point (metres), looking from `from` (a stall's front) or else from the front of the hall. */
+  focus(x: number, z: number, from: { x: number; z: number } = { x, z: z + 11 }) {
     this.endWalk(true);
-    this.flyTo(new Vector3(x, 9, z + 11), new Vector3(x, 0, z), 0.8);
+    this.flyTo(new Vector3(from.x, 9, from.z), new Vector3(x, 0, z), 0.8);
   }
 
   /** Draws a walk on the floor as a ribbon (hall points, in order), or removes it with null. */
