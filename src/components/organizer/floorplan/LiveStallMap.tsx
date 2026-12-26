@@ -168,6 +168,12 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
         <Stat label="Available" value={String(summary.available)} note="open to book" tone="primary" />
       </div>
 
+      {!!detail.mapViews?.total && (
+        <p className="text-sm text-muted-foreground" data-testid="map-views">
+          Visitors and exhibitors opened this hall's map {detail.mapViews.total} {detail.mapViews.total === 1 ? "time" : "times"}, {detail.mapViews.in3d} of them in 3D.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2" role="group" aria-label="Colour the map by">
           <span className="text-xs font-medium text-muted-foreground">Colour by</span>

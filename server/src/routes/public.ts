@@ -15,7 +15,7 @@ import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { sortByPopularity, sortByPrice, sortByRating } from "../lib/publicEventSort";
-import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from "../middleware/rateLimit";
+import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
@@ -608,6 +608,20 @@ router.get("/exhibitions/:id/floor-plans", publicSearchRateLimit, async (req, re
   await releaseExpiredReservations(req.params.id);
 
   return res.json({ floorPlans: await getPublishedFloorPlans(req.params.id) });
+});
+
+// Someone looked at a published hall map ("map"), or looked at it in 3D ("3d"). The browser sends each once per visit;
+// only totals per hall are kept. Always answers 204, so it never tells whether a plan exists.
+router.post("/floor-plans/:id/views/:kind", mapViewRateLimit, async (req, res) => {
+  const kind = z.enum(["map", "3d"]).safeParse(req.params.kind);
+  if (!kind.success) return res.status(204).end();
+  const plan = await prisma.floorPlan.findFirst({ where: { id: req.params.id, status: "published" }, select: { hallId: true } });
+  if (!plan) return res.status(204).end();
+  const [views, views3d] = kind.data === "map" ? [1, 0] : [0, 1];
+  await prisma.$executeRaw`
+    INSERT INTO "hall_map_views" ("hallId", "views", "views3d") VALUES (${plan.hallId}, ${views}, ${views3d})
+    ON CONFLICT ("hallId") DO UPDATE SET "views" = "hall_map_views"."views" + ${views}, "views3d" = "hall_map_views"."views3d" + ${views3d}`;
+  return res.status(204).end();
 });
 
 // Phase 22.1 — public organizer profile. Only fields deliberately meant to

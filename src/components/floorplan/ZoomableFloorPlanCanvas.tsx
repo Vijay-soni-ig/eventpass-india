@@ -5,6 +5,7 @@ import { LoadBoundary } from "@/components/LoadBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
+import { useMapViewCount } from "@/lib/mapViews";
 import { canUseWebGL, retryHallView3D } from "@/components/floorplan/hallView3dSupport";
 
 interface ZoomableFloorPlanCanvasProps {
@@ -35,6 +36,8 @@ interface ZoomableFloorPlanCanvasProps {
    * it, so both fit on one screen; "beside-card" does that until the card stands beside the plan (`xl`).
    */
   frame?: "tall" | "over-card" | "beside-card";
+  /** The published floor plan whose looks are counted for the organizer; left out where the organizer looks at it. */
+  countViewsOf?: string;
 }
 
 export interface View3DControls {
@@ -81,7 +84,7 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange, frame = "tall" }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange, frame = "tall", countViewsOf }: ZoomableFloorPlanCanvasProps) {
   const [ownMode, setOwnMode] = useState<"2d" | "3d">("2d");
   const mode = viewMode ?? ownMode;
   const setMode = (next: "2d" | "3d") => {
@@ -114,6 +117,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     observer.observe(el);
     return () => observer.disconnect();
   }, [in3d, near]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useMapViewCount(rootRef, countViewsOf, in3d);
   const [ownWalking, setOwnWalking] = useState(false);
   const walking = in3d && (walkingProp ?? ownWalking);
   const setWalking = useCallback(
@@ -229,7 +234,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
 
   return (
     // `data-card`: the buttons over the plan keep clear of the card that may lie over its bottom edge.
-    <div data-card={frame !== "tall"} className="group/plan min-w-0 max-w-full space-y-2">
+    <div ref={rootRef} data-card={frame !== "tall"} className="group/plan min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {offer3d && (
           <div className="mr-auto flex items-center gap-2" role="group" aria-label="Show the plan as">

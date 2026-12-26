@@ -94,6 +94,16 @@ export const bannerClickRateLimit = rateLimit({
   message: { error: "Too many requests. Please try again shortly." },
 });
 
+/** Looks at hall maps are counted anonymously. Generous, because everyone at a venue may share one address. */
+export const mapViewRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many requests. Please try again shortly." },
+});
+
 export const publicSearchRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
   limit: resolvePublicRequestLimit(),

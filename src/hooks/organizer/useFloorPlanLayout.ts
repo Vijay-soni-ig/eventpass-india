@@ -39,6 +39,12 @@ export interface FloorPlan {
   updatedAt: string;
 }
 
+/** How often the hall's published map was looked at, and how often of those in 3D. */
+export interface MapViews {
+  total: number;
+  in3d: number;
+}
+
 export interface FloorPlanObject {
   id: string;
   floorPlanId: string;
@@ -203,7 +209,7 @@ export function useFloorPlan(exhibitionId: string | undefined, floorPlanId: stri
   return useQuery({
     queryKey: detailKey(exhibitionId ?? "", floorPlanId ?? ""),
     queryFn: () =>
-      api.get<{ floorPlan: FloorPlan; objects: FloorPlanObject[]; elements: FloorPlanElement[] }>(
+      api.get<{ floorPlan: FloorPlan; objects: FloorPlanObject[]; elements: FloorPlanElement[]; mapViews?: MapViews }>(
         `/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}`
       ),
     enabled: !!exhibitionId && !!floorPlanId,

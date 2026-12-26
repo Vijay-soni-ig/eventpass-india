@@ -344,6 +344,7 @@ export default function FloorPlanStallPicker({
           frame="beside-card"
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
+          countViewsOf={floorPlan.id}
           view3d={({ resetToken, focus: focus3d, walk, onLost }) => (
             <HallView3D
               floorPlan={floorPlan}

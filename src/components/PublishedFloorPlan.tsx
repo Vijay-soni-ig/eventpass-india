@@ -78,6 +78,8 @@ interface PublishedFloorPlanProps {
   mappedStallIds?: ReadonlySet<string>;
   /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
   sellOut?: ReadonlyMap<string, string | null>;
+  /** Looks at the map are counted for the organizer; off where the organizer looks at it. */
+  countViews?: boolean;
 }
 
 // Every stall opens its details; the fainter ones cannot be applied for.
@@ -105,7 +107,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, schedule = NO_SCHEDULE, timeZone, mappedStallIds, sellOut }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, schedule = NO_SCHEDULE, timeZone, mappedStallIds, sellOut, countViews = true }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -375,6 +377,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           frame={visitor ? 'tall' : 'over-card'}
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
+          countViewsOf={countViews ? floorPlan.id : undefined}
           walking={walking}
           onWalkingChange={changeWalking}
           view3d={({ resetToken, focus: focus3d, walk, onLost }) => (

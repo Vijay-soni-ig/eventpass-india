@@ -437,5 +437,5 @@ function FloorPlanPreview({
       .filter((o): o is NonNullable<typeof o> => o !== null),
   };
 
-  return <PublishedFloorPlan floorPlan={publicFloorPlan} exhibitionTitle={exhibitionName} sellOut={sellOut} />;
+  return <PublishedFloorPlan floorPlan={publicFloorPlan} exhibitionTitle={exhibitionName} sellOut={sellOut} countViews={false} />;
 }
