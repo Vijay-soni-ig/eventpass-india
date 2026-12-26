@@ -37,8 +37,10 @@ test("an attendee rates the event from the email link and can change their answe
   expect(posted).toEqual([{ rating: 4, comment: "Great talks, the queue at the door was long." }]);
 
   await page.getByRole("button", { name: "Change my answer" }).click();
+  // The form reopens with the answer just sent.
+  await expect(page.getByRole("radio", { name: "4 stars: Very good" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("radio", { name: "5 stars: Excellent" }).click();
-  await page.getByRole("button", { name: "Send feedback" }).click();
+  await page.getByRole("button", { name: "Update my answer" }).click();
   await expect(page.getByRole("heading", { name: "Thank you" })).toBeVisible();
   expect(posted[1].rating).toBe(5);
 });

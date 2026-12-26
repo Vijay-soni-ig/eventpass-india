@@ -1,0 +1,80 @@
+import { test, expect, type Page } from "@playwright/test";
+import { signInAsVisitor } from "./helpers/visitorSession";
+
+// "How was it?" on the event page: someone who went rates the event there once it is over.
+const EVENT_ID = "e2e-public-event-001";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+
+async function endedEvent(page: Page) {
+  const response = await page.request.get(`/api/public/events/${EVENT_ID}`);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const payload = await response.json();
+  payload.event.startDate = isoDay(-4);
+  payload.event.endDate = isoDay(-3);
+  payload.ended = true;
+  await page.route(`**/api/public/events/${EVENT_ID}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) }));
+}
+
+test.describe("Rate the event on its page", () => {
+  test("someone who went rates it, sees the answer, and can change it", async ({ page }) => {
+    await signInAsVisitor(page, "event-rating");
+    await endedEvent(page);
+    let answer: { rating: number; comment: string | null; updatedAt: string } | null = null;
+    const saved: unknown[] = [];
+    await page.route("**/api/my-event-feedback/**", async (route) => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON() as { rating: number; comment: string | null };
+        saved.push(body);
+        answer = { ...body, updatedAt: new Date().toISOString() };
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ answer }) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ canRate: true, open: true, answer }) });
+    });
+
+    await page.goto(`/event/${EVENT_ID}`);
+    const card = page.getByTestId("event-rating");
+    await expect(card.getByRole("heading", { name: "How was it?" })).toBeVisible();
+    await card.getByRole("button", { name: "Send feedback" }).click();
+    await expect(card.getByRole("alert")).toHaveText("Choose from 1 to 5 stars.");
+
+    await card.getByRole("radio", { name: /^4 stars/ }).click();
+    await card.getByLabel(/Anything to add/).fill("Great talks");
+    await card.getByRole("button", { name: "Send feedback" }).click();
+    await expect(card.getByRole("heading", { name: "Your rating" })).toBeVisible();
+    await expect(card.getByRole("img", { name: "4 out of 5 stars: Very good" })).toBeVisible();
+    await expect(card).toContainText("Great talks");
+    expect(saved).toEqual([{ rating: 4, comment: "Great talks" }]);
+
+    // Opening the form and leaving it keeps keyboard focus in the card.
+    await card.getByRole("button", { name: "Change my answer" }).click();
+    await expect(card.getByRole("heading", { name: "How was it?" })).toBeFocused();
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await expect(card.getByRole("heading", { name: "Your rating" })).toBeFocused();
+
+    await card.getByRole("button", { name: "Change my answer" }).click();
+    const four = card.getByRole("radio", { name: /^4 stars/ });
+    await expect(four).toHaveAttribute("aria-checked", "true");
+    await four.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(card.getByRole("radio", { name: /^5 stars/ })).toBeFocused();
+    await expect(card.getByRole("radio", { name: /^5 stars/ })).toHaveAttribute("aria-checked", "true");
+    await card.getByRole("button", { name: "Update my answer" }).click();
+    await expect(card.getByRole("img", { name: "5 out of 5 stars: Excellent" })).toBeVisible();
+  });
+
+  test("nothing to rate for someone who didn't go", async ({ page }) => {
+    await signInAsVisitor(page, "event-rating-none");
+    await endedEvent(page);
+    let asked = 0;
+    await page.route("**/api/my-event-feedback/**", (route) => {
+      asked += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ canRate: false, open: false, answer: null }) });
+    });
+    await page.goto(`/event/${EVENT_ID}`);
+    await expect(page.getByTestId("event-ended-notice")).toBeVisible();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await expect(page.getByTestId("event-rating")).toHaveCount(0);
+  });
+});
