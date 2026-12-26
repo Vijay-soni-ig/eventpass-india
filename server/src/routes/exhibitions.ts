@@ -517,7 +517,7 @@ router.get("/:id/live-leads", async (req, res) => {
 const hallSignCodesSchema = z.object({
   signs: z.array(z.object({ here: z.string().uuid(), near: z.string().uuid().optional() })).min(1).max(MAX_HALL_SIGNS),
 });
-router.post("/:id/hall-sign-codes", async (req, res) => {
+router.post("/:id/hall-sign-codes", exhibitionMutationRateLimit, async (req, res) => {
   const existing = await loadWithPermission(req.params.id, req.user, "exhibition:view");
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });
   const parsed = hallSignCodesSchema.safeParse(req.body);
@@ -525,7 +525,7 @@ router.post("/:id/hall-sign-codes", async (req, res) => {
   const event = existing.eventId
     ? await prisma.event.findFirst({ where: { id: existing.eventId, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null }, select: { id: true } })
     : null;
-  if (!event) return res.status(409).json({ error: "Publish the event first: the signs open its public page", code: "EVENT_NOT_PUBLIC" });
+  if (!event) return res.status(409).json({ error: "Signs open the event's public page, so the event must be published and public first", code: "EVENT_NOT_PUBLIC" });
 
   const ids = [...new Set(parsed.data.signs.flatMap((sign) => [sign.here, ...(sign.near ? [sign.near] : [])]))];
   const [stalls, elements] = await Promise.all([

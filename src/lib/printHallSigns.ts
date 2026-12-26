@@ -48,21 +48,24 @@ export function buildSignsHtml(eventName: string, hallName: string, signs: HallS
 <style>
   @page { size: A4 portrait; margin: 12mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111827; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: black; }
   p, h1 { margin: 0; overflow-wrap: anywhere; }
   .page { display: flex; flex-wrap: wrap; break-after: page; break-inside: avoid; }
   .page:last-child { break-after: auto; }
   section { text-align: center; }
+  /* Long names are cut, so a sign always fits its page. */
+  .event, h1, .hall { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .stall .event, .stall h1, .stall .hall { -webkit-line-clamp: 1; }
   svg { display: block; margin: 0 auto; }
   .place { width: 100%; padding-top: 14mm; }
   .place .event { font-size: 24px; }
   .place .you { font-size: 40px; font-weight: 700; margin-top: 10mm; }
   .place h1 { font-size: 64px; line-height: 1.1; margin: 2mm 0; }
-  .place .hall { font-size: 24px; color: #4b5563; }
+  .place .hall { font-size: 24px; color: dimgray; }
   .place svg { width: 120mm; height: 120mm; margin: 8mm auto; }
   .place .scan { font-size: 28px; }
-  .stall { width: 50%; height: 89mm; padding: 4mm; border: 1px dashed #d1d5db; }
-  .stall .event, .stall .hall, .stall .scan { font-size: 12px; color: #4b5563; }
+  .stall { width: 50%; height: 89mm; padding: 4mm; border: 1px dashed silver; }
+  .stall .event, .stall .hall, .stall .scan { font-size: 12px; color: dimgray; }
   .stall .you { font-size: 14px; font-weight: 700; margin-top: 1mm; }
   .stall h1 { font-size: 24px; }
   .stall svg { width: 46mm; height: 46mm; margin: 1mm auto; }

@@ -56,7 +56,7 @@ export function HallSignsDialog({ open, onOpenChange, exhibitionId, exhibitionNa
         <DialogHeader>
           <DialogTitle>Print &quot;You are here&quot; signs</DialogTitle>
           <DialogDescription>
-            Visitors scan the code on a sign to see where they are on the hall map and get directions to any stall. They still work after you publish a changed plan.
+            Visitors scan the code on a sign to see where they are on the hall map and get directions to any stall. Print them again if you move or remove stalls.
           </DialogDescription>
         </DialogHeader>
         <RadioGroup value={kind} onValueChange={(value) => setPicked(value as "place" | "stall")} aria-label="Which signs" className="gap-3">

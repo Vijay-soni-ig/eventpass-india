@@ -37,8 +37,8 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
   const keyOf = (plan: PublicFloorPlan) => plan.hall?.id ?? plan.id;
   const selected = floorPlans.find((plan) => keyOf(plan) === selectedKey) ?? floorPlans[0];
 
-  // Keyed like the halls below, so another event's plan never inherits this one's selection.
-  if (floorPlans.length === 1) return <Fragment key={selected.id}>{children(selected)}</Fragment>;
+  // Keyed like the halls below, so another event's hall never inherits this one's selection.
+  if (floorPlans.length === 1) return <Fragment key={keyOf(selected)}>{children(selected)}</Fragment>;
 
   return (
     <div className="space-y-4">
@@ -54,9 +54,9 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
             );
           })}
         </TabsList>
-        {/* Keyed by plan so each hall starts with its own zoom, filters and selection. */}
+        {/* Keyed by hall so each starts with its own zoom, filters and selection, and keeps them when its plan is republished. */}
         <TabsContent value={keyOf(selected)} className="mt-4">
-          <div key={selected.id}>{children(selected)}</div>
+          <div key={keyOf(selected)}>{children(selected)}</div>
         </TabsContent>
       </Tabs>
     </div>
