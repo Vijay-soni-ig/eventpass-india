@@ -347,14 +347,16 @@ export interface PlacedBox {
   height: number;
 }
 
-/** How many of the boxes sit on top of (overlap by more than a sliver) any of the existing boxes. Rotation is ignored: a rough check. */
-export function countOverlapping(boxes: PlacedBox[], existing: PlacedBox[]): number {
-  if (existing.length === 0) return 0;
+/** The boxes that sit on top of (overlap by more than a sliver) any of the existing boxes. Rotation is ignored: a rough check. */
+export function overlappingBoxes<T extends PlacedBox>(boxes: T[], existing: PlacedBox[]): T[] {
+  if (existing.length === 0) return [];
   return boxes.filter((b) =>
     existing.some((e) => {
       const ix = Math.min(b.x + b.width, e.x + e.width) - Math.max(b.x, e.x);
       const iy = Math.min(b.y + b.height, e.y + e.height) - Math.max(b.y, e.y);
       return ix > 0 && iy > 0 && ix * iy > 0.1 * Math.min(b.width * b.height, e.width * e.height);
     })
-  ).length;
+  );
 }
+
+export const countOverlapping = (boxes: PlacedBox[], existing: PlacedBox[]): number => overlappingBoxes(boxes, existing).length;

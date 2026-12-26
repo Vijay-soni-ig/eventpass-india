@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, countOverlapping, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, overlappingBoxes, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
@@ -100,8 +100,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   const [hovered, setHovered] = useState<string | null>(null);
   // Shrink the import into the largest free area instead of spreading it over stalls already on the plan.
   const [fitFree, setFitFree] = useState(false);
-  // Show only the stalls that deserve a second look (a problem, or a name the plan did not give).
-  const [onlyToCheck, setOnlyToCheck] = useState(false);
+  // Show only the stalls that deserve a second look (a problem, or a name the plan did not give), or only those with a
+  // problem. The list is fixed when the filter is chosen, so a stall does not vanish while its code is being typed.
+  const [filter, setFilter] = useState<{ kind: "check" | "fix"; ids: Set<string> } | null>(null);
   // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
   const [readingNumbers, setReadingNumbers] = useState(false);
   const [useAsBackground, setUseAsBackground] = useState(false);
@@ -168,7 +169,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     [placedStalls, generated, codeEdits, excluded]
   );
   const included = rows.filter((r) => r.include);
-  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), taken), [rows, taken]);
+  const overlapping = useMemo(() => overlappingBoxes(rows.filter((r) => r.include), taken), [rows, taken]);
   const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
   const inexact = candidates.filter((c) => !c.exact).length;
   const priceValue = price.trim() === "" ? NaN : Number(price);
@@ -187,7 +188,6 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
               ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
               : null;
 
-
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
   function applyOcrLabels(labels: TextEntity[], notStalls: TextEntity[] = []) {
     setEntities((current) => (current ? [...current.filter((e) => !(e.kind === "text" && e.layer === OCR_LAYER)), ...labels] : current));
@@ -202,6 +202,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
       return next;
     });
     setAutoUnticked(flagged);
+    setFilter(null);
   }
   // Share of the chosen stalls that got their code from text in the PDF (not from reading the picture); when most did not, the numbers can be read from the picture.
   const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities.filter((e) => e.layer !== OCR_LAYER)).size / candidates.length : 1), [candidates, entities]);
@@ -224,7 +225,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     () => stallsToCheck(rows.map((r) => ({ id: r.id, include: r.include, labelled: labelled.has(r.id) || r.id in codeEdits, hasIssue: issues.has(r.id) }))),
     [rows, labelled, codeEdits, issues]
   );
-  const shownRows = onlyToCheck ? rows.filter((r) => toCheck.has(r.id)) : rows;
+  const shownRows = filter ? rows.filter((r) => filter.ids.has(r.id)) : rows;
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
   function reset() {
@@ -243,7 +244,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setUnitScale(undefined);
     setHovered(null);
     setFitFree(false);
-    setOnlyToCheck(false);
+    setFilter(null);
     setUseAsBackground(false);
   }
 
@@ -301,6 +302,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   function toggleLayer(layer: string) {
     // Edits and unticked stalls are keyed by stall id, which does not change with the layer choice, so keep them.
+    setFilter(null);
     setLayers((current) => (current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer]));
   }
 
@@ -472,10 +474,24 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                   {review.problems > 0 && <li className="text-destructive">{review.problems} need fixing before you can create</li>}
                   {review.unticked > 0 && <li className="text-muted-foreground">{review.unticked} left out</li>}
                 </ul>
-                {(toCheck.size > 0 || onlyToCheck) && (
-                  <Button type="button" variant="outline" size="sm" aria-pressed={onlyToCheck} onClick={() => setOnlyToCheck((v) => !v)}>
-                    {onlyToCheck ? "Show all stalls" : `Show only the ${toCheck.size} to check`}
-                  </Button>
+                {(toCheck.size > 0 || filter) && (
+                  <div className="flex flex-wrap gap-2">
+                    {issues.size > 0 && filter?.kind !== "fix" && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setFilter({ kind: "fix", ids: new Set(issues.keys()) })}>
+                        Show the {issues.size} to fix
+                      </Button>
+                    )}
+                    {toCheck.size > issues.size && filter?.kind !== "check" && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setFilter({ kind: "check", ids: toCheck })}>
+                        Show only the {toCheck.size} to check
+                      </Button>
+                    )}
+                    {filter && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setFilter(null)}>
+                        Show all stalls
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -520,7 +536,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                             ? "fill-transparent stroke-muted-foreground/40"
                             : issues.has(r.id)
                               ? "fill-destructive/30 stroke-destructive"
-                              : onlyToCheck && toCheck.has(r.id)
+                              : filter?.kind === "check" && toCheck.has(r.id)
                                 ? "fill-warning/30 stroke-warning"
                                 : "fill-primary/20 stroke-primary"
                         )}
@@ -559,9 +575,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       </button>
                     </p>
                   )}
-                  {!placement && overlapping > 0 && (
+                  {!placement && overlapping.length > 0 && (
                     <p className="text-xs text-warning-ink" role="status">
-                      {overlapping} of the selected stalls would sit on top of {elementBoxes.length > 0 ? "stalls, aisles or other items" : "stalls"} already on this plan (dashed grey on the preview).{" "}
+                      {overlapping.length} of the selected stalls would sit on top of {elementBoxes.length > 0 ? "stalls, aisles or other items" : "stalls"} already on this plan (dashed grey on the preview).{" "}
                       {freePlacement ? (
                         <button type="button" className="underline underline-offset-2" onClick={() => setFitFree(true)}>
                           Fit into free space
@@ -569,6 +585,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       ) : (
                         "There is no free area big enough to fit them in."
                       )}{" "}
+                      <button type="button" className="underline underline-offset-2" onClick={() => setExcluded((current) => new Set([...current, ...overlapping.map((r) => r.id)]))}>
+                        Leave out the {overlapping.length} that overlap
+                      </button>{" "}
                       After creating them the new stalls are selected, so you can drag the whole group aside.
                     </p>
                   )}
@@ -594,8 +613,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       )}
                     </div>
                   </div>
-                  <div className="sm:max-h-72 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
-                    {onlyToCheck && shownRows.length === 0 && <p className="p-3 text-xs text-muted-foreground">Nothing left to check.</p>}
+                  {/* "relative" keeps the tick boxes' hidden inputs inside this list; without it they stretch the whole dialog. */}
+                  <div className="relative sm:max-h-72 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                    {filter && shownRows.length === 0 && <p className="p-3 text-xs text-muted-foreground">Nothing left to check.</p>}
                     {shownRows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
                       return (
