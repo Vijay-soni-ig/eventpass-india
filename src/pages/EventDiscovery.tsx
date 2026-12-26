@@ -32,6 +32,7 @@ const SORT_OPTIONS: Array<{ value: PublicEventSort; label: string }> = [
   { value: "price-low", label: "Price: Low to High" },
   { value: "price-high", label: "Price: High to Low" },
   { value: "popular", label: "Most popular" },
+  { value: "rating", label: "Top rated" },
 ];
 
 export default function EventDiscovery() {
@@ -51,6 +52,7 @@ export default function EventDiscovery() {
   const dateFrom = params.get("dateFrom") ?? "";
   const dateTo = params.get("dateTo") ?? "";
   const free = params.get("price") === "free";
+  const rated = params.get("rated") === "4";
   // An unknown sort in the address bar (an old link, a typo) falls back to Soonest instead of failing the list.
   const sort = SORT_OPTIONS.find((option) => option.value === params.get("sort"))?.value ?? "soonest";
   // Finished events stay reachable: "Past events" lists them, most recent first.
@@ -76,14 +78,14 @@ export default function EventDiscovery() {
   // Genres of the chosen category; the Genre filter shows only when it has some.
   const genres = categories.find((c) => c.id === categoryId)?.genres ?? [];
 
-  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, languageId: languageId || undefined, formatId: formatId || undefined, attendance: attendance || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, sort, when, page, limit: PAGE_SIZE });
+  const query = usePublicEvents({ q: q || undefined, eventType: eventType || undefined, categoryId: categoryId || undefined, genreId: genreId || undefined, languageId: languageId || undefined, formatId: formatId || undefined, attendance: attendance || undefined, city: city || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, price: free ? "free" : undefined, rated: rated ? "4" : undefined, sort, when, page, limit: PAGE_SIZE });
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && !formatId && !attendance && when === "upcoming");
+  const isSeoLanding = Boolean((eventType || city || categoryId) && !dateFrom && !dateTo && !q && !free && !rated && !genreId && !languageId && !formatId && !attendance && when === "upcoming");
   // The bare first page of the list is the main discovery page and is in the sitemap, so it is indexable.
   // Any filter, search, sort, past view or later page is a thin or duplicate variant and stays noindex.
-  const isPlainListing = !eventType && !city && !categoryId && !dateFrom && !dateTo && !q && !free && !genreId && !languageId && !formatId && !attendance && when === "upcoming" && sort === "soonest" && page === 1;
+  const isPlainListing = !eventType && !city && !categoryId && !dateFrom && !dateTo && !q && !free && !rated && !genreId && !languageId && !formatId && !attendance && when === "upcoming" && sort === "soonest" && page === 1;
   const landingTitle = city && eventType
     ? `${eventTypeLabel(eventType)} events in ${city} | ExhibitTix`
     : city
@@ -142,6 +144,7 @@ export default function EventDiscovery() {
     languageId && { key: "languageId", label: languageName ?? "Language", clear: () => update("languageId", "") },
     city && { key: "city", label: city, clear: () => update("city", "") },
     free && { key: "price", label: "Free", clear: () => update("price", "") },
+    rated && { key: "rated", label: "Rated 4+", clear: () => update("rated", "") },
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => Boolean(chip));
   const clearAll = () => { setSearch(""); setParams({}); };
@@ -280,7 +283,7 @@ export default function EventDiscovery() {
         </Select>
       </div>
 
-      <QuickFilters dateFrom={dateFrom} dateTo={dateTo} free={free} onDates={(range) => setMany(range)} onFree={(on) => update("price", on ? "free" : "")} />
+      <QuickFilters dateFrom={dateFrom} dateTo={dateTo} free={free} rated={rated} onDates={(range) => setMany(range)} onFree={(on) => update("price", on ? "free" : "")} onRated={(on) => update("rated", on ? "4" : "")} />
 
       {chips.length > 0 && (
         <ul className="mb-5 flex flex-wrap items-center gap-2" aria-label="Active filters">

@@ -101,7 +101,7 @@ test("the organizer picks comments for the event page, up to the limit; others a
 
   assert.equal((await feature(great.id, true)).status, 200);
   assert.equal((await feature(silent.id, true)).status, 400, "an answer without a comment can't be shown");
-  assert.deepEqual(await shown(event.id), [{ id: great.id, rating: 5, comment: "Loved the workshops.", name: "Asha K." }]);
+  assert.deepEqual(await shown(event.id), [{ id: great.id, rating: 5, comment: "Loved the workshops.", name: "Asha K.", reply: null }]);
 
   const overview = await (await organizerApi(`/api/organizer/event-feedback?eventId=${event.id}`)).json() as { featuredMax: number; responses: Array<{ id: string; featured: boolean }> };
   assert.equal(overview.featuredMax, FEATURED_MAX);

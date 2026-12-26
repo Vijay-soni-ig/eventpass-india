@@ -124,8 +124,8 @@ test("comments the organizer picked show under What people said, and the section
   expect(response.ok(), await response.text()).toBeTruthy();
   const payload = await response.json();
   payload.event.testimonials = [
-    { id: "t1", rating: 5, comment: "Loved the workshops.", name: "Asha K." },
-    { id: "t2", rating: 4, comment: "Great talks.", name: null },
+    { id: "t1", rating: 5, comment: "Loved the workshops.", name: "Asha K.", reply: "Thank you, see you next year!" },
+    { id: "t2", rating: 4, comment: "Great talks.", name: null, reply: null },
   ];
   await page.route(`**/api/public/events/${EVENT_ID}`, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) }));
@@ -137,9 +137,36 @@ test("comments the organizer picked show under What people said, and the section
   await expect(section.getByRole("listitem").first()).toContainText("Asha K.");
   await expect(section.getByRole("listitem").nth(1)).toContainText("Attendee");
   await expect(section.getByRole("img", { name: "5 out of 5 stars: Excellent" })).toBeVisible();
+  // The organizer's reply sits under its comment only.
+  await expect(section.getByTestId("event-testimonial-reply")).toHaveCount(1);
+  await expect(section.getByRole("listitem").first().getByTestId("event-testimonial-reply")).toContainText(`Reply from ${payload.event.organizer.name}`);
+  await expect(section.getByRole("listitem").first()).toContainText("Thank you, see you next year!");
+  // Reporting needs an account: a signed-out visitor is sent to sign in and comes back.
+  await section.getByRole("listitem").first().getByRole("button", { name: "Report" }).click();
+  await expect(page).toHaveURL(/\/auth\?redirect=/);
 
+  await page.goto(`/event/${EVENT_ID}`);
   payload.event.testimonials = [];
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByTestId("event-testimonials")).toHaveCount(0);
+});
+
+test("the events list has a Rated 4+ chip and a Top rated order", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("**/api/public/events?*", (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.continue();
+  });
+  await page.goto("/events");
+  await page.getByRole("button", { name: "Rated 4+" }).click();
+  await expect(page.getByRole("button", { name: "Rated 4+" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/rated=4/);
+  await expect.poll(() => asked.some((search) => search.includes("rated=4"))).toBe(true);
+  await expect(page.getByRole("button", { name: "Remove filter Rated 4+" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Sort by" }).click();
+  await page.getByRole("option", { name: "Top rated" }).click();
+  await expect(page).toHaveURL(/sort=rating/);
+  await expect.poll(() => asked.some((search) => search.includes("sort=rating") && search.includes("rated=4"))).toBe(true);
 });

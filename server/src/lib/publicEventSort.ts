@@ -48,3 +48,21 @@ export function sortByPrice<T extends PriceSortItem>(items: T[], direction: "low
 export function sortByPopularity<T extends PopularitySortItem>(items: T[], when: "upcoming" | "past"): T[] {
   return [...items].sort((a, b) => b.popularity - a.popularity || byDate(a, b, when));
 }
+
+export type RatingSortItem = {
+  id: string;
+  startDate: Date | null;
+  /** The rating that counts for this list: the event's own once it is over, its organizer's before. */
+  rating: { average: number; count: number } | null;
+};
+
+/** Top rated first; more answers break a tie, then the list's own date order. Unrated events go last. */
+export function sortByRating<T extends RatingSortItem>(items: T[], when: "upcoming" | "past"): T[] {
+  return [...items].sort((a, b) => {
+    if (!a.rating || !b.rating) {
+      if (a.rating !== b.rating) return a.rating ? -1 : 1;
+      return byDate(a, b, when);
+    }
+    return b.rating.average - a.rating.average || b.rating.count - a.rating.count || byDate(a, b, when);
+  });
+}

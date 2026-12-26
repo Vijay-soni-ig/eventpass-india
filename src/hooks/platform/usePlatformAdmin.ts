@@ -1829,3 +1829,33 @@ export function useDecideEventReview() {
     },
   });
 }
+
+/** A comment shown on an event page that visitors reported, with the reports still waiting. */
+export interface ReportedComment {
+  id: string;
+  rating: number;
+  comment: string | null;
+  reply: string | null;
+  /** Still on the event page (the organizer can take it off themselves). */
+  shown: boolean;
+  author: string | null;
+  event: { id: string; title: string };
+  organizer: { id: string; name: string };
+  firstReportedAt: string | null;
+  reports: Array<{ id: string; reason: string; reasonLabel: string; details: string | null; createdAt: string }>;
+}
+
+export function usePlatformCommentReports() {
+  return useQuery({
+    queryKey: ["platform-comment-reports"],
+    queryFn: () => api.get<{ comments: ReportedComment[] }>("/api/platform/comment-reports").then((r) => r.comments),
+  });
+}
+
+export function useDecideCommentReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { feedbackId: string; decision: "keep" | "remove" }) => api.post(`/api/platform/comment-reports/${input.feedbackId}/${input.decision}`, {}),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["platform-comment-reports"] }),
+  });
+}

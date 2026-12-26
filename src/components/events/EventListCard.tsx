@@ -3,7 +3,7 @@ import { ArrowRight, Heart, MapPin, Monitor, Star } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
-import { interestedCountLabel, ratingLabel, savedCountLabel } from "@/lib/socialProof";
+import { interestedCountLabel, organizerCardRatingLabel, ratingLabel, savedCountLabel } from "@/lib/socialProof";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { eventPlaceLabel, type AttendanceMode } from "@/lib/attendanceMode";
 
@@ -24,6 +24,8 @@ export interface EventCardData {
   interestedCount?: number;
   /** Only when the organizer shows it and enough people rated. */
   rating?: { average: number; count: number } | null;
+  /** The organizer's rating, for an event not rated itself (every upcoming one). */
+  organizerRating?: { average: number; count: number; events: number } | null;
   featured?: boolean;
 }
 
@@ -46,7 +48,9 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
   const saved = ended ? null : savedCountLabel(event.savedCount);
   // What people who went thought says more than who is interested, so it takes that line when there is one.
   const rating = ratingLabel(event.rating);
-  const interested = ended || rating ? null : interestedCountLabel(event.interestedCount);
+  // An event not rated itself (every upcoming one) shows its organizer's track record on that line instead.
+  const organizerRating = rating ? null : organizerCardRatingLabel(event.organizerRating);
+  const interested = ended || rating || organizerRating ? null : interestedCountLabel(event.interestedCount);
   return (
     <li className="min-w-0">
       <Link
@@ -90,13 +94,20 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
               <span aria-hidden="true"><span className="font-medium">{rating.average}</span> <span className="text-muted-foreground">· {rating.count}</span></span>
             </p>
           )}
+          {organizerRating && (
+            <p className="flex items-center gap-1.5 text-sm text-foreground" data-testid="event-card-organizer-rating">
+              <Star className="h-3.5 w-3.5 shrink-0 fill-warning text-warning" aria-hidden="true" />
+              <span className="sr-only">{organizerRating.spoken}</span>
+              <span aria-hidden="true"><span className="font-medium">{organizerRating.average}</span> <span className="text-muted-foreground">· {organizerRating.detail}</span></span>
+            </p>
+          )}
           {interested && (
             <p className="flex items-center gap-1.5 text-sm font-medium text-foreground" data-testid="event-card-interested">
               <Star className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
               {interested}
             </p>
           )}
-          {saved && !interested && !rating && (
+          {saved && !interested && !rating && !organizerRating && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="event-card-saved">
               <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {saved}

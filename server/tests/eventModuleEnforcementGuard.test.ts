@@ -59,6 +59,7 @@ const EXEMPT: Record<string, string> = {
   "eventInterests.ts": "A visitor's own \"I'm interested\" on a public event, not an organizer module.",
   "eventFeedback.ts": "An organizer reads and exports the ratings attendees gave their own event (event:view), and switches the after-event request on or off (event:update); every event with attendees can collect feedback, so it belongs to no module.",
   "eventFeedbackMine.ts": "A signed-in visitor rates an event they went to, on its page (own answer only); feedback is not a module, every event with attendees collects it unless the organizer switches it off.",
+  "eventFeedbackReports.ts": "A signed-in visitor reports a comment shown on a public event page to the platform team; feedback is not a module, and the report only queues for moderation.",
   "eventMessages.ts": "An organizer notes to people who already hold a ticket or confirmed registration for their own event (needs event:update); it creates no module data.",
   "eventReports.ts": "A signed-in visitor reporting a public event to the platform admins; platform trust and safety, not an organizer module.",
   "eventSeries.ts": "Repeats an exhibition (core event setup, gated by exhibition:create and the plan limits), not an optional module.",

@@ -23,6 +23,8 @@ export interface UniversalEventListItem {
   featured?: boolean;
   /** Discovery list only: how many people saved this event. */
   savedCount?: number;
+  /** Discovery list only: when the event has no public rating of its own (every upcoming one), its organizer's. */
+  organizerRating?: (PublicEventRating & { events: number }) | null;
 }
 export interface TicketSummary { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" }
 /** Stall inventory at a glance: cheapest price, free stalls and total stalls. */
@@ -35,7 +37,11 @@ export interface UniversalEventParticipant {
 }
 /** The public average rating of an event (1 to 5, one decimal) and how many people answered. */
 export interface PublicEventRating { average: number; count: number }
-export interface PublicEventTestimonial { id: string; rating: number; comment: string; name: string | null }
+export interface PublicEventTestimonial {
+  id: string; rating: number; comment: string; name: string | null;
+  /** The organizer's short public reply, shown under the comment. */
+  reply?: string | null;
+}
 export interface VenuePublicEntrance { id: string; name: string; description: string | null; type: "main" | "secondary" | "other"; isAccessible: boolean }
 export interface VenuePublicParking { id: string; name: string; description: string | null; type: "surface" | "covered" | "basement" | "multilevel" | "valet" | "other"; totalSpaces: number; accessibleSpaces: number; evChargingSpaces: number }
 export interface UniversalEventDetail extends Omit<UniversalEventListItem, "category" | "organizer"> {

@@ -4,7 +4,7 @@ import { runDispatcherTick } from "./lib/notificationDispatcher";
 import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
-import { runFeedbackRequestTick } from "./lib/eventFeedback";
+import { runFeedbackReminderTick, runFeedbackRequestTick } from "./lib/eventFeedback";
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
@@ -59,6 +59,9 @@ async function main(): Promise<void> {
           // The morning after an event: ask the people who went how it was.
           const feedback = await runFeedbackRequestTick();
           if (feedback > 0) console.log(JSON.stringify({ event: "event_feedback_requests_queued", workerId, count: feedback }));
+          // Three days later, one follow-up to the people who have not answered yet.
+          const feedbackReminders = await runFeedbackReminderTick();
+          if (feedbackReminders > 0) console.log(JSON.stringify({ event: "event_feedback_reminders_queued", workerId, count: feedbackReminders }));
         } catch (error) {
           console.error(JSON.stringify({
             event: "event_reminder_tick_failed",

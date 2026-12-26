@@ -10,11 +10,11 @@ import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { organizerPublicRating, publicRatings, publicTestimonials } from "../lib/eventFeedback";
+import { organizerPublicRating, organizerPublicRatings, publicRatings, publicTestimonials, type PublicRating } from "../lib/eventFeedback";
 import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
-import { sortByPopularity, sortByPrice } from "../lib/publicEventSort";
+import { sortByPopularity, sortByPrice, sortByRating } from "../lib/publicEventSort";
 import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
@@ -1069,7 +1069,10 @@ const publicEventsQuerySchema = z.object({
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   // price-low / price-high follow the "From" price on the card; popular counts saves, tickets and registrations.
-  sort: z.enum(["soonest", "newest", "title", "price-low", "price-high", "popular"]).default("soonest"),
+  // rating: past events by their own public rating, upcoming events (not rated yet) by their organizer's.
+  sort: z.enum(["soonest", "newest", "title", "price-low", "price-high", "popular", "rating"]).default("soonest"),
+  // "4": only events rated 4 stars or more, by the same rating the "rating" order uses.
+  rated: z.enum(["4"]).optional(),
   // upcoming (default): events that have not finished. past: events that have, most recent first.
   when: z.enum(["upcoming", "past"]).default("upcoming"),
   page: z.coerce.number().int().min(1).default(1),
@@ -1217,7 +1220,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
-  const { q, eventType, exhibitorEligible, categoryId, genreId, languageId, formatId, attendance, city, state, minPrice, maxPrice, price, dateFrom, dateTo, sort, when, page, limit } = parsed.data;
+  const { q, eventType, exhibitorEligible, categoryId, genreId, languageId, formatId, attendance, city, state, minPrice, maxPrice, price, dateFrom, dateTo, sort, rated, when, page, limit } = parsed.data;
   const parsedDateFrom = dateFrom ? new Date(dateFrom) : undefined;
   const parsedDateTo = dateTo ? new Date(dateTo) : undefined;
   const validDateFrom = parsedDateFrom && !Number.isNaN(parsedDateFrom.getTime()) ? parsedDateFrom : undefined;
@@ -1330,6 +1333,25 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     total = await prisma.event.count({ where });
   }
 
+  // The rating that counts for "Top rated" and "Rated 4+": a finished event's own public rating; an upcoming event has
+  // no answers yet, so its organizer's rating stands in. Worked out, not stored, so every match is rated before paging.
+  let ratingRankedIds: string[] | null = null;
+  if (sort === "rating" || rated) {
+    const candidates = await prisma.event.findMany({ where, select: { id: true, startDate: true, organizerId: true } });
+    const ratings = when === "past"
+      ? await publicRatings(candidates.map((event) => event.id))
+      : await organizerPublicRatings([...new Set(candidates.map((event) => event.organizerId))]);
+    const ratingOf = (event: (typeof candidates)[number]): PublicRating | null =>
+      (when === "past" ? ratings.get(event.id) : ratings.get(event.organizerId)) ?? null;
+    let items = candidates.map((event) => ({ id: event.id, startDate: event.startDate, rating: ratingOf(event) }));
+    if (rated) items = items.filter((item) => item.rating !== null && item.rating.average >= Number(rated));
+    if (rated) {
+      where = { AND: [where, { id: { in: items.map((item) => item.id) } }] };
+      total = items.length;
+    }
+    if (sort === "rating") ratingRankedIds = sortByRating(items, when).map((item) => item.id);
+  }
+
   const listSelect = {
     id: true,
     title: true,
@@ -1360,7 +1382,12 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
 
   let events: Array<Prisma.EventGetPayload<{ select: typeof listSelect }>>;
   let ticketSummaries: Map<string, PublicTicketSummary> | null = null;
-  if (sort === "price-low" || sort === "price-high" || sort === "popular") {
+  if (ratingRankedIds) {
+    const pageIds = ratingRankedIds.slice((page - 1) * limit, page * limit);
+    const rows = await prisma.event.findMany({ where: { id: { in: pageIds } }, select: listSelect });
+    const rowById = new Map(rows.map((row) => [row.id, row]));
+    events = pageIds.map((id) => rowById.get(id)).filter((row): row is (typeof rows)[number] => Boolean(row));
+  } else if (sort === "price-low" || sort === "price-high" || sort === "popular") {
     // The card price and popularity are worked out, not stored, so every match is ranked before paging.
     const candidates = await prisma.event.findMany({
       where,
@@ -1441,11 +1468,15 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     : [];
   const interestByEvent = new Map(interestGroups.map((group) => [group.eventId, group._count._all]));
   const ratingByEvent = await publicRatings(events.map((event) => event.id));
+  // An event not rated yet (every upcoming one) shows its organizer's rating instead, labelled as the organizer's.
+  const unrated = events.filter((event) => !ratingByEvent.has(event.id) && event.organizer);
+  const ratingByOrganizer = await organizerPublicRatings([...new Set(unrated.map((event) => event.organizer!.id))]);
   const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
     featured: featuredNow.has(event.id),
     interestedCount: interestByEvent.get(event.id) ?? 0,
     rating: ratingByEvent.get(event.id) ?? null,
+    organizerRating: !ratingByEvent.has(event.id) && event.organizer ? ratingByOrganizer.get(event.organizer.id) ?? null : null,
     savedCount: event.exhibition ? savedByExhibition.get(event.exhibition.id) ?? 0 : 0,
     ticketSummary: ticketSummaries.get(event.id) ?? null,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
