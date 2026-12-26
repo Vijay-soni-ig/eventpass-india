@@ -41,6 +41,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EVENT_TICKETS_CONFIRMED", audience: "attendee", label: "Ticket confirmation", description: "Your tickets are confirmed, with a PDF copy by email", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_REMINDER_DAY_BEFORE", audience: "attendee", label: "Reminder the day before", description: "An event you have a ticket or a confirmed seat for is tomorrow", recipientChannels: ALL },
   { eventType: "EVENT_REMINDER_MORNING", audience: "attendee", label: "Reminder on the day", description: "An event you have a ticket or a confirmed seat for is today", recipientChannels: ALL },
+  { eventType: "EVENT_FEEDBACK_REPLY", audience: "attendee", label: "Replies to your comments", description: "The organizer replies to what you said about an event you went to", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_FEEDBACK_REQUEST", audience: "attendee", label: "Feedback requests", description: "The morning after an event you went to, a short question about how it was", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", audience: "attendee", label: "Date or venue changed", description: "An event you have tickets or a registration for changes its date or venue", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_CANCELLED_ATTENDEE", audience: "attendee", label: "Event cancelled", description: "An event you have tickets or a registration for is cancelled", recipientChannels: IN_APP_EMAIL },

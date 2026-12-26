@@ -46,6 +46,22 @@ test("lists organizers with their rating, and sends search, sort and Rated 4+ to
   await expect(page.getByRole("button", { name: "Remove filter Rated 4+" })).toBeVisible();
 });
 
+test("the city filter lists organizer cities, including ones with no upcoming events", async ({ page }) => {
+  await page.route("**/api/public/event-cities", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cities: [{ city: "Pune", count: 3 }] }) }));
+  await page.route("**/api/public/organizer-cities", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cities: [{ city: "Nagpur", count: 1 }, { city: "Pune", count: 4 }] }) }));
+  const asked: string[] = [];
+  await page.route("**/api/public/discover?*", (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ type: "organizers", items: [organizer("vidarbha-events", "Vidarbha Events", { city: "Nagpur", _count: { follows: 2, events: 0 } })], total: 1, page: 1, pageSize: 24 }) });
+  });
+  await page.goto("/find-organizers");
+  await page.getByRole("combobox", { name: /city/i }).click();
+  await page.getByRole("option", { name: "Nagpur" }).click();
+  await expect(page).toHaveURL(/city=Nagpur/);
+  await expect.poll(() => asked.some((search) => search.includes("city=Nagpur"))).toBe(true);
+  await expect(page.getByText("0 upcoming events")).toBeVisible();
+});
+
 test("the homepage Popular organizers row links to the directory", async ({ page }) => {
   await page.goto("/");
   const link = page.getByRole("link", { name: "See all organizers" });

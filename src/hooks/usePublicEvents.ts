@@ -49,6 +49,16 @@ export function usePublicEventCities() {
   });
 }
 
+/** Cities of organizers listed in "Find organizers" (their own city, so ones with nothing upcoming count too). */
+export function usePublicOrganizerCities() {
+  return useQuery({
+    queryKey: ["public-organizer-cities"],
+    queryFn: () => api.get<{ cities: Array<{ city: string; count: number }> }>("/api/public/organizer-cities").then((r) => r.cities),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+}
+
 export interface PublicStallTypeSummary {
   stallType: string | null; size: string | null; priceFrom: number; priceTo: number; available: number; total: number;
 }

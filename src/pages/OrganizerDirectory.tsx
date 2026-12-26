@@ -14,7 +14,7 @@ import Footer from "@/components/layout/Footer";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { useOrganizerDirectory, type OrganizerDirectorySort } from "@/hooks/useDiscover";
-import { usePublicEventCities } from "@/hooks/usePublicEvents";
+import { usePublicOrganizerCities } from "@/hooks/usePublicEvents";
 import { QUICK_FILTER_ROW, quickFilterChip } from "@/lib/quickFilterChip";
 import { organizerRatingLabel } from "@/lib/socialProof";
 import { cn, resolveAssetUrl } from "@/lib/utils";
@@ -100,7 +100,7 @@ export default function OrganizerDirectory() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [search, setSearch] = useState(q);
 
-  const citiesQuery = usePublicEventCities();
+  const citiesQuery = usePublicOrganizerCities();
   const cityOptions = useMemo(() => {
     const list = (citiesQuery.data ?? []).map((c) => ({ value: c.city, label: c.city }));
     if (city && !list.some((o) => o.value.toLowerCase() === city.toLowerCase())) list.unshift({ value: city, label: city });

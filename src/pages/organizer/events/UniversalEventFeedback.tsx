@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router-dom";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Flag, MessageSquare, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -43,6 +44,15 @@ type FeedbackOverview = {
   /** How many comments can show under "What people said" on the event page. */
   featuredMax: number;
   replyMax: number;
+  /** How the rating changed: by day, by ticket type and across the dates of a repeating event. */
+  trend: FeedbackTrend;
+};
+type FeedbackTrend = {
+  overTime: Array<{ day: string; count: number; average: number }>;
+  byTicketType: Array<{ id: string; name: string; count: number; average: number }>;
+  /** Answers from people with no ticket for this event. */
+  noTicket: number;
+  seriesDates: Array<{ eventId: string; title: string; startDate: string | null; count: number; average: number | null; current: boolean }>;
 };
 type FeedbackRow = FeedbackOverview["responses"][number];
 
@@ -58,6 +68,108 @@ async function downloadFeedback(eventId: string) {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+const PRIMARY = "hsl(var(--primary))";
+const MUTED = "hsl(var(--muted-foreground))";
+const dayLabel = (day: string | number) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const answersLabel = (count: number) => `${count} ${count === 1 ? "answer" : "answers"}`;
+
+/** One labelled row: the label and "4.5 · 12" on a line, a bar out of 5 under it. Bars use the ratings-spread style. */
+function AverageRow({ label, average, count, current }: { label: ReactNode; average: number | null; count: number; current?: boolean }) {
+  return (
+    <li className="space-y-1 text-sm">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate">{label}</span>
+        {average === null ? (
+          <span className="shrink-0 text-xs text-muted-foreground">No answers yet</span>
+        ) : (
+          <>
+            <span className="sr-only">{`${average.toFixed(1)} out of 5 from ${answersLabel(count)}`}</span>
+            <span className="shrink-0 tabular-nums" aria-hidden="true"><span className="font-medium">{average.toFixed(1)}</span> <span className="text-muted-foreground">· {count}</span></span>
+          </>
+        )}
+      </div>
+      {average !== null && (
+        <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <span className={current ? "block h-full rounded-full bg-primary" : "block h-full rounded-full bg-primary/60"} style={{ width: `${(average / 5) * 100}%` }} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** How the rating changed: by the day answers came in, by ticket type, and for each date of a repeating event. */
+function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
+  const showDays = trend.overTime.length >= 2;
+  const showTypes = trend.byTicketType.length >= 2;
+  const showDates = trend.seriesDates.length >= 2;
+  if (!showDays && !showTypes && !showDates) return null;
+  return (
+    <Card data-testid="feedback-trend">
+      <CardHeader>
+        <CardTitle className="text-lg">How it changed</CardTitle>
+        <CardDescription>Average out of 5, then how many answered.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {showDays && (
+          <section aria-labelledby="trend-days-heading" className="space-y-2">
+            <h3 id="trend-days-heading" className="text-sm font-medium">By the day answers came in</h3>
+            <div aria-hidden="true">
+              <ResponsiveContainer width="100%" height={160}>
+                <LineChart data={trend.overTime} margin={{ left: -24, right: 8, top: 8 }}>
+                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={dayLabel} minTickGap={24} interval="preserveStartEnd" />
+                  <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} width={40} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }}
+                    labelFormatter={dayLabel}
+                    formatter={(value, _name, item) => [`${Number(value).toFixed(1)} out of 5 · ${answersLabel((item.payload as { count: number }).count)}`, "Average"]}
+                  />
+                  <Line isAnimationActive={false} type="monotone" dataKey="average" stroke={PRIMARY} strokeWidth={2} dot={{ r: 4, fill: PRIMARY, stroke: "hsl(var(--card))", strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <table className="sr-only">
+              <caption>Average rating by the day answers came in</caption>
+              <thead><tr><th scope="col">Day</th><th scope="col">Average out of 5</th><th scope="col">Answers</th></tr></thead>
+              <tbody>{trend.overTime.map((point) => <tr key={point.day}><td>{dayLabel(point.day)}</td><td>{point.average.toFixed(1)}</td><td>{point.count}</td></tr>)}</tbody>
+            </table>
+          </section>
+        )}
+        {showTypes && (
+          <section aria-labelledby="trend-types-heading" className="space-y-2">
+            <h3 id="trend-types-heading" className="text-sm font-medium">By ticket type</h3>
+            <ul className="space-y-3">
+              {trend.byTicketType.map((type) => <AverageRow key={type.id} label={<span title={type.name}>{type.name}</span>} average={type.average} count={type.count} current />)}
+            </ul>
+            {trend.noTicket > 0 && <p className="text-xs text-muted-foreground">{trend.noTicket === 1 ? "1 answer is" : `${trend.noTicket} answers are`} from people without a ticket, such as exhibitor staff.</p>}
+          </section>
+        )}
+        {showDates && (
+          <section aria-labelledby="trend-dates-heading" className="space-y-2">
+            <h3 id="trend-dates-heading" className="text-sm font-medium">Each date of this event</h3>
+            <ul className="space-y-3">
+              {trend.seriesDates.map((date) => {
+                const when = date.startDate ? formatShortDate(date.startDate) : date.title;
+                return (
+                  <AverageRow
+                    key={date.eventId}
+                    current={date.current}
+                    average={date.average}
+                    count={date.count}
+                    label={date.current
+                      ? <span className="font-medium">{when} <span className="font-normal text-muted-foreground">(this date)</span></span>
+                      : <Link to={`/organizer/events/${date.eventId}/feedback`} className="text-primary hover:underline">{when}<span className="sr-only"> feedback</span></Link>}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function Stars({ value, label }: { value: number; label: string }) {
@@ -233,7 +345,8 @@ export default function UniversalEventFeedback() {
             {summary.count === 0 ? (
               <EmptyState icon={MessageSquare} title="No feedback yet" description="Answers appear here as attendees reply to the email we send the morning after the event." />
             ) : (
-              <div className="grid gap-6 lg:grid-cols-3">
+              <div className="grid items-start gap-6 lg:grid-cols-3">
+                <div className="space-y-6">
                 <Card>
                   <CardHeader><CardTitle className="text-lg">Average rating</CardTitle></CardHeader>
                   <CardContent className="space-y-4">
@@ -259,6 +372,8 @@ export default function UniversalEventFeedback() {
                     </ul>
                   </CardContent>
                 </Card>
+                <FeedbackTrendCard trend={data.trend} />
+                </div>
                 <Card className="lg:col-span-2">
                   <CardHeader>
                     <CardTitle className="text-lg">Answers</CardTitle>
