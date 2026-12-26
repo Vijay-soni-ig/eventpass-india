@@ -25,7 +25,9 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | #1566 | merged | 6. Live hall pulse: the organizer's live map gets 3D and a "Visitor activity" colouring: stalls glow by lead scans in the last hour (the last 15 minutes count double), with "Busiest in the last hour" and "Quiet in the last hour" lists. New `GET /api/exhibitions/:id/live-leads` (counts only, same permission as live-stalls; a lead without a stall counts for its exhibitor's stall). "Recent bookings" also shows in 3D |
 | #1567 | merged | 7. Booth postcard: on the exhibitor's stall map, "Share my stall" opens the 3D walk-in view of their own stall in their brand and draws a 1080×1350 picture of it with where and when to find them, to download as PNG or share from a phone (Web Share with files). The plan's last PR |
 | #1568 | merged | e2e: the import-sheet test no longer re-measures the buttons after its poll (timing flake seen on #1567) |
-| (this PR) | open | Live map follow-up: in "Visitor activity" the map stays plain with "Loading visitor activity..." until the first scans arrive (it showed "no scans" grey), and a failed load is said once, above the map; a failed refresh keeps the last scans and says so |
+| #1569 | merged | Live map follow-up: in "Visitor activity" the map stays plain with "Loading visitor activity..." until the first scans arrive (it showed "no scans" grey), and a failed load is said once, above the map; a failed refresh keeps the last scans and says so |
+| #1570 | merged | e2e: organizer live map visitor activity (loading state, busiest and quiet lists) |
+| (this PR) | open | 500-stall smoothness test and two fixes it found: the walking-distance maths behind "Stand in your stall" and the stall Location section is about 5× faster (identical results), and rebuilding the 3D hall (selecting a stall, filters, replay steps, live refreshes) no longer recompiles its shaders each time |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
