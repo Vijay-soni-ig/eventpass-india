@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_ROUTE_STOPS, mergeRoutes, parseRoute, readRoute, toggleRouteStop, writeRoute } from "./myRoute";
+import { MAX_ROUTE_STOPS, mergeRoutes, parseRoute, readRoute, readVisited, setVisited, toggleRouteStop, writeRoute } from "./myRoute";
 
 function fakeStorage() {
   const items = new Map<string, string>();
@@ -23,6 +23,27 @@ describe("my route storage", () => {
     toggleRouteStop("ex1", "s1");
     expect(readRoute("ex1")).toEqual(["s2"]);
     expect(readRoute("ex2")).toEqual(["s9"]);
+  });
+
+  it("ticks stops of the route off and back on, for one exhibition", () => {
+    writeRoute("ex1", ["s1", "s2"]);
+    setVisited("ex1", "s2", true);
+    setVisited("ex1", "s2", true);
+    setVisited("ex1", "not-a-stop", true);
+    expect(readVisited("ex1")).toEqual(["s2"]);
+    expect(readVisited("ex2")).toEqual([]);
+    setVisited("ex1", "s2", false);
+    expect(readVisited("ex1")).toEqual([]);
+  });
+
+  it("forgets a tick when the stop leaves the route, and keeps it when the saved route is joined in", () => {
+    writeRoute("ex1", ["s1", "s2"]);
+    setVisited("ex1", "s1", true);
+    writeRoute("ex1", ["s3", "s1", "s2"]);
+    expect(readVisited("ex1")).toEqual(["s1"]);
+    toggleRouteStop("ex1", "s1");
+    toggleRouteStop("ex1", "s1");
+    expect(readVisited("ex1")).toEqual([]);
   });
 
   it("clears the stored entry when the route is emptied", () => {
