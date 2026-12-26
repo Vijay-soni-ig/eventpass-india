@@ -375,7 +375,7 @@ test.describe("Floor plan", () => {
         rotation: 0,
         zIndex: i,
         labelVisible: true,
-        stall: { id: `e2e-stall-${code}`, code, stallType: "standard", price: 1000, status: company ? "sold" : "available", ...(company ? { exhibitor: { name: company, logoUrl: null } } : {}) },
+        stall: { id: `e2e-stall-${code}`, code, stallType: "standard", price: 1000, status: company ? "sold" : "available", ...(company ? { exhibitor: { name: company, logoUrl: null, verified: true, products: `${company.split(" ")[1]}, Spare parts`, directory: { id: "e2e-directory", tagline: "Made in India", website: "https://example.com" } } } : {}) },
       })),
     });
     await page.route(`**/api/public/exhibitions/${EXHIBITION_ID}/floor-plans`, (route) =>
@@ -385,11 +385,11 @@ test.describe("Floor plan", () => {
     await page.goto(`/exhibition/${EXHIBITION_ID}`);
     const map = page.locator("#hall-map");
     await expect(map.getByRole("heading", { name: "Hall map" })).toBeVisible();
-    const find = map.getByRole("combobox", { name: "Find a company or stall on the map" });
+    const find = map.getByRole("combobox", { name: "Find a company, product or stall on the map" });
 
     // By company: every match, with its stall and hall. Choosing one opens the other hall on that stall.
     await find.click();
-    const box = page.getByPlaceholder("Company or stall number");
+    const box = page.getByPlaceholder("Company, product or stall number");
     await box.fill("acme");
     await expect(page.getByRole("option")).toHaveCount(2);
     await box.fill("zenith");
@@ -414,15 +414,21 @@ test.describe("Floor plan", () => {
     await expect(map.getByRole("tab", { name: "North Hall" })).toHaveAttribute("aria-selected", "true");
     await expect(map.getByRole("heading", { name: "Stall N-1" })).toBeVisible();
 
+    // By what they exhibit.
     await find.click();
+    await box.fill("spare parts");
+    await expect(page.getByRole("option")).toHaveCount(3);
     await box.fill("nobody here");
-    await expect(page.getByText("No exhibitor with that name or stall number.")).toBeVisible();
+    await expect(page.getByText("No exhibitor, product or stall like that.")).toBeVisible();
 
     // A stall's own link opens its hall with the stall selected, and the stall can be shared from there.
     await page.goto(`/exhibition/${EXHIBITION_ID}?stall=e2e-stall-S-7`);
     await expect(map.getByRole("tab", { name: "South Hall" })).toHaveAttribute("aria-selected", "true");
     await expect(map.getByRole("heading", { name: "Stall S-7" })).toBeVisible();
     await expect(map.getByRole("button", { name: "Share this stall" })).toBeVisible();
+    await expect(map.getByText("Robotics, Spare parts")).toBeVisible();
+    await expect(map.getByRole("img", { name: "Verified exhibitor" })).toBeVisible();
+    await expect(map.getByRole("link", { name: "Website" })).toHaveAttribute("href", "https://example.com");
   });
 
   test("the organizer's live map shows visitor activity: plain while it loads, then the busiest and quiet stalls", async ({ page }) => {

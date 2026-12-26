@@ -580,10 +580,10 @@ export default function EventDetail() {
                     value=""
                     onValueChange={findStallOnMap}
                     options={hallOptions}
-                    aria-label="Find a company or stall on the map"
-                    placeholder="Find a company or stall"
-                    searchPlaceholder="Company or stall number"
-                    emptyText="No exhibitor with that name or stall number."
+                    aria-label="Find a company, product or stall on the map"
+                    placeholder="Find a company, product or stall"
+                    searchPlaceholder="Company, product or stall number"
+                    emptyText="No exhibitor, product or stall like that."
                     className="sm:w-72"
                   />
                 </div>

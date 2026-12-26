@@ -26,7 +26,7 @@ export function DirectoryListingCard({ business, canManage }: { business: Busine
       <div>
         <h2 id="directory-heading" className="font-display text-lg font-semibold">Public exhibitor directory</h2>
         <p className="text-sm text-muted-foreground">
-          Be found by organizers and visitors. We show only your business name, logo, website, business type, the line and city below, and the upcoming public events you are exhibiting at. Your address, GST, PAN and bank details are never shown.
+          Be found by organizers and visitors. We show only your business name, logo, website, business type, what you exhibit, the line and city below, and the upcoming public events you are exhibiting at. Visitors also see your line and website on your stall on the hall map. Your address, GST, PAN and bank details are never shown.
         </p>
       </div>
       <div className="flex items-center gap-3">

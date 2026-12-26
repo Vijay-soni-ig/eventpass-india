@@ -24,6 +24,7 @@ import {
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
 import { FloorPlanElementsLayer } from '@/components/floorplan/FloorPlanElementShape';
 import { ELEMENT_LAYER_Z_INDEX } from '@/components/floorplan/floorPlanElements';
+import { StallExhibitorDetails } from "@/components/floorplan/StallExhibitorDetails";
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
@@ -337,9 +338,9 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         {selectedStall && (
           <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
             <div className="flex items-start justify-between">
-              <div>
+              <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
-                {selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
+                {!visitor && selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
                 {visitor && !selectedStall.exhibitor && <p className="text-sm text-muted-foreground">No exhibitor here yet.</p>}
                 {!visitor && <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
@@ -347,6 +348,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 {areaLabelFor(floorPlan, selectedStall.id) && (
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
+                {visitor && selectedStall.exhibitor && <StallExhibitorDetails exhibitor={selectedStall.exhibitor} />}
                 {!visitor && <StallFacilities stall={selectedStall} />}
                 {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
               </div>

@@ -3,12 +3,12 @@ import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { filterOptions } from "@/lib/searchOptions";
 import { hallSearchOptions } from "./hallMapSearch";
 
-const plan = (hall: string, stalls: Array<[id: string, code: string | null, name?: string]>) =>
+const plan = (hall: string, stalls: Array<[id: string, code: string | null, name?: string, products?: string]>) =>
   ({
     id: `plan-${hall}`,
     name: `${hall} plan`,
     hall: { id: hall, name: hall },
-    objects: stalls.map(([id, code, name]) => ({ id: `o-${id}`, stallId: id, stall: { id, code, ...(name ? { exhibitor: { name, logoUrl: null } } : {}) } })),
+    objects: stalls.map(([id, code, name, products]) => ({ id: `o-${id}`, stallId: id, stall: { id, code, ...(name ? { exhibitor: { name, logoUrl: null, products: products ?? null } } : {}) } })),
   }) as unknown as PublicFloorPlan;
 
 const found = (plans: PublicFloorPlan[], query: string) => filterOptions(hallSearchOptions(plans), query).options.map((o) => o.value);
@@ -36,5 +36,11 @@ describe("hallSearchOptions", () => {
     expect(found(plans, "a-12")).toEqual(["1"]);
     expect(found(plans, "B7")).toEqual(["2"]);
     expect(found(plans, "nobody")).toEqual([]);
+  });
+
+  it("is found by what the company exhibits", () => {
+    const plans = [plan("Hall A", [["1", "A-1", "Acme", "LED lighting, Solar panels"], ["2", "A-2", "Beta", "Furniture"], ["3", "A-3", "Gamma"]])];
+    expect(found(plans, "solar")).toEqual(["1"]);
+    expect(found(plans, "furniture")).toEqual(["2"]);
   });
 });

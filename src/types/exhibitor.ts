@@ -99,6 +99,8 @@ export interface Business {
   directoryListed?: boolean;
   directoryTagline?: string | null;
   directoryCity?: string | null;
+  /** What the business exhibits, comma separated; shown to visitors. */
+  products?: string | null;
   createdAt: string;
   updatedAt: string;
 }

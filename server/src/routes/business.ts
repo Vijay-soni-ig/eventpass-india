@@ -10,6 +10,7 @@ import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatfo
 import { can, exhibitorCan } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
+import { tidyProducts } from "../lib/exhibitorProducts";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import { isValidGstin, panFromGstin } from "../lib/gstin";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";

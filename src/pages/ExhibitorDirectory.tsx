@@ -72,7 +72,7 @@ const ExhibitorDirectory = () => {
                             <div className="min-w-0">
                               <h2 className="font-display font-semibold group-hover:text-primary">{b.companyName}</h2>
                               {b.featured && <span className="mt-1 inline-block rounded-full border border-warning/40 px-2 py-0.5 text-xs font-semibold text-warning-ink" data-testid="exhibitor-featured">Featured</span>}
-                              {b.businessType && <p className="text-sm text-muted-foreground">{b.businessType}</p>}
+                              {(b.products || b.businessType) && <p className="line-clamp-2 text-sm text-muted-foreground">{b.products || b.businessType}</p>}
                               {b.directoryTagline && <p className="mt-1 line-clamp-2 text-sm">{b.directoryTagline}</p>}
                               {b.directoryCity && <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{b.directoryCity}</p>}
                             </div>

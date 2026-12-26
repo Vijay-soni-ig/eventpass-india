@@ -11,6 +11,8 @@ export interface PublicExhibitor {
     businessType: string | null;
     logoUrl: string | null;
     kycStatus: KycStatus;
+    /** What they exhibit, comma separated; null when they have not said. */
+    products?: string | null;
   };
   /** Stalls this exhibitor has paid for; used to find them on the map. */
   stalls?: Array<{ id: string; code: string | null }>;
@@ -105,6 +107,17 @@ export function usePublicExhibition(id: string | undefined) {
 // never buyerName/buyerEmail or any other private commercial data. Typing
 // this as `Stall` would claim fields (exhibitionId, posX/posY, buyerName,
 // createdAt, ...) that are never actually present on the wire.
+export interface PublicStallExhibitor {
+  name: string;
+  logoUrl: string | null;
+  /** Absent on older responses. */
+  verified?: boolean;
+  /** What they exhibit, comma separated; null when they have not said. */
+  products?: string | null;
+  /** Present only when they chose to be in the public exhibitor directory. */
+  directory?: { id: string; tagline: string | null; website: string | null };
+}
+
 export interface PublicStallSummary {
   id: string;
   code: string | null;
@@ -119,7 +132,7 @@ export interface PublicStallSummary {
   /** Exhibitor view only: the organizer is holding this stall for you, so you can reserve it. */
   heldForYou?: boolean;
   /** Who is exhibiting from a sold stall (confirmed exhibitors only, public name). */
-  exhibitor?: { name: string; logoUrl: string | null } | null;
+  exhibitor?: PublicStallExhibitor | null;
   price: string | number;
   status: StallStatus;
 }
