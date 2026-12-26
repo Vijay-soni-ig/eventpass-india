@@ -417,6 +417,12 @@ test.describe("Floor plan", () => {
     await find.click();
     await box.fill("nobody here");
     await expect(page.getByText("No exhibitor with that name or stall number.")).toBeVisible();
+
+    // A stall's own link opens its hall with the stall selected, and the stall can be shared from there.
+    await page.goto(`/exhibition/${EXHIBITION_ID}?stall=e2e-stall-S-7`);
+    await expect(map.getByRole("tab", { name: "South Hall" })).toHaveAttribute("aria-selected", "true");
+    await expect(map.getByRole("heading", { name: "Stall S-7" })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Share this stall" })).toBeVisible();
   });
 
   test("the organizer's live map shows visitor activity: plain while it loads, then the busiest and quiet stalls", async ({ page }) => {

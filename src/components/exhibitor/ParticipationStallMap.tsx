@@ -47,6 +47,9 @@ export function ParticipationStallMap({
   const reason = readOnlyReason(participation, canManage, bookingBlock);
   const mineStallIds = (participation.stalls ?? []).map((stall) => stall.id);
   const held = participation.heldStalls ?? [];
+  const exhibition = participation.exhibition;
+  // Only a public event has a page a stall link can open.
+  const publicEventId = exhibition?.visibility === "public" && (exhibition.status === "live" || exhibition.status === "completed") ? exhibition.eventId : null;
 
   const handleSelect = (stallId: string) => {
     if (reason) {
@@ -103,7 +106,7 @@ export function ParticipationStallMap({
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
             brand={brand}
-            event={participation.exhibition ? { name: participation.exhibition.name, startDate: participation.exhibition.startDate, endDate: participation.exhibition.endDate } : null}
+            event={exhibition ? { publicId: publicEventId, name: exhibition.name, startDate: exhibition.startDate, endDate: exhibition.endDate } : null}
             waitlist={
               participation.status === "approved" && canManage
                 ? {

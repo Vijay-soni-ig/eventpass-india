@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Download, Play, Square } from 'lucide-react';
+import { Building2, Download, Play, Share2, Square } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,7 @@ import { ELEMENT_LAYER_Z_INDEX } from '@/components/floorplan/floorPlanElements'
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
+import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
@@ -52,6 +54,8 @@ interface PublishedFloorPlanProps {
   hideTitle?: boolean;
   /** On the visitor's map, the exhibition whose "My route" is shown (the served plan does not carry it). */
   exhibitionId?: string;
+  /** On the visitor's map, the event whose page this is, so a stall can be shared by link. */
+  eventId?: string;
   /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
   sellOut?: ReadonlyMap<string, string | null>;
 }
@@ -73,7 +77,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, sellOut }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -101,6 +105,23 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setTouring(true);
     viewMode.show('3d');
     setWalking(true);
+  };
+
+  const shareStall = async (stall: PublicStallSummary) => {
+    if (!eventId) return;
+    const url = `${window.location.origin}${getStallPath(eventId, stall.id)}`;
+    const title = `${stall.exhibitor?.name ?? 'Stall'} · Stall ${stall.code ?? stall.id.slice(0, 6)}`;
+    if (navigator.share) {
+      // Rejects when the person closes the share sheet; nothing to do then.
+      await navigator.share({ title, url }).catch(() => undefined);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Stall link copied');
+    } catch {
+      toast.error('Could not copy the link');
+    }
   };
 
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
@@ -319,6 +340,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
                 {selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
+                {visitor && !selectedStall.exhibitor && <p className="text-sm text-muted-foreground">No exhibitor here yet.</p>}
                 {!visitor && <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
                 </p>}
@@ -340,11 +362,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               </div>
             </div>
 
-            {routeKey && selectedStall.exhibitor && (
-              <Button
+            {visitor && selectedStall.exhibitor && (
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              {routeKey && <Button
                 type="button"
                 variant="outline"
-                className="mt-4 w-full"
+                className="w-full sm:flex-1"
                 aria-pressed={routeIds.includes(selectedStall.id)}
                 disabled={!routeIds.includes(selectedStall.id) && routeIds.length >= MAX_ROUTE_STOPS}
                 onClick={() => toggleRouteStop(routeKey, selectedStall.id)}
@@ -354,7 +377,14 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                   : routeIds.length >= MAX_ROUTE_STOPS
                     ? `${MAX_ROUTE_STOPS} stops already`
                     : "Add to my route"}
-              </Button>
+              </Button>}
+              {eventId && (
+                <Button type="button" variant="outline" className="w-full gap-2 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  Share this stall
+                </Button>
+              )}
+              </div>
             )}
 
             {!visitor && selectedStall.status === 'available' && (

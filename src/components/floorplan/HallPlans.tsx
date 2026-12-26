@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
@@ -21,10 +21,16 @@ interface HallPlansProps {
  */
 export function HallPlans({ floorPlans, focusStallId, focusToken, children, visitor = false }: HallPlansProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Once per request: a later refresh of the plans must not pull the visitor back from a hall they opened since.
+  const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!focusStallId) return;
+    const request = `${focusStallId} ${focusToken ?? ""}`;
+    if (handled.current === request) return;
     const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId));
-    if (plan) setSelectedKey(plan.hall?.id ?? plan.id);
+    if (!plan) return;
+    handled.current = request;
+    setSelectedKey(plan.hall?.id ?? plan.id);
   }, [focusStallId, focusToken, floorPlans]);
   if (floorPlans.length === 0) return null;
 
