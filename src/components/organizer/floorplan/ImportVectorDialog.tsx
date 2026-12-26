@@ -9,18 +9,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, countOverlapping, type PlacedBox, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, countOverlapping, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { OcrPanel } from "./OcrPanel";
+import { visualBounds, type Obstacle } from "./floorPlanGeometry";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
 import { stallsToCheck, summarizeReview } from "./importReview";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
 const MAX_PRICE = 100000000;
+// A stable empty list, so omitting a prop does not change identity on every render.
+const NO_OBSTACLES: Obstacle[] = [];
 
 const ISSUE_TEXT: Record<CodeIssue, string> = {
   empty: "Needs a code",
@@ -41,7 +44,9 @@ interface ImportVectorDialogProps {
   onOpenChange: (open: boolean) => void;
   existingCodes: string[];
   /** Stalls already on the plan (canvas units), shown faintly on the preview so an overlap can be seen. */
-  existingBoxes?: PlacedBox[];
+  existingBoxes?: Obstacle[];
+  /** Aisles, stages, labels and other plan elements (canvas units); they count as taken like the stalls do. */
+  elementBoxes?: Obstacle[];
   canvasWidth: number;
   canvasHeight: number;
   pending: boolean;
@@ -59,7 +64,7 @@ const PDF_LABELLED_ENOUGH = 0.5;
 /** The server takes background pictures up to this size. */
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = [], canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -133,11 +138,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     return () => URL.revokeObjectURL(url);
   }, [parsedMeta.imageFile]);
 
-  // Where the whole group would fit among the stalls already on the plan (null: there are none, or no area is big enough).
+  // Everything already on the plan, rotated things at the area they really cover.
+  const taken = useMemo(() => [...existingBoxes, ...elementBoxes].map(visualBounds), [existingBoxes, elementBoxes]);
+  // Where the whole group would fit among what is already on the plan (null: it is empty, or no area is big enough).
   const groupBounds = useMemo(() => boundsOf(fitted.stalls), [fitted.stalls]);
   const freePlacement = useMemo(
-    () => (groupBounds && existingBoxes.length > 0 ? fitIntoFreeSpace(canvasWidth, canvasHeight, existingBoxes, groupBounds) : null),
-    [groupBounds, existingBoxes, canvasWidth, canvasHeight]
+    () => (groupBounds && taken.length > 0 ? fitIntoFreeSpace(canvasWidth, canvasHeight, taken, groupBounds) : null),
+    [groupBounds, taken, canvasWidth, canvasHeight]
   );
   const placement = fitFree ? freePlacement : null;
   const placedStalls = useMemo(() => (placement ? fitted.stalls.map((s) => placeBox(s, placement)) : fitted.stalls), [fitted.stalls, placement]);
@@ -155,7 +162,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     [placedStalls, generated, codeEdits, excluded]
   );
   const included = rows.filter((r) => r.include);
-  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), existingBoxes), [rows, existingBoxes]);
+  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), taken), [rows, taken]);
   const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
   const inexact = candidates.filter((c) => !c.exact).length;
   const priceValue = price.trim() === "" ? NaN : Number(price);
@@ -484,8 +491,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       const shown = placement ? placeBox(picture, placement) : picture;
                       return <image href={previewUrl} x={shown.x} y={shown.y} width={shown.width} height={shown.height} opacity={0.55} preserveAspectRatio="none" />;
                     })()}
-                    {existingBoxes.map((b, i) => (
-                      <rect key={`existing-${i}`} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
+                    {[...existingBoxes, ...elementBoxes].map((b, i) => (
+                      <rect key={`existing-${i}`} transform={b.rotation ? `rotate(${b.rotation} ${b.x + b.width / 2} ${b.y + b.height / 2})` : undefined} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
                     ))}
                     {rows.map((r) => (
                       <rect
@@ -547,7 +554,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                   )}
                   {!placement && overlapping > 0 && (
                     <p className="text-xs text-warning-ink" role="status">
-                      {overlapping} of the selected stalls would sit on top of stalls already on this plan (dashed grey on the preview).{" "}
+                      {overlapping} of the selected stalls would sit on top of {elementBoxes.length > 0 ? "stalls, aisles or other items" : "stalls"} already on this plan (dashed grey on the preview).{" "}
                       {freePlacement ? (
                         <button type="button" className="underline underline-offset-2" onClick={() => setFitFree(true)}>
                           Fit into free space

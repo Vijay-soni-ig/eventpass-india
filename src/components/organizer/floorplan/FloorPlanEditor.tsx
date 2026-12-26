@@ -1939,6 +1939,7 @@ function FloorPlanCanvasEditor({
           }}
           existingCodes={existingCodes}
           existingBoxes={localObjects}
+          elementBoxes={elementsEditor.localElements}
           canvasWidth={canvasWidth}
           canvasHeight={canvasHeight}
           pending={drawStalls.isPending || importingBackground}

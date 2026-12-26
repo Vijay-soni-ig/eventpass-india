@@ -962,6 +962,31 @@ test.describe("Floor plan", () => {
     }
   });
 
+  test("fitting an import into free space keeps clear of an aisle", async ({ page }) => {
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    const detailUrl = `${BASE}/floor-plan-layouts/${plan.id}`;
+    const before = await api<{ floorPlan: { version: number; canvasWidth: string | number; canvasHeight: string | number } }>(page, token, "GET", detailUrl);
+    const canvas = { width: Number(before.floorPlan.canvasWidth), height: Number(before.floorPlan.canvasHeight) };
+    const aisle = { x: 0, y: Math.round(canvas.height / 2) - 20, width: canvas.width, height: 40 };
+    await api(page, token, "POST", `${detailUrl}/elements/bulk`, { expectedVersion: before.floorPlan.version, elements: [{ type: "aisle", ...aisle }] });
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+
+    let rects = "";
+    for (let i = 0; i < 9; i += 1) rects += `<rect x="${20 + (i % 3) * 120}" y="${20 + Math.floor(i / 3) * 90}" width="100" height="70" fill="none" stroke="black"/>`;
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${rects}</svg>`) });
+    await expect(page.getByText(/would sit on top of stalls, aisles or other items already on this plan/)).toBeVisible();
+    await page.getByRole("button", { name: "Fit into free space" }).click();
+    await page.getByLabel("Code prefix").fill("E2E-A-");
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    await page.getByRole("button", { name: "Create 9 stalls" }).click();
+    await expect(page.getByRole("heading", { name: "9 stalls selected" })).toBeVisible({ timeout: 30_000 });
+    const detail = await api<{ objects: Array<{ y: string | number; height: string | number }> }>(page, token, "GET", detailUrl);
+    expect(detail.objects).toHaveLength(9);
+    for (const o of detail.objects) expect(Number(o.y) + Number(o.height) <= aisle.y || Number(o.y) >= aisle.y + aisle.height).toBe(true);
+  });
+
   test("Undo after an import removes exactly those stalls", async ({ page }) => {
     const token = await login(page);
     const plan = await createDraft(page, token);
