@@ -60,14 +60,16 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   const quiet = useMemo(() => quietStalls(mapStalls, pulse), [mapStalls, pulse]);
 
   // How hot each stall is in the chosen colouring, shared by the 2D map and the 3D hall.
+  // Until the first scans arrive there is nothing to colour: "no scans" grey would claim a quiet hall.
+  const pulseWaiting = mode === "pulse" && !leads.data;
   const heat = useMemo(() => {
-    if (mode === "pulse") return pulseLevels(pulse);
+    if (mode === "pulse") return leads.data ? pulseLevels(pulse) : null;
     if (mode === "heat") {
       const now = Date.now();
       return new Map((live.data?.stalls ?? []).map((stall) => [stall.id, heatLevel(stall, now)]));
     }
     return null;
-  }, [mode, pulse, live.data]);
+  }, [mode, pulse, live.data, leads.data]);
 
   // The same hall for the 3D view: who has each stall, a held stall reading as reserved like it does to the public.
   const hall: PublicFloorPlan | null = useMemo(() => {
@@ -207,7 +209,15 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
         </div>
       )}
 
-      {mode === "pulse" && (
+      {mode === "pulse" && !leads.data && (
+        leads.isError ? (
+          <p key="pulse-error" role="alert" className="text-xs text-destructive">Couldn't load visitor activity. It retries on the next refresh.</p>
+        ) : (
+          <p key="pulse-loading" role="status" className="text-xs text-muted-foreground">Loading visitor activity...</p>
+        )
+      )}
+
+      {mode === "pulse" && leads.data && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Activity scale">
           <span>No scans</span>
           <div className="flex overflow-hidden rounded border border-border" aria-hidden>
@@ -217,7 +227,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           </div>
           <span>Busiest</span>
           <span className="ml-2">Lead scans in the last hour; the last 15 minutes count double.</span>
-          {leads.isError && <span role="alert" className="text-destructive">Couldn't load visitor activity. It retries on the next refresh.</span>}
+          {leads.isError && <span role="alert" className="text-destructive">Couldn't refresh visitor activity. Showing the last scans loaded; it retries on the next refresh.</span>}
         </div>
       )}
 
@@ -232,7 +242,8 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
             <HallView3D
               floorPlan={hall}
               view={DEFAULT_VIEW}
-              heat={heat}
+              // While the first scans load, every stall stays plain, as on the 2D map.
+              heat={pulseWaiting ? "pending" : heat}
               selectedStallId={null}
               onSelectStall={() => undefined}
               canSelect={() => false}
@@ -254,7 +265,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
                 className={cn(
                   "absolute flex flex-col items-center justify-center overflow-hidden rounded-md border-2 px-0.5 text-center",
                   mode === "status" && (held ? "border-warning bg-warning/10 border-dashed" : STALL_STATUS_CLASSES[stall.status]),
-                  mode !== "status" && (level === 0 ? "border-border bg-muted" : "border-destructive")
+                  mode !== "status" && (pulseWaiting ? "border-border bg-card" : level === 0 ? "border-border bg-muted" : "border-destructive")
                 )}
                 style={{
                   left: toNumber(object.x),
@@ -279,7 +290,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           {mode === "pulse" && !leads.data ? (
             <>
               <h3 className="text-sm font-semibold">Visitor activity</h3>
-              <p className="text-sm text-muted-foreground">{leads.isError ? "Visitor activity couldn't be loaded. It retries on the next refresh." : "Loading visitor activity..."}</p>
+              <p className="text-sm text-muted-foreground">The busiest and quiet stalls show here once visitor activity loads.</p>
             </>
           ) : mode === "pulse" ? (
             <>
