@@ -5,7 +5,7 @@ import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { escapeCsvCell } from "../lib/csv";
 import { eventMutationRateLimit } from "../middleware/rateLimit";
-import { FEATURED_MAX, FEEDBACK_REMINDER_RUN_KIND, FEEDBACK_RUN_KIND, PUBLIC_RATING_MIN, REPLY_MAX, feedbackDueAt, feedbackReminderDueAt, summarizeRatings } from "../lib/eventFeedback";
+import { FEATURED_MAX, FEEDBACK_REMINDER_RUN_KIND, FEEDBACK_RUN_KIND, PUBLIC_RATING_MIN, REPLY_MAX, feedbackDueAt, feedbackReminderDueAt, summarizeRatings, feedbackTrend, notifyFeedbackReply } from "../lib/eventFeedback";
 import { prisma } from "../lib/prisma";
 
 /**
@@ -44,6 +44,7 @@ router.get("/", async (req, res) => {
   });
   if (!access) return res.status(404).json({ error: "Event not found" });
   const { details, ratings, responses, run, reminderRun } = access;
+  const trend = await feedbackTrend(eventId.data, details.timezone);
   const timing = details.startDate ? { startDate: details.startDate, endDate: details.endDate, timezone: details.timezone } : null;
   return res.json({
     enabled: details.feedbackEnabled,
@@ -73,6 +74,8 @@ router.get("/", async (req, res) => {
     })),
     featuredMax: FEATURED_MAX,
     replyMax: REPLY_MAX,
+    /** How the rating changed: by day, by ticket type and across the dates of a repeating event. */
+    trend,
   });
 });
 
@@ -169,16 +172,23 @@ router.put("/responses/:feedbackId/reply", eventMutationRateLimit, async (req, r
   const row = await prisma.eventFeedback.findUnique({ where: { id: feedbackId.data }, select: { eventId: true } });
   if (!row) return res.status(404).json({ error: "Answer not found" });
   const result = await withLockedEventAccess(row.eventId, req.user!, "event:update", async (tx, event) => {
-    const answer = await tx.eventFeedback.findFirst({ where: { id: feedbackId.data, eventId: event.id }, select: { comment: true, removedAt: true } });
+    const answer = await tx.eventFeedback.findFirst({ where: { id: feedbackId.data, eventId: event.id }, select: { comment: true, removedAt: true, reply: true } });
     if (!answer) return { status: 404 as const, error: "Answer not found" };
     if (reply && !answer.comment?.trim()) return { status: 400 as const, error: "Only comments can have a reply." };
     if (reply && answer.removedAt) return { status: 409 as const, error: "Our team took this comment down after a report, so it can't have a reply." };
-    await tx.eventFeedback.update({ where: { id: feedbackId.data }, data: { reply, repliedAt: reply ? new Date() : null } });
-    return { status: 200 as const };
+    // Editing a reply keeps its first time, so the commenter is told once per reply, not on every edit.
+    const isNew = Boolean(reply) && !answer.reply;
+    if (reply !== answer.reply) {
+      await tx.eventFeedback.update({ where: { id: feedbackId.data }, data: { reply, ...(isNew ? { repliedAt: new Date() } : reply ? {} : { repliedAt: null }) } });
+    }
+    return { status: 200 as const, isNew };
   });
   if (!result) return res.status(404).json({ error: "Answer not found" });
   if (result.status !== 200) return res.status(result.status).json({ error: result.error });
   await logAudit({ actorUserId: req.user!.id, action: reply ? "eventFeedback.replied" : "eventFeedback.reply_removed", entityType: "EventFeedback", entityId: feedbackId.data, metadata: { eventId: row.eventId } });
+  if (result.isNew) {
+    await notifyFeedbackReply(feedbackId.data).catch((error) => console.error("[event-feedback] reply notice failed", error));
+  }
   return res.json({ reply });
 });
 

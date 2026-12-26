@@ -1637,6 +1637,29 @@ router.get("/event-cities", publicSearchRateLimit, async (_req, res) => {
   res.json({ cities: Array.from(merged.values()) });
 });
 
+// Cities of organizers listed in "Find organizers", with how many, for its city filter. Uses the organizer's own city,
+// so an organizer with nothing upcoming can still be found by city.
+router.get("/organizer-cities", publicSearchRateLimit, async (_req, res) => {
+  const groups = await prisma.organizer.groupBy({
+    by: ["city"],
+    where: { publicProfileEnabled: true, suspended: false, city: { not: null } },
+    _count: { _all: true },
+    orderBy: { city: "asc" },
+    take: 500,
+  });
+  const merged = new Map<string, { city: string; count: number }>();
+  for (const group of groups) {
+    const city = group.city?.trim();
+    if (!city) continue;
+    const key = city.toLowerCase();
+    const existing = merged.get(key);
+    if (existing) existing.count += group._count._all;
+    else merged.set(key, { city, count: group._count._all });
+  }
+  res.set("Cache-Control", "public, max-age=120");
+  res.json({ cities: Array.from(merged.values()) });
+});
+
 // Exhibitor discovery filter options, derived from what can actually be applied to: states
 // of active venues, cities, and the bookable stall price range. Public and read-only.
 router.get("/event-filters", publicSearchRateLimit, async (_req, res) => {
