@@ -65,6 +65,39 @@ test("undo-draw-stalls removes exactly the import's stalls and their map objects
   assert.equal(detail.floorPlan.version, second.version + 1);
 });
 
+test("draw-stalls saves the scale a file stated only on a plan without scale or stalls, and undo takes it back", async () => {
+  const ctx = await setup("undo-scale", 6);
+  const scaleOf = async () => {
+    const row = await prisma.floorPlan.findUniqueOrThrow({ where: { id: ctx.planId }, select: { scaleMetresPerUnit: true } });
+    return row.scaleMetresPerUnit === null ? null : Number(row.scaleMetresPerUnit);
+  };
+  const drawScaled = async (version: number, code: string, scaleMetresPerUnit: number) => {
+    const res = await jsonRequest(`${ctx.base}/${ctx.planId}/draw-stalls`, ctx.token, { method: "POST", body: JSON.stringify({ expectedVersion: version, stalls: [stall(code)], scaleMetresPerUnit }) });
+    assert.equal(res.status, 201, await res.clone().text());
+    return (await res.json()) as { version: number; stallIds: string[]; scaleSet: boolean };
+  };
+
+  const first = await drawScaled(ctx.version, "C1", 0.0125);
+  assert.equal(first.scaleSet, true);
+  assert.equal(await scaleOf(), 0.0125);
+
+  const res = await jsonRequest(`${ctx.base}/${ctx.planId}/undo-draw-stalls`, ctx.token, { method: "POST", body: JSON.stringify({ expectedVersion: first.version, stallIds: first.stallIds, clearScale: true }) });
+  assert.equal(res.status, 200);
+  assert.equal(await scaleOf(), null);
+
+  // With stalls already on the plan, drawn at who knows what scale, the file's scale is ignored.
+  const plain = await draw(ctx, ctx.planId, first.version + 1, ["C2"]);
+  const second = await drawScaled(plain.version, "C3", 0.5);
+  assert.equal(second.scaleSet, false);
+  assert.equal(await scaleOf(), null);
+
+  // A scale the organizer set is never replaced.
+  await prisma.floorPlanObject.deleteMany({ where: { floorPlanId: ctx.planId } });
+  await prisma.floorPlan.update({ where: { id: ctx.planId }, data: { scaleMetresPerUnit: 0.02 } });
+  assert.equal((await drawScaled(second.version, "C4", 0.5)).scaleSet, false);
+  assert.equal(await scaleOf(), 0.02);
+});
+
 test("undo-draw-stalls refuses when the plan has changed since the import, and removes nothing", async () => {
   const ctx = await setup("undo-stale", 2);
   const imported = await draw(ctx, ctx.planId, ctx.version, ["S1", "S2"]);

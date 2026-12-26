@@ -139,6 +139,33 @@ function coverAndStallsPdf(): Buffer {
   return Buffer.from(pdf, "latin1");
 }
 
+/** A plan picture, 800 x 400: a clean line drawing of eight outlined boxes on white, in two rows. */
+function eightBoxesPng(): Buffer {
+  const png = new PNG({ width: 800, height: 400 });
+  png.data.fill(255);
+  const ink = (x: number, y: number) => {
+    const i = (y * 800 + x) * 4;
+    png.data[i] = png.data[i + 1] = png.data[i + 2] = 0;
+  };
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x0 = 60 + col * 180;
+      const y0 = 60 + row * 160;
+      for (let t = 0; t < 3; t += 1) {
+        for (let i = 0; i <= 140; i += 1) {
+          ink(x0 + i, y0 + t);
+          ink(x0 + i, y0 + 100 - t);
+        }
+        for (let j = 0; j <= 100; j += 1) {
+          ink(x0 + t, y0 + j);
+          ink(x0 + 140 - t, y0 + j);
+        }
+      }
+    }
+  }
+  return PNG.sync.write(png);
+}
+
 test.describe("Floor plan", () => {
   test("organizer places stalls, adds plan elements, uses undo/redo and publishes", async ({ page }) => {
     test.setTimeout(120_000);
@@ -705,6 +732,7 @@ test.describe("Floor plan", () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
       <g id="walls"><rect x="10" y="10" width="780" height="380"/></g>
       <g id="stalls">${stall(0, 60)}${stall(1, 60)}${stall(2, 60)}${stall(0, 240)}${stall(1, 240)}</g>
+      <g id="furniture"><rect x="640" y="250" width="60" height="40"/></g>
       <g id="labels">${label(0, 60, "E2E-I1")}${label(1, 60, "E2E-I2")}${label(2, 60, "E2E-I3")}${label(0, 240, "E2E-I4")}${label(1, 240, "E2E-I5")}</g>
     </svg>`;
 
@@ -714,6 +742,7 @@ test.describe("Floor plan", () => {
 
     // The stall layer is chosen, the hall outline is not offered as a stall, labels became codes.
     await expect(page.getByRole("button", { name: "stalls (5)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "furniture (1)" })).toHaveAttribute("aria-pressed", "false");
     const codes = page.getByLabel("Stall code");
     await expect(codes).toHaveCount(5);
     const values = await codes.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
@@ -749,33 +778,12 @@ test.describe("Floor plan", () => {
     await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
 
-    // A clean line drawing: eight outlined boxes on white, in two rows.
-    const png = new PNG({ width: 800, height: 400 });
-    png.data.fill(255);
-    const ink = (x: number, y: number) => {
-      const i = (y * 800 + x) * 4;
-      png.data[i] = png.data[i + 1] = png.data[i + 2] = 0;
-    };
-    for (let row = 0; row < 2; row += 1) {
-      for (let col = 0; col < 4; col += 1) {
-        const x0 = 60 + col * 180;
-        const y0 = 60 + row * 160;
-        for (let t = 0; t < 3; t += 1) {
-          for (let i = 0; i <= 140; i += 1) {
-            ink(x0 + i, y0 + t);
-            ink(x0 + i, y0 + 100 - t);
-          }
-          for (let j = 0; j <= 100; j += 1) {
-            ink(x0 + t, y0 + j);
-            ink(x0 + 140 - t, y0 + j);
-          }
-        }
-      }
-    }
-
     await page.getByRole("button", { name: "Import plan file" }).click();
-    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: PNG.sync.write(png) });
+    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: eightBoxesPng() });
     await expect(page.getByLabel("Stall code")).toHaveCount(8);
+    // A picture has one layer, so there is nothing to choose; its numbers are read without being asked.
+    await expect(page.getByText("Which layers hold the stalls?")).toHaveCount(0);
+    await expect(page.getByText(/No stall numbers were found in the picture/)).toBeVisible({ timeout: 60_000 });
 
     // The plan picture sits under the boxes and every box shows its code, so a wrong box can be spotted.
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
@@ -796,6 +804,36 @@ test.describe("Floor plan", () => {
     // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
     await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
+  });
+
+  test("an imported picture can become the plan background, and Undo still takes the stalls back", async ({ page }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: eightBoxesPng() });
+    await expect(page.getByLabel("Stall code")).toHaveCount(8);
+    const background = page.getByRole("checkbox", { name: "Also use this picture as the plan background" });
+    await expect(background).not.toBeChecked(); // uploading the picture is the organizer's choice
+    await background.click();
+    await page.getByLabel("Code prefix").fill("E2E-BG-");
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    // Create waits until the automatic number reading has ended.
+    const create = page.getByRole("button", { name: "Create 8 stalls" });
+    await expect(create).toBeEnabled({ timeout: 60_000 });
+    await create.click();
+    await expect(page.getByRole("heading", { name: "8 stalls selected" })).toBeVisible({ timeout: 30_000 });
+
+    type Detail = { floorPlan: { backgroundUrl: string | null }; objects: unknown[] };
+    const detail = await api<Detail>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(detail.floorPlan.backgroundUrl).toBeTruthy();
+    expect(detail.objects).toHaveLength(8);
+
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByText("Undone: 8 stalls removed. The new background stays.")).toBeVisible();
+    const after = await api<Detail>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(after.objects).toHaveLength(0);
   });
 
   test("a PDF plan is read from its drawing: exact stalls and the printed numbers as codes", async ({ page }) => {
@@ -858,9 +896,17 @@ test.describe("Floor plan", () => {
     await page.getByRole("button", { name: "Import plan file" }).click();
     await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
-    await expect(page.locator("#import-typical")).toHaveValue("2.5");
+    await expect(page.locator("#import-size")).toHaveValue("2.5");
     await expect(page.getByText(/This size comes from the units stated in the file/)).toBeVisible();
     await expect(page.getByText(/for example 2\.5 x 3 m/)).toBeVisible();
+    await expect(page.getByText(/The plan's scale is set from them too/)).toBeVisible();
+    // The same field takes one label for every stall instead.
+    await page.locator("#import-size").fill("3x3 m");
+    await expect(page.getByText('Every stall is labelled "3x3 m".')).toBeVisible();
+    // Choosing another file keeps what was typed.
+    await page.locator("#import-file").setInputFiles({ name: "plan-2.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+    await expect(page.getByText("plan-2.svg")).toBeVisible();
+    await expect(page.locator("#import-size")).toHaveValue("3x3 m");
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
@@ -919,6 +965,31 @@ test.describe("Floor plan", () => {
         expect(overlapX > 1 && overlapY > 1, `stalls ${i} and ${j} overlap`).toBe(false);
       }
     }
+  });
+
+  test("fitting an import into free space keeps clear of an aisle", async ({ page }) => {
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    const detailUrl = `${BASE}/floor-plan-layouts/${plan.id}`;
+    const before = await api<{ floorPlan: { version: number; canvasWidth: string | number; canvasHeight: string | number } }>(page, token, "GET", detailUrl);
+    const canvas = { width: Number(before.floorPlan.canvasWidth), height: Number(before.floorPlan.canvasHeight) };
+    const aisle = { x: 0, y: Math.round(canvas.height / 2) - 20, width: canvas.width, height: 40 };
+    await api(page, token, "POST", `${detailUrl}/elements/bulk`, { expectedVersion: before.floorPlan.version, elements: [{ type: "aisle", ...aisle }] });
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+
+    let rects = "";
+    for (let i = 0; i < 9; i += 1) rects += `<rect x="${20 + (i % 3) * 120}" y="${20 + Math.floor(i / 3) * 90}" width="100" height="70" fill="none" stroke="black"/>`;
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${rects}</svg>`) });
+    await expect(page.getByText(/would sit on top of stalls, aisles or other items already on this plan/)).toBeVisible();
+    await page.getByRole("button", { name: "Fit into free space" }).click();
+    await page.getByLabel("Code prefix").fill("E2E-A-");
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    await page.getByRole("button", { name: "Create 9 stalls" }).click();
+    await expect(page.getByRole("heading", { name: "9 stalls selected" })).toBeVisible({ timeout: 30_000 });
+    const detail = await api<{ objects: Array<{ y: string | number; height: string | number }> }>(page, token, "GET", detailUrl);
+    expect(detail.objects).toHaveLength(9);
+    for (const o of detail.objects) expect(Number(o.y) + Number(o.height) <= aisle.y || Number(o.y) >= aisle.y + aisle.height).toBe(true);
   });
 
   test("Undo after an import removes exactly those stalls", async ({ page }) => {

@@ -1,8 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { sizeLabels } from "./candidates";
+import { parseStallSize, planScaleFromImport, sizeLabels } from "./candidates";
 import type { RectCandidate } from "./types";
 
 const stall = (id: string, width: number, height: number): RectCandidate => ({ id, layer: "L", cx: 0, cy: 0, width, height, rotation: 0, exact: true });
+
+describe("planScaleFromImport", () => {
+  it("combines the file's units with how much the drawing was scaled", () => {
+    // Millimetres drawn at a tenth of a canvas unit each: one canvas unit is 10 mm.
+    expect(planScaleFromImport(0.001, 0.1)).toBe(0.01);
+  });
+
+  it("is undefined when the file states no units or the result is unusable", () => {
+    expect(planScaleFromImport(undefined, 1)).toBeUndefined();
+    expect(planScaleFromImport(0.001, 0)).toBeUndefined();
+    expect(planScaleFromImport(0.001, 1000)).toBeUndefined();
+    expect(planScaleFromImport(5000, 1)).toBeUndefined();
+  });
+});
+
+describe("parseStallSize", () => {
+  it("takes a bare number as the typical shorter side in metres", () => {
+    expect(parseStallSize("3")).toEqual({ kind: "side", metres: 3 });
+    expect(parseStallSize(" 2.5 m ")).toEqual({ kind: "side", metres: 2.5 });
+  });
+
+  it("takes anything else as one label for every stall", () => {
+    expect(parseStallSize("3x3 m")).toEqual({ kind: "label", label: "3x3 m" });
+    expect(parseStallSize(" 9 sq m ")).toEqual({ kind: "label", label: "9 sq m" });
+    expect(parseStallSize("-2")).toEqual({ kind: "label", label: "-2" });
+  });
+
+  it("is empty for blank input", () => {
+    expect(parseStallSize("  ")).toBeNull();
+  });
+});
 
 describe("sizeLabels", () => {
   it("scales every stall from the typical shorter side", () => {

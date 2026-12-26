@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf, fitIntoFreeSpace, MIN_FIT_SCALE, placeBox } from "./freeSpace";
 import { countOverlapping } from "./candidates";
+import { visualBounds } from "../floorPlanGeometry";
 
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
@@ -19,6 +20,15 @@ describe("fitIntoFreeSpace", () => {
       expect(p.x + p.width).toBeLessThanOrEqual(1001);
       expect(p.y + p.height).toBeLessThanOrEqual(1001);
     }
+  });
+
+  it("keeps clear of a turned aisle when given the area it really covers", () => {
+    // A 1000 x 40 aisle turned a quarter: it runs top to bottom through the middle, not left to right.
+    const aisle = visualBounds({ id: "aisle", ...box(0, 480, 1000, 40), rotation: 90 });
+    const placement = fitIntoFreeSpace(1000, 1000, [aisle], { x: 0, y: 0, width: 1000, height: 1000 })!;
+    const placed = placeBox(box(0, 0, 1000, 1000), placement);
+    expect(countOverlapping([placed], [aisle])).toBe(0);
+    expect(placement.scale).toBeGreaterThan(0.4);
   });
 
   it("does not enlarge a group that already fits", () => {

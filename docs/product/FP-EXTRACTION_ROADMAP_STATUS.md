@@ -27,7 +27,7 @@ Last updated 2026-12-05. Tracks the four-phase plan for turning uploaded floor p
 
 ### OCR (stall numbers from images/PDFs)
 
-- **Opt-in** "Read stall numbers" button on the import review screen for image/PDF imports. Runs Tesseract (WebAssembly, `tesseract.js` 7 + `@tesseract.js-data/eng` best_int) **in the browser**; the plan never leaves the device. Code, core and language data are lazy chunks served from the app's own origin (language file keeps its name under `assets/ocr/`), so the main bundle is unchanged. First use downloads about 7 MB.
+- Runs **by itself** when a plan image (or scanned PDF) is imported, since 2026-12-26; for a PDF drawing without readable text it is a "Read stall numbers" button. Measured on the 14 counted plans: 49% off without reading, 5% with it. Runs Tesseract (WebAssembly, `tesseract.js` 7 + `@tesseract.js-data/eng` best_int) **in the browser**; the plan never leaves the device. Code, core and language data are lazy chunks served from the app's own origin (language file keeps its name under `assets/ocr/`), so the main bundle is unchanged. First use downloads about 7 MB.
 - **Per-stall reading**, not whole-page: each detected stall is cut out, straightened, polarity-normalised (white-on-colour reads like black-on-white), cropped to the lettering and rescaled to a standard text height, then read as a single line restricted to `A-Z 0-9 - / .`. Failed reads are retried at other text heights and, for tall stalls, turned a quarter. Empty stalls are skipped.
 - **Repair**: the numbering style the confident reads agree on (e.g. `A-99`, `999`) is used to fix look-alike mistakes (O/0, I/1, S/5, B/8...); low-confidence reads are dropped and those stalls get the usual automatic number. Everything still goes through the review screen.
 - Also fixed: letter counters (inside A, 0, 8) were detected as tiny "stalls"; regions 8x smaller than the typical stall are now dropped.
@@ -123,3 +123,7 @@ Still open, and what it needs:
 ## Undo after creating stalls, 2026-12-11
 
 The message after an import (also after Generate stalls and paste) has an Undo button for 15 seconds. It calls `POST .../floor-plan-layouts/:id/undo-draw-stalls` with the plan version the creation produced and the ids of the stalls it created. The server removes them all or none: the plan must still be a draft at exactly that version (so anything done to the plan since, even a nudge, makes Undo refuse and the message says to remove the stalls from the stall list instead), every stall must be on this plan, and none may be reserved, sold, assigned to an exhibitor, booked or on a published plan (the same rules as deleting a stall one by one). One version bump and one audit entry (`floor_plan.stalls_undone`). Tests: five server tests, two browser tests (undo removes them; undo refused after the plan changed).
+
+## Reading runs by itself, 2026-12-26
+
+Reading the numbers is what unticks tables, rooms and legend boxes, so it now starts as soon as a picture is imported, and Create waits until it ends or is cancelled. That exposed a hang that was already there: `canvas.toBlob` sometimes never calls back when used for hundreds of crops (3 of about 380 calls lost in each stuck run), and one lost call left the reading waiting forever. Crops now go to the reader as BMP bytes without a canvas, and a single read may take at most 20 seconds.

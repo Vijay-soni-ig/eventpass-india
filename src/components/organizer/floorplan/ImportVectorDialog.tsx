@@ -9,18 +9,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, countOverlapping, type PlacedBox, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, countOverlapping, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { OcrPanel } from "./OcrPanel";
+import { visualBounds, type Obstacle } from "./floorPlanGeometry";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
 import { stallsToCheck, summarizeReview } from "./importReview";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
 const MAX_PRICE = 100000000;
+// A stable empty list, so omitting a prop does not change identity on every render.
+const NO_OBSTACLES: Obstacle[] = [];
 
 const ISSUE_TEXT: Record<CodeIssue, string> = {
   empty: "Needs a code",
@@ -31,24 +34,41 @@ const ISSUE_TEXT: Record<CodeIssue, string> = {
 
 type StallType = DrawnStallInput["stallType"];
 
+export interface ImportOptions {
+  /** The plan picture, when the organizer also wants it as the plan background. */
+  background?: File;
+  /** Metres per canvas unit, when the file states its units and the plan has no scale yet. */
+  scaleMetresPerUnit?: number;
+}
+
 interface ImportVectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   existingCodes: string[];
   /** Stalls already on the plan (canvas units), shown faintly on the preview so an overlap can be seen. */
-  existingBoxes?: PlacedBox[];
+  existingBoxes?: Obstacle[];
+  /** Aisles, stages, labels and other plan elements (canvas units); they count as taken like the stalls do. */
+  elementBoxes?: Obstacle[];
   canvasWidth: number;
   canvasHeight: number;
   pending: boolean;
-  onSubmit: (stalls: DrawnStallInput[]) => void;
+  /** Offer to use the plan picture as the plan background too. Omitted when the user cannot upload one. */
+  canSetBackground?: boolean;
+  /** The plan already has a background, which using the picture would replace. */
+  hasBackground?: boolean;
+  /** The plan has no scale yet, so one stated by the file may be saved. */
+  needsScale?: boolean;
+  onSubmit: (stalls: DrawnStallInput[], options: ImportOptions) => void;
 }
 
 /** Plan pictures smaller than this (long side, in pixels) usually have lettering too small to read. */
 const SMALL_IMAGE_SIDE = 1000;
 /** A PDF whose text gave codes to at least this share of the chosen stalls needs no number reading. */
 const PDF_LABELLED_ENOUGH = 0.5;
+/** The server takes background pictures up to this size. */
+const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = [], canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, needsScale = false, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -67,8 +87,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   // Shapes unticked because they are far from the size of the stalls whose numbers were read.
   const [autoUnticked, setAutoUnticked] = useState<Set<string>>(new Set());
   const [stallType, setStallType] = useState<StallType>("standard");
+  // Either the shorter side of a typical stall ("3") or one label for every stall ("3x3 m").
   const [size, setSize] = useState("");
-  const [typicalSide, setTypicalSide] = useState("");
   // The size filled in from the file's own drawing units (shown so the organizer knows where it came from), or "" when typed.
   const [sizeFromFile, setSizeFromFile] = useState("");
   const [unitScale, setUnitScale] = useState<number | undefined>(undefined);
@@ -82,6 +102,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   const [fitFree, setFitFree] = useState(false);
   // Show only the stalls that deserve a second look (a problem, or a name the plan did not give).
   const [onlyToCheck, setOnlyToCheck] = useState(false);
+  // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
+  const [readingNumbers, setReadingNumbers] = useState(false);
+  const [useAsBackground, setUseAsBackground] = useState(false);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -98,11 +121,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     [candidates, entities, existingCodes, codePrefix, codeStart]
   );
 
-  // Per-stall sizes from the organizer's one real-world measurement; a typed size label overrides them.
+  // Per-stall sizes from the organizer's one real-world measurement, unless they typed one label for every stall.
   // A size taken from the file's own units is exact for every stall, whichever layers are chosen; a typed one is scaled from the median.
+  const typedSize = useMemo(() => parseStallSize(size), [size]);
+  const sizeIsFromFile = sizeFromFile !== "" && size === sizeFromFile;
   const sizes = useMemo(
-    () => (unitScale && typicalSide !== "" && typicalSide === sizeFromFile ? sizeLabelsFromScale(candidates, unitScale) : sizeLabels(candidates, Number(typicalSide))),
-    [candidates, typicalSide, sizeFromFile, unitScale]
+    () => (unitScale && sizeIsFromFile ? sizeLabelsFromScale(candidates, unitScale) : typedSize?.kind === "side" ? sizeLabels(candidates, typedSize.metres) : new Map<string, string>()),
+    [candidates, typedSize, sizeIsFromFile, unitScale]
   );
 
   // The plan picture itself, so each box can be checked against what it sits on.
@@ -117,20 +142,33 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     return () => URL.revokeObjectURL(url);
   }, [parsedMeta.imageFile]);
 
-  // Where the whole group would fit among the stalls already on the plan (null: there are none, or no area is big enough).
+  // Everything already on the plan, rotated things at the area they really cover.
+  const taken = useMemo(() => [...existingBoxes, ...elementBoxes].map(visualBounds), [existingBoxes, elementBoxes]);
+  // Where the whole group would fit among what is already on the plan (null: it is empty, or no area is big enough).
   const groupBounds = useMemo(() => boundsOf(fitted.stalls), [fitted.stalls]);
   const freePlacement = useMemo(
-    () => (groupBounds && existingBoxes.length > 0 ? fitIntoFreeSpace(canvasWidth, canvasHeight, existingBoxes, groupBounds) : null),
-    [groupBounds, existingBoxes, canvasWidth, canvasHeight]
+    () => (groupBounds && taken.length > 0 ? fitIntoFreeSpace(canvasWidth, canvasHeight, taken, groupBounds) : null),
+    [groupBounds, taken, canvasWidth, canvasHeight]
   );
   const placement = fitFree ? freePlacement : null;
   const placedStalls = useMemo(() => (placement ? fitted.stalls.map((s) => placeBox(s, placement)) : fitted.stalls), [fitted.stalls, placement]);
+  // Stalls already on the plan may be drawn at another scale, so the file only speaks for a plan without any.
+  const planScale = needsScale && sizeIsFromFile && existingBoxes.length === 0 ? planScaleFromImport(unitScale, fitted.scale * (placement?.scale ?? 1)) : undefined;
+  // The background always fills the canvas, so it only lines up with stalls that were not shrunk into the free area.
+  const picture = canSetBackground ? parsedMeta.imageFile : undefined;
+  const backgroundBlock = !picture
+    ? null
+    : picture.size > MAX_BACKGROUND_BYTES
+      ? "This picture is over 5 MB, too large for a background."
+      : placement
+        ? "Not possible while the stalls are fitted into free space: they would not line up with the picture."
+        : null;
   const rows = useMemo(
     () => placedStalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
     [placedStalls, generated, codeEdits, excluded]
   );
   const included = rows.filter((r) => r.include);
-  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), existingBoxes), [rows, existingBoxes]);
+  const overlapping = useMemo(() => countOverlapping(rows.filter((r) => r.include), taken), [rows, taken]);
   const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
   const inexact = candidates.filter((c) => !c.exact).length;
   const priceValue = price.trim() === "" ? NaN : Number(price);
@@ -149,6 +187,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
               ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
               : null;
 
+
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
   function applyOcrLabels(labels: TextEntity[], notStalls: TextEntity[] = []) {
     setEntities((current) => (current ? [...current.filter((e) => !(e.kind === "text" && e.layer === OCR_LAYER)), ...labels] : current));
@@ -164,8 +203,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     });
     setAutoUnticked(flagged);
   }
-  // Share of the chosen stalls that got their code from text in the PDF; when most did not, the numbers can be read from the picture.
-  const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities).size / candidates.length : 1), [candidates, entities]);
+  // Share of the chosen stalls that got their code from text in the PDF (not from reading the picture); when most did not, the numbers can be read from the picture.
+  const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities.filter((e) => e.layer !== OCR_LAYER)).size / candidates.length : 1), [candidates, entities]);
   const pdfStallShapes = useMemo<ShapeEntity[]>(() => candidates.map((c) => ({ kind: "shape", points: cornersOf(c), layer: c.layer })), [candidates]);
   function setIncluded(id: string, include: boolean) {
     setExcluded((current) => {
@@ -198,16 +237,19 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setCodeEdits({});
     setExcluded(new Set());
     setAutoUnticked(new Set());
-    setTypicalSide("");
+    // A size filled in from the previous file says nothing about the next one; a typed one is kept, like the price.
+    if (sizeIsFromFile) setSize("");
     setSizeFromFile("");
     setUnitScale(undefined);
     setHovered(null);
     setFitFree(false);
     setOnlyToCheck(false);
+    setUseAsBackground(false);
   }
 
   async function handleFile(file: File, page = 1) {
     const id = ++requestId.current;
+    const hasTypedSize = size.trim() !== "" && !sizeIsFromFile;
     reset();
     setFileName(file.name);
     setParsing(true);
@@ -238,10 +280,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
       setParsedMeta({ source: parsed.source, frame: parsed.frame, imageFile: parsed.imageFile });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
-      // A file that states its units gives real stall sizes without asking.
+      // A file that states its units gives real stall sizes without asking, unless the organizer typed one.
       const side = typicalSideMetres(buildCandidates(parsed.entities).filter((c) => c.layer === found[0].layer), parsed.metresPerUnit);
-      if (side !== null) {
-        setTypicalSide(String(side));
+      if (side !== null && !hasTypedSize) {
+        setSize(String(side));
         setSizeFromFile(String(side));
         setUnitScale(parsed.metresPerUnit);
       }
@@ -264,19 +306,20 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (problem || pending || !entities) return;
+    if (problem || pending || readingNumbers || !entities) return;
     onSubmit(
       included.map((r) => ({
         code: r.code.trim(),
         stallType,
-        size: size.trim() || sizes.get(r.id),
+        size: typedSize?.kind === "label" ? typedSize.label : sizes.get(r.id),
         price: priceValue,
         x: r.x,
         y: r.y,
         width: r.width,
         height: r.height,
         rotation: r.rotation,
-      }))
+      })),
+      { background: useAsBackground && picture && !backgroundBlock ? picture : undefined, scaleMetresPerUnit: planScale }
     );
   }
 
@@ -288,7 +331,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
               Choose an SVG, DXF, image or PDF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
-              not uploaded.
+              not uploaded{canSetBackground ? ", unless you also use it as the background" : ""}.
             </DialogDescription>
           </DialogHeader>
 
@@ -340,23 +383,26 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
           {entities && (
             <>
-              <div className="space-y-1.5">
-                <Label>Which layers hold the stalls?</Label>
-                <div className="flex flex-wrap gap-2">
-                  {layerSummary.map((l) => (
-                    <Button
-                      key={l.layer}
-                      type="button"
-                      size="sm"
-                      variant={layers.includes(l.layer) ? "secondary" : "outline"}
-                      aria-pressed={layers.includes(l.layer)}
-                      onClick={() => toggleLayer(l.layer)}
-                    >
-                      {l.layer} ({l.count})
-                    </Button>
-                  ))}
+              {/* One layer leaves nothing to choose (always the case for pictures). */}
+              {layerSummary.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label>Which layers hold the stalls?</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {layerSummary.map((l) => (
+                      <Button
+                        key={l.layer}
+                        type="button"
+                        size="sm"
+                        variant={layers.includes(l.layer) ? "secondary" : "outline"}
+                        aria-pressed={layers.includes(l.layer)}
+                        onClick={() => toggleLayer(l.layer)}
+                      >
+                        {l.layer} ({l.count})
+                      </Button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
@@ -386,33 +432,34 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                   <Label htmlFor="import-price">Price for all (₹)</Label>
                   <Input id="import-price" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. 15000" />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="import-size">Size label (optional)</Label>
-                  <Input id="import-size" value={size} maxLength={40} onChange={(e) => setSize(e.target.value)} placeholder="3x3 m" />
-                </div>
                 <div className="space-y-1.5 sm:col-span-3">
-                  <Label htmlFor="import-typical">Real size of a typical stall, shorter side (metres, optional)</Label>
-                  <Input
-                    id="import-typical"
-                    type="number"
-                    min={0}
-                    step="0.5"
-                    className="sm:max-w-40"
-                    value={typicalSide}
-                    disabled={size.trim() !== ""}
-                    onChange={(e) => setTypicalSide(e.target.value)}
-                    placeholder="e.g. 3"
-                  />
+                  <Label htmlFor="import-size">Stall size (optional)</Label>
+                  <Input id="import-size" className="sm:max-w-40" value={size} maxLength={40} onChange={(e) => setSize(e.target.value)} placeholder="3 or 3x3 m" />
                   <p className="text-xs text-muted-foreground">
-                    {size.trim() !== ""
-                      ? "Clear the size label above to size each stall from the drawing."
+                    {typedSize?.kind === "label"
+                      ? `Every stall is labelled "${typedSize.label}".`
                       : sizes.size > 0
                         ? `Each stall gets its own size from the drawing, for example ${Array.from(sizes.values())[0]}.`
-                        : "Leave blank to skip. Otherwise each stall is labelled with its real size, worked out from the drawing."}
-                    {sizeFromFile !== "" && typicalSide === sizeFromFile && " This size comes from the units stated in the file; change it if the plan is not drawn to scale."}
+                        : "Enter the shorter side of a typical stall in metres (3) to size every stall from the drawing, or one size for all of them (3x3 m)."}
+                    {sizeIsFromFile && " This size comes from the units stated in the file; change it if the plan is not drawn to scale."}
+                    {planScale !== undefined && " The plan's scale is set from them too."}
                   </p>
                 </div>
               </div>
+
+              {parsedMeta.source === "image" && parsedMeta.imageFile && (
+                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={detectedShapes} disabled={pending} autoStart onBusyChange={setReadingNumbers} onLabels={applyOcrLabels} />
+              )}
+              {parsedMeta.source === "pdf" && parsedMeta.imageFile && candidates.length > 0 && labelledShare < PDF_LABELLED_ENOUGH && (
+                // The drawing has no readable text for most stalls (numbers drawn as outlines): read them from the rendered page.
+                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={pdfStallShapes} disabled={pending} onBusyChange={setReadingNumbers} onLabels={applyOcrLabels} />
+              )}
+              {autoUnticked.size > 0 && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  {autoUnticked.size} shape{autoUnticked.size === 1 ? " was" : "s were"} unticked because {autoUnticked.size === 1 ? "it is" : "they are"} much bigger or smaller than the stalls
+                  whose numbers were read, hold a word instead of a number, or are filled with a colour none of the numbered stalls has (tables, chairs, rooms, legend, catering). Tick any that are real stalls.
+                </p>
+              )}
 
               <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" role="status" aria-label="Review summary">
                 <p className="text-sm font-medium">
@@ -451,8 +498,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       const shown = placement ? placeBox(picture, placement) : picture;
                       return <image href={previewUrl} x={shown.x} y={shown.y} width={shown.width} height={shown.height} opacity={0.55} preserveAspectRatio="none" />;
                     })()}
-                    {existingBoxes.map((b, i) => (
-                      <rect key={`existing-${i}`} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
+                    {[...existingBoxes, ...elementBoxes].map((b, i) => (
+                      <rect key={`existing-${i}`} transform={b.rotation ? `rotate(${b.rotation} ${b.x + b.width / 2} ${b.y + b.height / 2})` : undefined} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
                     ))}
                     {rows.map((r) => (
                       <rect
@@ -514,7 +561,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                   )}
                   {!placement && overlapping > 0 && (
                     <p className="text-xs text-warning-ink" role="status">
-                      {overlapping} of the selected stalls would sit on top of stalls already on this plan (dashed grey on the preview).{" "}
+                      {overlapping} of the selected stalls would sit on top of {elementBoxes.length > 0 ? "stalls, aisles or other items" : "stalls"} already on this plan (dashed grey on the preview).{" "}
                       {freePlacement ? (
                         <button type="button" className="underline underline-offset-2" onClick={() => setFitFree(true)}>
                           Fit into free space
@@ -589,18 +636,25 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                 </div>
               </div>
 
-              {parsedMeta.source === "image" && parsedMeta.imageFile && (
-                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={detectedShapes} disabled={pending} onLabels={applyOcrLabels} />
-              )}
-              {parsedMeta.source === "pdf" && parsedMeta.imageFile && candidates.length > 0 && labelledShare < PDF_LABELLED_ENOUGH && (
-                // The drawing has no readable text for most stalls (numbers drawn as outlines): read them from the rendered page.
-                <OcrPanel key={fileName} imageFile={parsedMeta.imageFile} shapes={pdfStallShapes} disabled={pending} onLabels={applyOcrLabels} />
-              )}
-              {autoUnticked.size > 0 && (
-                <p className="text-xs text-muted-foreground" role="status">
-                  {autoUnticked.size} shape{autoUnticked.size === 1 ? " was" : "s were"} unticked because {autoUnticked.size === 1 ? "it is" : "they are"} much bigger or smaller than the stalls
-                  whose numbers were read, hold a word instead of a number, or are filled with a colour none of the numbered stalls has (tables, chairs, rooms, legend, catering). Tick any that are real stalls.
-                </p>
+              {picture && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="import-background"
+                      aria-label="Also use this picture as the plan background"
+                      checked={useAsBackground && !backgroundBlock}
+                      disabled={pending || !!backgroundBlock}
+                      onCheckedChange={(checked) => setUseAsBackground(checked === true)}
+                    />
+                    <Label htmlFor="import-background" className="text-sm font-normal">
+                      Also use this picture as the plan background
+                    </Label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {backgroundBlock ??
+                      `The picture is uploaded and shown behind the stalls, also to visitors once you publish.${hasBackground ? " It replaces the current background." : ""}`}
+                  </p>
+                </div>
               )}
               {parsedMeta.source === "image" && parsedMeta.frame && Math.max(parsedMeta.frame.width, parsedMeta.frame.height) < SMALL_IMAGE_SIDE && (
                 <p className="text-xs text-warning-ink" role="status">
@@ -610,20 +664,25 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
               )}
               {parsedMeta.source === "pdf" && (
                 <p className="text-xs text-muted-foreground">
-                  Stalls were read from the PDF's own drawing, so their positions and sizes are exact, and the text printed next to them is used for their codes. PDFs have no layers, so the
-                  groups above are the fill and outline colours used in the drawing: choose the colour your stalls share.
+                  Stalls were read from the PDF's own drawing, so their positions and sizes are exact, and the text printed next to them is used for their codes. {layerSummary.length > 1 &&
+                    " PDFs have no layers, so the groups above are the fill and outline colours used in the drawing: choose the colour your stalls share."}
                 </p>
               )}
               {parsedMeta.source === "image" && (
                 <p className="text-xs text-muted-foreground">
-                  Stalls were detected from the picture, so check each one. Codes are numbered automatically unless you read the numbers from the
-                  picture above. They are placed where they sit in the image, so they line up when the same image is the plan background.
+                  Stalls were detected from the picture, so check each one. Those whose number could not be read are numbered automatically.
+                  They are placed where they sit in the image, so they line up when the same image is the plan background.
                 </p>
               )}
               {(inexact > 0 || skipped > 0) && (
                 <p className="text-xs text-muted-foreground">
                   {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
                   {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, arcs, open or curved shapes, lines that do not close into a box, images, blocks nested more than four levels).`}
+                </p>
+              )}
+              {readingNumbers && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  You can create the stalls once their numbers are read, or cancel the reading.
                 </p>
               )}
               {problem && (
@@ -639,7 +698,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             <Button type="button" variant="outline" className="max-sm:flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending}>
+            <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending || readingNumbers}>
               <FileUp className="w-4 h-4 mr-1" />
               {pending ? "Creating..." : `Create ${included.length || ""} stalls`.replace("  ", " ")}
             </Button>
