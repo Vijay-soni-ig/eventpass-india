@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followerCountLabel, interestedCountLabel, savedCountLabel } from "./socialProof";
+import { followerCountLabel, interestedCountLabel, savedCountLabel, ratingLabel } from "./socialProof";
 
 describe("savedCountLabel", () => {
   it("hides small or missing counts", () => {
@@ -40,5 +40,14 @@ describe("followerCountLabel", () => {
     expect(followerCountLabel(0)).toBeNull();
     expect(followerCountLabel(1)).toBe("1 follower");
     expect(followerCountLabel(48)).toBe("40+ followers");
+  });
+});
+
+describe("ratingLabel", () => {
+  it("shows one decimal and counts people, and says nothing without a rating", () => {
+    expect(ratingLabel(null)).toBeNull();
+    expect(ratingLabel({ average: 4, count: 0 })).toBeNull();
+    expect(ratingLabel({ average: 4, count: 1 })).toEqual({ average: "4.0", count: "1 rating", spoken: "Rated 4.0 out of 5 by 1 person who went" });
+    expect(ratingLabel({ average: 4.6, count: 1280 })).toEqual({ average: "4.6", count: "1,280 ratings", spoken: "Rated 4.6 out of 5 by 1,280 people who went" });
   });
 });

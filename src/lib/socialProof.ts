@@ -31,3 +31,11 @@ export function followerCountLabel(count: number | null | undefined): string | n
   if (count === 1) return "1 follower";
   return `${roundedDown(count)} followers`;
 }
+
+/** "4.6" and "128 ratings" for an event's public rating, plus the sentence a screen reader hears. Null when there is none. */
+export function ratingLabel(rating: { average: number; count: number } | null | undefined): { average: string; count: string; spoken: string } | null {
+  if (!rating || rating.count < 1) return null;
+  const average = rating.average.toFixed(1);
+  const count = `${rating.count.toLocaleString("en-IN")} rating${rating.count === 1 ? "" : "s"}`;
+  return { average, count, spoken: `Rated ${average} out of 5 by ${rating.count.toLocaleString("en-IN")} ${rating.count === 1 ? "person" : "people"} who went` };
+}

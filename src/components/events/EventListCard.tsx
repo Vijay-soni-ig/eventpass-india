@@ -3,7 +3,7 @@ import { ArrowRight, Heart, MapPin, Monitor, Star } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventTypeLabel, ticketPriceLabel } from "@/lib/eventLabels";
-import { interestedCountLabel, savedCountLabel } from "@/lib/socialProof";
+import { interestedCountLabel, ratingLabel, savedCountLabel } from "@/lib/socialProof";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { eventPlaceLabel, type AttendanceMode } from "@/lib/attendanceMode";
 
@@ -22,6 +22,8 @@ export interface EventCardData {
   ticketSummary?: Parameters<typeof ticketPriceLabel>[0];
   savedCount?: number;
   interestedCount?: number;
+  /** Only when the organizer shows it and enough people rated. */
+  rating?: { average: number; count: number } | null;
   featured?: boolean;
 }
 
@@ -42,7 +44,9 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
   const badge = dateBadge(event.startDate);
   const price = ended ? null : ticketPriceLabel(event.ticketSummary);
   const saved = ended ? null : savedCountLabel(event.savedCount);
-  const interested = ended ? null : interestedCountLabel(event.interestedCount);
+  // What people who went thought says more than who is interested, so it takes that line when there is one.
+  const rating = ratingLabel(event.rating);
+  const interested = ended || rating ? null : interestedCountLabel(event.interestedCount);
   return (
     <li className="min-w-0">
       <Link
@@ -79,13 +83,20 @@ export function EventListCard({ event, ended }: { event: EventCardData; ended: b
         <div className="flex flex-1 flex-col gap-2 p-4">
           <h2 className="line-clamp-2 font-semibold leading-snug group-hover:text-primary">{event.title}</h2>
           <p className="text-sm text-muted-foreground">{dateLine(event.startDate)}</p>
+          {rating && (
+            <p className="flex items-center gap-1.5 text-sm text-foreground" data-testid="event-card-rating">
+              <Star className="h-3.5 w-3.5 shrink-0 fill-warning text-warning" aria-hidden="true" />
+              <span className="sr-only">{rating.spoken}</span>
+              <span aria-hidden="true"><span className="font-medium">{rating.average}</span> <span className="text-muted-foreground">· {rating.count}</span></span>
+            </p>
+          )}
           {interested && (
             <p className="flex items-center gap-1.5 text-sm font-medium text-foreground" data-testid="event-card-interested">
               <Star className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
               {interested}
             </p>
           )}
-          {saved && !interested && (
+          {saved && !interested && !rating && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="event-card-saved">
               <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {saved}

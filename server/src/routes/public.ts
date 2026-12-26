@@ -10,6 +10,7 @@ import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { publicRatings } from "../lib/eventFeedback";
 import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
@@ -1438,10 +1439,12 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
     ? await prisma.eventInterest.groupBy({ by: ["eventId"], where: { eventId: { in: events.map((event) => event.id) } }, _count: { _all: true } })
     : [];
   const interestByEvent = new Map(interestGroups.map((group) => [group.eventId, group._count._all]));
+  const ratingByEvent = await publicRatings(events.map((event) => event.id));
   const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({
     ...event,
     featured: featuredNow.has(event.id),
     interestedCount: interestByEvent.get(event.id) ?? 0,
+    rating: ratingByEvent.get(event.id) ?? null,
     savedCount: event.exhibition ? savedByExhibition.get(event.exhibition.id) ?? 0 : 0,
     ticketSummary: ticketSummaries.get(event.id) ?? null,
     physicalVenue: event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
@@ -1528,14 +1531,17 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
   const { kycStatus: organizerKyc, publicProfileEnabled: organizerPagePublic, ...organizerPublicFields } = event.organizer;
   // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
   const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
-  const [interestedCount, followerCount, madeWithBadge] = await Promise.all([
+  const [interestedCount, followerCount, madeWithBadge, ratings] = await Promise.all([
     prisma.eventInterest.count({ where: { eventId: event.id } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
     showsMadeWithBadge(event.organizer.id),
+    publicRatings([event.id]),
   ]);
   const publicEvent = {
     ...event,
     interestedCount,
+    // The average rating, only when the organizer shows it and enough people answered.
+    rating: ratings.get(event.id) ?? null,
     // Only a yes/no badge is public; the KYC status itself stays private.
     organizer: { ...organizerPublic, verified: organizerKyc === "verified", followerCount },
     // Free plan only. A yes/no flag: the plan itself is not exposed.

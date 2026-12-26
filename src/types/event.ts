@@ -33,6 +33,8 @@ export interface UniversalEventParticipant {
   title: string | null; organization: string | null; bio: string | null;
   photoUrl: string | null; sortOrder: number;
 }
+/** The public average rating of an event (1 to 5, one decimal) and how many people answered. */
+export interface PublicEventRating { average: number; count: number }
 export interface VenuePublicEntrance { id: string; name: string; description: string | null; type: "main" | "secondary" | "other"; isAccessible: boolean }
 export interface VenuePublicParking { id: string; name: string; description: string | null; type: "surface" | "covered" | "basement" | "multilevel" | "valet" | "other"; totalSpaces: number; accessibleSpaces: number; evChargingSpaces: number }
 export interface UniversalEventDetail extends Omit<UniversalEventListItem, "category" | "organizer"> {
@@ -43,6 +45,8 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   ageLimit?: number | null;
   /** How many visitors marked the event "interested" (public count only). */
   interestedCount?: number;
+  /** The average rating from people who went; null unless the organizer shows it and enough people answered. */
+  rating?: PublicEventRating | null;
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;
   category: { id: string; name: string; slug: string; description: string | null } | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null; publicEmail?: string | null; publicPhone?: string | null; verified?: boolean; followerCount?: number };

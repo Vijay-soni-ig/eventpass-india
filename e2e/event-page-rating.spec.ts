@@ -78,3 +78,19 @@ test.describe("Rate the event on its page", () => {
     await expect(page.getByTestId("event-rating")).toHaveCount(0);
   });
 });
+
+test("a public rating shows under the title and in the page's structured data", async ({ page }) => {
+  const response = await page.request.get(`/api/public/events/${EVENT_ID}`);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const payload = await response.json();
+  payload.event.rating = { average: 4.6, count: 128 };
+  await page.route(`**/api/public/events/${EVENT_ID}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) }));
+  await page.goto(`/event/${EVENT_ID}`);
+  const summary = page.getByTestId("event-rating-summary");
+  await expect(summary).toContainText("4.6");
+  await expect(summary).toContainText("128 ratings");
+  await expect(summary.getByText("Rated 4.6 out of 5 by 128 people who went")).toBeAttached();
+  const structured = JSON.parse(await page.locator('script[data-structured-data="event-details"]').textContent() ?? "{}");
+  expect(structured.aggregateRating).toMatchObject({ ratingValue: 4.6, ratingCount: 128 });
+});
