@@ -62,7 +62,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/platform/homepage-banners | Super-admin review of homepage banner requests (approve, which holds the position and asks the organizer to pay, or waive the fee with a recorded reason; pause; reject), the per-position rate card, and full refunds of paid banners. An approved banner is public only inside its window, once paid (or fee-waived), and while its event is public |
 | /api/platform/featured-listings | Admin list of paid Featured listings (filter by status and type, paged; staff roles can read, only a super admin can refund) and full refunds (mock refund completion only on the mock provider) |
 | /api/bookings | Organizer booking ownership + buyer ownership |
-| /api/exhibitor/participations | Exhibition-backed exhibitor participation ownership |
+| /api/exhibitor/participations | Exhibition-backed exhibitor participation ownership; `/:id/booth-design` (read with view, send and remove with manage; public only after the organizer approves it under `/api/exhibitions/:id/booth-designs`) |
 | /api/event-exhibitor-participations | Standalone Event exhibitor application, review, withdrawal, and business tenant boundary |
 | /api/exhibitor/scanner | Exhibitor scanner/event boundary |
 | /api/organizer/payments | Organizer financial ownership |

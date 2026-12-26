@@ -953,6 +953,9 @@ enum NotificationType {
   EVENT_FEEDBACK_DIGEST
   EVENT_FEEDBACK_REMOVED
   EVENT_FEEDBACK_REPLY
+  BOOTH_DESIGN_SUBMITTED
+  BOOTH_DESIGN_APPROVED
+  BOOTH_DESIGN_CHANGES_REQUESTED
   EVENT_SALES_OPEN
   EVENT_TICKET_RECEIVED
   EVENT_SCHEDULE_CHANGED_ATTENDEE
@@ -1376,11 +1379,37 @@ model ExhibitionExhibitor {
   stallBookings       StallBooking[]
   leads               Lead[]
   eventLeads          EventLead[]
+  boothDesign         BoothDesign?
 
   @@unique([exhibitionId, exhibitorBusinessId])
   @@index([exhibitionId])
   @@index([exhibitorBusinessId])
   @@map("exhibition_exhibitors")
+}
+
+enum BoothDesignStatus {
+  pending
+  approved
+  changes_requested
+}
+
+/// How an exhibitor wants their stall to look in the 3D hall (lib/boothDesign.ts): one design for each booking.
+/// Visitors see `approvedDesign`, which stays while a newer `design` waits for the organizer. A removed design leaves
+/// its row with no `design`, so `version` never repeats and nobody approves one they have not seen.
+model BoothDesign {
+  participationId String              @id
+  participation   ExhibitionExhibitor @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  design          Json?
+  status          BoothDesignStatus   @default(pending)
+  version         Int                 @default(1)
+  submittedAt     DateTime            @default(now())
+  reviewNote      String?             @db.VarChar(500)
+  reviewedAt      DateTime?
+  approvedDesign  Json?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@map("booth_designs")
 }
 
 enum EventExhibitorParticipationStatus {

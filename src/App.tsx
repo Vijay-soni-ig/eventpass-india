@@ -66,6 +66,7 @@ const MyParticipations = lazy(() => import("./pages/exhibitor/participations/MyP
 const MyEventApplications = lazy(() => import("./pages/exhibitor/participations/MyEventApplications"));
 const UniversalEventExhibitorApplications = lazy(() => import("./pages/organizer/events/UniversalEventExhibitorApplications"));
 const PaymentHistory = lazy(() => import("./pages/exhibitor/participations/PaymentHistory"));
+const BoothDesigner = lazy(() => import("./pages/exhibitor/participations/BoothDesigner"));
 const BookingConfirmed = lazy(() => import("./pages/exhibitor/participations/BookingConfirmed"));
 const PlanInvoicePage = lazy(() => import("./pages/PlanInvoicePage"));
 const StallInvoicePage = lazy(() => import("./pages/exhibitor/participations/StallInvoicePage"));
@@ -294,6 +295,7 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/event-applications" element={<MyEventApplications />} />
                   <Route path="/exhibitor-dashboard/participations/:id/payments" element={<PaymentHistory />} />
                   <Route path="/exhibitor-dashboard/participations/:id/confirmed" element={<BookingConfirmed />} />
+                  <Route path="/exhibitor-dashboard/participations/:id/booth" element={<BoothDesigner />} />
                   <Route path="/exhibitor-dashboard/kyc" element={<ExhibitorKycVerification />} />
                   <Route path="/exhibitor-dashboard/documents" element={<Documents />} />
                   <Route path="/exhibitor-dashboard/leads" element={<Leads />} />

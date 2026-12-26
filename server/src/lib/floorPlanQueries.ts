@@ -2,6 +2,7 @@ import { holdIsActive } from "./stallHolds";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "./prisma";
+import { publicBoothDesign, type PublicBoothDesign } from "./boothDesign";
 
 // Phase 29 (FP-04) — shared "get published floor plan" query, extracted out
 // of server/src/routes/public.ts's GET /exhibitions/:id/floor-plan so the
@@ -33,6 +34,8 @@ export type PublishedFloorPlanExhibitor = {
   products: string | null;
   /** Only for a business listed in the public exhibitor directory (its own choice): its directory id, line and website. */
   directory?: { id: string; tagline: string | null; website: string | null };
+  /** How their stall looks in the 3D hall, once the organizer approved it. */
+  booth?: PublicBoothDesign;
 };
 
 export type PublishedFloorPlanStall = {
@@ -166,22 +169,28 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
   // Sold stalls of confirmed exhibitors carry the exhibitor's public name, so visitors can see who is where.
   const soldIds = stalls.filter((stall) => stall.status === "sold").map((stall) => stall.id);
   const exhibitors = soldIds.length
-    ? await db.$queryRaw<Array<{ stallId: string; businessId: string; companyName: string | null; logoUrl: string | null; verified: boolean; products: string | null; listed: boolean; tagline: string | null; website: string | null }>>(Prisma.sql`
+    ? await db.$queryRaw<Array<{ stallId: string; businessId: string; companyName: string | null; logoUrl: string | null; verified: boolean; products: string | null; listed: boolean; tagline: string | null; website: string | null; boothDesign: unknown }>>(Prisma.sql`
         SELECT s.id AS "stallId", b.id AS "businessId", b."companyName" AS "companyName", b."logoUrl" AS "logoUrl", (b."kycStatus" = 'verified' AND NOT b.suspended) AS verified, CASE WHEN b.suspended THEN NULL ELSE b.products END AS products,
-               (b."directoryListed" AND NOT b.suspended AND b."kycWorkflowStatus" = 'verified') AS listed, b."directoryTagline" AS tagline, b.website
+               (b."directoryListed" AND NOT b.suspended AND b."kycWorkflowStatus" = 'verified') AS listed, b."directoryTagline" AS tagline, b.website,
+               CASE WHEN b.suspended THEN NULL ELSE bd."approvedDesign" END AS "boothDesign"
         FROM "stalls" s
         JOIN "exhibition_exhibitors" ee ON ee.id = s."exhibitionExhibitorId" AND ee.status = 'confirmed'
         JOIN "exhibitor_businesses" b ON b.id = ee."exhibitorBusinessId"
+        LEFT JOIN "booth_designs" bd ON bd."participationId" = ee.id
         WHERE s.id IN (${Prisma.join(soldIds)})
       `)
     : [];
-  const exhibitorByStall = new Map(exhibitors.filter((row) => row.companyName?.trim()).map((row): [string, PublishedFloorPlanExhibitor] => [row.stallId, {
-    name: row.companyName!.trim(),
-    logoUrl: row.logoUrl,
-    verified: row.verified,
-    products: row.products,
-    ...(row.listed ? { directory: { id: row.businessId, tagline: row.tagline || null, website: row.website || null } } : {}),
-  }]));
+  const exhibitorByStall = new Map(exhibitors.filter((row) => row.companyName?.trim()).map((row): [string, PublishedFloorPlanExhibitor] => {
+    const booth = row.boothDesign ? publicBoothDesign(row.boothDesign) : null;
+    return [row.stallId, {
+      name: row.companyName!.trim(),
+      logoUrl: row.logoUrl,
+      verified: row.verified,
+      products: row.products,
+      ...(row.listed ? { directory: { id: row.businessId, tagline: row.tagline || null, website: row.website || null } } : {}),
+      ...(booth ? { booth } : {}),
+    }];
+  }));
 
   return {
     id: plan.id,

@@ -50,12 +50,15 @@ const CATALOG: CatalogEntry[] = [
 
   // Organizer team members.
   { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", audience: "organizer", label: "New exhibitor applications", description: "An exhibitor applies to one of your exhibitions (team members who review applications)", recipientChannels: IN_APP },
+  { eventType: "BOOTH_DESIGN_SUBMITTED", audience: "organizer", label: "Booth designs to review", description: "An exhibitor sends the design of their stall for the 3D hall (team members who review applications)", recipientChannels: IN_APP },
   { eventType: "PARTICIPANT_CREATED", audience: "organizer", label: "Participant added", description: "A speaker, sponsor, vendor or other participant is added to your event (account that set up the organizer)", recipientChannels: ALL },
   { eventType: "PARTICIPANT_UPDATED", audience: "organizer", label: "Participant updated", description: "A participant's details change (account that set up the organizer)", recipientChannels: ALL },
 
   // Exhibitor team members.
   { eventType: "EXHIBITOR_APPLICATION_APPROVED", audience: "exhibitor", label: "Application approved", description: "An organizer approves your application", recipientChannels: IN_APP },
   { eventType: "EXHIBITOR_APPLICATION_REJECTED", audience: "exhibitor", label: "Application not approved", description: "An organizer turns down your application", recipientChannels: IN_APP },
+  { eventType: "BOOTH_DESIGN_APPROVED", audience: "exhibitor", label: "Booth design approved", description: "An organizer approves your booth design for the 3D hall", recipientChannels: IN_APP },
+  { eventType: "BOOTH_DESIGN_CHANGES_REQUESTED", audience: "exhibitor", label: "Booth design needs changes", description: "An organizer asks for changes to your booth design", recipientChannels: IN_APP },
   { eventType: "STALL_BOOKING_CONFIRMED", audience: "exhibitor", label: "Stall booked", description: "Your stall payment goes through", recipientChannels: IN_APP },
   { eventType: "STALL_PAYMENT_FAILED", audience: "exhibitor", label: "Stall payment failed", description: "Your stall payment does not go through", recipientChannels: IN_APP },
   { eventType: "STALL_RESERVATION_EXPIRED", audience: "exhibitor", label: "Stall hold expired", description: "A stall you held was released before payment (business owner)", recipientChannels: IN_APP_EMAIL },

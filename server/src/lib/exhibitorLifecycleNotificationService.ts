@@ -81,6 +81,39 @@ export async function enqueueExhibitorApplicationReviewed(tx: Prisma.Transaction
   });
 }
 
+export async function enqueueBoothDesignSubmitted(tx: Prisma.TransactionClient, participationId: string, version: number, actorUserId: string): Promise<void> {
+  const participation = await loadParticipationContext(tx, participationId);
+  const companyName = participation.business.companyName?.trim() || "An exhibitor";
+  await enqueueParticipationNotification(tx, {
+    type: "BOOTH_DESIGN_SUBMITTED",
+    participationId,
+    idempotencyKey: `booth-design:${participationId}:submitted:${version}:v1`,
+    eventKey: `booth-design-submitted:${participationId}:${version}`,
+    actorUserId,
+    title: "Booth design to review",
+    message: `${companyName} sent a booth design for "${participation.exhibition.name}". Visitors see it in the 3D hall once you approve it.`,
+    actionUrl: `/organizer/exhibitions/${participation.exhibition.id}/exhibitors`,
+  });
+}
+
+export async function enqueueBoothDesignReviewed(tx: Prisma.TransactionClient, participationId: string, reviewedAt: Date, decision: "approved" | "changes_requested" | "taken_out", actorUserId: string, note: string | null): Promise<void> {
+  const participation = await loadParticipationContext(tx, participationId);
+  const approved = decision === "approved";
+  await enqueueParticipationNotification(tx, {
+    type: approved ? "BOOTH_DESIGN_APPROVED" : "BOOTH_DESIGN_CHANGES_REQUESTED",
+    participationId,
+    // The same version can be decided on more than once (approved, later taken out), so the moment is the key.
+    idempotencyKey: `booth-design:${participationId}:${decision}:${reviewedAt.getTime()}:v1`,
+    eventKey: `booth-design-reviewed:${participationId}:${reviewedAt.getTime()}`,
+    actorUserId,
+    title: approved ? "Booth design approved" : decision === "taken_out" ? "Booth design taken out of the hall" : "Booth design needs changes",
+    message: approved
+      ? `Your booth design for "${participation.exhibition.name}" is approved. Visitors now see it in the 3D hall.`
+      : `The organizer of "${participation.exhibition.name}" ${decision === "taken_out" ? "took your booth design out of the 3D hall. You can change it and send it again." : "asked for changes to your booth design."}${note ? ` They said: ${note}` : ""}`,
+    actionUrl: `/exhibitor-dashboard/participations/${participation.id}/booth`,
+  });
+}
+
 async function enqueueStallPaymentNotification(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null, outcome: "confirmed" | "failed"): Promise<void> {
   const participation = await loadParticipationContext(tx, participationId);
   const stall = await tx.stall.findFirst({ where: { exhibitionExhibitorId: participationId }, select: { code: true } });

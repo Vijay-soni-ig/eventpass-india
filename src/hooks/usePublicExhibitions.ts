@@ -115,6 +115,14 @@ export function usePublicExhibition(id: string | undefined, offline = false) {
 // never buyerName/buyerEmail or any other private commercial data. Typing
 // this as `Stall` would claim fields (exhibitionId, posX/posY, buyerName,
 // createdAt, ...) that are never actually present on the wire.
+/** How an exhibitor's stall looks in the 3D hall; what it does not have is left out. */
+export interface PublicBoothDesign {
+  wallColor: string;
+  counter?: { at: "back" | "front"; color: string };
+  screen?: { color: string; text: string | null };
+  banner?: { at: "left" | "right"; color: string; text: string | null };
+}
+
 export interface PublicStallExhibitor {
   name: string;
   logoUrl: string | null;
@@ -124,6 +132,8 @@ export interface PublicStallExhibitor {
   products?: string | null;
   /** Present only when they chose to be in the public exhibitor directory. */
   directory?: { id: string; tagline: string | null; website: string | null };
+  /** Their booth design, once the organizer approved it. */
+  booth?: PublicBoothDesign;
 }
 
 export interface PublicStallSummary {

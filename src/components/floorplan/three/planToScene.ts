@@ -81,7 +81,8 @@ export const BOOTH_HEIGHT = 2.5;
 export const WALL_THICKNESS = 0.06;
 export const FASCIA_HEIGHT = 0.4;
 const BACK_BOARD_SHARE = 0.9;
-const COUNTER = { depth: 0.5, height: 1, fromWall: 0.9, smallestStall: 2 };
+export const COUNTER = { width: 1.8, depth: 0.5, height: 1, fromWall: 0.9, fromFront: 0.6, smallestStall: 2 };
+export const smallestSide = (booth: { width: number; depth: number }) => Math.min(booth.width, booth.depth);
 /** Used when the plan has neither a scale nor readable stall sizes: a typical shell-scheme stall is 3 m across. */
 export const TYPICAL_STALL_METRES = 3;
 /** How far outside a side we look to decide whether that side faces open floor. */
@@ -154,9 +155,9 @@ function contains(rect: CanvasRect, px: number, py: number): boolean {
 /** Outward unit direction of a side in the box's own frame (y down, like the canvas). */
 const SIDE_DIR: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const ADJACENT: Record<Side, Side[]> = { n: ["e", "w"], s: ["e", "w"], e: ["s", "n"], w: ["s", "n"] };
+export const OPPOSITE: Record<Side, Side> = { n: "s", s: "n", e: "w", w: "e" };
 /** Plane turn that makes a board face out of this side, before the booth's own turn. */
-const OPPOSITE: Record<Side, Side> = { n: "s", s: "n", e: "w", w: "e" };
-const SIDE_FACING: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
+export const SIDE_FACING: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
 
 /**
  * Which sides of a stall are open. An island is open all round; a corner stall (or one tagged "two sides open")
@@ -268,9 +269,9 @@ function boothParts(booth: Placed, openSides: Side[], island: boolean): Pick<Sce
     // The same proportions as the board over the front, so both can show one picture.
     backBoard: { ...sidePoint(booth, back, -(t + 0.02)), width: along * BACK_BOARD_SHARE, depth: 0, rotationY, y: 1.7, height: FASCIA_HEIGHT * BACK_BOARD_SHARE },
     counter:
-      Math.min(along, across) < COUNTER.smallestStall
+      smallestSide(booth) < COUNTER.smallestStall
         ? null
-        : { ...sidePoint(booth, back, -COUNTER.fromWall), width: Math.min(1.8, along * 0.5), depth: COUNTER.depth, rotationY, height: COUNTER.height },
+        : { ...sidePoint(booth, back, -COUNTER.fromWall), width: Math.min(COUNTER.width, along * 0.5), depth: COUNTER.depth, rotationY, height: COUNTER.height },
   };
 }
 

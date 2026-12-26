@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText } from "lucide-react";
+import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText, Paintbrush } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -533,7 +534,12 @@ export default function MyParticipations() {
                 )}
 
                 {p.status === "confirmed" && (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className={cn("grid grid-cols-2 gap-3", key === "upcoming" && "sm:grid-cols-3")}>
+                    {key === "upcoming" && (
+                      <Button asChild variant="outline" className="col-span-2 h-11 sm:col-span-1">
+                        <Link to={`/exhibitor-dashboard/participations/${p.id}/booth`}><Paintbrush className="w-4 h-4 mr-2" aria-hidden="true" />Booth design</Link>
+                      </Button>
+                    )}
                     <Button asChild variant="outline" className="h-11">
                       <Link to={`/exhibitor-dashboard/participations/${p.id}/confirmed`}><QrCode className="w-4 h-4 mr-2" aria-hidden="true" />QR Code</Link>
                     </Button>

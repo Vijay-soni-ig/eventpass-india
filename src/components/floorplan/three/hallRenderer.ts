@@ -37,7 +37,9 @@ import { frameHall } from "./frameHall";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
 import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, type GlyphSheet, type StallNumber } from "./stallNumbers";
-import type { RGB } from "./themeColours";
+import { boothFurniture, type FurnitureBox } from "./boothFurniture";
+import { drawPanels, panelUv, type PanelSpec } from "./panelAtlas";
+import { mix, type RGB } from "./themeColours";
 
 /**
  * Draws a HallScene with plain three.js (named imports keep the download small), renders only when something
@@ -57,6 +59,14 @@ export interface BoothLook {
   number?: { code: string; colour: RGB } | null;
   /** An exhibitor has this stall, so a counter stands in it. An empty one stays bare: furniture may not come with it. */
   counter?: boolean;
+  /** The exhibitor's own booth design, which then says what stands in the stall instead of `counter`. */
+  design?: BoothDesignLook | null;
+}
+
+export interface BoothDesignLook {
+  counter: { at: "back" | "front"; colour: RGB } | null;
+  screen: { colour: RGB; panel: Omit<PanelSpec, "aspect"> } | null;
+  banner: { at: "left" | "right"; colour: RGB; panel: Omit<PanelSpec, "aspect"> } | null;
 }
 
 export interface ElementLook {
@@ -273,6 +283,39 @@ function signPlace(element: HallScene["elements"][number]) {
   };
 }
 
+const BLACK: RGB = [0, 0, 0];
+
+/** What stands in the booths: each box with its colour and the booth it belongs to. */
+function standingBoxes({ scene, booths, sky }: HallData): Array<{ box: Box; colour: RGB; owner: number }> {
+  return scene.booths.flatMap((booth, owner) => {
+    const look = booths[owner];
+    if (!look?.raised) return [];
+    const { design } = look;
+    if (!design) return look.counter && booth.counter ? [{ box: { ...booth.counter, y: booth.counter.height / 2 }, colour: sky, owner }] : [];
+    const colours: Record<FurnitureBox["part"], RGB> = {
+      counter: design.counter?.colour ?? sky,
+      screen: mix(design.screen?.colour ?? sky, BLACK, 0.6),
+      stand: mix(design.screen?.colour ?? sky, BLACK, 0.6),
+      banner: design.banner?.colour ?? sky,
+      foot: mix(design.banner?.colour ?? sky, BLACK, 0.6),
+    };
+    return boothFurniture(booth, { counter: design.counter?.at, screen: !!design.screen, banner: design.banner?.at }).boxes.map((box) => ({ box, colour: colours[box.part], owner }));
+  });
+}
+
+/** The printed faces of exhibitors' screens and banners. */
+function boothPanels({ scene, booths }: HallData): Array<{ place: QuadPlace; spec: PanelSpec }> {
+  return scene.booths.flatMap((booth, i) => {
+    const look = booths[i];
+    if (!look?.raised || !look.design) return [];
+    const { screen, banner } = look.design;
+    return boothFurniture(booth, { screen: !!screen, banner: banner?.at }).panels.flatMap((place) => {
+      const panel = place.part === "screen" ? screen?.panel : banner?.panel;
+      return panel ? [{ place, spec: { ...panel, aspect: place.width / place.height } }] : [];
+    });
+  });
+}
+
 /** Name boards over booth fronts, and signs or floor text for plan elements. */
 export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">): Quad[] {
   const { scene, booths, elements } = data;
@@ -280,7 +323,7 @@ export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">
   scene.booths.forEach((booth, i) => {
     const look = booths[i];
     if (!look?.label || !look.raised) return;
-    for (const f of booth.fascias) list.push({ x: f.x, y: f.y, z: f.z, width: f.width, height: f.height, rotationY: f.rotationY, label: { ...look.label, aspect: f.width / f.height }, again: booth.backBoard });
+    for (const f of booth.fascias) list.push({ x: f.x, y: f.y, z: f.z, width: f.width, height: f.height, rotationY: f.rotationY, label: { ...look.label, aspect: f.width / f.height }, again: look.design?.screen ? null : booth.backBoard });
   });
   scene.elements.forEach((element, i) => {
     const label = elements[i]?.label;
@@ -412,6 +455,9 @@ export class HallRenderer {
   private labelAtlases: DrawnAtlases | null = null;
   private labelTextures: Texture[] = [];
   private cancelLabels: (() => void) | null = null;
+  private panelsKey = "";
+  private panelsMesh: Mesh | null = null;
+  private cancelPanels: (() => void) | null = null;
   /** Plan elements that can be pressed, and how far the last ray went before it met a booth. */
   private pickableElements: Array<{ object: Object3D; index: number }> = [];
   private boothDistance = Infinity;
@@ -495,6 +541,7 @@ export class HallRenderer {
     this.buildStatics(data);
     this.buildBooths(data);
     this.buildLabels(data);
+    this.buildPanels(data);
     this.buildNumbers(data);
     this.buildBackground(data);
     if (first) this.opening();
@@ -642,6 +689,7 @@ export class HallRenderer {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.cancelLabels?.();
+    this.cancelPanels?.();
     this.resizeObserver.disconnect();
     const el = this.renderer.domElement;
     el.removeEventListener("pointerdown", this.onPointerDown);
@@ -876,20 +924,14 @@ export class HallRenderer {
       }
     });
     const walls = instancedBoxes(wallBoxes, wallColours, new MeshStandardMaterial({ roughness: 0.6 }));
-    const counterBoxes: Box[] = [];
-    const counterOwners: number[] = [];
-    scene.booths.forEach((booth, i) => {
-      if (!booth.counter || !booths[i]?.counter || !booths[i].raised) return;
-      counterBoxes.push({ ...booth.counter, y: booth.counter.height / 2 });
-      counterOwners.push(i);
-    });
-    const counters = instancedBoxes(counterBoxes, counterBoxes.map(() => data.sky), new MeshStandardMaterial({ roughness: 0.6 }));
-    walls.scale.y = counters.scale.y = this.rising.scale.y;
-    this.boothsGroup.add(floors, walls, counters);
+    const standing = standingBoxes(data);
+    const furniture = instancedBoxes(standing.map((s) => s.box), standing.map((s) => s.colour), new MeshStandardMaterial({ roughness: 0.6 }));
+    walls.scale.y = furniture.scale.y = this.rising.scale.y;
+    this.boothsGroup.add(floors, walls, furniture);
     this.pickables = [
       { mesh: floors, owners: scene.booths.map((_, i) => i) },
       { mesh: walls, owners: wallOwners },
-      { mesh: counters, owners: counterOwners },
+      { mesh: furniture, owners: standing.map((s) => s.owner) },
     ];
 
     scene.booths.forEach((b, i) => {
@@ -951,6 +993,45 @@ export class HallRenderer {
       this.labelsGroup.add(new Mesh(geometries.fronts[i], material));
     });
     this.labelsGroup.add(new Mesh(geometries.back, new MeshStandardMaterial({ color: colour(data.sky) })));
+  }
+
+  /** The words on exhibitors' screens and banners, drawn again only when one of them changes. */
+  private buildPanels(data: HallData) {
+    const panels = boothPanels(data);
+    const key = panels.length === 0 ? "" : JSON.stringify([panels, data.fontFamily]);
+    if (key === this.panelsKey) return;
+    this.panelsKey = key;
+    this.cancelPanels?.();
+    this.cancelPanels = null;
+    if (this.panelsMesh) {
+      this.rising.remove(this.panelsMesh);
+      this.retire(this.panelsMesh);
+      this.panelsMesh = null;
+    }
+    if (panels.length === 0) return;
+    const { canvas, grid, cancel } = drawPanels(panels.map((p) => p.spec), data.fontFamily, () => {
+      texture.needsUpdate = true;
+      this.requestRender();
+    });
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 4;
+    this.cancelPanels = cancel;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    panels.forEach(({ place }, i) => {
+      const cell = panelUv(i, grid);
+      quadCorners(place).forEach((v) => pos.push(v.x, v.y, v.z));
+      uv.push(cell.u0, cell.v0, cell.u1, cell.v0, cell.u1, cell.v1, cell.u0, cell.v1);
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    });
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    geometry.setIndex(idx);
+    this.panelsMesh = new Mesh(geometry, new MeshBasicMaterial({ map: texture, toneMapped: false }));
+    this.rising.add(this.panelsMesh);
   }
 
   /** The stall numbers on the floors. Filtered-out stalls have none, like their name boards. */
