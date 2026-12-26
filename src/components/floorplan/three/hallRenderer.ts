@@ -342,6 +342,14 @@ export class HallRenderer {
   private labelsGroup = new Group();
   private backgroundMesh: Mesh | null = null;
   private routeMesh: Mesh | null = null;
+  private readonly routeMaterial = new MeshBasicMaterial({ toneMapped: false, side: DoubleSide });
+  /**
+   * Meshes replaced by a rebuild, freed only after the next frame is drawn. Freeing them first would let three.js
+   * drop the compiled shaders the new meshes need (when no material uses a program any more it is deleted), so every
+   * rebuild — a selected stall, a filter, a replay step, a live refresh — compiled them all again: about a third of a
+   * second on a modest graphics card.
+   */
+  private retired: Object3D[] = [];
   private backgroundKey = "";
   private labelsKey = "";
   private cancelLabels: (() => void) | null = null;
@@ -418,6 +426,7 @@ export class HallRenderer {
    */
   captureFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
     this.renderer.render(this.world, this.camera);
+    this.freeRetired();
     const source = this.renderer.domElement;
     const scale = Math.max(width / source.width, height / source.height);
     const w = source.width * scale;
@@ -441,11 +450,14 @@ export class HallRenderer {
   showRoute(points: Array<{ x: number; z: number }> | null, tint: RGB) {
     if (this.routeMesh) {
       this.world.remove(this.routeMesh);
-      disposeTree(this.routeMesh);
+      this.routeMesh.geometry.dispose();
       this.routeMesh = null;
     }
     if (points && points.length >= 2) {
-      this.routeMesh = new Mesh(ribbonGeometry(points, ROUTE_WIDTH, 0.025), new MeshBasicMaterial({ color: colour(tint), toneMapped: false, side: DoubleSide }));
+      // One material for every route: no other mesh is drawn double-sided, so freeing it would drop its shader and
+      // the next route would wait for it to compile again.
+      this.routeMaterial.color = colour(tint);
+      this.routeMesh = new Mesh(ribbonGeometry(points, ROUTE_WIDTH, 0.025), this.routeMaterial);
       this.world.add(this.routeMesh);
     }
     this.requestRender();
@@ -493,6 +505,16 @@ export class HallRenderer {
     this.requestRender();
   }
 
+  private retire(root: Object3D) {
+    this.retired.push(root);
+  }
+
+  private freeRetired() {
+    if (this.retired.length === 0) return;
+    for (const root of this.retired) disposeTree(root);
+    this.retired = [];
+  }
+
   dispose() {
     this.endWalk(false);
     this.disposed = true;
@@ -507,6 +529,8 @@ export class HallRenderer {
     this.controls.stopListenToKeyEvents();
     this.controls.dispose();
     disposeTree(this.world);
+    this.freeRetired();
+    this.routeMaterial.dispose();
     this.renderer.dispose();
     el.remove();
   }
@@ -671,7 +695,7 @@ export class HallRenderer {
 
   private buildStatics(data: HallData) {
     this.world.remove(this.statics);
-    disposeTree(this.statics);
+    this.retire(this.statics);
     this.statics = new Group();
     const surround = new Mesh(new PlaneGeometry(data.scene.width + 4, data.scene.depth + 4), new MeshStandardMaterial({ color: colour(data.surround), roughness: 1 }));
     surround.position.y = -0.01;
@@ -690,7 +714,7 @@ export class HallRenderer {
 
   private buildBooths(data: HallData) {
     this.world.remove(this.boothsGroup);
-    disposeTree(this.boothsGroup);
+    this.retire(this.boothsGroup);
     this.boothsGroup = new Group();
     const { scene, booths } = data;
 
@@ -738,7 +762,7 @@ export class HallRenderer {
     this.labelsKey = key;
     this.cancelLabels?.();
     this.rising.remove(this.labelsGroup);
-    disposeTree(this.labelsGroup);
+    this.retire(this.labelsGroup);
     this.labelsGroup = new Group();
     this.rising.add(this.labelsGroup);
     if (quads.length === 0) return;
@@ -772,7 +796,7 @@ export class HallRenderer {
     this.backgroundKey = key;
     if (this.backgroundMesh) {
       this.world.remove(this.backgroundMesh);
-      disposeTree(this.backgroundMesh);
+      this.retire(this.backgroundMesh);
       this.backgroundMesh = null;
     }
     if (!bg) return;
@@ -854,6 +878,7 @@ export class HallRenderer {
     // With damping the controls keep moving for a moment after a drag ends.
     if (!walk && this.controls.update()) again = true;
     this.renderer.render(this.world, this.camera);
+    this.freeRetired();
     if (again) this.requestRender();
   };
 

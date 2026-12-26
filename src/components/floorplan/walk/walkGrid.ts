@@ -95,48 +95,67 @@ export function nearestWalkable(grid: WalkGrid, x: number, z: number, maxRings =
   return -1;
 }
 
-/** Binary min-heap of cell indices keyed by distance. */
+/**
+ * Binary min-heap of cell indices keyed by distance, in typed arrays that grow as needed (a big hall pushes hundreds
+ * of thousands of entries per walk, so plain arrays and tuple swaps were most of the cost).
+ */
 class Heap {
-  private items: number[] = [];
-  private keys: number[] = [];
-  get size() {
-    return this.items.length;
-  }
+  private items = new Int32Array(1024);
+  private keys = new Float64Array(1024);
+  size = 0;
+  /** The key of the entry `pop` returned last. */
+  lastKey = 0;
   push(item: number, key: number) {
-    this.items.push(item);
-    this.keys.push(key);
-    let i = this.items.length - 1;
+    if (this.size === this.items.length) {
+      const items = new Int32Array(this.size * 2);
+      const keys = new Float64Array(this.size * 2);
+      items.set(this.items);
+      keys.set(this.keys);
+      this.items = items;
+      this.keys = keys;
+    }
+    const items = this.items;
+    const keys = this.keys;
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (this.keys[p] <= this.keys[i]) break;
-      this.swap(i, p);
+      if (keys[p] <= key) break;
+      items[i] = items[p];
+      keys[i] = keys[p];
       i = p;
     }
+    items[i] = item;
+    keys[i] = key;
   }
   pop(): number {
-    const top = this.items[0];
-    const lastItem = this.items.pop() as number;
-    const lastKey = this.keys.pop() as number;
-    if (this.items.length > 0) {
-      this.items[0] = lastItem;
-      this.keys[0] = lastKey;
+    const items = this.items;
+    const keys = this.keys;
+    const top = items[0];
+    this.lastKey = keys[0];
+    const n = --this.size;
+    if (n > 0) {
+      const item = items[n];
+      const key = keys[n];
       let i = 0;
       for (;;) {
         const l = i * 2 + 1;
         const r = l + 1;
         let m = i;
-        if (l < this.keys.length && this.keys[l] < this.keys[m]) m = l;
-        if (r < this.keys.length && this.keys[r] < this.keys[m]) m = r;
+        let mKey = key;
+        if (l < n && keys[l] < mKey) {
+          m = l;
+          mKey = keys[l];
+        }
+        if (r < n && keys[r] < mKey) m = r;
         if (m === i) break;
-        this.swap(i, m);
+        items[i] = items[m];
+        keys[i] = keys[m];
         i = m;
       }
+      items[i] = item;
+      keys[i] = key;
     }
     return top;
-  }
-  private swap(a: number, b: number) {
-    [this.items[a], this.items[b]] = [this.items[b], this.items[a]];
-    [this.keys[a], this.keys[b]] = [this.keys[b], this.keys[a]];
   }
 }
 
@@ -158,6 +177,9 @@ const STEPS: Array<[number, number, number]> = [
   [-1, -1, Math.SQRT2],
 ];
 
+const STEP_DC = Int8Array.from(STEPS, ([dc]) => dc);
+const STEP_DR = Int8Array.from(STEPS, ([, dr]) => dr);
+
 /** Shortest walking distance from any of `sources` (cell indices) to every cell. */
 export function distanceField(grid: WalkGrid, sources: number[]): DistanceField {
   const n = grid.cols * grid.rows;
@@ -169,20 +191,28 @@ export function distanceField(grid: WalkGrid, sources: number[]): DistanceField 
     dist[s] = 0;
     heap.push(s, 0);
   }
+  const { cols, rows, blocked } = grid;
+  const straight = grid.cell;
+  const diagonal = Math.SQRT2 * grid.cell;
   while (heap.size) {
     const current = heap.pop();
-    const c = current % grid.cols;
-    const r = (current - c) / grid.cols;
     const base = dist[current];
-    for (const [dc, dr, w] of STEPS) {
+    // A cell pushed again with a shorter walk leaves its older, longer entry behind: nothing to do for that one.
+    if (Math.fround(heap.lastKey) > base) continue;
+    const c = current % cols;
+    const r = (current - c) / cols;
+    // Same order as STEPS: right, left, down, up, then the four diagonals.
+    for (let k = 0; k < 8; k++) {
+      const dc = STEP_DC[k];
+      const dr = STEP_DR[k];
       const nc = c + dc;
       const nr = r + dr;
-      if (nc < 0 || nr < 0 || nc >= grid.cols || nr >= grid.rows) continue;
-      const next = nr * grid.cols + nc;
-      if (grid.blocked[next]) continue;
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const next = nr * cols + nc;
+      if (blocked[next]) continue;
       // No squeezing diagonally between two blocked cells.
-      if (dc && dr && (grid.blocked[r * grid.cols + nc] || grid.blocked[nr * grid.cols + c])) continue;
-      const d = base + w * grid.cell;
+      if (k >= 4 && (blocked[r * cols + nc] || blocked[nr * cols + c])) continue;
+      const d = base + (k >= 4 ? diagonal : straight);
       if (d < dist[next]) {
         dist[next] = d;
         prev[next] = current;
