@@ -421,6 +421,16 @@ export interface DrawnStallInput {
   rotation?: number;
 }
 
+/** Where an existing stall goes on the plan. */
+export interface StallPlacement {
+  stallId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
 // Creates stalls the organizer drew on the plan, each with its own code and shape,
 // and places them in one atomic step (same refresh behaviour as useGenerateStalls).
 export function useDrawStalls(exhibitionId: string, floorPlanId: string) {
@@ -431,9 +441,9 @@ export function useDrawStalls(exhibitionId: string, floorPlanId: string) {
     queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
   };
   return useMutation({
-    mutationFn: (data: { expectedVersion: number; stalls: DrawnStallInput[]; scaleMetresPerUnit?: number }) =>
+    mutationFn: (data: { expectedVersion: number; stalls: DrawnStallInput[]; placeExisting?: StallPlacement[]; scaleMetresPerUnit?: number }) =>
       serialWrite(floorPlanId, data.expectedVersion, (version) =>
-        api.post<{ created: number; version: number; stallIds: string[]; scaleSet: boolean }>(
+        api.post<{ created: number; version: number; stallIds: string[]; placedStallIds?: string[]; moved?: StallPlacement[]; scaleSet: boolean }>(
           `/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/draw-stalls`,
           { ...data, expectedVersion: version }
         )
@@ -452,9 +462,9 @@ export function useUndoDrawStalls(exhibitionId: string, floorPlanId: string) {
     queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
   };
   return useMutation({
-    mutationFn: (data: { expectedVersion: number; stallIds: string[]; clearScale?: boolean }) =>
+    mutationFn: (data: { expectedVersion: number; stallIds: string[]; unplaceStallIds?: string[]; restore?: StallPlacement[]; clearScale?: boolean }) =>
       serialWrite(floorPlanId, data.expectedVersion, () =>
-        api.post<{ removed: number; version: number }>(`/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/undo-draw-stalls`, data)
+        api.post<{ removed: number; unplaced: number; restored: number; version: number }>(`/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/undo-draw-stalls`, data)
       ),
     onSuccess: refresh,
     onError: refresh,
