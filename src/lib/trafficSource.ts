@@ -65,5 +65,7 @@ export function sourceLabel(source: string | null): string {
   if (!source) return "Direct or untagged";
   // Added by the QR code on an exhibitor's stall postcard; not a place an organizer shares from.
   if (source === "postcard") return "Stall postcard";
+  // Added by the QR code on a "You are here" sign in the hall.
+  if (source === "hall-sign") return "Sign in the hall";
   return SHARE_SOURCES.find((item) => item.value === source)?.label ?? source;
 }

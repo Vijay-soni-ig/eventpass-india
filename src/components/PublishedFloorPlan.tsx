@@ -105,12 +105,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     return (floorPlan.elements ?? []).filter((e) => e.type === destination.nearest).map((e) => e.id);
   }, [destination, floorPlan]);
   const wayfinding = useWayfinding(floorPlan, !!routeKey, hereId, wantedIds);
-  const directions = wayfinding?.directions ?? null;
+  // Standing at the place already is no way to draw: the route keeps the map then.
+  const directions = wayfinding?.directions && wayfinding.directions.points.length > 1 ? wayfinding.directions : null;
   const wayRef = useRef<HTMLElement | null>(null);
   const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS, wayfinding?.here?.place ?? null);
   // One line at a time on the map: the way asked for, else the route.
   const line = directions?.canvasPoints ?? planned?.canvasPoints ?? [];
-  const goalId = directions?.place.id ?? null;
+  const goalId = wayfinding?.directions?.place.id ?? null;
   const viewMode = usePlanViewMode();
   const [walking, setWalking] = useState(false);
   // Not 0 while a walk follows the line on the map; a new number starts it over.
@@ -133,6 +134,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   };
 
   const showWay = (next: Destination | null) => {
+    showStart.current = !!next;
     setDestination(next);
     changeWalking(false);
     // Clear, and in full screen the "nearest" buttons, go away once pressed: keep a keyboard user in the panel.
@@ -208,12 +210,15 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStall?.token]);
   // A new way starts where the visitor is, which may be off the zoomed-in 2D map; the 3D hall shows it whole.
-  const wayStart = directions?.canvasPoints[0];
+  // Only when asked for from the panel, so fresh plan data never pulls the map back from where it was moved to.
+  const showStart = useRef(false);
   useEffect(() => {
-    if (wayStart && viewMode.mode === '2d') setFocus({ ...wayStart, token: Date.now() });
-    // Only a new way moves the map, not a switch of view.
+    if (!showStart.current) return;
+    showStart.current = false;
+    const start = directions?.canvasPoints[0] ?? wayfinding?.here?.canvas;
+    if (start && viewMode.mode === '2d') setFocus({ ...start, token: Date.now() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wayStart]);
+  }, [destination, hereId]);
   const planned3d = useMemo(() => {
     const stallIds = planned?.stops.map((stall) => stall.id) ?? [];
     if (directions) return { points: directions.points, stallIds: [...stallIds, directions.place.id] };
@@ -402,7 +407,10 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             ref={wayRef}
             wayfinding={wayfinding}
             hereId={hereId}
-            onHereChange={(placeId) => writeHere(routeKey, placeId)}
+            onHereChange={(placeId) => {
+              showStart.current = placeId !== hereId;
+              writeHere(routeKey, placeId);
+            }}
             otherHall={otherHall}
             destination={destination}
             onDestinationChange={showWay}
@@ -472,13 +480,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 </Button>
                 <Button
                   type="button"
-                  variant={hereId === selectedStall.id ? 'secondary' : 'outline'}
+                  variant="outline"
                   className="gap-2 px-2"
                   aria-pressed={hereId === selectedStall.id}
                   onClick={() => writeHere(routeKey, hereId === selectedStall.id ? '' : selectedStall.id)}
                 >
                   <MapPin className="h-4 w-4" aria-hidden="true" />
-                  I am here
+                  {hereId === selectedStall.id ? 'You are here' : 'I am here'}
                 </Button>
               </div>
             )}

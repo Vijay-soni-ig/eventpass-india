@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
@@ -37,7 +37,8 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
   const keyOf = (plan: PublicFloorPlan) => plan.hall?.id ?? plan.id;
   const selected = floorPlans.find((plan) => keyOf(plan) === selectedKey) ?? floorPlans[0];
 
-  if (floorPlans.length === 1) return <>{children(selected)}</>;
+  // Keyed like the halls below, so another event's plan never inherits this one's selection.
+  if (floorPlans.length === 1) return <Fragment key={selected.id}>{children(selected)}</Fragment>;
 
   return (
     <div className="space-y-4">

@@ -27,9 +27,15 @@ describe("planDirections", () => {
     expect(way.points[0].z).toBeGreaterThan(12);
     // Right out of the gate, then left around both corners of W.
     expect(way.steps.map((s) => s.turn)).toEqual(["right", "left", "left", "arrive"]);
-    expect(way.steps[0].text).toMatch(/^From the entrance, /);
+    expect(way.steps[0].text).toMatch(/^From entrance, /);
     expect(way.steps[1].text).toMatch(/^At W, turn left and walk \d+ m\.$/);
     expect(way.steps[3].text).toMatch(/^You will see back /);
+  });
+
+  it("names the entrance the walk starts at when there are several and the visitor has not said", () => {
+    const two = planToScene({ ...plan, elements: [element("entrance", 20, 285, 40, 15), element("entrance", 340, 285, 40, 15)] });
+    const way = planDirections(two, buildWalkGrid(two), null, [{ booth: 1 }], (spot) => ("booth" in spot ? names[spot.booth] : ["West gate", "East gate"][spot.element]))!;
+    expect(way.steps[0].text).toMatch(/^From East gate, /);
   });
 
   it("starts from a stall with the stall behind the visitor", () => {

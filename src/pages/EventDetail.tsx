@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
@@ -134,7 +134,7 @@ export default function EventDetail() {
   }, [mapShown]);
 
   // "Find on map" from the exhibitor directory opens the visitor's hall map; stalls and applying are on /event/:id/exhibit.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
   // Tickets picked on this page, by ticket type id; checkout receives them in its link.
   const [pickedTickets, setPickedTickets] = useState<Basket>({});
@@ -157,16 +157,27 @@ export default function EventDetail() {
   }, [linkedStallMissing]);
 
   // A "you are here" sign's link (?here=…, a stall or an entrance on the plan) puts the visitor there on the map, once.
-  const scannedPlace = searchParams.get("here");
-  const scannedPlaceShown = mapShown && !!scannedPlace && publishedFloorPlans.some((plan) => hasPlace(plan, scannedPlace));
-  const scannedPlaceMissing = !!scannedPlace && floorPlansQuery.isSuccess && !scannedPlaceShown;
+  // An entrance gets a new id when the plan is changed and published again; the sign then falls back to the stall beside it (&near=).
+  const signPlaces = [searchParams.get("here"), searchParams.get("near")];
+  const scannedPlace = signPlaces.find((place) => !!place && publishedFloorPlans.some((plan) => hasPlace(plan, place)));
+  const stopHolding = useRef<(() => void) | null>(null);
+  const scannedPlaceShown = mapShown && !!scannedPlace;
+  const scannedPlaceMissing = !!signPlaces[0] && floorPlansQuery.isSuccess && !scannedPlaceShown;
   useEffect(() => {
     if (!scannedPlaceShown || !scannedPlace || !linkedExhibitionId) return;
     writeHere(linkedExhibitionId, scannedPlace);
     findStallOnMap(scannedPlace);
     toast.info("You are on the map. Choose where to go for directions.");
-    return holdInView("hall-map");
-  }, [scannedPlaceShown, scannedPlace, linkedExhibitionId]);
+    stopHolding.current = holdInView("hall-map");
+    // Used up: a reload or coming back must not undo a place the visitor has chosen since.
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("here");
+      next.delete("near");
+      return next;
+    }, { replace: true });
+  }, [scannedPlaceShown, scannedPlace, linkedExhibitionId, setSearchParams]);
+  useEffect(() => () => stopHolding.current?.(), []);
   useEffect(() => {
     if (scannedPlaceMissing) toast.info("This sign's place isn't on the hall map right now.");
   }, [scannedPlaceMissing]);
@@ -293,6 +304,7 @@ export default function EventDetail() {
     const url = new URL(window.location.href);
     url.searchParams.delete("stall");
     url.searchParams.delete("here");
+    url.searchParams.delete("near");
     return url.toString();
   };
   const shareEvent = async () => {

@@ -66,3 +66,34 @@ test("event QR for a stall: opens the hall map on that stall, only for the event
   assert.equal((await qr("stall=A-12")).status, 404, "not a stall id");
   assert.equal((await qr("stall=")).status, 404, "empty");
 });
+
+test("hall sign codes: open the public event page at a place on the published plan, for that organizer only", async () => {
+  const org = await bootstrapOrganizer(baseUrl, "qr-signs", ts + 3);
+  const other = await bootstrapOrganizer(baseUrl, "qr-signs-other", ts + 4);
+  organizerIds.push(org.organizerId, other.organizerId);
+  const exhibitionId = org.firstExhibitionId;
+  const { eventId } = await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId }, select: { eventId: true } });
+  const stall = (await createStall(baseUrl, org.token, exhibitionId, 5000)).body.stall.id as string;
+  const theirs = (await createStall(baseUrl, other.token, other.firstExhibitionId, 5000)).body.stall.id as string;
+  const hall = await prisma.exhibitionHall.findFirst({ where: { exhibitionId }, select: { id: true } }) ?? await prisma.exhibitionHall.create({ data: { exhibitionId, name: "Hall 1" }, select: { id: true } });
+  const plan = await prisma.floorPlan.create({ data: { exhibitionId, hallId: hall.id, name: "Signs", status: "published", canvasWidth: 400, canvasHeight: 300, elements: { create: { type: "entrance", x: 10, y: 10, width: 40, height: 20 } } }, include: { elements: true } });
+  const gate = plan.elements[0].id;
+  const ask = (signs: unknown, token: string | null = org.token) =>
+    fetch(`${baseUrl}/api/exhibitions/${exhibitionId}/hall-sign-codes`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ signs }) });
+
+  await prisma.event.update({ where: { id: eventId as string }, data: { status: "DRAFT", visibility: "public" } });
+  assert.equal((await ask([{ here: stall }])).status, 409, "no public page to open yet");
+
+  await prisma.event.update({ where: { id: eventId as string }, data: { status: "PUBLISHED", visibility: "public" } });
+  const res = await ask([{ here: gate, near: stall }, { here: stall }]);
+  assert.equal(res.status, 200);
+  const { codes } = (await res.json()) as { codes: string[] };
+  const code = (query: string) => QRCode.toString(`${publicEventUrl(eventId as string)}?${query}&utm_source=hall-sign`, { type: "svg", errorCorrectionLevel: "M", margin: 1 });
+  assert.deepEqual(codes, [await code(`here=${gate}&near=${stall}`), await code(`here=${stall}`)]);
+
+  assert.equal((await ask([{ here: theirs }])).status, 400, "another exhibition's stall");
+  assert.equal((await ask([{ here: stall, near: gate }])).status, 400, "only a stall is a lasting neighbour");
+  assert.equal((await ask([])).status, 400, "no signs");
+  assert.equal((await ask([{ here: stall }], other.token)).status, 404, "another organizer");
+  assert.equal((await ask([{ here: stall }], null)).status, 401, "signed out");
+});

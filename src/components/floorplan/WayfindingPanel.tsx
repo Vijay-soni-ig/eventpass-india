@@ -46,7 +46,7 @@ export const WayfindingPanel = forwardRef<HTMLElement, WayfindingPanelProps>(fun
   const arrived = !!directions && directions.place.id === here?.place.id;
 
   return (
-    <section ref={ref} tabIndex={-1} aria-label="Find your way" className={cn("space-y-3 rounded-xl border border-border bg-card p-4 focus:outline-none", className)}>
+    <section ref={ref} tabIndex={-1} aria-label="Find your way" className={cn("scroll-mb-28 space-y-3 rounded-xl border border-border bg-card p-4 focus:outline-none", className)}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">Find your way</h4>
         {destination && (

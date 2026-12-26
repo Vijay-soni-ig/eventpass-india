@@ -11,18 +11,18 @@ export interface HallPlace {
   id: string;
   /** "stall", or the element's type. */
   type: string;
-  /** As a choice in a list: "Main gate", "Acme". */
+  /** As a choice in a list: "Main gate", "Acme (A5)". */
   label: string;
   /** In a sentence: "Main gate", "the food court", "Acme (A5)". */
   name: string;
-  /** Beside the choice in a list: the stall number. */
-  hint?: string;
+  /** A stall's number. */
+  number?: string;
   spot: Spot;
 }
 
 export interface Hall {
-  scene: HallScene;
-  grid: WalkGrid;
+  readonly scene: HallScene;
+  readonly grid: WalkGrid;
   places: HallPlace[];
 }
 
@@ -32,6 +32,9 @@ const NOT_PLACES = new Set(["aisle", "label", "pillar"]);
 /** The kinds of place a visitor asks the nearest of, in the order they are offered. */
 export const NEAREST = ["restroom", "food", "info", "exit"] as const;
 
+type Box = { x: number | string; y: number | string; width: number | string; height: number | string };
+const centre = (box: Box) => ({ x: Number(box.x) + Number(box.width) / 2, y: Number(box.y) + Number(box.height) / 2 });
+
 const stallNumber = (stall: { id: string; code: string | null }) => stall.code ?? stall.id.slice(0, 6);
 
 /** Whether a stall or other place, by its id, is on this plan and somebody can be at it. */
@@ -40,7 +43,7 @@ export function hasPlace(plan: PublicFloorPlan, id: string): boolean {
 }
 
 /** Every place on the plan: entrances first, then the other services, then stalls by number. */
-export function placesOn(plan: PublicFloorPlan, scene: HallScene): HallPlace[] {
+export function placesOn(plan: PublicFloorPlan): HallPlace[] {
   const elements = plan.elements ?? [];
   const names = new Map<string, number>();
   const labelOf = (e: { type: string; label: string | null }) => e.label?.trim() || elementMeta(e.type).name;
@@ -48,11 +51,12 @@ export function placesOn(plan: PublicFloorPlan, scene: HallScene): HallPlace[] {
 
   /** The nearest stall's number, to tell two "Entrance"s apart. */
   const nearStall = (index: number) => {
-    const at = scene.elements[index];
+    const at = centre(elements[index]);
     let best = -1;
     let nearest = Infinity;
-    scene.booths.forEach((booth, i) => {
-      const d = Math.hypot(booth.x - at.x, booth.z - at.z);
+    plan.objects.forEach((object, i) => {
+      const stall = centre(object);
+      const d = Math.hypot(stall.x - at.x, stall.y - at.y);
       if (d < nearest) [best, nearest] = [i, d];
     });
     return best >= 0 ? stallNumber(plan.objects[best].stall) : null;
@@ -70,10 +74,10 @@ export function placesOn(plan: PublicFloorPlan, scene: HallScene): HallPlace[] {
     .map(({ stall }, booth): HallPlace => {
       const number = stallNumber(stall);
       return stall.exhibitor
-        ? { id: stall.id, type: "stall", label: stall.exhibitor.name, name: `${stall.exhibitor.name} (${number})`, hint: number, spot: { booth } }
-        : { id: stall.id, type: "stall", label: `Stall ${number}`, name: `Stall ${number}`, spot: { booth } };
+        ? { id: stall.id, type: "stall", label: `${stall.exhibitor.name} (${number})`, name: `${stall.exhibitor.name} (${number})`, number, spot: { booth } }
+        : { id: stall.id, type: "stall", label: `Stall ${number}`, name: `Stall ${number}`, number, spot: { booth } };
     })
-    .sort((a, b) => byNumber.compare(a.hint ?? a.label.slice(6), b.hint ?? b.label.slice(6)));
+    .sort((a, b) => byNumber.compare(a.number ?? "", b.number ?? ""));
   return [...services.filter((p) => p.type === "entrance"), ...services.filter((p) => p.type !== "entrance"), ...stalls];
 }
 
@@ -82,9 +86,8 @@ export function placeOptions(places: HallPlace[]): SearchableOption[] {
   return places.map((place) => ({
     value: place.id,
     label: place.label,
-    hint: place.hint,
     // The number as printed and without its dash, as people type both "A-12" and "A12".
-    keywords: place.type === "stall" ? [place.hint ?? place.label.slice(6)].flatMap((n) => [n, n.replace(/[^\p{L}\p{N}]+/gu, "")]) : [elementMeta(place.type).name],
+    keywords: place.number ? [place.number, place.number.replace(/[^\p{L}\p{N}]+/gu, "")] : [elementMeta(place.type).name],
   }));
 }
 
@@ -94,8 +97,18 @@ const halls = new WeakMap<PublicFloorPlan, Hall>();
 export function hallOf(plan: PublicFloorPlan): Hall {
   let hall = halls.get(plan);
   if (!hall) {
-    const scene = planToScene(plan);
-    hall = { scene, grid: buildWalkGrid(scene), places: placesOn(plan, scene) };
+    // The scene and grid take a while on a big hall, so they wait until somebody asks for a walk.
+    let scene: HallScene | null = null;
+    let grid: WalkGrid | null = null;
+    hall = {
+      places: placesOn(plan),
+      get scene() {
+        return (scene ??= planToScene(plan));
+      },
+      get grid() {
+        return (grid ??= buildWalkGrid(this.scene));
+      },
+    };
     halls.set(plan, hall);
   }
   return hall;

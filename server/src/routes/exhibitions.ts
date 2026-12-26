@@ -7,6 +7,7 @@ import { exhibitionTicketTypeSold } from "../lib/organizerTicketTypes";
 import { Router } from "express";
 import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import QRCode from "qrcode";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
@@ -19,6 +20,8 @@ import { resolveOrganizerId } from "../lib/organizer";
 import { organizerIdsWithPermission, hasAnyOrganizerMembership } from "../lib/access";
 import { can, organizerCan } from "../lib/permissions";
 import { dateString } from "../lib/validation";
+import { PUBLIC_EVENT_STATUSES } from "../lib/eventLifecycle";
+import { publicEventUrl } from "./sitemap";
 import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
 import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
 import { logAudit } from "../lib/audit";
@@ -63,6 +66,9 @@ import {
 } from "../lib/organizerExhibitionList";
 
 const router = Router();
+
+/** The most "You are here" signs made in one request; the page asks in parts for a bigger hall. */
+const MAX_HALL_SIGNS = 300;
 
 router.use(requireAuth, requireOrganizerAccess);
 
@@ -503,6 +509,45 @@ router.get("/:id/live-leads", async (req, res) => {
     counts.set(stallId, count);
   }
   res.json({ stalls: [...counts].map(([stallId, count]) => ({ stallId, ...count })), asOf });
+});
+
+// QR codes for the "You are here" signs an organizer prints for a hall: each opens the public event page with the
+// visitor on the hall map at that place (`here`: a stall, or an entrance or service on the published plan). Those last
+// get a new id whenever the plan is changed and published again, so they carry a stall beside them too (`near`).
+const hallSignCodesSchema = z.object({
+  signs: z.array(z.object({ here: z.string().uuid(), near: z.string().uuid().optional() })).min(1).max(MAX_HALL_SIGNS),
+});
+router.post("/:id/hall-sign-codes", async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibition:view");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = hallSignCodesSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: `Choose between 1 and ${MAX_HALL_SIGNS} signs` });
+  const event = existing.eventId
+    ? await prisma.event.findFirst({ where: { id: existing.eventId, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null }, select: { id: true } })
+    : null;
+  if (!event) return res.status(409).json({ error: "Publish the event first: the signs open its public page", code: "EVENT_NOT_PUBLIC" });
+
+  const ids = [...new Set(parsed.data.signs.flatMap((sign) => [sign.here, ...(sign.near ? [sign.near] : [])]))];
+  const [stalls, elements] = await Promise.all([
+    prisma.stall.findMany({ where: { exhibitionId: existing.id, id: { in: ids } }, select: { id: true } }),
+    prisma.floorPlanElement.findMany({ where: { id: { in: ids }, floorPlan: { exhibitionId: existing.id, status: "published" } }, select: { id: true } }),
+  ]);
+  const stallIds = new Set(stalls.map((stall) => stall.id));
+  const placeIds = new Set([...stallIds, ...elements.map((element) => element.id)]);
+  if (parsed.data.signs.some((sign) => !placeIds.has(sign.here) || (sign.near && !stallIds.has(sign.near)))) {
+    return res.status(400).json({ error: "The plan has changed. Reload the page and try again", code: "PLAN_CHANGED" });
+  }
+
+  const codes = await Promise.all(
+    parsed.data.signs.map((sign) => {
+      const url = new URL(publicEventUrl(event.id));
+      url.searchParams.set("here", sign.here);
+      if (sign.near) url.searchParams.set("near", sign.near);
+      url.searchParams.set("utm_source", "hall-sign");
+      return QRCode.toString(url.toString(), { type: "svg", errorCorrectionLevel: "M", margin: 1 });
+    })
+  );
+  res.json({ codes });
 });
 
 // Every exhibitor application and participation across the exhibitions the

@@ -116,6 +116,18 @@ export function facingFrom(scene: HallScene, spot: Spot | null, at: Point): Poin
   return nearest === left ? { x: 1, z: 0 } : { x: -1, z: 0 };
 }
 
+/** The entrance a walk that starts at a hall point comes in through; null when the plan marks none. */
+export function entranceAt(scene: HallScene, at: Point): Spot | null {
+  let best: Spot | null = null;
+  let nearest = Infinity;
+  scene.elements.forEach((e, element) => {
+    if (e.type !== "entrance") return;
+    const d = distanceTo(e, at);
+    if (d < nearest) [best, nearest] = [{ element }, d];
+  });
+  return best;
+}
+
 const sameSpot = (a: Spot | null, b: Spot) => !!a && ("booth" in a ? "booth" in b && a.booth === b.booth : "element" in b && a.element === b.element);
 
 /**
@@ -134,7 +146,7 @@ export function planDirections(scene: HallScene, grid: WalkGrid, from: Spot | nu
   }
   if (goal < 0 || !reached) return null;
   const points = pathPoints(grid, walkBack(field, goal).reverse());
-  return { points, metres: field.dist[goal], to: reached, steps: stepsAlong(scene, from, reached, points, nameOf) };
+  return { points, metres: field.dist[goal], to: reached, steps: stepsAlong(scene, from ?? entranceAt(scene, points[0]), reached, points, nameOf) };
 }
 
 function stepsAlong(scene: HallScene, from: Spot | null, to: Spot, points: Point[], nameOf: (spot: Spot) => string): DirectionStep[] {

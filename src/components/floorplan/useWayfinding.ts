@@ -10,7 +10,7 @@ export interface Wayfinding {
   here: { place: HallPlace; at: { x: number; z: number; yaw: number }; canvas: { x: number; y: number } } | null;
   /** The way to the nearest place asked for; null when nothing is asked for or no aisle leads there. */
   directions: (Directions & { place: HallPlace; canvasPoints: Array<{ x: number; y: number }> }) | null;
-  /** False when the plan has no measured scale, so distances are estimates. */
+  /** False when there are directions and the plan has no measured scale, so their distances are estimates. */
   measured: boolean;
 }
 
@@ -21,9 +21,12 @@ export function useWayfinding(floorPlan: PublicFloorPlan, enabled: boolean, here
   const here = useMemo<Wayfinding["here"]>(() => {
     const place = hall?.places.find((p) => p.id === hereId);
     if (!hall || !place) return null;
-    const [cell] = cellsAt(hall.scene, hall.grid, place.spot);
-    if (cell === undefined) return null;
-    const [x, z] = centreOf(hall.grid, cell % hall.grid.cols, Math.floor(cell / hall.grid.cols));
+    // Around something solid, the side facing the middle of the hall, until a walk leaves from another side.
+    const [spot] = cellsAt(hall.scene, hall.grid, place.spot)
+      .map((cell) => centreOf(hall.grid, cell % hall.grid.cols, Math.floor(cell / hall.grid.cols)))
+      .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    if (!spot) return null;
+    const [x, z] = spot;
     const facing = facingFrom(hall.scene, place.spot, { x, z }) ?? { x: -x, z: -z };
     return { place, at: { x, z, yaw: Math.atan2(facing.x, facing.z) }, canvas: toCanvas(floorPlan, hall.scene, [{ x, z }])[0] };
   }, [hall, floorPlan, hereId]);
@@ -37,5 +40,11 @@ export function useWayfinding(floorPlan: PublicFloorPlan, enabled: boolean, here
     return found && place ? { ...found, place, canvasPoints: toCanvas(floorPlan, hall.scene, found.points) } : null;
   }, [hall, floorPlan, here, wantedIds]);
 
-  return useMemo(() => (hall ? { places: hall.places, here, directions, measured: hall.scene.measured } : null), [hall, here, directions]);
+  return useMemo(() => {
+    if (!hall) return null;
+    // The pin stands where the line starts.
+    const [start, next] = directions?.points ?? [];
+    const shown = here && directions && next ? { ...here, at: { ...start, yaw: Math.atan2(next.x - start.x, next.z - start.z) }, canvas: directions.canvasPoints[0] } : here;
+    return { places: hall.places, here: shown, directions, measured: !directions || hall.scene.measured };
+  }, [hall, here, directions]);
 }

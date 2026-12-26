@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Printer, RefreshCw } from "lucide-react";
+import { Printer, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
+import { HallSignsDialog } from "@/components/organizer/floorplan/HallSignsDialog";
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
 import { STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { useFloorPlan, useFloorPlans } from "@/hooks/organizer/useFloorPlanLayout";
@@ -36,6 +37,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   const { data: detail, isLoading: detailLoading, isError: detailError } = useFloorPlan(exhibitionId, published?.id);
   const live = useLiveStalls(exhibitionId);
   const [mode, setMode] = useState<Mode>("status");
+  const [signsOpen, setSignsOpen] = useState(false);
   // Visitor scans are read only while that colouring is on.
   const leads = useLiveLeads(exhibitionId, mode === "pulse");
   const pulse = useMemo(() => leads.data?.stalls ?? [], [leads.data]);
@@ -157,6 +159,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
 
   return (
     <div className="space-y-4">
+      {hall && <HallSignsDialog open={signsOpen} onOpenChange={setSignsOpen} exhibitionId={exhibitionId} exhibitionName={exhibitionName} plan={hall} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Booked" value={`${summary.bookedPercent}%`} note={`${summary.total - summary.available} of ${summary.total} stalls on this map`} />
         <Stat label="Sold" value={String(summary.sold)} note={money(summary.soldValue)} tone="success" />
@@ -192,6 +195,10 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           <Button type="button" size="sm" variant="outline" onClick={() => print(true)}>
             <Printer className="mr-1 h-4 w-4" />
             Print with exhibitors
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setSignsOpen(true)}>
+            <QrCode className="mr-1 h-4 w-4" />
+            Print signs
           </Button>
         </div>
       </div>

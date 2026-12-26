@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import { hallOf, toCanvas, type HallPlace } from "@/components/floorplan/hallPlaces";
-import { cellsAt } from "@/components/floorplan/walk/directions";
+import { cellsAt, entranceAt } from "@/components/floorplan/walk/directions";
 import { planRoute, type PlannedRoute } from "@/components/floorplan/walk/route";
 
 export interface RouteOnPlan {
@@ -26,14 +26,17 @@ export function usePlannedRoute(floorPlan: PublicFloorPlan, stallIds: string[], 
   return useMemo(() => {
     const indexes = stallIds.map((id) => floorPlan.objects.findIndex((o) => o.stallId === id)).filter((i) => i >= 0);
     if (indexes.length === 0) return null;
-    const { scene, grid } = hallOf(floorPlan);
+    const { scene, grid, places } = hallOf(floorPlan);
     const fromHere = here ? planRoute(scene, indexes, grid, cellsAt(scene, grid, here.spot)) : null;
     // Somewhere no aisle leads out of: the entrance is still a walk worth showing.
     const route = fromHere?.order.length ? fromHere : planRoute(scene, indexes, grid);
+    // The entrance by its name, as a plan can have several.
+    const gate = route.points.length ? entranceAt(scene, route.points[0]) : null;
+    const gateName = gate && places.find((p) => "element" in p.spot && "element" in gate && p.spot.element === gate.element)?.name;
     const stops = route.order.map((i) => floorPlan.objects[i].stall);
     return {
       route,
-      from: here && route === fromHere ? here.name : "the entrance",
+      from: here && route === fromHere ? here.name : gateName ?? "the entrance",
       stops,
       canvasPoints: toCanvas(floorPlan, scene, route.points),
       numberOf: new Map(stops.map((stall, i) => [stall.id, i + 1])),

@@ -185,24 +185,36 @@ ${image}${elementSvg}${stallSvg}
 }
 
 /**
- * Opens the printable plan in a new window and starts printing once its images have loaded. Returns false when the
- * browser blocked the window (the caller should tell the user to allow pop-ups).
+ * Opens a window to print from, in the press that asked for it (later the browser would block it); `print` fills it in
+ * and starts printing once its images have loaded. Null when the browser blocked the window (the caller should tell
+ * the user to allow pop-ups).
  */
-export function openPrintWindow(model: PrintModel): boolean {
+export function startPrintWindow(): { print: (html: string) => void; close: () => void } | null {
   const win = window.open("", "_blank");
-  if (!win) return false;
-  win.document.open();
-  win.document.write(buildPrintHtml(model));
-  win.document.close();
-  let printed = false;
-  const run = () => {
-    if (printed) return;
-    printed = true;
-    win.focus();
-    win.print();
+  if (!win) return null;
+  return {
+    close: () => win.close(),
+    print: (html) => {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      let printed = false;
+      const run = () => {
+        if (printed) return;
+        printed = true;
+        win.focus();
+        win.print();
+      };
+      win.addEventListener("load", run);
+      // A cached or image-less page may already be loaded, and a slow image should not block printing forever.
+      setTimeout(run, 1500);
+    },
   };
-  win.addEventListener("load", run);
-  // A cached or image-less page may already be loaded, and a slow image should not block printing forever.
-  setTimeout(run, 1500);
-  return true;
+}
+
+/** Opens the printable plan in a new window and starts printing. Returns false when the browser blocked the window. */
+export function openPrintWindow(model: PrintModel): boolean {
+  const page = startPrintWindow();
+  page?.print(buildPrintHtml(model));
+  return !!page;
 }

@@ -52,7 +52,9 @@ export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, on
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        About {minutes(route.metres)} min walk from {planned.from} ({roundMetres(route.metres)} m), in the order that keeps the walk short.
+        {route.metres > 0
+          ? `About ${minutes(route.metres)} min walk from ${planned.from} (${roundMetres(route.metres)} m), in the order that keeps the walk short.`
+          : "You are there already."}
       </p>
       <ol className="space-y-2">
         {stops.map((stall, i) => (
@@ -65,7 +67,7 @@ export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, on
               {stall.exhibitor?.name && <p className="truncate text-sm text-muted-foreground">{stall.exhibitor.name}</p>}
             </div>
             {/* The walk to this stop: from the start for the first, from the stop before for the rest. */}
-            <span className="shrink-0 text-xs text-muted-foreground">{roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{route.legs[i] > 0 ? `${roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m` : "You are here"}</span>
             <Button
               type="button"
               size="icon"
