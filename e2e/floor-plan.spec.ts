@@ -757,6 +757,13 @@ test.describe("Floor plan", () => {
     await codes.nth(1).fill(values[0]);
     await expect(page.getByText(/Fix 1 stall code/)).toBeVisible();
     await expect(create).toBeDisabled();
+    // The one to fix can be singled out, and stays listed while its code is being typed.
+    await page.getByRole("button", { name: "Show the 1 to fix" }).click();
+    await expect(codes).toHaveCount(1);
+    await codes.first().fill("E2E-I9");
+    await expect(codes).toHaveCount(1);
+    await page.getByRole("button", { name: "Show all stalls" }).click();
+    await expect(codes).toHaveCount(5);
     await codes.nth(1).fill(values[1]);
     await expect(create).toBeEnabled();
 
@@ -801,6 +808,9 @@ test.describe("Floor plan", () => {
     await page.getByLabel("First number").fill("50");
     const names = await page.getByLabel("Stall code").evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
     expect(names).toEqual(["Z-050", "Z-051", "Z-052", "Z-053", "Z-054", "Z-055", "Z-056", "Z-057"]);
+    // The dialog ends where its content ends: the tick boxes' hidden inputs must not add blank space to scroll through.
+    const blank = await page.getByRole("dialog").evaluate((dialog) => dialog.scrollHeight - (dialog.querySelector("form") as HTMLElement).offsetHeight);
+    expect(blank).toBeLessThan(100);
     // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
     await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -944,7 +954,11 @@ test.describe("Floor plan", () => {
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
     await expect(page.getByText(/of the selected stalls would sit on top of stalls already on this plan/)).toBeVisible();
 
-    // Fit them into the free area instead: the warning goes, and the stalls created do not overlap the ones already there.
+    // They can be left out in one go ...
+    await page.getByRole("button", { name: /^Leave out the \d+ that overlap$/ }).click();
+    await expect(page.getByText(/would sit on top of stalls already on this plan/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Tick all", exact: true }).click();
+    // ... or fitted into the free area instead: the warning goes, and the stalls created do not overlap the ones already there.
     await page.getByLabel("Code prefix").fill("E2E-F-");
     await page.getByRole("button", { name: "Fit into free space" }).click();
     await expect(page.getByText(/Fitted into the free area of the plan/)).toBeVisible();
