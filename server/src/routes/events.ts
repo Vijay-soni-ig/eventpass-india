@@ -630,6 +630,16 @@ router.post("/:id/duplicate", eventMutationRateLimit, async (req, res) => {
 
 const AGE_LIMIT_ERROR = "Age limit must be a whole number from 1 to 21";
 
+export const GETTING_THERE_MAX = 300;
+// Blank text is stored as null, so the event page simply leaves the line out.
+const gettingThereField = (label: string) =>
+  z
+    .string()
+    .trim()
+    .max(GETTING_THERE_MAX, `${label} can be at most ${GETTING_THERE_MAX} characters.`)
+    .nullable()
+    .transform((value) => (value ? value : null));
+
 const updateEventSchema = z
   .object({
     title: z.string().min(1),
@@ -664,6 +674,9 @@ const updateEventSchema = z
     refundCutoffHours: z.number().int().min(0).max(720).nullable(),
     // Minimum age to attend (18 = "18+"). Not mirrored from Exhibition. null = not stated.
     ageLimit: z.number({ message: AGE_LIMIT_ERROR }).int(AGE_LIMIT_ERROR).min(1, AGE_LIMIT_ERROR).max(21, AGE_LIMIT_ERROR).nullable(),
+    // "Getting there" on the public page. Not mirrored from Exhibition. "" or null clears it.
+    transitInfo: gettingThereField("Public transport"),
+    parkingInfo: gettingThereField("Parking"),
     terms: z.string(),
     // Who pays the payment processing fee on NEW orders, separately for
     // visitor tickets and exhibitor stalls. Not mirrored from Exhibition, so

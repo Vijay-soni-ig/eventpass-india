@@ -25,7 +25,7 @@ export interface EventRecord {
   formatId?: string | null;
   format?: { id: string; name: string } | null;
   venue?: string | null; venueId?: string | null; city?: string | null; latitude?: number | null; longitude?: number | null;
-  coverImageUrl?: string | null; seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null; refundPolicy?: string | null; refundCutoffHours?: number | null; ageLimit?: number | null; terms?: string | null; archivedAt?: string | null;
+  coverImageUrl?: string | null; seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null; refundPolicy?: string | null; refundCutoffHours?: number | null; ageLimit?: number | null; transitInfo?: string | null; parkingInfo?: string | null; terms?: string | null; archivedAt?: string | null;
   ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
   category?: { id: string; name: string; slug: string } | null;
   exhibition?: { id: string } | null;
@@ -42,7 +42,7 @@ export interface UpdateEventInput {
   title?: string; description?: string; category?: string; categoryId?: string | null; genreId?: string | null; languageIds?: string[]; attendanceMode?: AttendanceMode; onlineJoinUrl?: string | null; formatId?: string | null; status?: EventStatus;
   visibility?: "public" | "private"; startDate?: string | null; endDate?: string | null; startTime?: string | null; endTime?: string | null; timezone?: string;
   venue?: string; venueId?: string | null; city?: string; latitude?: number | null; longitude?: number | null;
-  coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; refundPolicy?: string; refundCutoffHours?: number | null; ageLimit?: number | null; terms?: string; slug?: string | null;
+  coverImageUrl?: string; seoTitle?: string; seoDescription?: string; seoImageUrl?: string; refundPolicy?: string; refundCutoffHours?: number | null; ageLimit?: number | null; transitInfo?: string | null; parkingInfo?: string | null; terms?: string; slug?: string | null;
   ticketProcessingFeePaidBy?: ProcessingFeePayer; stallProcessingFeePaidBy?: ProcessingFeePayer;
 }
 

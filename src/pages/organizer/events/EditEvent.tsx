@@ -52,7 +52,7 @@ export default function EditEvent() {
     title: "", description: "", categoryId: "", genreId: "", languageIds: [] as string[], attendanceMode: "IN_PERSON" as AttendanceMode, onlineJoinUrl: "", formatId: "", city: "", venue: "", venueId: null as string | null,
     startDate: "", endDate: "", startTime: "", endTime: "", visibility: "public" as "public" | "private",
     coverImageUrl: "", seoTitle: "", seoDescription: "", seoImageUrl: "",
-    refundPolicy: "", refundCutoffHours: "", ageLimit: "", terms: "",
+    refundPolicy: "", refundCutoffHours: "", ageLimit: "", transitInfo: "", parkingInfo: "", terms: "",
     ticketProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
     stallProcessingFeePaidBy: "organizer" as ProcessingFeePayer,
   });
@@ -83,6 +83,8 @@ export default function EditEvent() {
       refundPolicy: event.refundPolicy ?? "",
       refundCutoffHours: event.refundCutoffHours === null || event.refundCutoffHours === undefined ? "" : String(event.refundCutoffHours),
       ageLimit: event.ageLimit === null || event.ageLimit === undefined ? "" : String(event.ageLimit),
+      transitInfo: event.transitInfo ?? "",
+      parkingInfo: event.parkingInfo ?? "",
       terms: event.terms ?? "",
       ticketProcessingFeePaidBy: event.ticketProcessingFeePaidBy ?? "organizer",
       stallProcessingFeePaidBy: event.stallProcessingFeePaidBy ?? "organizer",
@@ -100,7 +102,7 @@ export default function EditEvent() {
   // full readiness rules when it is published. Anything already published (or
   // being published) stays strictly validated.
   const draftMode = !linkedExhibition && event.status === "DRAFT";
-  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "refundCutoffHours" | "ageLimit" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: "title" | "description" | "categoryId" | "city" | "venue" | "startDate" | "endDate" | "startTime" | "endTime" | "visibility" | "coverImageUrl" | "seoTitle" | "seoDescription" | "seoImageUrl" | "refundPolicy" | "refundCutoffHours" | "ageLimit" | "transitInfo" | "parkingInfo" | "terms" | "ticketProcessingFeePaidBy" | "stallProcessingFeePaidBy", value: string) => setForm((current) => ({ ...current, [key]: value }));
   // Empty means no automatic cutoff; otherwise whole hours from 0 to 720 (30 days).
   const cutoffText = form.refundCutoffHours.trim();
   const refundCutoffHours = cutoffText === "" ? null : Number(cutoffText);
@@ -136,9 +138,12 @@ export default function EditEvent() {
       return;
     }
     const timesChanged = form.startTime !== (event.startTime ?? "") || form.endTime !== (event.endTime ?? "");
+    const transitInfo = form.transitInfo.trim() || null;
+    const parkingInfo = form.parkingInfo.trim() || null;
+    const gettingThereChanged = transitInfo !== (event.transitInfo ?? null) || parkingInfo !== (event.parkingInfo ?? null);
     try {
-      if (feeSettingsChanged || seoChanged || cutoffChanged || ageChanged || timesChanged) {
-        await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, refundCutoffHours, ageLimit, startTime: form.startTime || null, endTime: form.endTime || null, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
+      if (feeSettingsChanged || seoChanged || cutoffChanged || ageChanged || timesChanged || gettingThereChanged) {
+        await updateEvent.mutateAsync({ id: event.id, data: { ...feeSettings, refundCutoffHours, ageLimit, transitInfo, parkingInfo, startTime: form.startTime || null, endTime: form.endTime || null, seoTitle: form.seoTitle.trim(), seoDescription: form.seoDescription.trim(), seoImageUrl: form.seoImageUrl.trim() } });
       }
       if (form.visibility !== event.visibility) await updateExhibition.mutateAsync({ id: linkedExhibition!.id, visibility: form.visibility });
       toast.success("Settings saved");
@@ -205,6 +210,8 @@ export default function EditEvent() {
         refundPolicy: form.refundPolicy.trim(),
         refundCutoffHours,
         ageLimit,
+        transitInfo: form.transitInfo.trim() || null,
+        parkingInfo: form.parkingInfo.trim() || null,
         terms: form.terms.trim(),
         ...feeSettings,
       },
@@ -278,6 +285,18 @@ export default function EditEvent() {
           </div>
           {!linkedExhibition && form.attendanceMode !== "ONLINE" && <div id="field-city" className="contents"><CityPicker className="sm:col-span-2" idPrefix="event" required value={form.city} onChange={(city) => set("city", city)} /></div>}
           {!linkedExhibition && form.attendanceMode !== "ONLINE" && <div id="field-venue" className="contents"><VenuePicker className="md:col-span-2" idPrefix="event" required={!draftMode} venueId={form.venueId} venue={form.venue} onChange={(c) => setForm((f) => ({ ...f, venueId: c.venueId, venue: c.venue, city: c.city ?? f.city }))} /></div>}
+          {form.attendanceMode !== "ONLINE" && <div className="grid gap-6 sm:grid-cols-2 md:col-span-2">
+            <div className="space-y-2">
+              <Label htmlFor="event-transit-info">Public transport</Label>
+              <Textarea id="event-transit-info" rows={3} maxLength={300} placeholder="Nearest metro: MG Road (Purple line), exit 2, 5 min walk" value={form.transitInfo} onChange={(e) => set("transitInfo", e.target.value)} aria-describedby="event-transit-info-help" />
+              <p id="event-transit-info-help" className="text-xs text-muted-foreground">Shown under Getting there on the event page. Leave empty to hide it.</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="event-parking-info">Parking</Label>
+              <Textarea id="event-parking-info" rows={3} maxLength={300} placeholder="Free parking in the basement, enter from Gate 2" value={form.parkingInfo} onChange={(e) => set("parkingInfo", e.target.value)} aria-describedby="event-parking-info-help" />
+              <p id="event-parking-info-help" className="text-xs text-muted-foreground">Shown under Getting there on the event page. Leave empty to hide it.</p>
+            </div>
+          </div>}
           {!linkedExhibition && <div id="field-dates" className="grid gap-6 sm:grid-cols-2 md:col-span-2">
             <div className="space-y-2"><Label htmlFor="event-start-date">Start date *</Label><Input id="event-start-date" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="event-end-date">End date *</Label><Input id="event-end-date" type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} /></div>

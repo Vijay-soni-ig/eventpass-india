@@ -29,7 +29,8 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | #1570 | merged | e2e: organizer live map visitor activity (loading state, busiest and quiet lists) |
 | #1571 | merged | 500-stall smoothness test and two fixes it found: the walking-distance maths behind "Stand in your stall" and the stall Location section is about 5× faster (identical results), and rebuilding the 3D hall (selecting a stall, filters, replay steps, live refreshes) no longer recompiles its shaders each time |
 | #1572 | merged | Stall insights in a Web Worker: the walk analysis behind the stall details' Location section and "Stand in your stall" runs off the page (one shared worker, results kept per plan, falls back to the page where workers are unavailable). The Location section shows "Loading location..." for the moment it takes |
-| (this PR) | open | 1,000-stall 3D freeze: selecting a stall or a preview repaints only the boards that changed (was every board in the hall), and the route and outline shaders are drawn from the first frame so their first use no longer holds the page |
+| #1573 | merged | 1,000-stall 3D freeze: selecting a stall or a preview repaints only the boards that changed (was every board in the hall), and the route and outline shaders are drawn from the first frame so their first use no longer holds the page |
+| (this PR) | open | Event page "Getting there": organizers can write public transport and parking notes on the event (Edit event, in-person and hybrid only, 300 characters each; new `transit_info`/`parking_info` columns). The event page's Getting there card now also shows without a map pin, listing those notes plus the venue's public entrances (step-free marked) and open parking areas (spaces, accessible, EV charging) |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
