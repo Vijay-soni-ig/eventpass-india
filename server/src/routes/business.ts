@@ -10,7 +10,7 @@ import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatfo
 import { can, exhibitorCan } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
-import { tidyProducts } from "../lib/exhibitorProducts";
+import { productsSchema } from "../lib/exhibitorProducts";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import { isValidGstin, panFromGstin } from "../lib/gstin";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
@@ -185,12 +185,7 @@ const upsertSchema = z.object({
   directoryTagline: z.string().trim().max(160).optional(),
   directoryCity: z.string().trim().max(120).optional(),
   // What the business exhibits, comma separated; shown to visitors on hall maps and in exhibitor lists.
-  products: z.string().max(1000).transform((text, ctx) => {
-    const tidied = tidyProducts(text);
-    if ("products" in tidied) return tidied.products;
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: tidied.error });
-    return z.NEVER;
-  }).optional(),
+  products: productsSchema.optional(),
 });
 
 router.put("/", eventMutationRateLimit, async (req, res) => {

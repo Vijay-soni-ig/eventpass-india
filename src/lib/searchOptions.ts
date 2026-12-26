@@ -5,6 +5,8 @@ export interface SearchableOption {
   label: string;
   /** Extra text that should also match, such as a state code or an old spelling. */
   keywords?: string[];
+  /** Text that should match too, but only after every match on the label or a keyword, such as what a company sells. */
+  related?: string[];
   /** Small right-aligned text, such as an event count. */
   hint?: string;
 }
@@ -46,6 +48,10 @@ export function filterOptions<T extends SearchableOption>(options: T[], query: s
     let score = rank(normalizeSearch(option.label), needle);
     if (score < 3 && option.keywords) {
       for (const keyword of option.keywords) score = Math.max(score, rank(normalizeSearch(keyword), needle));
+    }
+    // Below any label or keyword match, whatever it scores.
+    if (score === 0 && option.related) {
+      for (const text of option.related) score = Math.max(score, rank(normalizeSearch(text), needle) / 10);
     }
     if (score > 0) scored.push({ option, score, index });
   });

@@ -95,7 +95,11 @@ test("public directory: search by company, stall codes, and exhibitor names on t
   await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { directoryListed: true } });
   assert.deepEqual((await onMap())?.directory, { id: exhibitorBusinessId, tagline: "Robots that help", website: "https://zenith.example" });
   await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { suspended: true } });
-  assert.equal((await onMap())?.directory, undefined, "a suspended business is not in the directory");
+  assert.deepEqual(await onMap(), { name: "Zenith Robotics", logoUrl: null, verified: false, products: null }, "suspended: only the name stays");
+  const listed = (await (await fetch(`${baseUrl}/api/public/exhibitions/${firstExhibitionId}/exhibitors`)).json()) as { exhibitors: Array<{ business: Record<string, unknown> }> };
+  assert.equal(listed.exhibitors[0].business.products, null);
+  assert.equal(listed.exhibitors[0].business.kycStatus, "pending");
+  assert.ok(!("suspended" in listed.exhibitors[0].business), "why is not public");
   await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { suspended: false } });
 
   // The exhibitor list is searchable by product too.

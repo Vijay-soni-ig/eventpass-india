@@ -28,19 +28,19 @@ const ExhibitorDirectory = () => {
     <div className="min-h-screen bg-background">
       <SeoHead
         title="Exhibitor directory | ExhibitTix"
-        description="Find verified exhibitors on ExhibitTix by name, trade or city, and see the upcoming events they are exhibiting at."
+        description="Find verified exhibitors on ExhibitTix by name, product or city, and see the upcoming events they are exhibiting at."
         canonicalUrl="/exhibitor-directory"
         robots={total > 0 || filtered ? undefined : "noindex,follow"}
       />
       <Header />
       <main>
-        <MarketingHero eyebrow="Exhibitors" title="Exhibitor directory" description="Verified businesses that exhibit at events on ExhibitTix. Find them by name, trade or city." />
+        <MarketingHero eyebrow="Exhibitors" title="Exhibitor directory" description="Verified businesses that exhibit at events on ExhibitTix. Find them by name, product or city." />
         <section className="section-padding">
           <div className="container mx-auto space-y-8">
             <form role="search" className="mx-auto flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={(e) => e.preventDefault()}>
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input aria-label="Search exhibitors" className="pl-9" placeholder="Name or trade" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} maxLength={80} />
+                <Input aria-label="Search exhibitors" className="pl-9" placeholder="Name or product" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} maxLength={80} />
               </div>
               <Input aria-label="City" className="sm:w-48" placeholder="City" value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }} maxLength={120} />
             </form>
@@ -53,7 +53,7 @@ const ExhibitorDirectory = () => {
               <div className="mx-auto max-w-md text-center" role="status">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="h-6 w-6" aria-hidden="true" /></div>
                 <h2 className="font-display text-xl font-semibold">{filtered ? "No exhibitors match" : "No exhibitors listed yet"}</h2>
-                <p className="mt-2 text-muted-foreground">{filtered ? "Try a different name or city." : "Exhibitors appear here once they verify their business and choose to be listed."}</p>
+                <p className="mt-2 text-muted-foreground">{filtered ? "Try a different name, product or city." : "Exhibitors appear here once they verify their business and choose to be listed."}</p>
                 <Button asChild variant="outline" className="mt-6"><Link to="/exhibitors">Exhibit with us</Link></Button>
               </div>
             ) : (
@@ -72,7 +72,7 @@ const ExhibitorDirectory = () => {
                             <div className="min-w-0">
                               <h2 className="font-display font-semibold group-hover:text-primary">{b.companyName}</h2>
                               {b.featured && <span className="mt-1 inline-block rounded-full border border-warning/40 px-2 py-0.5 text-xs font-semibold text-warning-ink" data-testid="exhibitor-featured">Featured</span>}
-                              {(b.products || b.businessType) && <p className="line-clamp-2 text-sm text-muted-foreground">{b.products || b.businessType}</p>}
+                              {(b.products || b.businessType) && <p className="line-clamp-2 break-words text-sm text-muted-foreground">{b.products || b.businessType}</p>}
                               {b.directoryTagline && <p className="mt-1 line-clamp-2 text-sm">{b.directoryTagline}</p>}
                               {b.directoryCity && <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{b.directoryCity}</p>}
                             </div>

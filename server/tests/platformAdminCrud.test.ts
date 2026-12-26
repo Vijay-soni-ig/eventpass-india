@@ -390,6 +390,11 @@ test("platform admin cannot bypass exhibitor document review when changing KYC s
   const before = await fetch(`${baseUrl}/api/business`, { headers: { Authorization: `Bearer ${sharedExhibitorToken}` } });
   assert.equal(before.status, 200, "before suspension, the owner can read their own business");
 
+  // What they exhibit is public, so staff can correct or clear it, by the same rule as the exhibitor.
+  const products = await adminPatch(`/api/platform/exhibitors/${sharedExhibitorBusinessId}`, { products: " Lamps,, lamps, Fans" });
+  assert.equal(products.body.exhibitor.products, "Lamps, Fans");
+  assert.equal((await adminPatch(`/api/platform/exhibitors/${sharedExhibitorBusinessId}`, { products: "" })).body.exhibitor.products, null);
+
   const suspend = await adminPatch(`/api/platform/exhibitors/${sharedExhibitorBusinessId}/suspend`, { suspended: true, reason: "test" });
   assert.equal(suspend.status, 200);
   assert.equal(suspend.body.exhibitor.suspended, true);

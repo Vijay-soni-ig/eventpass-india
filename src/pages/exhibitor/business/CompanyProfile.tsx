@@ -61,6 +61,9 @@ export default function CompanyProfile() {
     }
   }, [business, isDirty]);
 
+  const latestForm = useRef(formData);
+  latestForm.current = formData;
+
   const items = [
     { label: "Company name", done: !!formData.companyName.trim() },
     { label: "Business type", done: !!formData.businessType.trim() },
@@ -89,7 +92,8 @@ export default function CompanyProfile() {
 
     updateBusiness.mutate(formData, {
       onSuccess: () => {
-        setIsDirty(false);
+        // Anything typed while it was saving is kept, not replaced by what was saved.
+        if (latestForm.current === formData) setIsDirty(false);
         toast.success("Profile updated successfully");
       },
       onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update profile"),

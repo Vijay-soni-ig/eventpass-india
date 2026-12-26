@@ -17,10 +17,8 @@ export function hallSearchOptions(floorPlans: PublicFloorPlan[]): SearchableOpti
           value: stall.id,
           label: stall.exhibitor.name,
           // The number as printed and without its dash, as people type both "A-12" and "A12".
-          keywords: [
-            ...(stall.code ? [stall.code, stall.code.replace(/[^\p{L}\p{N}]+/gu, "")] : []),
-            ...(stall.exhibitor.products ? [stall.exhibitor.products] : []),
-          ],
+          keywords: stall.code ? [stall.code, stall.code.replace(/[^\p{L}\p{N}]+/gu, "")] : [],
+          related: stall.exhibitor.products?.split(",") ?? [],
           hint: [stall.code, hall].filter(Boolean).join(" · ") || undefined,
         }];
       })

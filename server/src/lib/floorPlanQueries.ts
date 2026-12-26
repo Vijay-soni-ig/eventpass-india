@@ -27,8 +27,9 @@ import { prisma } from "./prisma";
 export type PublishedFloorPlanExhibitor = {
   name: string;
   logoUrl: string | null;
+  /** Never true for a suspended business. */
   verified: boolean;
-  /** What they exhibit, comma separated; null when they have not said. */
+  /** What they exhibit, comma separated; null when they have not said or are suspended. */
   products: string | null;
   /** Only for a business listed in the public exhibitor directory (its own choice): its directory id, line and website. */
   directory?: { id: string; tagline: string | null; website: string | null };
@@ -166,7 +167,7 @@ async function loadPublishedPlan(plan: PublishedPlanRow, db: FloorPlanQueryClien
   const soldIds = stalls.filter((stall) => stall.status === "sold").map((stall) => stall.id);
   const exhibitors = soldIds.length
     ? await db.$queryRaw<Array<{ stallId: string; businessId: string; companyName: string | null; logoUrl: string | null; verified: boolean; products: string | null; listed: boolean; tagline: string | null; website: string | null }>>(Prisma.sql`
-        SELECT s.id AS "stallId", b.id AS "businessId", b."companyName" AS "companyName", b."logoUrl" AS "logoUrl", b."kycStatus" = 'verified' AS verified, b.products,
+        SELECT s.id AS "stallId", b.id AS "businessId", b."companyName" AS "companyName", b."logoUrl" AS "logoUrl", (b."kycStatus" = 'verified' AND NOT b.suspended) AS verified, CASE WHEN b.suspended THEN NULL ELSE b.products END AS products,
                (b."directoryListed" AND NOT b.suspended AND b."kycWorkflowStatus" = 'verified') AS listed, b."directoryTagline" AS tagline, b.website
         FROM "stalls" s
         JOIN "exhibition_exhibitors" ee ON ee.id = s."exhibitionExhibitorId" AND ee.status = 'confirmed'

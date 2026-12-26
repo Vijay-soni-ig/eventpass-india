@@ -645,6 +645,7 @@ export interface PlatformExhibitorDetail {
   pan: string | null;
   registrationNumber?: string | null;
   website: string | null;
+  products?: string | null;
   taxCategory: string | null;
   invoicePreference: string | null;
   kycStatus: "pending" | "verified";

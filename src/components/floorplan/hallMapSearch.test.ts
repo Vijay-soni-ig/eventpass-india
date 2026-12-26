@@ -43,4 +43,9 @@ describe("hallSearchOptions", () => {
     expect(found(plans, "solar")).toEqual(["1"]);
     expect(found(plans, "furniture")).toEqual(["2"]);
   });
+
+  it("puts a company of that name before companies that exhibit it", () => {
+    const plans = [plan("Hall A", [["1", "A-1", "Acme", "Robotics, Sensors"], ["2", "A-2", "Zenith Robotics", "Conveyor belts"]])];
+    expect(found(plans, "robotics")).toEqual(["2", "1"]);
+  });
 });

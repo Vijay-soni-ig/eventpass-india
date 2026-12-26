@@ -19,6 +19,7 @@ import { activateSubscription, cancelSubscription, expireSubscription, changePla
 import { getOrganizerEntitlement } from "../lib/entitlementService";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 import { reconcilePayments, recoverProviderOrders, reconcileProviderRefunds } from "../lib/paymentReconciliation";
+import { productsSchema } from "../lib/exhibitorProducts";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import exhibitorKycReviewRouter from "./platformExhibitorKyc";
 import platformPlanPurchasesRouter from "./platformPlanPurchases";
@@ -1364,6 +1365,8 @@ const exhibitorProfileSchema = z.object({
   gst: z.string().nullable().optional(),
   pan: z.string().nullable().optional(),
   website: httpUrlOrEmpty(500).nullable().optional(),
+  // Shown to visitors, so staff can correct or clear it.
+  products: productsSchema.nullable().optional(),
   taxCategory: z.string().nullable().optional(),
   invoicePreference: z.string().nullable().optional(),
 });
