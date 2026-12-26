@@ -1,5 +1,10 @@
-/** How far above the floor the overview looks down from. */
-const ELEVATION = (42 * Math.PI) / 180;
+/**
+ * How steeply the overview looks down. A picture taller than wide (a phone) has height to spare, so it looks from
+ * higher up: the hall fills more of it, and less of each stall's floor hides behind walls.
+ */
+const WIDE_ELEVATION = (54 * Math.PI) / 180;
+const TALL_ELEVATION = (64 * Math.PI) / 180;
+const elevationFor = (aspect: number) => TALL_ELEVATION + (WIDE_ELEVATION - TALL_ELEVATION) * Math.min(1, Math.max(0, (aspect - 0.7) / 0.8));
 /** The share of the picture the hall may take, so nothing touches its edge. */
 const FILL = 0.94;
 
@@ -17,8 +22,9 @@ export interface HallFrame {
 export function frameHall(hall: { width: number; depth: number; height: number }, camera: { fov: number; aspect: number }): HallFrame {
   const tanV = Math.tan(((camera.fov / 2) * Math.PI) / 180) * FILL;
   const tanH = tanV * Math.max(camera.aspect, 0.3);
-  const sin = Math.sin(ELEVATION);
-  const cos = Math.cos(ELEVATION);
+  const elevation = elevationFor(camera.aspect);
+  const sin = Math.sin(elevation);
+  const cos = Math.cos(elevation);
   const corners = [0, hall.height].flatMap((y) => [-hall.depth / 2, hall.depth / 2].map((z) => ({ y, z })));
   let targetZ = 0;
   let distance = 0;

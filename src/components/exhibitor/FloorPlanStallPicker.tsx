@@ -344,7 +344,7 @@ export default function FloorPlanStallPicker({
           frame="beside-card"
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
-          view3d={({ resetToken, focus: focus3d, walk }) => (
+          view3d={({ resetToken, focus: focus3d, walk, onLost }) => (
             <HallView3D
               floorPlan={floorPlan}
               view={view}
@@ -356,6 +356,7 @@ export default function FloorPlanStallPicker({
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
+              onLost={onLost}
               preview={dressed}
               onCapture={canPostcard ? takeCapture : undefined}
             />

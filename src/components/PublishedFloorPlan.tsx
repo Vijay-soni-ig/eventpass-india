@@ -377,7 +377,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           onViewModeChange={viewMode.choose}
           walking={walking}
           onWalkingChange={changeWalking}
-          view3d={({ resetToken, focus: focus3d, walk }) => (
+          view3d={({ resetToken, focus: focus3d, walk, onLost }) => (
             <HallView3D
               floorPlan={floorPlan}
               view={view}
@@ -389,6 +389,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
+              onLost={onLost}
               plannedRoute={planned3d}
               here={wayfinding?.here?.at ?? null}
               tourRoute={touring}

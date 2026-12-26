@@ -43,6 +43,8 @@ export interface View3DControls {
   focus: { x: number; y: number; token: number } | null;
   /** Walking the aisles: switched from the toolbar, ended by the view itself on Esc. */
   walk: { walking: boolean; onWalkingChange: (walking: boolean) => void };
+  /** The device took the 3D graphics away: back to the flat map. */
+  onLost: () => void;
 }
 
 export interface OverviewBox {
@@ -66,7 +68,7 @@ const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] gr
 
 // Written out in full: Tailwind only finds whole class names.
 const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
-const FRAME_3D = { tall: "h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
+const FRAME_3D = { tall: "h-[58svh] sideways:h-[75vh] md:h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
@@ -85,6 +87,10 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   const setMode = (next: "2d" | "3d") => {
     setOwnMode(next);
     onViewModeChange?.(next);
+  };
+  const leave3d = (why: string) => {
+    setMode("2d");
+    toast.info(why);
   };
   const [resetToken, setResetToken] = useState(0);
   const offer3d = !!view3d && canUseWebGL();
@@ -283,12 +289,11 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             fallback={null}
             onError={() => {
               retryHallView3D();
-              setMode("2d");
-              toast.info(navigator.onLine ? "The 3D view could not be opened. Here is the flat map." : "The 3D view needs internet the first time. Here is the flat map.");
+              leave3d(navigator.onLine ? "The 3D view could not be opened. Here is the flat map." : "The 3D view needs internet the first time. Here is the flat map.");
             }}
           >
             <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
-              {near ? view3d({ resetToken, focus: focus3d, walk: { walking, onWalkingChange: setWalking } }) : <Skeleton className="h-full w-full rounded-xl" />}
+              {near ? view3d({ resetToken, focus: focus3d, walk: { walking, onWalkingChange: setWalking }, onLost: () => leave3d("This device stopped the 3D view. Here is the flat map.") }) : <Skeleton className="h-full w-full rounded-xl" />}
             </Suspense>
           </LoadBoundary>
         </div>

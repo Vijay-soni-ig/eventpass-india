@@ -36,6 +36,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { frameHall } from "./frameHall";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
+import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, type GlyphSheet, type StallNumber } from "./stallNumbers";
 import type { RGB } from "./themeColours";
 
 /**
@@ -52,6 +53,8 @@ export interface BoothLook {
   /** A coloured rim around the booth (selected, your stall...). */
   outline: RGB | null;
   label: LabelSpec | null;
+  /** The stall number written on the floor, for the view from above. */
+  number?: { code: string; colour: RGB } | null;
 }
 
 export interface ElementLook {
@@ -165,6 +168,13 @@ export function ribbonGeometry(points: Array<{ x: number; z: number }>, width: n
 const LOW_WALL = 0.25;
 const FLOOR_TILE = 0.06;
 const CLICK_SLOP_PX = 6;
+/**
+ * Looking down at least this steeply (sine of the angle), stall numbers are written over the name boards and walls, as
+ * on a map. Lower, a number seen through a wall would look like it belongs to the stall in front.
+ */
+const NUMBERS_ON_TOP_FROM = Math.sin((50 * Math.PI) / 180);
+/** How long the browser gets to bring lost graphics back before the view gives up, in milliseconds. */
+const RESTORE_WAIT_MS = 3000;
 /** Pressing the floor further away than this (near the horizon) is not a place to walk to, in metres. */
 const MAX_WALK_TO_METRES = 60;
 
@@ -366,6 +376,12 @@ export class HallRenderer {
   private routeMesh: Mesh | null = null;
   private readonly routeMaterial = new MeshBasicMaterial({ toneMapped: false, side: DoubleSide });
   private hereMesh: Group | null = null;
+  private numbersMesh: Mesh | null = null;
+  private numbersSheet: { key: string; glyphs: GlyphSheet["glyphs"] } | null = null;
+  /** One material for all stall numbers, kept for the same reason as the route's. */
+  private readonly numbersMaterial = new MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2 });
+  private restoreTimer = 0;
+  private lost = false;
   /**
    * Two specks under the floor, drawn in every frame from the first: one in the route's material, one like a stall's
    * outline. A graphics driver may only finish a shader the first time something is drawn with it, which made the
@@ -409,6 +425,8 @@ export class HallRenderer {
       onWalkEnd?: () => void;
       /** The mouse rests on a booth: its index and where the name goes, in pixels inside the view. Null when it leaves. */
       onHover?: (booth: { index: number; x: number; y: number } | null) => void;
+      /** The browser took the graphics away (a phone short of memory) and did not give them back. */
+      onLost?: () => void;
     }
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
@@ -446,6 +464,9 @@ export class HallRenderer {
     el.addEventListener("pointerup", this.onPointerUp);
     el.addEventListener("pointermove", this.onPointerMove);
     el.addEventListener("pointerleave", this.clearHover);
+    el.addEventListener("webglcontextlost", this.onContextLost);
+    el.addEventListener("webglcontextrestored", this.onContextRestored);
+    document.addEventListener("visibilitychange", this.waitForRestore);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -465,6 +486,7 @@ export class HallRenderer {
     this.buildStatics(data);
     this.buildBooths(data);
     this.buildLabels(data);
+    this.buildNumbers(data);
     this.buildBackground(data);
     if (first) this.opening();
     this.requestRender();
@@ -482,6 +504,7 @@ export class HallRenderer {
    * Rendered and copied in one go, as the WebGL picture is only readable straight after it is drawn.
    */
   captureFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    this.layNumbers();
     this.renderer.render(this.world, this.camera);
     this.freeRetired();
     const source = this.renderer.domElement;
@@ -537,7 +560,8 @@ export class HallRenderer {
       this.hereMesh = null;
     }
     if (at) {
-      const material = new MeshBasicMaterial({ toneMapped: false, color: colour(tint) });
+      // Drawn after the stall numbers, which would otherwise be written across it.
+      const material = new MeshBasicMaterial({ toneMapped: false, color: colour(tint), transparent: true });
       const tip = new Mesh(new ConeGeometry(0.6, 1.5, 24), material);
       tip.rotation.x = Math.PI;
       tip.position.y = 0.75;
@@ -545,6 +569,7 @@ export class HallRenderer {
       head.position.y = 1.75;
       this.hereMesh = new Group();
       this.hereMesh.add(tip, head);
+      tip.renderOrder = head.renderOrder = 1;
       this.hereMesh.position.set(at.x, BOOTH_HEIGHT + 0.1, at.z);
       this.world.add(this.hereMesh);
     }
@@ -614,6 +639,10 @@ export class HallRenderer {
     el.removeEventListener("pointerup", this.onPointerUp);
     el.removeEventListener("pointermove", this.onPointerMove);
     el.removeEventListener("pointerleave", this.clearHover);
+    el.removeEventListener("webglcontextlost", this.onContextLost);
+    el.removeEventListener("webglcontextrestored", this.onContextRestored);
+    document.removeEventListener("visibilitychange", this.waitForRestore);
+    window.clearTimeout(this.restoreTimer);
     this.controls.removeEventListener("change", this.clearHover);
     this.controls.removeEventListener("change", this.requestRender);
     this.controls.stopListenToKeyEvents();
@@ -621,6 +650,8 @@ export class HallRenderer {
     disposeTree(this.world);
     this.freeRetired();
     this.routeMaterial.dispose();
+    this.numbersMaterial.map?.dispose();
+    this.numbersMaterial.dispose();
     this.renderer.dispose();
     el.remove();
   }
@@ -904,6 +935,34 @@ export class HallRenderer {
     this.labelsGroup.add(new Mesh(geometries.back, new MeshStandardMaterial({ color: colour(data.sky) })));
   }
 
+  /** The stall numbers on the floors. Filtered-out stalls have none, like their name boards. */
+  private buildNumbers(data: HallData) {
+    if (this.numbersMesh) {
+      this.world.remove(this.numbersMesh);
+      this.numbersMesh.geometry.dispose();
+      this.numbersMesh = null;
+    }
+    const numbers = data.scene.booths.flatMap((booth, i): StallNumber[] => {
+      const look = data.booths[i];
+      return look?.raised && canWrite(look.number?.code) ? [{ ...look.number, booth }] : [];
+    });
+    if (numbers.length === 0) return;
+    // The characters of the whole hall, so filtering does not draw the sheet again.
+    const characters = charactersOf(data.booths.map((b) => b.number?.code));
+    const key = `${data.fontFamily}/${characters}`;
+    if (this.numbersSheet?.key !== key) {
+      const { canvas, glyphs } = drawGlyphSheet(characters, data.fontFamily);
+      const texture = new CanvasTexture(canvas);
+      texture.anisotropy = 4;
+      this.numbersMaterial.map?.dispose();
+      this.numbersMaterial.map = texture;
+      this.numbersSheet = { key, glyphs };
+    }
+    const geometry = numbersGeometry(numbers, this.numbersSheet.glyphs, (c) => colour(c).toArray() as RGB);
+    this.numbersMesh = new Mesh(geometry, this.numbersMaterial);
+    this.world.add(this.numbersMesh);
+  }
+
   private buildBackground(data: HallData) {
     const bg = data.background;
     const key = bg ? JSON.stringify([bg, data.scene.width, data.scene.depth]) : "";
@@ -963,6 +1022,29 @@ export class HallRenderer {
     this.requestRender();
   }
 
+  private layNumbers() {
+    this.numbersMaterial.depthTest = -this.camera.getWorldDirection(new Vector3()).y < NUMBERS_ON_TOP_FROM;
+  }
+
+  private readonly onContextLost = () => {
+    this.lost = true;
+    this.waitForRestore();
+  };
+
+  /** three.js has set itself up again; nothing is drawn until somebody asks. */
+  private readonly onContextRestored = () => {
+    this.lost = false;
+    window.clearTimeout(this.restoreTimer);
+    this.requestRender();
+  };
+
+  /** Gives up when the graphics stay away. Only counts while the page is seen: phones give them back on return. */
+  private readonly waitForRestore = () => {
+    window.clearTimeout(this.restoreTimer);
+    if (!this.lost || document.hidden) return;
+    this.restoreTimer = window.setTimeout(() => this.options.onLost?.(), RESTORE_WAIT_MS);
+  };
+
   private readonly requestRender = () => {
     if (this.frame || this.disposed) return;
     this.frame = requestAnimationFrame(this.tick);
@@ -995,6 +1077,7 @@ export class HallRenderer {
     }
     // With damping the controls keep moving for a moment after a drag ends.
     if (!walk && this.controls.update()) again = true;
+    this.layNumbers();
     this.renderer.render(this.world, this.camera);
     this.freeRetired();
     if (again) this.requestRender();

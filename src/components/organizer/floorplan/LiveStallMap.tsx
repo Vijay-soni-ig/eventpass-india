@@ -245,7 +245,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
           backgroundUrl={resolveAssetUrl(detail.floorPlan.backgroundUrl)}
           background={{ opacity: detail.floorPlan.backgroundOpacity, brightness: detail.floorPlan.backgroundBrightness, fit: detail.floorPlan.backgroundFit }}
           overview={objects.map((o) => ({ x: toNumber(o.x), y: toNumber(o.y), width: toNumber(o.width), height: toNumber(o.height), emphasis: stallById.get(o.stallId)?.status !== "available" }))}
-          view3d={hall ? ({ resetToken, focus, walk }) => (
+          view3d={hall ? ({ resetToken, focus, walk, onLost }) => (
             <HallView3D
               floorPlan={hall}
               view={DEFAULT_VIEW}
@@ -257,6 +257,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
               resetToken={resetToken}
               focus={focus}
               walk={walk}
+              onLost={onLost}
             />
           ) : undefined}
         >

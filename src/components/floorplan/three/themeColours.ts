@@ -38,6 +38,21 @@ export function flatten(colour: ResolvedColour, under: RGB): RGB {
   return mix(under, colour.rgb, colour.alpha);
 }
 
+/** How light a colour looks (WCAG relative luminance). */
+function luminance(c: RGB): number {
+  const [r, g, b] = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Whichever of two text colours stands out more on `ground`. */
+export function readableOn(ground: RGB, a: RGB, b: RGB): RGB {
+  const contrast = (c: RGB) => {
+    const [x, y] = [luminance(c), luminance(ground)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  return contrast(a) >= contrast(b) ? a : b;
+}
+
 export interface ThemeReader {
   /** A theme token such as "--success", optionally at a strength, as an opaque colour over the card surface. */
   token(name: string, alpha?: number): RGB;
