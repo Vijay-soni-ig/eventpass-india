@@ -800,6 +800,7 @@ test.describe("Floor plan", () => {
     const lastBox = preview.locator("rect").last();
     await lastBox.click();
     await expect(page.getByLabel("Stall code").last()).toBeFocused();
+    await page.keyboard.press("Enter"); // ends the renaming, does not create the import
     await expect(page.getByText(/8 of 8 stalls selected/)).toBeVisible();
     // The preview can be enlarged and put back.
     const widthOf = () => preview.evaluate((svg) => svg.getBoundingClientRect().width);

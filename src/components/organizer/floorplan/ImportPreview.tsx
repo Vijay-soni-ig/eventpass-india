@@ -163,7 +163,7 @@ export function ImportPreview({ boxes, obstacles, picture, canvasWidth, canvasHe
         // Reachable by keyboard only when there is something to scroll.
         {...(zoom > 1 ? { tabIndex: 0, role: "group", "aria-label": "Zoomed preview, scroll to see the rest" } : {})}
       >
-        <svg viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} className={cn("block select-none", touchSelect && "touch-none")} style={{ width: `${zoom * 100}%` }} role="img" aria-label={label} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={endDrag}>
+        <svg viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} className={cn("block mx-auto select-none", touchSelect && "touch-none")} style={{ width: `calc(${zoom} * min(100%, (60vh - 2px) * ${canvasWidth / canvasHeight}))` }} role="img" aria-label={label} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={endDrag}>
           {picture && <image href={picture.url} x={picture.x} y={picture.y} width={picture.width} height={picture.height} opacity={0.55} preserveAspectRatio="none" />}
           {obstacles.map((b, i) => (
             <rect key={`existing-${i}`} transform={turned(b)} x={b.x} y={b.y} width={b.width} height={b.height} className={OBSTACLE} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />

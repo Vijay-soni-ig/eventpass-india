@@ -25,20 +25,24 @@ interface ImportGroupBarProps {
 /** What can be done to a group of stalls of an import at once. */
 export function ImportGroupBar({ count, ticked, existing, hasOwnValues, maxPrice, disabled, onTick, onNumber, onValues, onClear }: ImportGroupBarProps) {
   const [first, setFirst] = useState("");
-  const [stallType, setStallType] = useState<OwnValues["stallType"] | "">("");
+  const [stallType, setStallType] = useState<NonNullable<OwnValues["stallType"]> | "keep">("keep");
   const [price, setPrice] = useState("");
 
   const codes = numberInOrder(first, ticked);
   const priceValue = price.trim() === "" ? undefined : Number(price);
   const priceOk = priceValue === undefined || (Number.isFinite(priceValue) && priceValue >= 0 && priceValue <= maxPrice);
   const canNumber = !disabled && ticked > 0 && codes !== null;
-  const canApply = !disabled && ticked > existing && priceOk && (priceValue !== undefined || stallType !== "");
+  const canApply = !disabled && ticked > existing && priceOk && (priceValue !== undefined || stallType !== "keep");
 
   function applyNumbers() {
     if (canNumber && codes) onNumber(codes);
   }
   function applyValues() {
-    if (canApply) onValues({ ...(stallType ? { stallType } : {}), ...(priceValue !== undefined ? { price: priceValue } : {}) });
+    if (!canApply) return;
+    onValues({ ...(stallType !== "keep" ? { stallType } : {}), ...(priceValue !== undefined ? { price: priceValue } : {}) });
+    // The next group starts empty, so it does not get this one's values by accident.
+    setStallType("keep");
+    setPrice("");
   }
   // Enter applies the field it is pressed in; it must not submit the whole import.
   const onEnter = (apply: () => void) => (e: React.KeyboardEvent) => {
@@ -85,11 +89,12 @@ export function ImportGroupBar({ count, ticked, existing, hasOwnValues, maxPrice
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-28 flex-1 space-y-1.5">
             <Label htmlFor="import-group-type">Type</Label>
-            <Select value={stallType} onValueChange={(v) => setStallType(v as OwnValues["stallType"])}>
+            <Select value={stallType} onValueChange={(v) => setStallType(v as typeof stallType)}>
               <SelectTrigger id="import-group-type">
-                <SelectValue placeholder="Keep" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="keep">Keep</SelectItem>
                 <SelectItem value="premium">Premium</SelectItem>
                 <SelectItem value="standard">Standard</SelectItem>
                 <SelectItem value="basic">Basic</SelectItem>
