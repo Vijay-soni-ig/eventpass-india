@@ -350,7 +350,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         {selectedStall && (
           // In full screen the details stay on top of the map, at the bottom, instead of below it. From
           // landscape phones up they take the left corner, clear of the zoom buttons and overview on the right.
-          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2 group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[70dvh] sm:group-data-[full=true]/map:max-w-sm">
+          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2 group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm">
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
