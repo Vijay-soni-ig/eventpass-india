@@ -14,6 +14,9 @@ import { assignCodes, codeIssues, readingOrder, type CodeIssue } from "./vectorI
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
+import { ImportPreview, type PreviewBox } from "./ImportPreview";
+import { ImportGroupBar } from "./ImportGroupBar";
+import type { OwnValues } from "./importGroup";
 import { OcrPanel } from "./OcrPanel";
 import { visualBounds, type Obstacle } from "./floorPlanGeometry";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
@@ -33,6 +36,8 @@ const ISSUE_TEXT: Record<CodeIssue, string> = {
   duplicate: "Used twice in this file",
   exists: "Already used in this exhibition",
 };
+
+const TYPE_TEXT: Record<StallType, string> = { premium: "Premium", standard: "Standard", basic: "Basic", corner: "Corner", island: "Island" };
 
 type StallType = DrawnStallInput["stallType"];
 
@@ -114,6 +119,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
   const [readingNumbers, setReadingNumbers] = useState(false);
   const [useAsBackground, setUseAsBackground] = useState(false);
+  // Stalls picked as a group (dragged over on the preview), to change together.
+  const [group, setGroup] = useState<ReadonlySet<string>>(new Set());
+  // Stalls with a type or price of their own, instead of the ones for all.
+  const [ownValues, setOwnValues] = useState<Record<string, OwnValues>>({});
   // Stalls of the file that are already on this plan stay where they are unless the organizer wants the file's positions.
   const [moveExisting, setMoveExisting] = useState(false);
   // Existing stalls given to boxes without a number, by box. Fixed when the option is ticked, so correcting or unticking
@@ -222,6 +231,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
             ? "Nothing to import: the ticked stalls are already on this plan. To use the file's positions, tick the option to move them."
             : counts.create === 0
               ? null // Existing stalls keep their own price.
+              : included.every((r) => r.action.kind !== "new" || ownValues[r.id]?.price !== undefined)
+                ? null // Every new stall was given its own price.
               : !Number.isFinite(priceValue) || priceValue < 0
                 ? "Enter a price (0 or more) for the imported stalls."
                 : priceValue > MAX_PRICE
@@ -260,6 +271,38 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
       return next;
     });
   }
+  const groupRows = rows.filter((r) => group.has(r.id));
+  const groupTicked = groupRows.filter((r) => r.include);
+  function selectGroup(ids: string[], mode: "replace" | "add" | "toggle") {
+    setGroup((current) => {
+      if (mode === "replace") return new Set(ids);
+      const next = new Set(current);
+      ids.forEach((id) => (mode === "toggle" && next.has(id) ? next.delete(id) : next.add(id)));
+      return next;
+    });
+  }
+  function tickGroup(include: boolean) {
+    setExcluded((current) => {
+      const next = new Set(current);
+      groupRows.forEach((r) => (include ? next.delete(r.id) : next.add(r.id)));
+      return next;
+    });
+  }
+  function numberGroup(codes: string[]) {
+    const ids = new Set(groupTicked.map((r) => r.id));
+    const ordered = readingOrder(candidates.filter((c) => ids.has(c.id)));
+    setCodeEdits((current) => ({ ...current, ...Object.fromEntries(ordered.map((c, i) => [c.id, codes[i]])) }));
+  }
+  function setGroupValues(values: OwnValues | null) {
+    setOwnValues((current) => {
+      const next = { ...current };
+      for (const r of values ? groupTicked : groupRows) {
+        if (values) next[r.id] = { ...next[r.id], ...values };
+        else delete next[r.id];
+      }
+      return next;
+    });
+  }
   // Stalls whose code came from the file (or was read from the picture), as opposed to an automatic S-001.
   const labelled = useMemo(() => (entities ? new Set(assignLabels(candidates, entities).keys()) : new Set<string>()), [candidates, entities]);
   const review = useMemo(
@@ -275,6 +318,49 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   const withoutNumber = rows.filter((r) => r.include && !labelled.has(r.id) && !(r.id in codeEdits)).length;
   const newToFix = filter?.kind !== "fix" || Array.from(issues.keys()).some((id) => !filter.ids.has(id));
   const shownRows = filter ? rows.filter((r) => filter.ids.has(r.id)) : rows;
+  const previewBoxes: PreviewBox[] = rows.map(({ id, code, x, y, width, height, rotation, include, action }) => ({
+    id,
+    code,
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    state: !include
+      ? "out"
+      : issues.has(id)
+        ? "fix"
+        : action.kind === "stay"
+          ? "stay"
+          : filter?.kind === "check" && toCheck.has(id)
+            ? "check"
+            : action.kind === "new"
+              ? "new"
+              : "existing",
+  }));
+  const obstacles = useMemo(() => [...staying, ...elementBoxes], [staying, elementBoxes]);
+  const previewPicture = useMemo(() => {
+    if (!previewUrl || !parsedMeta.frame) return null;
+    const width = parsedMeta.frame.width * fitted.scale;
+    const height = parsedMeta.frame.height * fitted.scale;
+    const whole = { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2, width, height };
+    const { x, y, width: w, height: h } = placement ? placeBox(whole, placement) : whole;
+    return { url: previewUrl, x, y, width: w, height: h };
+  }, [previewUrl, parsedMeta.frame, fitted.scale, canvasWidth, canvasHeight, placement]);
+
+  // Clicking a box on the preview brings its row into view, ready to be renamed. A new object each time, so the same box can be clicked again.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<{ id: string } | null>(null);
+  function showInList(id: string) {
+    if (filter && !filter.ids.has(id)) setFilter(null);
+    setPicked({ id });
+  }
+  useEffect(() => {
+    if (!picked) return;
+    const row = Array.from(listRef.current?.children ?? []).find((el) => (el as HTMLElement).dataset.row === picked.id);
+    row?.scrollIntoView({ block: "nearest" });
+    row?.querySelector<HTMLInputElement>("input[data-code]")?.focus({ preventScroll: true });
+  }, [picked]);
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
   function reset() {
@@ -297,6 +383,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     setUseAsBackground(false);
     setMoveExisting(false);
     setHandedOut(null);
+    setGroup(new Set());
+    setOwnValues({});
   }
 
   async function handleFile(file: File, page = 1) {
@@ -363,9 +451,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     onSubmit(
       included.filter((r) => r.action.kind === "new").map((r) => ({
         code: r.code.trim(),
-        stallType,
+        stallType: ownValues[r.id]?.stallType ?? stallType,
         size: typedSize?.kind === "label" ? typedSize.label : sizes.get(r.id),
-        price: priceValue,
+        price: ownValues[r.id]?.price ?? priceValue,
         x: r.x,
         y: r.y,
         width: r.width,
@@ -384,8 +472,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] max-sm:max-h-[90dvh] overflow-y-auto">
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <DialogContent className="max-w-5xl max-h-[90vh] max-sm:max-h-[90dvh] overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
@@ -526,7 +614,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                   {review.problems === 0 && review.autoNamed === 0 && counts.create + counts.place + counts.move > 0 ? ". Everything looks ready." : "."}
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <li className="text-muted-foreground">{review.ready} named from the plan</li>
+                  <li className="text-muted-foreground">{review.ready} named from the plan or by you</li>
                   {review.autoNamed > 0 && <li className="text-warning-ink">{review.autoNamed} named automatically: check the numbers</li>}
                   {counts.place > 0 && <li className="text-muted-foreground">{counts.place} from your stall list, keeping price, type, size and bookings</li>}
                   {counts.stay > 0 && <li className="text-muted-foreground">{counts.stay} already on this plan, not moved</li>}
@@ -570,79 +658,23 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                 )}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Preview</Label>
-                  <svg
-                    viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
-                    className="w-full rounded-lg border border-border bg-muted/30"
-                    role="img"
-                    aria-label={`Preview of ${included.length} stalls to import`}
-                  >
-                    {previewUrl && parsedMeta.frame && (() => {
-                      const picture = {
-                        x: (canvasWidth - parsedMeta.frame.width * fitted.scale) / 2,
-                        y: (canvasHeight - parsedMeta.frame.height * fitted.scale) / 2,
-                        width: parsedMeta.frame.width * fitted.scale,
-                        height: parsedMeta.frame.height * fitted.scale,
-                      };
-                      const shown = placement ? placeBox(picture, placement) : picture;
-                      return <image href={previewUrl} x={shown.x} y={shown.y} width={shown.width} height={shown.height} opacity={0.55} preserveAspectRatio="none" />;
-                    })()}
-                    {[...staying, ...elementBoxes].map((b, i) => (
-                      <rect key={`existing-${i}`} transform={b.rotation ? `rotate(${b.rotation} ${b.x + b.width / 2} ${b.y + b.height / 2})` : undefined} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
-                    ))}
-                    {rows.map((r) => (
-                      <rect
-                        key={r.id}
-                        x={r.x}
-                        y={r.y}
-                        width={r.width}
-                        height={r.height}
-                        transform={r.rotation ? `rotate(${r.rotation} ${r.x + r.width / 2} ${r.y + r.height / 2})` : undefined}
-                        onClick={() => setIncluded(r.id, !r.include)}
-                        onMouseEnter={() => setHovered(r.id)}
-                        onMouseLeave={() => setHovered((current) => (current === r.id ? null : current))}
-                        aria-hidden="true"
-                        className={cn(
-                          "stroke-1 cursor-pointer hover:stroke-2",
-                          hovered === r.id && "stroke-[3]",
-                          !r.include
-                            ? "fill-transparent stroke-muted-foreground/40"
-                            : issues.has(r.id)
-                              ? "fill-destructive/30 stroke-destructive"
-                              : r.action.kind === "stay"
-                                ? "fill-muted-foreground/10 stroke-muted-foreground"
-                                : filter?.kind === "check" && toCheck.has(r.id)
-                                ? "fill-warning/30 stroke-warning"
-                                : "fill-primary/20 stroke-primary"
-                        )}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    ))}
-                    {previewUrl &&
-                      rows
-                        .filter((r) => r.include && r.code && Math.min(r.width, r.height) >= 12)
-                        .map((r) => (
-                          <text
-                            key={r.id}
-                            x={r.x + r.width / 2}
-                            y={r.y + r.height / 2}
-                            fontSize={Math.min(16, Math.max(6, Math.min(r.width, r.height) * 0.4))}
-                            textAnchor="middle"
-                            dominantBaseline="central"
-                            className="fill-foreground font-medium pointer-events-none"
-                            paintOrder="stroke"
-                            stroke="hsl(var(--background))"
-                            strokeWidth={2}
-                          >
-                            {r.code}
-                          </text>
-                        ))}
-                  </svg>
+              <div className="grid gap-4 md:grid-cols-5">
+                <div className="space-y-1.5 md:col-span-3">
+                  <ImportPreview
+                    boxes={previewBoxes}
+                    obstacles={obstacles}
+                    picture={previewPicture}
+                    canvasWidth={canvasWidth}
+                    canvasHeight={canvasHeight}
+                    label={`Preview of ${included.length} stalls to import`}
+                    hovered={hovered}
+                    onHover={setHovered}
+                    onPick={showInList}
+                    group={group}
+                    onSelect={selectGroup}
+                  />
                   <p className="text-xs text-muted-foreground">
-                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to tick or untick it. Existing stalls on the plan may overlap them; drag to
-                    adjust afterwards.
+                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to find it in the list, where you can rename it or leave it out. Drag over several to change them together.
                   </p>
                   {placement && (
                     <p className="text-xs text-muted-foreground" role="status">
@@ -670,10 +702,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 md:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label>Stalls</Label>
                     <div className="flex flex-wrap gap-1">
+                      <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" disabled={shownRows.length === 0} onClick={() => selectGroup(shownRows.map((r) => r.id), "replace")}>
+                        Group all shown
+                      </Button>
                       <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" onClick={() => {
                           setExcluded(new Set());
                           setAutoUnticked(new Set());
@@ -690,15 +725,31 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                       )}
                     </div>
                   </div>
+                  {groupRows.length > 0 && (
+                    <ImportGroupBar
+                      count={groupRows.length}
+                      ticked={groupTicked.length}
+                      existing={groupTicked.filter((r) => r.action.kind !== "new" && r.action.kind !== "elsewhere").length}
+                      hasOwnValues={groupRows.some((r) => r.id in ownValues)}
+                      maxPrice={MAX_PRICE}
+                      disabled={pending || readingNumbers}
+                      onTick={tickGroup}
+                      onNumber={numberGroup}
+                      onValues={setGroupValues}
+                      onClear={() => setGroup(new Set())}
+                    />
+                  )}
                   {/* "relative" keeps the tick boxes' hidden inputs inside this list; without it they stretch the whole dialog. */}
-                  <div className="relative sm:max-h-72 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                  <div ref={listRef} className="relative sm:max-h-96 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
                     {filter && shownRows.length === 0 && <p className="p-3 text-xs text-muted-foreground">Nothing left to check.</p>}
                     {shownRows.map((r) => {
                       const issue = r.include ? issues.get(r.id) : undefined;
                       return (
                         <div
                           key={r.id}
-                          className={cn("flex items-center gap-2 p-2", hovered === r.id && "bg-muted")}
+                          data-row={r.id}
+                          // On a phone the row must clear the Create button that stays on screen.
+                          className={cn("flex items-center gap-2 p-2 max-sm:scroll-mb-28", group.has(r.id) && "bg-primary/10", hovered === r.id && "bg-muted")}
                           onMouseEnter={() => setHovered(r.id)}
                           onMouseLeave={() => setHovered((current) => (current === r.id ? null : current))}
                           onFocus={() => setHovered(r.id)}
@@ -707,26 +758,29 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                           <Checkbox
                             checked={r.include}
                             aria-label={`Import stall ${r.code || "without a code"}`}
-                            onCheckedChange={(checked) =>
-                              setExcluded((current) => {
-                                const next = new Set(current);
-                                if (checked) next.delete(r.id);
-                                else next.add(r.id);
-                                return next;
-                              })
-                            }
+                            onCheckedChange={(checked) => setIncluded(r.id, checked === true)}
                           />
                           <Input
+                            data-code
                             value={r.code}
                             maxLength={80}
                             aria-label="Stall code"
                             aria-invalid={!!issue}
                             className={cn("h-8 flex-1", issue && "border-destructive")}
                             onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
+                            // Enter ends the renaming; it must not create the whole import.
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") e.preventDefault();
+                            }}
                           />
                           {issue && <span className="text-xs text-destructive w-36 shrink-0">{issue === "exists" && r.action.kind === "elsewhere" && r.action.hall ? `Already used in ${r.action.hall}` : ISSUE_TEXT[issue]}</span>}
                           {!issue && r.include && r.action.kind !== "new" && (
                             <span className="text-xs text-muted-foreground w-36 shrink-0">{r.action.kind === "place" ? "Existing stall, placed here" : r.action.kind === "move" ? "Existing stall, moved here" : "Stays where it is"}</span>
+                          )}
+                          {!issue && r.include && r.action.kind === "new" && ownValues[r.id] && (
+                            <span className="text-xs text-muted-foreground w-36 shrink-0">
+                              {[ownValues[r.id].stallType && TYPE_TEXT[ownValues[r.id].stallType!], ownValues[r.id].price !== undefined && `₹${ownValues[r.id].price!.toLocaleString("en-IN")}`].filter(Boolean).join(", ")}
+                            </span>
                           )}
                           {!issue && !r.include && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
                         </div>

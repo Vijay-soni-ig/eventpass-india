@@ -882,8 +882,20 @@ test.describe("Floor plan", () => {
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
     await expect(preview.locator("image")).toHaveCount(1);
     await expect(preview.locator("text")).toHaveCount(8);
-    // Clicking a box on the preview unticks it; the bulk buttons tick and untick everything.
-    await preview.locator("rect").first().click();
+    // Clicking a box on the preview goes to that stall in the list, ready to be renamed; nothing is unticked by it.
+    const lastBox = preview.locator("rect").last();
+    await lastBox.click();
+    await expect(page.getByLabel("Stall code").last()).toBeFocused();
+    await page.keyboard.press("Enter"); // ends the renaming, does not create the import
+    await expect(page.getByText(/8 of 8 stalls selected/)).toBeVisible();
+    // The preview can be enlarged and put back.
+    const widthOf = () => preview.evaluate((svg) => svg.getBoundingClientRect().width);
+    const fitted = await widthOf();
+    await page.getByRole("button", { name: "Zoom in the preview" }).click();
+    await expect.poll(widthOf).toBeGreaterThan(fitted * 1.3);
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect.poll(async () => Math.abs((await widthOf()) - fitted)).toBeLessThan(2);
+    await page.getByRole("checkbox", { name: /^Import stall/ }).first().click();
     await expect(page.getByText(/7 of 8 stalls selected/)).toBeVisible();
     await page.getByRole("button", { name: "Untick all" }).click();
     await expect(page.getByText(/0 of 8 stalls selected/)).toBeVisible();
@@ -1113,6 +1125,46 @@ test.describe("Floor plan", () => {
     expect((await loadStalls(page, token)).filter((s) => (s.code ?? "").startsWith("E2E-U"))).toHaveLength(0);
   });
 
+  test("dragging over boxes in the import numbers and prices them together", async ({ page }) => {
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    let rects = "";
+    for (let i = 0; i < 6; i += 1) rects += `<rect x="${20 + (i % 3) * 120}" y="${20 + Math.floor(i / 3) * 90}" width="100" height="70" fill="none" stroke="black"/>`;
+    await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">${rects}</svg>`) });
+    await expect(page.getByLabel("Stall code")).toHaveCount(6);
+    await page.getByLabel("Code prefix").fill("E2E-G-");
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+
+    // Drag from above the first box of the top row to inside the last one.
+    const boxes = page.getByRole("img", { name: /Preview of 6 stalls to import/ }).locator("[data-box]");
+    await boxes.nth(0).scrollIntoViewIfNeeded();
+    const from = (await boxes.nth(0).boundingBox())!;
+    const to = (await boxes.nth(2).boundingBox())!;
+    await page.mouse.move(from.x + 3, from.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const group = page.getByRole("group", { name: "Selected group" });
+    await expect(group.getByText("Group of 3 stalls")).toBeVisible();
+
+    await group.getByLabel("Number them from").fill("E2E-G101");
+    await group.getByRole("button", { name: "Number in order" }).click();
+    await group.getByLabel("Price (\u20b9)").fill("9000");
+    await group.getByLabel("Price (\u20b9)").press("Enter"); // applies the price, does not create the stalls
+    await expect(page.getByRole("dialog").getByText("\u20b99,000")).toHaveCount(3);
+    await page.getByRole("button", { name: "Create 6 stalls" }).click();
+    await expect(page.getByRole("heading", { name: "6 stalls selected" })).toBeVisible({ timeout: 30_000 });
+
+    const { exhibition } = await api<{ exhibition: { stalls: Array<{ code: string | null; price: string | number }> } }>(page, token, "GET", BASE);
+    const prices = Object.fromEntries(exhibition.stalls.filter((s) => (s.code ?? "").startsWith("E2E-G")).map((s) => [s.code, Number(s.price)]));
+    expect(Object.keys(prices)).toHaveLength(6);
+    expect([prices["E2E-G101"], prices["E2E-G102"], prices["E2E-G103"]]).toEqual([9000, 9000, 9000]);
+    expect(Object.values(prices).filter((p) => p === 5000)).toHaveLength(3);
+    expect((await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`)).objects).toHaveLength(6);
+  });
+
   test("an import uses the stalls that exist again: placed, left alone or moved, and Undo puts them back", async ({ page }) => {
     const token = await login(page);
     const plan = await createDraft(page, token);
@@ -1227,10 +1279,12 @@ test.describe("Floor plan", () => {
       const box = await create.boundingBox();
       expect(box && box.height).toBeGreaterThanOrEqual(40);
 
-      // Touch: tap a box on the preview and a checkbox in the list.
+      // Touch: tap a box on the preview to reach that stall, and checkboxes in the list.
       const preview = page.getByRole("img", { name: /Preview of 12 stalls to import/ });
       await preview.scrollIntoViewIfNeeded();
       await preview.locator("rect").first().tap();
+      await expect(page.getByLabel("Stall code").first()).toBeFocused();
+      await page.getByRole("checkbox", { name: /Import stall E2E-M1$/ }).tap();
       await expect(page.getByText(/11 of 12 stalls selected/)).toBeVisible();
       await page.getByRole("checkbox", { name: /Import stall E2E-M2$/ }).tap();
       await expect(page.getByText(/10 of 12 stalls selected/)).toBeVisible();
