@@ -19,7 +19,7 @@ const REPORT_REASONS = [
 ] as const;
 
 /** A quiet "Report" link under a comment shown on an event page. Signed-out visitors are sent to sign in and come back. */
-export function ReportCommentButton({ feedbackId, returnTo }: { feedbackId: string; returnTo: string }) {
+export function ReportCommentButton({ feedbackId, author, returnTo }: { feedbackId: string; author: string; returnTo: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ export function ReportCommentButton({ feedbackId, returnTo }: { feedbackId: stri
   return (
     <>
       <Button type="button" variant="link" size="sm" className="h-auto gap-1.5 p-0 text-xs text-muted-foreground" onClick={start}>
-        <Flag className="h-3.5 w-3.5" aria-hidden="true" />Report
+        <Flag className="h-3.5 w-3.5" aria-hidden="true" />Report<span className="sr-only"> comment by {author}</span>
       </Button>
       <Dialog open={open} onOpenChange={(next) => !sending && setOpen(next)}>
         <DialogContent>

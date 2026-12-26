@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { getPublicEventPath } from "@/lib/publicUrls";
+import { RATING_WORDS } from "@/lib/ratingWords";
 import { useDecideCommentReport, usePlatformCommentReports, type ReportedComment } from "@/hooks/platform/usePlatformAdmin";
 
 const day = (value: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "No date");
@@ -47,7 +48,7 @@ export default function PlatformCommentReports() {
            <div key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:flex-row lg:items-start lg:justify-between">
              <div className="min-w-0 space-y-2">
                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                 <span className="inline-flex" role="img" aria-label={`${item.rating} out of 5 stars`}>
+                 <span className="inline-flex" role="img" aria-label={`${item.rating} out of 5 stars: ${RATING_WORDS[item.rating - 1]}`}>
                    {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={n <= item.rating ? "h-4 w-4 fill-warning text-warning" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />)}
                  </span>
                  <span className="text-sm font-medium">{item.author || "Attendee"}</span>

@@ -35,7 +35,7 @@ export function EventTestimonials({ testimonials, organizerName, returnTo }: { t
                 </div>
               )}
               <div className="mt-auto">
-                <ReportCommentButton feedbackId={item.id} returnTo={returnTo} />
+                <ReportCommentButton feedbackId={item.id} author={item.name ?? "Attendee"} returnTo={returnTo} />
               </div>
             </li>
           ))}

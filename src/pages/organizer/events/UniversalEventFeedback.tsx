@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Flag, MessageSquare, Star } from "lucide-react";
@@ -73,6 +73,16 @@ function ReplyEditor({ row, replyMax, saving, onSave }: { row: FeedbackRow; repl
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(row.reply ?? "");
   const fieldId = `feedback-reply-${row.id}`;
+  // After the editor closes (saved, removed or cancelled), focus goes back to the button that opened it.
+  const openButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false;
+      openButton.current?.focus();
+    }
+  }, [editing, row.reply]);
+  const close = () => { returnFocus.current = true; setEditing(false); };
   if (!editing) {
     return (
       <div className="mt-2 space-y-2">
@@ -82,7 +92,7 @@ function ReplyEditor({ row, replyMax, saving, onSave }: { row: FeedbackRow; repl
             <p className="mt-1 whitespace-pre-line break-words text-muted-foreground">{row.reply}</p>
           </div>
         )}
-        <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => { setText(row.reply ?? ""); setEditing(true); }}>
+        <Button ref={openButton} type="button" size="sm" variant="outline" disabled={saving} onClick={() => { setText(row.reply ?? ""); setEditing(true); }}>
           {row.reply ? "Edit reply" : "Reply"}
         </Button>
       </div>
@@ -94,11 +104,11 @@ function ReplyEditor({ row, replyMax, saving, onSave }: { row: FeedbackRow; repl
       <Textarea id={fieldId} rows={3} maxLength={replyMax} value={text} onChange={(event) => setText(event.target.value)} autoFocus />
       <p className="text-xs text-muted-foreground">Visitors see it under the comment while the comment is on the event page. {text.length}/{replyMax}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={saving || !text.trim() || text.trim() === (row.reply ?? "")} onClick={() => onSave(text.trim(), () => setEditing(false))}>
+        <Button type="button" size="sm" disabled={saving || !text.trim() || text.trim() === (row.reply ?? "")} onClick={() => onSave(text.trim(), close)}>
           {saving ? "Saving..." : "Save reply"}
         </Button>
-        {row.reply && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => onSave(null, () => setEditing(false))}>Remove reply</Button>}
-        <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+        {row.reply && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => onSave(null, close)}>Remove reply</Button>}
+        <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={close}>Cancel</Button>
       </div>
     </div>
   );
@@ -161,7 +171,7 @@ export default function UniversalEventFeedback() {
   const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
   const reminderLine = !data?.requestSent ? ""
     : data.reminderSent ? ` Reminder sent ${formatDateTime(data.reminderSent.at)} to ${people(data.reminderSent.recipients)} who hadn't answered.`
-      : data.enabled && data.reminderAt ? ` One reminder goes to people who haven't answered on ${formatDateTime(data.reminderAt)}.`
+      : data.enabled && data.reminderAt ? ` On ${formatDateTime(data.reminderAt)}, one reminder goes to people who haven't answered.`
         : "";
   const requestLine = !data ? null
     : data.requestSent ? `Sent ${formatDateTime(data.requestSent.at)} to ${people(data.requestSent.recipients)} who came.${reminderLine}`
@@ -289,7 +299,6 @@ export default function UniversalEventFeedback() {
                           )}
                           {canChange && row.comment && !row.removed && (
                             <ReplyEditor
-                              key={`${row.id}:${row.reply ?? ""}`}
                               row={row}
                               replyMax={data.replyMax}
                               saving={saveReply.isPending && saveReply.variables?.feedbackId === row.id}
