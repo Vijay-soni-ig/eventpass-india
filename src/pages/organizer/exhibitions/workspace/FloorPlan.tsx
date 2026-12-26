@@ -9,7 +9,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
-import { FloorPlanEditor } from "@/components/organizer/floorplan/FloorPlanEditor";
+import { FloorPlanEditor, type ReplaceBackground } from "@/components/organizer/floorplan/FloorPlanEditor";
 import { HallBar } from "@/components/organizer/floorplan/HallBar";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { useUploadFloorPlan } from "@/hooks/exhibitor/useExhibitions";
@@ -111,8 +111,9 @@ export default function FloorPlan() {
   const setTab = (view: FloorPlanView) => setParam("view", view);
   const [preparingEditor, setPreparingEditor] = useState(false);
 
-  const handleFloorPlanUpload = async (picked: File) => {
+  const handleFloorPlanUpload: ReplaceBackground = async (picked, options) => {
     setPreparingEditor(true);
+    let version: number | null = null;
     try {
       // A PDF is converted to an image here; only images are ever uploaded to the server.
       let file = picked;
@@ -136,10 +137,12 @@ export default function FloorPlan() {
       const existingDraft = latestPlans.find((plan) => plan.status === "draft");
 
       if (existingDraft) {
-        await updateDraftFloorPlan.mutateAsync({
+        const updated = await updateDraftFloorPlan.mutateAsync({
           expectedVersion: existingDraft.version,
           backgroundUrl: uploadedBackgroundUrl,
+          ...(options?.fit ? { backgroundFit: options.fit } : {}),
         });
+        version = updated.version;
       } else {
         const dimensions = await getFloorPlanCanvasSize(file);
         const name = nextDraftFloorPlanName(latestPlans.map((plan) => plan.name));
@@ -161,6 +164,7 @@ export default function FloorPlan() {
     } finally {
       setPreparingEditor(false);
     }
+    return version;
   };
 
   const handleStartBlank = () => {

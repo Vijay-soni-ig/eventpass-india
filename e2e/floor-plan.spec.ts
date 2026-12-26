@@ -139,6 +139,33 @@ function coverAndStallsPdf(): Buffer {
   return Buffer.from(pdf, "latin1");
 }
 
+/** A plan picture, 800 x 400: a clean line drawing of eight outlined boxes on white, in two rows. */
+function eightBoxesPng(): Buffer {
+  const png = new PNG({ width: 800, height: 400 });
+  png.data.fill(255);
+  const ink = (x: number, y: number) => {
+    const i = (y * 800 + x) * 4;
+    png.data[i] = png.data[i + 1] = png.data[i + 2] = 0;
+  };
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x0 = 60 + col * 180;
+      const y0 = 60 + row * 160;
+      for (let t = 0; t < 3; t += 1) {
+        for (let i = 0; i <= 140; i += 1) {
+          ink(x0 + i, y0 + t);
+          ink(x0 + i, y0 + 100 - t);
+        }
+        for (let j = 0; j <= 100; j += 1) {
+          ink(x0 + t, y0 + j);
+          ink(x0 + 140 - t, y0 + j);
+        }
+      }
+    }
+  }
+  return PNG.sync.write(png);
+}
+
 test.describe("Floor plan", () => {
   test("organizer places stalls, adds plan elements, uses undo/redo and publishes", async ({ page }) => {
     test.setTimeout(120_000);
@@ -751,32 +778,8 @@ test.describe("Floor plan", () => {
     await createDraft(page, token);
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
 
-    // A clean line drawing: eight outlined boxes on white, in two rows.
-    const png = new PNG({ width: 800, height: 400 });
-    png.data.fill(255);
-    const ink = (x: number, y: number) => {
-      const i = (y * 800 + x) * 4;
-      png.data[i] = png.data[i + 1] = png.data[i + 2] = 0;
-    };
-    for (let row = 0; row < 2; row += 1) {
-      for (let col = 0; col < 4; col += 1) {
-        const x0 = 60 + col * 180;
-        const y0 = 60 + row * 160;
-        for (let t = 0; t < 3; t += 1) {
-          for (let i = 0; i <= 140; i += 1) {
-            ink(x0 + i, y0 + t);
-            ink(x0 + i, y0 + 100 - t);
-          }
-          for (let j = 0; j <= 100; j += 1) {
-            ink(x0 + t, y0 + j);
-            ink(x0 + 140 - t, y0 + j);
-          }
-        }
-      }
-    }
-
     await page.getByRole("button", { name: "Import plan file" }).click();
-    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: PNG.sync.write(png) });
+    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: eightBoxesPng() });
     await expect(page.getByLabel("Stall code")).toHaveCount(8);
     // A picture has one layer, so there is nothing to choose; its numbers are read without being asked.
     await expect(page.getByText("Which layers hold the stalls?")).toHaveCount(0);
@@ -801,6 +804,36 @@ test.describe("Floor plan", () => {
     // A small picture (this one is 800 px wide) is flagged: printed numbers on it are often too small to read.
     await expect(page.getByText(/This picture is small \(800 x 400 px\)/)).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
+  });
+
+  test("an imported picture can become the plan background, and Undo still takes the stalls back", async ({ page }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const plan = await createDraft(page, token);
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
+    await page.getByRole("button", { name: "Import plan file" }).click();
+    await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: eightBoxesPng() });
+    await expect(page.getByLabel("Stall code")).toHaveCount(8);
+    const background = page.getByRole("checkbox", { name: "Also use this picture as the plan background" });
+    await expect(background).not.toBeChecked(); // uploading the picture is the organizer's choice
+    await background.click();
+    await page.getByLabel("Code prefix").fill("E2E-BG-");
+    await page.getByLabel("Price for all (\u20b9)").fill("5000");
+    // Create waits until the automatic number reading has ended.
+    const create = page.getByRole("button", { name: "Create 8 stalls" });
+    await expect(create).toBeEnabled({ timeout: 60_000 });
+    await create.click();
+    await expect(page.getByRole("heading", { name: "8 stalls selected" })).toBeVisible({ timeout: 30_000 });
+
+    type Detail = { floorPlan: { backgroundUrl: string | null }; objects: unknown[] };
+    const detail = await api<Detail>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(detail.floorPlan.backgroundUrl).toBeTruthy();
+    expect(detail.objects).toHaveLength(8);
+
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByText("Undone: 8 stalls removed.")).toBeVisible();
+    const after = await api<Detail>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
+    expect(after.objects).toHaveLength(0);
   });
 
   test("a PDF plan is read from its drawing: exact stalls and the printed numbers as codes", async ({ page }) => {

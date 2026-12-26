@@ -81,14 +81,14 @@ import {
 } from "@/hooks/organizer/useFloorPlanLayout";
 import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStallsDialog";
 import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
-import { ImportVectorDialog } from "./ImportVectorDialog";
+import { ImportVectorDialog, type ImportOptions } from "./ImportVectorDialog";
 import { BackgroundPanel } from "./BackgroundPanel";
 import { ScalePanel } from "./ScalePanel";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { buildClipboard, loadClipboard, planPaste, saveClipboard, type StallClipboard } from "./stallClipboard";
 import { formatArea, readScale, sizeLabelFromScale, stallAreaSqm } from "@/lib/planScale";
 import { useBackgroundSettings } from "./useBackgroundSettings";
-import { FloorPlanBackground } from "@/components/floorplan/FloorPlanBackground";
+import { FloorPlanBackground, type BackgroundFit } from "@/components/floorplan/FloorPlanBackground";
 import { ElementPalette } from "./ElementPalette";
 import { ElementPanel } from "./ElementPanel";
 import { MobileElementList } from "./MobileElementList";
@@ -126,7 +126,7 @@ interface FloorPlanEditorProps {
   stalls: Stall[];
   canEdit: boolean;
   /** Uploads a new background image onto the draft; omitted when the user cannot manage stalls. */
-  onReplaceBackground?: (file: File) => void;
+  onReplaceBackground?: ReplaceBackground;
   replacingBackground?: boolean;
   /** Whether the user may create stalls (enables "Generate stalls"). */
   canManageStalls?: boolean;
@@ -310,6 +310,9 @@ function arrowDelta(key: string, shiftKey: boolean): { dx: number; dy: number } 
   return null;
 }
 
+/** Uploads a picture and makes it the plan background; resolves to the new plan version, or null when it failed (already reported). */
+export type ReplaceBackground = (file: File, options?: { fit?: BackgroundFit }) => Promise<number | null>;
+
 function FloorPlanCanvasEditor({
   exhibitionId,
   plan,
@@ -337,7 +340,7 @@ function FloorPlanCanvasEditor({
   liveStallIds: ReadonlySet<string>;
   allStallCodes?: string[];
   stallsInOtherHalls: number;
-  onReplaceBackground?: (file: File) => void;
+  onReplaceBackground?: ReplaceBackground;
   replacingBackground?: boolean;
 }) {
   const isMobile = useIsMobile();
@@ -353,6 +356,7 @@ function FloorPlanCanvasEditor({
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [importingBackground, setImportingBackground] = useState(false);
   // "Draw stall" mode: drag a rectangle on the plan (e.g. over the uploaded image) to create a stall there.
   const [drawMode, setDrawMode] = useState(false);
   const [drawRect, setDrawRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -787,7 +791,15 @@ function FloorPlanCanvasEditor({
     );
   }
 
-  function handleImportSubmit(stalls: DrawnStallInput[]) {
+  async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture }: ImportOptions) {
+    // The background goes first: Undo works only while the plan is as the import left it. A failed upload has
+    // already been reported, and the stalls are still worth creating.
+    if (picture && onReplaceBackground) {
+      setImportingBackground(true);
+      const version = await onReplaceBackground(picture, { fit: "contain" });
+      if (version !== null) versionRef.current = Math.max(versionRef.current, version);
+      setImportingBackground(false);
+    }
     drawStalls.mutate(
       { expectedVersion: versionRef.current, stalls },
       {
@@ -1320,7 +1332,7 @@ function FloorPlanCanvasEditor({
                 plan={plan}
                 editable={editable}
                 settings={background}
-                onUpload={editable ? onReplaceBackground : undefined}
+                onUpload={editable && onReplaceBackground ? (file) => void onReplaceBackground(file) : undefined}
                 uploading={replacingBackground}
               />
               <ScalePanel
@@ -1923,14 +1935,16 @@ function FloorPlanCanvasEditor({
         <ImportVectorDialog
           open
           onOpenChange={(open) => {
-            if (!open && !drawStalls.isPending) setImportOpen(false);
+            if (!open && !drawStalls.isPending && !importingBackground) setImportOpen(false);
           }}
           existingCodes={existingCodes}
           existingBoxes={localObjects}
           canvasWidth={canvasWidth}
           canvasHeight={canvasHeight}
-          pending={drawStalls.isPending}
-          onSubmit={handleImportSubmit}
+          pending={drawStalls.isPending || importingBackground}
+          canSetBackground={!!onReplaceBackground}
+          hasBackground={!!plan.backgroundUrl}
+          onSubmit={(created, options) => void handleImportSubmit(created, options)}
         />
       )}
 
