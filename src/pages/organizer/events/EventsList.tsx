@@ -155,7 +155,7 @@ export default function EventsList() {
             {event.feedback && (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="event-list-feedback">
                 {event.feedback.count > 0 && event.feedback.average !== null && (
-                  <Link to={"/organizer/events/" + event.id + "/feedback"} className="inline-flex items-center gap-1.5 hover:text-primary hover:underline">
+                  <Link to={`/organizer/events/${event.id}/feedback`} className="inline-flex items-center gap-1.5 hover:text-primary hover:underline">
                     <Star className="h-3.5 w-3.5 shrink-0 fill-warning text-warning" aria-hidden="true" />
                     <span className="sr-only">Feedback for {event.title}: rated {event.feedback.average.toFixed(1)} out of 5 from {event.feedback.count} {event.feedback.count === 1 ? "answer" : "answers"}</span>
                     <span aria-hidden="true"><span className="font-medium">{event.feedback.average.toFixed(1)}</span> <span className="text-muted-foreground">· {event.feedback.count} {event.feedback.count === 1 ? "answer" : "answers"}</span></span>
@@ -165,7 +165,7 @@ export default function EventsList() {
                   <span className="text-xs font-medium text-warning-ink">Low rating</span>
                 )}
                 {event.feedback.openReports > 0 && (
-                  <Link to={"/organizer/events/" + event.id + "/feedback"} className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink hover:underline">
+                  <Link to={`/organizer/events/${event.id}/feedback`} className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink hover:underline">
                     <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {event.feedback.openReports === 1 ? "1 comment report waiting" : `${event.feedback.openReports} comment reports waiting`}
                     <span className="sr-only"> on {event.title}</span>
