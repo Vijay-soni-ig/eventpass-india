@@ -6,17 +6,15 @@ import { useMemo, useSyncExternalStore } from "react";
  */
 
 const PREFIX = "myRoute:";
+/** The stops already visited: kept on the phone in hand only, as that is the one being walked with. */
+const VISITED_PREFIX = "myRouteVisited:";
 /** Enough for a full day at a show; stops anyone filling storage by accident. */
 export const MAX_ROUTE_STOPS = 30;
 const listeners = new Set<() => void>();
 
-function keyOf(exhibitionId: string) {
-  return `${PREFIX}${exhibitionId}`;
-}
-
-function readRaw(exhibitionId: string): string {
+function readRaw(exhibitionId: string, prefix = PREFIX): string {
   try {
-    return window.localStorage.getItem(keyOf(exhibitionId)) ?? "";
+    return window.localStorage.getItem(prefix + exhibitionId) ?? "";
   } catch {
     return "";
   }
@@ -37,14 +35,31 @@ export function readRoute(exhibitionId: string): string[] {
   return parseRoute(readRaw(exhibitionId));
 }
 
-export function writeRoute(exhibitionId: string, stallIds: string[]) {
-  const next = [...new Set(stallIds)].slice(0, MAX_ROUTE_STOPS);
+function store(key: string, stallIds: string[]) {
   try {
-    if (next.length === 0) window.localStorage.removeItem(keyOf(exhibitionId));
-    else window.localStorage.setItem(keyOf(exhibitionId), JSON.stringify(next));
+    if (stallIds.length === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(stallIds));
   } catch {
     // Storage blocked (private mode): the route is simply not kept; nothing else breaks.
   }
+}
+
+export function writeRoute(exhibitionId: string, stallIds: string[]) {
+  const next = [...new Set(stallIds)].slice(0, MAX_ROUTE_STOPS);
+  store(PREFIX + exhibitionId, next);
+  // A stop taken off the route and added again is one to visit again.
+  store(VISITED_PREFIX + exhibitionId, readVisited(exhibitionId).filter((id) => next.includes(id)));
+  listeners.forEach((listener) => listener());
+}
+
+export function readVisited(exhibitionId: string): string[] {
+  return parseRoute(readRaw(exhibitionId, VISITED_PREFIX));
+}
+
+/** Ticks a stop of the route off, or puts it back to be visited. */
+export function setVisited(exhibitionId: string, stallId: string, visited: boolean) {
+  const others = readVisited(exhibitionId).filter((id) => id !== stallId);
+  store(VISITED_PREFIX + exhibitionId, visited && readRoute(exhibitionId).includes(stallId) ? [...others, stallId] : others);
   listeners.forEach((listener) => listener());
 }
 
@@ -66,6 +81,12 @@ function subscribe(listener: () => void) {
 /** The stalls on this visitor's route for an exhibition, updating when it changes (in this tab or another). */
 export function useMyRoute(exhibitionId: string | null | undefined): string[] {
   const raw = useSyncExternalStore(subscribe, () => (exhibitionId ? readRaw(exhibitionId) : ""), () => "");
+  return useMemo(() => parseRoute(raw), [raw]);
+}
+
+/** The stops of this visitor's route they have ticked off, updating like the route itself. */
+export function useVisited(exhibitionId: string | null | undefined): string[] {
+  const raw = useSyncExternalStore(subscribe, () => (exhibitionId ? readRaw(exhibitionId, VISITED_PREFIX) : ""), () => "");
   return useMemo(() => parseRoute(raw), [raw]);
 }
 

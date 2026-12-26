@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Download, MapPin, Milestone, Play, Share2, Square, X } from 'lucide-react';
+import { Building2, Check, Download, MapPin, Milestone, Play, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -37,7 +37,7 @@ import { WayfindingPanel, type Destination } from '@/components/floorplan/Wayfin
 import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
 import { useSellOutReplay } from '@/components/floorplan/useSellOutReplay';
 import { useHere, writeHere } from '@/lib/hereOnMap';
-import { MAX_ROUTE_STOPS, toggleRouteStop, useMyRoute, writeRoute } from '@/lib/myRoute';
+import { MAX_ROUTE_STOPS, setVisited, toggleRouteStop, useMyRoute, useVisited, writeRoute } from '@/lib/myRoute';
 
 interface PublishedFloorPlanProps {
   floorPlan: PublicFloorPlan;
@@ -96,6 +96,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   // The visitor's own route through the hall, kept in this browser.
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
+  const visitedIds = useVisited(routeKey);
+  const toVisit = useMemo(() => routeIds.filter((id) => !visitedIds.includes(id)), [routeIds, visitedIds]);
   // Where the visitor said they are, and what they asked the way to from there.
   const hereId = useHere(routeKey);
   const [destination, setDestination] = useState<Destination | null>(null);
@@ -108,7 +110,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   // Standing at the place already is no way to draw: the route keeps the map then.
   const directions = wayfinding?.directions && wayfinding.directions.points.length > 1 ? wayfinding.directions : null;
   const wayRef = useRef<HTMLElement | null>(null);
-  const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS, wayfinding?.here?.place ?? null);
+  const planned = usePlannedRoute(floorPlan, visitor ? toVisit : NO_STOPS, wayfinding?.here?.place ?? null);
   // One line at a time on the map: the way asked for, else the route.
   const line = directions?.canvasPoints ?? planned?.canvasPoints ?? [];
   const goalId = wayfinding?.directions?.place.id ?? null;
@@ -360,7 +362,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     disabled={!(isAvailable || stall.exhibitor) || !visible}
                     aria-label={
                       visitor
-                        ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}${planned?.numberOf.has(stall.id) ? `, stop ${planned.numberOf.get(stall.id)} on my route` : ""}`
+                        ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}${planned?.numberOf.has(stall.id) ? `, stop ${planned.numberOf.get(stall.id)} on my route` : visitedIds.includes(stall.id) ? ", visited" : ""}`
                         : stallAriaLabel(stall, isAvailable)
                     }
                     aria-pressed={selectedStall?.id === stall.id}
@@ -368,6 +370,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     {planned?.numberOf.has(stall.id) && (
                       <span className="absolute -left-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground" aria-hidden="true">
                         {planned.numberOf.get(stall.id)}
+                      </span>
+                    )}
+                    {visitedIds.includes(stall.id) && (
+                      <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-success text-card" aria-hidden="true">
+                        <Check className="h-3 w-3" />
                       </span>
                     )}
                     {object.labelVisible && (
@@ -423,7 +430,15 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         {routeKey && (
           <MyRoutePanel
             planned={planned}
-            elsewhereOnly={planned ? 0 : routeIds.length}
+            visited={visitedIds.flatMap((id) => floorPlan.objects.find((o) => o.stallId === id)?.stall ?? [])}
+            elsewhere={planned?.elsewhere ?? toVisit.length}
+            progress={{ done: routeIds.length - toVisit.length, total: routeIds.length }}
+            onVisitedChange={(stallId, visited) => {
+              setVisited(routeKey, stallId, visited);
+              // Ticked at the stall: the walk to the rest starts there.
+              if (visited) writeHere(routeKey, stallId);
+            }}
+            onDirections={directionsTo}
             onRemove={(stallId) => toggleRouteStop(routeKey, stallId)}
             onClear={() => writeRoute(routeKey, [])}
             onWalk={canUseWebGL() && !directions ? walkLine : undefined}

@@ -88,7 +88,7 @@ export const WayfindingPanel = forwardRef<HTMLElement, WayfindingPanelProps>(fun
         )}
       </div>
 
-      {otherHall && <p className="text-sm text-muted-foreground">You are in {otherHall}. Walk over to this hall first; the way below starts at its entrance.</p>}
+      {otherHall && <p className="text-sm text-muted-foreground">You are in {otherHall}. Walk over to this hall first; directions here start at its entrance.</p>}
 
       {/* Read out when the way changes, wherever it was asked for. */}
       <div aria-live="polite" className="space-y-3 empty:hidden">

@@ -1,5 +1,8 @@
-import { Footprints, X } from "lucide-react";
+import { useRef } from "react";
+import { Footprints, Milestone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import type { RouteOnPlan } from "./usePlannedRoute";
 import { roundMetres } from "@/components/floorplan/walk/directions";
@@ -12,91 +15,160 @@ function minutes(metres: number): number {
 const label = (stall: PublicStallSummary) => stall.code ?? stall.id.slice(0, 6);
 
 interface MyRoutePanelProps {
+  /** The walk to the stops of this hall still to visit; null when there are none. */
   planned: RouteOnPlan | null;
-  /** Route stalls in other halls, shown as a note when this hall has none of them. */
-  elsewhereOnly?: number;
+  /** Stops of this hall ticked off, the latest last. */
+  visited: PublicStallSummary[];
+  /** Stops still to visit in other halls. */
+  elsewhere: number;
+  /** Every stop of the route, in all halls, and how many of them are ticked off. */
+  progress: { done: number; total: number };
+  onVisitedChange: (stallId: string, visited: boolean) => void;
   onRemove: (stallId: string) => void;
   onClear: () => void;
+  onDirections: (stall: PublicStallSummary) => void;
   /** Walk the route at eye height in the 3D hall (only where 3D can be drawn). */
   onWalk?: () => void;
 }
 
-/** The visitor's stops in this hall, in the order that makes the shortest walk from where they are (the entrance until they say). */
-export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, onWalk }: MyRoutePanelProps) {
-  if (!planned && elsewhereOnly === 0) return null;
-  if (!planned) {
-    return (
-      <section aria-label="My route" className="space-y-3 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold">My route</h4>
-          <Button type="button" size="sm" variant="ghost" onClick={onClear}>
-            Clear
-          </Button>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Your {elsewhereOnly === 1 ? "stop is" : `${elsewhereOnly} stops are`} in another hall. Choose that hall above to see the walk.
-        </p>
-      </section>
-    );
-  }
+/**
+ * The visitor's stops in this hall, in the order that makes the shortest walk from where they are (the entrance until
+ * they say). Stops are ticked off as they are visited, and the walk to the rest follows.
+ */
+export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedChange, onRemove, onClear, onDirections, onWalk }: MyRoutePanelProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  if (progress.total === 0) return null;
+  const { route, stops, unreachable } = planned ?? { route: null, stops: [], unreachable: [] };
+  const allDone = progress.done === progress.total;
+  const stopName = (stall: PublicStallSummary) => (
+    <div className="min-w-0 flex-1">
+      <p className="truncate font-mono font-semibold">{label(stall)}</p>
+      {stall.exhibitor?.name && <p className="truncate text-sm text-muted-foreground">{stall.exhibitor.name}</p>}
+    </div>
+  );
+  const tick = (stall: PublicStallSummary, done: boolean) => (
+    // The padding makes the small box easy to hit with a thumb.
+    <label className="-m-3 flex shrink-0 cursor-pointer p-3">
+      <Checkbox
+        checked={done}
+        data-stop={stall.id}
+        aria-label={`Visited stall ${label(stall)}`}
+        onCheckedChange={() => {
+          onVisitedChange(stall.id, !done);
+          // The stop moves to the other list; keep a keyboard user on it.
+          window.requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(stall.id)}"]`)?.focus({ preventScroll: true }));
+        }}
+      />
+    </label>
+  );
+  const removeButton = (stall: PublicStallSummary) => (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="-mr-2 h-8 w-8 shrink-0"
+      aria-label={`Remove stall ${label(stall)} from my route`}
+      onClick={() => onRemove(stall.id)}
+    >
+      <X className="h-4 w-4" />
+    </Button>
+  );
 
-  const { route, stops, elsewhere, unreachable } = planned;
   return (
-    <section aria-label="My route" className="space-y-3 rounded-xl border border-border bg-card p-4">
+    <section ref={sectionRef} aria-label="My route" className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">
-          My route · {stops.length} {stops.length === 1 ? "stop" : "stops"}
+          My route · {progress.total} {progress.total === 1 ? "stop" : "stops"}
         </h4>
         <Button type="button" size="sm" variant="ghost" onClick={onClear}>
           Clear
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        {route.metres > 0
-          ? `About ${minutes(route.metres)} min walk from ${planned.from} (${roundMetres(route.metres)} m), in the order that keeps the walk short.`
-          : "You are there already."}
-      </p>
-      <ol className="space-y-2">
-        {stops.map((stall, i) => (
-          <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
-            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground" aria-hidden="true">
-              {i + 1}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-mono font-semibold">{label(stall)}</p>
-              {stall.exhibitor?.name && <p className="truncate text-sm text-muted-foreground">{stall.exhibitor.name}</p>}
-            </div>
-            {/* The walk to this stop: from the start for the first, from the stop before for the rest. */}
-            <span className="shrink-0 text-xs text-muted-foreground">{route.legs[i] > 0 ? `${roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m` : "You are here"}</span>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="-mr-2 h-8 w-8 shrink-0"
-              aria-label={`Remove stall ${label(stall)} from my route`}
-              onClick={() => onRemove(stall.id)}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
-      </ol>
-      {unreachable.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          No aisle on the plan leads to {unreachable.map(label).join(", ")}, so {unreachable.length === 1 ? "it is" : "they are"} not in the walk.
+      {progress.done > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-sm" role="status">
+            {allDone ? "Every stop visited." : `${progress.done} of ${progress.total} visited`}
+          </p>
+          <Progress value={(progress.done / progress.total) * 100} className="h-1.5" aria-label="Stops visited" />
+        </div>
+      )}
+      {route && stops.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {route.metres > 0
+            ? `About ${minutes(route.metres)} min walk from ${planned?.from} (${roundMetres(route.metres)} m), in the order that keeps the walk short.`
+            : "You are there already."}
         </p>
       )}
-      {elsewhere > 0 && (
+      {!planned && elsewhere > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Your {progress.done > 0 ? "remaining " : ""}
+          {elsewhere === 1 ? "stop is" : `${elsewhere} stops are`} in another hall. Choose that hall above to see the walk.
+        </p>
+      )}
+      {stops.length > 0 && (
+        <ol className="space-y-2" aria-label="Stops to visit">
+          {stops.map((stall, i) => (
+            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
+              {tick(stall, false)}
+              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground" aria-hidden="true">
+                {i + 1}
+              </span>
+              {stopName(stall)}
+              {/* The walk to this stop: from the start for the first, from the stop before for the rest. */}
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {route && route.legs[i] > 0 ? `${roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m` : "You are here"}
+              </span>
+              {removeButton(stall)}
+            </li>
+          ))}
+        </ol>
+      )}
+      {unreachable.length > 0 && (
+        <>
+          <p className="text-xs text-muted-foreground">
+            No aisle on the plan leads to {unreachable.length === 1 ? "this stop, so it is" : "these stops, so they are"} not in the walk.
+          </p>
+          <ul className="space-y-2" aria-label="Stops not in the walk">
+            {unreachable.map((stall) => (
+              <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
+                {tick(stall, false)}
+                {stopName(stall)}
+                {removeButton(stall)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {planned && elsewhere > 0 && (
         <p className="text-xs text-muted-foreground">
           {elsewhere} more {elsewhere === 1 ? "stop is" : "stops are"} in another hall.
         </p>
       )}
-      {!planned.measured && <p className="text-xs text-muted-foreground">Distances are approximate because the plan has no measured scale.</p>}
-      {onWalk && route.points.length > 1 && (
-        <Button type="button" variant="outline" className="w-full gap-2" onClick={onWalk}>
-          <Footprints className="w-4 h-4" />
-          Walk my route in 3D
-        </Button>
+      {planned && stops.length > 0 && !planned.measured && <p className="text-xs text-muted-foreground">Distances are approximate because the plan has no measured scale.</p>}
+      {stops.length > 0 && (
+        <div className="grid gap-2 sm:grid-flow-col sm:auto-cols-fr">
+          <Button type="button" variant="outline" className="gap-2" onClick={() => onDirections(stops[0])}>
+            <Milestone className="h-4 w-4" aria-hidden="true" />
+            Directions to {label(stops[0])}
+          </Button>
+          {onWalk && route && route.points.length > 1 && (
+            <Button type="button" variant="outline" className="gap-2" onClick={onWalk}>
+              <Footprints className="h-4 w-4" aria-hidden="true" />
+              Walk my route in 3D
+            </Button>
+          )}
+        </div>
+      )}
+      {visited.length > 0 && (
+        <ul className="space-y-2" aria-label="Stops visited">
+          {visited.map((stall) => (
+            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 p-3">
+              {tick(stall, true)}
+              {stopName(stall)}
+              {removeButton(stall)}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
