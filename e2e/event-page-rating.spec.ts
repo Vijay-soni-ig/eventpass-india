@@ -94,3 +94,27 @@ test("a public rating shows under the title and in the page's structured data", 
   const structured = JSON.parse(await page.locator('script[data-structured-data="event-details"]').textContent() ?? "{}");
   expect(structured.aggregateRating).toMatchObject({ ratingValue: 4.6, ratingCount: 128 });
 });
+
+test("an organizer's profile shows their rating across events, and nothing without one", async ({ page }) => {
+  const organizer = {
+    id: "o-e2e-rating", name: "Pune Makers", slug: "e2e-pune-makers", description: null, logoUrl: null, coverImageUrl: null, website: null,
+    city: "Pune", state: "Maharashtra", country: "India", publicEmail: null, publicPhone: null, kycStatus: "pending", createdAt: "2025-01-01T00:00:00Z",
+    socialLinks: [], _count: { follows: 21, events: 4 }, rating: { average: 4.5, count: 340, events: 3 } as null | { average: number; count: number; events: number },
+  };
+  await page.route("**/api/public/organizers/e2e-pune-makers**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/events")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events: [], exhibitions: [], total: 0, page: 1, pageSize: 20 }) });
+    if (path.endsWith("/gallery")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ organizer }) });
+  });
+
+  await page.goto("/organizers/e2e-pune-makers");
+  const rating = page.getByTestId("organizer-rating");
+  await expect(rating).toContainText("4.5 from 340 ratings across 3 events");
+  await expect(rating.getByText("Rated 4.5 out of 5 by 340 people who went to 3 events")).toBeAttached();
+
+  organizer.rating = null;
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Pune Makers" })).toBeVisible();
+  await expect(page.getByTestId("organizer-rating")).toHaveCount(0);
+});

@@ -39,3 +39,15 @@ export function ratingLabel(rating: { average: number; count: number } | null | 
   const count = `${rating.count.toLocaleString("en-IN")} rating${rating.count === 1 ? "" : "s"}`;
   return { average, count, spoken: `Rated ${average} out of 5 by ${rating.count.toLocaleString("en-IN")} ${rating.count === 1 ? "person" : "people"} who went` };
 }
+
+/** "4.5" and "340 ratings across 3 events" for an organizer's profile, plus the spoken sentence. Null when there is none. */
+export function organizerRatingLabel(rating: { average: number; count: number; events: number } | null | undefined): { average: string; detail: string; spoken: string } | null {
+  const base = ratingLabel(rating);
+  if (!base || !rating) return null;
+  const events = rating.events > 1 ? ` across ${rating.events} events` : "";
+  return {
+    average: base.average,
+    detail: `${base.count}${events}`,
+    spoken: `Rated ${base.average} out of 5 by ${rating.count.toLocaleString("en-IN")} ${rating.count === 1 ? "person" : "people"} who went${rating.events > 1 ? ` to ${rating.events} events` : ""}`,
+  };
+}
