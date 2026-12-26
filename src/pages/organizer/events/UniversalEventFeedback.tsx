@@ -114,7 +114,7 @@ function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
       <CardContent className="space-y-6">
         {showDays && (
           <section aria-labelledby="trend-days-heading" className="space-y-2">
-            <h3 id="trend-days-heading" className="text-sm font-medium">By the day answers came in</h3>
+            <h4 id="trend-days-heading" className="text-sm font-medium">By the day answers came in</h4>
             <div aria-hidden="true">
               <ResponsiveContainer width="100%" height={160}>
                 <LineChart data={trend.overTime} margin={{ left: -24, right: 8, top: 8 }}>
@@ -122,7 +122,7 @@ function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
                   <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={dayLabel} minTickGap={24} interval="preserveStartEnd" />
                   <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} width={40} />
                   <Tooltip
-                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }}
+                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }}
                     labelFormatter={dayLabel}
                     formatter={(value, _name, item) => [`${Number(value).toFixed(1)} out of 5 · ${answersLabel((item.payload as { count: number }).count)}`, "Average"]}
                   />
@@ -139,7 +139,7 @@ function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
         )}
         {showTypes && (
           <section aria-labelledby="trend-types-heading" className="space-y-2">
-            <h3 id="trend-types-heading" className="text-sm font-medium">By ticket type</h3>
+            <h4 id="trend-types-heading" className="text-sm font-medium">By ticket type</h4>
             <ul className="space-y-3">
               {trend.byTicketType.map((type) => <AverageRow key={type.id} label={<span title={type.name}>{type.name}</span>} average={type.average} count={type.count} current />)}
             </ul>
@@ -148,7 +148,7 @@ function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
         )}
         {showDates && (
           <section aria-labelledby="trend-dates-heading" className="space-y-2">
-            <h3 id="trend-dates-heading" className="text-sm font-medium">Each date of this event</h3>
+            <h4 id="trend-dates-heading" className="text-sm font-medium">Each date of this event</h4>
             <ul className="space-y-3">
               {trend.seriesDates.map((date) => {
                 const when = date.startDate ? formatShortDate(date.startDate) : date.title;
