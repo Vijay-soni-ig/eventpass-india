@@ -869,6 +869,10 @@ test.describe("Floor plan", () => {
     // The same field takes one label for every stall instead.
     await page.locator("#import-size").fill("3x3 m");
     await expect(page.getByText('Every stall is labelled "3x3 m".')).toBeVisible();
+    // Choosing another file keeps what was typed.
+    await page.locator("#import-file").setInputFiles({ name: "plan-2.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+    await expect(page.getByText("plan-2.svg")).toBeVisible();
+    await expect(page.locator("#import-size")).toHaveValue("3x3 m");
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 

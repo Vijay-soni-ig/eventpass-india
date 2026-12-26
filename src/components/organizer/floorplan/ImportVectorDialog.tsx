@@ -141,19 +141,18 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   const problem = !entities
     ? null
-    : readingNumbers
-      ? "Wait until the stall numbers are read, or cancel the reading."
-      : included.length === 0
-        ? "Select at least one stall to import."
-        : included.length > MAX_IMPORT
-          ? `Import at most ${MAX_IMPORT} stalls at a time. Untick some or choose fewer layers.`
-          : issues.size > 0
-            ? `Fix ${issues.size} stall ${issues.size === 1 ? "code" : "codes"} marked in red.`
-            : !Number.isFinite(priceValue) || priceValue < 0
-              ? "Enter a price (0 or more) for the imported stalls."
-              : priceValue > MAX_PRICE
-                ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
-                : null;
+    : included.length === 0
+      ? "Select at least one stall to import."
+      : included.length > MAX_IMPORT
+        ? `Import at most ${MAX_IMPORT} stalls at a time. Untick some or choose fewer layers.`
+        : issues.size > 0
+          ? `Fix ${issues.size} stall ${issues.size === 1 ? "code" : "codes"} marked in red.`
+          : !Number.isFinite(priceValue) || priceValue < 0
+            ? "Enter a price (0 or more) for the imported stalls."
+            : priceValue > MAX_PRICE
+              ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
+              : null;
+
 
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
   function applyOcrLabels(labels: TextEntity[], notStalls: TextEntity[] = []) {
@@ -215,6 +214,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   async function handleFile(file: File, page = 1) {
     const id = ++requestId.current;
+    const hasTypedSize = size.trim() !== "" && !sizeIsFromFile;
     reset();
     setFileName(file.name);
     setParsing(true);
@@ -245,9 +245,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
       setParsedMeta({ source: parsed.source, frame: parsed.frame, imageFile: parsed.imageFile });
       setSkipped(parsed.skipped);
       setLayers([found[0].layer]);
-      // A file that states its units gives real stall sizes without asking.
+      // A file that states its units gives real stall sizes without asking, unless the organizer typed one.
       const side = typicalSideMetres(buildCandidates(parsed.entities).filter((c) => c.layer === found[0].layer), parsed.metresPerUnit);
-      if (side !== null) {
+      if (side !== null && !hasTypedSize) {
         setSize(String(side));
         setSizeFromFile(String(side));
         setUnitScale(parsed.metresPerUnit);
@@ -271,7 +271,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (problem || pending || !entities) return;
+    if (problem || pending || readingNumbers || !entities) return;
     onSubmit(
       included.map((r) => ({
         code: r.code.trim(),
@@ -607,8 +607,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
               )}
               {parsedMeta.source === "pdf" && (
                 <p className="text-xs text-muted-foreground">
-                  Stalls were read from the PDF's own drawing, so their positions and sizes are exact, and the text printed next to them is used for their codes. PDFs have no layers, so the
-                  groups above are the fill and outline colours used in the drawing: choose the colour your stalls share.
+                  Stalls were read from the PDF's own drawing, so their positions and sizes are exact, and the text printed next to them is used for their codes. {layerSummary.length > 1 &&
+                    " PDFs have no layers, so the groups above are the fill and outline colours used in the drawing: choose the colour your stalls share."}
                 </p>
               )}
               {parsedMeta.source === "image" && (
@@ -621,6 +621,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                 <p className="text-xs text-muted-foreground">
                   {inexact > 0 && `${inexact} shape${inexact === 1 ? " is" : "s are"} not clean rectangles, so their bounding box is used. `}
                   {skipped > 0 && `${skipped} element${skipped === 1 ? " was" : "s were"} skipped (circles, arcs, open or curved shapes, lines that do not close into a box, images, blocks nested more than four levels).`}
+                </p>
+              )}
+              {readingNumbers && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  You can create the stalls once their numbers are read, or cancel the reading.
                 </p>
               )}
               {problem && (
@@ -636,7 +641,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             <Button type="button" variant="outline" className="max-sm:flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending}>
+            <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending || readingNumbers}>
               <FileUp className="w-4 h-4 mr-1" />
               {pending ? "Creating..." : `Create ${included.length || ""} stalls`.replace("  ", " ")}
             </Button>
