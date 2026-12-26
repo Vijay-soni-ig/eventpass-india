@@ -7,7 +7,8 @@ import { elementMeta, elementText } from "@/components/floorplan/floorPlanElemen
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
 import { createThemeReader, mix, parseHex, type ThemeReader } from "./themeColours";
-import { computeHallInsights, viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
+import { viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
+import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
 
 /** "See it with my brand": the exhibitor's own name, logo and colours on one stall. `token` replays the view. */
@@ -195,15 +196,18 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     return next;
   }, [booths, preview, previewIndex, brandTint, theme, floorPlan]);
 
-  // The walk from the entrance only matters while previewing, so the hall's walk grid is built only then.
+  // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
+  // is worked out in the background; the camera flies in once it is ready.
+  const previewing = !!preview && previewIndex >= 0;
+  const { analysis, failed } = useHallAnalysis(previewing ? scene : null, () => ({ scene }));
   const approach = useMemo(() => {
-    if (!preview || previewIndex < 0) return null;
-    const insights = computeHallInsights(scene);
-    const walk = walkFromEntrance(scene, insights, previewIndex);
+    if (!previewing || (!analysis && !failed)) return null;
+    // Without the analysis there is no walk to draw, but the camera still flies to the stall's front.
+    const walk = analysis ? walkFromEntrance(scene, analysis.insights, previewIndex) : [];
     return { walk, from: viewpointFor(scene, previewIndex, walk, APPROACH_METRES) };
     // Recomputed for a new stall or plan, not for each new token.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene, preview?.stallId, previewIndex]);
+  }, [scene, preview?.stallId, previewIndex, analysis, failed]);
   const route = useMemo(() => {
     if (approach && approach.walk.length >= 2) return { points: approach.walk, tint: brandTint };
     if (plannedRoute && plannedRoute.points.length >= 2) return { points: plannedRoute.points, tint: theme.token("--primary") };

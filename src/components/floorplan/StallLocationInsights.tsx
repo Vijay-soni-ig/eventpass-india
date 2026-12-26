@@ -1,19 +1,9 @@
-import { useMemo } from "react";
 import { Progress } from "@/components/ui/progress";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
-import { planToScene } from "@/components/floorplan/three/planToScene";
-import { computeHallInsights, WALK_METRES_PER_MINUTE, type HallInsights, type StallInsight } from "@/components/floorplan/walk/stallInsights";
+import { WALK_METRES_PER_MINUTE, type StallInsight } from "@/components/floorplan/walk/stallInsights";
+import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 
 const BAND_LABEL: Record<StallInsight["band"], string> = { high: "High", good: "Good", average: "Average", quiet: "Quiet" };
-
-/** The hall's walk analysis, worked out once per plan, when a stall's details are first opened. */
-function useHallInsights(floorPlan: PublicFloorPlan): { insights: HallInsights; measured: boolean } | null {
-  return useMemo(() => {
-    if (floorPlan.objects.length === 0) return null;
-    const scene = planToScene(floorPlan);
-    return { insights: computeHallInsights(scene), measured: scene.measured };
-  }, [floorPlan]);
-}
 
 function walkLabel(metres: number): string {
   const rounded = metres < 100 ? Math.max(5, Math.round(metres / 5) * 5) : Math.round(metres / 10) * 10;
@@ -26,9 +16,23 @@ function walkLabel(metres: number): string {
  * stalls, how far it is to the entrance and the places everyone goes, and who is next to it.
  */
 export function StallLocationInsights({ floorPlan, stallId }: { floorPlan: PublicFloorPlan; stallId: string }) {
-  const hall = useHallInsights(floorPlan);
+  // The hall's walk analysis, worked out once per plan in the background (a big hall takes a moment).
+  const { analysis: hall, failed } = useHallAnalysis(floorPlan.objects.length > 0 ? floorPlan : null, () => ({ plan: floorPlan }));
   const index = floorPlan.objects.findIndex((o) => o.stallId === stallId);
-  if (!hall || index < 0) return null;
+  // Like a plan with no stalls: when the analysis cannot be worked out, the section is left out.
+  if (index < 0 || failed) return null;
+  if (!hall) {
+    return (
+      <section aria-labelledby={`stall-location-${stallId}`} className="mt-3 space-y-2 border-t border-border pt-3">
+        <h5 id={`stall-location-${stallId}`} className="text-sm font-semibold">
+          Location
+        </h5>
+        <p role="status" className="text-xs text-muted-foreground">
+          Loading location...
+        </p>
+      </section>
+    );
+  }
   const insight = hall.insights.stalls[index];
   if (!insight) return null;
 
