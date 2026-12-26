@@ -112,6 +112,23 @@ describe("the saved hall map", () => {
     expect(cache.paths()).toEqual(["/analytics.js", "/assets/EventDetail-a1.js", "/assets/index-a1.js", "/event/other", `/offline-data${other}`]);
   });
 
+  it("keeps the earlier map whole when a save is cut short, and does without what a blocker stops", async () => {
+    const { map } = await openAndSave();
+    const before = cache.paths();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    const failing = (part: string) => vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).includes(part)) throw new TypeError("Failed to fetch");
+      return answer(url, init);
+    });
+    document.head.innerHTML += '<link rel="modulepreload" href="/assets/Dialog-a1.js">';
+    failing("Dialog");
+    expect(await map.saveMap({ page: PAGE, data: [DATA[0]], pictures: [] })).toBe(false);
+    expect(cache.paths()).toEqual(before);
+    cache.store.clear();
+    failing("analytics");
+    expect(await map.saveMap({ page: PAGE, data: DATA, pictures: [] })).toBe(true);
+  });
+
   it("leaves the saved map alone while the page on the server is of a newer release than this one", async () => {
     const { map } = await openAndSave();
     const before = cache.paths();

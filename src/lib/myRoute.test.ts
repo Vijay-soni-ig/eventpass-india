@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_ROUTE_STOPS, mergeRoutes, parseRoute, readRoute, readVisited, setVisited, toggleRouteStop, writeRoute } from "./myRoute";
+import { MAX_ROUTE_STOPS, mergeRoutes, parseRoute, readRoute, readSynced, readVisited, setVisited, toggleRouteStop, writeRoute, writeSynced } from "./myRoute";
 
 function fakeStorage() {
   const items = new Map<string, string>();
@@ -14,6 +14,13 @@ describe("my route storage", () => {
   const original = window.localStorage;
   beforeEach(() => Object.defineProperty(window, "localStorage", { value: fakeStorage(), configurable: true }));
   afterEach(() => Object.defineProperty(window, "localStorage", { value: original, configurable: true }));
+
+  it("remembers what was agreed per account", () => {
+    writeSynced("e1", "ann", ["s1"]);
+    expect(readSynced("e1", "ann")).toEqual(["s1"]);
+    expect(readSynced("e1", "bob")).toEqual([]);
+    expect(readSynced("e2", "ann")).toEqual([]);
+  });
 
   it("adds and removes stalls per exhibition", () => {
     toggleRouteStop("ex1", "s1");
@@ -66,5 +73,11 @@ describe("joining a browser route with the saved one", () => {
     expect(mergeRoutes(["s3", "s1"], ["s1", "s2"])).toEqual(["s1", "s2", "s3"]);
     expect(mergeRoutes([], ["s1"])).toEqual(["s1"]);
     expect(mergeRoutes(["s1"], [])).toEqual(["s1"]);
+  });
+
+  it("keeps a stop off the route when it was removed here or on another device since they last agreed", () => {
+    const synced = ["s1", "s2", "s3"];
+    expect(mergeRoutes([], synced, synced)).toEqual([]);
+    expect(mergeRoutes(["s1", "s3", "new"], ["s1", "s2", "other"], synced)).toEqual(["s1", "other", "new"]);
   });
 });

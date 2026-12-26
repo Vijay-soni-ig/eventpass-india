@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, Minimize2, WifiOff } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { SavedCopyNote } from "@/components/floorplan/SavedCopyNote";
 import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { useSavedHallMap } from "@/hooks/useSavedHallMap";
-import { formatDateTime } from "@/lib/dateFormat";
 import { useHere } from "@/lib/hereOnMap";
 import { cn } from "@/lib/utils";
 
@@ -119,14 +119,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
           </Button>
         </div>
       </div>
-      <div role="status" className={from === null ? "sr-only" : undefined}>
-        {from !== null && (
-          <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-4 py-2 text-sm text-warning-ink">
-            <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>No internet right now. This is the map from {formatDateTime(from)}. Search, directions and your route still work.</span>
-          </p>
-        )}
-      </div>
+      <SavedCopyNote from={from} what="map" hint="Search, directions and your route still work." />
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
         {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
       </HallPlans>

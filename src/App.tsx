@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { CityProvider } from "@/hooks/useCityContext";
+import { isLoadFailure } from "@/lib/loadFailure";
 import { LoadBoundary } from "@/components/LoadBoundary";
 import { ErrorState } from "@/components/ui/error-state";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -201,7 +202,13 @@ function PageBoundary({ children }: { children: ReactNode }) {
   return (
     <LoadBoundary
       resetKey={pathname}
-      fallback={<main className="container mx-auto px-4"><ErrorState centered title="This page could not be opened" description="Check your internet connection and try again, or go back." onRetry={() => window.location.reload()} /></main>}
+      fallback={(error) => (
+        <main className="container mx-auto px-4">
+          {isLoadFailure(error)
+            ? <ErrorState centered title="This page could not be opened" description="Check your internet connection and try again, or go back." onRetry={() => window.location.reload()} />
+            : <ErrorState centered description="This page ran into a problem. Try again, or go back." onRetry={() => window.location.reload()} />}
+        </main>
+      )}
     >
       {children}
     </LoadBoundary>

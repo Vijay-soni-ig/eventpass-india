@@ -115,7 +115,9 @@ let saving: Promise<unknown> = Promise.resolve();
  * a time, so two events' maps never end up mixed.
  */
 export function saveMap(map: MapToSave): Promise<boolean> {
-  const result = saving.then(() => save(map));
+  const run = () => save(map);
+  // Also one at a time across tabs, where the browser can do that.
+  const result = saving.then((): Promise<boolean> => (navigator.locks ? navigator.locks.request(MAP_CACHE, run) : run()));
   saving = result;
   return result;
 }
@@ -135,24 +137,30 @@ async function save({ page, data, pictures }: MapToSave): Promise<boolean> {
     const sameRelease = !!(await cache.match(entry));
     const pictureUrls = pictures.map((url) => new URL(url, window.location.href).href);
     const keep = new Set([page, "/analytics.js", ...files, ...data.map((path) => DATA + path)].map((path) => new URL(path, window.location.origin).href).concat(pictureUrls));
-    for (const request of await cache.keys()) {
-      const isFile = new URL(request.url).pathname.startsWith("/assets/");
-      if (!keep.has(request.url) && !(isFile && sameRelease)) await cache.delete(request);
-    }
-    await Promise.all([...files, "/analytics.js"].map(async (file) => {
+    const keepFile = async (file: string) => {
       if (await cache.match(file)) return;
       const response = await fetch(file);
       if (!response.ok || response.headers.get("Content-Type")?.includes("text/html")) throw new Error(`Could not save ${file}`);
       await cache.put(file, response);
-    }));
+    };
+    await Promise.all(files.map(keepFile));
     await Promise.all(answers.map(({ path, answer }) => answer && cache.put(DATA + path, dataResponse(answer))));
     // The page last: with it in place, the map opens without internet.
     await cache.put(page, shell);
-    // The map is complete without its picture, so a failure here only leaves the picture out.
-    await Promise.all(pictureUrls.map(async (url) => {
-      if (await cache.match(url)) return;
-      await cache.put(url, await fetch(url, { mode: "no-cors", credentials: "omit" }));
-    })).catch(() => undefined);
+    // Only now is the map saved before let go: a save cut short leaves that one whole.
+    for (const request of await cache.keys()) {
+      const isFile = new URL(request.url).pathname.startsWith("/assets/");
+      if (!keep.has(request.url) && !(isFile && sameRelease)) await cache.delete(request);
+    }
+    // The map is complete without these: a blocker may stop the first, and a picture may be gone.
+    await Promise.allSettled([
+      keepFile("/analytics.js"),
+      ...pictureUrls.map(async (url) => {
+        if (await cache.match(url)) return;
+        const response = await fetch(url, { mode: "no-cors", credentials: "omit" });
+        if (response.ok || response.type === "opaque") await cache.put(url, response);
+      }),
+    ]);
     return true;
   } catch {
     // Offline, no space, or storage blocked: the map simply is not kept.
@@ -177,6 +185,11 @@ function subscribe(listener: () => void) {
  */
 export function useAnswersFrom(paths: string[]): number | null {
   return useSyncExternalStore(subscribe, () => answersFrom(paths), () => null);
+}
+
+/** Whether the browser thinks there is internet. True does not mean that the server can be reached. */
+export function useOnline(): boolean {
+  return useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 }
 
 /** When the answers were last received from the server in this visit (ms); null until all of them were. */

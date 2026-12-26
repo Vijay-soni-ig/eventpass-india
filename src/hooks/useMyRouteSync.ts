@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
-import { mergeRoutes, readRoute, useMyRoute, writeRoute } from "@/lib/myRoute";
+import { mergeRoutes, readRoute, readSynced, useMyRoute, writeRoute, writeSynced } from "@/lib/myRoute";
 
 /** How long to wait after the last change before saving, so a run of taps is one request. */
 const SAVE_DELAY_MS = 800;
 
 /**
  * Keeps a signed-in visitor's "My route" for an exhibition with their account, so it is on their phone at the show.
- * On sign-in the route in this browser is joined with the saved one; after that every change is saved. Signed out,
+ * On sign-in the route in this browser is joined with the saved one (stops removed offline stay removed); after that every change is saved. Signed out,
  * or if the server cannot be reached, the route simply stays in this browser.
  */
 export function useMyRouteSync(exhibitionId: string | null | undefined) {
@@ -43,7 +43,9 @@ export function useMyRouteSync(exhibitionId: string | null | undefined) {
       .then(({ stallIds }) => {
         if (cancelled) return;
         saved.current = JSON.stringify(stallIds);
-        writeRoute(exhibitionId, mergeRoutes(readRoute(exhibitionId), stallIds));
+        writeRoute(exhibitionId, mergeRoutes(readRoute(exhibitionId), stallIds, readSynced(exhibitionId, userId)));
+        // The account's own list, also when stops removed here are still to be saved below: if that fails, they are known as removed next time.
+        writeSynced(exhibitionId, userId, stallIds);
         setLoaded(true);
       })
       .catch(() => {
@@ -63,6 +65,7 @@ export function useMyRouteSync(exhibitionId: string | null | undefined) {
         .put<{ stallIds: string[] }>(`/api/exhibition-routes/${exhibitionId}`, { stallIds: local })
         .then(({ stallIds }) => {
           saved.current = JSON.stringify(stallIds);
+          writeSynced(exhibitionId, userId, stallIds);
           // The server drops stalls that no longer exist; take its answer unless the visitor changed the route meanwhile.
           if (JSON.stringify(readRoute(exhibitionId)) === sent) writeRoute(exhibitionId, stallIds);
         })
