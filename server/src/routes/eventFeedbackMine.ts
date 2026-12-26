@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { eventFeedbackSubmitRateLimit } from "../middleware/rateLimit";
-import { attendedEvent, feedbackDueAt, feedbackOpenUntil } from "../lib/eventFeedback";
+import { attendedEvent, feedbackDueAt, feedbackOpenUntil, saveFeedbackAnswer } from "../lib/eventFeedback";
 
 /**
  * "How was it?" on the event page: a signed-in visitor who went to the event rates it there, without the email link.
@@ -67,12 +67,7 @@ router.put("/:eventId", eventFeedbackSubmitRateLimit, async (req, res) => {
   if (loaded.kind === "hidden") return res.status(403).json({ error: "Only people who went to this event can rate it, once it is over." });
   if (loaded.kind === "closed") return res.status(409).json({ error: "Feedback for this event is closed." });
   const comment = parsed.data.comment ? parsed.data.comment : null;
-  const answer = await prisma.eventFeedback.upsert({
-    where: { eventId_userId: { eventId: loaded.eventId, userId: req.user!.id } },
-    create: { eventId: loaded.eventId, userId: req.user!.id, rating: parsed.data.rating, comment },
-    update: { rating: parsed.data.rating, comment },
-    select: answerSelect,
-  });
+  const answer = await saveFeedbackAnswer(loaded.eventId, req.user!.id, parsed.data.rating, comment);
   return res.json({ answer });
 });
 

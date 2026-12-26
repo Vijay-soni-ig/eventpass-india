@@ -10,7 +10,7 @@ import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { organizerPublicRating, publicRatings } from "../lib/eventFeedback";
+import { organizerPublicRating, publicRatings, publicTestimonials } from "../lib/eventFeedback";
 import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
@@ -1532,17 +1532,20 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
   const { kycStatus: organizerKyc, publicProfileEnabled: organizerPagePublic, ...organizerPublicFields } = event.organizer;
   // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
   const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
-  const [interestedCount, followerCount, madeWithBadge, ratings] = await Promise.all([
+  const [interestedCount, followerCount, madeWithBadge, ratings, testimonials] = await Promise.all([
     prisma.eventInterest.count({ where: { eventId: event.id } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
     showsMadeWithBadge(event.organizer.id),
     publicRatings([event.id]),
+    publicTestimonials(event.id),
   ]);
   const publicEvent = {
     ...event,
     interestedCount,
     // The average rating, only when the organizer shows it and enough people answered.
     rating: ratings.get(event.id) ?? null,
+    // "What people said": only comments the organizer picked, with first name and last initial.
+    testimonials,
     // Only a yes/no badge is public; the KYC status itself stays private.
     organizer: { ...organizerPublic, verified: organizerKyc === "verified", followerCount },
     // Free plan only. A yes/no flag: the plan itself is not exposed.

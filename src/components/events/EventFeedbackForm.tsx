@@ -79,7 +79,7 @@ export function EventFeedbackForm({ id, answer, onSave, onCancel, submitClassNam
               onClick={() => setRating(value)}
               className="flex h-11 w-11 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Star className={cn("h-7 w-7", value <= rating ? "fill-primary text-primary" : "text-muted-foreground")} aria-hidden="true" />
+              <Star className={cn("h-7 w-7", value <= rating ? "fill-warning text-warning" : "text-muted-foreground")} aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -88,7 +88,7 @@ export function EventFeedbackForm({ id, answer, onSave, onCancel, submitClassNam
       <div>
         <Label htmlFor={`${id}-comment`}>Anything to add? <span className="text-muted-foreground">(optional)</span></Label>
         <Textarea id={`${id}-comment`} className="mt-2" rows={4} maxLength={COMMENT_MAX} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="What went well, and what could be better?" />
-        <p className="mt-1 text-xs text-muted-foreground">The organizer sees your name with your answer.</p>
+        <p className="mt-1 text-xs text-muted-foreground">The organizer sees your name with your answer, and may show your comment on the event page with your first name and last initial.</p>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">

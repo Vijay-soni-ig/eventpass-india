@@ -35,6 +35,7 @@ export interface UniversalEventParticipant {
 }
 /** The public average rating of an event (1 to 5, one decimal) and how many people answered. */
 export interface PublicEventRating { average: number; count: number }
+export interface PublicEventTestimonial { id: string; rating: number; comment: string; name: string | null }
 export interface VenuePublicEntrance { id: string; name: string; description: string | null; type: "main" | "secondary" | "other"; isAccessible: boolean }
 export interface VenuePublicParking { id: string; name: string; description: string | null; type: "surface" | "covered" | "basement" | "multilevel" | "valet" | "other"; totalSpaces: number; accessibleSpaces: number; evChargingSpaces: number }
 export interface UniversalEventDetail extends Omit<UniversalEventListItem, "category" | "organizer"> {
@@ -47,6 +48,8 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   interestedCount?: number;
   /** The average rating from people who went; null unless the organizer shows it and enough people answered. */
   rating?: PublicEventRating | null;
+  /** "What people said": comments the organizer picked, with a first name and last initial. */
+  testimonials?: PublicEventTestimonial[];
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;
   category: { id: string; name: string; slug: string; description: string | null } | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null; publicEmail?: string | null; publicPhone?: string | null; verified?: boolean; followerCount?: number };

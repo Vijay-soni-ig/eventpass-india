@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { attendedEvent, feedbackOpenUntil, readFeedbackToken } from "../lib/eventFeedback";
+import { attendedEvent, feedbackOpenUntil, readFeedbackToken, saveFeedbackAnswer } from "../lib/eventFeedback";
 import { eventFeedbackSubmitRateLimit, publicReadRateLimit } from "../middleware/rateLimit";
 
 /**
@@ -59,12 +59,7 @@ router.post("/event-feedback", eventFeedbackSubmitRateLimit, async (req, res) =>
   if (loaded.kind === "invalid") return res.status(404).json({ error: INVALID });
   if (loaded.kind === "closed") return res.status(409).json({ error: "Feedback for this event is closed." });
   const comment = parsed.data.comment ? parsed.data.comment : null;
-  const answer = await prisma.eventFeedback.upsert({
-    where: { eventId_userId: { eventId: loaded.event.id, userId: loaded.userId } },
-    create: { eventId: loaded.event.id, userId: loaded.userId, rating: parsed.data.rating, comment },
-    update: { rating: parsed.data.rating, comment },
-    select: { rating: true, comment: true, updatedAt: true },
-  });
+  const answer = await saveFeedbackAnswer(loaded.event.id, loaded.userId, parsed.data.rating, comment);
   return res.json({ answer });
 });
 

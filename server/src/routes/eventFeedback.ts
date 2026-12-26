@@ -5,7 +5,8 @@ import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { escapeCsvCell } from "../lib/csv";
 import { eventMutationRateLimit } from "../middleware/rateLimit";
-import { FEEDBACK_RUN_KIND, PUBLIC_RATING_MIN, feedbackDueAt, summarizeRatings } from "../lib/eventFeedback";
+import { FEATURED_MAX, FEEDBACK_RUN_KIND, PUBLIC_RATING_MIN, feedbackDueAt, summarizeRatings } from "../lib/eventFeedback";
+import { prisma } from "../lib/prisma";
 
 /**
  * What attendees said after an event: the average rating, how the stars spread, and each comment. Feedback is not a
@@ -30,7 +31,7 @@ router.get("/", async (req, res) => {
         where: { eventId: event.id },
         orderBy: { updatedAt: "desc" },
         take: LIST_LIMIT,
-        select: { id: true, rating: true, comment: true, createdAt: true, updatedAt: true, user: { select: { fullName: true } } },
+        select: { id: true, rating: true, comment: true, featuredAt: true, createdAt: true, updatedAt: true, user: { select: { fullName: true } } },
       }),
       tx.eventReminderRun.findUnique({ where: { eventId_kind: { eventId: event.id, kind: FEEDBACK_RUN_KIND } }, select: { createdAt: true, recipients: true } }),
     ]);
@@ -47,7 +48,8 @@ router.get("/", async (req, res) => {
     requestAt: details.startDate ? feedbackDueAt({ startDate: details.startDate, endDate: details.endDate, timezone: details.timezone }) : null,
     requestSent: run ? { at: run.createdAt, recipients: run.recipients } : null,
     summary: summarizeRatings(ratings.map((row) => row.rating)),
-    responses: responses.map((row) => ({ id: row.id, rating: row.rating, comment: row.comment, name: row.user.fullName, createdAt: row.createdAt, updatedAt: row.updatedAt })),
+    responses: responses.map((row) => ({ id: row.id, rating: row.rating, comment: row.comment, featured: row.featuredAt !== null, name: row.user.fullName, createdAt: row.createdAt, updatedAt: row.updatedAt })),
+    featuredMax: FEATURED_MAX,
   });
 });
 
@@ -95,6 +97,37 @@ router.put("/settings", eventMutationRateLimit, async (req, res) => {
   if (!updated) return res.status(404).json({ error: "Event not found" });
   await logAudit({ actorUserId: req.user!.id, action: "eventFeedback.settings_updated", entityType: "Event", entityId: eventId, metadata: { enabled: updated.feedbackEnabled, ratingPublic: updated.ratingPublic } });
   return res.json({ enabled: updated.feedbackEnabled, ratingPublic: updated.ratingPublic });
+});
+
+const featureSchema = z.object({ featured: z.boolean() }).strict();
+const feedbackIdSchema = z.string().uuid();
+
+/** Picks a comment for "What people said" on the event page, or takes it off. */
+router.put("/responses/:feedbackId/featured", eventMutationRateLimit, async (req, res) => {
+  const feedbackId = feedbackIdSchema.safeParse(req.params.feedbackId);
+  const parsed = featureSchema.safeParse(req.body);
+  if (!feedbackId.success) return res.status(404).json({ error: "Answer not found" });
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const row = await prisma.eventFeedback.findUnique({ where: { id: feedbackId.data }, select: { eventId: true } });
+  if (!row) return res.status(404).json({ error: "Answer not found" });
+  const result = await withLockedEventAccess(row.eventId, req.user!, "event:update", async (tx, event) => {
+    const answer = await tx.eventFeedback.findFirst({ where: { id: feedbackId.data, eventId: event.id }, select: { comment: true, featuredAt: true } });
+    if (!answer) return { status: 404 as const, error: "Answer not found" };
+    if (!parsed.data.featured) {
+      await tx.eventFeedback.update({ where: { id: feedbackId.data }, data: { featuredAt: null } });
+      return { status: 200 as const };
+    }
+    if (!answer.comment?.trim()) return { status: 400 as const, error: "Only answers with a comment can be shown." };
+    if (answer.featuredAt) return { status: 200 as const };
+    const shown = await tx.eventFeedback.count({ where: { eventId: event.id, featuredAt: { not: null } } });
+    if (shown >= FEATURED_MAX) return { status: 409 as const, error: `You can show up to ${FEATURED_MAX} comments. Take one off first.` };
+    await tx.eventFeedback.update({ where: { id: feedbackId.data }, data: { featuredAt: new Date() } });
+    return { status: 200 as const };
+  });
+  if (!result) return res.status(404).json({ error: "Answer not found" });
+  if (result.status !== 200) return res.status(result.status).json({ error: result.error });
+  await logAudit({ actorUserId: req.user!.id, action: parsed.data.featured ? "eventFeedback.featured" : "eventFeedback.unfeatured", entityType: "EventFeedback", entityId: feedbackId.data, metadata: { eventId: row.eventId } });
+  return res.json({ featured: parsed.data.featured });
 });
 
 export default router;

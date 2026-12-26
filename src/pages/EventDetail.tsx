@@ -43,6 +43,7 @@ import { gettingThereRows } from "@/lib/gettingThere";
 import { ratingLabel } from "@/lib/socialProof";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { EventRatingCard } from "@/components/events/EventRatingCard";
+import { EventTestimonials } from "@/components/events/EventTestimonials";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
@@ -244,6 +245,7 @@ export default function EventDetail() {
   const hasSchedule = schedule.length > 0;
   const sections: EventSection[] = [
     { id: "overview", label: "About" },
+    ...(event.testimonials?.length ? [{ id: "reviews", label: "Reviews" }] : []),
     ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
     ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
     ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
@@ -399,7 +401,7 @@ export default function EventDetail() {
             <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-on-brand/90">
               <span className="inline-flex items-center gap-2"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}{eventTime && <span className="text-on-brand/75">· {eventTime}</span>}</span>
               <span className="inline-flex items-center gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="h-4 w-4 shrink-0" aria-hidden="true" /> : <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</span>
-              {rating && <span className="inline-flex items-center gap-2" data-testid="event-rating-summary"><Star className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" /><span className="sr-only">{rating.spoken}</span><span aria-hidden="true"><span className="font-medium text-on-brand">{rating.average}</span> <span className="text-on-brand/75">· {rating.count}</span></span></span>}
+              {rating && <span className="inline-flex items-center gap-2" data-testid="event-rating-summary"><Star className="h-4 w-4 shrink-0 fill-warning text-warning" aria-hidden="true" /><span className="sr-only">{rating.spoken}</span><span aria-hidden="true"><span className="font-medium text-on-brand">{rating.average}</span> <span className="text-on-brand/75">· {rating.count}</span></span></span>}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-brand/80">
               <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by <span className="font-medium text-on-brand">{event.organizer.name}</span>
@@ -475,6 +477,7 @@ export default function EventDetail() {
           <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
             {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
             <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
+            <EventTestimonials testimonials={event.testimonials} />
 
             <div id="tickets" className="scroll-mt-44 empty:hidden">
             {showEventTickets && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}

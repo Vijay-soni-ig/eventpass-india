@@ -4312,11 +4312,14 @@ model EventFeedback {
   /// 1 (poor) to 5 (excellent).
   rating    Int
   comment   String?  @db.VarChar(2000)
+  /// Set when the organizer picks this comment for "What people said" on the event page; cleared if the comment changes.
+  featuredAt DateTime? @map("featured_at")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([eventId, userId])
   @@index([eventId, createdAt])
+  @@index([eventId, featuredAt])
   @@map("event_feedback")
 }
 
