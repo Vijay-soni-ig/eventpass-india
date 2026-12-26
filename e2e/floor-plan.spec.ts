@@ -429,6 +429,24 @@ test.describe("Floor plan", () => {
     await expect(map.getByText("Robotics, Spare parts")).toBeVisible();
     await expect(map.getByRole("img", { name: "Verified exhibitor" })).toBeVisible();
     await expect(map.getByRole("link", { name: "Website" })).toHaveAttribute("href", "https://example.com");
+
+    // Full screen: the map fills the window, the details stay on it, Esc closes the search list first and then full screen.
+    await map.getByRole("button", { name: "Full screen", exact: true }).click();
+    const full = page.getByRole("dialog", { name: "Hall map, full screen" });
+    await expect(full).toBeVisible();
+    const area = await full.boundingBox();
+    expect(area).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
+    await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeInViewport();
+    await full.getByRole("combobox").click();
+    await expect(box).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(box).toBeHidden();
+    await expect(full).toBeVisible();
+    await full.getByRole("button", { name: "Close stall details" }).click();
+    await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(full).toBeHidden();
+    await expect(map.getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
   });
 
   test("the organizer's live map shows visitor activity: plain while it loads, then the busiest and quiet stalls", async ({ page }) => {

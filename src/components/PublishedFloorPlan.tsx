@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Download, Play, Share2, Square } from 'lucide-react';
+import { Building2, Download, Play, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -336,7 +336,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         />}
 
         {selectedStall && (
-          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
+          // In full screen the details stay on top of the map, at the bottom (a corner on wide screens), instead of below it.
+          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2 group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg lg:group-data-[full=true]/map:ml-auto lg:group-data-[full=true]/map:max-w-md">
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
@@ -353,7 +354,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
               </div>
               <div className="text-right">
-                {visitor ? null : selectedStall.status === 'available' ? (
+                {visitor ? (
+                  <Button type="button" size="icon" variant="ghost" className="-mr-2 -mt-2" aria-label="Close stall details" onClick={() => setSelectedStall(null)}>
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                ) : selectedStall.status === 'available' ? (
                   <>
                     <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
                     <p className="text-xs text-muted-foreground">per event</p>
@@ -365,11 +370,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             </div>
 
             {visitor && selectedStall.exhibitor && (
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <div className="mt-4 flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row">
               {routeKey && <Button
                 type="button"
                 variant="outline"
-                className="w-full sm:flex-1"
+                className="w-full px-2 group-data-[full=true]/map:flex-1 sm:flex-1"
                 aria-pressed={routeIds.includes(selectedStall.id)}
                 disabled={!routeIds.includes(selectedStall.id) && routeIds.length >= MAX_ROUTE_STOPS}
                 onClick={() => toggleRouteStop(routeKey, selectedStall.id)}
@@ -381,7 +386,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     : "Add to my route"}
               </Button>}
               {eventId && (
-                <Button type="button" variant="outline" className="w-full gap-2 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
+                <Button type="button" variant="outline" className="w-full gap-2 px-2 group-data-[full=true]/map:flex-1 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
                   <Share2 className="h-4 w-4" aria-hidden="true" />
                   Share this stall
                 </Button>
