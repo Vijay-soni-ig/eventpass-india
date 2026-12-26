@@ -33,6 +33,7 @@ const Footer = () => {
             <h3 className="font-display font-semibold mb-4">For visitors</h3>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/events" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Browse events</Link></li>
+              <li><Link to="/find-organizers" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Find organizers</Link></li>
               <li><Link to="/how-booking-works" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How booking works</Link></li>
               <li><Link to="/dashboard" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">My tickets</Link></li>
               <li><Link to="/refund-policy" className="inline-block py-3 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Refund policy</Link></li>

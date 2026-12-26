@@ -342,6 +342,15 @@ export default function EventDetail() {
       url: event.organizer.slug ? `https://exhibittix.com/organizers/${encodeURIComponent(event.organizer.slug)}` : undefined,
     },
     aggregateRating: event.rating ? { "@type": "AggregateRating", ratingValue: event.rating.average, ratingCount: event.rating.count, bestRating: 5, worstRating: 1 } : undefined,
+    // The comments shown under "What people said", as reviews: the same words, stars and short name visitors see.
+    review: event.testimonials?.length
+      ? event.testimonials.map((item) => ({
+          "@type": "Review",
+          reviewRating: { "@type": "Rating", ratingValue: item.rating, bestRating: 5, worstRating: 1 },
+          author: { "@type": "Person", name: item.name ?? "Attendee" },
+          reviewBody: item.comment,
+        }))
+      : undefined,
   };
   // Home > Events > City > Category > this event. City and category are left out when the event has none.
   const crumbs: Array<{ name: string; to: string }> = [

@@ -47,6 +47,7 @@ const EventTicketDetail = lazy(() => import("./pages/EventTicketDetail"));
 const TicketInvoicePage = lazy(() => import("./pages/TicketInvoicePage"));
 const ForExhibitors = lazy(() => import("./pages/ForExhibitors"));
 const Organizers = lazy(() => import("./pages/Organizers"));
+const OrganizerDirectory = lazy(() => import("./pages/OrganizerDirectory"));
 const OrganizerDemo = lazy(() => import("./pages/OrganizerDemo"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 
@@ -250,6 +251,7 @@ const App = () => (
                 <Route path="/my-tickets/orders/:orderId/invoice" element={<ProtectedRoute><TicketInvoicePage /></ProtectedRoute>} />
                 <Route path="/exhibitors" element={<ForExhibitors />} />
                 <Route path="/organizers" element={<Organizers />} />
+                <Route path="/find-organizers" element={<OrganizerDirectory />} />
                 <Route path="/organizer-demo" element={<OrganizerDemo />} />
                 <Route path="/pricing" element={<Pricing />} />
 

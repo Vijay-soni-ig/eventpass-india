@@ -35,8 +35,8 @@ export function PopularOrganizersSection() {
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">Follow organizers you like and book their events.</p>
         </div>
-        <Link to="/organizers" className="ml-4 flex shrink-0 items-center gap-1 text-sm text-primary hover:underline">
-          For organizers <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <Link to="/find-organizers" className="ml-4 flex shrink-0 items-center gap-1 text-sm text-primary hover:underline">
+          See all organizers <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -61,7 +61,7 @@ export function PopularOrganizersSection() {
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays className="h-3 w-3" aria-hidden="true" />
-                    {o.liveEvents} live {o.liveEvents === 1 ? "event" : "events"}
+                    {o.liveEvents} upcoming {o.liveEvents === 1 ? "event" : "events"}
                   </span>
                   {o.followers > 0 && (
                     <span className="inline-flex items-center gap-1">
