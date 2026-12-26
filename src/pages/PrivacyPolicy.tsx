@@ -55,6 +55,7 @@ export const PrivacyContent = () => {
       <h2>4. Who we share it with</h2>
       <ul>
         <li><strong>The organizer</strong> of an event you register for or buy a ticket to receives your attendee and order details so they can run the event, and may contact you about it.</li>
+        <li><strong>Visitors to an event page</strong> may see a comment you left in your after-event feedback, with your first name and last initial, if the organizer chooses to show it. Changing the comment takes it off the page until the organizer picks it again.</li>
         <li><strong>Exhibitors</strong> you interact with at an event may receive your name and contact details as a lead.</li>
         <li><strong>Razorpay</strong> processes payments and refunds, and may process payouts to organizers, for which it receives the organizer&apos;s bank details.</li>
         <li><strong>Our service providers:</strong> cloud hosting and storage, our email provider (Resend) to send messages, browser push services if you turn on notifications, and OpenStreetMap, which serves the map tiles on venue maps (it can see your IP address when a map loads). They may process data on servers in or outside India, and only to provide their service to us.</li>

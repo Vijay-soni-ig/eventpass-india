@@ -118,3 +118,28 @@ test("an organizer's profile shows their rating across events, and nothing witho
   await expect(page.getByRole("heading", { level: 1, name: "Pune Makers" })).toBeVisible();
   await expect(page.getByTestId("organizer-rating")).toHaveCount(0);
 });
+
+test("comments the organizer picked show under What people said, and the section is absent without any", async ({ page }) => {
+  const response = await page.request.get(`/api/public/events/${EVENT_ID}`);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const payload = await response.json();
+  payload.event.testimonials = [
+    { id: "t1", rating: 5, comment: "Loved the workshops.", name: "Asha K." },
+    { id: "t2", rating: 4, comment: "Great talks.", name: null },
+  ];
+  await page.route(`**/api/public/events/${EVENT_ID}`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) }));
+  await page.goto(`/event/${EVENT_ID}`);
+  const section = page.getByTestId("event-testimonials");
+  await expect(section.getByRole("heading", { name: "What people said" })).toBeVisible();
+  await expect(section.getByRole("listitem")).toHaveCount(2);
+  await expect(section.getByRole("listitem").first()).toContainText("Loved the workshops.");
+  await expect(section.getByRole("listitem").first()).toContainText("Asha K.");
+  await expect(section.getByRole("listitem").nth(1)).toContainText("Attendee");
+  await expect(section.getByRole("img", { name: "5 out of 5 stars: Excellent" })).toBeVisible();
+
+  payload.event.testimonials = [];
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByTestId("event-testimonials")).toHaveCount(0);
+});

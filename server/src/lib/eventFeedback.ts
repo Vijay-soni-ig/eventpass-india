@@ -220,3 +220,40 @@ export async function organizerPublicRating(organizerId: string): Promise<Organi
   const total = shown.reduce((sum, group) => sum + (group._sum.rating ?? 0), 0);
   return { average: Math.round((total / count) * 10) / 10, count, events: shown.length };
 }
+
+/** At most this many comments show under "What people said" on an event page. */
+export const FEATURED_MAX = 6;
+
+/**
+ * Saves a person's answer for an event (one per person, replaced on change). A comment the organizer picked for the
+ * event page is un-picked when its text changes, so nothing goes public that the organizer didn't read.
+ */
+export async function saveFeedbackAnswer(eventId: string, userId: string, rating: number, comment: string | null) {
+  const existing = await prisma.eventFeedback.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { comment: true } });
+  return prisma.eventFeedback.upsert({
+    where: { eventId_userId: { eventId, userId } },
+    create: { eventId, userId, rating, comment },
+    update: { rating, comment, ...(existing && existing.comment !== comment ? { featuredAt: null } : {}) },
+    select: { rating: true, comment: true, updatedAt: true },
+  });
+}
+
+/** "Asha K." from "Asha Kulkarni": what the event page shows next to a picked comment. Null without a name. */
+export function publicFirstName(fullName: string | null | undefined): string | null {
+  const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
+}
+
+export type PublicTestimonial = { id: string; rating: number; comment: string; name: string | null };
+
+/** The comments the organizer picked for the event page, in the order they were picked. */
+export async function publicTestimonials(eventId: string): Promise<PublicTestimonial[]> {
+  const rows = await prisma.eventFeedback.findMany({
+    where: { eventId, featuredAt: { not: null }, comment: { not: null } },
+    orderBy: { featuredAt: "asc" },
+    take: FEATURED_MAX,
+    select: { id: true, rating: true, comment: true, user: { select: { fullName: true } } },
+  });
+  return rows.filter((row) => row.comment?.trim()).map((row) => ({ id: row.id, rating: row.rating, comment: row.comment as string, name: publicFirstName(row.user.fullName) }));
+}

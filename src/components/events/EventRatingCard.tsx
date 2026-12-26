@@ -53,7 +53,7 @@ export function EventRatingCard({ eventId, ended, organizerName }: { eventId: st
           <div className="space-y-4">
             <div>
               <div className="flex gap-1" role="img" aria-label={`${answer.rating} out of 5 stars: ${RATING_WORDS[answer.rating - 1]}`}>
-                {[1, 2, 3, 4, 5].map((value) => <Star key={value} className={cn("h-6 w-6", value <= answer.rating ? "fill-primary text-primary" : "text-muted-foreground")} aria-hidden="true" />)}
+                {[1, 2, 3, 4, 5].map((value) => <Star key={value} className={cn("h-6 w-6", value <= answer.rating ? "fill-warning text-warning" : "text-muted-foreground")} aria-hidden="true" />)}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{RATING_WORDS[answer.rating - 1]}</p>
             </div>

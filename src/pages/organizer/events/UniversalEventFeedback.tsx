@@ -1,9 +1,9 @@
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, MessageSquare, Star } from "lucide-react";
+import { Check, Download, MessageSquare, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -26,7 +26,9 @@ type FeedbackOverview = {
   requestAt: string | null;
   requestSent: { at: string; recipients: number } | null;
   summary: { count: number; average: number | null; distribution: [number, number, number, number, number] };
-  responses: Array<{ id: string; rating: number; comment: string | null; name: string | null; createdAt: string; updatedAt: string }>;
+  responses: Array<{ id: string; rating: number; comment: string | null; featured: boolean; name: string | null; createdAt: string; updatedAt: string }>;
+  /** How many comments can show under "What people said" on the event page. */
+  featuredMax: number;
 };
 
 const BASE = "/api/organizer/event-feedback";
@@ -46,7 +48,7 @@ async function downloadFeedback(eventId: string) {
 function Stars({ value, label }: { value: number; label: string }) {
   return (
     <span className="inline-flex" role="img" aria-label={label}>
-      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={n <= Math.round(value) ? "h-4 w-4 fill-primary text-primary" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />)}
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={n <= Math.round(value) ? "h-4 w-4 fill-warning text-warning" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />)}
     </span>
   );
 }
@@ -72,6 +74,14 @@ export default function UniversalEventFeedback() {
     },
     onError: (error) => toast.error("Could not change the setting", { description: error instanceof ApiError ? error.message : undefined }),
   });
+  const feature = useMutation({
+    mutationFn: ({ feedbackId, featured }: { feedbackId: string; featured: boolean }) => api.put<{ featured: boolean }>(`${BASE}/responses/${feedbackId}/featured`, { featured }),
+    onSuccess: ({ featured }, { feedbackId }) => {
+      queryClient.setQueryData<FeedbackOverview>(["event-feedback", id], (current) => (current ? { ...current, responses: current.responses.map((row) => (row.id === feedbackId ? { ...row, featured } : row)) } : current));
+      toast.success(featured ? "The comment will show on the event page" : "The comment is no longer shown");
+    },
+    onError: (error) => toast.error("Could not change what's shown on the event page", { description: error instanceof ApiError ? error.message : undefined }),
+  });
   const showRating = useMutation({
     mutationFn: (ratingPublic: boolean) => api.put<{ ratingPublic: boolean }>(`${BASE}/settings`, { eventId: id, ratingPublic }),
     onSuccess: ({ ratingPublic }) => {
@@ -87,6 +97,7 @@ export default function UniversalEventFeedback() {
   const data = feedback.data;
   const summary = data?.summary;
   const max = Math.max(1, ...(summary?.distribution ?? [0]));
+  const featuredCount = data?.responses.filter((row) => row.featured).length ?? 0;
   const requestLine = !data ? null
     : data.requestSent ? `Sent ${formatDateTime(data.requestSent.at)} to ${data.requestSent.recipients} ${data.requestSent.recipients === 1 ? "person" : "people"} who came.`
       : !data.enabled ? "Attendees won't be asked."
@@ -174,7 +185,14 @@ export default function UniversalEventFeedback() {
                   </CardContent>
                 </Card>
                 <Card className="lg:col-span-2">
-                  <CardHeader><CardTitle className="text-lg">Answers</CardTitle></CardHeader>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Answers</CardTitle>
+                    <CardDescription>
+                      {canChange
+                        ? `Pick up to ${data.featuredMax} comments to show under "What people said" on the event page, with the person's first name and last initial.${featuredCount > 0 ? ` ${featuredCount} of ${data.featuredMax} picked.` : ""}`
+                        : `Up to ${data.featuredMax} comments can show under "What people said" on the event page; ${featuredCount === 0 ? "none are" : featuredCount === 1 ? "1 is" : `${featuredCount} are`} shown.`}
+                    </CardDescription>
+                  </CardHeader>
                   <CardContent>
                     <ul className="divide-y">
                       {data.responses.map((row) => (
@@ -185,6 +203,20 @@ export default function UniversalEventFeedback() {
                             <span className="text-xs text-muted-foreground">{formatShortDate(row.updatedAt)}</span>
                           </div>
                           {row.comment ? <p className="whitespace-pre-line text-sm">{row.comment}</p> : <p className="text-sm text-muted-foreground">No comment</p>}
+                          {canChange && row.comment && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={row.featured ? "secondary" : "outline"}
+                              className="mt-2 gap-1.5"
+                              aria-pressed={row.featured}
+                              disabled={feature.isPending || (!row.featured && featuredCount >= data.featuredMax)}
+                              onClick={() => feature.mutate({ feedbackId: row.id, featured: !row.featured })}
+                            >
+                              {row.featured ? <><Check className="h-4 w-4" aria-hidden="true" />Shown on event page</> : featuredCount >= data.featuredMax ? `${featuredCount} shown already` : "Show on event page"}
+                            </Button>
+                          )}
+                          {!canChange && row.featured && <p className="text-xs text-muted-foreground">Shown on event page</p>}
                         </li>
                       ))}
                     </ul>
