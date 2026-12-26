@@ -831,7 +831,7 @@ test.describe("Floor plan", () => {
     expect(detail.objects).toHaveLength(8);
 
     await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
-    await expect(page.getByText("Undone: 8 stalls removed.")).toBeVisible();
+    await expect(page.getByText("Undone: 8 stalls removed. The new background stays.")).toBeVisible();
     const after = await api<Detail>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
     expect(after.objects).toHaveLength(0);
   });
