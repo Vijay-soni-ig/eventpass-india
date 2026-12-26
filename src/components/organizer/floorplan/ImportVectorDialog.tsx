@@ -705,6 +705,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                             aria-invalid={!!issue}
                             className={cn("h-8 flex-1", issue && "border-destructive")}
                             onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
+                            // Enter ends the renaming; it must not create the whole import.
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") e.preventDefault();
+                            }}
                           />
                           {issue && <span className="text-xs text-destructive w-36 shrink-0">{issue === "exists" && r.action.kind === "elsewhere" && r.action.hall ? `Already used in ${r.action.hall}` : ISSUE_TEXT[issue]}</span>}
                           {!issue && r.include && r.action.kind !== "new" && (
