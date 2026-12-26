@@ -5,6 +5,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { EventModule, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { organizerFeedbackSummaries } from "../lib/eventFeedback";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { eventMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
 import { copyEventInTx, EVENT_COPY_INCLUDE } from "../lib/eventDuplicate";
@@ -207,7 +208,9 @@ router.get("/", async (req, res) => {
     prisma.event.count({ where }),
   ]);
 
-  res.json({ events, total, page, pageSize: limit });
+  // How people rated each event and whether comment reports wait, so the list can flag what needs a look.
+  const feedback = await organizerFeedbackSummaries(events.map((event) => event.id));
+  res.json({ events: events.map((event) => ({ ...event, feedback: feedback.get(event.id) ?? null })), total, page, pageSize: limit });
 });
 
 async function loadAuthorizedEvent(eventId: string, req: import("express").Request, permission: "event:view" | "event:update" | "event:delete") {

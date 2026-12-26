@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
-import { COMMENT_REPORT_REASONS, type CommentReportReason } from "../lib/eventFeedback";
+import { COMMENT_REPORT_REASONS, notifyFeedbackRemoved, type CommentReportReason } from "../lib/eventFeedback";
 
 /**
  * Super admin queue of reported event comments ("What people said"), mounted under /api/platform/comment-reports.
@@ -69,6 +69,10 @@ for (const [path, outcome] of [["keep", "kept"], ["remove", "removed"]] as const
     const result = await decide(req.params.feedbackId, req.user!.id, outcome);
     if (!result) return res.status(404).json({ error: "Comment not found" });
     await logAudit({ actorUserId: req.user!.id, action: outcome === "kept" ? "eventFeedback.report_kept" : "eventFeedback.removed", entityType: "EventFeedback", entityId: req.params.feedbackId, metadata: { eventId: result.eventId, reports: result.reports } });
+    if (outcome === "removed") {
+      // The organizer hears about it in the app and by email; a failed notice never undoes the take-down.
+      await notifyFeedbackRemoved(req.params.feedbackId).catch((error) => console.error(JSON.stringify({ event: "event_feedback_removed_notice_failed", feedbackId: req.params.feedbackId, message: error instanceof Error ? error.message : "Unknown error" })));
+    }
     return res.json({ outcome, reports: result.reports });
   });
 }

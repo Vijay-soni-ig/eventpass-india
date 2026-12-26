@@ -7,6 +7,8 @@ interface HallPlansProps {
   floorPlans: PublicFloorPlan[];
   /** Switches to the hall that contains this stall (for "find on map" links). */
   focusStallId?: string | null;
+  /** Changes with every request, so asking for the same stall again switches back to its hall. */
+  focusToken?: number;
   /** Renders the plan for the selected hall. */
   children: (plan: PublicFloorPlan) => ReactNode;
   /** The visitor's map: halls are named without their stall availability. */
@@ -17,13 +19,13 @@ interface HallPlansProps {
  * Shows one hall's plan at a time. With a single hall there is nothing to choose,
  * so no tabs appear and the page looks exactly as it did before halls existed.
  */
-export function HallPlans({ floorPlans, focusStallId, children, visitor = false }: HallPlansProps) {
+export function HallPlans({ floorPlans, focusStallId, focusToken, children, visitor = false }: HallPlansProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   useEffect(() => {
     if (!focusStallId) return;
     const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId));
     if (plan) setSelectedKey(plan.hall?.id ?? plan.id);
-  }, [focusStallId, floorPlans]);
+  }, [focusStallId, focusToken, floorPlans]);
   if (floorPlans.length === 0) return null;
 
   const keyOf = (plan: PublicFloorPlan) => plan.hall?.id ?? plan.id;

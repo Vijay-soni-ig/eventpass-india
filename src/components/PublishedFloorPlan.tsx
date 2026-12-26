@@ -44,7 +44,7 @@ interface PublishedFloorPlanProps {
   focusStall?: { stallId: string; token: number } | null;
   /**
    * The visitor's hall map on the event page: who is where. Stalls show their exhibitor, not their status or price,
-   * and there is nothing to filter, compare or apply for.
+   * and there is nothing to filter, compare or apply for. The page draws the heading, above the hall tabs.
    */
   visitor?: boolean;
   /** Leave out the "Floor Plan" heading when the page already names the section. */
@@ -154,13 +154,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   return (
     <TooltipProvider>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        {!visitor && <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           {!hideTitle && <div>
-            <h3 className="text-xl font-semibold text-foreground">{visitor ? "Hall map" : "Floor Plan"}</h3>
-            {exhibitionTitle && !visitor && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
-            {visitor && <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>}
+            <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
+            {exhibitionTitle && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
           </div>}
-          {!visitor && <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
               <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
@@ -173,8 +172,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`} />
               <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
             </div>
-          </div>}
-        </div>
+          </div>
+        </div>}
 
         {!visitor && <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />}
 

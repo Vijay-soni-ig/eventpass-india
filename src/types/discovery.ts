@@ -13,7 +13,10 @@ export interface OrganizerSearchResult {
   country: string | null;
   kycStatus: KycStatus;
   createdAt: string;
-  _count: { follows: number; exhibitions: number };
+  /** Followers, and public events that have not ended yet. */
+  _count: { follows: number; events: number };
+  /** Public rating across the organizer's events that show one; null when none does. */
+  rating?: { average: number; count: number; events: number } | null;
 }
 
 export interface DiscoverEventsResponse {

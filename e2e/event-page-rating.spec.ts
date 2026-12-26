@@ -137,6 +137,10 @@ test("comments the organizer picked show under What people said, and the section
   await expect(section.getByRole("listitem").first()).toContainText("Asha K.");
   await expect(section.getByRole("listitem").nth(1)).toContainText("Attendee");
   await expect(section.getByRole("img", { name: "5 out of 5 stars: Excellent" })).toBeVisible();
+  // The shown comments are also in the page's search data, as reviews.
+  const jsonLd = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const eventData = jsonLd.map((text) => JSON.parse(text)).find((data) => data["@type"] === "Event" || (Array.isArray(data["@type"]) && data["@type"].includes("Event")));
+  expect(eventData?.review?.map((review: { reviewBody: string; author: { name: string } }) => [review.reviewBody, review.author.name])).toEqual([["Loved the workshops.", "Asha K."], ["Great talks.", "Attendee"]]);
   // The organizer's reply sits under its comment only.
   await expect(section.getByTestId("event-testimonial-reply")).toHaveCount(1);
   await expect(section.getByRole("listitem").first().getByTestId("event-testimonial-reply")).toContainText(`Reply from ${payload.event.organizer.name}`);

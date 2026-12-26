@@ -4,7 +4,7 @@ import { runDispatcherTick } from "./lib/notificationDispatcher";
 import { getNotificationWorkerConfig } from "./lib/notificationWorkerConfig";
 import { runEventCancellationTick } from "./lib/eventCancellation";
 import { runEventReminderTick } from "./lib/eventReminders";
-import { runFeedbackReminderTick, runFeedbackRequestTick } from "./lib/eventFeedback";
+import { runFeedbackDigestTick, runFeedbackReminderTick, runFeedbackRequestTick } from "./lib/eventFeedback";
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
@@ -62,6 +62,9 @@ async function main(): Promise<void> {
           // Three days later, one follow-up to the people who have not answered yet.
           const feedbackReminders = await runFeedbackReminderTick();
           if (feedbackReminders > 0) console.log(JSON.stringify({ event: "event_feedback_reminders_queued", workerId, count: feedbackReminders }));
+          // 09:00 where each event is: the organizer's summary of yesterday's new answers.
+          const digests = await runFeedbackDigestTick();
+          if (digests > 0) console.log(JSON.stringify({ event: "event_feedback_digests_queued", workerId, count: digests }));
         } catch (error) {
           console.error(JSON.stringify({
             event: "event_reminder_tick_failed",
