@@ -1,7 +1,8 @@
 // Stops dev servers (Vite, API) left running from an earlier `npm run dev:all`.
 // On Windows they keep Prisma's query engine DLL open, which makes
 // `prisma generate` fail with EPERM. Only processes whose command line
-// mentions this project folder are stopped; this script and its parents are spared.
+// mentions this exact project folder are stopped, not sibling worktrees whose names
+// start the same (eventpass-india-wt-...); this script and its parents are spared.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 if (process.platform !== 'win32') process.exit(0);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..').toLowerCase();
+// The folder name must end there: a path separator, quote, space or end of line follows.
+const inRoot = new RegExp(`${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\\\"'\\s]|$)`);
 const ps = (cmd) =>
   execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' });
 
@@ -28,7 +31,7 @@ const targets = rows.filter(
   (r) =>
     /^node(\.exe)?$/i.test(r.Name) &&
     !spared.has(r.ProcessId) &&
-    (r.CommandLine || '').toLowerCase().replace(/\//g, '\\').includes(root),
+    inRoot.test((r.CommandLine || '').toLowerCase().replace(/\//g, '\\')),
 );
 
 for (const r of targets) {
