@@ -18,7 +18,7 @@ interface ZoomableFloorPlanCanvasProps {
   /** Boxes (canvas units) drawn in the minimap; the minimap appears once the plan is zoomed in. */
   overview?: OverviewBox[];
   /** Centre the view on this canvas point (zooming in if needed) whenever `token` changes. */
-  focus?: { x: number; y: number; token: number } | null;
+  focus?: PlanFocus | null;
   /**
    * The same plan as a 3D hall. When given (and the browser can draw WebGL) a 2D / 3D switch appears;
    * the 3D view gets "reset view" requests and the same focus requests as the 2D map.
@@ -45,6 +45,14 @@ export interface View3DControls {
   walk: { walking: boolean; onWalkingChange: (walking: boolean) => void };
 }
 
+export interface PlanFocus {
+  x: number;
+  y: number;
+  /** The shorter side of what is there, in canvas units: the 2D map zooms in until it can be read and tapped. */
+  size?: number;
+  token: number;
+}
+
 export interface OverviewBox {
   x: number;
   y: number;
@@ -54,7 +62,7 @@ export interface OverviewBox {
   emphasis?: boolean;
 }
 
-const MINIMAP_WIDTH = 150;
+const READABLE_PX = 40;
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 6;
@@ -174,15 +182,15 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     updateViewport();
   }, [scale, updateViewport]);
 
-  // Jump to a point: zoom in a little when fully zoomed out, then centre on it.
+  // Jump to a point: zoom in when what is there would be too small, and always a little, then centre on it.
   useEffect(() => {
     if (!focus) return;
     const el = containerRef.current;
     if (!el) return;
-    const targetZoom = Math.max(zoom, 2);
+    const targetZoom = clampZoom(Math.max(zoom, 2, focus.size ? READABLE_PX / (focus.size * fitScale) : 0));
     if (targetZoom !== zoom) {
       anchor.current = { x: focus.x, y: focus.y };
-      setZoom(clampZoom(targetZoom));
+      setZoom(targetZoom);
     } else {
       const s = scaleRef.current;
       el.scrollTo({ left: Math.max(0, focus.x * s + PADDING / 2 - el.clientWidth / 2), top: Math.max(0, focus.y * s + PADDING / 2 - el.clientHeight / 2), behavior: "smooth" });
@@ -352,8 +360,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           role="img"
           aria-label="Overview of the plan. Click to move the view."
           data-testid="floor-plan-minimap"
-          className="absolute bottom-3 right-3 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
-          style={{ width: MINIMAP_WIDTH, height: (MINIMAP_WIDTH * canvasHeight) / canvasWidth }}
+          className="absolute bottom-3 right-3 w-24 sm:w-36 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
+          style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}` }}
           onClick={jumpFromMinimap}
         >
           {overview.map((box, i) => (

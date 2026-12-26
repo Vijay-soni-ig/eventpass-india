@@ -10,6 +10,8 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SavedCopyNote } from "@/components/floorplan/SavedCopyNote";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { StallFinder } from "@/components/floorplan/StallFinder";
+import type { FocusRequest } from "@/components/floorplan/focusRequest";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import StallFloorPlan from "@/components/StallFloorPlan";
 import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
@@ -44,6 +46,7 @@ export default function EventExhibit() {
   const savedFrom = useAnswersFrom(linkedExhibitionId ? [mapAnswers.exhibition(linkedExhibitionId), mapAnswers.floorPlans(linkedExhibitionId)] : []);
   const application = useExhibitorApplication(linkedExhibitionId);
   const [view, setView] = useState<"map" | "list">("map");
+  const [found, setFound] = useState<FocusRequest | null>(null);
 
   const loading = isLoading || (Boolean(linkedExhibitionId) && (exhibitionQuery.isLoading || floorPlansQuery.isLoading));
   if (loading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-96 w-full" /></main><Footer /></div>;
@@ -108,9 +111,12 @@ export default function EventExhibit() {
             ) : stalls.length === 0 ? (
               <p className="text-sm text-muted-foreground">The organizer hasn't published stalls yet. You can still apply; you'll pick a stall once they're listed.</p>
             ) : floorPlans.length > 0 && view === "map" ? (
-              <HallPlans floorPlans={floorPlans}>
-                {(plan) => <PublishedFloorPlan floorPlan={plan} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
-              </HallPlans>
+              <div className="space-y-4">
+                <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => setFound({ stallId, token: Date.now(), byKeyboard })} />
+                <HallPlans floorPlans={floorPlans} focusStallId={found?.stallId} focusToken={found?.token}>
+                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={found} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
+                </HallPlans>
+              </div>
             ) : (
               <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
             )}

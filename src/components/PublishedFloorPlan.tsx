@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import type { PublicFloorPlan, PublicStallSummary } from '@/hooks/usePublicExhibitions';
-import { ZoomableFloorPlanCanvas } from '@/components/floorplan/ZoomableFloorPlanCanvas';
+import { ZoomableFloorPlanCanvas, type PlanFocus } from '@/components/floorplan/ZoomableFloorPlanCanvas';
 import { HallView3D } from '@/components/floorplan/hallView3dSupport';
 import {
   DEFAULT_VIEW,
@@ -113,7 +113,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const cardRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
+  const [focus, setFocus] = useState<PlanFocus | null>(null);
   // Stages with sessions, by element id. One set of details at a time: a stall opened takes the stage's place.
   const stageEntries = useMemo(() => {
     const stages = new Map<string, ScheduleEntry[]>();
@@ -252,9 +252,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, cardRef.current);
   }, [selectedId]);
+  const toCard = useRef(false);
   const focusToken = visitor ? undefined : focus?.token;
   useEffect(() => {
     if (focusToken) showMap(mapRef.current, cardRef.current);
+    if (toCard.current) cardRef.current?.focus({ preventScroll: true });
+    toCard.current = false;
   }, [focusToken]);
   // The same function every time: a new one would draw the whole 3D hall again.
   const canSelect = useCallback((stall: PublicStallSummary) => !visitor || !!stall.exhibitor, [visitor]);
@@ -277,9 +280,10 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     const stallObject = floorPlan.objects.find((o) => o.stallId === focusStall.stallId);
     const object = stallObject ?? floorPlan.elements?.find((e) => e.id === focusStall.stallId);
     if (!object || !answerOnce(focusStall)) return;
+    toCard.current = !!focusStall.byKeyboard;
     setView(showEverything);
     setSelectedStall(stallObject?.stall ?? null);
-    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: focusStall.token });
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: focusStall.token });
     // Only a new request is a new focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStall?.token]);
@@ -313,7 +317,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     if (!object) return;
     if (!stallMatchesFilters(stall, view)) setView(showEverything);
     setSelectedStall(stall);
-    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: Date.now() });
   };
 
   // A stall that the new filters hide can no longer stay selected.

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Store } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
@@ -10,6 +10,7 @@ import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import type { FocusRequest } from "@/components/floorplan/focusRequest";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { StallFinder } from "@/components/floorplan/StallFinder";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -42,6 +43,9 @@ export function ParticipationStallMap({
   const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved" && canManage);
   const joinWaitlist = useJoinWaitlist(participation.id);
   const leaveWaitlist = useLeaveWaitlist(participation.id);
+  // The latest of what the page asks for and what the finder found.
+  const [found, setFound] = useState<FocusRequest | null>(null);
+  const focus = found && found.token > (focusStall?.token ?? 0) ? found : focusStall;
   const { data: business } = useBusiness();
   const brand = business ? { name: business.companyName, logoUrl: business.logoUrl, primaryColor: business.brandPrimaryColor, secondaryColor: business.brandSecondaryColor } : null;
 
@@ -104,8 +108,9 @@ export function ParticipationStallMap({
           {held.length === 1 && held[0].heldUntil ? ` (until ${formatShortDate(held[0].heldUntil)})` : ""}. Reserve {held.length === 1 ? "it" : "one"} from the map.
         </div>
       )}
+      {mineStallIds.length === 0 && <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => setFound({ stallId, token: Date.now(), byKeyboard })} />}
       {/* Opens on the hall with the exhibitor's own stall, or the one held for them. */}
-      <HallPlans floorPlans={floorPlans} focusStallId={focusStall?.stallId ?? mineStallIds[0] ?? held[0]?.id} focusToken={focusStall?.token}>
+      <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId ?? mineStallIds[0] ?? held[0]?.id} focusToken={focus?.token}>
         {(plan) => (
           <FloorPlanStallPicker
             floorPlan={plan}
@@ -114,7 +119,7 @@ export function ParticipationStallMap({
             readOnly={!!reason}
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
-            focusStall={focusStall}
+            focusStall={focus}
             inDialog={inDialog}
             brand={brand}
             event={exhibition ? { publicId: publicEventId, name: exhibition.name, startDate: exhibition.startDate, endDate: exhibition.endDate } : null}
