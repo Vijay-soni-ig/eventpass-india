@@ -726,7 +726,7 @@ function FloorPlanCanvasEditor({
 
   // The message after stalls are created offers Undo for a while: it deletes exactly those stalls, and only if nothing else
   // has been done to the plan since (the server checks the plan version) and none of them has been booked.
-  function toastWithUndo(message: string, result: { version: number; stallIds?: string[] }) {
+  function toastWithUndo(message: string, result: { version: number; stallIds?: string[]; scaleSet?: boolean }) {
     const stallIds = result.stallIds ?? [];
     toast.success(message, {
       duration: UNDO_WINDOW_MS,
@@ -737,7 +737,7 @@ function FloorPlanCanvasEditor({
               label: "Undo",
               onClick: () =>
                 undoDrawStalls.mutate(
-                  { expectedVersion: result.version, stallIds },
+                  { expectedVersion: result.version, stallIds, clearScale: result.scaleSet },
                   {
                     onSuccess: (done) => {
                       selectWhenPlaced.current = null;
@@ -791,7 +791,7 @@ function FloorPlanCanvasEditor({
     );
   }
 
-  async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture }: ImportOptions) {
+  async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture, scaleMetresPerUnit }: ImportOptions) {
     // The background goes first: Undo works only while the plan is as the import left it. A failed upload has
     // already been reported, and the stalls are still worth creating.
     if (picture && onReplaceBackground) {
@@ -801,7 +801,7 @@ function FloorPlanCanvasEditor({
       setImportingBackground(false);
     }
     drawStalls.mutate(
-      { expectedVersion: versionRef.current, stalls },
+      { expectedVersion: versionRef.current, stalls, scaleMetresPerUnit },
       {
         onSuccess: (result) => {
           setImportOpen(false);
@@ -1945,6 +1945,7 @@ function FloorPlanCanvasEditor({
           pending={drawStalls.isPending || importingBackground}
           canSetBackground={!!onReplaceBackground}
           hasBackground={!!plan.backgroundUrl}
+          needsScale={readScale(plan.scaleMetresPerUnit) === null}
           onSubmit={(created, options) => void handleImportSubmit(created, options)}
         />
       )}

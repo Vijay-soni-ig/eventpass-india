@@ -308,6 +308,16 @@ export function sizeLabels(candidates: RectCandidate[], typicalShorterSideMetres
   return sizeLabelsFromScale(candidates, typicalShorterSideMetres / typical);
 }
 
+/**
+ * The plan's own scale (metres per canvas unit) after an import, from the file's units and how much the drawing was
+ * shrunk or enlarged to fit. Undefined when the answer cannot be stored (the plan keeps six decimals, up to 1000).
+ */
+export function planScaleFromImport(metresPerUnit: number | undefined, placedScale: number): number | undefined {
+  if (!metresPerUnit || !(placedScale > 0)) return undefined;
+  const scale = Math.round((metresPerUnit / placedScale) * 1e6) / 1e6;
+  return scale >= 0.0001 && scale <= 1000 ? scale : undefined;
+}
+
 /** What the organizer typed as the stall size: a bare number is a typical stall's shorter side in metres, anything else one label for every stall. */
 export type TypedStallSize = { kind: "side"; metres: number } | { kind: "label"; label: string };
 

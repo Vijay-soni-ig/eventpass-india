@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { parseStallSize, sizeLabels } from "./candidates";
+import { parseStallSize, planScaleFromImport, sizeLabels } from "./candidates";
 import type { RectCandidate } from "./types";
 
 const stall = (id: string, width: number, height: number): RectCandidate => ({ id, layer: "L", cx: 0, cy: 0, width, height, rotation: 0, exact: true });
+
+describe("planScaleFromImport", () => {
+  it("combines the file's units with how much the drawing was scaled", () => {
+    // Millimetres drawn at a tenth of a canvas unit each: one canvas unit is 10 mm.
+    expect(planScaleFromImport(0.001, 0.1)).toBe(0.01);
+  });
+
+  it("is undefined when the file states no units or the result is unusable", () => {
+    expect(planScaleFromImport(undefined, 1)).toBeUndefined();
+    expect(planScaleFromImport(0.001, 0)).toBeUndefined();
+    expect(planScaleFromImport(0.001, 1000)).toBeUndefined();
+    expect(planScaleFromImport(5000, 1)).toBeUndefined();
+  });
+});
 
 describe("parseStallSize", () => {
   it("takes a bare number as the typical shorter side in metres", () => {

@@ -899,6 +899,7 @@ test.describe("Floor plan", () => {
     await expect(page.locator("#import-size")).toHaveValue("2.5");
     await expect(page.getByText(/This size comes from the units stated in the file/)).toBeVisible();
     await expect(page.getByText(/for example 2\.5 x 3 m/)).toBeVisible();
+    await expect(page.getByText(/The plan's scale is set from them too/)).toBeVisible();
     // The same field takes one label for every stall instead.
     await page.locator("#import-size").fill("3x3 m");
     await expect(page.getByText('Every stall is labelled "3x3 m".')).toBeVisible();

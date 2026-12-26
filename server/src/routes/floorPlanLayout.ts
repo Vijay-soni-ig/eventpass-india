@@ -233,6 +233,8 @@ const drawStallsSchema = z.object({
     .min(1, "Draw at least one stall")
     // Larger than generate-stalls on purpose: an import of a whole hall must stay one atomic request.
     .max(1000, "Create at most 1000 stalls at a time"),
+  // From an imported file that states its units. Kept only for a plan with no scale and no stalls yet.
+  scaleMetresPerUnit: scaleSchema.optional(),
 });
 const objectBulkSchema = z.object({
   expectedVersion: versionSchema,
@@ -880,7 +882,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
   if (!(await loadExhibition(exhibitionId, req.user, "stall:manage"))) return res.status(403).json({ error: "You do not have permission to create stalls" });
 
-  const { expectedVersion, stalls } = parsed.data;
+  const { expectedVersion, stalls, scaleMetresPerUnit } = parsed.data;
+  let scaleSet = false;
   const seen = new Set<string>();
   for (const stall of stalls) {
     const key = stall.code.toLowerCase();
@@ -892,8 +895,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
   try {
     await prisma.$transaction(async (tx) => {
       await lockOrganizerForEntitlement(tx, exhibition.organizerId);
-      const plans = await tx.$queryRaw<Array<{ status: string; canvasWidth: number; canvasHeight: number; version: number }>>(Prisma.sql`
-        SELECT status, "canvasWidth", "canvasHeight", version FROM "floor_plans"
+      const plans = await tx.$queryRaw<Array<{ status: string; canvasWidth: number; canvasHeight: number; version: number; scaleMetresPerUnit: unknown }>>(Prisma.sql`
+        SELECT status, "canvasWidth", "canvasHeight", version, "scaleMetresPerUnit" FROM "floor_plans"
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
       `);
       if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
@@ -907,6 +910,9 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
       if (clash) throw new DuplicateGeneratedStallCodeError(`Another stall in this exhibition already uses the code "${clash.code}".`);
 
       await assertCanCreateStall(tx, exhibition.organizerId, stalls.length);
+      if (scaleMetresPerUnit !== undefined && plans[0].scaleMetresPerUnit === null) {
+        scaleSet = (await tx.floorPlanObject.count({ where: { floorPlanId } })) === 0;
+      }
       await tx.stall.createMany({
         data: stalls.map((s, i) => ({ id: stallIds[i], exhibitionId, code: s.code, stallType: s.stallType, size: s.size, price: s.price })),
       });
@@ -916,7 +922,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
         VALUES ${Prisma.join(rows, ", ")}
       `);
       const updated = await tx.$executeRaw(Prisma.sql`
-        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP
+        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP${scaleSet ? Prisma.sql`, "scaleMetresPerUnit" = ${scaleMetresPerUnit}` : Prisma.empty}
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
       `);
       if (updated === 0) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
@@ -932,12 +938,14 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
     throw error;
   }
   await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_drawn", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stalls.length, codes: stalls.map((s) => s.code), expectedVersion, newVersion: expectedVersion + 1 } });
-  return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds });
+  return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds, scaleSet });
 });
 
 const undoDrawStallsSchema = z.object({
   expectedVersion: versionSchema,
   stallIds: z.array(z.string().uuid()).min(1, "Choose at least one stall").max(1000),
+  // The undone import also set the plan's scale (scaleSet in its reply); take that back too.
+  clearScale: z.boolean().default(false),
 });
 
 // Takes back a draw-stalls call (an import, a paste): deletes exactly the stalls the caller lists, all or none.
@@ -954,7 +962,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
   if (!(await loadExhibition(exhibitionId, req.user, "stall:manage"))) return res.status(403).json({ error: "You do not have permission to delete stalls" });
 
-  const { expectedVersion } = parsed.data;
+  const { expectedVersion, clearScale } = parsed.data;
   const stallIds = Array.from(new Set(parsed.data.stallIds));
   try {
     await prisma.$transaction(async (tx) => {
@@ -1004,7 +1012,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
       });
       if (count !== stallIds.length) throw Object.assign(new Error("These stalls changed while they were being removed. Nothing was removed."), { status: 409, code: "UNDO_STALLS_CHANGED" });
       const updated = await tx.$executeRaw(Prisma.sql`
-        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP
+        UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP${clearScale ? Prisma.sql`, "scaleMetresPerUnit" = NULL` : Prisma.empty}
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
       `);
       if (updated === 0) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });

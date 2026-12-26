@@ -431,9 +431,9 @@ export function useDrawStalls(exhibitionId: string, floorPlanId: string) {
     queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
   };
   return useMutation({
-    mutationFn: (data: { expectedVersion: number; stalls: DrawnStallInput[] }) =>
+    mutationFn: (data: { expectedVersion: number; stalls: DrawnStallInput[]; scaleMetresPerUnit?: number }) =>
       serialWrite(floorPlanId, data.expectedVersion, (version) =>
-        api.post<{ created: number; version: number; stallIds: string[] }>(
+        api.post<{ created: number; version: number; stallIds: string[]; scaleSet: boolean }>(
           `/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/draw-stalls`,
           { ...data, expectedVersion: version }
         )
@@ -452,7 +452,7 @@ export function useUndoDrawStalls(exhibitionId: string, floorPlanId: string) {
     queryClient.invalidateQueries({ queryKey: ["exhibitions", exhibitionId] });
   };
   return useMutation({
-    mutationFn: (data: { expectedVersion: number; stallIds: string[] }) =>
+    mutationFn: (data: { expectedVersion: number; stallIds: string[]; clearScale?: boolean }) =>
       serialWrite(floorPlanId, data.expectedVersion, () =>
         api.post<{ removed: number; version: number }>(`/api/exhibitions/${exhibitionId}/floor-plan-layouts/${floorPlanId}/undo-draw-stalls`, data)
       ),
