@@ -17,9 +17,10 @@ function walkLabel(metres: number): string {
  */
 export function StallLocationInsights({ floorPlan, stallId }: { floorPlan: PublicFloorPlan; stallId: string }) {
   // The hall's walk analysis, worked out once per plan in the background (a big hall takes a moment).
-  const hall = useHallAnalysis(floorPlan.objects.length > 0 ? floorPlan : null, () => ({ plan: floorPlan }));
+  const { analysis: hall, failed } = useHallAnalysis(floorPlan.objects.length > 0 ? floorPlan : null, () => ({ plan: floorPlan }));
   const index = floorPlan.objects.findIndex((o) => o.stallId === stallId);
-  if (index < 0) return null;
+  // Like a plan with no stalls: when the analysis cannot be worked out, the section is left out.
+  if (index < 0 || failed) return null;
   if (!hall) {
     return (
       <section aria-labelledby={`stall-location-${stallId}`} className="mt-3 space-y-2 border-t border-border pt-3">

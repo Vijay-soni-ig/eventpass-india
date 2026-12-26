@@ -78,17 +78,17 @@ export function hallAnalysisFor(key: object, input: InsightsInput): Promise<Hall
 }
 
 /**
- * The walk analysis once it is ready: null until then, and while `key` is null. `input` is read when `key` changes
- * (the plan or scene is the key, so they change together).
+ * The walk analysis once it is ready: `analysis` is null until then, and while `key` is null; `failed` when it could
+ * not be worked out at all. `input` is read when `key` changes (the plan or scene is the key, so they change together).
  */
-export function useHallAnalysis(key: object | null, input: () => InsightsInput): HallAnalysis | null {
-  const [state, setState] = useState<{ key: object; analysis: HallAnalysis } | null>(null);
+export function useHallAnalysis(key: object | null, input: () => InsightsInput): { analysis: HallAnalysis | null; failed: boolean } {
+  const [state, setState] = useState<{ key: object; analysis: HallAnalysis | null } | null>(null);
   useEffect(() => {
     if (!key) return;
     let live = true;
     hallAnalysisFor(key, input()).then(
       (analysis) => live && setState({ key, analysis }),
-      () => undefined
+      () => live && setState({ key, analysis: null })
     );
     return () => {
       live = false;
@@ -96,5 +96,6 @@ export function useHallAnalysis(key: object | null, input: () => InsightsInput):
     // `input` belongs to `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return key && state?.key === key ? state.analysis : null;
+  const settled = !!key && state?.key === key;
+  return { analysis: settled ? state.analysis : null, failed: settled && !state.analysis };
 }

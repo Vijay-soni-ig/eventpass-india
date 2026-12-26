@@ -199,14 +199,15 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
   // is worked out in the background; the camera flies in once it is ready.
   const previewing = !!preview && previewIndex >= 0;
-  const analysis = useHallAnalysis(previewing ? scene : null, () => ({ scene }));
+  const { analysis, failed } = useHallAnalysis(previewing ? scene : null, () => ({ scene }));
   const approach = useMemo(() => {
-    if (!previewing || !analysis) return null;
-    const walk = walkFromEntrance(scene, analysis.insights, previewIndex);
+    if (!previewing || (!analysis && !failed)) return null;
+    // Without the analysis there is no walk to draw, but the camera still flies to the stall's front.
+    const walk = analysis ? walkFromEntrance(scene, analysis.insights, previewIndex) : [];
     return { walk, from: viewpointFor(scene, previewIndex, walk, APPROACH_METRES) };
     // Recomputed for a new stall or plan, not for each new token.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene, preview?.stallId, previewIndex, analysis]);
+  }, [scene, preview?.stallId, previewIndex, analysis, failed]);
   const route = useMemo(() => {
     if (approach && approach.walk.length >= 2) return { points: approach.walk, tint: brandTint };
     if (plannedRoute && plannedRoute.points.length >= 2) return { points: plannedRoute.points, tint: theme.token("--primary") };

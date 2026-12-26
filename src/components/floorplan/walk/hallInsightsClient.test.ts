@@ -73,3 +73,32 @@ describe("hall analysis in the background", () => {
     expect(analysis.insights.stalls).toHaveLength(3);
   });
 });
+
+describe("useHallAnalysis", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("reports a failure instead of loading forever", async () => {
+    vi.resetModules();
+    vi.doMock("./hallAnalysis", () => ({
+      analyseHall: () => {
+        throw new Error("broken plan");
+      },
+    }));
+    const { createElement, act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { useHallAnalysis } = await import("./hallInsightsClient");
+    const key = {};
+    const seen: Array<{ analysis: unknown; failed: boolean }> = [];
+    const Probe = () => {
+      seen.push(useHallAnalysis(key, () => ({ plan: plan() })));
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Probe)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(seen[0]).toEqual({ analysis: null, failed: false });
+    expect(seen[seen.length - 1]).toEqual({ analysis: null, failed: true });
+    act(() => root.unmount());
+    vi.doUnmock("./hallAnalysis");
+  });
+});
