@@ -183,6 +183,13 @@ const upsertSchema = z.object({
   directoryListed: z.boolean().optional(),
   directoryTagline: z.string().trim().max(160).optional(),
   directoryCity: z.string().trim().max(120).optional(),
+  // What the business exhibits, comma separated; shown to visitors on hall maps and in exhibitor lists.
+  products: z.string().max(1000).transform((text, ctx) => {
+    const tidied = tidyProducts(text);
+    if ("products" in tidied) return tidied.products;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: tidied.error });
+    return z.NEVER;
+  }).optional(),
 });
 
 router.put("/", eventMutationRateLimit, async (req, res) => {

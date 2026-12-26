@@ -530,13 +530,13 @@ router.get("/exhibitions/:id/exhibitors", publicReadRateLimit, async (req, res) 
 
   const exhibition = { id: req.params.id };
   const page = Math.max(1, Number(req.query.page) || 1);
-  // Optional company search (name or business type), matched on the server so it covers every page.
+  // Optional company search (name, business type or what they exhibit), matched on the server so it covers every page.
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
   const where = {
     exhibitionId: exhibition.id,
     status: "confirmed" as const,
     ...(q
-      ? { business: { OR: [{ companyName: { contains: q, mode: "insensitive" as const } }, { businessType: { contains: q, mode: "insensitive" as const } }] } }
+      ? { business: { OR: [{ companyName: { contains: q, mode: "insensitive" as const } }, { businessType: { contains: q, mode: "insensitive" as const } }, { products: { contains: q, mode: "insensitive" as const } }] } }
       : {}),
   };
 
@@ -550,7 +550,7 @@ router.get("/exhibitions/:id/exhibitors", publicReadRateLimit, async (req, res) 
         id: true,
         boothNumber: true,
         business: {
-          select: { id: true, companyName: true, businessType: true, logoUrl: true, kycStatus: true },
+          select: { id: true, companyName: true, businessType: true, logoUrl: true, kycStatus: true, products: true },
         },
         // Where to find them: only stalls that are actually theirs (paid for), by public stall code.
         stalls: { where: { status: "sold" }, select: { id: true, code: true }, orderBy: { code: "asc" } },
