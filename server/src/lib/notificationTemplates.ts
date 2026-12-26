@@ -312,6 +312,12 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     channels: ["IN_APP", "EMAIL"],
     render: ({ payload }) => renderFollowerTemplate(payload, "A comment on your event was taken down", "Our team took down a comment shown on your event page after a report.", "/organizer/events"),
   },
+  EVENT_FEEDBACK_REPLY: {
+    key: "event-feedback-reply",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "The organizer replied to your comment", "The organizer of an event you went to replied to what you said about it.", "/my-tickets"),
+  },
 
   REFUND_REQUESTED: {
     key: "refund-requested",

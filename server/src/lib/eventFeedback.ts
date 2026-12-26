@@ -538,3 +538,131 @@ export const COMMENT_REPORT_REASONS = {
   other: "Something else",
 } as const;
 export type CommentReportReason = keyof typeof COMMENT_REPORT_REASONS;
+
+export const FEEDBACK_REPLY_EVENT_TYPE = "EVENT_FEEDBACK_REPLY";
+
+/**
+ * Tell the person who wrote a comment that the organizer replied. Sent once per reply: editing the reply does not
+ * send it again, and a new reply after the comment changed (which clears the old one) does.
+ */
+export async function notifyFeedbackReply(feedbackId: string) {
+  const row = await prisma.eventFeedback.findUnique({
+    where: { id: feedbackId },
+    select: {
+      userId: true, eventId: true, reply: true, repliedAt: true, featuredAt: true, removedAt: true,
+      event: { select: { title: true, organizer: { select: { name: true } } } },
+    },
+  });
+  if (!row?.reply || !row.repliedAt) return;
+  const shown = row.featuredAt !== null && row.removedAt === null;
+  const organizer = row.event.organizer.name;
+  await enqueueNotificationIntent({
+    eventKey: `event-feedback-reply:${feedbackId}:${row.repliedAt.getTime()}`,
+    idempotencyKey: `event-feedback-reply:${feedbackId}:${row.repliedAt.getTime()}`,
+    eventType: FEEDBACK_REPLY_EVENT_TYPE,
+    entityType: "Event",
+    entityId: row.eventId,
+    payload: {
+      userId: row.userId,
+      eventId: row.eventId,
+      eventTitle: row.event.title,
+      title: `${organizer} replied to your comment`,
+      message: `${organizer} replied to what you said about ${row.event.title}: "${row.reply}"`,
+      actionUrl: shown ? `/event/${row.eventId}#reviews` : `/event/${row.eventId}`,
+    },
+  });
+}
+
+/** Days with answers kept in the trend; older days are in the CSV. */
+export const TREND_DAYS_MAX = 60;
+
+export type FeedbackTrendPoint = { count: number; average: number };
+export type FeedbackTrend = {
+  /** Answers by the day they came in (the event's own time zone), oldest first. */
+  overTime: Array<FeedbackTrendPoint & { day: string }>;
+  /** Answers by the ticket types the person held for this event. Someone with two types counts in both. */
+  byTicketType: Array<FeedbackTrendPoint & { id: string; name: string }>;
+  /** Answers from people with no ticket for this event (for example exhibitor staff). */
+  noTicket: number;
+  /** Every date of the series this event belongs to, oldest first; empty when it is not part of a series. */
+  seriesDates: Array<{ eventId: string; title: string; startDate: Date | null; count: number; average: number | null; current: boolean }>;
+};
+
+const roundAverage = (sum: number, count: number) => Math.round((sum / count) * 10) / 10;
+
+/** How the rating changed: by day, by ticket type and across the dates of a repeating event. */
+export async function feedbackTrend(eventId: string, timezone: string | null): Promise<FeedbackTrend> {
+  const answers = await prisma.eventFeedback.findMany({ where: { eventId }, select: { userId: true, rating: true, createdAt: true } });
+
+  const days = new Map<string, { sum: number; count: number }>();
+  for (const answer of answers) {
+    const day = localDate(answer.createdAt, timezone);
+    const bucket = days.get(day) ?? { sum: 0, count: 0 };
+    bucket.sum += answer.rating;
+    bucket.count += 1;
+    days.set(day, bucket);
+  }
+  const overTime = [...days.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-TREND_DAYS_MAX)
+    .map(([day, { sum, count }]) => ({ day, count, average: roundAverage(sum, count) }));
+
+  const ratingByUser = new Map(answers.map((answer) => [answer.userId, answer.rating]));
+  const tickets = answers.length
+    ? await prisma.eventTicket.findMany({
+      where: { eventId, userId: { in: [...ratingByUser.keys()] }, status: { in: ["ACTIVE", "USED"] } },
+      select: { userId: true, eventTicketType: { select: { id: true, name: true } } },
+    })
+    : [];
+  const typesByUser = new Map<string, Map<string, string>>();
+  for (const ticket of tickets) {
+    const types = typesByUser.get(ticket.userId) ?? new Map<string, string>();
+    types.set(ticket.eventTicketType.id, ticket.eventTicketType.name);
+    typesByUser.set(ticket.userId, types);
+  }
+  const typeTotals = new Map<string, { name: string; sum: number; count: number }>();
+  let noTicket = 0;
+  for (const [userId, rating] of ratingByUser) {
+    const types = typesByUser.get(userId);
+    if (!types) { noTicket += 1; continue; }
+    for (const [id, name] of types) {
+      const total = typeTotals.get(id) ?? { name, sum: 0, count: 0 };
+      total.sum += rating;
+      total.count += 1;
+      typeTotals.set(id, total);
+    }
+  }
+  const byTicketType = [...typeTotals.entries()]
+    .map(([id, { name, sum, count }]) => ({ id, name, count, average: roundAverage(sum, count) }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const membership = await prisma.eventSeriesEvent.findUnique({ where: { eventId }, select: { seriesId: true, event: { select: { organizerId: true } } } });
+  let seriesDates: FeedbackTrend["seriesDates"] = [];
+  if (membership) {
+    const members = await prisma.eventSeriesEvent.findMany({
+      where: { seriesId: membership.seriesId, event: { organizerId: membership.event.organizerId } },
+      select: { position: true, event: { select: { id: true, title: true, startDate: true } } },
+    });
+    const ids = members.map((member) => member.event.id);
+    const stats = await prisma.eventFeedback.groupBy({ by: ["eventId"], where: { eventId: { in: ids } }, _avg: { rating: true }, _count: { _all: true } });
+    const statsById = new Map(stats.map((row) => [row.eventId, row]));
+    seriesDates = members
+      .map((member) => {
+        const stat = statsById.get(member.event.id);
+        const count = stat?._count._all ?? 0;
+        return {
+          eventId: member.event.id,
+          title: member.event.title,
+          startDate: member.event.startDate,
+          count,
+          average: count && stat?._avg.rating != null ? Math.round(stat._avg.rating * 10) / 10 : null,
+          current: member.event.id === eventId,
+          position: member.position,
+        };
+      })
+      .sort((a, b) => (a.startDate?.getTime() ?? Infinity) - (b.startDate?.getTime() ?? Infinity) || a.position - b.position)
+      .map(({ position: _position, ...rest }) => rest);
+  }
+
+  return { overTime, byTicketType, noTicket, seriesDates };
+}

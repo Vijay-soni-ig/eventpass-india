@@ -61,6 +61,7 @@ test("notification template registry contains every foundation event", () => {
     "EVENT_FEEDBACK_REQUEST",
     "EVENT_FEEDBACK_DIGEST",
     "EVENT_FEEDBACK_REMOVED",
+    "EVENT_FEEDBACK_REPLY",
     "EVENT_SALES_OPEN",
     "EVENT_SCHEDULE_CHANGED_ATTENDEE",
     "EVENT_SCHEDULE_CHANGED_EXHIBITOR",
