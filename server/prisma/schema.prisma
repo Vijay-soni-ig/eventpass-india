@@ -2701,6 +2701,8 @@ model Event {
   onlineJoinUrl               String?
   // Ask checked-in ticket holders and confirmed registrants for a rating the morning after the event ends.
   feedbackEnabled             Boolean                           @default(true) @map("feedback_enabled")
+  // The average rating (once 5 people answered) is shown on the public event page and cards only when the organizer turns this on.
+  ratingPublic                Boolean                           @default(false) @map("rating_public")
   // Session style (Talk, Workshop, Screening...): one entry of the platform-managed format list.
   formatId                    String?
   format                      EventFormat?                      @relation("EventFormatEvents", fields: [formatId], references: [id], onDelete: SetNull)

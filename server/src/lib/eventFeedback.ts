@@ -177,3 +177,25 @@ export function summarizeRatings(ratings: number[]): FeedbackSummary {
   const total = distribution.reduce((sum, n, i) => sum + n * (i + 1), 0);
   return { count, average: count === 0 ? null : Math.round((total / count) * 10) / 10, distribution };
 }
+
+/** Fewer answers than this and the average says little, so it stays private. */
+export const PUBLIC_RATING_MIN = 5;
+
+export type PublicRating = { average: number; count: number };
+
+/**
+ * The public average rating of each event whose organizer chose to show it, once enough people answered.
+ * Events missing from the map show no rating.
+ */
+export async function publicRatings(eventIds: string[]): Promise<Map<string, PublicRating>> {
+  if (eventIds.length === 0) return new Map();
+  const groups = await prisma.eventFeedback.groupBy({
+    by: ["eventId"],
+    where: { eventId: { in: eventIds }, event: { ratingPublic: true } },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  return new Map(groups
+    .filter((group) => group._count._all >= PUBLIC_RATING_MIN && group._avg.rating !== null)
+    .map((group) => [group.eventId, { average: Math.round((group._avg.rating as number) * 10) / 10, count: group._count._all }]));
+}

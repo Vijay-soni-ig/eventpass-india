@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, SquareParking, Tag, Ticket, TrainFront, UserCheck, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, SquareParking, Star, Tag, Ticket, TrainFront, UserCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +40,7 @@ import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
 import { gettingThereRows } from "@/lib/gettingThere";
+import { ratingLabel } from "@/lib/socialProof";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { EventRatingCard } from "@/components/events/EventRatingCard";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
@@ -318,6 +319,7 @@ export default function EventDetail() {
   } : undefined;
   const structuredVirtual = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? { "@type": "VirtualLocation", url: canonicalUrl } : undefined;
   const structuredLocation = structuredPlace && structuredVirtual ? [structuredPlace, structuredVirtual] : structuredPlace ?? structuredVirtual;
+  const rating = ratingLabel(event.rating);
   const eventStructuredData = {
     "@context": "https://schema.org",
     "@type": "Event",
@@ -334,6 +336,7 @@ export default function EventDetail() {
       name: event.organizer.name,
       url: event.organizer.slug ? `https://exhibittix.com/organizers/${encodeURIComponent(event.organizer.slug)}` : undefined,
     },
+    aggregateRating: event.rating ? { "@type": "AggregateRating", ratingValue: event.rating.average, ratingCount: event.rating.count, bestRating: 5, worstRating: 1 } : undefined,
   };
   // Home > Events > City > Category > this event. City and category are left out when the event has none.
   const crumbs: Array<{ name: string; to: string }> = [
@@ -396,6 +399,7 @@ export default function EventDetail() {
             <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-on-brand/90">
               <span className="inline-flex items-center gap-2"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{dateRange(event.startDate, event.endDate)}{eventTime && <span className="text-on-brand/75">· {eventTime}</span>}</span>
               <span className="inline-flex items-center gap-2">{event.attendanceMode === "ONLINE" ? <Monitor className="h-4 w-4 shrink-0" aria-hidden="true" /> : <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />}{eventPlaceLabel(event, "Venue TBA")}</span>
+              {rating && <span className="inline-flex items-center gap-2" data-testid="event-rating-summary"><Star className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" /><span className="sr-only">{rating.spoken}</span><span aria-hidden="true"><span className="font-medium text-on-brand">{rating.average}</span> <span className="text-on-brand/75">· {rating.count}</span></span></span>}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-brand/80">
               <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />Organized by <span className="font-medium text-on-brand">{event.organizer.name}</span>

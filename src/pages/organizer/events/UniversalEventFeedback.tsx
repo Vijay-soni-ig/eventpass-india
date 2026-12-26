@@ -19,6 +19,10 @@ import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
 
 type FeedbackOverview = {
   enabled: boolean;
+  /** Whether the average shows on the public event page and in event lists. */
+  ratingPublic: boolean;
+  /** How many answers the public average waits for. */
+  publicRatingMin: number;
   requestAt: string | null;
   requestSent: { at: string; recipients: number } | null;
   summary: { count: number; average: number | null; distribution: [number, number, number, number, number] };
@@ -68,6 +72,14 @@ export default function UniversalEventFeedback() {
     },
     onError: (error) => toast.error("Could not change the setting", { description: error instanceof ApiError ? error.message : undefined }),
   });
+  const showRating = useMutation({
+    mutationFn: (ratingPublic: boolean) => api.put<{ ratingPublic: boolean }>(`${BASE}/settings`, { eventId: id, ratingPublic }),
+    onSuccess: ({ ratingPublic }) => {
+      queryClient.setQueryData<FeedbackOverview>(["event-feedback", id], (current) => (current ? { ...current, ratingPublic } : current));
+      toast.success(ratingPublic ? "The rating will show on the event page" : "The rating is no longer shown");
+    },
+    onError: (error) => toast.error("Could not change the setting", { description: error instanceof ApiError ? error.message : undefined }),
+  });
 
   if (isLoading) return <LoadingState label="Loading event..." />;
   if (isError || !event) return <ErrorState title="Event not found" description="This event could not be loaded." onRetry={() => refetch()} />;
@@ -80,6 +92,10 @@ export default function UniversalEventFeedback() {
       : !data.enabled ? "Attendees won't be asked."
         : data.requestAt ? `We'll ask everyone who came on ${formatDateTime(data.requestAt)}, the morning after the event.`
           : "We'll ask everyone who came the morning after the event.";
+  const ratingLine = !data || !summary ? null
+    : !data.ratingPublic ? `Not shown to visitors. When on, they see the average and how many people rated, once ${data.publicRatingMin} have answered.`
+      : summary.count >= data.publicRatingMin ? `Shown on the event page and in event lists: ${summary.average?.toFixed(1)} from ${summary.count} ratings.`
+        : `Shown once ${data.publicRatingMin} people have rated (${summary.count} so far).`;
 
   return (
     <div className="space-y-6">
@@ -108,6 +124,21 @@ export default function UniversalEventFeedback() {
                   <div className="flex items-center gap-2">
                     <Switch id="feedback-enabled" checked={data.enabled} disabled={toggle.isPending} onCheckedChange={(checked) => toggle.mutate(checked)} aria-label="Ask attendees for feedback" />
                     <Label htmlFor="feedback-enabled" className="text-sm">{data.enabled ? "On" : "Off"}</Label>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
+                <div>
+                  <p className="font-medium">Show the rating on the event page</p>
+                  <p className="text-sm text-muted-foreground">{ratingLine}</p>
+                </div>
+                {canChange && (
+                  <div className="flex items-center gap-2">
+                    <Switch id="rating-public" checked={data.ratingPublic} disabled={showRating.isPending} onCheckedChange={(checked) => showRating.mutate(checked)} aria-label="Show the rating on the event page" />
+                    <Label htmlFor="rating-public" className="text-sm">{data.ratingPublic ? "On" : "Off"}</Label>
                   </div>
                 )}
               </CardContent>
