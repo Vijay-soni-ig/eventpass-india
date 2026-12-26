@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo } from "react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarPlus, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, Tag, Ticket, UserCheck, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, SquareParking, Tag, Ticket, TrainFront, UserCheck, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +39,7 @@ import { clampBasket, type Basket } from "@/lib/ticketOrderLines";
 import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
+import { gettingThereRows } from "@/lib/gettingThere";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
@@ -178,6 +179,10 @@ export default function EventDetail() {
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
   const mapUrl = event.attendanceMode === "ONLINE" ? null : pin ? directionsUrl(pin.latitude, pin.longitude) : mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : null;
+  // "Getting there": the map when the venue is pinned, plus how to arrive (transport, parking, entrances).
+  const gettingThere = event.attendanceMode === "ONLINE" ? [] : gettingThereRows({ transitInfo: event.transitInfo, parkingInfo: event.parkingInfo, parkingAreas: venuePin?.parkingAreas, entrances: venuePin?.entrances });
+  const showGettingThere = event.attendanceMode !== "ONLINE" && (pin != null || gettingThere.length > 0);
+  const venueAddress = [venuePin?.name ?? event.venue, venuePin?.address, venuePin?.city ?? event.city].filter(Boolean).join(", ");
 
   // Where the event stands for a visitor right now: drives the hero's chip and action card.
   const stage = eventStage({
@@ -241,7 +246,7 @@ export default function EventDetail() {
     ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
     ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
     ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
-    ...(pin ? [{ id: "venue", label: "Venue" }] : []),
+    ...(showGettingThere ? [{ id: "venue", label: "Venue" }] : []),
     ...(exhibition ? [{ id: "exhibitors", label: "Exhibitors" }] : []),
     // Refunds, FAQ and terms: what a visitor checks before paying, in one section.
     { id: "good-to-know", label: "Good to know" },
@@ -494,15 +499,24 @@ export default function EventDetail() {
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participants.length > 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent className="space-y-7">{Object.entries(participantGroups).map(([group, items]) => <section key={group}><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3><div className="grid sm:grid-cols-2 gap-4">{items.map(participant => <Link key={participant.id} to={`${getPublicEventPath(event.id)}/participants/${participant.id}`} className="flex gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50">{participant.photoUrl ? <img src={participant.photoUrl} alt="" className="h-14 w-14 rounded-lg object-cover shrink-0" /> : <div className="h-14 w-14 rounded-lg bg-muted flex items-center justify-center shrink-0"><Users className="w-5 h-5 text-muted-foreground" /></div>}<div className="min-w-0"><p className="font-semibold truncate">{participant.name}</p>{(participant.title || participant.organization) && <p className="text-sm text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}{participant.bio && <p className="mt-1 text-sm text-muted-foreground line-clamp-3">{participant.bio}</p>}</div></Link>)}</div></section>)}</CardContent></Card>}
             </div>
 
-            {pin && (
+            {showGettingThere && (
               <Card id="venue" className="scroll-mt-44">
                 <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={event.physicalVenue?.name ?? event.venue ?? "the venue"} />
-                  </Suspense>
-                  <p className="text-sm text-muted-foreground">{[event.physicalVenue?.name ?? event.venue, event.physicalVenue?.address, event.physicalVenue?.city ?? event.city].filter(Boolean).join(", ")}</p>
-                  <Button variant="outline" asChild className="gap-2"><a href={directionsUrl(pin.latitude, pin.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>
+                <CardContent className="space-y-4">
+                  {pin && <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={venuePin?.name ?? event.venue ?? "the venue"} />
+                  </Suspense>}
+                  {venueAddress && <p className="text-sm text-muted-foreground">{venueAddress}</p>}
+                  {gettingThere.length > 0 && <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2" data-testid="getting-there">
+                    {gettingThere.map((row) => <div key={row.key} className="min-w-0">
+                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{row.key === "transit" ? <TrainFront className={glanceIcon} aria-hidden="true" /> : row.key === "parking" ? <SquareParking className={glanceIcon} aria-hidden="true" /> : <DoorOpen className={glanceIcon} aria-hidden="true" />}{row.label}</dt>
+                      {row.lines.map((line, index) => <Fragment key={index}>
+                        <dd className="mt-1 whitespace-pre-line break-words text-sm">{line.text}</dd>
+                        {line.note && <dd className="break-words text-sm text-muted-foreground">{line.note}</dd>}
+                      </Fragment>)}
+                    </div>)}
+                  </dl>}
+                  {mapUrl && <Button variant="outline" asChild className="gap-2"><a href={mapUrl} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>}
                 </CardContent>
               </Card>
             )}
