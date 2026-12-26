@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
-import { distinctZones, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, visitorTone, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
+import { distinctZones, formatPrice, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, visitorTone, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
@@ -10,6 +10,7 @@ import { createThemeReader, mix, parseHex, type ThemeReader } from "./themeColou
 import { viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
 import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
+import { walkTo } from "@/components/floorplan/walk/walkTo";
 
 /** "See it with my brand": the exhibitor's own name, logo and colours on one stall. `token` replays the view. */
 export interface BrandPreview {
@@ -67,6 +68,8 @@ export interface HallView3DProps {
 
 /** How far out from the stall's open front the "walk in" view hovers. */
 const APPROACH_METRES = 8;
+/** One press of a zoom button, as on the 2D map. */
+const ZOOM_STEP = 1.4;
 
 const EMPHASIS_TOKEN: Record<Exclude<StallEmphasis, null>, string> = { mine: "--primary", held: "--success", queued: "--warning" };
 
@@ -261,12 +264,13 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     if (!walking) return null;
     const grid = buildWalkGrid(scene);
     const move = (x: number, z: number, dx: number, dz: number) => moveWithin(grid, x, z, dx, dz);
+    const pathTo = (from: { x: number; z: number }, to: { x: number; z: number }) => walkTo(grid, from, to);
     const tour = tourRoute && plannedRoute && plannedRoute.points.length >= 2 ? plannedRoute.points : null;
     if (tour) {
       const [a, b] = tour;
-      return { start: { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) }, move, tour };
+      return { start: { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) }, move, pathTo, tour };
     }
-    return { start: walkStart(scene, grid), move };
+    return { start: walkStart(scene, grid), move, pathTo };
     // A new route while walking does not restart the walk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walking, scene, tourRoute]);
@@ -274,6 +278,12 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   useEffect(() => {
     if (!walking) setWalkInput({ move: 0, turn: 0 });
   }, [walking]);
+
+  const [zoom, setZoom] = useState<{ factor: number; token: number } | null>(null);
+  const zoomBy = (factor: number) => setZoom((last) => ({ factor, token: (last?.token ?? 0) + 1 }));
+  const [hovered, setHovered] = useState<{ index: number; x: number; y: number } | null>(null);
+  const hoveredStall = hovered && !replay ? floorPlan.objects[hovered.index]?.stall : null;
+  const hoveredEmphasis = hoveredStall ? emphasis?.(hoveredStall) : null;
 
   return (
     <>
@@ -293,17 +303,45 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       walk={sceneWalk}
       walkInput={walkInput}
       onWalkEnd={() => walk?.onWalkingChange(false)}
+      zoom={zoom}
+      onHover={setHovered}
       orbit={!!replay && animate}
       onCapture={replay?.onCapture ?? onCapture}
       label={
         walking
-          ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn."
+          ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn, or press the floor to walk there."
           : shownBooths.some((booth) => booth.selectable)
             ? "3D view of the hall. Click a booth to see its details. Switch to 2D to move between stalls with the keyboard."
             : "3D view of the hall. Switch to 2D to read each stall."
       }
     />
+    {hovered && hoveredStall && (
+      // The same words as the 2D map's tooltip. For the mouse only: a tap opens the details, and 2D serves the keyboard.
+      <div
+        aria-hidden="true"
+        data-testid="hall-3d-name"
+        className="pointer-events-none absolute z-10 w-max max-w-60 -translate-x-1/2 -translate-y-full rounded-md border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-md"
+        style={{ left: `clamp(7.75rem, ${hovered.x}px, calc(100% - 7.75rem))`, top: `max(6rem, ${hovered.y}px)` }}
+      >
+        <p className="font-medium">Stall {hoveredStall.code ?? hoveredStall.id.slice(0, 6)}</p>
+        {!visitor && <p className="capitalize text-muted-foreground">{[hoveredStall.stallType, hoveredStall.status].filter(Boolean).join(" • ")}</p>}
+        {hoveredStall.exhibitor && <p className="font-medium">{hoveredStall.exhibitor.name}</p>}
+        {hoveredEmphasis === "mine" && <p className="font-medium text-primary">Your stall</p>}
+        {hoveredEmphasis === "held" && <p className="font-medium text-success-ink">Held for you</p>}
+        {!visitor && hoveredStall.status === "available" && <p className="font-medium text-primary">{formatPrice(hoveredStall.price)}</p>}
+      </div>
+    )}
     {walking && <WalkPad onChange={setWalkInput} />}
+    {!walking && !replay && (
+      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1">
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
+          <ZoomIn className="w-4 h-4" />
+        </Button>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom out" onClick={() => zoomBy(ZOOM_STEP)}>
+          <ZoomOut className="w-4 h-4" />
+        </Button>
+      </div>
+    )}
     </>
   );
 }

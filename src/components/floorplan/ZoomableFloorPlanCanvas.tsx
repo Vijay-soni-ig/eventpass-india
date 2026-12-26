@@ -76,6 +76,25 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   const [resetToken, setResetToken] = useState(0);
   const offer3d = !!view3d && canUseWebGL();
   const in3d = offer3d && mode === "3d";
+  // A stall opened on the 2D map before switching is not flown to again: 3D opens on the whole hall. One asked for
+  // while the plan is in 3D counts, even if the view is still loading (a search that opens another hall).
+  const [entered, setEntered] = useState<{ in3d: boolean; focusToken?: number }>({ in3d });
+  if (entered.in3d !== in3d) setEntered({ in3d, focusToken: in3d ? focus?.token : undefined });
+  const focus3d = focus && focus.token !== entered.focusToken ? focus : null;
+  // 3D is a large download: when it is the remembered view, it waits until the map is about to be seen.
+  const frame3dRef = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = frame3dRef.current;
+    if (!in3d || near || !el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "200px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [in3d, near]);
   const [ownWalking, setOwnWalking] = useState(false);
   const walking = in3d && (walkingProp ?? ownWalking);
   const setWalking = useCallback(
@@ -112,7 +131,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     const observer = new ResizeObserver(updateScale);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [canvasWidth]);
+    // The 2D box is not there while the plan is in 3D, so it is measured again when it comes back.
+  }, [canvasWidth, in3d]);
 
   // After the scale changes, restore the remembered centre so zooming feels anchored.
   useLayoutEffect(() => {
@@ -203,7 +223,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         )}
         {in3d ? (
           <>
-            <span className="text-xs text-muted-foreground">{walking ? "Arrow keys or the buttons to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
+            <span className="text-xs text-muted-foreground">{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
             {/* One button that keeps its place (and keyboard focus) while its label switches. */}
             <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setWalking(!walking)}>
               {walking ? <X className="w-3.5 h-3.5 mr-1" /> : <Footprints className="w-3.5 h-3.5 mr-1" />}
@@ -238,11 +258,14 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
 
       {in3d && view3d ? (
         <div
+          ref={frame3dRef}
           data-testid="floor-plan-3d"
           className="relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30"
           style={{ touchAction: "none" }}
         >
-          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>{view3d({ resetToken, focus: focus ?? null, walk: { walking, onWalkingChange: setWalking } })}</Suspense>
+          <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
+            {near ? view3d({ resetToken, focus: focus3d, walk: { walking, onWalkingChange: setWalking } }) : <Skeleton className="h-full w-full rounded-xl" />}
+          </Suspense>
         </div>
       ) : (
       <div className="relative">

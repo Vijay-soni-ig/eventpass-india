@@ -16,6 +16,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   Quaternion,
   Raycaster,
@@ -83,6 +84,7 @@ export interface Quad {
 }
 
 const UP = new Vector3(0, 1, 0);
+const FLOOR_PLANE = new Plane(UP, 0);
 const ROUTE_WIDTH = 0.45;
 /** Height of the approach view: high enough that the line of sight clears the 2.5 m walls across the aisle. */
 const APPROACH_HEIGHT = 13;
@@ -99,6 +101,8 @@ const MAX_PITCH = 0.6;
 /** Pace of a guided walk along a planned route, in metres per second. */
 const TOUR_SPEED = 3;
 
+type PathTo = (from: { x: number; z: number }, to: { x: number; z: number }) => Array<{ x: number; z: number }>;
+
 /** What a walker is doing: where they stand, which way they look, and what keys or buttons they are holding. */
 interface WalkState {
   x: number;
@@ -107,6 +111,8 @@ interface WalkState {
   pitch: number;
   /** Takes a step from (x, z) by (dx, dz) and says where the walker ends up (stopped or slid by walls). */
   move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number };
+  /** The way through the aisles to a pressed spot; empty when it cannot be reached. */
+  pathTo: PathTo | null;
   keys: Set<string>;
   /** Held on-screen buttons: -1 back / 1 forward, -1 left / 1 right. */
   pad: { move: number; turn: number };
@@ -156,6 +162,8 @@ export function ribbonGeometry(points: Array<{ x: number; z: number }>, width: n
 const LOW_WALL = 0.25;
 const FLOOR_TILE = 0.06;
 const CLICK_SLOP_PX = 6;
+/** Pressing the floor further away than this (near the horizon) is not a place to walk to, in metres. */
+const MAX_WALK_TO_METRES = 60;
 
 const colour = (c: RGB) => new Color().setRGB(c[0], c[1], c[2], SRGBColorSpace);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -372,10 +380,17 @@ export class HallRenderer {
   private pointerDown: { x: number; y: number } | null = null;
   private disposed = false;
   private walk: WalkState | null = null;
+  private hovered: number | null = null;
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly options: { animate: boolean; onSelect: (boothIndex: number) => void; onWalkEnd?: () => void }
+    private readonly options: {
+      animate: boolean;
+      onSelect: (boothIndex: number) => void;
+      onWalkEnd?: () => void;
+      /** The mouse rests on a booth: its index and where the name goes, in pixels inside the view. Null when it leaves. */
+      onHover?: (booth: { index: number; x: number; y: number } | null) => void;
+    }
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -404,11 +419,14 @@ export class HallRenderer {
     this.controls.screenSpacePanning = false;
     this.controls.listenToKeyEvents(this.renderer.domElement);
     this.controls.addEventListener("change", this.requestRender);
+    // The name is placed for the view as it was; once the view moves it would hang over another booth.
+    this.controls.addEventListener("change", this.clearHover);
 
     const el = this.renderer.domElement;
     el.addEventListener("pointerdown", this.onPointerDown);
     el.addEventListener("pointerup", this.onPointerUp);
     el.addEventListener("pointermove", this.onPointerMove);
+    el.addEventListener("pointerleave", this.clearHover);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -418,6 +436,8 @@ export class HallRenderer {
   /** Replaces what is shown. Labels and the venue image are only rebuilt when they actually change. */
   setData(data: HallData) {
     const first = this.data === null;
+    // The booth under the mouse may have changed or been filtered away.
+    this.clearHover();
     this.data = data;
     this.size = Math.max(data.scene.width, data.scene.depth, 10);
     this.hemisphere.color = colour(data.sky);
@@ -458,6 +478,15 @@ export class HallRenderer {
     this.flyTo(this.overview().pos, this.overview().target, 0.7);
   }
 
+  /** Moves closer (below 1) or further away (above 1) from what the camera looks at. Presses in a row add up. */
+  zoomBy(factor: number) {
+    if (this.walk) return;
+    const target = (this.flight?.toTarget ?? this.controls.target).clone();
+    const offset = (this.flight?.toPos ?? this.camera.position).clone().sub(target);
+    const distance = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, offset.length() * factor));
+    this.flyTo(target.clone().add(offset.setLength(distance)), target, 0.3);
+  }
+
   /** Fly to a hall point (metres). */
   focus(x: number, z: number) {
     this.endWalk(true);
@@ -494,15 +523,15 @@ export class HallRenderer {
    * Walk the aisles: the camera comes down to eye height at `start`, facing `yaw` (0 = +z, growing towards +x).
    * Arrow keys or W A S D walk and turn, Shift walks faster, a drag looks around, Esc stops. `move` keeps the
    * walker out of booths and inside the hall. With `tour` (hall points) the walker follows that path on their own
-   * until they press a key or a button.
+   * until they press a key or a button. With `pathTo`, pressing the floor walks there the same way.
    */
-  startWalk(start: { x: number; z: number; yaw: number }, move: WalkState["move"], tour: Array<{ x: number; z: number }> | null = null) {
+  startWalk(start: { x: number; z: number; yaw: number }, move: WalkState["move"], tour: Array<{ x: number; z: number }> | null = null, pathTo: PathTo | null = null) {
     if (!this.walk) {
       window.addEventListener("keydown", this.onKeyDown);
       window.addEventListener("keyup", this.onKeyUp);
       window.addEventListener("blur", this.onBlur);
     }
-    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null, tour: tour && tour.length > 1 ? { points: tour, next: 1 } : null };
+    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, pathTo, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null, tour: tour && tour.length > 1 ? { points: tour, next: 1 } : null };
     this.controls.enabled = false;
     const eye = new Vector3(start.x, EYE_HEIGHT, start.z);
     this.flyTo(eye, this.lookPoint(this.walk), 1.2);
@@ -543,6 +572,8 @@ export class HallRenderer {
     el.removeEventListener("pointerdown", this.onPointerDown);
     el.removeEventListener("pointerup", this.onPointerUp);
     el.removeEventListener("pointermove", this.onPointerMove);
+    el.removeEventListener("pointerleave", this.clearHover);
+    this.controls.removeEventListener("change", this.clearHover);
     this.controls.removeEventListener("change", this.requestRender);
     this.controls.stopListenToKeyEvents();
     this.controls.dispose();
@@ -689,6 +720,7 @@ export class HallRenderer {
   }
 
   private flyTo(pos: Vector3, target: Vector3, duration: number, rise = false) {
+    this.clearHover();
     if (!this.options.animate) {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
@@ -903,7 +935,10 @@ export class HallRenderer {
       }
       again = true;
     } else if (walk) {
-      if (this.stepWalk(walk)) again = true;
+      if (this.stepWalk(walk)) {
+        this.clearHover();
+        again = true;
+      }
       this.camera.position.set(walk.x, EYE_HEIGHT, walk.z);
       this.camera.lookAt(this.lookPoint(walk));
     }
@@ -939,11 +974,55 @@ export class HallRenderer {
     if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP_PX) return;
     const index = this.pick(event);
     if (index !== null && this.data?.booths[index]?.selectable) this.options.onSelect(index);
+    else if (index === null && this.walk) this.walkToPress(this.walk);
   };
+
+  /** Walks to the floor under the press (the ray `pick` just cast), along the aisles. */
+  private walkToPress(walk: WalkState) {
+    const spot = this.raycaster.ray.intersectPlane(FLOOR_PLANE, new Vector3());
+    if (!walk.pathTo || !spot || Math.hypot(spot.x - walk.x, spot.z - walk.z) > MAX_WALK_TO_METRES) return;
+    const points = walk.pathTo({ x: walk.x, z: walk.z }, { x: spot.x, z: spot.z });
+    if (points.length < 2) return;
+    if (this.options.animate) {
+      walk.tour = { points, next: 1 };
+      walk.last = performance.now();
+    } else {
+      // Reduced motion: be there, facing the way the walk ended.
+      const end = points[points.length - 1];
+      const before = points[points.length - 2];
+      walk.tour = null;
+      walk.x = end.x;
+      walk.z = end.z;
+      walk.yaw = Math.atan2(end.x - before.x, end.z - before.z);
+      walk.pitch = 0;
+    }
+    this.requestRender();
+  }
+
+  private readonly clearHover = () => {
+    if (this.hovered === null) return;
+    this.hovered = null;
+    this.options.onHover?.(null);
+  };
+
+  /** Says which booth the mouse is on, with the point above its middle as the place for its name. */
+  private hover(index: number | null) {
+    if (index === this.hovered) return;
+    const booth = index === null ? undefined : this.data?.scene.booths[index];
+    if (index === null || !booth || !this.data?.booths[index]?.raised) {
+      this.clearHover();
+      return;
+    }
+    this.hovered = index;
+    const el = this.renderer.domElement;
+    const top = new Vector3(booth.x, BOOTH_HEIGHT, booth.z).project(this.camera);
+    this.options.onHover?.({ index, x: ((top.x + 1) / 2) * el.clientWidth, y: ((1 - top.y) / 2) * el.clientHeight });
+  }
 
   private readonly onPointerMove = (event: PointerEvent) => {
     const walk = this.walk;
     if (walk?.drag && event.buttons) {
+      this.clearHover();
       // Drag to look around, like grabbing the view: drag right to turn left, drag down to look up.
       walk.yaw += (event.clientX - walk.drag.x) * LOOK_PER_PIXEL;
       walk.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walk.pitch + (event.clientY - walk.drag.y) * LOOK_PER_PIXEL));
@@ -954,5 +1033,7 @@ export class HallRenderer {
     if (event.buttons || event.pointerType !== "mouse") return;
     const index = this.pick(event);
     this.renderer.domElement.style.cursor = index !== null && this.data?.booths[index]?.selectable ? "pointer" : "";
+    // Mid-flight the name would be placed for a view that is already gone.
+    if (!this.flight) this.hover(index);
   };
 }

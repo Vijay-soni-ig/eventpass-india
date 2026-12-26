@@ -8,7 +8,7 @@ export interface HallSceneProps extends HallData {
   onSelect: (boothIndex: number) => void;
   /** Bumped to fly back to the overview. */
   resetToken: number;
-  /** A hall point (metres) to fly to whenever `token` changes. */
+  /** A hall point (metres) to fly to when the view opens with one and whenever `token` changes. */
   focus: { x: number; z: number; token: number } | null;
   /** Rise the hall out of the plan on first show; off for reduced motion. */
   animate: boolean;
@@ -22,11 +22,17 @@ export interface HallSceneProps extends HallData {
     move: (x: number, z: number, dx: number, dz: number) => { x: number; z: number };
     /** A path (hall points) to walk along on its own until the walker takes over. */
     tour?: Array<{ x: number; z: number }> | null;
+    /** The way to a spot pressed on the floor (hall points), empty when it cannot be reached. */
+    pathTo?: (from: { x: number; z: number }, to: { x: number; z: number }) => Array<{ x: number; z: number }>;
   } | null;
   /** The on-screen walk buttons held: move -1 back / 1 forward, turn -1 left / 1 right. */
   walkInput?: { move: number; turn: number };
   /** The walk ended from inside the view (Esc, a search, Reset view). */
   onWalkEnd?: () => void;
+  /** Move closer (factor below 1) or further away whenever `token` changes. */
+  zoom?: { factor: number; token: number } | null;
+  /** The booth under the mouse and where its name goes (pixels inside the view), or null. */
+  onHover?: (booth: { index: number; x: number; y: number } | null) => void;
   /** What the picture shows, for screen readers. */
   label: string;
   /** Slowly circle the hall. */
@@ -36,17 +42,19 @@ export interface HallSceneProps extends HallData {
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, label, orbit = false, onCapture, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, zoom = null, onHover, label, orbit = false, onCapture, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const onWalkEndRef = useRef(onWalkEnd);
   onWalkEndRef.current = onWalkEnd;
+  const onHoverRef = useRef(onHover);
+  onHoverRef.current = onHover;
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i), onWalkEnd: () => onWalkEndRef.current?.() });
+    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i), onWalkEnd: () => onWalkEndRef.current?.(), onHover: (booth) => onHoverRef.current?.(booth) });
     rendererRef.current = renderer;
     return () => {
       renderer.dispose();
@@ -66,13 +74,17 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
     if (resetToken !== firstReset.current) rendererRef.current?.reset();
   }, [resetToken]);
 
-  // A focus asked for before the 3D view opened is not replayed over the opening.
-  const firstFocus = useRef(focus?.token);
   useEffect(() => {
-    if (focus && focus.token !== firstFocus.current) rendererRef.current?.focus(focus.x, focus.z);
+    if (focus) rendererRef.current?.focus(focus.x, focus.z);
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.token]);
+
+  useEffect(() => {
+    if (zoom) rendererRef.current?.zoomBy(zoom.factor);
+    // Only a new token is a new request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom?.token]);
 
   useEffect(() => {
     rendererRef.current?.showRoute(route?.points ?? null, route?.tint ?? [0, 0, 0]);
@@ -85,7 +97,7 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
   }, [lookFrom?.token]);
 
   useEffect(() => {
-    if (walk) rendererRef.current?.startWalk(walk.start, walk.move, walk.tour ?? null);
+    if (walk) rendererRef.current?.startWalk(walk.start, walk.move, walk.tour ?? null, walk.pathTo ?? null);
     else rendererRef.current?.stopWalk();
   }, [walk]);
 

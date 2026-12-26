@@ -321,6 +321,15 @@ test.describe("Floor plan", () => {
       await expect(plan.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(visitor.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
       await expect(visitor.getByRole("button", { name: "Reset view" })).toBeVisible();
+      const zoom = visitor.getByTestId("floor-plan-3d").getByRole("group", { name: "Zoom" });
+      await zoom.getByRole("button", { name: "Zoom in" }).click();
+      await zoom.getByRole("button", { name: "Zoom out" }).click();
+
+      // The choice is remembered: the map opens in 3D again.
+      await visitor.reload();
+      await expect(plan.getByRole("button", { name: "3D", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await visitor.getByTestId("floor-plan-3d").scrollIntoViewIfNeeded();
+      await expect(visitor.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
 
       // Search works the same in 3D: the stall opens and the camera flies to it.
       await visitor.getByPlaceholder(/Stall or company/).fill(available[0].code!);
