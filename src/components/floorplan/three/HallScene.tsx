@@ -10,8 +10,8 @@ export interface HallSceneProps extends HallData {
   onSelectElement?: (elementIndex: number) => void;
   /** Bumped to fly back to the overview. */
   resetToken: number;
-  /** A hall point (metres) to fly to when the view opens with one and whenever `token` changes. */
-  focus: { x: number; z: number; token: number } | null;
+  /** A hall point (metres) to fly to when the view opens with one and whenever `token` changes, seen from `from` when given. */
+  focus: { x: number; z: number; from?: { x: number; z: number }; token: number } | null;
   /** Rise the hall out of the plan on first show; off for reduced motion. */
   animate: boolean;
   /** A walk drawn on the floor (hall points), e.g. from the entrance to a stall. */
@@ -19,7 +19,7 @@ export interface HallSceneProps extends HallData {
   /** Where the visitor is (a hall point), marked with a pin above the floor. */
   here?: { x: number; z: number; tint: RGB } | null;
   /** Stand at `from` and look at `at` whenever `token` changes. */
-  lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
+  lookFrom?: { from: { x: number; y: number; z: number }; at: { x: number; z: number }; token: number } | null;
   /** While set, walk the aisles from `start`; `move` keeps the walker in the aisles. Cleared: back to the overview. */
   walk?: {
     start: { x: number; z: number; yaw: number };
@@ -81,7 +81,7 @@ export default function HallScene({ onSelect, onSelectElement, resetToken, focus
   }, [resetToken]);
 
   useEffect(() => {
-    if (focus) rendererRef.current?.focus(focus.x, focus.z);
+    if (focus) rendererRef.current?.focus(focus.x, focus.z, focus.from);
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.token]);

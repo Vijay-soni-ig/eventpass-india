@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
@@ -49,8 +50,8 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex items-center gap-2" role="group" aria-label="Colour the map by">
-          <span className="text-xs font-medium text-muted-foreground">Colour by</span>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Colour the map by">
+          <span className="w-full text-xs font-medium text-muted-foreground sm:w-auto">Colour by</span>
           <Button
             type="button"
             size="sm"
@@ -95,7 +96,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
           )}
         </div>
 
-        <div className="relative w-full sm:w-48">
+        <div className="relative w-full sm:w-60">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
@@ -114,6 +115,7 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
           />
         </div>
 
+        <PhoneFilters active={view.maxPrice !== null || view.size !== ALL_SIZES || view.type !== "all" || view.features.length > 0}>
         {topPrice > 0 && (
           <div className="flex items-center gap-2">
             <Label htmlFor="floor-plan-max-price" className="text-xs font-medium text-muted-foreground">
@@ -200,6 +202,8 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
             </Select>
           </div>
         )}
+
+        </PhoneFilters>
 
         <div className="flex items-center gap-2">
           <Switch

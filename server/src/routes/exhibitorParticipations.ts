@@ -583,7 +583,7 @@ async function getAuthorizedPublishedFloorPlans(
   // The result is only an exhibition ID; no private floor-plan data is read here.
   const exhibitionId = await withExhibitorReadPermission(
     user,
-    "exhibitionExhibitor:manage",
+    "exhibitionExhibitor:view",
     async (tx, businessIds) => {
       if (!businessIds.length) return null;
       const participation = await tx.exhibitionExhibitor.findFirst({
@@ -607,7 +607,7 @@ async function getAuthorizedPublishedFloorPlans(
 
   return withExhibitorReadPermission(
     user,
-    "exhibitionExhibitor:manage",
+    "exhibitionExhibitor:view",
     async (tx, businessIds) => {
       if (!businessIds.length) return null;
       const participation = await tx.exhibitionExhibitor.findFirst({

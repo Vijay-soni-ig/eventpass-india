@@ -30,6 +30,11 @@ interface ZoomableFloorPlanCanvasProps {
   /** Controls walking from the page (e.g. "Walk my route"); otherwise the toolbar keeps its own state. */
   walking?: boolean;
   onWalkingChange?: (walking: boolean) => void;
+  /**
+   * How tall the plan may be: "tall" fills most of the screen; "over-card" leaves room for a StallDetailsCard under
+   * it, so both fit on one screen; "beside-card" does that until the card stands beside the plan (`xl`).
+   */
+  frame?: "tall" | "over-card" | "beside-card";
 }
 
 export interface View3DControls {
@@ -59,6 +64,10 @@ const PADDING = 32;
 // In the visitor's full-screen map (VisitorHallMap) the plan takes the window's height, less the controls above it.
 const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] group-data-[full=true]/map:min-h-64 md:group-data-[full=true]/map:h-[calc(100dvh-13rem)]";
 
+// Written out in full: Tailwind only finds whole class names.
+const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
+const FRAME_3D = { tall: "h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
+
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 }
@@ -70,7 +79,7 @@ function clampZoom(value: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange, frame = "tall" }: ZoomableFloorPlanCanvasProps) {
   const [ownMode, setOwnMode] = useState<"2d" | "3d">("2d");
   const mode = viewMode ?? ownMode;
   const setMode = (next: "2d" | "3d") => {
@@ -213,7 +222,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-2">
+    // `data-card`: the buttons over the plan keep clear of the card that may lie over its bottom edge.
+    <div data-card={frame !== "tall"} className="group/plan min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {offer3d && (
           <div className="mr-auto flex items-center gap-2" role="group" aria-label="Show the plan as">
@@ -227,7 +237,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         )}
         {in3d ? (
           <>
-            <span className="text-xs text-muted-foreground">{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
+            {/* On phones on its own line under the buttons; held sideways, there is no height for it. */}
+            <span className={`order-last basis-full text-xs text-muted-foreground sm:order-none sm:basis-auto ${walking ? "" : "sideways:hidden"}`}>{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
             {/* One button that keeps its place (and keyboard focus) while its label switches. */}
             <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setWalking(!walking)}>
               {walking ? <X className="w-3.5 h-3.5 mr-1" /> : <Footprints className="w-3.5 h-3.5 mr-1" />}
@@ -235,8 +246,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             </Button>
             {!walking && (
               <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setResetToken((t) => t + 1)}>
-                <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                Reset view
+                <RotateCcw className="w-3.5 h-3.5 sm:mr-1" />
+                <span className="sr-only sm:not-sr-only">Reset view</span>
               </Button>
             )}
           </>
@@ -264,7 +275,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         <div
           ref={frame3dRef}
           data-testid="floor-plan-3d"
-          className={`relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
+          data-walking={walking}
+          className={`relative ${FRAME_3D[frame]} overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
           style={{ touchAction: "none" }}
         >
           <LoadBoundary
@@ -302,7 +314,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             changeZoom(1);
           }
         }}
-        className={`bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[full=true]/map:max-h-none ${FULL_SCREEN_HEIGHT}`}
+        className={`bg-muted/30 rounded-xl border border-border overflow-auto max-w-full ${FRAME_2D[frame]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[full=true]/map:max-h-none ${FULL_SCREEN_HEIGHT}`}
         // touchAction: pinch is handled below, so the browser must not zoom the whole page.
         // contain: the canvas can be wider than the screen; it must scroll inside this box,
         // not widen a grid/flex parent (which would also make "fit" measure the wrong width).
@@ -340,7 +352,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           role="img"
           aria-label="Overview of the plan. Click to move the view."
           data-testid="floor-plan-minimap"
-          className="absolute bottom-3 right-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
+          className="absolute bottom-3 right-3 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
           style={{ width: MINIMAP_WIDTH, height: (MINIMAP_WIDTH * canvasHeight) / canvasWidth }}
           onClick={jumpFromMinimap}
         >

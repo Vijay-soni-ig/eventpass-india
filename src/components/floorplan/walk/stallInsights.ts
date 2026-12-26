@@ -212,7 +212,8 @@ export function walkFromEntrance(scene: HallScene, insights: HallInsights, booth
 
 /**
  * Where the camera hovers to look into a stall: straight out from the open side the visitor's walk arrives at, in the
- * air above the aisle. It does not have to be a walkable cell; it only has to face the open front.
+ * air above the aisle. The name board hangs over the front (the first open side), so a walk that arrives at another side
+ * is met from the corner between the two, where the board can be read. It does not have to be a walkable cell.
  */
 export function viewpointFor(scene: HallScene, boothIndex: number, walk: Array<{ x: number; z: number }>, metres: number): { x: number; z: number } {
   const booth = scene.booths[boothIndex];
@@ -227,5 +228,8 @@ export function viewpointFor(scene: HallScene, boothIndex: number, walk: Array<{
       if (distance < bestDistance) [best, bestDistance] = [side, distance];
     }
   }
-  return sidePoint(booth, best, metres);
+  const front = sidePoint(booth, sides[0], metres);
+  if (best === sides[0]) return front;
+  const beside = sidePoint(booth, best, metres);
+  return { x: front.x + (beside.x - booth.x) * 0.5, z: front.z + (beside.z - booth.z) * 0.5 };
 }

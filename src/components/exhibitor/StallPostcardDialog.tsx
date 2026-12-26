@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { Copy, Download, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ const SETTLE_MS = 2_400;
 export function StallPostcardDialog({
   open,
   onOpenChange,
+  returnFocusRef,
   capture,
   text,
   link,
@@ -28,6 +29,8 @@ export function StallPostcardDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The button that opened it, which gets the keyboard back. */
+  returnFocusRef: RefObject<HTMLElement>;
   capture: Capture | null;
   text: PostcardText;
   /** The public link that opens the hall map on this stall; null when that would show nothing yet. */
@@ -103,7 +106,13 @@ export function StallPostcardDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className="max-h-[92vh] overflow-y-auto sm:max-w-lg"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Share my stall</DialogTitle>
           <DialogDescription>A picture of your stall in the hall with where to find you. Download it, or share it straight from your phone.</DialogDescription>

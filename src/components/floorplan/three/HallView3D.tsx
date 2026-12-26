@@ -12,7 +12,10 @@ import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient"
 import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
 import { walkTo } from "@/components/floorplan/walk/walkTo";
 
-/** "See it with my brand": the exhibitor's own name, logo and colours on one stall. `token` replays the view. */
+/**
+ * The exhibitor's own name, logo and colours on one stall. With `token` 0 the stall just wears them; any other token
+ * is "See it with my brand": the walk from the entrance is drawn and the camera flies in, again for each new token.
+ */
 export interface BrandPreview {
   stallId: string;
   name: string | null;
@@ -70,8 +73,12 @@ export interface HallView3DProps {
   } | null;
 }
 
-/** How far out from the stall's open front the "walk in" view hovers. */
-const APPROACH_METRES = 8;
+/**
+ * How far out from the stall's open front the "walk in" view hovers: near enough to read the name board, further for a
+ * large stall so all of it is seen. It hovers this much higher than it is far, to look over the stalls across the aisle.
+ */
+const approachMetres = (booth: { width: number; depth: number }) => Math.max(5, Math.max(booth.width, booth.depth) * 1.1);
+const APPROACH_RISE = 1.25;
 /** One press of a zoom button, as on the 2D map. */
 const ZOOM_STEP = 1.4;
 
@@ -189,10 +196,12 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       floor: mix(card, brandTint, 0.7),
       wall: mix(card, second, 0.3),
       raised: true,
-      outline: brandTint,
+      // The exhibitor's own stall keeps the outline the legend shows for it.
+      outline: preview.token === 0 ? booths[previewIndex].outline ?? brandTint : brandTint,
       label: {
         title: preview.name?.trim() || stall.code || "Your stall",
-        subtitle: preview.name?.trim() ? stall.code : null,
+        // The name has the whole board to itself, so it can be read from the aisle.
+        subtitle: null,
         logoUrl: preview.logoUrl,
         background: card,
         foreground: theme.token("--foreground"),
@@ -205,13 +214,14 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
 
   // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
   // is worked out in the background; the camera flies in once it is ready.
-  const previewing = !!preview && previewIndex >= 0;
+  const previewing = !!preview && preview.token !== 0 && previewIndex >= 0;
   const { analysis, failed } = useHallAnalysis(previewing ? scene : null, () => ({ scene }));
   const approach = useMemo(() => {
     if (!previewing || (!analysis && !failed)) return null;
     // Without the analysis there is no walk to draw, but the camera still flies to the stall's front.
     const walk = analysis ? walkFromEntrance(scene, analysis.insights, previewIndex) : [];
-    return { walk, from: viewpointFor(scene, previewIndex, walk, APPROACH_METRES) };
+    const metres = approachMetres(scene.booths[previewIndex]);
+    return { walk, from: { ...viewpointFor(scene, previewIndex, walk, metres), y: metres * APPROACH_RISE } };
     // Recomputed for a new stall or plan, not for each new token.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, preview?.stallId, previewIndex, analysis, failed]);
@@ -222,7 +232,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   }, [approach, brandTint, plannedRoute, theme]);
   const pin = useMemo(() => (here ? { x: here.x, z: here.z, tint: theme.token("--primary") } : null), [here, theme]);
   const lookFrom = useMemo(() => {
-    if (!preview || previewIndex < 0 || !approach) return null;
+    if (!preview || !previewing || !approach) return null;
     const booth = scene.booths[previewIndex];
     return { from: approach.from, at: { x: booth.x, z: booth.z }, token: preview.token };
     // A new token replays the view; other changes do not move the camera.
@@ -258,10 +268,14 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card") }), [theme]);
 
   const sceneFocus = useMemo(
-    () =>
-      focus
-        ? { x: (focus.x - Number(floorPlan.canvasWidth) / 2) * scene.metresPerUnit, z: (focus.y - Number(floorPlan.canvasHeight) / 2) * scene.metresPerUnit, token: focus.token }
-        : null,
+    () => {
+      if (!focus) return null;
+      const x = (focus.x - Number(floorPlan.canvasWidth) / 2) * scene.metresPerUnit;
+      const z = (focus.y - Number(floorPlan.canvasHeight) / 2) * scene.metresPerUnit;
+      // A stall is seen from its front, where its name is, not from behind its back wall.
+      const index = scene.booths.findIndex((booth) => Math.hypot(booth.x - x, booth.z - z) < 0.1);
+      return { x, z, from: index < 0 ? undefined : viewpointFor(scene, index, [], 9), token: focus.token };
+    },
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [focus?.token]
@@ -320,7 +334,8 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       zoom={zoom}
       onHover={setHovered}
       orbit={!!replay && animate}
-      onCapture={replay?.onCapture ?? onCapture}
+      // A picture asked for while flying in is of the stall, so it waits until the flight can start.
+      onCapture={replay?.onCapture ?? (previewing && !approach ? undefined : onCapture)}
       label={
         walking
           ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn, or press the floor to walk there."
@@ -347,7 +362,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     )}
     {walking && <WalkPad onChange={setWalkInput} />}
     {!walking && !replay && (
-      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1">
+      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3">
         <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
           <ZoomIn className="w-4 h-4" />
         </Button>
@@ -371,7 +386,7 @@ const PAD_BUTTONS = [
 function WalkPad({ onChange }: { onChange: (input: { move: number; turn: number }) => void }) {
   const release = () => onChange({ move: 0, turn: 0 });
   return (
-    <div role="group" aria-label="Walk controls" className="absolute bottom-3 right-3 grid grid-cols-3 gap-1">
+    <div role="group" aria-label="Walk controls" className="absolute bottom-3 right-3 grid grid-cols-3 gap-1 max-xl:group-data-[card=true]/plan:bottom-16">
       {PAD_BUTTONS.map(({ label, icon: Icon, input, place }) => (
         <Button
           key={label}

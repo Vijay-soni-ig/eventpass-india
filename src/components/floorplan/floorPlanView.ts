@@ -27,6 +27,9 @@ export const ALL_SIZES = "all";
 
 export const DEFAULT_VIEW: MapView = { mode: "status", availableOnly: false, type: "all", query: "", maxPrice: null, size: ALL_SIZES, features: [] };
 
+/** The same colours with every filter cleared, so that any stall shows. */
+export const showEverything = (view: MapView): MapView => ({ ...DEFAULT_VIEW, mode: view.mode });
+
 /** True when any filter (not the colour mode) narrows the map. */
 export function isFiltered(view: MapView): boolean {
   return view.availableOnly || view.type !== "all" || view.query.trim() !== "" || view.maxPrice !== null || view.size !== ALL_SIZES || view.features.length > 0;
@@ -72,6 +75,12 @@ export function areaLabelFor(
   if (!object) return null;
   const area = stallAreaSqm(Number(object.width), Number(object.height), scale);
   return Number.isFinite(area) && area > 0 ? formatArea(area) : null;
+}
+
+/** What a stall is, in one line: "Premium stall · 3m x 3m · about 9 sq m". */
+export function stallSummary(stall: Pick<PublicStallSummary, "stallType" | "size">, area?: string | null): string {
+  const type = stall.stallType ? `${stall.stallType.charAt(0).toUpperCase()}${stall.stallType.slice(1)} stall` : "Stall";
+  return [type, stall.size?.trim(), area && `about ${area}`].filter(Boolean).join(" · ");
 }
 
 /** At most this many stalls can be compared side by side. */

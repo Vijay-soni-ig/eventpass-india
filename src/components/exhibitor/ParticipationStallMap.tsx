@@ -8,6 +8,7 @@ import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
+import type { FocusRequest } from "@/components/floorplan/focusRequest";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -16,23 +17,29 @@ import { formatShortDate } from "@/lib/dateFormat";
 
 /**
  * The exhibitor's stall map for one participation, on the Stalls page. Approved
- * exhibitors reserve straight from it (same endpoint and 409 handling as the
- * "Choose a stall" dialog); everyone else can browse it with their own stalls outlined.
+ * exhibitors reserve straight from it; everyone else can browse it with their own stalls outlined.
+ * The "Choose a stall" dialog on My bookings shows the same map.
  */
 export function ParticipationStallMap({
   participation,
   canManage,
   bookingBlock,
   onReserved,
+  focusStall = null,
+  inDialog = false,
 }: {
   participation: Participation;
   canManage: boolean;
   bookingBlock: BookingBlock | null;
   onReserved: (participationId: string) => void;
+  /** Opens this stall whenever `token` changes. */
+  focusStall?: FocusRequest | null;
+  /** Inside a dialog, which shows the booking notice itself. */
+  inDialog?: boolean;
 }) {
   const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id);
   const selectStall = useSelectStall();
-  const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved");
+  const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved" && canManage);
   const joinWaitlist = useJoinWaitlist(participation.id);
   const leaveWaitlist = useLeaveWaitlist(participation.id);
   const { data: business } = useBusiness();
@@ -40,7 +47,8 @@ export function ParticipationStallMap({
 
   // Start from fresh availability whenever a participation's map is opened.
   useEffect(() => {
-    void refetch();
+    // The dialog has just asked for it itself.
+    if (!inDialog) void refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [participation.id]);
 
@@ -88,7 +96,7 @@ export function ParticipationStallMap({
 
   return (
     <div className="space-y-3">
-      <BookingBlockedNotice block={bookingBlock} />
+      {!inDialog && <BookingBlockedNotice block={bookingBlock} />}
       {held.length > 0 && !reason && (
         <div role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm">
           The organizer is holding {held.length === 1 ? "a stall" : `${held.length} stalls`} for you:{" "}
@@ -96,7 +104,8 @@ export function ParticipationStallMap({
           {held.length === 1 && held[0].heldUntil ? ` (until ${formatShortDate(held[0].heldUntil)})` : ""}. Reserve {held.length === 1 ? "it" : "one"} from the map.
         </div>
       )}
-      <HallPlans floorPlans={floorPlans}>
+      {/* Opens on the hall with the exhibitor's own stall, or the one held for them. */}
+      <HallPlans floorPlans={floorPlans} focusStallId={focusStall?.stallId ?? mineStallIds[0] ?? held[0]?.id} focusToken={focusStall?.token}>
         {(plan) => (
           <FloorPlanStallPicker
             floorPlan={plan}
@@ -105,6 +114,8 @@ export function ParticipationStallMap({
             readOnly={!!reason}
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
+            focusStall={focusStall}
+            inDialog={inDialog}
             brand={brand}
             event={exhibition ? { publicId: publicEventId, name: exhibition.name, startDate: exhibition.startDate, endDate: exhibition.endDate } : null}
             waitlist={

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Box, Share2, Store } from "lucide-react";
+import { Box, LocateFixed, Share2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { cn, resolveAssetUrl } from "@/lib/utils";
@@ -14,8 +14,10 @@ import {
   DEFAULT_VIEW,
   formatPrice,
   priceRange,
+  stallSummary,
   stallVisual,
   distinctZones,
+  showEverything,
   stallMatchesFilters,
   toggleCompare,
   areaLabelFor,
@@ -26,6 +28,9 @@ import { FloorPlanViewControls } from "@/components/floorplan/FloorPlanViewContr
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
+import { StallDetailsCard } from "@/components/floorplan/StallDetailsCard";
+import { BESIDE_MAP_ON_SHORT_SCREENS, bringMapUp, keepMapClear, showMap } from "@/components/floorplan/mapClear";
+import { answerOnce, type FocusRequest } from "@/components/floorplan/focusRequest";
 import { getStallPath } from "@/lib/publicUrls";
 import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
@@ -51,6 +56,10 @@ interface FloorPlanStallPickerProps {
   brand?: { name: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null } | null;
   /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. `publicId` is null while it has no public page. */
   event?: { publicId: string | null; name: string; startDate: string | null; endDate: string | null } | null;
+  /** Opens this stall and brings it into view whenever `token` changes, e.g. "Show on map" from the list of own stalls. */
+  focusStall?: FocusRequest | null;
+  /** Inside a dialog, which has less height than a page. */
+  inDialog?: boolean;
   /** When given, stalls reserved by someone else can be queued for. */
   waitlist?: {
     entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
@@ -60,10 +69,15 @@ interface FloorPlanStallPickerProps {
   };
 }
 
+const NONE: string[] = [];
+
+const stallName = (stall: PublicStallSummary) => `Stall ${stall.code ?? stall.id.slice(0, 6)}`;
+
 const STATUS_STYLES = {
   ...STALL_STATUS_CLASSES,
-  // Reserved stalls cannot be picked here.
-  reserved: "bg-warning/20 border-warning cursor-not-allowed opacity-60",
+  // Every stall opens its details here; the fainter ones cannot be reserved.
+  reserved: "bg-warning/20 border-warning opacity-60 hover:opacity-100",
+  sold: "bg-destructive/20 border-destructive/50 opacity-60 hover:opacity-100",
 } as const;
 
 function toNumber(value: string | number): number {
@@ -94,8 +108,7 @@ function stallAriaLabel(stall: PublicStallSummary): string {
  * query when this picker is opened, so it starts from fresh data, and
  * (b) refetch again if the reservation call comes back 409 (stall taken by
  * someone else since); when the floor plan prop is refreshed after a 409,
- * the effect below drops the selected-stall panel if that stall is no
- * longer available.
+ * the open details follow it and say the stall is taken.
  */
 export default function FloorPlanStallPicker({
   floorPlan,
@@ -108,9 +121,13 @@ export default function FloorPlanStallPicker({
   waitlist,
   brand,
   event = null,
+  focusStall = null,
+  inDialog = false,
 }: FloorPlanStallPickerProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
-  const detailsRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const detailsRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
@@ -122,47 +139,75 @@ export default function FloorPlanStallPicker({
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [capture, setCapture] = useState<((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null>(null);
   const takeCapture = useCallback((next: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => setCapture(() => next), []);
-  const myStall = floorPlan.objects.find((o) => (mineStallIds ?? []).includes(o.stallId))?.stall ?? null;
+  // By what they hold: the callers build these anew on every render, and new ones would draw the whole 3D hall again.
+  const mineKey = (mineStallIds ?? NONE).join(" ");
+  const mineSet = useMemo(() => new Set(mineKey ? mineKey.split(" ") : NONE), [mineKey]);
+  const disabledKey = (disabledStallIds ?? NONE).join(" ");
+  const disabledSet = useMemo(() => new Set(disabledKey ? disabledKey.split(" ") : NONE), [disabledKey]);
+  const queuedKey = (waitlist?.entries ?? []).map((e) => e.stallId).join(" ");
+  const queuedSet = useMemo(() => new Set(queuedKey ? queuedKey.split(" ") : NONE), [queuedKey]);
+  // One of their stalls at a time: the one being shared or looked at, else the first.
+  const myStalls = floorPlan.objects.filter((o) => mineSet.has(o.stallId)).map((o) => o.stall);
+  const myStall = myStalls.find((s) => s.id === preview?.stallId) ?? myStalls.find((s) => s.id === selectedStall?.id) ?? myStalls[0] ?? null;
   const canPostcard = canPreview && !!myStall && !!event;
   // Visitors see who is on a stall once it is paid for, so only then is there anything for a stall link to open.
   const linkEventId = myStall?.status === "sold" ? event?.publicId ?? null : null;
+  // The postcard needs the 3D view behind it; closing it goes back to the map as it was.
+  const flatBefore = useRef(false);
+  const shareRef = useRef<HTMLButtonElement | null>(null);
   const sharePostcard = () => {
     if (!myStall) return;
     setSelectedStall(null);
+    flatBefore.current = viewMode.mode === "2d";
     viewMode.show("3d");
     setPreview({ stallId: myStall.id, token: Date.now() });
     setPostcardOpen(true);
   };
+  const closePostcard = () => {
+    setPostcardOpen(false);
+    setPreview(null);
+    if (flatBefore.current) viewMode.show("2d");
+  };
+  // The 3D view could not be loaded, so the map went back to 2D (and said so): there is nothing to draw a picture of.
+  useEffect(() => {
+    if (postcardOpen && viewMode.mode === "2d") {
+      setPostcardOpen(false);
+      setPreview(null);
+    }
+  }, [postcardOpen, viewMode.mode]);
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
 
-  // If the floor plan data refreshes (e.g. after a 409 conflict) and the
-  // currently-selected stall is no longer available, drop the confirm
-  // panel instead of leaving it offering a reservation that will fail.
+  // When the plan refreshes (e.g. after a 409 conflict) the open details follow it, so a stall that was just taken says
+  // so instead of offering a reservation that will fail.
   useEffect(() => {
-    setSelectedStall((current) => {
-      if (!current) return current;
-      const updated = floorPlan.objects.find((o) => o.stallId === current.id)?.stall;
-      // A reserved stall stays selected when the exhibitor can queue for it.
-      if (!updated || (updated.status !== "available" && !(waitlist && updated.status === "reserved"))) return null;
-      return updated;
-    });
+    setSelectedStall((current) => (current ? floorPlan.objects.find((o) => o.stallId === current.id)?.stall ?? null : null));
   }, [floorPlan]);
 
-  // The brand preview belongs to the stall it was asked for (or to the exhibitor's own stall, for the postcard).
+  // The brand preview belongs to the open details it was asked from, or to the postcard, which closes them.
   const ownStallId = myStall?.id;
   useEffect(() => {
-    setPreview((current) => (current && current.stallId !== selectedStall?.id && current.stallId !== ownStallId ? null : current));
-  }, [selectedStall?.id, ownStallId]);
+    if (!postcardOpen) setPreview((current) => (current && current.stallId !== selectedStall?.id ? null : current));
+  }, [selectedStall?.id, postcardOpen]);
 
-  // On a phone the confirm panel sits below a tall map; bring it into view when a stall is tapped.
+  // The details open over the bottom of the screen; the map moves up when they would cover it.
+  const selectedId = selectedStall?.id;
   useEffect(() => {
-    if (selectedStall) detailsRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [selectedStall]);
+    if (selectedId) keepMapClear(mapRef.current, detailsRef.current);
+  }, [selectedId]);
+  const focusToken = focus?.token;
+  useEffect(() => {
+    if (focusToken) showMap(mapRef.current, detailsRef.current);
+  }, [focusToken]);
+  const closeDetails = (byKeyboard: boolean) => {
+    // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
+    const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
+    setSelectedStall(null);
+    back?.focus({ preventScroll: true });
+  };
 
-  const disabledSet = new Set(disabledStallIds ?? []);
-  const mineSet = new Set(mineStallIds ?? []);
   const stalls = floorPlan.objects.map((o) => o.stall);
   const availableCount = stalls.filter((s) => s.status === "available" && !disabledSet.has(s.id)).length;
   const reservedCount = stalls.filter((s) => s.status === "reserved").length;
@@ -179,11 +224,13 @@ export default function FloorPlanStallPicker({
     emphasis: o.stall.status === "available" && stallMatchesFilters(o.stall, view, disabledSet),
   }));
 
-  // Enter in the search box with an exact stall code: open that stall and bring it into view.
+  // Opens a stall and brings it into view: asked for by its code, as the exhibitor's own, or from another page. Filters
+  // that would hide it are cleared.
   const jumpTo = (stall: PublicStallSummary) => {
     const object = floorPlan.objects.find((o) => o.stallId === stall.id);
     if (!object) return;
-    if (stall.status === "available" && !disabledSet.has(stall.id)) setSelectedStall(stall);
+    if (!stallMatchesFilters(stall, view, disabledSet)) setView(showEverything);
+    if (!disabledSet.has(stall.id)) setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
   };
 
@@ -193,11 +240,43 @@ export default function FloorPlanStallPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
+  // "Show on map".
+  useEffect(() => {
+    const stall = focusStall && floorPlan.objects.find((o) => o.stallId === focusStall.stallId)?.stall;
+    if (!focusStall || !stall || !answerOnce(focusStall)) return;
+    jumpTo(stall);
+    // Only a new request is a new focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStall?.token]);
+
+  // Same rule as the 2D tiles: every stall opens its details.
+  const canOpen = useCallback((stall: PublicStallSummary) => !disabledSet.has(stall.id), [disabledSet]);
+  const emphasisOf = useCallback(
+    (stall: PublicStallSummary) => (mineSet.has(stall.id) ? "mine" : stall.heldForYou ? "held" : queuedSet.has(stall.id) ? "queued" : null),
+    [mineSet, queuedSet]
+  );
+  // In 3D the exhibitor's own stall always wears their brand; "See it with my brand" puts it on the stall they look at.
+  const { name: brandName = null, logoUrl = null, primaryColor = null, secondaryColor = null } = brand ?? {};
+  const dressedId = preview?.stallId ?? ownStallId;
+  const previewToken = preview?.token ?? 0;
+  const dressed = useMemo(
+    () => (canPreview && dressedId ? { name: brandName, logoUrl, primaryColor, secondaryColor, stallId: dressedId, token: previewToken } : null),
+    [canPreview, dressedId, previewToken, brandName, logoUrl, primaryColor, secondaryColor]
+  );
+
+  const selectedIsMine = !!selectedStall && mineSet.has(selectedStall.id);
+  const queueEntry = selectedStall && waitlist?.entries.find((e) => e.stallId === selectedStall.id);
+  const note = (text: string) => (
+    <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
+      {text}
+    </p>
+  );
+
   return (
     <TooltipProvider>
       {/* min-w-0: the picker lives in a grid dialog, whose automatic column minimum would otherwise follow the canvas width */}
-      <div className="min-w-0 space-y-4">
-        <div className="flex flex-wrap justify-end gap-4">
+      <div ref={rootRef} className="min-w-0 space-y-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 sm:justify-end">
           <div className="flex items-center gap-2">
             <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`} />
             <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
@@ -236,20 +315,33 @@ export default function FloorPlanStallPicker({
 
         <FloorPlanViewControls stalls={stalls} view={view} onChange={setView} shownCount={shownCount} onJump={jumpTo} />
 
-        {canPostcard && (
+        {myStall && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={sharePostcard}>
-              <Share2 className="w-3.5 h-3.5 mr-1" />
-              Share my stall
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => jumpTo(myStalls[(myStalls.findIndex((s) => s.id === selectedStall?.id) + 1) % myStalls.length])}>
+              <LocateFixed className="w-3.5 h-3.5 mr-1" />
+              {myStalls.length === 1 ? "Show my stall" : selectedStall && mineSet.has(selectedStall.id) ? "Show my next stall" : "Show my stalls"}
             </Button>
-            <p className="text-sm text-muted-foreground">A picture of your stall in the hall, with where to find you, ready to post.</p>
+            {canPostcard && (
+              <>
+                <Button ref={shareRef} type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={sharePostcard}>
+                  <Share2 className="w-3.5 h-3.5 mr-1" />
+                  Share my stall
+                </Button>
+                <p className="text-sm text-muted-foreground">Share a picture of your stall in the hall, with where to find you.</p>
+              </>
+            )}
           </div>
         )}
 
+        {/* On wide screens the details have their own place beside the map, so choosing a stall moves and hides nothing. */}
+        <div className="space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-4 xl:space-y-0">
+        <div className="min-w-0 space-y-4">
+        <div ref={mapRef} className={cn("scroll-mt-4", selectedStall && BESIDE_MAP_ON_SHORT_SCREENS)}>
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
+          frame="beside-card"
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
           view3d={({ resetToken, focus: focus3d, walk }) => (
@@ -258,18 +350,13 @@ export default function FloorPlanStallPicker({
               view={view}
               disabledStallIds={disabledSet}
               selectedStallId={selectedStall?.id ?? null}
-              // Same rule as the 2D tiles: available stalls can be picked, reserved ones opened to join the waitlist.
-              canSelect={(stall) =>
-                (stall.status === "available" && !disabledSet.has(stall.id)) || (!!waitlist && stall.status === "reserved" && !mineSet.has(stall.id))
-              }
-              emphasis={(stall) =>
-                mineSet.has(stall.id) ? "mine" : stall.heldForYou ? "held" : waitlist?.entries.some((e) => e.stallId === stall.id) ? "queued" : null
-              }
+              canSelect={canOpen}
+              emphasis={emphasisOf}
               onSelectStall={setSelectedStall}
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
-              preview={preview && brand ? { ...brand, ...preview } : null}
+              preview={dressed}
               onCapture={canPostcard ? takeCapture : undefined}
             />
           )}
@@ -278,10 +365,8 @@ export default function FloorPlanStallPicker({
           {floorPlan.objects.map((object) => {
             const stall = object.stall;
             const visible = stallMatchesFilters(stall, view, disabledSet);
-            const isSelectable = stall.status === "available" && !disabledSet.has(stall.id) && visible;
-            const queued = waitlist?.entries.find((e) => e.stallId === stall.id);
-            // Reserved stalls open their details (to join a waitlist) but can never be reserved from here.
-            const canQueue = !!waitlist && stall.status === "reserved" && !mineSet.has(stall.id) && visible;
+            const opens = visible && canOpen(stall);
+            const queued = queuedSet.has(stall.id);
             const isMine = mineSet.has(stall.id);
             const pv = stallVisual(stall, view, range, zones);
             return (
@@ -289,14 +374,15 @@ export default function FloorPlanStallPicker({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
+                    data-stall-id={stall.id}
                     className={cn(
                       "absolute border-2 rounded-md flex items-center justify-center transition-colors",
                       pv ? pv.className : STATUS_STYLES[stall.status],
-                      isMine && "border-primary ring-2 ring-primary opacity-100 cursor-default",
+                      isMine && "border-primary ring-2 ring-primary opacity-100",
                       stall.heldForYou && "border-success ring-2 ring-success",
                       queued && "ring-2 ring-warning ring-offset-1 ring-offset-background",
                       !visible && "opacity-20 pointer-events-none",
-                      !isSelectable && visible && stall.status === "available" && "cursor-not-allowed opacity-60",
+                      !opens && visible && "cursor-not-allowed opacity-60",
                       selectedStall?.id === stall.id && "ring-2 ring-primary ring-offset-2 ring-offset-background"
                     )}
                     style={{
@@ -308,8 +394,8 @@ export default function FloorPlanStallPicker({
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => (isSelectable || canQueue) && setSelectedStall(stall)}
-                    disabled={!isSelectable && !canQueue}
+                    onClick={() => setSelectedStall(stall)}
+                    disabled={!opens}
                     aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stall.heldForYou ? `${stallAriaLabel(stall)}, held for you` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}
                   >
@@ -335,6 +421,7 @@ export default function FloorPlanStallPicker({
             );
           })}
         </ZoomableFloorPlanCanvas>
+        </div>
 
         <StallCompare
           stalls={compared}
@@ -350,102 +437,121 @@ export default function FloorPlanStallPicker({
           }
         />
 
-        {selectedStall && (
-          <div ref={detailsRef} className="sticky bottom-0 z-10 scroll-mb-28 bg-card rounded-lg border border-border p-4 shadow-lg animate-in fade-in slide-in-from-bottom-2">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
-                <p className="text-sm text-muted-foreground capitalize">
-                  {selectedStall.stallType} stall{selectedStall.size ? ` · ${selectedStall.size}` : ""}
-                </p>
-                {areaLabelFor(floorPlan, selectedStall.id) && (
-                  <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
-                )}
+        </div>
+
+        {selectedStall ? (
+          <StallDetailsCard
+            ref={detailsRef}
+            beside
+            inDialog={inDialog}
+            title={stallName(selectedStall)}
+            price={selectedStall.status === "sold" && !selectedIsMine ? null : formatPrice(selectedStall.price)}
+            onClose={closeDetails}
+            summary={
+              <>
+                <p className="text-sm text-muted-foreground">{stallSummary(selectedStall, areaLabelFor(floorPlan, selectedStall.id))}</p>
+                {selectedIsMine ? (
+                  <p className="text-sm font-medium text-primary">Your stall</p>
+                ) : selectedStall.status === "sold" ? (
+                  <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor?.name ?? "Sold"}</p>
+                ) : selectedStall.status === "reserved" ? (
+                  <p className="text-sm font-medium text-warning-ink">Reserved by another exhibitor.</p>
+                ) : selectedStall.heldForYou ? (
+                  <p className="text-sm font-medium text-success-ink">The organizer is holding this stall for you.</p>
+                ) : null}
+              </>
+            }
+            details={
+              <>
                 <StallFacilities stall={selectedStall} />
                 <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />
-                {selectedStall.heldForYou && <p className="text-xs font-medium text-success-ink">The organizer is holding this stall for you.</p>}
-                {selectedStall.status === "reserved" && <p className="text-xs font-medium text-warning-ink">Reserved by another exhibitor.</p>}
-              </div>
-              <div className="text-right">
-                <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-3 w-full"
-              aria-pressed={compareIds.includes(selectedStall.id)}
-              disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
-              onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
-            >
-              {compareIds.includes(selectedStall.id)
-                ? "Remove from comparison"
-                : compareIds.length >= MAX_COMPARE
-                  ? `Comparing ${MAX_COMPARE} already`
-                  : "Compare this stall"}
-            </Button>
-            {canPreview && (
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-3 w-full gap-2"
-                onClick={() => {
-                  viewMode.show("3d");
-                  setPreview({ stallId: selectedStall.id, token: Date.now() });
-                  detailsRef.current?.parentElement?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-                }}
-              >
-                <Box className="w-4 h-4" />
-                {preview?.stallId === selectedStall.id ? "Walk in again" : "See it with my brand in 3D"}
-              </Button>
-            )}
-            {selectedStall.status === "reserved" ? (
-              waitlist && !readOnly ? (
-                (() => {
-                  const entry = waitlist.entries.find((e) => e.stallId === selectedStall.id);
-                  return entry ? (
-                    <div className="mt-3 space-y-2">
-                      <p className="rounded-md bg-warning/10 px-3 py-2 text-sm" role="status">
-                        You are {entry.position === 1 ? "next in line" : `number ${entry.position} in line`} for this stall. If it frees up we hold it for you for 24 hours and let you know.
-                      </p>
-                      <Button type="button" variant="outline" className="w-full" disabled={waitlist.pending} onClick={() => waitlist.onLeave(selectedStall.id)}>
-                        {waitlist.pending ? "Leaving..." : "Leave the waitlist"}
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="mt-3 space-y-2">
-                      <Button type="button" className="h-12 w-full" disabled={waitlist.pending} onClick={() => waitlist.onJoin(selectedStall.id)}>
-                        {waitlist.pending ? "Joining..." : "Join the waitlist"}
-                      </Button>
-                      <p className="text-center text-xs text-muted-foreground">If it frees up we hold it for you for 24 hours and let you know.</p>
-                    </div>
-                  );
-                })()
-              ) : (
-                <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
-                  {readOnlyNote ?? "This stall is reserved."}
-                </p>
-              )
-            ) : readOnly ? (
-              <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">
-                {readOnlyNote ?? "You can't reserve a stall right now."}
-              </p>
-            ) : (
-              <>
-                <Button className="mt-3 h-12 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
-                  <Store className="w-4 h-4" />
-                  {selecting ? "Reserving..." : "Reserve this stall"}
-                </Button>
-                <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
               </>
-            )}
+            }
+            primary={
+              selectedIsMine ? (
+                readOnlyNote ? note(readOnlyNote) : null
+              ) : selectedStall.status === "sold" ? null : readOnly ? (
+                note(readOnlyNote ?? "You can't reserve a stall right now.")
+              ) : selectedStall.status === "available" ? (
+                <div>
+                  <Button className="h-11 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
+                    <Store className="w-4 h-4" />
+                    {selecting ? "Reserving..." : "Reserve this stall"}
+                  </Button>
+                  <p className="mt-1 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
+                </div>
+              ) : !waitlist ? null : queueEntry ? (
+                <div className="space-y-2">
+                  <p className="rounded-md bg-warning/10 px-3 py-2 text-sm" role="status">
+                    You are {queueEntry.position === 1 ? "next in line" : `number ${queueEntry.position} in line`} for this stall. If it frees up we hold it for you for 24 hours and let you know.
+                  </p>
+                  <Button type="button" variant="outline" className="w-full" disabled={waitlist.pending} onClick={() => waitlist.onLeave(selectedStall.id)}>
+                    {waitlist.pending ? "Leaving..." : "Leave the waitlist"}
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <Button type="button" className="h-11 w-full" disabled={waitlist.pending} onClick={() => waitlist.onJoin(selectedStall.id)}>
+                    {waitlist.pending ? "Joining..." : "Join the waitlist"}
+                  </Button>
+                  <p className="mt-1 text-center text-xs text-muted-foreground">If it frees up we hold it for you for 24 hours and let you know.</p>
+                </div>
+              )
+            }
+            secondary={
+              <>
+                {canPreview && (selectedIsMine || selectedStall.status !== "sold") && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-w-0 flex-1 gap-2 px-2"
+                    onClick={() => {
+                      viewMode.show("3d");
+                      setPreview({ stallId: selectedStall.id, token: Date.now() });
+                      bringMapUp(mapRef.current, detailsRef.current);
+                    }}
+                  >
+                    <Box className="hidden h-4 w-4 shrink-0 sm:block sideways:hidden" aria-hidden="true" />
+                    <span className="xl:hidden">See in 3D</span>
+                    <span className="hidden xl:inline">{preview?.stallId === selectedStall.id ? "Walk in again" : "See it with my brand in 3D"}</span>
+                  </Button>
+                )}
+                {selectedStall.status !== "sold" && !selectedIsMine && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-w-0 flex-1 px-2"
+                    aria-pressed={compareIds.includes(selectedStall.id)}
+                    disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
+                    onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
+                  >
+                    <span className="xl:hidden">{compareIds.includes(selectedStall.id) ? "Comparing" : "Compare"}</span>
+                    <span className="hidden xl:inline">
+                      {compareIds.includes(selectedStall.id)
+                        ? "Remove from comparison"
+                        : compareIds.length >= MAX_COMPARE
+                          ? `Comparing ${MAX_COMPARE} already`
+                          : "Compare this stall"}
+                    </span>
+                  </Button>
+                )}
+              </>
+            }
+          />
+        ) : (
+          <div className={cn("hidden rounded-lg border border-dashed border-border p-6 text-center xl:sticky xl:block", inDialog ? "xl:top-0" : "xl:top-4")}>
+            <Store className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-3 font-medium text-foreground">Choose a stall on the map</p>
+            <p className="mt-1 text-sm text-muted-foreground">Its size, price and location in the hall appear here.</p>
           </div>
         )}
+        </div>
       </div>
       {canPostcard && myStall && brand && event && (
         <StallPostcardDialog
           open={postcardOpen}
-          onOpenChange={setPostcardOpen}
+          onOpenChange={(open) => !open && closePostcard()}
+          returnFocusRef={shareRef}
           capture={capture}
           text={{
             name: brand.name?.trim() || "Visit our stall",
