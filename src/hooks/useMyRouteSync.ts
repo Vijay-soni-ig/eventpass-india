@@ -18,9 +18,23 @@ export function useMyRouteSync(exhibitionId: string | null | undefined) {
   // What the account holds, as last seen; null until loaded.
   const saved = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Counts the times the internet came back: what failed meanwhile is tried again.
+  const [reconnects, setReconnects] = useState(0);
+  const [retryLoad, setRetryLoad] = useState(0);
+  const loadFailed = useRef(false);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setReconnects((n) => n + 1);
+      if (loadFailed.current) setRetryLoad((n) => n + 1);
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   useEffect(() => {
     saved.current = null;
+    loadFailed.current = false;
     setLoaded(false);
     if (!userId || !exhibitionId) return;
     let cancelled = false;
@@ -32,11 +46,13 @@ export function useMyRouteSync(exhibitionId: string | null | undefined) {
         writeRoute(exhibitionId, mergeRoutes(readRoute(exhibitionId), stallIds));
         setLoaded(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) loadFailed.current = true;
+      });
     return () => {
       cancelled = true;
     };
-  }, [userId, exhibitionId]);
+  }, [userId, exhibitionId, retryLoad]);
 
   useEffect(() => {
     if (!loaded || !userId || !exhibitionId) return;
@@ -53,5 +69,5 @@ export function useMyRouteSync(exhibitionId: string | null | undefined) {
         .catch(() => undefined);
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [local, loaded, userId, exhibitionId]);
+  }, [local, loaded, userId, exhibitionId, reconnects]);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, WifiOff } from "lucide-react";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { hasPlace } from "@/components/floorplan/hallPlaces";
@@ -7,6 +7,8 @@ import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
+import { useSavedHallMap } from "@/hooks/useSavedHallMap";
+import { formatDateTime } from "@/lib/dateFormat";
 import { useHere } from "@/lib/hereOnMap";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +54,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const options = useMemo(() => hallSearchOptions(floorPlans), [floorPlans]);
   const mappedStallIds = useMemo(() => new Set(floorPlans.flatMap((plan) => plan.objects.map((object) => object.stallId))), [floorPlans]);
+  const { from, saved } = useSavedHallMap(eventId, exhibitionId, floorPlans);
   const hereId = useHere(exhibitionId);
   const hereHall = hereId ? floorPlans.find((plan) => hasPlace(plan, hereId)) : undefined;
 
@@ -94,7 +97,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
       <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", full && "sticky top-0 z-30 bg-card pb-1 pt-3")}>
         <div className={full ? "hidden sm:block" : undefined}>
           <h3 className="text-xl font-semibold text-foreground">Hall map</h3>
-          <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>
+          <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.{saved && from === null && " Saved on this device, so it also opens without internet."}</p>
         </div>
         {/* A grid on phones: its first column may shrink, so a long placeholder never widens the page. */}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
@@ -115,6 +118,14 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
             <span className="hidden sm:inline">{full ? "Close" : "Full screen"}</span>
           </Button>
         </div>
+      </div>
+      <div role="status" className={from === null ? "sr-only" : undefined}>
+        {from !== null && (
+          <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-4 py-2 text-sm text-warning-ink">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>No internet right now. This is the map from {formatDateTime(from)}. Search, directions and your route still work.</span>
+          </p>
+        )}
       </div>
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
         {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}

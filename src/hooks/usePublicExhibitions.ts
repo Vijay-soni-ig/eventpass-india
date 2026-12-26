@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/apiClient";
+import { getOrSaved, mapAnswers, savedCopyOptions } from "@/lib/offlineMap";
 import type { Exhibition, KycStatus, StallStatus, StallType } from "@/types/exhibitor";
 
 export interface PublicExhibitor {
@@ -93,12 +94,19 @@ export function usePublicExhibitions() {
   });
 }
 
-export function usePublicExhibition(id: string | undefined) {
+/** `offline`: with no connection, show the copy saved with the hall map (only for a page that says so). */
+export function usePublicExhibition(id: string | undefined, offline = false) {
+  const path = mapAnswers.exhibition(id ?? "");
   return useQuery({
     queryKey: ["public-exhibitions", id],
-    queryFn: () => api.get<{ exhibition: Exhibition }>(`/api/public/exhibitions/${id}`).then((r) => r.exhibition),
+    queryFn: ({ client, queryKey }) =>
+      (offline
+        ? getOrSaved<{ exhibition: Exhibition }>(path, (late) => client.setQueryData(queryKey, late.exhibition))
+        : api.get<{ exhibition: Exhibition }>(path)
+      ).then((r) => r.exhibition),
     enabled: !!id,
     ...PUBLIC_QUERY_OPTIONS,
+    ...(offline ? savedCopyOptions(path) : {}),
   });
 }
 
@@ -210,13 +218,18 @@ export function usePublicFloorPlan(exhibitionId: string | undefined) {
  * Every hall's published plan, in hall order. Unlike the single-plan hook an
  * empty list is a normal answer ("nothing published"), not a 404.
  */
-export function usePublicFloorPlans(exhibitionId: string | undefined) {
+export function usePublicFloorPlans(exhibitionId: string | undefined, offline = false) {
+  const path = mapAnswers.floorPlans(exhibitionId ?? "");
   return useQuery({
     queryKey: ["public-floor-plans", exhibitionId],
-    queryFn: () =>
-      api.get<{ floorPlans: PublicFloorPlan[] }>(`/api/public/exhibitions/${exhibitionId}/floor-plans`).then((r) => r.floorPlans),
+    queryFn: ({ client, queryKey }) =>
+      (offline
+        ? getOrSaved<{ floorPlans: PublicFloorPlan[] }>(path, (late) => client.setQueryData(queryKey, late.floorPlans))
+        : api.get<{ floorPlans: PublicFloorPlan[] }>(path)
+      ).then((r) => r.floorPlans),
     enabled: !!exhibitionId,
     retry: false,
+    ...(offline ? savedCopyOptions(path) : {}),
   });
 }
 

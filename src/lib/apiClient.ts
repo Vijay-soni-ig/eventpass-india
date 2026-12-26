@@ -40,6 +40,11 @@ export class ApiError extends Error {
   }
 }
 
+/** The server could not be reached, is down or is too busy: not an answer about what was asked, such as "not found". */
+export function isUnreachable(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const activeExhibitorBusinessId = getActiveExhibitorBusinessId();

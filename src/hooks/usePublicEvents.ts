@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { getOrSaved, mapAnswers, savedCopyOptions } from "@/lib/offlineMap";
 import type { GroupDiscountTier } from "@/lib/groupDiscount";
 import type { UniversalEventDetail, UniversalEventListResponse, UniversalEventParticipant } from "@/types/event";
 
@@ -140,12 +141,18 @@ export function usePublicEvents(params: PublicEventParams = {}, enabled = true) 
     retry: 1,
   });
 }
-export function usePublicEvent(id: string | undefined, enabled = true) {
+interface PublicEventResponse { event: UniversalEventDetail; linkedExhibitionId: string | null; ended: boolean }
+
+/** `offline`: with no connection, show the copy saved with the hall map (only for a page that says so). */
+export function usePublicEvent(id: string | undefined, enabled = true, offline = false) {
+  const path = mapAnswers.event(id ?? "");
   return useQuery({
     queryKey: ["public-event", id],
-    queryFn: () => api.get<{ event: UniversalEventDetail; linkedExhibitionId: string | null; ended: boolean }>(`/api/public/events/${id}`),
+    queryFn: ({ client, queryKey }) =>
+      offline ? getOrSaved<PublicEventResponse>(path, (late) => client.setQueryData(queryKey, late)) : api.get<PublicEventResponse>(path),
     enabled: Boolean(id) && enabled,
     retry: false,
+    ...(offline ? savedCopyOptions(path) : {}),
   });
 }
 export function usePublicEventTickets(id: string | undefined, enabled = false) {
