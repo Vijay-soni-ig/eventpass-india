@@ -17,9 +17,10 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | PR | State | What |
 |----|-------|------|
 | #1589 | merged | Floor plan, next phase (first release, item 1): visitors search the hall map by company or stall number, across halls, and the map opens that hall and flies to the stall |
-| #1591 | merged | First release, item 2: zoom buttons, stall names on hover and tap-the-floor-to-walk in 3D; the 2D/3D choice is remembered. Full screen is still to do |
+| #1591 | merged | First release, item 2: zoom buttons, stall names on hover and tap-the-floor-to-walk in 3D; the 2D/3D choice is remembered |
 | #1593 | merged | First release, item 3: a stall has its own link (`/event/:id?stall=`), "Share this stall", and a QR code on the exhibitor's postcard (`qr.png?stall=`). Links are offered only for a public event and a paid stall |
 | #1594 | open | First release, item 4: the visitor's stall card shows logo, verified badge and what the company exhibits (new `exhibitor_businesses.products`), plus its line, website and profile when it is in the public directory; the map and exhibitor lists can be searched by product |
+| (this PR) | open | First release, rest of item 2: full screen for the visitor hall map. It fills the browser window (not the Fullscreen API, which iPhones lack for part of a page), with the stall details kept on the map |
 | #1558 | merged | 1. 3D hall: three.js view behind a 2D/3D switch on the shared floor plan viewer, used by the exhibit page and the exhibitor stall picker |
 | #1560 | merged | 2. Stand in your stall: a Location section in the stall details (passing-visitor estimate, walking distances, neighbours) and "See it with my brand in 3D" in the exhibitor stall picker |
 | #1561 | merged | 3. Walk the aisles: "Walk the aisles" in the 3D toolbar puts you at eye height at the entrance; arrow keys / W A S D or the on-screen buttons walk and turn, drag looks around, Esc stops |
