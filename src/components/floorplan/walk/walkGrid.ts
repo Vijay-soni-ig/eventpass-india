@@ -279,9 +279,11 @@ export function canStand(grid: WalkGrid, x: number, z: number, radius = 0.25): b
 
 /**
  * One step of a walker from (x, z) by (dx, dz). Blocked straight ahead, it slides along the wall (keeps the free
- * part of the step) instead of stopping dead.
+ * part of the step) instead of stopping dead. A walker already closer to a wall than `radius` (a planned path may end
+ * there) can still walk on along or away from it.
  */
 export function moveWithin(grid: WalkGrid, x: number, z: number, dx: number, dz: number, radius = 0.25): { x: number; z: number } {
+  if (radius > 0 && !canStand(grid, x, z, radius)) return moveWithin(grid, x, z, dx, dz, 0);
   if (canStand(grid, x + dx, z + dz, radius)) return { x: x + dx, z: z + dz };
   if (dx && canStand(grid, x + dx, z, radius)) return { x: x + dx, z };
   if (dz && canStand(grid, x, z + dz, radius)) return { x, z: z + dz };

@@ -26,6 +26,7 @@ import { ELEMENT_LAYER_Z_INDEX } from '@/components/floorplan/floorPlanElements'
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
+import { usePlanViewMode } from '@/components/floorplan/planViewMode';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
 import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
@@ -82,7 +83,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
   const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS);
-  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
+  const viewMode = usePlanViewMode();
   const [walking, setWalking] = useState(false);
   const [touring, setTouring] = useState(false);
   const changeWalking = (next: boolean) => {
@@ -93,12 +94,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const startReplay = (withVideo: boolean) => {
     changeWalking(false);
     setSelectedStall(null);
-    setViewMode('3d');
+    viewMode.show('3d');
     replay.play(withVideo);
   };
   const walkRoute = () => {
     setTouring(true);
-    setViewMode('3d');
+    viewMode.show('3d');
     setWalking(true);
   };
 
@@ -200,8 +201,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
+          viewMode={viewMode.mode}
+          onViewModeChange={viewMode.choose}
           walking={walking}
           onWalkingChange={changeWalking}
           view3d={({ resetToken, focus: focus3d, walk }) => (

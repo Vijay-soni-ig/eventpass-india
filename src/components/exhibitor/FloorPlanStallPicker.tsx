@@ -26,6 +26,7 @@ import { FloorPlanViewControls } from "@/components/floorplan/FloorPlanViewContr
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
+import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
 interface FloorPlanStallPickerProps {
   floorPlan: PublicFloorPlan;
@@ -112,7 +113,7 @@ export default function FloorPlanStallPicker({
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
-  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
+  const viewMode = usePlanViewMode();
   // "See it with my brand": which stall wears the exhibitor's brand in 3D; a new token replays the walk-in view.
   const [preview, setPreview] = useState<{ stallId: string; token: number } | null>(null);
   const canPreview = !!brand && (!!brand.logoUrl || !!brand.name) && canUseWebGL();
@@ -125,7 +126,7 @@ export default function FloorPlanStallPicker({
   const sharePostcard = () => {
     if (!myStall) return;
     setSelectedStall(null);
-    setViewMode("3d");
+    viewMode.show("3d");
     setPreview({ stallId: myStall.id, token: Date.now() });
     setPostcardOpen(true);
   };
@@ -246,8 +247,8 @@ export default function FloorPlanStallPicker({
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
+          viewMode={viewMode.mode}
+          onViewModeChange={viewMode.choose}
           view3d={({ resetToken, focus: focus3d, walk }) => (
             <HallView3D
               floorPlan={floorPlan}
@@ -386,7 +387,7 @@ export default function FloorPlanStallPicker({
                 variant="outline"
                 className="mt-3 w-full gap-2"
                 onClick={() => {
-                  setViewMode("3d");
+                  viewMode.show("3d");
                   setPreview({ stallId: selectedStall.id, token: Date.now() });
                   detailsRef.current?.parentElement?.scrollIntoView?.({ block: "start", behavior: "smooth" });
                 }}
