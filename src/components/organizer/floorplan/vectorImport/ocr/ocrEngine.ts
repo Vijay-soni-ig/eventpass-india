@@ -1,4 +1,5 @@
 import type { OcrRead } from "./normalize";
+import { toBmp } from "./bmp";
 import type { OcrBitmap } from "./prepare";
 
 /** What the recogniser is allowed to output: the characters stall numbers are made of. */
@@ -26,14 +27,14 @@ function supportsWasmSimd(): boolean {
 /** The page's own URL space; the recogniser's blob worker cannot resolve relative paths. */
 const absolute = (url: string) => new URL(url, window.location.href).href;
 
-function toCanvas(bitmap: OcrBitmap): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser cannot prepare the image for reading.");
-  context.putImageData(new ImageData(new Uint8ClampedArray(bitmap.data), bitmap.width, bitmap.height), 0, 0);
-  return canvas;
+/** Longest one crop may take. A real read takes well under a second; past this the recogniser has died without saying so. */
+const READ_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("terminated: the text reader stopped responding")), READ_TIMEOUT_MS);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 /**
@@ -78,8 +79,8 @@ export async function createOcrEngine(onStatus?: (message: string) => void): Pro
       workers.push(worker);
     }
   } catch (error) {
-    await Promise.allSettled(workers.map((w) => w.terminate()));
-    throw error;
+    // One recogniser is enough to read everything, only slower; give up only when none could start.
+    if (workers.length === 0) throw error;
   }
 
   // Idle workers; a read waits here until one is free.
@@ -102,7 +103,7 @@ export async function createOcrEngine(onStatus?: (message: string) => void): Pro
     async recognize(bitmap) {
       const worker = await acquire();
       try {
-        const { data } = await worker.recognize(toCanvas(bitmap));
+        const { data } = await withTimeout(worker.recognize(new Blob([toBmp(bitmap)], { type: "image/bmp" })));
         return { text: data.text ?? "", confidence: typeof data.confidence === "number" ? data.confidence : 0 };
       } finally {
         release(worker);
