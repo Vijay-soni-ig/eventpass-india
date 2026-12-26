@@ -40,6 +40,7 @@ import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { formatPlace } from "@/lib/place";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
+import { EventRatingCard } from "@/components/events/EventRatingCard";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
@@ -463,6 +464,7 @@ export default function EventDetail() {
         )}
         <div className="grid gap-8 lg:grid-cols-3">
           <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
+            {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
             <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
 
             <div id="tickets" className="scroll-mt-44 empty:hidden">
