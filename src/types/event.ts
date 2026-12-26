@@ -33,6 +33,8 @@ export interface UniversalEventParticipant {
   title: string | null; organization: string | null; bio: string | null;
   photoUrl: string | null; sortOrder: number;
 }
+export interface VenuePublicEntrance { id: string; name: string; description: string | null; type: "main" | "secondary" | "other"; isAccessible: boolean }
+export interface VenuePublicParking { id: string; name: string; description: string | null; type: "surface" | "covered" | "basement" | "multilevel" | "valet" | "other"; totalSpaces: number; accessibleSpaces: number; evChargingSpaces: number }
 export interface UniversalEventDetail extends Omit<UniversalEventListItem, "category" | "organizer"> {
   refundPolicy: string | null; terms: string | null;
   /** Hours before the start after which refunds can no longer be requested; null = no automatic cutoff. */
@@ -48,5 +50,14 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   madeWithBadge?: boolean;
   moduleEnablements: { moduleType: string; config: unknown }[];
   /** Organizer-managed venue; latitude/longitude are only set when the organizer pinned the venue on the map. */
-  physicalVenue?: { id: string; name: string; address: string | null; city: string | null; state: string | null; postalCode: string | null; latitude: number | null; longitude: number | null } | null;
+  physicalVenue?: {
+    id: string; name: string; address: string | null; city: string | null; state: string | null; postalCode: string | null; latitude: number | null; longitude: number | null;
+    /** The venue's public ways in (no emergency or staff entrances). Absent on older responses. */
+    entrances?: VenuePublicEntrance[];
+    /** The venue's open parking areas. Absent on older responses. */
+    parkingAreas?: VenuePublicParking[];
+  } | null;
+  /** "Getting there", in the organizer's words: the nearest metro or bus, and where to park. */
+  transitInfo?: string | null;
+  parkingInfo?: string | null;
 }

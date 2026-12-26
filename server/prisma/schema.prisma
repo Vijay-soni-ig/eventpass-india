@@ -2725,6 +2725,9 @@ model Event {
   refundCutoffHours           Int?
   // Minimum age to attend (e.g. 18 means "18+"), shown on the public event page. Null = all ages / not stated.
   ageLimit                    Int?
+  // "Getting there" on the public event page, in the organizer's words: the nearest metro or bus, and where to park.
+  transitInfo                 String?                           @map("transit_info")
+  parkingInfo                 String?                           @map("parking_info")
   terms                       String?
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.

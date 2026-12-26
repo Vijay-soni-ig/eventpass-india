@@ -1490,7 +1490,26 @@ router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
       timezone: true,
       venue: true,
       city: true,
-      physicalVenue: { select: { id: true, name: true, code: true, description: true, address: true, city: true, state: true, country: true, postalCode: true, latitude: true, longitude: true, status: true, archivedAt: true } },
+      physicalVenue: {
+        select: {
+          id: true, name: true, code: true, description: true, address: true, city: true, state: true, country: true, postalCode: true, latitude: true, longitude: true, status: true, archivedAt: true,
+          // "Getting there": the venue's public ways in and its parking, as the organizer set them up on the venue.
+          entrances: {
+            where: { status: "active", archivedAt: null, isPublic: true, isEmergencyExit: false, type: { in: ["main", "secondary", "other"] } },
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+            take: 12,
+            select: { id: true, name: true, description: true, type: true, isAccessible: true },
+          },
+          parkingAreas: {
+            where: { status: "active", archivedAt: null },
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+            take: 12,
+            select: { id: true, name: true, description: true, type: true, totalSpaces: true, accessibleSpaces: true, evChargingSpaces: true },
+          },
+        },
+      },
+      transitInfo: true,
+      parkingInfo: true,
       coverImageUrl: true,
       refundPolicy: true,
       refundCutoffHours: true,
