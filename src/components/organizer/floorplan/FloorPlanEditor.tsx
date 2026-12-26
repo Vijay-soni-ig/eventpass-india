@@ -530,7 +530,10 @@ function FloorPlanCanvasEditor({
   });
   // Asked for only once a stage is drawn. Without an answer (no access, no event) the stage form leaves rooms out.
   const { data: sessionsData } = useEventSessions(eventId ?? undefined, elementsEditor.localElements.some((element) => element.type === "stage"));
-  const sessionRooms = useMemo(() => sessionsData && roomsOf(sessionsData.sessions.filter((session) => session.status !== "CANCELLED")), [sessionsData]);
+  const sessionRooms = useMemo(
+    () => sessionsData && { names: roomsOf(sessionsData.sessions.filter((session) => session.status !== "CANCELLED")), complete: sessionsData.total <= sessionsData.sessions.length },
+    [sessionsData]
+  );
   const deselectElement = elementsEditor.deselect;
 
   function stallLabel(stallId: string): string {

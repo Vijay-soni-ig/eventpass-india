@@ -19,6 +19,7 @@ describe("a stage and its room", () => {
     expect(sameRoom("Main Stage", " main-stage")).toBe(true);
     expect(sameRoom("मुख्य मंच", "मुख्य  मंच")).toBe(true);
     expect(sameRoom("Stage 1", "Stage 2")).toBe(false);
+    expect(sameRoom("Room 1.2", "Room 12")).toBe(false);
     expect(sameRoom(null, "")).toBe(false);
     expect(titles(main)).toEqual(["Opening", "Panel", "Demo", "Awards"]);
   });

@@ -242,6 +242,19 @@ function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: 
   return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx) };
 }
 
+/** The upright sign over a plan element (not for texts and aisles, which are printed on the floor). */
+function signPlace(element: HallScene["elements"][number]) {
+  const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
+  return {
+    x: element.x,
+    y: element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3,
+    z: element.z,
+    width,
+    height: width / 6,
+    rotationY: element.width >= element.depth ? element.rotationY : element.rotationY + Math.PI / 2,
+  };
+}
+
 /** Name boards over booth fronts, and signs or floor text for plan elements. */
 export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">): Quad[] {
   const { scene, booths, elements } = data;
@@ -261,10 +274,8 @@ export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">
       list.push({ x: element.x, y: 0.02, z: element.z, width, height, rotationY: facing, flat: true, label: { ...label, aspect: width / height } });
       return;
     }
-    const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
-    const height = width / 6;
-    const y = element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3;
-    for (const turn of [0, Math.PI]) list.push({ x: element.x, y, z: element.z, width, height, rotationY: facing + turn, label: { ...label, aspect: width / height } });
+    const sign = signPlace(element);
+    for (const turn of [0, Math.PI]) list.push({ ...sign, rotationY: sign.rotationY + turn, label: { ...label, aspect: sign.width / sign.height } });
   });
   return list;
 }
@@ -791,7 +802,16 @@ export class HallRenderer {
       const object = look ? elementObject(element, look) : null;
       if (!object) return;
       this.statics.add(object);
-      if (look.selectable) this.pickableElements.push({ object, index: i });
+      if (!look.selectable) return;
+      this.pickableElements.push({ object, index: i });
+      // Its sign is drawn with all the others in one mesh, so an unseen box in the same place takes the press.
+      const sign = signPlace(element);
+      const board = new Mesh(new BoxGeometry(sign.width, sign.height, 0.1));
+      board.position.set(sign.x, sign.y, sign.z);
+      board.rotation.y = sign.rotationY;
+      board.visible = false;
+      this.statics.add(board);
+      this.pickableElements.push({ object: board, index: i });
     });
     this.world.add(this.statics);
   }

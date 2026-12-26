@@ -123,14 +123,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setSelectedStall(null);
     setSelectedStageId(id);
   };
-  const stages3d = useMemo(
-    () => {
-      if (programmes.size === 0) return null;
-      const signs = new Map([...programmes].map(([id, { now, next }]) => [id, now[0] ? `Now: ${now[0].title}` : next ? `Next: ${next.title}` : null]));
-      return { signs, selectedId: selectedStageId, onSelect: openStage };
-    },
-    [programmes, selectedStageId],
-  );
+  // Compared by what they say: the 3D hall is drawn again when a sign changes, not every minute.
+  const signTexts = JSON.stringify([...programmes].map(([id, { now, next }]) => [id, now[0] ? `Now: ${now[0].title}` : next ? `Next: ${next.title}` : null]));
+  const stages3d = useMemo(() => {
+    const signs = new Map(JSON.parse(signTexts) as Array<[string, string | null]>);
+    return signs.size > 0 ? { signs, selectedId: selectedStageId, onSelect: openStage } : null;
+  }, [signTexts, selectedStageId]);
   // The visitor's own route through the hall, kept in this browser.
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
@@ -545,7 +543,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         />}
 
         {selectedStage && routeKey && (
-          <div ref={detailsRef} className={cn("scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
+          <div ref={detailsRef} className={cn("scroll-mb-28 scroll-mt-44 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
             <StageCard
               name={selectedStage.label?.trim() ?? 'Stage'}
               programme={programmes.get(selectedStage.id)!}

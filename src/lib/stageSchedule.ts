@@ -5,9 +5,9 @@ import { scheduleTimeline, todayIn, type EntryState, type ScheduleEntry } from "
  * is the room the sessions are in. That survives a republished plan, whose elements get new ids.
  */
 
-/** Rooms are typed by hand, so "Main Stage" and "main-stage " are one. */
+/** Rooms are typed by hand, so "Main Stage" and "main-stage " are one; "Room 1.2" and "Room 12" are not. */
 function roomKey(name: string | null | undefined): string {
-  return (name ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+  return (name ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 }
 
 export function sameRoom(a: string | null | undefined, b: string | null | undefined): boolean {

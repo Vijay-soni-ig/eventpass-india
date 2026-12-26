@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { elementMeta } from "@/components/floorplan/floorPlanElements";
-import { ElementPanel, type ElementPatch } from "./ElementPanel";
+import { ElementPanel, type ElementPatch, type SessionRooms } from "./ElementPanel";
 import type { LiveElement } from "./useElementsEditor";
 
 interface MobileElementListProps {
@@ -16,7 +16,7 @@ interface MobileElementListProps {
   onDeselect: () => void;
   onCommit: (id: string, patch: ElementPatch) => void;
   onRemove: (id: string) => void;
-  sessionRooms?: string[];
+  sessionRooms?: SessionRooms;
 }
 
 /**

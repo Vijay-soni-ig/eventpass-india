@@ -3,6 +3,9 @@ import { Button } from "@/components/ui/button";
 import type { ScheduleEntry } from "@/lib/scheduleTimeline";
 import type { StageProgramme } from "@/lib/stageSchedule";
 
+/** A full day would push what is on now, and the buttons, off a phone's screen. */
+const LATER_SHOWN = 2;
+
 const times = (entry: ScheduleEntry) => [entry.startTime, entry.endTime].filter(Boolean).join(" – ");
 const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -55,7 +58,8 @@ export function StageCard({ name, programme, here, onHere, onDirections, onClose
         {later.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs font-medium text-muted-foreground">{nextDay ? "Later that day" : "Later today"}</p>
-            {later.map((entry) => <Entry key={entry.id} entry={entry} />)}
+            {later.slice(0, LATER_SHOWN).map((entry) => <Entry key={entry.id} entry={entry} />)}
+            {later.length > LATER_SHOWN && <p className="text-sm text-muted-foreground">and {later.length - LATER_SHOWN} more in the schedule.</p>}
           </div>
         )}
         {now.length === 0 && !next && <p className="text-sm text-muted-foreground">Nothing more is planned on this stage.</p>}
