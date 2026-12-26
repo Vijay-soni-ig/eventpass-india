@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
+import type { DrawnStallInput, StallPlacement } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
 import { assignLabels, buildCandidates, cornersOf, overlappingBoxes, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
@@ -18,12 +18,14 @@ import { OcrPanel } from "./OcrPanel";
 import { visualBounds, type Obstacle } from "./floorPlanGeometry";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
 import { stallsToCheck, summarizeReview } from "./importReview";
+import { actionFor, countActions, importButtonLabel, importSummary, indexByCode, type ExistingStall } from "./importMatch";
+import { compareStallCodes } from "@/lib/stallCodes";
 
 // Match the server's limits on one draw-stalls request.
 const MAX_IMPORT = 1000;
 const MAX_PRICE = 100000000;
 // A stable empty list, so omitting a prop does not change identity on every render.
-const NO_OBSTACLES: Obstacle[] = [];
+const NO_OBSTACLES: PlacedStall[] = [];
 
 const ISSUE_TEXT: Record<CodeIssue, string> = {
   empty: "Needs a code",
@@ -34,19 +36,25 @@ const ISSUE_TEXT: Record<CodeIssue, string> = {
 
 type StallType = DrawnStallInput["stallType"];
 
+/** Something on the plan; `stallId` when it is a stall. */
+type PlacedStall = Obstacle & { stallId?: string };
+
 export interface ImportOptions {
   /** The plan picture, when the organizer also wants it as the plan background. */
   background?: File;
   /** Metres per canvas unit, when the file states its units and the plan has no scale yet. */
   scaleMetresPerUnit?: number;
+  /** Stalls the exhibition already has, to put on this plan or move on it. */
+  placeExisting: StallPlacement[];
 }
 
 interface ImportVectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  existingCodes: string[];
+  /** Every stall of the exhibition: a stall in the file with the same code is that stall, not a new one. */
+  existingStalls: ExistingStall[];
   /** Stalls already on the plan (canvas units), shown faintly on the preview so an overlap can be seen. */
-  existingBoxes?: Obstacle[];
+  existingBoxes?: PlacedStall[];
   /** Aisles, stages, labels and other plan elements (canvas units); they count as taken like the stalls do. */
   elementBoxes?: Obstacle[];
   canvasWidth: number;
@@ -68,7 +76,7 @@ const PDF_LABELLED_ENOUGH = 0.5;
 /** The server takes background pictures up to this size. */
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, needsScale = false, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingStalls, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, needsScale = false, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -106,6 +114,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
   const [readingNumbers, setReadingNumbers] = useState(false);
   const [useAsBackground, setUseAsBackground] = useState(false);
+  // Stalls of the file that are already on this plan stay where they are unless the organizer wants the file's positions.
+  const [moveExisting, setMoveExisting] = useState(false);
+  // Give boxes without a number the stalls that are on no plan yet, before making up new names.
+  const [useUnplaced, setUseUnplaced] = useState(false);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -117,9 +129,30 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
         : fitToCanvas(candidates, canvasWidth, canvasHeight),
     [candidates, parsedMeta.frame, canvasWidth, canvasHeight]
   );
+  const byCode = useMemo(() => indexByCode(existingStalls), [existingStalls]);
+  const existingCodes = useMemo(() => existingStalls.map((s) => s.code).filter((code): code is string => !!code), [existingStalls]);
+  const unplacedCodes = useMemo(() => Array.from(byCode.values()).filter((s) => s.place === "unplaced").map((s) => s.code!).sort(compareStallCodes), [byCode]);
+  // The existing stalls left to hand out (the file or the organizer has not named them already).
+  const spareCodes = useMemo(() => {
+    const named = new Set([...assignLabels(candidates, entities ?? []).values(), ...Object.values(codeEdits)].map((code) => code.trim().toLowerCase()));
+    return unplacedCodes.filter((code) => !named.has(code.trim().toLowerCase()));
+  }, [unplacedCodes, candidates, entities, codeEdits]);
+  // The boxes that take them: ticked, and not named by hand.
+  const reuse = useMemo(() => {
+    if (!useUnplaced) return undefined;
+    return {
+      codes: spareCodes,
+      ids: new Set(candidates.filter((c) => !excluded.has(c.id) && !(c.id in codeEdits)).map((c) => c.id)),
+    };
+  }, [useUnplaced, spareCodes, codeEdits, excluded, candidates]);
   const generated = useMemo(
-    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes, codePrefix.trim().slice(0, 20), Number(codeStart)) : new Map<string, string>()),
-    [candidates, entities, existingCodes, codePrefix, codeStart]
+    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes, codePrefix.trim().slice(0, 20), Number(codeStart), reuse) : new Map<string, string>()),
+    [candidates, entities, existingCodes, codePrefix, codeStart, reuse]
+  );
+  // What happens to each stall of the file: created, or matched by its code to a stall that exists.
+  const actions = useMemo(
+    () => new Map(candidates.map((c) => [c.id, actionFor(codeEdits[c.id] ?? generated.get(c.id) ?? "", byCode, moveExisting)])),
+    [candidates, codeEdits, generated, byCode, moveExisting]
   );
 
   // Per-stall sizes from the organizer's one real-world measurement, unless they typed one label for every stall.
@@ -144,7 +177,12 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   }, [parsedMeta.imageFile]);
 
   // Everything already on the plan, rotated things at the area they really cover.
-  const taken = useMemo(() => [...existingBoxes, ...elementBoxes].map(visualBounds), [existingBoxes, elementBoxes]);
+  // A stall that moves frees its old place.
+  const staying = useMemo(() => {
+    const moving = new Set<string | undefined>(candidates.filter((c) => !excluded.has(c.id)).map((c) => actions.get(c.id)).map((a) => (a?.kind === "move" ? a.stallId : undefined)));
+    return existingBoxes.filter((b) => !b.stallId || !moving.has(b.stallId));
+  }, [existingBoxes, candidates, excluded, actions]);
+  const taken = useMemo(() => [...staying, ...elementBoxes].map(visualBounds), [staying, elementBoxes]);
   // Where the whole group would fit among what is already on the plan (null: it is empty, or no area is big enough).
   const groupBounds = useMemo(() => boundsOf(fitted.stalls), [fitted.stalls]);
   const freePlacement = useMemo(
@@ -165,12 +203,16 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
         ? "Not possible while the stalls are fitted into free space: they would not line up with the picture."
         : null;
   const rows = useMemo(
-    () => placedStalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
-    [placedStalls, generated, codeEdits, excluded]
+    () => placedStalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id), action: actions.get(s.id)! })),
+    [placedStalls, generated, codeEdits, excluded, actions]
   );
   const included = rows.filter((r) => r.include);
-  const overlapping = useMemo(() => overlappingBoxes(rows.filter((r) => r.include), taken), [rows, taken]);
-  const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), existingCodes), [included, existingCodes]);
+  const overlapping = useMemo(() => overlappingBoxes(rows.filter((r) => r.include && r.action.kind !== "stay"), taken), [rows, taken]);
+  // An existing stall can be used again here; only a code that belongs to another hall is refused.
+  const issues = useMemo(() => codeIssues(included.map((r) => ({ id: r.id, code: r.code })), included.filter((r) => r.action.kind === "elsewhere").map((r) => r.code)), [included]);
+  const counts = countActions(included.map((r) => r.action));
+  // Counted over every stall of the file, so the option does not disappear once it is used.
+  const onThisPlan = included.filter((r) => r.action.kind === "stay" || r.action.kind === "move").length;
   const inexact = candidates.filter((c) => !c.exact).length;
   const priceValue = price.trim() === "" ? NaN : Number(price);
 
@@ -178,15 +220,19 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     ? null
     : included.length === 0
       ? "Select at least one stall to import."
-      : included.length > MAX_IMPORT
+      : included.length - counts.stay > MAX_IMPORT
         ? `Import at most ${MAX_IMPORT} stalls at a time. Untick some or choose fewer layers.`
         : issues.size > 0
           ? `Fix ${issues.size} stall ${issues.size === 1 ? "code" : "codes"} marked in red.`
-          : !Number.isFinite(priceValue) || priceValue < 0
-            ? "Enter a price (0 or more) for the imported stalls."
-            : priceValue > MAX_PRICE
-              ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
-              : null;
+          : included.length === counts.stay
+            ? "Nothing to import: the ticked stalls are already on this plan. To use the file's positions, tick the option to move them."
+            : counts.create === 0
+              ? null // Existing stalls keep their own price.
+              : !Number.isFinite(priceValue) || priceValue < 0
+                ? "Enter a price (0 or more) for the imported stalls."
+                : priceValue > MAX_PRICE
+                  ? `The price can be at most ${MAX_PRICE.toLocaleString("en-IN")}.`
+                  : null;
 
   // Numbers read from the picture replace any earlier read; typed edits are kept (they are keyed by stall).
   function applyOcrLabels(labels: TextEntity[], notStalls: TextEntity[] = []) {
@@ -225,6 +271,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     () => stallsToCheck(rows.map((r) => ({ id: r.id, include: r.include, labelled: labelled.has(r.id) || r.id in codeEdits, hasIssue: issues.has(r.id) }))),
     [rows, labelled, codeEdits, issues]
   );
+  const withoutNumber = rows.filter((r) => r.include && !labelled.has(r.id) && !(r.id in codeEdits)).length;
+  const newToFix = filter?.kind !== "fix" || Array.from(issues.keys()).some((id) => !filter.ids.has(id));
   const shownRows = filter ? rows.filter((r) => filter.ids.has(r.id)) : rows;
   const detectedShapes = useMemo(() => (entities ?? []).filter((e): e is ShapeEntity => e.kind === "shape"), [entities]);
 
@@ -246,6 +294,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setFitFree(false);
     setFilter(null);
     setUseAsBackground(false);
+    setMoveExisting(false);
+    setUseUnplaced(false);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -310,7 +360,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     e.preventDefault();
     if (problem || pending || readingNumbers || !entities) return;
     onSubmit(
-      included.map((r) => ({
+      included.filter((r) => r.action.kind === "new").map((r) => ({
         code: r.code.trim(),
         stallType,
         size: typedSize?.kind === "label" ? typedSize.label : sizes.get(r.id),
@@ -321,7 +371,13 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
         height: r.height,
         rotation: r.rotation,
       })),
-      { background: useAsBackground && picture && !backgroundBlock ? picture : undefined, scaleMetresPerUnit: planScale }
+      {
+        background: useAsBackground && picture && !backgroundBlock ? picture : undefined,
+        scaleMetresPerUnit: planScale,
+        placeExisting: included.flatMap((r) =>
+          r.action.kind === "place" || r.action.kind === "move" ? [{ stallId: r.action.stallId, x: r.x, y: r.y, width: r.width, height: r.height, rotation: r.rotation }] : []
+        ),
+      }
     );
   }
 
@@ -332,7 +388,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
           <DialogHeader>
             <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
-              Choose an SVG, DXF, image or PDF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
+              Choose an SVG, DXF, image or PDF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. A stall you already have, matched by its number, is used again. The file itself is
               not uploaded{canSetBackground ? ", unless you also use it as the background" : ""}.
             </DialogDescription>
           </DialogHeader>
@@ -465,18 +521,36 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
 
               <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" role="status" aria-label="Review summary">
                 <p className="text-sm font-medium">
-                  {review.ready + review.autoNamed + review.problems} stalls will be created
+                  {importSummary(counts)}
                   {review.problems === 0 && review.autoNamed === 0 ? ". Everything looks ready." : "."}
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   <li className="text-muted-foreground">{review.ready} named from the plan</li>
                   {review.autoNamed > 0 && <li className="text-warning-ink">{review.autoNamed} named automatically: check the numbers</li>}
+                  {counts.place > 0 && <li className="text-muted-foreground">{counts.place} from your stall list, keeping price, type, size and bookings</li>}
+                  {counts.stay > 0 && <li className="text-muted-foreground">{counts.stay} already on this plan, not moved</li>}
                   {review.problems > 0 && <li className="text-destructive">{review.problems} need fixing before you can create</li>}
                   {review.unticked > 0 && <li className="text-muted-foreground">{review.unticked} left out</li>}
                 </ul>
+                {onThisPlan > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="import-move-existing" aria-label="Move stalls already on this plan" checked={moveExisting} disabled={pending} onCheckedChange={(checked) => setMoveExisting(checked === true)} />
+                    <Label htmlFor="import-move-existing" className="text-sm font-normal">
+                      Move the {onThisPlan} already on this plan to where the file shows {onThisPlan === 1 ? "it" : "them"}
+                    </Label>
+                  </div>
+                )}
+                {spareCodes.length > 0 && withoutNumber > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="import-use-unplaced" aria-label="Use existing stalls for boxes without a number" checked={useUnplaced} disabled={pending} onCheckedChange={(checked) => setUseUnplaced(checked === true)} />
+                    <Label htmlFor="import-use-unplaced" className="text-sm font-normal">
+                      For boxes without a number, first use your {spareCodes.length} {spareCodes.length === 1 ? "stall" : "stalls"} not on a plan yet
+                    </Label>
+                  </div>
+                )}
                 {(toCheck.size > 0 || filter) && (
                   <div className="flex flex-wrap gap-2">
-                    {issues.size > 0 && filter?.kind !== "fix" && (
+                    {issues.size > 0 && newToFix && (
                       <Button type="button" variant="outline" size="sm" onClick={() => setFilter({ kind: "fix", ids: new Set(issues.keys()) })}>
                         Show the {issues.size} to fix
                       </Button>
@@ -514,7 +588,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                       const shown = placement ? placeBox(picture, placement) : picture;
                       return <image href={previewUrl} x={shown.x} y={shown.y} width={shown.width} height={shown.height} opacity={0.55} preserveAspectRatio="none" />;
                     })()}
-                    {[...existingBoxes, ...elementBoxes].map((b, i) => (
+                    {[...staying, ...elementBoxes].map((b, i) => (
                       <rect key={`existing-${i}`} transform={b.rotation ? `rotate(${b.rotation} ${b.x + b.width / 2} ${b.y + b.height / 2})` : undefined} x={b.x} y={b.y} width={b.width} height={b.height} className="fill-muted-foreground/10 stroke-muted-foreground/50" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" aria-hidden="true" />
                     ))}
                     {rows.map((r) => (
@@ -536,7 +610,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                             ? "fill-transparent stroke-muted-foreground/40"
                             : issues.has(r.id)
                               ? "fill-destructive/30 stroke-destructive"
-                              : filter?.kind === "check" && toCheck.has(r.id)
+                              : r.action.kind === "stay"
+                                ? "fill-muted-foreground/10 stroke-muted-foreground"
+                                : filter?.kind === "check" && toCheck.has(r.id)
                                 ? "fill-warning/30 stroke-warning"
                                 : "fill-primary/20 stroke-primary"
                         )}
@@ -647,7 +723,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                             className={cn("h-8 flex-1", issue && "border-destructive")}
                             onChange={(e) => setCodeEdits((current) => ({ ...current, [r.id]: e.target.value }))}
                           />
-                          {issue && <span className="text-xs text-destructive w-36 shrink-0">{ISSUE_TEXT[issue]}</span>}
+                          {issue && <span className="text-xs text-destructive w-36 shrink-0">{issue === "exists" && r.action.kind === "elsewhere" && r.action.hall ? `Already used in ${r.action.hall}` : ISSUE_TEXT[issue]}</span>}
+                          {!issue && r.include && r.action.kind !== "new" && (
+                            <span className="text-xs text-muted-foreground w-36 shrink-0">{r.action.kind === "place" ? "Existing stall, placed here" : r.action.kind === "move" ? "Existing stall, moved here" : "Stays where it is"}</span>
+                          )}
                           {!issue && !r.include && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
                         </div>
                       );
@@ -720,7 +799,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             </Button>
             <Button type="submit" className="max-sm:flex-[2]" disabled={!entities || !!problem || pending || readingNumbers}>
               <FileUp className="w-4 h-4 mr-1" />
-              {pending ? "Creating..." : `Create ${included.length || ""} stalls`.replace("  ", " ")}
+              {pending ? (counts.create > 0 ? "Creating..." : "Saving...") : importButtonLabel(counts)}
             </Button>
           </DialogFooter>
         </form>

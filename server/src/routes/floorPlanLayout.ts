@@ -214,28 +214,44 @@ const generateStallsSchema = z
     columns: z.number().int().min(1).max(200),
     gap: numberSchema.min(0).max(10000).default(10),
   });
-const drawStallsSchema = z.object({
-  expectedVersion: versionSchema,
-  stalls: z
-    .array(
-      z.object({
-        code: z.string().trim().min(1, "Every stall needs a code").max(40),
-        stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).default("standard"),
-        size: z.string().trim().max(40).optional(),
-        price: z.number().finite().nonnegative().max(100000000),
-        x: numberSchema.min(0).max(100000),
-        y: numberSchema.min(0).max(100000),
-        width: numberSchema.positive().max(100000),
-        height: numberSchema.positive().max(100000),
-        rotation: numberSchema.min(-360).max(360).default(0),
-      })
-    )
-    .min(1, "Draw at least one stall")
-    // Larger than generate-stalls on purpose: an import of a whole hall must stay one atomic request.
-    .max(1000, "Create at most 1000 stalls at a time"),
-  // From an imported file that states its units. Kept only for a plan with no scale and no stalls yet.
-  scaleMetresPerUnit: scaleSchema.optional(),
+// Where an existing stall sits on a plan.
+const stallGeometrySchema = z.object({
+  stallId: idSchema,
+  x: numberSchema.min(0).max(100000),
+  y: numberSchema.min(0).max(100000),
+  width: numberSchema.positive().max(100000),
+  height: numberSchema.positive().max(100000),
+  rotation: numberSchema.min(-360).max(360).default(0),
 });
+type StallGeometry = z.infer<typeof stallGeometrySchema>;
+const drawStallsSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    stalls: z
+      .array(
+        z.object({
+          code: z.string().trim().min(1, "Every stall needs a code").max(40),
+          stallType: z.enum(["premium", "standard", "basic", "corner", "island"]).default("standard"),
+          size: z.string().trim().max(40).optional(),
+          price: z.number().finite().nonnegative().max(100000000),
+          x: numberSchema.min(0).max(100000),
+          y: numberSchema.min(0).max(100000),
+          width: numberSchema.positive().max(100000),
+          height: numberSchema.positive().max(100000),
+          rotation: numberSchema.min(-360).max(360).default(0),
+        })
+      )
+      // Larger than generate-stalls on purpose: an import of a whole hall must stay one atomic request.
+      .max(1000, "Create at most 1000 stalls at a time")
+      .default([]),
+    // Stalls the exhibition already has, put on this plan (or moved, when they are on it) instead of created again.
+    placeExisting: z.array(stallGeometrySchema).max(1000, "Place at most 1000 stalls at a time").default([]),
+    // From an imported file that states its units. Kept only for a plan with no scale and no stalls yet.
+    scaleMetresPerUnit: scaleSchema.optional(),
+  })
+  .refine((value) => value.stalls.length + value.placeExisting.length > 0, { message: "Draw at least one stall" })
+  .refine((value) => value.stalls.length + value.placeExisting.length <= 1000, { message: "Import at most 1000 stalls at a time" })
+  .refine((value) => new Set(value.placeExisting.map((p) => p.stallId)).size === value.placeExisting.length, { message: "The same stall is placed twice" });
 const objectBulkSchema = z.object({
   expectedVersion: versionSchema,
   objects: z.array(objectSchema.omit({ expectedVersion: true })).min(1, "Select at least one stall").max(500, "Too many stalls in one request"),
@@ -323,6 +339,19 @@ async function assertPlacementAllowed(tx: Prisma.TransactionClient, exhibitionId
       code: "STALL_IN_OTHER_HALL",
     });
   }
+}
+
+/** Sets the position and size of stalls already on a plan, in one statement; returns how many were found there. */
+function setStallGeometry(tx: Prisma.TransactionClient, floorPlanId: string, items: StallGeometry[]) {
+  const values = items.map(
+    (p) => Prisma.sql`(${p.stallId}::text, ${p.x}::double precision, ${p.y}::double precision, ${p.width}::double precision, ${p.height}::double precision, ${p.rotation}::double precision)`
+  );
+  return tx.$executeRaw(Prisma.sql`
+    UPDATE "floor_plan_objects" o
+    SET x = v.x, y = v.y, width = v.width, height = v.height, rotation = v.rotation, "updatedAt" = CURRENT_TIMESTAMP
+    FROM (VALUES ${Prisma.join(values, ", ")}) AS v("stallId", x, y, width, height, rotation)
+    WHERE o."floorPlanId" = ${floorPlanId} AND o."stallId" = v."stallId"
+  `);
 }
 
 function assertBounds(x: number, y: number, width: number, height: number, canvasWidth: number, canvasHeight: number) {
@@ -882,8 +911,10 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
   if (!exhibition) return res.status(404).json({ error: "Exhibition not found" });
   if (!(await loadExhibition(exhibitionId, req.user, "stall:manage"))) return res.status(403).json({ error: "You do not have permission to create stalls" });
 
-  const { expectedVersion, stalls, scaleMetresPerUnit } = parsed.data;
+  const { expectedVersion, stalls, placeExisting, scaleMetresPerUnit } = parsed.data;
   let scaleSet = false;
+  // Where the existing stalls that were already on this plan stood before, so the caller can put them back.
+  let moved: StallGeometry[] = [];
   const seen = new Set<string>();
   for (const stall of stalls) {
     const key = stall.code.toLowerCase();
@@ -891,6 +922,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
     seen.add(key);
   }
   const stallIds = stalls.map(() => crypto.randomUUID());
+  const existingIds = placeExisting.map((p) => p.stallId);
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -902,25 +934,46 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
       if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
       if (plans[0].status !== "draft") throw Object.assign(new Error("Only draft floor plans can be edited"), { status: 409 });
       if (plans[0].version !== expectedVersion) throw Object.assign(new Error("Floor plan changed since you loaded it. Refresh and try again."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
-      stalls.forEach((s) => assertBounds(s.x, s.y, s.width, s.height, Number(plans[0].canvasWidth), Number(plans[0].canvasHeight)));
+      [...stalls, ...placeExisting].forEach((s) => assertBounds(s.x, s.y, s.width, s.height, Number(plans[0].canvasWidth), Number(plans[0].canvasHeight)));
 
       const existing = await tx.stall.findMany({ where: { exhibitionId }, select: { code: true } });
       const taken = new Set(existing.map((s) => s.code?.trim().toLowerCase()).filter((c): c is string => !!c));
       const clash = stalls.find((s) => taken.has(s.code.toLowerCase()));
       if (clash) throw new DuplicateGeneratedStallCodeError(`Another stall in this exhibition already uses the code "${clash.code}".`);
 
-      await assertCanCreateStall(tx, exhibition.organizerId, stalls.length);
+      // Placing stalls that exist needs no room in the subscription.
+      if (stalls.length > 0) await assertCanCreateStall(tx, exhibition.organizerId, stalls.length);
+      if (existingIds.length > 0) {
+        const owned = await tx.stall.count({ where: { id: { in: existingIds }, exhibitionId } });
+        if (owned !== existingIds.length) throw Object.assign(new Error("Some of these stalls no longer exist in this exhibition. Refresh and try again."), { status: 409, code: "PLACE_STALLS_CHANGED" });
+        await assertPlacementAllowed(tx, exhibitionId, floorPlanId, existingIds);
+      }
       if (scaleMetresPerUnit !== undefined && plans[0].scaleMetresPerUnit === null) {
         scaleSet = (await tx.floorPlanObject.count({ where: { floorPlanId } })) === 0;
       }
-      await tx.stall.createMany({
-        data: stalls.map((s, i) => ({ id: stallIds[i], exhibitionId, code: s.code, stallType: s.stallType, size: s.size, price: s.price })),
-      });
-      const rows = stalls.map((s, i) => Prisma.sql`(${crypto.randomUUID()}, ${floorPlanId}, ${stallIds[i]}, ${s.x}, ${s.y}, ${s.width}, ${s.height}, ${s.rotation}, 0, true, CURRENT_TIMESTAMP)`);
-      await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "floor_plan_objects" (id, "floorPlanId", "stallId", x, y, width, height, rotation, "zIndex", "labelVisible", "updatedAt")
-        VALUES ${Prisma.join(rows, ", ")}
-      `);
+      if (stalls.length > 0) {
+        await tx.stall.createMany({
+          data: stalls.map((s, i) => ({ id: stallIds[i], exhibitionId, code: s.code, stallType: s.stallType, size: s.size, price: s.price })),
+        });
+      }
+      if (existingIds.length > 0) {
+        const onPlan = await tx.floorPlanObject.findMany({
+          where: { floorPlanId, stallId: { in: existingIds } },
+          select: { stallId: true, x: true, y: true, width: true, height: true, rotation: true },
+        });
+        moved = onPlan.map((o) => ({ stallId: o.stallId, x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height), rotation: Number(o.rotation) }));
+      }
+      const movedIds = new Set(moved.map((o) => o.stallId));
+      const toMove = placeExisting.filter((p) => movedIds.has(p.stallId));
+      if (toMove.length > 0) await setStallGeometry(tx, floorPlanId, toMove);
+      const toPlace = [...stalls.map((s, i) => ({ ...s, stallId: stallIds[i] })), ...placeExisting.filter((p) => !movedIds.has(p.stallId))];
+      if (toPlace.length > 0) {
+        const rows = toPlace.map((s) => Prisma.sql`(${crypto.randomUUID()}, ${floorPlanId}, ${s.stallId}, ${s.x}, ${s.y}, ${s.width}, ${s.height}, ${s.rotation}, 0, true, CURRENT_TIMESTAMP)`);
+        await tx.$executeRaw(Prisma.sql`
+          INSERT INTO "floor_plan_objects" (id, "floorPlanId", "stallId", x, y, width, height, rotation, "zIndex", "labelVisible", "updatedAt")
+          VALUES ${Prisma.join(rows, ", ")}
+        `);
+      }
       const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP${scaleSet ? Prisma.sql`, "scaleMetresPerUnit" = ${scaleMetresPerUnit}` : Prisma.empty}
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
@@ -937,21 +990,29 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
     if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to create stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });
     throw error;
   }
-  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_drawn", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stalls.length, codes: stalls.map((s) => s.code), expectedVersion, newVersion: expectedVersion + 1 } });
-  return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds, scaleSet });
+  const wasMoved = new Set(moved.map((o) => o.stallId));
+  const placedStallIds = existingIds.filter((id) => !wasMoved.has(id));
+  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_drawn", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stalls.length, codes: stalls.map((s) => s.code), placedStallIds, movedStallIds: moved.map((o) => o.stallId), expectedVersion, newVersion: expectedVersion + 1 } });
+  return res.status(201).json({ created: stalls.length, version: expectedVersion + 1, stallIds, placedStallIds, moved, scaleSet });
 });
 
-const undoDrawStallsSchema = z.object({
-  expectedVersion: versionSchema,
-  stallIds: z.array(z.string().uuid()).min(1, "Choose at least one stall").max(1000),
-  // The undone import also set the plan's scale (scaleSet in its reply); take that back too.
-  clearScale: z.boolean().default(false),
-});
+const undoDrawStallsSchema = z
+  .object({
+    expectedVersion: versionSchema,
+    stallIds: z.array(z.string().uuid()).max(1000).default([]),
+    // Existing stalls the call put on the plan (placedStallIds in its reply): taken off again, never deleted.
+    unplaceStallIds: z.array(idSchema).max(1000).default([]),
+    // Existing stalls the call moved (moved in its reply): put back where they were.
+    restore: z.array(stallGeometrySchema).max(1000).default([]),
+    // The undone import also set the plan's scale (scaleSet in its reply); take that back too.
+    clearScale: z.boolean().default(false),
+  })
+  .refine((value) => value.stallIds.length + value.unplaceStallIds.length + value.restore.length > 0, { message: "Choose at least one stall" });
 
 // Takes back a draw-stalls call (an import, a paste): deletes exactly the stalls the caller lists, all or none.
 // Only while the plan is still at the version that call produced, so nothing done to the plan since can be
 // lost, and only stalls that are on this draft plan and could be deleted one by one (never booked, assigned,
-// reserved, sold or on a published plan).
+// reserved, sold or on a published plan). Existing stalls that call placed or moved are only taken off the plan or put back.
 router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", floorPlanMutationRateLimit, async (req, res) => {
   const exhibitionId = parseId(req.params.exhibitionId);
   const floorPlanId = parseId(req.params.floorPlanId);
@@ -964,10 +1025,12 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
 
   const { expectedVersion, clearScale } = parsed.data;
   const stallIds = Array.from(new Set(parsed.data.stallIds));
+  const unplaceIds = Array.from(new Set(parsed.data.unplaceStallIds));
+  const restore = Array.from(new Map(parsed.data.restore.map((item) => [item.stallId, item])).values());
   try {
     await prisma.$transaction(async (tx) => {
-      const plans = await tx.$queryRaw<Array<{ status: string; version: number }>>(Prisma.sql`
-        SELECT status, version FROM "floor_plans" WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
+      const plans = await tx.$queryRaw<Array<{ status: string; version: number; canvasWidth: number; canvasHeight: number }>>(Prisma.sql`
+        SELECT status, version, "canvasWidth", "canvasHeight" FROM "floor_plans" WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} FOR UPDATE
       `);
       if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
       if (plans[0].status !== "draft") throw Object.assign(new Error("Only draft floor plans can be edited"), { status: 409 });
@@ -1011,6 +1074,15 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
         },
       });
       if (count !== stallIds.length) throw Object.assign(new Error("These stalls changed while they were being removed. Nothing was removed."), { status: 409, code: "UNDO_STALLS_CHANGED" });
+      const gone = () => Object.assign(new Error("Some of these stalls are no longer on this plan, so nothing was undone."), { status: 409, code: "UNDO_STALLS_CHANGED" });
+      if (unplaceIds.length > 0) {
+        const taken = await tx.floorPlanObject.deleteMany({ where: { floorPlanId, stallId: { in: unplaceIds } } });
+        if (taken.count !== unplaceIds.length) throw gone();
+      }
+      if (restore.length > 0) {
+        restore.forEach((p) => assertBounds(p.x, p.y, p.width, p.height, Number(plans[0].canvasWidth), Number(plans[0].canvasHeight)));
+        if ((await setStallGeometry(tx, floorPlanId, restore)) !== restore.length) throw gone();
+      }
       const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "floor_plans" SET version = version + 1, "updatedAt" = CURRENT_TIMESTAMP${clearScale ? Prisma.sql`, "scaleMetresPerUnit" = NULL` : Prisma.empty}
         WHERE id = ${floorPlanId} AND "exhibitionId" = ${exhibitionId} AND status = 'draft' AND version = ${expectedVersion}
@@ -1022,8 +1094,8 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
     if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to remove the stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });
     throw error;
   }
-  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_undone", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stallIds.length, expectedVersion, newVersion: expectedVersion + 1 } });
-  return res.json({ removed: stallIds.length, version: expectedVersion + 1 });
+  await logAudit({ actorUserId: req.user!.id, action: "floor_plan.stalls_undone", entityType: "FloorPlan", entityId: floorPlanId, metadata: { exhibitionId, organizerId: exhibition.organizerId, count: stallIds.length, unplacedStallIds: unplaceIds, restoredStallIds: restore.map((p) => p.stallId), expectedVersion, newVersion: expectedVersion + 1 } });
+  return res.json({ removed: stallIds.length, unplaced: unplaceIds.length, restored: restore.length, version: expectedVersion + 1 });
 });
 
 // ---------------------------------------------------------------------------

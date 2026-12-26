@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSvg, parseTransform, pathToPolygon, svgMetresPerUnit } from "./svgParse";
 import { assignLabels, buildCandidates, containsPoint, fitToCanvas, countOverlapping, rectFromPoints, sizeLabelsFromScale, summarizeLayers, typicalSideMetres } from "./candidates";
-import { assignCodes, codeIssues } from "./codes";
+import { assignCodes, codeIssues, readingOrder } from "./codes";
 import { VectorImportError, type Point } from "./types";
 
 const stallRects = (count: number, y = 100) =>
@@ -239,6 +239,22 @@ describe("codes", () => {
     // A bad start falls back to 1; a clash with an existing code is skipped.
     expect(assignCodes(candidates, new Map(), ["S-001"], "S-", 0).get(candidates[0].id)).not.toBe("S-001");
     expect(Array.from(assignCodes(candidates, new Map(), [], "S-", Number.NaN).values()).includes("S-001")).toBe(true);
+  });
+
+  it("hands existing unplaced codes to the chosen stalls without a label first, then makes up names", () => {
+    const labelsSet = new Set(labels.values());
+    const ids = new Set(candidates.map((c) => c.id));
+    // "a1" is a label of the file already, so it is not handed out a second time.
+    const pool = [Array.from(labelsSet)[0].toLowerCase(), "X1", "X2"];
+    const codes = assignCodes(candidates, labels, ["X1", "X2"], "S-", 1, { codes: pool, ids });
+    const rest = readingOrder(candidates).filter((c) => !labels.has(c.id)).map((c) => codes.get(c.id));
+    expect(rest).toEqual(["X1", "X2", "S-001", "S-002", "S-003"]);
+    // A stall that is left out takes none.
+    const first = readingOrder(candidates).find((c) => !labels.has(c.id))!;
+    ids.delete(first.id);
+    const without = assignCodes(candidates, labels, ["X1", "X2"], "S-", 1, { codes: pool, ids });
+    expect(without.get(first.id)).toBe("S-001");
+    expect(Array.from(without.values()).filter((c) => c.startsWith("X"))).toEqual(["X1", "X2"]);
   });
 
   it("flags duplicates, existing codes, empty and over-long codes case-insensitively", () => {

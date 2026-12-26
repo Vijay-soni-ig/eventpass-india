@@ -78,10 +78,12 @@ import {
   type FloorPlanElement,
   type BulkObjectUpdate,
   type DrawnStallInput,
+  type StallPlacement,
 } from "@/hooks/organizer/useFloorPlanLayout";
 import { GenerateStallsDialog, type GenerateStallsValues } from "./GenerateStallsDialog";
 import { DrawStallDialog, type DrawStallValues } from "./DrawStallDialog";
 import { ImportVectorDialog, type ImportOptions } from "./ImportVectorDialog";
+import type { ExistingStall } from "./importMatch";
 import { BackgroundPanel } from "./BackgroundPanel";
 import { ScalePanel } from "./ScalePanel";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -121,6 +123,13 @@ import {
   type Guides,
 } from "./floorPlanGeometry";
 
+/** A stall placed in another hall. */
+export interface StallElsewhere {
+  code: string | null;
+  hall: string;
+}
+const NONE_ELSEWHERE: StallElsewhere[] = [];
+
 interface FloorPlanEditorProps {
   exhibitionId: string;
   stalls: Stall[];
@@ -134,8 +143,8 @@ interface FloorPlanEditorProps {
   hallId?: string;
   /** Codes of every stall in the exhibition (a code must be unique across halls); defaults to `stalls`. */
   allStallCodes?: string[];
-  /** Stalls this hall cannot use because another hall already has them. */
-  stallsInOtherHalls?: number;
+  /** Stalls this hall cannot use because another hall already has them, with that hall's name. */
+  stallsElsewhere?: StallElsewhere[];
 }
 
 // Mirrors the stall-status color convention already used in StallFloorPlan.tsx
@@ -156,7 +165,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsInOtherHalls = 0 }: FloorPlanEditorProps) {
+export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsElsewhere = NONE_ELSEWHERE }: FloorPlanEditorProps) {
   const { data: floorPlans, isLoading: plansLoading, isError: plansError, error: plansErrorDetail, refetch: refetchPlans } =
     useFloorPlans(exhibitionId);
 
@@ -237,7 +246,7 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
       hasLivePlan={!!hallPlans?.some((plan) => plan.status === "published")}
       liveStallIds={liveStallIds}
       allStallCodes={allStallCodes}
-      stallsInOtherHalls={stallsInOtherHalls}
+      stallsElsewhere={stallsElsewhere}
       onReplaceBackground={onReplaceBackground}
       replacingBackground={replacingBackground}
     />
@@ -324,7 +333,7 @@ function FloorPlanCanvasEditor({
   hasLivePlan,
   liveStallIds,
   allStallCodes,
-  stallsInOtherHalls,
+  stallsElsewhere,
   onReplaceBackground,
   replacingBackground,
 }: {
@@ -339,7 +348,7 @@ function FloorPlanCanvasEditor({
   /** Stalls on this hall's live plan, read while a draft is open. */
   liveStallIds: ReadonlySet<string>;
   allStallCodes?: string[];
-  stallsInOtherHalls: number;
+  stallsElsewhere: StallElsewhere[];
   onReplaceBackground?: ReplaceBackground;
   replacingBackground?: boolean;
 }) {
@@ -413,7 +422,8 @@ function FloorPlanCanvasEditor({
     const wanted = selectWhenPlaced.current;
     if (!wanted || wanted.size === 0) return;
     const placed = localObjects.filter((o) => wanted.has(o.stallId));
-    if (placed.length === 0) return;
+    // Moved stalls were on the plan before; wait until the new ones are there too.
+    if (placed.length < wanted.size) return;
     selectWhenPlaced.current = null;
     selectIds(placed.map((o) => o.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectIds only sets state and refs
@@ -466,6 +476,15 @@ function FloorPlanCanvasEditor({
     [allStallCodes, stalls]
   );
   const placedCount = stalls.length - unmappedStalls.length;
+  const stallsInOtherHalls = stallsElsewhere.length;
+  // The import matches the stalls of a file to these by code.
+  const existingStalls = useMemo<ExistingStall[]>(
+    () => [
+      ...stalls.map((s) => ({ id: s.id, code: s.code, place: mappedStallIds.has(s.id) ? ("here" as const) : ("unplaced" as const) })),
+      ...stallsElsewhere.map((s) => ({ code: s.code, place: "elsewhere" as const, hall: s.hall })),
+    ],
+    [stalls, mappedStallIds, stallsElsewhere]
+  );
 
   const selectedObjects = localObjects.filter((o) => selectedIds.includes(o.id));
   const selected = selectedObjects.length === 1 ? selectedObjects[0] : null;
@@ -726,24 +745,32 @@ function FloorPlanCanvasEditor({
   }
 
   // The message after stalls are created offers Undo for a while: it deletes exactly those stalls, and only if nothing else
-  // has been done to the plan since (the server checks the plan version) and none of them has been booked.
-  function toastWithUndo(message: string, result: { version: number; stallIds?: string[]; scaleSet?: boolean }, undoneNote?: string) {
+  // has been done to the plan since (the server checks the plan version) and none of them has been booked. Existing stalls
+  // that were placed or moved are taken off the plan or put back, never deleted.
+  function toastWithUndo(message: string, result: { version: number; stallIds?: string[]; placedStallIds?: string[]; moved?: StallPlacement[]; scaleSet?: boolean }, undoneNote?: string) {
     const stallIds = result.stallIds ?? [];
+    const unplaceStallIds = result.placedStallIds ?? [];
+    const restore = result.moved ?? [];
     toast.success(message, {
       duration: UNDO_WINDOW_MS,
       action:
-        stallIds.length === 0
+        stallIds.length + unplaceStallIds.length + restore.length === 0
           ? undefined
           : {
               label: "Undo",
               onClick: () =>
                 undoDrawStalls.mutate(
-                  { expectedVersion: result.version, stallIds, clearScale: result.scaleSet },
+                  { expectedVersion: result.version, stallIds, unplaceStallIds, restore, clearScale: result.scaleSet },
                   {
                     onSuccess: (done) => {
                       selectWhenPlaced.current = null;
                       selectIds([]);
-                      toast.success(`Undone: ${done.removed} ${done.removed === 1 ? "stall" : "stalls"} removed.${undoneNote ? ` ${undoneNote}` : ""}`);
+                      const parts = [
+                        done.removed > 0 && `${done.removed} ${done.removed === 1 ? "stall" : "stalls"} removed`,
+                        done.unplaced > 0 && `${done.unplaced} existing taken off the plan`,
+                        done.restored > 0 && `${done.restored} moved back`,
+                      ].filter(Boolean);
+                      toast.success(`Undone: ${parts.join(", ")}.${undoneNote ? ` ${undoneNote}` : ""}`);
                     },
                     onError: (err) => toast.error(errorMessage(err, "Could not undo")),
                   }
@@ -792,7 +819,7 @@ function FloorPlanCanvasEditor({
     );
   }
 
-  async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture, scaleMetresPerUnit }: ImportOptions) {
+  async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture, scaleMetresPerUnit, placeExisting }: ImportOptions) {
     // The background goes first: Undo works only while the plan is as the import left it. A failed upload has
     // already been reported, and the stalls are still worth creating.
     // After a failed create the dialog stays open; the same picture is not uploaded again.
@@ -806,12 +833,16 @@ function FloorPlanCanvasEditor({
       setImportingBackground(false);
     }
     drawStalls.mutate(
-      { expectedVersion: versionRef.current, stalls, scaleMetresPerUnit },
+      { expectedVersion: versionRef.current, stalls, placeExisting, scaleMetresPerUnit },
       {
         onSuccess: (result) => {
           setImportOpen(false);
-          selectWhenPlaced.current = new Set(result.stallIds ?? []);
-          toastWithUndo(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`, result, picture && appliedBackground.current === picture ? "The new background stays." : undefined);
+          const placed = result.placedStallIds ?? [];
+          const moved = (result.moved ?? []).map((item) => item.stallId);
+          selectWhenPlaced.current = new Set([...(result.stallIds ?? []), ...placed, ...moved]);
+          const total = result.created + placed.length + moved.length;
+          const reused = [placed.length > 0 && `${placed.length} placed from your stall list`, moved.length > 0 && `${moved.length} moved`].filter(Boolean).join(", ");
+          toastWithUndo(`Imported ${total} ${total === 1 ? "stall" : "stalls"}${reused ? ` (${reused})` : ""}, selected on the plan so you can move them together. Review them, then publish when ready.`, result, picture && appliedBackground.current === picture ? "The new background stays." : undefined);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to import the stalls")),
       }
@@ -1942,7 +1973,7 @@ function FloorPlanCanvasEditor({
           onOpenChange={(open) => {
             if (!open && !drawStalls.isPending && !importingBackground) setImportOpen(false);
           }}
-          existingCodes={existingCodes}
+          existingStalls={existingStalls}
           existingBoxes={localObjects}
           elementBoxes={elementsEditor.localElements}
           canvasWidth={canvasWidth}
