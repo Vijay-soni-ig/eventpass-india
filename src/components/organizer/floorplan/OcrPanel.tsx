@@ -14,15 +14,19 @@ interface OcrPanelProps {
   imageFile: File;
   shapes: ShapeEntity[];
   disabled?: boolean;
+  /** Start reading as soon as the panel appears, instead of waiting for the button. */
+  autoStart?: boolean;
+  /** Told when reading starts and ends (also when the panel goes away mid-read). */
+  onBusyChange?: (busy: boolean) => void;
   /** Called with the numbers that were read; replaces any earlier read. */
   onLabels: (labels: TextEntity[], notStalls: TextEntity[]) => void;
 }
 
 /**
- * Offers to read the printed stall numbers of an image plan. The reader (Tesseract, as WebAssembly) is loaded only
- * when the organizer asks for it, runs on their device and never uploads the image.
+ * Reads the printed stall numbers of an image plan. The reader (Tesseract, as WebAssembly) is loaded only
+ * when it is needed (a plan image is imported, or the organizer asks), runs on their device and never uploads the image.
  */
-export function OcrPanel({ imageFile, shapes, disabled, onLabels }: OcrPanelProps) {
+export function OcrPanel({ imageFile, shapes, disabled, autoStart = false, onBusyChange, onLabels }: OcrPanelProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -30,8 +34,13 @@ export function OcrPanel({ imageFile, shapes, disabled, onLabels }: OcrPanelProp
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
 
-  // Leaving the dialog or choosing another file must stop the work and free the reader.
-  useEffect(() => () => abort.current?.abort(), []);
+  // The reader starts by itself at most once per file; leaving the dialog or choosing another file stops it and frees it.
+  useEffect(() => {
+    if (autoStart && shapes.length > 0) void run();
+    return () => abort.current?.abort();
+    // Only when the panel appears: it is mounted anew for every file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function run() {
     abort.current?.abort();
@@ -80,6 +89,10 @@ export function OcrPanel({ imageFile, shapes, disabled, onLabels }: OcrPanelProp
   }
 
   const busy = phase === "starting" || phase === "reading";
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
   const withWriting = result ? result.total - result.blank : 0;
 
@@ -90,7 +103,9 @@ export function OcrPanel({ imageFile, shapes, disabled, onLabels }: OcrPanelProp
           <p className="text-sm font-medium">Stall numbers</p>
           <p className="text-xs text-muted-foreground">
             {phase === "done" && result
-              ? `Read ${result.labels.length} of ${withWriting} stall${withWriting === 1 ? "" : "s"} that have writing in them.${
+              ? withWriting === 0
+                ? "No stall numbers were found in the picture, so the stalls were numbered automatically."
+                : `Read ${result.labels.length} of ${withWriting} stall${withWriting === 1 ? "" : "s"} that have writing in them.${
                   result.unreadable > 0 ? ` ${result.unreadable} could not be read and were numbered automatically; check them below.` : ""
                 }${result.blank > 0 ? ` ${result.blank} look empty and were numbered automatically.` : ""}`
               : "Read the numbers printed on the plan instead of numbering stalls automatically. It runs on your device; the image is not uploaded."}

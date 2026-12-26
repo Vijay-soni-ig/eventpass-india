@@ -705,6 +705,7 @@ test.describe("Floor plan", () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
       <g id="walls"><rect x="10" y="10" width="780" height="380"/></g>
       <g id="stalls">${stall(0, 60)}${stall(1, 60)}${stall(2, 60)}${stall(0, 240)}${stall(1, 240)}</g>
+      <g id="furniture"><rect x="640" y="250" width="60" height="40"/></g>
       <g id="labels">${label(0, 60, "E2E-I1")}${label(1, 60, "E2E-I2")}${label(2, 60, "E2E-I3")}${label(0, 240, "E2E-I4")}${label(1, 240, "E2E-I5")}</g>
     </svg>`;
 
@@ -714,6 +715,7 @@ test.describe("Floor plan", () => {
 
     // The stall layer is chosen, the hall outline is not offered as a stall, labels became codes.
     await expect(page.getByRole("button", { name: "stalls (5)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "furniture (1)" })).toHaveAttribute("aria-pressed", "false");
     const codes = page.getByLabel("Stall code");
     await expect(codes).toHaveCount(5);
     const values = await codes.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
@@ -776,6 +778,9 @@ test.describe("Floor plan", () => {
     await page.getByRole("button", { name: "Import plan file" }).click();
     await page.locator("#import-file").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: PNG.sync.write(png) });
     await expect(page.getByLabel("Stall code")).toHaveCount(8);
+    // A picture has one layer, so there is nothing to choose; its numbers are read without being asked.
+    await expect(page.getByText("Which layers hold the stalls?")).toHaveCount(0);
+    await expect(page.getByText(/No stall numbers were found in the picture/)).toBeVisible({ timeout: 60_000 });
 
     // The plan picture sits under the boxes and every box shows its code, so a wrong box can be spotted.
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
@@ -858,9 +863,12 @@ test.describe("Floor plan", () => {
     await page.getByRole("button", { name: "Import plan file" }).click();
     await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
-    await expect(page.locator("#import-typical")).toHaveValue("2.5");
+    await expect(page.locator("#import-size")).toHaveValue("2.5");
     await expect(page.getByText(/This size comes from the units stated in the file/)).toBeVisible();
     await expect(page.getByText(/for example 2\.5 x 3 m/)).toBeVisible();
+    // The same field takes one label for every stall instead.
+    await page.locator("#import-size").fill("3x3 m");
+    await expect(page.getByText('Every stall is labelled "3x3 m".')).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 

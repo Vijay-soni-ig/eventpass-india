@@ -308,6 +308,16 @@ export function sizeLabels(candidates: RectCandidate[], typicalShorterSideMetres
   return sizeLabelsFromScale(candidates, typicalShorterSideMetres / typical);
 }
 
+/** What the organizer typed as the stall size: a bare number is a typical stall's shorter side in metres, anything else one label for every stall. */
+export type TypedStallSize = { kind: "side"; metres: number } | { kind: "label"; label: string };
+
+export function parseStallSize(text: string): TypedStallSize | null {
+  const value = text.trim();
+  if (!value) return null;
+  const side = /^(\d+(?:\.\d+)?|\.\d+)\s*m?$/i.exec(value);
+  return side ? { kind: "side", metres: Number(side[1]) } : { kind: "label", label: value };
+}
+
 /** Size labels from a known scale (metres per drawing unit), for files that state their own units. */
 export function sizeLabelsFromScale(candidates: RectCandidate[], metresPerUnit: number): Map<string, string> {
   const labels = new Map<string, string>();
