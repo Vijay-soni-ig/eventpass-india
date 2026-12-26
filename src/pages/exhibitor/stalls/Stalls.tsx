@@ -19,6 +19,7 @@ import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { formatExhibitorCurrency } from "@/lib/exhibitorProfile";
 import { getBookingBlock } from "@/lib/exhibitorKyc";
 import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
+import type { FocusRequest } from "@/components/floorplan/focusRequest";
 import { downloadCsv, toCsv } from "@/lib/csv";
 
 // Phase 21C (P1-3 fix): this page previously read the organizer-scoped
@@ -43,8 +44,8 @@ export default function Stalls() {
   const [exhibitionFilter, setExhibitionFilter] = useState("all");
   const [tab, setTab] = useState<"map" | "list" | null>(null);
   const [mapParticipationId, setMapParticipationId] = useState<string | null>(null);
-  // "Show on map" from the list.
-  const [focusStall, setFocusStall] = useState<{ stallId: string; token: number } | null>(null);
+  // "Show on map" from the list, until the map is left again.
+  const [focusStall, setFocusStall] = useState<FocusRequest | null>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
   const canManage = hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitionExhibitor:manage");
@@ -137,7 +138,7 @@ export default function Stalls() {
         }
       />
 
-      <Tabs value={activeTab} onValueChange={(v) => setTab(v as "map" | "list")} className="space-y-4">
+      <Tabs value={activeTab} onValueChange={(v) => { setFocusStall(null); setTab(v as "map" | "list"); }} className="space-y-4">
         <TabsList>
           <TabsTrigger value="map" className="gap-2">
             <MapIcon className="w-4 h-4" aria-hidden="true" />
@@ -262,7 +263,7 @@ export default function Stalls() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          aria-label={`Show stall ${stall.code ?? stall.id.slice(0, 6)} on the map`}
+                          aria-label={`Show on map, stall ${stall.code ?? stall.id.slice(0, 6)}`}
                           onClick={() => {
                             setMapParticipationId(stall.participationId);
                             setFocusStall({ stallId: stall.id, token: Date.now() });

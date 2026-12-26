@@ -17,6 +17,7 @@ import {
   stallSummary,
   stallVisual,
   distinctZones,
+  showEverything,
   stallMatchesFilters,
   toggleCompare,
   areaLabelFor,
@@ -28,7 +29,8 @@ import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementS
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
 import { StallDetailsCard } from "@/components/floorplan/StallDetailsCard";
-import { bringMapUp, keepMapClear } from "@/components/floorplan/mapClear";
+import { BESIDE_MAP_ON_SHORT_SCREENS, bringMapUp, keepMapClear, showMap } from "@/components/floorplan/mapClear";
+import { answerOnce, type FocusRequest } from "@/components/floorplan/focusRequest";
 import { getStallPath } from "@/lib/publicUrls";
 import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
@@ -55,7 +57,7 @@ interface FloorPlanStallPickerProps {
   /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. `publicId` is null while it has no public page. */
   event?: { publicId: string | null; name: string; startDate: string | null; endDate: string | null } | null;
   /** Opens this stall and brings it into view whenever `token` changes, e.g. "Show on map" from the list of own stalls. */
-  focusStall?: { stallId: string; token: number } | null;
+  focusStall?: FocusRequest | null;
   /** Inside a dialog, which has less height than a page. */
   inDialog?: boolean;
   /** When given, stalls reserved by someone else can be queued for. */
@@ -144,12 +146,15 @@ export default function FloorPlanStallPicker({
   const disabledSet = useMemo(() => new Set(disabledKey ? disabledKey.split(" ") : NONE), [disabledKey]);
   const queuedKey = (waitlist?.entries ?? []).map((e) => e.stallId).join(" ");
   const queuedSet = useMemo(() => new Set(queuedKey ? queuedKey.split(" ") : NONE), [queuedKey]);
-  const myStall = floorPlan.objects.find((o) => mineSet.has(o.stallId))?.stall ?? null;
+  // One of their stalls at a time: the one being shared or looked at, else the first.
+  const myStalls = floorPlan.objects.filter((o) => mineSet.has(o.stallId)).map((o) => o.stall);
+  const myStall = myStalls.find((s) => s.id === preview?.stallId) ?? myStalls.find((s) => s.id === selectedStall?.id) ?? myStalls[0] ?? null;
   const canPostcard = canPreview && !!myStall && !!event;
   // Visitors see who is on a stall once it is paid for, so only then is there anything for a stall link to open.
   const linkEventId = myStall?.status === "sold" ? event?.publicId ?? null : null;
   // The postcard needs the 3D view behind it; closing it goes back to the map as it was.
   const flatBefore = useRef(false);
+  const shareRef = useRef<HTMLButtonElement | null>(null);
   const sharePostcard = () => {
     if (!myStall) return;
     setSelectedStall(null);
@@ -180,21 +185,25 @@ export default function FloorPlanStallPicker({
     setSelectedStall((current) => (current ? floorPlan.objects.find((o) => o.stallId === current.id)?.stall ?? null : null));
   }, [floorPlan]);
 
-  // The brand preview belongs to the stall it was asked for (or to the exhibitor's own stall, for the postcard).
+  // The brand preview belongs to the open details it was asked from, or to the postcard, which closes them.
   const ownStallId = myStall?.id;
   useEffect(() => {
-    setPreview((current) => (current && current.stallId !== selectedStall?.id && current.stallId !== ownStallId ? null : current));
-  }, [selectedStall?.id, ownStallId]);
+    if (!postcardOpen) setPreview((current) => (current && current.stallId !== selectedStall?.id ? null : current));
+  }, [selectedStall?.id, postcardOpen]);
 
   // The details open over the bottom of the screen; the map moves up when they would cover it.
   const selectedId = selectedStall?.id;
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, detailsRef.current);
   }, [selectedId]);
+  const focusToken = focus?.token;
+  useEffect(() => {
+    if (focusToken) showMap(mapRef.current, detailsRef.current);
+  }, [focusToken]);
   const closeDetails = (byKeyboard: boolean) => {
     // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[role="group"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStall(null);
     back?.focus({ preventScroll: true });
   };
@@ -215,10 +224,12 @@ export default function FloorPlanStallPicker({
     emphasis: o.stall.status === "available" && stallMatchesFilters(o.stall, view, disabledSet),
   }));
 
-  // Enter in the search box with an exact stall code: open that stall and bring it into view.
+  // Opens a stall and brings it into view: asked for by its code, as the exhibitor's own, or from another page. Filters
+  // that would hide it are cleared.
   const jumpTo = (stall: PublicStallSummary) => {
     const object = floorPlan.objects.find((o) => o.stallId === stall.id);
     if (!object) return;
+    if (!stallMatchesFilters(stall, view, disabledSet)) setView(showEverything);
     if (!disabledSet.has(stall.id)) setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
   };
@@ -229,11 +240,10 @@ export default function FloorPlanStallPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
-  // "Show on map": filters that could hide the stall are cleared first.
+  // "Show on map".
   useEffect(() => {
     const stall = focusStall && floorPlan.objects.find((o) => o.stallId === focusStall.stallId)?.stall;
-    if (!stall) return;
-    setView((current) => ({ ...DEFAULT_VIEW, mode: current.mode }));
+    if (!focusStall || !stall || !answerOnce(focusStall)) return;
     jumpTo(stall);
     // Only a new request is a new focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -307,13 +317,13 @@ export default function FloorPlanStallPicker({
 
         {myStall && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => jumpTo(myStall)}>
+            <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => jumpTo(myStalls[(myStalls.findIndex((s) => s.id === selectedStall?.id) + 1) % myStalls.length])}>
               <LocateFixed className="w-3.5 h-3.5 mr-1" />
-              Show my stall
+              {myStalls.length === 1 ? "Show my stall" : selectedStall && mineSet.has(selectedStall.id) ? "Show my next stall" : "Show my stalls"}
             </Button>
             {canPostcard && (
               <>
-                <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={sharePostcard}>
+                <Button ref={shareRef} type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={sharePostcard}>
                   <Share2 className="w-3.5 h-3.5 mr-1" />
                   Share my stall
                 </Button>
@@ -326,7 +336,7 @@ export default function FloorPlanStallPicker({
         {/* On wide screens the details have their own place beside the map, so choosing a stall moves and hides nothing. */}
         <div className="space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-4 xl:space-y-0">
         <div className="min-w-0 space-y-4">
-        <div ref={mapRef} className="scroll-mt-4">
+        <div ref={mapRef} className={cn("scroll-mt-4", selectedStall && BESIDE_MAP_ON_SHORT_SCREENS)}>
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
@@ -501,7 +511,7 @@ export default function FloorPlanStallPicker({
                       bringMapUp(mapRef.current, detailsRef.current);
                     }}
                   >
-                    <Box className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+                    <Box className="hidden h-4 w-4 shrink-0 sm:block sideways:hidden" aria-hidden="true" />
                     <span className="xl:hidden">See in 3D</span>
                     <span className="hidden xl:inline">{preview?.stallId === selectedStall.id ? "Walk in again" : "See it with my brand in 3D"}</span>
                   </Button>
@@ -541,6 +551,7 @@ export default function FloorPlanStallPicker({
         <StallPostcardDialog
           open={postcardOpen}
           onOpenChange={(open) => !open && closePostcard()}
+          returnFocusRef={shareRef}
           capture={capture}
           text={{
             name: brand.name?.trim() || "Visit our stall",

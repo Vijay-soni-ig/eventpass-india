@@ -21,6 +21,7 @@ import FloorPlanStallPicker from "./FloorPlanStallPicker";
 class NoResize { observe() {} disconnect() {} unobserve() {} }
 vi.stubGlobal("ResizeObserver", NoResize);
 vi.stubGlobal("IntersectionObserver", undefined);
+Element.prototype.scrollTo = () => undefined;
 if (!globalThis.CSS?.escape) vi.stubGlobal("CSS", { escape: (value: string) => value });
 
 const stall = (id: string, over: Partial<PublicStallSummary> = {}): PublicStallSummary => ({ id, code: id.toUpperCase(), stallType: "standard", size: "3m x 3m", price: 5000, status: "available", ...over });
@@ -114,5 +115,48 @@ describe("FloorPlanStallPicker", () => {
     for (const key of ["floorPlan", "view", "disabledStallIds", "canSelect", "emphasis", "preview"]) expect(after[key], key).toBe(before[key]);
     // The exhibitor's own stall wears their brand without a flight to it.
     expect(after.preview).toMatchObject({ stallId: "b2", name: "Nova Tools", token: 0 });
+  });
+
+  it("clears the filters that hide a stall it is asked to show", () => {
+    show({ floorPlan: plan(stall("a1"), stall("b2", { status: "sold" })), mineStallIds: ["b2"] });
+    act(() => box.querySelector<HTMLElement>('[role="switch"], [role="checkbox"], input[type="checkbox"]')!.click());
+    expect(button(/^Stall B2,/)?.disabled).toBe(true);
+    press("Show my stall");
+    expect(card()?.getAttribute("aria-label")).toBe("Stall B2 details");
+    expect(button(/^Stall B2,/)?.disabled).toBe(false);
+  });
+
+  it("goes through the exhibitor's stalls when they have several", () => {
+    show({ floorPlan: plan(stall("a1", { status: "sold" }), stall("b2", { status: "sold" }), stall("c3")), mineStallIds: ["a1", "b2"] });
+    press("Show my stalls");
+    expect(card()?.getAttribute("aria-label")).toBe("Stall A1 details");
+    press("Show my next stall");
+    expect(card()?.getAttribute("aria-label")).toBe("Stall B2 details");
+    press("Show my next stall");
+    expect(card()?.getAttribute("aria-label")).toBe("Stall A1 details");
+  });
+
+  it("answers a request to show a stall once, also when its hall is opened again later", () => {
+    const props = { floorPlan: plan(stall("a1"), stall("b2")), focusStall: { stallId: "b2", token: 1 } };
+    show(props);
+    expect(card()?.getAttribute("aria-label")).toBe("Stall B2 details");
+    act(() => root.unmount());
+    root = createRoot(box);
+    show(props);
+    expect(card()).toBeNull();
+    show({ ...props, focusStall: { stallId: "b2", token: 2 } });
+    expect(card()).not.toBeNull();
+  });
+
+  it("takes the brand off again when the details it was tried from close", () => {
+    show({ floorPlan: plan(stall("a1"), stall("b2", { status: "sold" })), mineStallIds: ["b2"], brand });
+    press("Show my stall");
+    press(/See it with my brand in 3D/);
+    expect(hall.props?.preview).toMatchObject({ stallId: "b2", token: expect.any(Number) });
+    expect((hall.props?.preview as { token: number }).token).toBeGreaterThan(0);
+    press("Close stall details");
+    expect(hall.props?.preview).toMatchObject({ stallId: "b2", token: 0 });
+    // Closed with the keyboard while in 3D: back on the 2D / 3D switch, not on the colours before it.
+    expect(document.activeElement?.textContent).toBe("3D");
   });
 });

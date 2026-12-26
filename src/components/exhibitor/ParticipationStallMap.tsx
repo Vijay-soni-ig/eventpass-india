@@ -8,6 +8,7 @@ import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
+import type { FocusRequest } from "@/components/floorplan/focusRequest";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -32,7 +33,7 @@ export function ParticipationStallMap({
   bookingBlock: BookingBlock | null;
   onReserved: (participationId: string) => void;
   /** Opens this stall whenever `token` changes. */
-  focusStall?: { stallId: string; token: number } | null;
+  focusStall?: FocusRequest | null;
   /** Inside a dialog, which shows the booking notice itself. */
   inDialog?: boolean;
 }) {

@@ -160,5 +160,7 @@ export default {
     // Styles the text of the legal pages (`prose` in components/legal/LegalPage): bullets, spacing and links.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     require("@tailwindcss/typography"),
+    // `sideways:` a phone held sideways: wide enough for two things side by side, with no height to stack them.
+    ({ addVariant }) => addVariant("sideways", "@media (min-width: 600px) and (max-width: 1279px) and (max-height: 500px)"),
   ],
 } satisfies Config;

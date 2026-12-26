@@ -52,7 +52,7 @@ describe("the exhibitor's Stalls page", () => {
     openTab(/My stalls/);
     expect(box.querySelector("table")?.textContent).toContain("A-1");
     expect(box.textContent).not.toContain("No stalls yet");
-    act(() => box.querySelector<HTMLElement>('[aria-label="Show stall A-1 on the map"]')!.click());
+    act(() => box.querySelector<HTMLElement>('[aria-label="Show on map, stall A-1"]')!.click());
     expect(box.textContent).toContain("the map");
     expect(data.focus).toMatchObject({ stallId: "s1" });
   });

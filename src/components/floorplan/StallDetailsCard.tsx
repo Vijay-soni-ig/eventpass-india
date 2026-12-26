@@ -1,4 +1,4 @@
-import { forwardRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ interface StallDetailsCardProps {
   summary: ReactNode;
   price?: string | null;
   priceNote?: string;
-  /** The longer part (facilities, location): behind "Details" while the card lies over the map. */
+  /** The longer part (facilities, location), under the actions: behind "Details" while the card lies over the map. */
   details: ReactNode;
   /** The main action, or the reason there is none. */
   primary?: ReactNode;
@@ -24,19 +24,28 @@ interface StallDetailsCardProps {
 
 /**
  * The details of the stall chosen on a map, kept short so the map stays in view: it sticks to the bottom of the
- * screen under a map that leaves room for it (`frame` on ZoomableFloorPlanCanvas), or stands beside it on wide screens.
+ * screen under a map that leaves room for it (`frame` on ZoomableFloorPlanCanvas), or stands beside it on wide screens
+ * and on a phone held sideways (`BESIDE_MAP_ON_SHORT_SCREENS`, for the map).
  */
 export const StallDetailsCard = forwardRef<HTMLElement, StallDetailsCardProps>(function StallDetailsCard(
   { title, summary, price, priceNote, details, primary, secondary, beside = false, inDialog = false, onClose },
   ref
 ) {
   const [open, setOpen] = useState(false);
+  const detailsRef = useRef<HTMLDivElement | null>(null);
+  // On a short screen the details open below the end of the card: scroll it to them.
+  useEffect(() => {
+    const details = detailsRef.current;
+    const card = details?.parentElement;
+    if (open && details && card && details.offsetTop > card.clientHeight - 80) card.scrollTop = details.offsetTop - 12;
+  }, [open]);
   return (
     <section
       ref={ref}
       aria-label={`${title} details`}
       className={cn(
         "sticky bottom-0 z-20 max-h-[70svh] space-y-3 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg animate-in fade-in slide-in-from-bottom-2 sm:p-4",
+        "sideways:max-h-[calc(100svh-9rem)] sideways:max-w-[17rem]",
         beside && "xl:bottom-auto xl:shadow-none",
         beside && (inDialog ? "xl:top-0 xl:max-h-[calc(85vh-4rem)]" : "xl:top-4 xl:max-h-[calc(100dvh-6rem)]")
       )}
@@ -58,7 +67,6 @@ export const StallDetailsCard = forwardRef<HTMLElement, StallDetailsCardProps>(f
       </div>
       {summary}
       </div>
-      <div className={cn(!open && "hidden", beside && "xl:block")}>{details}</div>
       {primary}
       <div className={cn("flex gap-2", beside && "xl:flex-col")}>
         {secondary}
@@ -67,6 +75,7 @@ export const StallDetailsCard = forwardRef<HTMLElement, StallDetailsCardProps>(f
           {open ? "Less" : "Details"}
         </Button>
       </div>
+      <div ref={detailsRef} className={cn(!open && "hidden", beside && "xl:block")}>{details}</div>
     </section>
   );
 });

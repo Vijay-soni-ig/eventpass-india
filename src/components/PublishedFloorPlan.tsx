@@ -20,6 +20,7 @@ import {
   areaLabelFor,
   canShowNameOnStall,
   MAX_COMPARE,
+  showEverything,
   type MapView,
 } from '@/components/floorplan/floorPlanView';
 import { FloorPlanViewControls } from '@/components/floorplan/FloorPlanViewControls';
@@ -30,7 +31,8 @@ import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
 import { StallDetailsCard } from '@/components/floorplan/StallDetailsCard';
-import { keepMapClear } from '@/components/floorplan/mapClear';
+import { BESIDE_MAP_ON_SHORT_SCREENS, keepMapClear, showMap } from '@/components/floorplan/mapClear';
+import { answerOnce, type FocusRequest } from '@/components/floorplan/focusRequest';
 import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
 import { StageCard } from '@/components/floorplan/StageCard';
@@ -55,7 +57,7 @@ interface PublishedFloorPlanProps {
   canApply?: boolean;
   applyPending?: boolean;
   /** Opens this stall, or shows another place on the plan by its id, and brings it into view (from the exhibitor directory or a link). `token` makes a repeat request count. */
-  focusStall?: { stallId: string; token: number } | null;
+  focusStall?: FocusRequest | null;
   /**
    * The visitor's hall map on the event page: who is where. Stalls show their exhibitor, not their status or price,
    * and there is nothing to filter, compare or apply for. The page draws the heading, above the hall tabs.
@@ -227,13 +229,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const closeDetails = (byKeyboard: boolean) => {
     // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[role="group"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStall(null);
     back?.focus({ preventScroll: true });
   };
   const closeStage = (byKeyboard: boolean) => {
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStageId ? find(`[data-stage-id="${CSS.escape(selectedStageId)}"]`) ?? find('[role="group"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStageId ? find(`[data-stage-id="${CSS.escape(selectedStageId)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStageId(null);
     back?.focus({ preventScroll: true });
   };
@@ -250,6 +252,10 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, cardRef.current);
   }, [selectedId]);
+  const focusToken = visitor ? undefined : focus?.token;
+  useEffect(() => {
+    if (focusToken) showMap(mapRef.current, cardRef.current);
+  }, [focusToken]);
   // The same function every time: a new one would draw the whole 3D hall again.
   const canSelect = useCallback((stall: PublicStallSummary) => !visitor || !!stall.exhibitor, [visitor]);
 
@@ -270,8 +276,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     if (!focusStall) return;
     const stallObject = floorPlan.objects.find((o) => o.stallId === focusStall.stallId);
     const object = stallObject ?? floorPlan.elements?.find((e) => e.id === focusStall.stallId);
-    if (!object) return;
-    setView((current) => ({ ...current, availableOnly: false, type: "all", query: "", maxPrice: null, size: "all" }));
+    if (!object || !answerOnce(focusStall)) return;
+    setView(showEverything);
     setSelectedStall(stallObject?.stall ?? null);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: focusStall.token });
     // Only a new request is a new focus.
@@ -301,10 +307,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     emphasis: o.stall.status === "available" && stallMatchesFilters(o.stall, view),
   }));
 
-  // Enter in the search box with an exact stall code: open that stall and bring it into view.
+  // Enter in the search box with an exact stall code: open that stall and bring it into view, past filters that hide it.
   const jumpTo = (stall: PublicStallSummary) => {
     const object = floorPlan.objects.find((o) => o.stallId === stall.id);
     if (!object) return;
+    if (!stallMatchesFilters(stall, view)) setView(showEverything);
     setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
   };
@@ -359,7 +366,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           </div>
         )}
 
-        <div ref={mapRef} className="scroll-mt-32">
+        {/* Clear of what stays at the top: the site header on public pages, nothing inside the organizer's dashboard. */}
+        <div ref={mapRef} className={cn(visitor || canApply !== undefined ? "scroll-mt-32" : "scroll-mt-4", selectedStall && !visitor && BESIDE_MAP_ON_SHORT_SCREENS)}>
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}

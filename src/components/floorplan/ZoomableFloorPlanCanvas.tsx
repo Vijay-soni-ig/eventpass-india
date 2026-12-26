@@ -65,8 +65,8 @@ const PADDING = 32;
 const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] group-data-[full=true]/map:min-h-64 md:group-data-[full=true]/map:h-[calc(100dvh-13rem)]";
 
 // Written out in full: Tailwind only finds whole class names.
-const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] md:max-h-[58svh] xl:max-h-[75vh]" };
-const FRAME_3D = { tall: "h-[75vh]", "over-card": "h-[42svh] md:h-[58svh]", "beside-card": "h-[42svh] md:h-[58svh] xl:h-[75vh]" };
+const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
+const FRAME_3D = { tall: "h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
@@ -237,8 +237,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         )}
         {in3d ? (
           <>
-            {/* On phones on its own line under the buttons. */}
-            <span className="order-last basis-full text-xs text-muted-foreground sm:order-none sm:basis-auto">{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
+            {/* On phones on its own line under the buttons; held sideways, there is no height for it. */}
+            <span className={`order-last basis-full text-xs text-muted-foreground sm:order-none sm:basis-auto ${walking ? "" : "sideways:hidden"}`}>{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
             {/* One button that keeps its place (and keyboard focus) while its label switches. */}
             <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setWalking(!walking)}>
               {walking ? <X className="w-3.5 h-3.5 mr-1" /> : <Footprints className="w-3.5 h-3.5 mr-1" />}

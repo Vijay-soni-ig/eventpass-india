@@ -27,6 +27,9 @@ export const ALL_SIZES = "all";
 
 export const DEFAULT_VIEW: MapView = { mode: "status", availableOnly: false, type: "all", query: "", maxPrice: null, size: ALL_SIZES, features: [] };
 
+/** The same colours with every filter cleared, so that any stall shows. */
+export const showEverything = (view: MapView): MapView => ({ ...DEFAULT_VIEW, mode: view.mode });
+
 /** True when any filter (not the colour mode) narrows the map. */
 export function isFiltered(view: MapView): boolean {
   return view.availableOnly || view.type !== "all" || view.query.trim() !== "" || view.maxPrice !== null || view.size !== ALL_SIZES || view.features.length > 0;

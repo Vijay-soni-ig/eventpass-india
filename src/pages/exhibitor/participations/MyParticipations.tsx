@@ -60,6 +60,8 @@ const statusCopy: Record<Participation["status"], string> = {
 };
 
 function StallPicker({ participation, onClose, onReserved, canManage, bookingBlock }: { participation: Participation; onClose: () => void; onReserved: (participationId: string) => void; canManage: boolean; bookingBlock: BookingBlock | null }) {
+  // Gets the keyboard back when the dialog closes.
+  const [opener] = useState(() => document.activeElement);
   // The List view keeps reading from `usePublicExhibition` unchanged (it
   // already filters to available stalls and is the accessible/simple
   // fallback), while the Map view is the Stalls page's own map, reading the
@@ -142,6 +144,10 @@ function StallPicker({ participation, onClose, onReserved, canManage, bookingBlo
         // Esc first ends a walk through the 3D hall; the next one closes the dialog.
         onEscapeKeyDown={(event) => {
           if (document.querySelector('[data-walking="true"]')) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
         }}
       >
         <DialogHeader>

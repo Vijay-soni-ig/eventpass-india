@@ -1,3 +1,9 @@
+/**
+ * For the map while a StallDetailsCard is open. A phone held sideways has no height for a card under the map, so there
+ * the map leaves room for it on the left (the card is 17rem wide then).
+ */
+export const BESIDE_MAP_ON_SHORT_SCREENS = "sideways:ml-[18rem]";
+
 /** True when the card stands next to the map instead of lying over the bottom of the screen. */
 const beside = (map: HTMLElement, card: HTMLElement) => card.getBoundingClientRect().left >= map.getBoundingClientRect().right;
 
@@ -12,4 +18,10 @@ export function bringMapUp(map: HTMLElement | null, card: HTMLElement | null) {
  */
 export function keepMapClear(map: HTMLElement | null, card: HTMLElement | null) {
   if (map && card && card.getBoundingClientRect().top < map.getBoundingClientRect().bottom) bringMapUp(map, card);
+}
+
+/** Brings the whole map into view for a stall asked for from outside it (a search, "Show my stall"), clear of the open card. */
+export function showMap(map: HTMLElement | null, card: HTMLElement | null) {
+  if (map && card && !beside(map, card)) bringMapUp(map, card);
+  else map?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 }
