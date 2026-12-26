@@ -207,6 +207,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     // Only a new request is a new focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStall?.token]);
+  // A new way starts where the visitor is, which may be off the zoomed-in 2D map; the 3D hall shows it whole.
+  const wayStart = directions?.canvasPoints[0];
+  useEffect(() => {
+    if (wayStart && viewMode.mode === '2d') setFocus({ ...wayStart, token: Date.now() });
+    // Only a new way moves the map, not a switch of view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wayStart]);
   const planned3d = useMemo(() => {
     const stallIds = planned?.stops.map((stall) => stall.id) ?? [];
     if (directions) return { points: directions.points, stallIds: [...stallIds, directions.place.id] };
