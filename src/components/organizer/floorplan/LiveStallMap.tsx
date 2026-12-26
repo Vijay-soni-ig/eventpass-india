@@ -22,7 +22,6 @@ import { stallsOnMap } from "@/lib/floorPlanPage";
 import { formatMoney } from "@/lib/money";
 
 type Mode = "status" | "heat" | "pulse";
-const NO_HEAT: ReadonlyMap<string, number> = new Map();
 
 const money = (value: number) => formatMoney(Math.round(value));
 const toNumber = (value: string | number) => (typeof value === "number" ? value : Number(value));
@@ -211,9 +210,11 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
       )}
 
       {mode === "pulse" && !leads.data && (
-        <p role={leads.isError ? "alert" : "status"} className={cn("text-xs", leads.isError ? "text-destructive" : "text-muted-foreground")}>
-          {leads.isError ? "Couldn't load visitor activity. It retries on the next refresh." : "Loading visitor activity..."}
-        </p>
+        leads.isError ? (
+          <p key="pulse-error" role="alert" className="text-xs text-destructive">Couldn't load visitor activity. It retries on the next refresh.</p>
+        ) : (
+          <p key="pulse-loading" role="status" className="text-xs text-muted-foreground">Loading visitor activity...</p>
+        )
       )}
 
       {mode === "pulse" && leads.data && (
@@ -241,8 +242,8 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
             <HallView3D
               floorPlan={hall}
               view={DEFAULT_VIEW}
-              // While the first scans load, every stall stays plain (the row above says it is loading).
-              heat={heat ?? (pulseWaiting ? NO_HEAT : null)}
+              // While the first scans load, every stall stays plain, as on the 2D map.
+              heat={pulseWaiting ? "pending" : heat}
               selectedStallId={null}
               onSelectStall={() => undefined}
               canSelect={() => false}

@@ -27,9 +27,10 @@ export interface HallView3DProps {
   floorPlan: PublicFloorPlan;
   /**
    * The organizer's live map: how hot each stall is, 0 to 1 (recent bookings or visitor scans). Hot stalls glow in
-   * the alert colour by their level; the rest stand plain.
+   * the alert colour by their level; the rest stand plain. "pending" while the first numbers load: every stall plain
+   * on the card colour, so the hall does not look quiet before anything is known.
    */
-  heat?: ReadonlyMap<string, number> | null;
+  heat?: ReadonlyMap<string, number> | "pending" | null;
   /** Receives a way to copy the current picture into a 2D canvas (null when the view closes), e.g. for the postcard. */
   onCapture?: (capture: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => void;
   /** Colouring and filters, exactly as on the 2D map. */
@@ -108,6 +109,18 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       const stall = object.stall;
       // Not taken yet at this point of the replay: a low, plain outline that cannot be opened.
       if (replayTaken && !replayTaken.has(stall.id)) return { floor: muted, wall: mutedWall, raised: false, selectable: false, outline: null, label: null };
+      if (heat === "pending") {
+        return {
+          floor: card,
+          wall: theme.token("--border"),
+          raised: true,
+          selectable: false,
+          outline: null,
+          label: object.labelVisible
+            ? { title: stall.code ?? stall.stallType ?? "Stall", subtitle: stall.exhibitor?.name ?? null, logoUrl: stall.exhibitor?.logoUrl ?? null, background: card, foreground, accent: null, aspect: 8 }
+            : null,
+        };
+      }
       if (heat) {
         const level = heat.get(stall.id) ?? 0;
         return {
