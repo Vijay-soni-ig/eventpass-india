@@ -51,6 +51,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
   const [full, setFull] = useState(false);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const options = useMemo(() => hallSearchOptions(floorPlans), [floorPlans]);
+  const mappedStallIds = useMemo(() => new Set(floorPlans.flatMap((plan) => plan.objects.map((object) => object.stallId))), [floorPlans]);
   const hereId = useHere(exhibitionId);
   const hereHall = hereId ? floorPlans.find((plan) => hasPlace(plan, hereId)) : undefined;
 
@@ -116,7 +117,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
         </div>
       </div>
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
-        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
+        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
       </HallPlans>
     </div>
   );

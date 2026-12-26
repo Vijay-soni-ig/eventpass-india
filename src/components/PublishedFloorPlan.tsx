@@ -62,6 +62,8 @@ interface PublishedFloorPlanProps {
   eventId?: string;
   /** On the visitor's map, the hall the visitor said they are in, when it is another one than this. */
   otherHall?: string | null;
+  /** On the visitor's map, every stall drawn in any of the halls: a stop that is in none of them has left the map. */
+  mappedStallIds?: ReadonlySet<string>;
   /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
   sellOut?: ReadonlyMap<string, string | null>;
 }
@@ -86,7 +88,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, sellOut }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, mappedStallIds, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -97,7 +99,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
   const visitedIds = useVisited(routeKey);
-  const toVisit = useMemo(() => routeIds.filter((id) => !visitedIds.includes(id)), [routeIds, visitedIds]);
+  const { onMap, gone } = useMemo(() => {
+    const drawn = (id: string) => !mappedStallIds || mappedStallIds.has(id);
+    return { onMap: routeIds.filter(drawn), gone: routeIds.filter((id) => !drawn(id)) };
+  }, [routeIds, mappedStallIds]);
+  const toVisit = useMemo(() => onMap.filter((id) => !visitedIds.includes(id)), [onMap, visitedIds]);
+  // Where the visitor was before ticking a stop, for when the tick was a mistake.
+  const beforeTick = useRef(new Map<string, string>());
   // Where the visitor said they are, and what they asked the way to from there.
   const hereId = useHere(routeKey);
   const [destination, setDestination] = useState<Destination | null>(null);
@@ -373,7 +381,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       </span>
                     )}
                     {visitedIds.includes(stall.id) && (
-                      <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-success text-card" aria-hidden="true">
+                      <span className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-success-ink text-card" aria-hidden="true">
                         <Check className="h-3 w-3" />
                       </span>
                     )}
@@ -432,14 +440,22 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             planned={planned}
             visited={visitedIds.flatMap((id) => floorPlan.objects.find((o) => o.stallId === id)?.stall ?? [])}
             elsewhere={planned?.elsewhere ?? toVisit.length}
-            progress={{ done: routeIds.length - toVisit.length, total: routeIds.length }}
+            progress={{ done: onMap.length - toVisit.length, total: onMap.length }}
+            gone={gone}
             onVisitedChange={(stallId, visited) => {
               setVisited(routeKey, stallId, visited);
-              // Ticked at the stall: the walk to the rest starts there.
-              if (visited) writeHere(routeKey, stallId);
+              if (!visited) {
+                const before = beforeTick.current.get(stallId);
+                if (before !== undefined && hereId === stallId) writeHere(routeKey, before);
+                return;
+              }
+              // Ticked at the stall: the walk to the rest starts there, and nothing leads back to a stop that is done.
+              if (hereId !== stallId) beforeTick.current.set(stallId, hereId);
+              writeHere(routeKey, stallId);
+              if (destination && 'placeId' in destination && (destination.placeId === stallId || visitedIds.includes(destination.placeId))) setDestination(null);
             }}
             onDirections={directionsTo}
-            onRemove={(stallId) => toggleRouteStop(routeKey, stallId)}
+            onRemove={(stallIds) => writeRoute(routeKey, routeIds.filter((id) => !stallIds.includes(id)))}
             onClear={() => writeRoute(routeKey, [])}
             onWalk={canUseWebGL() && !directions ? walkLine : undefined}
           />

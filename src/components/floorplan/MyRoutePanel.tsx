@@ -23,8 +23,10 @@ interface MyRoutePanelProps {
   elsewhere: number;
   /** Every stop of the route, in all halls, and how many of them are ticked off. */
   progress: { done: number; total: number };
+  /** Stops that are on no hall's plan any more. */
+  gone: string[];
   onVisitedChange: (stallId: string, visited: boolean) => void;
-  onRemove: (stallId: string) => void;
+  onRemove: (stallIds: string[]) => void;
   onClear: () => void;
   onDirections: (stall: PublicStallSummary) => void;
   /** Walk the route at eye height in the 3D hall (only where 3D can be drawn). */
@@ -35,11 +37,11 @@ interface MyRoutePanelProps {
  * The visitor's stops in this hall, in the order that makes the shortest walk from where they are (the entrance until
  * they say). Stops are ticked off as they are visited, and the walk to the rest follows.
  */
-export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedChange, onRemove, onClear, onDirections, onWalk }: MyRoutePanelProps) {
+export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVisitedChange, onRemove, onClear, onDirections, onWalk }: MyRoutePanelProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
-  if (progress.total === 0) return null;
+  if (progress.total === 0 && gone.length === 0) return null;
   const { route, stops, unreachable } = planned ?? { route: null, stops: [], unreachable: [] };
-  const allDone = progress.done === progress.total;
+  const allDone = progress.total > 0 && progress.done === progress.total;
   const stopName = (stall: PublicStallSummary) => (
     <div className="min-w-0 flex-1">
       <p className="truncate font-mono font-semibold">{label(stall)}</p>
@@ -47,19 +49,24 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedC
     </div>
   );
   const tick = (stall: PublicStallSummary, done: boolean) => (
-    // The padding makes the small box easy to hit with a thumb.
-    <label className="-m-3 flex shrink-0 cursor-pointer p-3">
-      <Checkbox
-        checked={done}
-        data-stop={stall.id}
-        aria-label={`Visited stall ${label(stall)}`}
-        onCheckedChange={() => {
-          onVisitedChange(stall.id, !done);
-          // The stop moves to the other list; keep a keyboard user on it.
-          window.requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(stall.id)}"]`)?.focus({ preventScroll: true }));
-        }}
-      />
-    </label>
+    <Checkbox
+      checked={done}
+      data-stop={stall.id}
+      aria-label={`Visited stall ${label(stall)}`}
+      className="scroll-my-28"
+      onCheckedChange={() => {
+        const byKeyboard = !!document.activeElement?.matches(":focus-visible");
+        onVisitedChange(stall.id, !done);
+        // The stop moves to the other list. A keyboard user goes on to the next one to visit, or stays with the one put back.
+        window.requestAnimationFrame(() => {
+          const boxes = sectionRef.current;
+          const own = boxes?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(stall.id)}"]`);
+          const next = done ? own : boxes?.querySelector<HTMLElement>('ol [data-stop]') ?? own;
+          next?.focus({ preventScroll: true });
+          if (byKeyboard) next?.scrollIntoView({ block: "nearest" });
+        });
+      }}
+    />
   );
   const removeButton = (stall: PublicStallSummary) => (
     <Button
@@ -68,7 +75,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedC
       variant="ghost"
       className="-mr-2 h-8 w-8 shrink-0"
       aria-label={`Remove stall ${label(stall)} from my route`}
-      onClick={() => onRemove(stall.id)}
+      onClick={() => onRemove([stall.id])}
     >
       <X className="h-4 w-4" />
     </Button>
@@ -84,14 +91,13 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedC
           Clear
         </Button>
       </div>
-      {progress.done > 0 && (
-        <div className="space-y-1.5">
-          <p className="text-sm" role="status">
-            {allDone ? "Every stop visited." : `${progress.done} of ${progress.total} visited`}
-          </p>
-          <Progress value={(progress.done / progress.total) * 100} className="h-1.5" aria-label="Stops visited" />
-        </div>
-      )}
+      {/* The message stays in the page while empty, so a screen reader also hears the first tick. */}
+      <div className={progress.done > 0 ? "space-y-1.5" : "sr-only"}>
+        <p className="text-sm" role="status">
+          {progress.done === 0 ? "" : allDone ? "Every stop visited." : `${progress.done} of ${progress.total} visited`}
+        </p>
+        {progress.done > 0 && <Progress value={(progress.done / progress.total) * 100} className="h-1.5" aria-label="Stops visited" />}
+      </div>
       {route && stops.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {route.metres > 0
@@ -169,6 +175,16 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, onVisitedC
             </li>
           ))}
         </ul>
+      )}
+      {gone.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {gone.length === 1 ? "1 stop is" : `${gone.length} stops are`} no longer on the hall map.
+          </p>
+          <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => onRemove(gone)}>
+            Remove
+          </Button>
+        </div>
       )}
     </section>
   );
