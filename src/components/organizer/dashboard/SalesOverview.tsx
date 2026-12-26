@@ -67,7 +67,7 @@ export function SalesOverview() {
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={shortDate} minTickGap={28} />
                   <YAxis tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} width={64} tickFormatter={(v) => formatCurrencyCompact(Number(v))} />
                   <Tooltip
-                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }}
+                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }}
                     labelFormatter={shortDate}
                     formatter={(value, _name, item) => [`${formatCurrency(Number(value))} · ${(item.payload as { tickets: number }).tickets} tickets`, "Sales"]}
                   />
@@ -78,7 +78,7 @@ export function SalesOverview() {
                   <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={shortDate} minTickGap={28} />
                   <YAxis tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} allowDecimals={false} width={40} />
-                  <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} labelFormatter={shortDate} />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }} labelFormatter={shortDate} />
                   <Bar dataKey="tickets" fill={PRIMARY} radius={[3, 3, 0, 0]} name="Tickets" />
                 </BarChart>
               )}

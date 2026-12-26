@@ -62,9 +62,10 @@ test("only a confirmed participation is returned, with exactly the safe field se
     // `stalls` lists only stalls this exhibitor has paid for, by id and public code, so visitors can find them on the map.
     assert.deepEqual(Object.keys(row).sort(), ["boothNumber", "business", "id", "stalls"].sort());
     assert.deepEqual(row.stalls, []);
+    // `products` is what the business says it exhibits, entered on a form that says visitors will see it.
     assert.deepEqual(
       Object.keys(row.business).sort(),
-      ["id", "companyName", "businessType", "logoUrl", "kycStatus"].sort(),
+      ["id", "companyName", "businessType", "logoUrl", "kycStatus", "products"].sort(),
       "business summary must be exactly the safe field set, nothing more"
     );
     assert.equal(row.business.companyName, "Nimbus Robotics");

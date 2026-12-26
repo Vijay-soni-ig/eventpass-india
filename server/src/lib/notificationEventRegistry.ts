@@ -109,6 +109,15 @@ async function resolveRegistrationRecipient(
 }
 
 
+// A reply to your comment: only the person who wrote it, in the app and by email.
+async function resolveFeedbackAuthorRecipient(
+  payload: Record<string, unknown>,
+  entityId: string,
+): Promise<ResolvedNotificationRecipient[]> {
+  const recipients = await resolveRegistrationRecipient(payload, entityId);
+  return recipients.map((recipient) => ({ userId: recipient.userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
+}
+
 // Ticket confirmation: only the buyer, by email (with the PDF attached) and in the app.
 async function resolveTicketConfirmationRecipient(
   payload: Record<string, unknown>,
@@ -403,6 +412,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   // The organizer team members who may edit events: the daily feedback summary, and a shown comment taken down.
   EVENT_FEEDBACK_DIGEST: { eventType: "EVENT_FEEDBACK_DIGEST", resolveRecipients: resolveEventModerationRecipients },
   EVENT_FEEDBACK_REMOVED: { eventType: "EVENT_FEEDBACK_REMOVED", resolveRecipients: resolveEventModerationRecipients },
+  EVENT_FEEDBACK_REPLY: { eventType: "EVENT_FEEDBACK_REPLY", resolveRecipients: resolveFeedbackAuthorRecipient },
   EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
   REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
   PAYMENT_DISPUTE_OPENED: { eventType: "PAYMENT_DISPUTE_OPENED", resolveRecipients: resolveRefundRequestedRecipients },
