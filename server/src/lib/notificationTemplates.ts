@@ -186,6 +186,18 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     key: "exhibitor-application-rejected", version: 1, channels: ["IN_APP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Application not approved", "Your exhibitor application was not approved.", "/exhibitor-dashboard/participations"),
   },
+  BOOTH_DESIGN_SUBMITTED: {
+    key: "booth-design-submitted", version: 1, channels: ["IN_APP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Booth design to review", "An exhibitor sent a booth design for you to review.", "/organizer/exhibitions"),
+  },
+  BOOTH_DESIGN_APPROVED: {
+    key: "booth-design-approved", version: 1, channels: ["IN_APP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Booth design approved", "Your booth design is approved. Visitors now see it in the 3D hall.", "/exhibitor-dashboard/participations"),
+  },
+  BOOTH_DESIGN_CHANGES_REQUESTED: {
+    key: "booth-design-changes-requested", version: 1, channels: ["IN_APP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Booth design needs changes", "The organizer asked for changes to your booth design.", "/exhibitor-dashboard/participations"),
+  },
   STALL_BOOKING_CONFIRMED: {
     key: "stall-booking-confirmed", version: 1, channels: ["IN_APP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Stall booking confirmed", "Your payment was verified and your stall booking is confirmed.", "/exhibitor-dashboard/participations"),

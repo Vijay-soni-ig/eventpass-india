@@ -1,5 +1,6 @@
 import { createElement, lazy, type ComponentProps } from "react";
 import type { HallView3D as HallView3DType } from "@/components/floorplan/three/HallView3D";
+import type { BoothPreview3D as BoothPreview3DType } from "@/components/floorplan/three/BoothPreview3D";
 
 const load = () => lazy(() => import("@/components/floorplan/three/HallView3D").then((m) => ({ default: m.HallView3D })));
 let Hall = load();
@@ -12,6 +13,13 @@ export function HallView3D(props: ComponentProps<typeof HallView3DType>) {
 /** After the 3D hall could not be loaded: the next opening tries again. */
 export function retryHallView3D() {
   Hall = load();
+}
+
+const Booth = lazy(() => import("@/components/floorplan/three/BoothPreview3D").then((m) => ({ default: m.BoothPreview3D })));
+
+/** One stall in its booth design, with the same 3D code as the hall. */
+export function BoothPreview3D(props: ComponentProps<typeof BoothPreview3DType>) {
+  return createElement(Booth, props);
 }
 
 let webglSupport: boolean | null = null;

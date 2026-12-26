@@ -25,7 +25,8 @@ import { publicEventUrl } from "./sitemap";
 import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
 import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
 import { logAudit } from "../lib/audit";
-import { enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
+import { boothDesignSelect, boothDesignView, eventIsOver, reviewBoothDesignSchema } from "../lib/boothDesign";
+import { enqueueBoothDesignReviewed, enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
 import {
   COMMERCIAL_STALL_FIELDS,
   MAX_BULK_STALLS,
@@ -1973,6 +1974,101 @@ router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, asyn
     }
     throw err;
   }
+});
+
+/** The booth designs exhibitors sent for the 3D hall, those waiting for a decision first (see lib/boothDesign.ts). */
+router.get("/:id/booth-designs", async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibitionExhibitor:view");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const rows = await prisma.boothDesign.findMany({
+    where: { design: { not: Prisma.DbNull }, participation: { exhibitionId: existing.id, status: "confirmed" } },
+    select: {
+      ...boothDesignSelect,
+      participationId: true,
+      participation: {
+        select: {
+          business: { select: { companyName: true, logoUrl: true } },
+          stalls: { where: { status: "sold" }, select: { id: true, code: true, stallType: true, size: true, features: true }, orderBy: { code: "asc" } },
+        },
+      },
+    },
+    // "pending" is the first value of the enum.
+    orderBy: [{ status: "asc" }, { submittedAt: "asc" }],
+  });
+  res.json({
+    boothDesigns: rows.map(({ participation, participationId, ...row }) => ({
+      participationId,
+      companyName: participation.business.companyName,
+      logoUrl: participation.business.logoUrl,
+      stalls: participation.stalls,
+      ...boothDesignView(row),
+    })),
+  });
+});
+
+/**
+ * Approve a design for the public hall, or send it back with a note; the approved one before it then stays in the
+ * hall. Later, what is in the hall can be taken out, also with a note.
+ */
+router.patch("/:id/booth-designs/:participantId", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "exhibitionExhibitor:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = reviewBoothDesignSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { decision, version } = parsed.data;
+  const note = decision === "approved" ? null : parsed.data.note!;
+
+  const result = await prisma.$transaction(async (tx) => {
+    // The exhibitor's own changes take the same row lock.
+    await tx.$queryRaw`SELECT "id" FROM "exhibition_exhibitors" WHERE "id" = ${req.params.participantId} FOR UPDATE`;
+    const current = await tx.boothDesign.findFirst({
+      where: { participationId: req.params.participantId, design: { not: Prisma.DbNull }, participation: { exhibitionId: existing.id, status: "confirmed" } },
+      include: { participation: { select: { exhibition: { select: { endDate: true, event: { select: { endDate: true } } } } } } },
+    });
+    if (!current) return { kind: "not_found" as const };
+    if (current.version !== version) return { kind: "changed" as const };
+    const waits = current.status === "pending";
+    if (decision === "taken_out" ? waits || current.approvedDesign === null : !waits) return { kind: "decided" as const };
+    if (decision === "approved" && eventIsOver(current.participation.exhibition)) return { kind: "over" as const };
+    // The caller's role may have changed since the check above.
+    await lockOrganizerForEntitlement(tx, existing.organizerId);
+    if (req.user!.platformRole !== "super_admin") {
+      const membership = await tx.organizerMembership.findFirst({
+        where: { organizerId: existing.organizerId, userId: req.user!.id, status: "active", organizer: { suspended: false } },
+        select: { role: true, customPermissions: true },
+      });
+      if (!membership || !organizerCan(membership, "exhibitionExhibitor:manage")) return { kind: "forbidden" as const };
+    }
+    const saved = await tx.boothDesign.update({
+      where: { participationId: current.participationId },
+      data: {
+        status: decision === "approved" ? "approved" : "changes_requested",
+        reviewNote: note,
+        reviewedAt: new Date(),
+        ...(decision === "approved"
+          ? { approvedDesign: current.design as Prisma.InputJsonValue }
+          : decision === "taken_out"
+            ? { approvedDesign: Prisma.DbNull }
+            : {}),
+      },
+      select: boothDesignSelect,
+    });
+    await enqueueBoothDesignReviewed(tx, current.participationId, saved.reviewedAt!, decision, req.user!.id, note);
+    return { kind: "saved" as const, saved };
+  });
+  if (result.kind === "not_found") return res.status(404).json({ error: "Booth design not found" });
+  if (result.kind === "forbidden") return res.status(404).json({ error: "Exhibition not found" });
+  if (result.kind === "changed") return res.status(409).json({ error: "The exhibitor changed this design. Look at the new one and decide again." });
+  if (result.kind === "decided") return res.status(409).json({ error: "Someone already decided on this design. Look at it again." });
+  if (result.kind === "over") return res.status(409).json({ error: "This event is over, so its hall can no longer be changed." });
+  await logAudit({
+    actorUserId: req.user!.id,
+    action: `booth_design.${decision}`,
+    entityType: "ExhibitionExhibitor",
+    entityId: req.params.participantId,
+    metadata: { exhibitionId: existing.id, version },
+  });
+  res.json({ boothDesign: boothDesignView(result.saved) });
 });
 
 router.patch("/:id/exhibitors/:participantId/cancel", exhibitionMutationRateLimit, async (req, res) => {

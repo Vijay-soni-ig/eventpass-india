@@ -28,6 +28,9 @@ export function parseHex(value: string | null | undefined): RGB | null {
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as RGB;
 }
 
+/** Channels 0..1 as the six-digit code a colour field takes. */
+export const toHex = (colour: RGB) => `#${colour.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
+
 /** `t` of the way from a to b. */
 export function mix(a: RGB, b: RGB, t: number): RGB {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

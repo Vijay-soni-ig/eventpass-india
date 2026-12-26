@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { PublicStallExhibitor } from "@/hooks/usePublicExhibitions";
 import { resolveAssetUrl } from "@/lib/utils";
+import { boothWords } from "@/lib/boothDesign";
 
 /** Who is on a stall, for visitors: logo, name, what they exhibit, and where to read more when they are in the exhibitor directory. */
 export function StallExhibitorDetails({ exhibitor }: { exhibitor: PublicStallExhibitor }) {
   const { directory } = exhibitor;
+  // Written on their screen or banner in the 3D hall, such as "Free demo at 3 pm": said here too, for everyone else.
+  const words = boothWords(exhibitor.booth);
   return (
     <div className="mt-3 flex items-start gap-3">
       <Avatar className="h-12 w-12 shrink-0 rounded-xl border border-border">
@@ -19,6 +22,7 @@ export function StallExhibitorDetails({ exhibitor }: { exhibitor: PublicStallExh
           {exhibitor.verified && <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" role="img" aria-label="Verified exhibitor" />}
         </p>
         {exhibitor.products && <p className="break-words text-sm text-foreground">{exhibitor.products}</p>}
+        {words.length > 0 && <p className="break-words text-sm text-foreground">At the stall: {words.map((text) => `“${text}”`).join(" · ")}</p>}
         {directory?.tagline && <p className="break-words text-sm text-muted-foreground">{directory.tagline}</p>}
         {directory && (
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">

@@ -6,7 +6,9 @@ import { distinctZones, formatPrice, priceRange, stallMatchesFilters, stallTone,
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
-import { createThemeReader, mix, parseHex, readableOn, type ThemeReader } from "./themeColours";
+import { mix, parseHex, readableOn } from "./themeColours";
+import { boothDesignLook } from "./boothDesignLook";
+import { prefersReducedMotion, useThemeReader } from "./useThemeReader";
 import { viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
 import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
@@ -85,22 +87,6 @@ const APPROACH_RISE = 1.25;
 const ZOOM_STEP = 1.4;
 
 const EMPHASIS_TOKEN: Record<Exclude<StallEmphasis, null>, string> = { mine: "--primary", held: "--success", queued: "--warning" };
-
-const prefersReducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** A new reader whenever the page switches theme (the dark class on <html>), so the hall repaints. */
-function useThemeReader(): ThemeReader {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setVersion((v) => v + 1));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
-    return () => observer.disconnect();
-  }, []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const reader = useMemo(() => createThemeReader(), [version]);
-  useEffect(() => () => reader.dispose(), [reader]);
-  return reader;
-}
 
 /**
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
@@ -214,7 +200,9 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     return next;
   }, [booths, preview, previewIndex, brandTint, theme, floorPlan]);
 
-  // The number on each floor and an exhibitor's counter, on top of the stall's colours.
+  // Where walls show a measurement (the live map) or who has booked by then (the replay), booth designs would hide it.
+  const wearsDesigns = !heat && !replay;
+  // The number on each floor and what the exhibitor put in the stall, on top of the stall's colours.
   const dressedBooths: BoothLook[] = useMemo(() => {
     const [light, dark] = [theme.token("--card"), theme.token("--foreground")];
     return shownBooths.map((look, i) => {
@@ -223,9 +211,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         ...look,
         number: labelVisible && stall.code ? { code: stall.code, colour: readableOn(look.floor, dark, light) } : null,
         counter: !!stall.exhibitor || i === previewIndex,
+        ...(wearsDesigns && look.raised && stall.exhibitor?.booth ? boothDesignLook(stall.exhibitor.booth, { name: stall.exhibitor.name, logoUrl: stall.exhibitor.logoUrl }, theme) : {}),
       };
     });
-  }, [shownBooths, floorPlan, theme, previewIndex]);
+  }, [shownBooths, floorPlan, theme, previewIndex, wearsDesigns]);
 
   // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
   // is worked out in the background; the camera flies in once it is ready.

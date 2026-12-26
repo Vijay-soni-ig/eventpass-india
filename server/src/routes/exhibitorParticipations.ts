@@ -18,7 +18,8 @@ import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQ
 import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit, releaseExpiredReservations, RESERVATION_EXPIRY_MS } from "../lib/stallReservationExpiry";
 import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateLimit, exhibitorPaymentMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
-import { enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
+import { boothDesignSchema, boothDesignSelect, boothDesignView, eventIsOver } from "../lib/boothDesign";
+import { enqueueBoothDesignSubmitted, enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
 import { autoApproveIfEligible } from "../lib/exhibitorAutoApproval";
 import { buildExhibitorStallFinancialSummary } from "../lib/exhibitorStallFinancialSummary";
 import { auditBlockedBooking, bookingBlockedBody, getBookingEligibility } from "../lib/exhibitorBookingEligibility";
@@ -651,6 +652,80 @@ router.get("/:id/floor-plans", async (req, res) => {
   return res.json({ floorPlans });
 });
 
+// -------- Booth design (how the stall looks in the 3D hall, see lib/boothDesign.ts) --------
+
+router.get("/:id/booth-design", async (req, res) => {
+  const found = await withExhibitorReadPermission(req.user!, "exhibitionExhibitor:view", async (tx, businessIds) =>
+    businessIds.length
+      ? tx.exhibitionExhibitor.findFirst({
+          where: { id: req.params.id, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
+          select: { boothDesign: { select: boothDesignSelect }, business: { select: { companyName: true, logoUrl: true, brandPrimaryColor: true, brandSecondaryColor: true } } },
+        })
+      : null,
+  );
+  if (!found) return res.status(404).json({ error: "Participation not found" });
+  res.json({ boothDesign: boothDesignView(found.boothDesign), company: found.business });
+});
+
+/** A booking whose design the caller may change; checked again under the business lock before anything is written. */
+async function findDesignableBooking(user: Parameters<typeof exhibitorBusinessIdsWithPermission>[0], participationId: string) {
+  const businessIds = await exhibitorBusinessIdsWithPermission(user, "exhibitionExhibitor:manage");
+  if (!businessIds.length) return null;
+  return prisma.exhibitionExhibitor.findFirst({
+    where: { id: participationId, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
+    select: { id: true, exhibitionId: true, exhibitorBusinessId: true, exhibition: { select: { endDate: true, event: { select: { endDate: true } } } } },
+  });
+}
+
+/** Sends a design (or a changed one) to the organizer. The approved one stays in the hall until they decide. */
+router.put("/:id/booth-design", exhibitorParticipationMutationRateLimit, async (req, res) => {
+  const parsed = boothDesignSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const booking = await findDesignableBooking(req.user!, req.params.id);
+  if (!booking) return res.status(404).json({ error: "Participation not found" });
+  if (eventIsOver(booking.exhibition)) return res.status(409).json({ error: "This event is over, so its hall can no longer be changed." });
+
+  const result = await prisma.$transaction(async (tx) => {
+    if (!(await lockAndCheckExhibitorManage(tx, req.user!.id, booking.exhibitorBusinessId, req.user!.platformRole === "super_admin"))) return { kind: "forbidden" as const };
+    // The organizer's decision takes the same row lock, so the two never cross.
+    await tx.$queryRaw`SELECT "id" FROM "exhibition_exhibitors" WHERE "id" = ${booking.id} FOR UPDATE`;
+    const current = await tx.exhibitionExhibitor.findUnique({ where: { id: booking.id }, select: { status: true, boothDesign: { select: { status: true, design: true } } } });
+    if (!current) return { kind: "forbidden" as const };
+    if (current.status !== "confirmed") return { kind: "not_confirmed" as const };
+    const saved = await tx.boothDesign.upsert({
+      where: { participationId: booking.id },
+      create: { participationId: booking.id, design: parsed.data },
+      update: { design: parsed.data, status: "pending", version: { increment: 1 }, submittedAt: new Date(), reviewNote: null, reviewedAt: null },
+      select: boothDesignSelect,
+    });
+    // One that is already waiting was already announced.
+    const announced = current.boothDesign?.status === "pending" && current.boothDesign.design !== null;
+    if (!announced) await enqueueBoothDesignSubmitted(tx, booking.id, saved.version, req.user!.id);
+    return { kind: "saved" as const, saved };
+  });
+  if (result.kind === "forbidden") return res.status(404).json({ error: "Participation not found" });
+  if (result.kind === "not_confirmed") return res.status(409).json({ error: "You can design your booth once your stall booking is confirmed." });
+  await logAudit({ actorUserId: req.user!.id, action: "booth_design.submitted", entityType: "ExhibitionExhibitor", entityId: booking.id, metadata: { exhibitionId: booking.exhibitionId, version: result.saved.version } });
+  res.json({ boothDesign: boothDesignView(result.saved) });
+});
+
+/** Back to a plain stall, at once: taking a design away needs nobody's approval. */
+router.delete("/:id/booth-design", exhibitorParticipationMutationRateLimit, async (req, res) => {
+  const booking = await findDesignableBooking(req.user!, req.params.id);
+  if (!booking) return res.status(404).json({ error: "Participation not found" });
+  const removed = await prisma.$transaction(async (tx) => {
+    if (!(await lockAndCheckExhibitorManage(tx, req.user!.id, booking.exhibitorBusinessId, req.user!.platformRole === "super_admin"))) return null;
+    await tx.$queryRaw`SELECT "id" FROM "exhibition_exhibitors" WHERE "id" = ${booking.id} FOR UPDATE`;
+    // The row stays for its version: a design sent later must not look like the one the organizer has open now.
+    return tx.boothDesign.updateMany({
+      where: { participationId: booking.id, design: { not: Prisma.DbNull } },
+      data: { design: Prisma.DbNull, approvedDesign: Prisma.DbNull, status: "pending", reviewNote: null, reviewedAt: null },
+    });
+  });
+  if (!removed) return res.status(404).json({ error: "Participation not found" });
+  if (removed.count > 0) await logAudit({ actorUserId: req.user!.id, action: "booth_design.removed", entityType: "ExhibitionExhibitor", entityId: booking.id, metadata: { exhibitionId: booking.exhibitionId } });
+  res.json({ boothDesign: null });
+});
 
 const initiateStallPaymentSchema = z.object({
   addOns: z.array(z.object({

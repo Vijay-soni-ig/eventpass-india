@@ -6,6 +6,7 @@ export type NotificationType =
   | "PARTICIPANT_CREATED" | "PARTICIPANT_UPDATED" | "PARTICIPANT_SESSION_ASSIGNED" | "PARTICIPANT_SPONSOR_PACKAGE_ASSIGNED"
   | "PARTICIPANT_VENDOR_SERVICE_ASSIGNED" | "WHATSAPP_CAMPAIGN"
   | "EXHIBITOR_APPLICATION_SUBMITTED" | "EXHIBITOR_APPLICATION_APPROVED" | "EXHIBITOR_APPLICATION_REJECTED"
+  | "BOOTH_DESIGN_SUBMITTED" | "BOOTH_DESIGN_APPROVED" | "BOOTH_DESIGN_CHANGES_REQUESTED"
   | "STALL_BOOKING_CONFIRMED" | "STALL_PAYMENT_FAILED";
 
 export interface Notification { id: string; userId: string; type: NotificationType; title: string; message: string; entityType: string; entityId: string; actionUrl: string; organizerId: string | null; readAt: string | null; createdAt: string; }

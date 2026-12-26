@@ -137,7 +137,7 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, spec: LabelSpec, fa
 const logoLoads = new Map<string, Promise<HTMLImageElement | null>>();
 const logosReady = new Map<string, HTMLImageElement>();
 
-function loadLogo(url: string): Promise<HTMLImageElement | null> {
+export function loadLogo(url: string): Promise<HTMLImageElement | null> {
   let load = logoLoads.get(url);
   if (!load) {
     load = new Promise((resolve) => {
