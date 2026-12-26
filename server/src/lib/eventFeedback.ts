@@ -17,6 +17,10 @@ import { PUBLIC_EVENT_STATUSES } from "./eventLifecycle";
 
 export const FEEDBACK_EVENT_TYPE = "EVENT_FEEDBACK_REQUEST";
 export const FEEDBACK_RUN_KIND = "FEEDBACK";
+/** The one follow-up, to people who have not answered yet. */
+export const FEEDBACK_REMINDER_RUN_KIND = "FEEDBACK_REMINDER";
+/** How long after the first request the follow-up goes out. */
+export const FEEDBACK_REMINDER_AFTER_DAYS = 3;
 const FEEDBACK_AT = "10:00";
 const DEFAULT_TIMEZONE = "Asia/Kolkata";
 const STALE_AFTER_MS = 2 * 24 * 60 * 60_000;
@@ -42,6 +46,16 @@ export function feedbackDueAt(event: FeedbackEventTiming): Date {
 
 export function isFeedbackDue(event: FeedbackEventTiming, now: Date): boolean {
   const due = feedbackDueAt(event).getTime();
+  return now.getTime() >= due && now.getTime() - due <= STALE_AFTER_MS;
+}
+
+/** When the follow-up goes out: three days after the first request, at the same time of day. */
+export function feedbackReminderDueAt(event: FeedbackEventTiming): Date {
+  return new Date(feedbackDueAt(event).getTime() + FEEDBACK_REMINDER_AFTER_DAYS * DAY_MS);
+}
+
+export function isFeedbackReminderDue(event: FeedbackEventTiming, now: Date): boolean {
+  const due = feedbackReminderDueAt(event).getTime();
   return now.getTime() >= due && now.getTime() - due <= STALE_AFTER_MS;
 }
 
@@ -164,6 +178,84 @@ export async function runFeedbackRequestTick(now: Date = new Date(), limit = 50)
   return sent;
 }
 
+/** Everyone the first request went to who has not answered yet. */
+export async function listFeedbackReminderRecipients(eventId: string): Promise<string[]> {
+  const [recipients, answered] = await Promise.all([
+    listFeedbackRecipients(eventId),
+    prisma.eventFeedback.findMany({ where: { eventId }, select: { userId: true } }),
+  ]);
+  const done = new Set(answered.map((row) => row.userId));
+  return recipients.filter((userId) => !done.has(userId));
+}
+
+async function sendFeedbackReminders(event: { id: string; title: string }): Promise<number> {
+  const claimed = await prisma.eventReminderRun.createMany({ data: [{ eventId: event.id, kind: FEEDBACK_REMINDER_RUN_KIND }], skipDuplicates: true });
+  if (claimed.count === 0) return 0;
+  try {
+    const recipients = await listFeedbackReminderRecipients(event.id);
+    for (const userId of recipients) {
+      // Same notification type as the first request, so switching feedback requests off (or unsubscribing) covers both.
+      await enqueueNotificationIntent({
+        eventKey: `event-feedback-reminder:${event.id}`,
+        idempotencyKey: `event-feedback-reminder:${event.id}:${userId}`,
+        eventType: FEEDBACK_EVENT_TYPE,
+        entityType: "Event",
+        entityId: event.id,
+        payload: {
+          userId,
+          eventId: event.id,
+          eventTitle: event.title,
+          title: `Still a moment to rate ${event.title}?`,
+          message: `The organizer of ${event.title} would like to know how it went. One tap on the stars is enough.`,
+          actionUrl: `/feedback/${createFeedbackToken(event.id, userId)}`,
+        },
+      });
+    }
+    await prisma.eventReminderRun.update({ where: { eventId_kind: { eventId: event.id, kind: FEEDBACK_REMINDER_RUN_KIND } }, data: { recipients: recipients.length } });
+    return recipients.length;
+  } catch (error) {
+    await prisma.eventReminderRun.deleteMany({ where: { eventId: event.id, kind: FEEDBACK_REMINDER_RUN_KIND } });
+    throw error;
+  }
+}
+
+/**
+ * Sends the one follow-up for events whose first request went out three days ago, to people who have not answered.
+ * Only events whose first request was actually sent, and still collecting feedback, get one. Returns how many events'
+ * follow-ups went out.
+ */
+export async function runFeedbackReminderTick(now: Date = new Date(), limit = 50): Promise<number> {
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  const window = { gte: new Date(today - (FEEDBACK_REMINDER_AFTER_DAYS + 4) * DAY_MS), lte: new Date(today) };
+  const events = await prisma.event.findMany({
+    where: {
+      status: "PUBLISHED",
+      archivedAt: null,
+      feedbackEnabled: true,
+      OR: [{ endDate: window }, { endDate: null, startDate: window }],
+      AND: [
+        { reminderRuns: { some: { kind: FEEDBACK_RUN_KIND } } },
+        { reminderRuns: { none: { kind: FEEDBACK_REMINDER_RUN_KIND } } },
+      ],
+    },
+    orderBy: { startDate: "asc" },
+    take: limit,
+    select: { id: true, title: true, startDate: true, endDate: true, timezone: true },
+  });
+
+  let sent = 0;
+  for (const row of events) {
+    if (!row.startDate) continue;
+    if (!isFeedbackReminderDue({ startDate: row.startDate, endDate: row.endDate, timezone: row.timezone }, now)) continue;
+    try {
+      if ((await sendFeedbackReminders(row)) > 0) sent += 1;
+    } catch (error) {
+      console.error(JSON.stringify({ event: "event_feedback_reminder_failed", eventId: row.id, message: error instanceof Error ? error.message : "Unknown error" }));
+    }
+  }
+  return sent;
+}
+
 export type FeedbackSummary = {
   count: number;
   average: number | null;
@@ -221,19 +313,49 @@ export async function organizerPublicRating(organizerId: string): Promise<Organi
   return { average: Math.round((total / count) * 10) / 10, count, events: shown.length };
 }
 
+/**
+ * organizerPublicRating for many organizers at once (the events list "Top rated" order and "Rated 4+" filter for
+ * upcoming events, which have no answers of their own yet). Organizers missing from the map have no public rating.
+ */
+export async function organizerPublicRatings(organizerIds: string[]): Promise<Map<string, OrganizerPublicRating>> {
+  if (organizerIds.length === 0) return new Map();
+  const groups = await prisma.eventFeedback.groupBy({
+    by: ["eventId"],
+    where: { event: { organizerId: { in: organizerIds }, ratingPublic: true, visibility: "public", archivedAt: null, status: { in: [...PUBLIC_EVENT_STATUSES] } } },
+    _sum: { rating: true },
+    _count: { _all: true },
+  });
+  const shown = groups.filter((group) => group._count._all >= PUBLIC_RATING_MIN);
+  if (shown.length === 0) return new Map();
+  const owners = await prisma.event.findMany({ where: { id: { in: shown.map((group) => group.eventId) } }, select: { id: true, organizerId: true } });
+  const ownerByEvent = new Map(owners.map((row) => [row.id, row.organizerId]));
+  const totals = new Map<string, { count: number; total: number; events: number }>();
+  for (const group of shown) {
+    const organizerId = ownerByEvent.get(group.eventId);
+    if (!organizerId) continue;
+    const entry = totals.get(organizerId) ?? { count: 0, total: 0, events: 0 };
+    entry.count += group._count._all;
+    entry.total += group._sum.rating ?? 0;
+    entry.events += 1;
+    totals.set(organizerId, entry);
+  }
+  return new Map([...totals].map(([organizerId, entry]) => [organizerId, { average: Math.round((entry.total / entry.count) * 10) / 10, count: entry.count, events: entry.events }]));
+}
+
 /** At most this many comments show under "What people said" on an event page. */
 export const FEATURED_MAX = 6;
 
 /**
  * Saves a person's answer for an event (one per person, replaced on change). A comment the organizer picked for the
- * event page is un-picked when its text changes, so nothing goes public that the organizer didn't read.
+ * event page is un-picked when its text changes, and the organizer's reply to it is dropped, so nothing goes public that
+ * the organizer didn't read and no reply answers words that are gone.
  */
 export async function saveFeedbackAnswer(eventId: string, userId: string, rating: number, comment: string | null) {
   const existing = await prisma.eventFeedback.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { comment: true } });
   return prisma.eventFeedback.upsert({
     where: { eventId_userId: { eventId, userId } },
     create: { eventId, userId, rating, comment },
-    update: { rating, comment, ...(existing && existing.comment !== comment ? { featuredAt: null } : {}) },
+    update: { rating, comment, ...(existing && existing.comment !== comment ? { featuredAt: null, reply: null, repliedAt: null } : {}) },
     select: { rating: true, comment: true, updatedAt: true },
   });
 }
@@ -245,15 +367,34 @@ export function publicFirstName(fullName: string | null | undefined): string | n
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
 }
 
-export type PublicTestimonial = { id: string; rating: number; comment: string; name: string | null };
+export type PublicTestimonial = { id: string; rating: number; comment: string; name: string | null; reply: string | null };
 
-/** The comments the organizer picked for the event page, in the order they were picked. */
+/** The comments the organizer picked for the event page, in the order they were picked, with the organizer's reply. */
 export async function publicTestimonials(eventId: string): Promise<PublicTestimonial[]> {
   const rows = await prisma.eventFeedback.findMany({
-    where: { eventId, featuredAt: { not: null }, comment: { not: null } },
+    where: { eventId, featuredAt: { not: null }, comment: { not: null }, removedAt: null },
     orderBy: { featuredAt: "asc" },
     take: FEATURED_MAX,
-    select: { id: true, rating: true, comment: true, user: { select: { fullName: true } } },
+    select: { id: true, rating: true, comment: true, reply: true, user: { select: { fullName: true } } },
   });
-  return rows.filter((row) => row.comment?.trim()).map((row) => ({ id: row.id, rating: row.rating, comment: row.comment as string, name: publicFirstName(row.user.fullName) }));
+  return rows.filter((row) => row.comment?.trim()).map((row) => ({
+    id: row.id,
+    rating: row.rating,
+    comment: row.comment as string,
+    name: publicFirstName(row.user.fullName),
+    reply: row.reply?.trim() ? row.reply : null,
+  }));
 }
+
+/** How long an organizer's public reply can be. */
+export const REPLY_MAX = 500;
+
+/** Why a visitor can report a shown comment. */
+export const COMMENT_REPORT_REASONS = {
+  offensive: "Offensive, hateful or abusive",
+  personal: "Shares someone's personal details",
+  spam: "Spam or advertising",
+  fake: "Looks fake or not from someone who went",
+  other: "Something else",
+} as const;
+export type CommentReportReason = keyof typeof COMMENT_REPORT_REASONS;

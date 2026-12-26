@@ -93,6 +93,7 @@ model User {
   notificationPreference             NotificationPreference?
   registrations                      EventRegistration[]
   eventFeedback                      EventFeedback[]
+  eventFeedbackReports               EventFeedbackReport[] @relation("EventFeedbackReportReporter")
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
   eventSaleAlerts                    EventSaleAlert[]
@@ -4314,6 +4315,12 @@ model EventFeedback {
   comment   String?  @db.VarChar(2000)
   /// Set when the organizer picks this comment for "What people said" on the event page; cleared if the comment changes.
   featuredAt DateTime? @map("featured_at")
+  /// The organizer's short public reply, shown under the comment on the event page; cleared if the comment changes.
+  reply      String?   @db.VarChar(500)
+  repliedAt  DateTime? @map("replied_at")
+  /// Set when the platform team takes a reported comment down: it leaves the event page and cannot be picked again.
+  removedAt  DateTime? @map("removed_at")
+  reports    EventFeedbackReport[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -4321,6 +4328,26 @@ model EventFeedback {
   @@index([eventId, createdAt])
   @@index([eventId, featuredAt])
   @@map("event_feedback")
+}
+
+/// A signed-in visitor reported a comment shown under "What people said". The platform team keeps or removes it.
+model EventFeedbackReport {
+  id          String        @id @default(uuid())
+  feedbackId  String        @map("feedback_id")
+  feedback    EventFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  reporterId  String        @map("reporter_id")
+  reporter    User          @relation("EventFeedbackReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason      String        @db.VarChar(40)
+  details     String?       @db.VarChar(1000)
+  /// "kept" (the comment stays) or "removed" (taken down); null while waiting for the platform team.
+  outcome     String?       @db.VarChar(20)
+  resolvedAt  DateTime?     @map("resolved_at")
+  resolvedById String?      @map("resolved_by_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  @@unique([feedbackId, reporterId])
+  @@index([resolvedAt, createdAt])
+  @@map("event_feedback_reports")
 }
 
 /// "Notify me when sales open": a signed-in visitor asked for one email when an event's tickets go on sale.

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { activePreset, toggleDatePreset, type DatePreset } from "@/lib/eventDateFilters";
 
-// The date choices people reach for most, plus "Free". The full set and a custom range stay in the date menu.
+// The date choices people reach for most, plus "Free" and "Rated 4+". The full set and a custom range stay in the date menu.
 const QUICK_DATES: Array<{ key: DatePreset; label: string }> = [
   { key: "today", label: "Today" },
   { key: "weekend", label: "This weekend" },
@@ -12,12 +12,15 @@ interface QuickFiltersProps {
   dateFrom: string;
   dateTo: string;
   free: boolean;
+  /** Rated 4 stars or more: a past event by its own rating, an upcoming one by its organizer's. */
+  rated: boolean;
   onDates: (range: { dateFrom: string; dateTo: string }) => void;
   onFree: (free: boolean) => void;
+  onRated: (rated: boolean) => void;
 }
 
-/** One row of one-tap filters under the search: a date choice or "Free". Each shows as pressed and toggles off on a second tap. */
-export function QuickFilters({ dateFrom, dateTo, free, onDates, onFree }: QuickFiltersProps) {
+/** One row of one-tap filters under the search: a date choice, "Free" or "Rated 4+". Each shows as pressed and toggles off on a second tap. */
+export function QuickFilters({ dateFrom, dateTo, free, rated, onDates, onFree, onRated }: QuickFiltersProps) {
   const current = activePreset(dateFrom, dateTo);
   const chip = (pressed: boolean) =>
     cn(
@@ -39,6 +42,9 @@ export function QuickFilters({ dateFrom, dateTo, free, onDates, onFree }: QuickF
       ))}
       <button type="button" aria-pressed={free} className={chip(free)} onClick={() => onFree(!free)}>
         Free
+      </button>
+      <button type="button" aria-pressed={rated} className={chip(rated)} onClick={() => onRated(!rated)}>
+        Rated 4+
       </button>
     </div>
   );

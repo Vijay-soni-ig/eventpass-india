@@ -51,3 +51,14 @@ export function organizerRatingLabel(rating: { average: number; count: number; e
     spoken: `Rated ${base.average} out of 5 by ${rating.count.toLocaleString("en-IN")} ${rating.count === 1 ? "person" : "people"} who went${rating.events > 1 ? ` to ${rating.events} events` : ""}`,
   };
 }
+
+/** "4.6" and "organizer rating" for a card whose event is not rated itself, plus the spoken sentence. Null when there is none. */
+export function organizerCardRatingLabel(rating: { average: number; count: number; events: number } | null | undefined): { average: string; detail: string; spoken: string } | null {
+  const base = ratingLabel(rating);
+  if (!base || !rating) return null;
+  return {
+    average: base.average,
+    detail: "organizer rating",
+    spoken: `The organizer is rated ${base.average} out of 5 by ${rating.count.toLocaleString("en-IN")} ${rating.count === 1 ? "person" : "people"} who went to their events`,
+  };
+}

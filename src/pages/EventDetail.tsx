@@ -477,7 +477,7 @@ export default function EventDetail() {
           <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
             {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
             <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
-            <EventTestimonials testimonials={event.testimonials} />
+            <EventTestimonials testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />
 
             <div id="tickets" className="scroll-mt-44 empty:hidden">
             {showEventTickets && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}

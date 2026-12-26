@@ -9,7 +9,7 @@ export interface PublicEventFormat { id: string; name: string; slug: string; }
 /** A top-level category with its active genres (sub-categories). */
 export interface PublicEventCategory { id: string; name: string; slug: string; description: string | null; parentCategoryId: string | null; genres: PublicEventGenre[]; }
 
-export type PublicEventSort = "soonest" | "newest" | "title" | "price-low" | "price-high" | "popular";
+export type PublicEventSort = "soonest" | "newest" | "title" | "price-low" | "price-high" | "popular" | "rating";
 
 export interface PublicEventParams {
   q?: string; eventType?: string; exhibitorEligible?: boolean; categoryId?: string; genreId?: string; languageId?: string; formatId?: string; attendance?: "online" | "in_person"; city?: string; dateFrom?: string; dateTo?: string;
@@ -17,7 +17,9 @@ export interface PublicEventParams {
   state?: string; minPrice?: number; maxPrice?: number;
   /** "free": events with at least one free ticket type. (Not the stall price band above.) */
   price?: "free";
-  /** price-low / price-high follow the card's "From" price; popular: saves, tickets and registrations. */
+  /** "4": rated 4 stars or more (a past event by its own rating, an upcoming one by its organizer's). */
+  rated?: "4";
+  /** price-low / price-high follow the card's "From" price; popular: saves, tickets and registrations; rating: as rated above. */
   sort?: PublicEventSort; page?: number; limit?: number;
   /** "upcoming" (default) hides events that have finished; "past" lists them, most recent first. */
   when?: "upcoming" | "past";

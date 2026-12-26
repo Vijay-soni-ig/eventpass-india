@@ -33,6 +33,7 @@ import platformBroadcastsRouter from "./platformBroadcasts";
 import platformNotificationLogRouter from "./platformNotificationLog";
 import platformVenuesRouter from "./platformVenues";
 import platformSitePagesRouter from "./platformSitePages";
+import platformCommentReportsRouter from "./platformCommentReports";
 import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension, notifyOrganizerSuspension } from "../lib/organizerSuspension";
 
 const router = Router();
@@ -50,6 +51,7 @@ router.use(requireAuth, requirePlatformAdmin);
 router.use("/exhibitors", exhibitorKycReviewRouter);
 router.use("/events", platformEventCancellationRouter);
 router.use("/event-reviews", platformEventReviewsRouter);
+router.use("/comment-reports", platformCommentReportsRouter);
 router.use("/exhibitions", exhibitionModerationRouter);
 router.use("/plan-purchases", platformPlanPurchasesRouter);
 router.use("/reports", platformReportsRouter);
