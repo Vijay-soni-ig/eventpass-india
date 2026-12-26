@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import type { DrawnStallInput } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
-import { assignLabels, buildCandidates, cornersOf, countOverlapping, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
+import { assignLabels, buildCandidates, cornersOf, countOverlapping, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
 import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
@@ -37,6 +37,8 @@ type StallType = DrawnStallInput["stallType"];
 export interface ImportOptions {
   /** The plan picture, when the organizer also wants it as the plan background. */
   background?: File;
+  /** Metres per canvas unit, when the file states its units and the plan has no scale yet. */
+  scaleMetresPerUnit?: number;
 }
 
 interface ImportVectorDialogProps {
@@ -54,6 +56,8 @@ interface ImportVectorDialogProps {
   canSetBackground?: boolean;
   /** The plan already has a background, which using the picture would replace. */
   hasBackground?: boolean;
+  /** The plan has no scale yet, so one stated by the file may be saved. */
+  needsScale?: boolean;
   onSubmit: (stalls: DrawnStallInput[], options: ImportOptions) => void;
 }
 
@@ -64,7 +68,7 @@ const PDF_LABELLED_ENOUGH = 0.5;
 /** The server takes background pictures up to this size. */
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = NO_OBSTACLES, elementBoxes = NO_OBSTACLES, canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, needsScale = false, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -148,6 +152,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   );
   const placement = fitFree ? freePlacement : null;
   const placedStalls = useMemo(() => (placement ? fitted.stalls.map((s) => placeBox(s, placement)) : fitted.stalls), [fitted.stalls, placement]);
+  // Stalls already on the plan may be drawn at another scale, so the file only speaks for a plan without any.
+  const planScale = needsScale && sizeIsFromFile && existingBoxes.length === 0 ? planScaleFromImport(unitScale, fitted.scale * (placement?.scale ?? 1)) : undefined;
   // The background always fills the canvas, so it only lines up with stalls that were not shrunk into the free area.
   const picture = canSetBackground ? parsedMeta.imageFile : undefined;
   const backgroundBlock = !picture
@@ -313,7 +319,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
         height: r.height,
         rotation: r.rotation,
       })),
-      { background: useAsBackground && picture && !backgroundBlock ? picture : undefined }
+      { background: useAsBackground && picture && !backgroundBlock ? picture : undefined, scaleMetresPerUnit: planScale }
     );
   }
 
@@ -436,6 +442,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                         ? `Each stall gets its own size from the drawing, for example ${Array.from(sizes.values())[0]}.`
                         : "Enter the shorter side of a typical stall in metres (3) to size every stall from the drawing, or one size for all of them (3x3 m)."}
                     {sizeIsFromFile && " This size comes from the units stated in the file; change it if the plan is not drawn to scale."}
+                    {planScale !== undefined && " The plan's scale is set from them too."}
                   </p>
                 </div>
               </div>
