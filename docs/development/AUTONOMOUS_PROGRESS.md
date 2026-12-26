@@ -27,7 +27,8 @@ Make the exhibition floor plan an experience nobody else offers, built only from
 | #1568 | merged | e2e: the import-sheet test no longer re-measures the buttons after its poll (timing flake seen on #1567) |
 | #1569 | merged | Live map follow-up: in "Visitor activity" the map stays plain with "Loading visitor activity..." until the first scans arrive (it showed "no scans" grey), and a failed load is said once, above the map; a failed refresh keeps the last scans and says so |
 | #1570 | merged | e2e: organizer live map visitor activity (loading state, busiest and quiet lists) |
-| (this PR) | open | 500-stall smoothness test and two fixes it found: the walking-distance maths behind "Stand in your stall" and the stall Location section is about 5× faster (identical results), and rebuilding the 3D hall (selecting a stall, filters, replay steps, live refreshes) no longer recompiles its shaders each time |
+| #1571 | merged | 500-stall smoothness test and two fixes it found: the walking-distance maths behind "Stand in your stall" and the stall Location section is about 5× faster (identical results), and rebuilding the 3D hall (selecting a stall, filters, replay steps, live refreshes) no longer recompiles its shaders each time |
+| (this PR) | open | Stall insights in a Web Worker: the walk analysis behind the stall details' Location section and "Stand in your stall" runs off the page (one shared worker, results kept per plan, falls back to the page where workers are unavailable). The Location section shows "Loading location..." for the moment it takes |
 
 ## Decisions
 - Plain three.js with named imports, no react-three-fiber: r3f imports the whole three namespace (860 KB chunk vs 497 KB for the engine alone).
