@@ -9,6 +9,11 @@ export function getPublicEventPath(eventId: string): string {
   return `${EVENT_PATH_PREFIX}/${encodeURIComponent(normalizedId)}`;
 }
 
+/** The event page with its hall map open on one stall: the link an exhibitor shares and their postcard's QR code opens. */
+export function getStallPath(eventId: string, stallId: string): string {
+  return `${getPublicEventPath(eventId)}?stall=${encodeURIComponent(stallId)}`;
+}
+
 export function getPublicEventUrl(eventId: string): string {
   return getPublicEventPath(eventId);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Download, Share2 } from "lucide-react";
+import { Copy, Download, Share2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { drawPostcard, POSTCARD_HEIGHT, POSTCARD_WIDTH, postcardFile, type PostcardText } from "@/components/floorplan/postcard";
@@ -19,6 +20,8 @@ export function StallPostcardDialog({
   onOpenChange,
   capture,
   text,
+  link,
+  qrUrl,
   logoUrl,
   accent,
   fileName,
@@ -27,6 +30,10 @@ export function StallPostcardDialog({
   onOpenChange: (open: boolean) => void;
   capture: Capture | null;
   text: PostcardText;
+  /** The public link that opens the hall map on this stall; null when the event has no page. */
+  link: string | null;
+  /** The same link as a QR code picture. */
+  qrUrl: string | null;
   logoUrl: string | null;
   accent: string | null;
   fileName: string;
@@ -42,7 +49,7 @@ export function StallPostcardDialog({
     if (!capture) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      drawPostcard(capture, text, logoUrl, accent)
+      drawPostcard(capture, text, logoUrl, accent, qrUrl)
         .then((canvas) => postcardFile(canvas, fileName))
         .then((made) => {
           if (cancelled) return;
@@ -75,9 +82,18 @@ export function StallPostcardDialog({
   const share = async () => {
     if (!file) return;
     try {
-      await navigator.share({ files: [file], title: text.name, text: `${text.where} · ${text.when}` });
+      await navigator.share({ files: [file], title: text.name, text: [`${text.where} · ${text.when}`, link].filter(Boolean).join("\n") });
     } catch {
       // The person closed the share sheet; nothing to do.
+    }
+  };
+  const copyLink = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Stall link copied");
+    } catch {
+      toast.error("Could not copy the link");
     }
   };
   const download = () => {
@@ -113,6 +129,12 @@ export function StallPostcardDialog({
               <Button variant="outline" className="gap-2" onClick={() => void share()}>
                 <Share2 className="h-4 w-4" aria-hidden="true" />
                 Share
+              </Button>
+            )}
+            {link && (
+              <Button variant="outline" className="gap-2" onClick={() => void copyLink()}>
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                Copy stall link
               </Button>
             )}
           </div>

@@ -103,7 +103,7 @@ export function ParticipationStallMap({
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}
             brand={brand}
-            event={participation.exhibition ? { name: participation.exhibition.name, startDate: participation.exhibition.startDate, endDate: participation.exhibition.endDate } : null}
+            event={participation.exhibition ? { id: participation.exhibition.eventId, name: participation.exhibition.name, startDate: participation.exhibition.startDate, endDate: participation.exhibition.endDate } : null}
             waitlist={
               participation.status === "approved" && canManage
                 ? {

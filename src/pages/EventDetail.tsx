@@ -143,6 +143,13 @@ export default function EventDetail() {
     window.setTimeout(() => document.getElementById("hall-map")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
 
+  // A stall's own link (?stall=…, shared or scanned from an exhibitor's postcard) opens the map on it, once.
+  const linkedStall = searchParams.get("stall");
+  const linkedStallShown = mapShown && !!linkedStall && publishedFloorPlans.some((plan) => plan.objects.some((object) => object.stallId === linkedStall));
+  useEffect(() => {
+    if (linkedStallShown && linkedStall) findStallOnMap(linkedStall);
+  }, [linkedStallShown, linkedStall]);
+
   // Old links ended in /exhibit (or ?exhibit=1) to reach the exhibitor box; that is now its own page.
   const wantsExhibit = searchParams.has("exhibit");
 
@@ -261,13 +268,16 @@ export default function EventDetail() {
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
   const shareEvent = async () => {
-    const shareData = { title: event.title, text: `Check out ${event.title}`, url: window.location.href };
+    // The event is shared, not the stall this page may have been opened on.
+    const pageUrl = new URL(window.location.href);
+    pageUrl.searchParams.delete("stall");
+    const shareData = { title: event.title, text: `Check out ${event.title}`, url: pageUrl.toString() };
     try {
       if (navigator.share) {
         await navigator.share(shareData);
         setShareState("shared");
       } else {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(shareData.url);
         setShareState("copied");
       }
     } catch {
@@ -567,7 +577,7 @@ export default function EventDetail() {
                   />
                 </div>
                 <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId} focusToken={mapFocus?.token} visitor>
-                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor exhibitionId={linkedExhibitionId} />}
+                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor exhibitionId={linkedExhibitionId} eventId={event.id} />}
                 </HallPlans>
               </div>}
             </div>}

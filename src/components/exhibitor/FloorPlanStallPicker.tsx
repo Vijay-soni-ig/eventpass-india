@@ -26,6 +26,7 @@ import { FloorPlanViewControls } from "@/components/floorplan/FloorPlanViewContr
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
+import { getStallPath } from "@/lib/publicUrls";
 import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
 interface FloorPlanStallPickerProps {
@@ -49,7 +50,7 @@ interface FloorPlanStallPickerProps {
   /** The exhibitor's own branding, for "See it with my brand in 3D". */
   brand?: { name: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null } | null;
   /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. */
-  event?: { name: string; startDate: string | null; endDate: string | null } | null;
+  event?: { id: string | null; name: string; startDate: string | null; endDate: string | null } | null;
   /** When given, stalls reserved by someone else can be queued for. */
   waitlist?: {
     entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
@@ -449,6 +450,8 @@ export default function FloorPlanStallPicker({
             where: `Find us at ${floorPlan.name} · Stall ${myStall.code ?? myStall.id.slice(0, 6)}`,
             when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
           }}
+          link={event.id ? `${window.location.origin}${getStallPath(event.id, myStall.id)}` : null}
+          qrUrl={event.id ? `/api/public/events/${encodeURIComponent(event.id)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard` : null}
           logoUrl={brand.logoUrl ? resolveAssetUrl(brand.logoUrl) : null}
           accent={brand.primaryColor && /^#[0-9a-f]{6}$/i.test(brand.primaryColor) ? brand.primaryColor : null}
           fileName={`${(brand.name ?? "stall").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "stall"}-${(myStall.code ?? "stall").toLowerCase()}.png`}

@@ -7,6 +7,8 @@ export const POSTCARD_WIDTH = 1080;
 export const POSTCARD_HEIGHT = 1350;
 /** The hall picture's share of the card; the rest is the caption panel. */
 const PICTURE_HEIGHT = 900;
+/** Half the size the server draws the QR code at. */
+const QR_SIZE = 240;
 
 export interface PostcardText {
   /** The exhibitor's name. */
@@ -23,8 +25,8 @@ function themeColour(name: string): string {
   return value ? `hsl(${value})` : "transparent";
 }
 
-/** Loads a logo for drawing; null when it cannot be loaded or would block saving the picture (no CORS). */
-function loadLogo(url: string | null): Promise<HTMLImageElement | null> {
+/** Loads a logo or the QR code for drawing; null when it cannot be loaded or would block saving the picture (no CORS). */
+function loadPicture(url: string | null): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -61,13 +63,15 @@ export function wrapText(measure: (text: string) => number, text: string, width:
 
 /**
  * Draws the postcard. `capture` copies the 3D hall into the picture area; `accent` is the brand colour as a canvas
- * fill (the theme's primary when the exhibitor has none).
+ * fill (the theme's primary when the exhibitor has none). `qrUrl` is a QR code that opens the stall on the hall map;
+ * it is left off when there is none or it does not load (the event is not public yet).
  */
 export async function drawPostcard(
   capture: (ctx: CanvasRenderingContext2D, width: number, height: number) => void,
   text: PostcardText,
   logoUrl: string | null,
-  accent: string | null
+  accent: string | null,
+  qrUrl: string | null = null
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
   canvas.width = POSTCARD_WIDTH;
@@ -87,7 +91,7 @@ export async function drawPostcard(
 
   const pad = 64;
   let x = pad;
-  const logo = await loadLogo(logoUrl);
+  const logo = await loadPicture(logoUrl);
   if (logo) {
     const box = 144;
     const scale = Math.min(box / logo.naturalWidth, box / logo.naturalHeight);
@@ -96,7 +100,20 @@ export async function drawPostcard(
     ctx.drawImage(logo, pad + (box - w) / 2, PICTURE_HEIGHT + 64 + (box - h) / 2, w, h);
     x = pad + box + 40;
   }
-  const width = POSTCARD_WIDTH - x - pad;
+  const qr = await loadPicture(qrUrl);
+  if (qr) {
+    // Drawn at a whole fraction of its own size and never smoothed, so a phone can still read it.
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qr, POSTCARD_WIDTH - pad - QR_SIZE, PICTURE_HEIGHT + 64, QR_SIZE, QR_SIZE);
+    ctx.imageSmoothingEnabled = true;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = colours.line;
+    ctx.font = `400 28px ${font}`;
+    ctx.fillText("Scan to find us", POSTCARD_WIDTH - pad - QR_SIZE / 2, PICTURE_HEIGHT + 64 + QR_SIZE + 12);
+    ctx.textAlign = "left";
+  }
+  const width = POSTCARD_WIDTH - x - pad - (qr ? QR_SIZE + 40 : 0);
   ctx.textBaseline = "top";
   ctx.fillStyle = colours.title;
   ctx.font = `700 60px ${font}`;
