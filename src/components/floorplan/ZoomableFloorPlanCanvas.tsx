@@ -54,6 +54,8 @@ const MAX_ZOOM = 6;
 const ZOOM_STEP = 1.4;
 // Matches the p-4 padding around the canvas inside the scroll container.
 const PADDING = 32;
+// In the visitor's full-screen map (VisitorHallMap) the plan takes the window's height, less the controls above it.
+const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] group-data-[full=true]/map:min-h-64 md:group-data-[full=true]/map:h-[calc(100dvh-13rem)]";
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
@@ -260,7 +262,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         <div
           ref={frame3dRef}
           data-testid="floor-plan-3d"
-          className="relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30"
+          className={`relative h-[75vh] overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
           style={{ touchAction: "none" }}
         >
           <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
@@ -289,7 +291,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             changeZoom(1);
           }
         }}
-        className="bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={`bg-muted/30 rounded-xl border border-border overflow-auto max-w-full max-h-[75vh] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[full=true]/map:max-h-none ${FULL_SCREEN_HEIGHT}`}
         // touchAction: pinch is handled below, so the browser must not zoom the whole page.
         // contain: the canvas can be wider than the screen; it must scroll inside this box,
         // not widen a grid/flex parent (which would also make "fit" measure the wrong width).

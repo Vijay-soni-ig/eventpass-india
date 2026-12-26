@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Download, Play, Share2, Square } from 'lucide-react';
+import { Building2, Download, Play, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -80,6 +80,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
 
 export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -125,9 +126,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     }
   };
 
+  const closeDetails = (byKeyboard: boolean) => {
+    // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
+    const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[role="group"] [aria-pressed="true"]') : null;
+    setSelectedStall(null);
+    back?.focus({ preventScroll: true });
+  };
+
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
-    if (selectedStall) detailsRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    // In full screen they are already on top of the map.
+    const details = detailsRef.current;
+    if (selectedStall && !details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [selectedStall]);
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
@@ -176,7 +187,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
   return (
     <TooltipProvider>
-      <div className="space-y-6">
+      <div ref={rootRef} className="space-y-6">
         {!visitor && <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           {!hideTitle && <div>
             <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
@@ -266,6 +277,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <Tooltip key={object.id}>
                 <TooltipTrigger asChild>
                   <button
+                    data-stall-id={stall.id}
                     className={cn(
                       'absolute border-2 rounded-md flex items-center justify-center transition-colors',
                       visitor ? (stall.exhibitor ? VISITOR_STALL_CLASSES.occupied : VISITOR_STALL_CLASSES.empty) : pv ? pv.className : STATUS_STYLES[stall.status],
@@ -336,7 +348,9 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         />}
 
         {selectedStall && (
-          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2">
+          // In full screen the details stay on top of the map, at the bottom, instead of below it. From
+          // landscape phones up they take the left corner, clear of the zoom buttons and overview on the right.
+          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2 group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm">
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
@@ -353,7 +367,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
               </div>
               <div className="text-right">
-                {visitor ? null : selectedStall.status === 'available' ? (
+                {visitor ? (
+                  <Button type="button" size="icon" variant="ghost" className="-mr-2 -mt-2" aria-label="Close stall details" onClick={(e) => closeDetails(e.detail === 0)}>
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                ) : selectedStall.status === 'available' ? (
                   <>
                     <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
                     <p className="text-xs text-muted-foreground">per event</p>
@@ -365,11 +383,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             </div>
 
             {visitor && selectedStall.exhibitor && (
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <div className="mt-4 flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row">
               {routeKey && <Button
                 type="button"
                 variant="outline"
-                className="w-full sm:flex-1"
+                className="w-full px-2 group-data-[full=true]/map:flex-1 sm:flex-1"
                 aria-pressed={routeIds.includes(selectedStall.id)}
                 disabled={!routeIds.includes(selectedStall.id) && routeIds.length >= MAX_ROUTE_STOPS}
                 onClick={() => toggleRouteStop(routeKey, selectedStall.id)}
@@ -381,7 +399,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     : "Add to my route"}
               </Button>}
               {eventId && (
-                <Button type="button" variant="outline" className="w-full gap-2 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
+                <Button type="button" variant="outline" className="w-full gap-2 px-2 group-data-[full=true]/map:flex-1 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
                   <Share2 className="h-4 w-4" aria-hidden="true" />
                   Share this stall
                 </Button>

@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
@@ -29,9 +28,7 @@ import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
-import { HallPlans } from "@/components/floorplan/HallPlans";
-import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
-import PublishedFloorPlan from "@/components/PublishedFloorPlan";
+import { VisitorHallMap } from "@/components/floorplan/VisitorHallMap";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
 import { EventMoreLikeThis } from "@/components/events/EventMoreLikeThis";
@@ -125,7 +122,6 @@ export default function EventDetail() {
   const sessionsQuery = usePublicEventSessions(id, sessionsEnabled);
   const schedule = useMemo(() => mergeSchedule(exhibition?.schedules ?? [], sessionsQuery.data?.sessions ?? []), [exhibition?.schedules, sessionsQuery.data]);
   const publishedFloorPlans = floorPlansQuery.data ?? [];
-  const hallOptions = useMemo(() => hallSearchOptions(floorPlansQuery.data ?? []), [floorPlansQuery.data]);
   // A signed-in visitor's "My route" follows them to their phone; only events with a hall map have one.
   useMyRouteSync(publishedFloorPlans.length > 0 ? linkedExhibitionId : null);
   // "My route" on a ticket links to #hall-map; the map arrives after the page, so scroll once it is there.
@@ -569,28 +565,7 @@ export default function EventDetail() {
             {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 space-y-4 empty:hidden">
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
-              {hasExhibitorOnMap && <div id="hall-map" className="min-w-0 scroll-mt-44 space-y-4 rounded-xl border bg-card p-4 md:p-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h3 className="text-xl font-semibold text-foreground">Hall map</h3>
-                    <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.</p>
-                  </div>
-                  {/* A jump, not a choice that is kept: it opens the right hall and flies to the stall, in 2D or 3D. */}
-                  <SearchableSelect
-                    value=""
-                    onValueChange={findStallOnMap}
-                    options={hallOptions}
-                    aria-label="Find a company, product or stall on the map"
-                    placeholder="Find a company, product or stall"
-                    searchPlaceholder="Company, product or stall number"
-                    emptyText="No exhibitor, product or stall like that."
-                    className="sm:w-72"
-                  />
-                </div>
-                <HallPlans floorPlans={publishedFloorPlans} focusStallId={mapFocus?.stallId} focusToken={mapFocus?.token} visitor>
-                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={mapFocus} visitor exhibitionId={linkedExhibitionId} eventId={event.id} />}
-                </HallPlans>
-              </div>}
+              {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} />}
             </div>}
 
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
