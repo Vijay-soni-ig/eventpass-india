@@ -157,3 +157,71 @@ test("undo-draw-stalls validates the request and needs a signed-in organizer", a
   const anonymous = await fetch(`${baseUrl}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedVersion: ctx.version, stallIds: ["00000000-0000-4000-8000-000000000000"] }) });
   assert.equal(anonymous.status, 401);
 });
+
+const post = (ctx: { base: string; token: string }, path: string, body: unknown) => jsonRequest(`${ctx.base}/${path}`, ctx.token, { method: "POST", body: JSON.stringify(body) });
+const at = (stallId: string, x: number, y: number) => ({ stallId, x, y, width: 50, height: 30, rotation: 0 });
+const positions = async (planId: string) =>
+  Object.fromEntries((await prisma.floorPlanObject.findMany({ where: { floorPlanId: planId } })).map((o) => [o.stallId, [Number(o.x), Number(o.y), Number(o.width), Number(o.height)]]));
+
+test("draw-stalls places and moves existing stalls without touching them, and undo reverses exactly that", async () => {
+  const ctx = await setup("reuse-ok", 7);
+  const first = await draw(ctx, ctx.planId, ctx.version, ["R1"]);
+  const [onPlan] = first.stallIds;
+  const unplaced = await prisma.stall.create({ data: { exhibitionId: ctx.exhibitionId, code: "R2", stallType: "premium", price: 9000, size: "4x4 m", status: "sold" } });
+
+  const res = await post(ctx, `${ctx.planId}/draw-stalls`, { expectedVersion: first.version, stalls: [stall("R3", 5)], placeExisting: [at(onPlan, 300, 200), at(unplaced.id, 400, 200)] });
+  assert.equal(res.status, 201, await res.clone().text());
+  const done = await res.json();
+  assert.equal(done.created, 1);
+  assert.equal(done.version, first.version + 1);
+  assert.deepEqual(done.placedStallIds, [unplaced.id]);
+  assert.deepEqual(done.moved, [{ stallId: onPlan, x: 10, y: 10, width: 60, height: 40, rotation: 0 }]);
+  const now = await positions(ctx.planId);
+  assert.deepEqual(now[onPlan], [300, 200, 50, 30]);
+  assert.deepEqual(now[unplaced.id], [400, 200, 50, 30]);
+  const kept = await prisma.stall.findUniqueOrThrow({ where: { id: unplaced.id } });
+  assert.deepEqual([kept.code, kept.stallType, Number(kept.price), kept.size, kept.status], ["R2", "premium", 9000, "4x4 m", "sold"]);
+
+  // Undo works even though R2 is sold, because it is only taken off the plan.
+  const undone = await post(ctx, `${ctx.planId}/undo-draw-stalls`, { expectedVersion: done.version, stallIds: done.stallIds, unplaceStallIds: done.placedStallIds, restore: done.moved });
+  assert.equal(undone.status, 200, await undone.clone().text());
+  assert.deepEqual(await undone.json(), { removed: 1, unplaced: 1, restored: 1, version: done.version + 1 });
+  assert.deepEqual(await positions(ctx.planId), { [onPlan]: [10, 10, 60, 40] });
+  assert.equal(await prisma.stall.count({ where: { id: { in: [onPlan, unplaced.id] } } }), 2);
+  assert.equal(await prisma.stall.count({ where: { id: { in: done.stallIds } } }), 0);
+});
+
+test("draw-stalls can place existing stalls alone, but not another exhibition's, another hall's, or one twice", async () => {
+  const ctx = await setup("reuse-guards", 8);
+  const own = await prisma.stall.create({ data: { exhibitionId: ctx.exhibitionId, code: "G1", price: 100 } });
+  const other = await setup("reuse-foreign", 9);
+  const foreign = await prisma.stall.create({ data: { exhibitionId: other.exhibitionId, code: "G2", price: 100 } });
+  const place = (items: unknown[], version = ctx.version) => post(ctx, `${ctx.planId}/draw-stalls`, { expectedVersion: version, placeExisting: items });
+
+  assert.equal((await place([])).status, 400);
+  assert.equal((await place([at(own.id, 0, 0), at(own.id, 100, 0)])).status, 400);
+  assert.equal((await place([at(own.id, 990, 0)])).status, 400, "outside the canvas");
+  const stolen = await place([at(own.id, 0, 0), at(foreign.id, 100, 0)]);
+  assert.equal(stolen.status, 409);
+  assert.equal((await stolen.json()).code, "PLACE_STALLS_CHANGED");
+
+  const hallRes = await jsonRequest(ctx.base.replace(/floor-plan-layouts$/, "halls"), ctx.token, { method: "POST", body: JSON.stringify({ name: "Hall B" }) });
+  const hallId = ((await hallRes.json()) as { hall: { id: string } }).hall.id;
+  const planB = (await (await post(ctx, "", { hallId, name: "B", canvasWidth: 1000, canvasHeight: 700 })).json()).floorPlan as { id: string; version: number };
+  const there = await draw(ctx, planB.id, planB.version, ["G3"]);
+  const elsewhere = await place([at(own.id, 0, 0), at(there.stallIds[0], 100, 0)]);
+  assert.equal(elsewhere.status, 409);
+  assert.equal((await elsewhere.json()).code, "STALL_IN_OTHER_HALL");
+  assert.deepEqual(await positions(ctx.planId), {}, "nothing was placed by the refused calls");
+
+  const ok = await place([at(own.id, 0, 0)]);
+  assert.equal(ok.status, 201, await ok.clone().text());
+  const body = await ok.json();
+  assert.equal(body.created, 0);
+  assert.deepEqual(body.placedStallIds, [own.id]);
+
+  // Undo refuses, and changes nothing, when a listed stall is not on the plan.
+  const bad = await post(ctx, `${ctx.planId}/undo-draw-stalls`, { expectedVersion: body.version, unplaceStallIds: [own.id, there.stallIds[0]] });
+  assert.equal(bad.status, 409);
+  assert.deepEqual(Object.keys(await positions(ctx.planId)), [own.id]);
+});

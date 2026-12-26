@@ -92,11 +92,11 @@ export default function FloorPlan() {
 
   // A stall can sit in only one hall, so stalls other halls already hold are not offered here.
   const stallsElsewhere = useMemo(() => {
-    const ids = new Set<string>();
+    const hallOf = new Map<string, string>();
     for (const hall of halls ?? []) {
-      if (hall.id !== selectedHall?.id) for (const id of hall.stallIds) ids.add(id);
+      if (hall.id !== selectedHall?.id) for (const id of hall.stallIds) hallOf.set(id, hall.name);
     }
-    return ids;
+    return hallOf;
   }, [halls, selectedHall?.id]);
   const hallStalls = stalls.filter((stall) => !stallsElsewhere.has(stall.id));
   const allStallCodes = stalls.map((stall) => stall.code).filter((code): code is string => !!code);
@@ -241,7 +241,7 @@ export default function FloorPlan() {
           hallId={selectedHall?.id}
           stalls={hallStalls}
           allStallCodes={allStallCodes}
-          stallsInOtherHalls={stalls.length - hallStalls.length}
+          stallsElsewhere={stalls.filter((stall) => stallsElsewhere.has(stall.id)).map((stall) => ({ code: stall.code, hall: stallsElsewhere.get(stall.id)! }))}
           canEdit={canEdit}
           canManageStalls={canManageStalls}
           onReplaceBackground={canManageStalls ? handleFloorPlanUpload : undefined}
