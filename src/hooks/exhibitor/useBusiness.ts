@@ -44,7 +44,8 @@ export function useUpdateBusiness() {
   return useMutation({
     mutationFn: (data: Partial<Business>) => api.put<{ business: Business }>("/api/business", data).then((r) => r.business),
     // The business list carries the name (business switcher, "Apply as"), and a first save may create the business.
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); queryClient.invalidateQueries({ queryKey: ["my-exhibitor-businesses"] }); },
+    // The saved business goes straight into the cache, so a form does not show the old values until the refetch.
+    onSuccess: (business) => { queryClient.setQueryData(["business", business.id], business); queryClient.invalidateQueries({ queryKey: ["business"] }); queryClient.invalidateQueries({ queryKey: ["onboarding"] }); queryClient.invalidateQueries({ queryKey: ["my-exhibitor-businesses"] }); },
   });
 }
 

@@ -39,6 +39,16 @@ test("exhibitor directory: opt-in, verified only, brand fields only, upcoming ev
   const saved = await fetch(`${baseUrl}/api/business`, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ directoryListed: true, directoryTagline: "Handmade furniture", directoryCity: "Ahmedabad" }) });
   assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
 
+  // What they exhibit is saved tidied, refused when too long, cleared when empty, and searchable.
+  const saveProducts = (products: string) => fetch(`${baseUrl}/api/business`, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ products }) });
+  const tooMany = await saveProducts("a,b,c,d,e,f,g,h,i");
+  assert.equal(tooMany.status, 400);
+  assert.equal(((await tooMany.json()) as { error: string }).error, "List up to 8 products");
+  const products = async (res: Response) => ((await res.json()) as { business: { products: string | null } }).business.products;
+  assert.equal(await products(await saveProducts("")), null);
+  assert.equal(await products(await saveProducts(" Oak tables,, oak TABLES , Chairs")), "Oak tables, Chairs");
+  assert.ok((await list("?q=oak%20tab")).businesses.some((b) => b.id === business.id), "found by product");
+
   const found = (await list(`?q=${encodeURIComponent("dir-ex")}`)).businesses;
   assert.equal(found.length, 1, "found by name");
   const raw = JSON.stringify(found[0]);

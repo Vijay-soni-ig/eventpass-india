@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
+import { tidyProducts } from "../src/lib/exhibitorProducts";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, applyAsExhibitor, approveParticipation, createStall, cleanupOrganizers } from "./helpers/entitlementFixtures";
 
@@ -82,4 +83,35 @@ test("public directory: search by company, stall codes, and exhibitor names on t
   assert.equal(byStall.get(stallIds[1])?.exhibitor, undefined, "a pending exhibitor is not named");
   assert.equal(byStall.get(stallIds[2])?.exhibitor, undefined);
   assert.ok(!JSON.stringify(pub).includes("Quiet Pending Co"));
+
+  // The stall card: verified and products for everyone; line, website and profile only for a business in the public directory.
+  const { exhibitorBusinessId } = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: confirmed.participationId } });
+  await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { products: "Robot arms, Sensors", kycStatus: "verified", kycWorkflowStatus: "verified", directoryListed: false, directoryTagline: "Robots that help", website: "https://zenith.example", gst: "27AAPFU0939F1ZV", address: "Secret street 1" } });
+  const onMap = async () => {
+    const body = (await (await fetch(`${baseUrl}/api/public/exhibitions/${firstExhibitionId}/floor-plans`)).json()) as { floorPlans: Array<{ objects: Array<{ stallId: string; stall: { exhibitor?: Record<string, unknown> } }> }> };
+    return body.floorPlans[0].objects.find((o) => o.stallId === stallIds[0])?.stall.exhibitor;
+  };
+  assert.deepEqual(await onMap(), { name: "Zenith Robotics", logoUrl: null, verified: true, products: "Robot arms, Sensors" }, "not in the directory: nothing more");
+  await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { directoryListed: true } });
+  assert.deepEqual((await onMap())?.directory, { id: exhibitorBusinessId, tagline: "Robots that help", website: "https://zenith.example" });
+  await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { suspended: true } });
+  assert.deepEqual(await onMap(), { name: "Zenith Robotics", logoUrl: null, verified: false, products: null }, "suspended: only the name stays");
+  const listed = (await (await fetch(`${baseUrl}/api/public/exhibitions/${firstExhibitionId}/exhibitors`)).json()) as { exhibitors: Array<{ business: Record<string, unknown> }> };
+  assert.equal(listed.exhibitors[0].business.products, null);
+  assert.equal(listed.exhibitors[0].business.kycStatus, "pending");
+  assert.ok(!("suspended" in listed.exhibitors[0].business), "why is not public");
+  await prisma.exhibitorBusiness.update({ where: { id: exhibitorBusinessId }, data: { suspended: false } });
+
+  // The exhibitor list is searchable by product too.
+  const byProduct = (await (await fetch(`${baseUrl}/api/public/exhibitions/${firstExhibitionId}/exhibitors?q=sensor`)).json()) as { total: number };
+  assert.equal(byProduct.total, 1);
+});
+
+test("what a business exhibits is tidied when saved, and limited", async () => {
+  assert.deepEqual(tidyProducts("  LED   lighting ,solar panels;, led lighting\nBatteries"), { products: "LED lighting, solar panels, Batteries" });
+  assert.deepEqual(tidyProducts(" , "), { products: null });
+  assert.ok("error" in tidyProducts("a,b,c,d,e,f,g,h,i"), "more than eight");
+  assert.ok("error" in tidyProducts("x".repeat(41)), "one too long");
+  const longest = tidyProducts(Array.from({ length: 8 }, (_, i) => String(i).repeat(40)).join(","));
+  assert.ok("products" in longest && longest.products!.length <= 400, "the longest list fits the column");
 });

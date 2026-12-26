@@ -45,11 +45,12 @@ const ExhibitorProfile = () => {
               ) : (
                 <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Building2 className="h-8 w-8" aria-hidden="true" /></div>
               )}
-              <div>
+              <div className="min-w-0">
                 <h1 className="font-display text-2xl font-semibold">{b.companyName}</h1>
                 {b.featured && <span className="mt-1 inline-block rounded-full border border-warning/40 px-2 py-0.5 text-xs font-semibold text-warning-ink">Featured</span>}
                 {b.businessType && <p className="text-muted-foreground">{b.businessType}</p>}
                 {b.directoryTagline && <p className="mt-2">{b.directoryTagline}</p>}
+                {b.products && <p className="mt-2 break-words text-sm"><span className="text-muted-foreground">Exhibits: </span>{b.products}</p>}
                 <p className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   {b.directoryCity && <span className="flex items-center gap-1"><MapPin className="h-4 w-4" aria-hidden="true" />{b.directoryCity}</span>}
                   {b.website && <a href={b.website} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-1 hover:text-primary"><Globe className="h-4 w-4" aria-hidden="true" />Website</a>}

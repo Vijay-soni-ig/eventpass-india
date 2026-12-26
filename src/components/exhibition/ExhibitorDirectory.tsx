@@ -82,7 +82,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search exhibitors by name or category..."
+            placeholder="Search exhibitors by name or product..."
             aria-label="Search exhibitors"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -116,7 +116,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
                           <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" aria-label="Verified exhibitor" />
                         )}
                       </p>
-                      {exhibitor.business.businessType && <p className="truncate text-sm text-muted-foreground">{exhibitor.business.businessType}</p>}
+                      {exhibitor.business.products ? <p className="line-clamp-2 break-words text-sm text-muted-foreground">{exhibitor.business.products}</p> : exhibitor.business.businessType && <p className="truncate text-sm text-muted-foreground">{exhibitor.business.businessType}</p>}
                     </div>
                   </div>
                   {(exhibitor.boothNumber || stalls.length > 0) && (

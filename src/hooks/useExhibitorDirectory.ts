@@ -9,6 +9,8 @@ export interface DirectoryBusiness {
   businessType: string | null;
   directoryTagline: string | null;
   directoryCity: string | null;
+  /** What they exhibit, comma separated. */
+  products?: string | null;
   /** A paid Featured spot is running for this business. */
   featured?: boolean;
 }

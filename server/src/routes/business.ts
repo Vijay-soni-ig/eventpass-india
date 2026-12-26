@@ -10,6 +10,7 @@ import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatfo
 import { can, exhibitorCan } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
 import { resolveActiveBusinessSelection } from "../lib/exhibitorBusinessSelection";
+import { productsSchema } from "../lib/exhibitorProducts";
 import { httpUrlOrEmpty } from "../lib/httpUrl";
 import { isValidGstin, panFromGstin } from "../lib/gstin";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
@@ -183,6 +184,8 @@ const upsertSchema = z.object({
   directoryListed: z.boolean().optional(),
   directoryTagline: z.string().trim().max(160).optional(),
   directoryCity: z.string().trim().max(120).optional(),
+  // What the business exhibits, comma separated; shown to visitors on hall maps and in exhibitor lists.
+  products: productsSchema.optional(),
 });
 
 router.put("/", eventMutationRateLimit, async (req, res) => {

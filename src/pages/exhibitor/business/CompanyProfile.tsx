@@ -37,6 +37,7 @@ export default function CompanyProfile() {
     gst: "",
     pan: "",
     website: "",
+    products: "",
   });
 
   useEffect(() => {
@@ -55,9 +56,13 @@ export default function CompanyProfile() {
         gst: business.gst ?? "",
         pan: business.pan ?? "",
         website: business.website ?? "",
+        products: business.products ?? "",
       });
     }
   }, [business, isDirty]);
+
+  const latestForm = useRef(formData);
+  latestForm.current = formData;
 
   const items = [
     { label: "Company name", done: !!formData.companyName.trim() },
@@ -87,7 +92,8 @@ export default function CompanyProfile() {
 
     updateBusiness.mutate(formData, {
       onSuccess: () => {
-        setIsDirty(false);
+        // Anything typed while it was saving is kept, not replaced by what was saved.
+        if (latestForm.current === formData) setIsDirty(false);
         toast.success("Profile updated successfully");
       },
       onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update profile"),
@@ -230,6 +236,19 @@ export default function CompanyProfile() {
           </div>
 
           <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="products">What you exhibit</Label>
+            <Input
+              id="products"
+              value={formData.products}
+              maxLength={400}
+              placeholder="e.g. LED lighting, Solar panels, Batteries"
+              aria-describedby="products-hint"
+              onChange={(e) => { setIsDirty(true); setFormData((prev) => ({ ...prev, products: e.target.value })); }}
+            />
+            <p id="products-hint" className="text-sm text-muted-foreground">Up to 8, with a comma between them. Visitors see this at events where you are confirmed, and can find your stall by it.</p>
+          </div>
+
+          <div className="space-y-2 md:col-span-2">
             <Label htmlFor="website">Website</Label>
             <Input
               id="website"
@@ -296,6 +315,7 @@ export default function CompanyProfile() {
               gst: business?.gst ?? "",
               pan: business?.pan ?? "",
               website: business?.website ?? "",
+              products: business?.products ?? "",
             });
           }}
         >

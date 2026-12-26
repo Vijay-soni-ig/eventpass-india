@@ -18,6 +18,7 @@ const PUBLIC_SELECT = {
   businessType: true,
   directoryTagline: true,
   directoryCity: true,
+  products: true,
 } as const;
 
 /** Prisma filter for businesses that may be shown. */
@@ -41,7 +42,7 @@ router.get("/exhibitor-directory", publicSearchRateLimit, async (req, res) => {
   const { q, city, page, limit } = parsed.data;
   const where: Prisma.ExhibitorBusinessWhereInput = {
     ...listedBusinessWhere,
-    ...(q ? { OR: [{ companyName: { contains: q, mode: "insensitive" } }, { businessType: { contains: q, mode: "insensitive" } }, { directoryTagline: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(q ? { OR: [{ companyName: { contains: q, mode: "insensitive" } }, { businessType: { contains: q, mode: "insensitive" } }, { directoryTagline: { contains: q, mode: "insensitive" } }, { products: { contains: q, mode: "insensitive" } }] } : {}),
     ...(city ? { directoryCity: { equals: city, mode: "insensitive" } } : {}),
   };
   // Featured exhibitors come first on the first page (a few at most); they are taken out of the normal order so none repeats.

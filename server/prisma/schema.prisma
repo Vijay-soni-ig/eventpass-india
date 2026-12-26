@@ -1092,6 +1092,8 @@ model ExhibitorBusiness {
   directoryListed     Boolean                       @default(false)
   directoryTagline    String?                       @db.VarChar(160)
   directoryCity       String?                       @db.VarChar(120)
+  /// What the business exhibits, comma separated (see exhibitorProducts.ts). Public: hall maps and exhibitor lists.
+  products            String?                       @db.VarChar(400)
 
   @@index([kycWorkflowStatus])
   @@index([directoryListed])

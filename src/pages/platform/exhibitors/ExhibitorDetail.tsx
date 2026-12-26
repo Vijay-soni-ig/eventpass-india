@@ -61,7 +61,7 @@ function EditExhibitorDialog({
   open,
   onOpenChange,
 }: {
-  exhibitor: { id: string; companyName: string | null; businessType: string | null; address: string | null; gst: string | null; pan: string | null; website: string | null };
+  exhibitor: { id: string; companyName: string | null; businessType: string | null; address: string | null; gst: string | null; pan: string | null; website: string | null; products?: string | null };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -73,6 +73,7 @@ function EditExhibitorDialog({
     gst: exhibitor.gst ?? "",
     pan: exhibitor.pan ?? "",
     website: exhibitor.website ?? "",
+    products: exhibitor.products ?? "",
   });
 
   const handleSave = () => {
@@ -108,6 +109,10 @@ function EditExhibitorDialog({
               <Label className="text-xs">Website</Label>
               <Input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
             </div>
+          </div>
+          <div>
+            <Label htmlFor="exhibitor-products" className="text-xs">What they exhibit (visitors see this)</Label>
+            <Input id="exhibitor-products" value={form.products} maxLength={400} onChange={(e) => setForm({ ...form, products: e.target.value })} />
           </div>
           <div>
             <Label className="text-xs">Address</Label>
@@ -256,6 +261,10 @@ export default function PlatformExhibitorDetail() {
               <div>
                 <p className="text-xs text-muted-foreground">Website</p>
                 <p>{exhibitor.website ?? "—"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">What they exhibit</p>
+                <p className="break-words">{exhibitor.products ?? "—"}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Owner</p>

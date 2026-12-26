@@ -2,8 +2,8 @@ import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import type { SearchableOption } from "@/lib/searchOptions";
 
 /**
- * What a visitor can look for on the hall map: every stall with an exhibitor, in every hall, by company name or stall
- * number. Companies are in name order; one with several stalls is listed once per stall, so each can be opened.
+ * What a visitor can look for on the hall map: every stall with an exhibitor, in every hall, by company name, what they
+ * exhibit or stall number. Companies are in name order; one with several stalls is listed once per stall, so each can be opened.
  */
 export function hallSearchOptions(floorPlans: PublicFloorPlan[]): SearchableOption[] {
   const severalHalls = floorPlans.length > 1;
@@ -18,6 +18,7 @@ export function hallSearchOptions(floorPlans: PublicFloorPlan[]): SearchableOpti
           label: stall.exhibitor.name,
           // The number as printed and without its dash, as people type both "A-12" and "A12".
           keywords: stall.code ? [stall.code, stall.code.replace(/[^\p{L}\p{N}]+/gu, "")] : [],
+          related: stall.exhibitor.products?.split(",") ?? [],
           hint: [stall.code, hall].filter(Boolean).join(" · ") || undefined,
         }];
       })
