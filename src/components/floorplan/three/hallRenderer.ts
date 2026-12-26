@@ -31,7 +31,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
-import { atlasCount, cellAt, drawAtlases, type LabelSpec } from "./labelAtlas";
+import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
 import type { RGB } from "./themeColours";
 
 /**
@@ -344,6 +344,13 @@ export class HallRenderer {
   private routeMesh: Mesh | null = null;
   private readonly routeMaterial = new MeshBasicMaterial({ toneMapped: false, side: DoubleSide });
   /**
+   * Two specks under the floor, drawn in every frame from the first: one in the route's material, one like a stall's
+   * outline. A graphics driver may only finish a shader the first time something is drawn with it, which made the
+   * first route or outline hold the page for up to half a second on a big hall; drawn while the hall opens, those
+   * shaders are ready (and stay ready) before anyone asks for them.
+   */
+  private readonly shaderKeepers = new Group();
+  /**
    * Meshes replaced by a rebuild, freed only after the next frame is drawn. Freeing them first would let three.js
    * drop the compiled shaders the new meshes need (when no material uses a program any more it is deleted), so every
    * rebuild — a selected stall, a filter, a replay step, a live refresh — compiled them all again: about a third of a
@@ -351,7 +358,11 @@ export class HallRenderer {
    */
   private retired: Object3D[] = [];
   private backgroundKey = "";
-  private labelsKey = "";
+  /** Where the boards are (and the font and back colour): when it is unchanged, only changed boards are redrawn. */
+  private labelsLayoutKey = "";
+  private labelKeys: string[] = [];
+  private labelAtlases: DrawnAtlases | null = null;
+  private labelTextures: Texture[] = [];
   private cancelLabels: (() => void) | null = null;
   private pickables: Array<{ mesh: InstancedMesh; owners: number[] }> = [];
   private data: HallData | null = null;
@@ -372,7 +383,14 @@ export class HallRenderer {
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(this.renderer.domElement);
 
-    this.world.add(this.hemisphere, this.statics, this.boothsGroup, this.rising);
+    const speck = new BoxGeometry(0.001, 0.001, 0.001);
+    for (const material of [this.routeMaterial, new MeshBasicMaterial({ toneMapped: false })]) {
+      const keeper = new Mesh(speck, material);
+      keeper.position.y = -1;
+      keeper.frustumCulled = false;
+      this.shaderKeepers.add(keeper);
+    }
+    this.world.add(this.hemisphere, this.statics, this.boothsGroup, this.rising, this.shaderKeepers);
     this.rising.add(this.labelsGroup);
     const sun = new DirectionalLight(0xffffff, 1.3);
     sun.position.set(0.4, 1, 0.6);
@@ -756,11 +774,23 @@ export class HallRenderer {
 
   private buildLabels(data: HallData) {
     const quads = labelQuads(data);
-    // Redrawing the atlas reloads logos, so only do it when what is printed actually changes.
-    const key = JSON.stringify([quads, data.fontFamily, data.sky]);
-    if (key === this.labelsKey) return;
-    this.labelsKey = key;
+    const layoutKey = JSON.stringify([quads.map((q) => [q.x, q.y, q.z, q.width, q.height, q.rotationY, q.flat ? 1 : 0]), data.fontFamily, data.sky]);
+    const labelKeys = quads.map((q) => JSON.stringify(q.label));
+    if (layoutKey === this.labelsLayoutKey && this.labelAtlases) {
+      // Same boards in the same places: repaint only those whose text or colours changed (a selected stall, a preview).
+      const changed = labelKeys.flatMap((key, i) => (key === this.labelKeys[i] ? [] : [i]));
+      this.labelKeys = labelKeys;
+      if (changed.length === 0) return;
+      for (const atlas of this.labelAtlases.redraw(changed, quads.map((q) => q.label))) {
+        if (this.labelTextures[atlas]) this.labelTextures[atlas].needsUpdate = true;
+      }
+      return;
+    }
+    this.labelsLayoutKey = layoutKey;
+    this.labelKeys = labelKeys;
     this.cancelLabels?.();
+    this.labelAtlases = null;
+    this.labelTextures = [];
     this.rising.remove(this.labelsGroup);
     this.retire(this.labelsGroup);
     this.labelsGroup = new Group();
@@ -778,6 +808,8 @@ export class HallRenderer {
       }
     );
     this.cancelLabels = drawn.cancel;
+    this.labelAtlases = drawn;
+    this.labelTextures = textures;
     drawn.canvases.forEach((canvas, i) => {
       const texture = new CanvasTexture(canvas);
       texture.colorSpace = SRGBColorSpace;

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { atlasCount, atlasHeight, cellAt, CELL_H, CELLS_PER_ATLAS, COLS } from "./labelAtlas";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { atlasCount, atlasHeight, cellAt, CELL_H, CELLS_PER_ATLAS, COLS, drawAtlases, type LabelSpec } from "./labelAtlas";
 import { flatten, parseCssColour } from "./themeColours";
 
 describe("label atlas layout", () => {
@@ -37,5 +37,40 @@ describe("theme colours", () => {
 
   it("lays a translucent colour over its surface", () => {
     expect(flatten({ rgb: [0, 0, 0], alpha: 0.5 }, [1, 1, 1])).toEqual([0.5, 0.5, 0.5]);
+  });
+});
+
+describe("drawing the boards", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // A 2D context that only remembers which titles were written.
+  const written: string[] = [];
+  const fakeContext = () => {
+    const noop = () => undefined;
+    return {
+      save: noop, restore: noop, beginPath: noop, rect: noop, clip: noop, translate: noop, scale: noop, fillRect: noop, drawImage: noop,
+      fillText: (text: string) => written.push(text),
+      measureText: (text: string) => ({ width: text.length * 8 }),
+      font: "", fillStyle: "", textBaseline: "", textAlign: "",
+    } as unknown as CanvasRenderingContext2D;
+  };
+  const spec = (title: string): LabelSpec => ({ title, background: [1, 1, 1], foreground: [0, 0, 0], aspect: 8 });
+
+  it("redraws only the boards that changed, and says which atlases to upload again", () => {
+    const context = fakeContext();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    written.length = 0;
+    const count = CELLS_PER_ATLAS + 10;
+    const specs = Array.from({ length: count }, (_, i) => spec(`S${i}`));
+    const drawn = drawAtlases(specs, "sans-serif", () => undefined);
+    expect(drawn.canvases).toHaveLength(2);
+    expect(written).toHaveLength(count);
+
+    written.length = 0;
+    const next = specs.slice();
+    next[3] = spec("Selected");
+    next[CELLS_PER_ATLAS + 2] = spec("Mine");
+    expect(drawn.redraw([3, CELLS_PER_ATLAS + 2], next).sort()).toEqual([0, 1]);
+    expect(written).toEqual(["Selected", "Mine"]);
   });
 });
