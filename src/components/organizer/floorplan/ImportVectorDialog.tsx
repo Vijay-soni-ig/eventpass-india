@@ -15,6 +15,8 @@ import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
 import { ImportPreview, type PreviewBox } from "./ImportPreview";
+import { ImportGroupBar } from "./ImportGroupBar";
+import type { OwnValues } from "./importGroup";
 import { OcrPanel } from "./OcrPanel";
 import { visualBounds, type Obstacle } from "./floorPlanGeometry";
 import { unlikeNumberedStalls } from "./vectorImport/lookalike";
@@ -34,6 +36,8 @@ const ISSUE_TEXT: Record<CodeIssue, string> = {
   duplicate: "Used twice in this file",
   exists: "Already used in this exhibition",
 };
+
+const TYPE_TEXT: Record<StallType, string> = { premium: "Premium", standard: "Standard", basic: "Basic", corner: "Corner", island: "Island" };
 
 type StallType = DrawnStallInput["stallType"];
 
@@ -115,6 +119,10 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
   const [readingNumbers, setReadingNumbers] = useState(false);
   const [useAsBackground, setUseAsBackground] = useState(false);
+  // Stalls picked as a group (dragged over on the preview), to change together.
+  const [group, setGroup] = useState<ReadonlySet<string>>(new Set());
+  // Stalls with a type or price of their own, instead of the ones for all.
+  const [ownValues, setOwnValues] = useState<Record<string, OwnValues>>({});
   // Stalls of the file that are already on this plan stay where they are unless the organizer wants the file's positions.
   const [moveExisting, setMoveExisting] = useState(false);
   // Existing stalls given to boxes without a number, by box. Fixed when the option is ticked, so correcting or unticking
@@ -223,6 +231,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
             ? "Nothing to import: the ticked stalls are already on this plan. To use the file's positions, tick the option to move them."
             : counts.create === 0
               ? null // Existing stalls keep their own price.
+              : included.every((r) => r.action.kind !== "new" || ownValues[r.id]?.price !== undefined)
+                ? null // Every new stall was given its own price.
               : !Number.isFinite(priceValue) || priceValue < 0
                 ? "Enter a price (0 or more) for the imported stalls."
                 : priceValue > MAX_PRICE
@@ -258,6 +268,38 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
       const next = new Set(current);
       if (include) next.delete(id);
       else next.add(id);
+      return next;
+    });
+  }
+  const groupRows = rows.filter((r) => group.has(r.id));
+  const groupTicked = groupRows.filter((r) => r.include);
+  function selectGroup(ids: string[], mode: "replace" | "add" | "toggle") {
+    setGroup((current) => {
+      if (mode === "replace") return new Set(ids);
+      const next = new Set(current);
+      ids.forEach((id) => (mode === "toggle" && next.has(id) ? next.delete(id) : next.add(id)));
+      return next;
+    });
+  }
+  function tickGroup(include: boolean) {
+    setExcluded((current) => {
+      const next = new Set(current);
+      groupRows.forEach((r) => (include ? next.delete(r.id) : next.add(r.id)));
+      return next;
+    });
+  }
+  function numberGroup(codes: string[]) {
+    const ids = new Set(groupTicked.map((r) => r.id));
+    const ordered = readingOrder(candidates.filter((c) => ids.has(c.id)));
+    setCodeEdits((current) => ({ ...current, ...Object.fromEntries(ordered.map((c, i) => [c.id, codes[i]])) }));
+  }
+  function setGroupValues(values: OwnValues | null) {
+    setOwnValues((current) => {
+      const next = { ...current };
+      for (const r of values ? groupTicked : groupRows) {
+        if (values) next[r.id] = { ...next[r.id], ...values };
+        else delete next[r.id];
+      }
       return next;
     });
   }
@@ -341,6 +383,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     setUseAsBackground(false);
     setMoveExisting(false);
     setHandedOut(null);
+    setGroup(new Set());
+    setOwnValues({});
   }
 
   async function handleFile(file: File, page = 1) {
@@ -407,9 +451,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     onSubmit(
       included.filter((r) => r.action.kind === "new").map((r) => ({
         code: r.code.trim(),
-        stallType,
+        stallType: ownValues[r.id]?.stallType ?? stallType,
         size: typedSize?.kind === "label" ? typedSize.label : sizes.get(r.id),
-        price: priceValue,
+        price: ownValues[r.id]?.price ?? priceValue,
         x: r.x,
         y: r.y,
         width: r.width,
@@ -429,7 +473,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl max-h-[90vh] max-sm:max-h-[90dvh] overflow-y-auto">
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
@@ -570,7 +614,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                   {review.problems === 0 && review.autoNamed === 0 && counts.create + counts.place + counts.move > 0 ? ". Everything looks ready." : "."}
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <li className="text-muted-foreground">{review.ready} named from the plan</li>
+                  <li className="text-muted-foreground">{review.ready} named from the plan or by you</li>
                   {review.autoNamed > 0 && <li className="text-warning-ink">{review.autoNamed} named automatically: check the numbers</li>}
                   {counts.place > 0 && <li className="text-muted-foreground">{counts.place} from your stall list, keeping price, type, size and bookings</li>}
                   {counts.stay > 0 && <li className="text-muted-foreground">{counts.stay} already on this plan, not moved</li>}
@@ -626,9 +670,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                     hovered={hovered}
                     onHover={setHovered}
                     onPick={showInList}
+                    group={group}
+                    onSelect={selectGroup}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to find it in the list, where you can rename it or leave it out.
+                    {included.length} of {rows.length} stalls selected, scaled to fit this plan. Click a box to find it in the list, where you can rename it or leave it out. Drag over several to change them together.
                   </p>
                   {placement && (
                     <p className="text-xs text-muted-foreground" role="status">
@@ -660,6 +706,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label>Stalls</Label>
                     <div className="flex flex-wrap gap-1">
+                      <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" disabled={shownRows.length === 0} onClick={() => selectGroup(shownRows.map((r) => r.id), "replace")}>
+                        Group all shown
+                      </Button>
                       <Button type="button" variant="ghost" size="sm" className="h-9 px-3 text-xs sm:h-7 sm:px-2" onClick={() => {
                           setExcluded(new Set());
                           setAutoUnticked(new Set());
@@ -676,6 +725,20 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                       )}
                     </div>
                   </div>
+                  {groupRows.length > 0 && (
+                    <ImportGroupBar
+                      count={groupRows.length}
+                      ticked={groupTicked.length}
+                      existing={groupTicked.filter((r) => r.action.kind !== "new" && r.action.kind !== "elsewhere").length}
+                      hasOwnValues={groupRows.some((r) => r.id in ownValues)}
+                      maxPrice={MAX_PRICE}
+                      disabled={pending || readingNumbers}
+                      onTick={tickGroup}
+                      onNumber={numberGroup}
+                      onValues={setGroupValues}
+                      onClear={() => setGroup(new Set())}
+                    />
+                  )}
                   {/* "relative" keeps the tick boxes' hidden inputs inside this list; without it they stretch the whole dialog. */}
                   <div ref={listRef} className="relative sm:max-h-96 sm:overflow-y-auto rounded-lg border border-border divide-y divide-border">
                     {filter && shownRows.length === 0 && <p className="p-3 text-xs text-muted-foreground">Nothing left to check.</p>}
@@ -686,7 +749,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                           key={r.id}
                           data-row={r.id}
                           // On a phone the row must clear the Create button that stays on screen.
-                          className={cn("flex items-center gap-2 p-2 max-sm:scroll-mb-28", hovered === r.id && "bg-muted")}
+                          className={cn("flex items-center gap-2 p-2 max-sm:scroll-mb-28", group.has(r.id) && "bg-primary/10", hovered === r.id && "bg-muted")}
                           onMouseEnter={() => setHovered(r.id)}
                           onMouseLeave={() => setHovered((current) => (current === r.id ? null : current))}
                           onFocus={() => setHovered(r.id)}
@@ -713,6 +776,11 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                           {issue && <span className="text-xs text-destructive w-36 shrink-0">{issue === "exists" && r.action.kind === "elsewhere" && r.action.hall ? `Already used in ${r.action.hall}` : ISSUE_TEXT[issue]}</span>}
                           {!issue && r.include && r.action.kind !== "new" && (
                             <span className="text-xs text-muted-foreground w-36 shrink-0">{r.action.kind === "place" ? "Existing stall, placed here" : r.action.kind === "move" ? "Existing stall, moved here" : "Stays where it is"}</span>
+                          )}
+                          {!issue && r.include && r.action.kind === "new" && ownValues[r.id] && (
+                            <span className="text-xs text-muted-foreground w-36 shrink-0">
+                              {[ownValues[r.id].stallType && TYPE_TEXT[ownValues[r.id].stallType!], ownValues[r.id].price !== undefined && `₹${ownValues[r.id].price!.toLocaleString("en-IN")}`].filter(Boolean).join(", ")}
+                            </span>
                           )}
                           {!issue && !r.include && autoUnticked.has(r.id) && <span className="text-xs text-muted-foreground w-36 shrink-0">Unlike the numbered stalls</span>}
                         </div>
