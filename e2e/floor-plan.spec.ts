@@ -870,8 +870,20 @@ test.describe("Floor plan", () => {
     const preview = page.getByRole("img", { name: /Preview of 8 stalls to import/ });
     await expect(preview.locator("image")).toHaveCount(1);
     await expect(preview.locator("text")).toHaveCount(8);
-    // Clicking a box on the preview unticks it; the bulk buttons tick and untick everything.
-    await preview.locator("rect").first().click();
+    // Clicking a box on the preview goes to that stall in the list, ready to be renamed; nothing is unticked by it.
+    const lastBox = preview.locator("rect").last();
+    await lastBox.click();
+    await expect(page.getByLabel("Stall code").last()).toBeFocused();
+    await page.keyboard.press("Enter"); // ends the renaming, does not create the import
+    await expect(page.getByText(/8 of 8 stalls selected/)).toBeVisible();
+    // The preview can be enlarged and put back.
+    const widthOf = () => preview.evaluate((svg) => svg.getBoundingClientRect().width);
+    const fitted = await widthOf();
+    await page.getByRole("button", { name: "Zoom in the preview" }).click();
+    await expect.poll(widthOf).toBeGreaterThan(fitted * 1.3);
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect.poll(async () => Math.abs((await widthOf()) - fitted)).toBeLessThan(2);
+    await page.getByRole("checkbox", { name: /^Import stall/ }).first().click();
     await expect(page.getByText(/7 of 8 stalls selected/)).toBeVisible();
     await page.getByRole("button", { name: "Untick all" }).click();
     await expect(page.getByText(/0 of 8 stalls selected/)).toBeVisible();
@@ -1215,10 +1227,12 @@ test.describe("Floor plan", () => {
       const box = await create.boundingBox();
       expect(box && box.height).toBeGreaterThanOrEqual(40);
 
-      // Touch: tap a box on the preview and a checkbox in the list.
+      // Touch: tap a box on the preview to reach that stall, and checkboxes in the list.
       const preview = page.getByRole("img", { name: /Preview of 12 stalls to import/ });
       await preview.scrollIntoViewIfNeeded();
       await preview.locator("rect").first().tap();
+      await expect(page.getByLabel("Stall code").first()).toBeFocused();
+      await page.getByRole("checkbox", { name: /Import stall E2E-M1$/ }).tap();
       await expect(page.getByText(/11 of 12 stalls selected/)).toBeVisible();
       await page.getByRole("checkbox", { name: /Import stall E2E-M2$/ }).tap();
       await expect(page.getByText(/10 of 12 stalls selected/)).toBeVisible();
