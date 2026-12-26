@@ -41,7 +41,7 @@ describe("findStalls", () => {
     const picks = findStalls(all, wish({ priorities: ["busy", "food"] }));
     expect(codes(picks)).toEqual(["both", "near", "busy"]);
     expect(picks[0]).toMatchObject({ reasons: ["More passing visitors than 90% of stalls in its hall", "30 m from food"], drawbacks: [] });
-    expect(picks[2].drawbacks).toEqual(["Further from food: 110 m"]);
+    expect(picks[2].drawbacks).toEqual(["110 m from food"]);
   });
 
   it("gives a tie to the cheaper stall, then the lower number", () => {
@@ -49,15 +49,40 @@ describe("findStalls", () => {
     expect(codes(findStalls(all, wish({})))).toEqual(["A-20", "A-9", "A-10"]);
   });
 
-  it("does not claim anything about a place it knows nothing of", () => {
-    const [pick] = findStalls([candidate("A-1", {}, null)], wish({ priorities: ["busy", "food"] }));
-    expect(pick).toMatchObject({ reasons: [], drawbacks: [] });
+  it("says so when it does not know something that was asked for", () => {
+    const [unknown] = findStalls([candidate("A-1", {}, null)], wish({ priorities: ["busy", "food"] }));
+    expect(unknown).toMatchObject({ reasons: [], drawbacks: ["Passing visitors not known", "Distance to food not known"] });
+    const [none] = findStalls([candidate("A-1", {})], wish({ priorities: ["food"] }));
+    expect(none).toMatchObject({ reasons: [], drawbacks: ["No food area marked in its hall"] });
+  });
+
+  it("compares prices by their order, so one extreme price does not change what is called low", () => {
+    const priced = (...prices: number[]) => prices.map((price, i) => candidate(`A-${i + 1}`, { price }));
+    const cheapest = findStalls(priced(40000, 45000, 50000, 60000, 900000), wish({ priorities: ["price"] }));
+    expect(cheapest.map((p) => p.reasons)).toEqual([["The lowest price that fits"], ["One of the lower prices"], []]);
+    const second = findStalls(priced(1000, 50000, 52000, 54000, 56000), wish({ priorities: ["price"] }))[1];
+    expect(second).toMatchObject({ reasons: ["One of the lower prices"], drawbacks: [] });
+    expect(findStalls(priced(5000, 5000), wish({ priorities: ["price"] }))[0].reasons).toEqual([]);
+  });
+
+  it("only ticks what is good in itself", () => {
+    const [quiet] = findStalls([candidate("A-1", {}, { percentile: 47, toFood: 240 })], wish({ priorities: ["busy", "food"] }));
+    expect(quiet).toMatchObject({ reasons: [], drawbacks: ["Average spot: more passing visitors than 47% of stalls in its hall", "240 m from food"] });
+    expect(findStalls([candidate("A-1", {}, { percentile: 0 })], wish({}))[0].drawbacks).toEqual(["One of the quietest spots in its hall"]);
   });
 
   it("mentions a stall the organizer is holding for this exhibitor", () => {
     expect(findStalls([candidate("A-1", { heldForYou: true })], wish({}))[0].reasons[0]).toBe("The organizer is holding it for you");
   });
 });
+
+/** A hall with these stalls, A-1 and on, each busier than the one before. */
+function hall(first: Partial<PublicStallSummary>, second?: Partial<PublicStallSummary>, assumedEntrance = false) {
+  const all = [first, ...(second ? [second] : [])].map((over, i) => candidate(`A-${i + 1}`, over, { percentile: (i + 1) * 10, toEntrance: 20 }));
+  const objects = all.map(({ stall }) => ({ stall }));
+  const facts = { stalls: new Map(all.map((c) => [c.stall.id, c.insight as StallInsight])), assumedEntrance, measured: true };
+  return { found: finderCandidates({ ...plan, objects } as unknown as PublicFloorPlan, facts) };
+}
 
 describe("what is offered", () => {
   it("leaves out places the plans do not have and choices that make no difference", () => {
@@ -66,10 +91,14 @@ describe("what is offered", () => {
   });
 
   it("only considers stalls that are free", () => {
-    const objects = [{ stall: candidate("A-1", { status: "sold" }).stall }, { stall: candidate("A-2", {}).stall }];
-    const insights = [candidate("x", {}, { percentile: 1 }).insight!, candidate("y", {}, { percentile: 2 }).insight!];
-    const found = finderCandidates({ ...plan, objects } as unknown as PublicFloorPlan, insights);
-    expect(found.map((c) => [c.stall.code, c.insight?.percentile])).toEqual([["A-2", 2]]);
+    const { found } = hall({ status: "sold" }, {});
+    expect(found.map((c) => [c.stall.code, c.insight?.percentile])).toEqual([["A-2", 20]]);
+  });
+
+  it("does not take an assumed entrance, or a hall of one stall, for more than it is", () => {
+    expect(offeredPriorities(hall({}, {}).found)).toEqual(["busy", "entrance"]);
+    expect(offeredPriorities(hall({}, {}, true).found)).toEqual(["busy"]);
+    expect(hall({}).found[0].insight?.percentile).toBeNull();
   });
 });
 

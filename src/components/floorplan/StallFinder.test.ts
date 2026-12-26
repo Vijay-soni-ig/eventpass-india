@@ -7,6 +7,7 @@ import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhib
 const analysis = vi.hoisted(() => ({ of: null as null | ((plan: { id: string; objects: unknown[] }) => Promise<unknown>) }));
 vi.mock("@/components/floorplan/walk/hallInsightsClient", () => ({ hallAnalysisFor: (plan: { id: string; objects: unknown[] }) => analysis.of!(plan) }));
 
+import { STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
 import { StallFinder } from "./StallFinder";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,7 +41,7 @@ const type = async (value: string) => {
 
 beforeEach(() => {
   onShow.mockReset();
-  analysis.of = async (p) => ({ insights: { stalls: p.objects.map((_, i) => insight((i + 1) * 20)) } });
+  analysis.of = async (p) => ({ measured: true, insights: { assumedEntrance: false, stalls: p.objects.map((_, i) => insight((i + 1) * 20)) } });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
@@ -86,6 +87,25 @@ describe("StallFinder", () => {
     await press("Find my best stall");
     expect(button("Many passing visitors")).toBeUndefined();
     expect(picks()).toEqual(["Stall A-2", "Stall A-1"]);
+  });
+
+  it("keeps a chosen facility on the list when the last stall with it is taken", async () => {
+    await show([plan("A", stall("A-1", { features: ["power"] }), stall("A-2"))]);
+    await press("Find my best stall");
+    const power = STALL_FEATURE_LABELS.power;
+    await press(power);
+    expect(picks()).toEqual(["Stall A-1"]);
+    await show([plan("A", stall("A-1", { features: ["power"], status: "reserved" }), stall("A-2"))]);
+    expect(picks()).toEqual([]);
+    await press(power);
+    expect(picks()).toEqual(["Stall A-2"]);
+  });
+
+  it("stays open and says so when the last free stall is taken", async () => {
+    await show([plan("A", stall("A-1"))]);
+    await press("Find my best stall");
+    await show([plan("A", stall("A-1", { status: "sold" }))]);
+    expect(box.textContent).toContain("No stalls are free right now.");
   });
 
   it("is not offered when no stall is free", async () => {

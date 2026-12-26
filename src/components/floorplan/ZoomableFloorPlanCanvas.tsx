@@ -76,8 +76,8 @@ const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] gr
 const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
 const FRAME_3D = { tall: "h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
 
-function clampZoom(value: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+function clampZoom(value: number, max: number): number {
+  return Math.min(max, Math.max(MIN_ZOOM, value));
 }
 
 /**
@@ -132,6 +132,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   const [fitScale, setFitScale] = useState(1);
   const [zoom, setZoom] = useState(1);
   const scale = fitScale * zoom;
+  // A very large plan can always be brought to its full size.
+  const maxZoom = Math.max(MAX_ZOOM, 1 / fitScale);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
   // What part of the canvas the scroll box currently shows, in canvas units (for the minimap).
@@ -187,7 +189,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     if (!focus) return;
     const el = containerRef.current;
     if (!el) return;
-    const targetZoom = clampZoom(Math.max(zoom, 2, focus.size ? READABLE_PX / (focus.size * fitScale) : 0));
+    const targetZoom = clampZoom(Math.max(zoom, 2, focus.size ? READABLE_PX / (focus.size * fitScale) : 0), maxZoom);
     if (targetZoom !== zoom) {
       anchor.current = { x: focus.x, y: focus.y };
       setZoom(targetZoom);
@@ -218,9 +220,9 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           y: (el.scrollTop + el.clientHeight / 2 - PADDING / 2) / scale,
         };
       }
-      setZoom(clampZoom(next));
+      setZoom(clampZoom(next, maxZoom));
     },
-    [scale]
+    [scale, maxZoom]
   );
 
   function distance(touches: React.TouchList): number {
@@ -268,7 +270,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         <span className="text-xs tabular-nums w-10 text-center" aria-live="polite">
           {Math.round(scale * 100)}%
         </span>
-        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom * ZOOM_STEP)}>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" disabled={zoom >= maxZoom} onClick={() => changeZoom(zoom * ZOOM_STEP)}>
           <ZoomIn className="w-4 h-4" />
         </Button>
         <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => changeZoom(1)} disabled={zoom === 1}>

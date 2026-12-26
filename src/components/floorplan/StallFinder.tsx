@@ -5,25 +5,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
-import { STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
-import { ALL_SIZES, areaLabelFor, distinctSizes, featuresInUse, formatPrice, stallSummary, toggleFeature } from "@/components/floorplan/floorPlanView";
+import { STALL_FEATURES, STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
+import { ALL_SIZES, areaLabelFor, distinctSizes, featuresInUse, formatPrice, sizeKey, stallSummary, toggleFeature } from "@/components/floorplan/floorPlanView";
 import { hallAnalysisFor } from "@/components/floorplan/walk/hallInsightsClient";
-import type { StallInsight } from "@/components/floorplan/walk/stallInsights";
-import { DEFAULT_WISH, MAX_PRIORITIES, PRIORITY_LABELS, findStalls, finderCandidates, offeredPriorities, whyNothingFits, type FinderPriority, type FinderWish } from "@/components/floorplan/rankStalls";
+import { DEFAULT_WISH, MAX_PRIORITIES, PRIORITY_LABELS, findStalls, finderCandidates, offeredPriorities, whyNothingFits, type FinderPriority, type FinderWish, type HallFacts } from "@/components/floorplan/rankStalls";
 
 /**
  * The walk analysis of every hall, by plan id; null for a hall it could not be worked out for. Null until all are known.
  * While a refreshed plan is worked out again, the last answer stands in.
  */
-function useHallInsights(plans: PublicFloorPlan[], wanted: boolean): Map<string, StallInsight[] | null> | null {
-  const [state, setState] = useState<Map<string, StallInsight[] | null> | null>(null);
+function useHallFacts(plans: PublicFloorPlan[], wanted: boolean): Map<string, HallFacts | null> | null {
+  const [state, setState] = useState<Map<string, HallFacts | null> | null>(null);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     void Promise.all(
       plans.map((plan) =>
         hallAnalysisFor(plan, { plan }).then(
-          (analysis) => [plan.id, analysis.insights.stalls] as const,
+          ({ insights, measured }) => {
+            const stalls = new Map(plan.objects.flatMap((object, i) => (insights.stalls[i] ? [[object.stall.id, insights.stalls[i]] as const] : [])));
+            return [plan.id, { stalls, assumedEntrance: insights.assumedEntrance, measured }] as const;
+          },
           () => [plan.id, null] as const
         )
       )
@@ -53,16 +55,22 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
     if (toggled.current) startRef.current?.focus({ preventScroll: true });
   }, [open]);
   const [wish, setWish] = useState<FinderWish>(DEFAULT_WISH);
-  const insights = useHallInsights(floorPlans, open);
+  const facts = useHallFacts(floorPlans, open);
   const free = useMemo(() => floorPlans.flatMap((plan) => plan.objects.map((o) => o.stall)).filter((stall) => stall.status === "available"), [floorPlans]);
-  const candidates = useMemo(() => (insights ? floorPlans.flatMap((plan) => finderCandidates(plan, insights.get(plan.id) ?? null)) : []), [floorPlans, insights]);
+  const candidates = useMemo(() => (facts ? floorPlans.flatMap((plan) => finderCandidates(plan, facts.get(plan.id) ?? null)) : []), [floorPlans, facts]);
   const offered = useMemo(() => offeredPriorities(candidates), [candidates]);
   const asked = useMemo(() => ({ ...wish, priorities: wish.priorities.filter((priority) => offered.includes(priority)) }), [wish, offered]);
   const picks = useMemo(() => findStalls(candidates, asked), [candidates, asked]);
-  if (free.length === 0) return null;
+  if (free.length === 0 && !open) return null;
 
+  // What was chosen stays on the list when the last free stall with it is taken, so that it can be changed.
   const sizes = distinctSizes(free);
-  const facilities = featuresInUse(free).filter((feature) => feature !== "two_sides_open" && feature !== "near_entrance");
+  const chosenSize = wish.size === ALL_SIZES ? ALL_SIZES : sizes.find((size) => sizeKey(size) === sizeKey(wish.size)) ?? wish.size;
+  if (chosenSize !== ALL_SIZES && !sizes.includes(chosenSize)) sizes.push(chosenSize);
+  const inUse = featuresInUse(free);
+  const facilities = STALL_FEATURES.filter((feature) => (inUse.includes(feature) && feature !== "two_sides_open" && feature !== "near_entrance") || wish.features.includes(feature));
+  const byPosition = asked.priorities.some((priority) => priority !== "price" && priority !== "corner");
+  const known = Array.from(facts?.values() ?? []).filter((hall) => hall !== null);
   const togglePriority = (priority: FinderPriority) =>
     setWish((current) => ({ ...current, priorities: asked.priorities.includes(priority) ? asked.priorities.filter((p) => p !== priority) : [...asked.priorities, priority] }));
   const full = asked.priorities.length >= MAX_PRIORITIES;
@@ -110,15 +118,15 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
             }}
           />
         </div>
-        {sizes.length > 1 && (
+        {(sizes.length > 1 || chosenSize !== ALL_SIZES) && (
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-size`}>Size</Label>
-            <Select value={wish.size} onValueChange={(size) => setWish((current) => ({ ...current, size }))}>
+            <Select value={chosenSize} onValueChange={(size) => setWish((current) => ({ ...current, size }))}>
               <SelectTrigger id={`${id}-size`} className="h-11 w-36 md:h-10">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_SIZES}>Any size</SelectItem>
+                <SelectItem value={ALL_SIZES}>All sizes</SelectItem>
                 {sizes.map((size) => (
                   <SelectItem key={size} value={size}>
                     {size}
@@ -130,7 +138,7 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
         )}
         {facilities.length > 0 && (
           <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">Must have</legend>
+            <legend className="text-sm font-medium">Facilities <span className="font-normal text-muted-foreground">(must have)</span></legend>
             <div className="flex flex-wrap gap-2">
               {facilities.map((feature) => (
                 <Button key={feature} type="button" size="sm" className="h-11 md:h-10" variant={wish.features.includes(feature) ? "secondary" : "outline"} aria-pressed={wish.features.includes(feature)} onClick={() => setWish((current) => ({ ...current, features: toggleFeature(current.features, feature) }))}>
@@ -142,7 +150,7 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
         )}
       </div>
 
-      {!insights ? (
+      {!facts ? (
         <p role="status" className="text-sm text-muted-foreground">Looking at the stalls...</p>
       ) : (
         <>
@@ -166,15 +174,16 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
           <p role="status" className={picks.length > 0 ? "sr-only" : "rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"}>
             {picks.length > 0 ? `Best: ${picks.map((pick) => `stall ${pick.stall.code ?? pick.stall.id.slice(0, 6)}`).join(", ")}` : whyNothingFits(candidates, asked)}
           </p>
+          {picks.length > 0 && asked.priorities.length === 0 && <p className="text-sm text-muted-foreground">The lowest prices first.{offered.length > 0 && " Choose what matters to you for a better match."}</p>}
           {picks.length > 0 && (
-            <ol className="grid gap-3 md:grid-cols-3" aria-label="Best stalls for you">
+            <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3" aria-label="Best stalls for you">
               {picks.map((pick, i) => {
                 const name = `Stall ${pick.stall.code ?? pick.stall.id.slice(0, 6)}`;
                 return (
                   <li key={pick.stall.id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
                     <div className="flex items-start justify-between gap-2">
                       <p className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground" aria-hidden="true">{i + 1}</span>
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs text-on-brand" aria-hidden="true">{i + 1}</span>
                         <span className="min-w-0 break-words">{name}</span>
                       </p>
                       <p className="shrink-0 font-bold tabular-nums text-primary">{formatPrice(pick.stall.price)}</p>
@@ -204,6 +213,14 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
                 );
               })}
             </ol>
+          )}
+          {picks.length > 0 && byPosition && known.some((hall) => hall.assumedEntrance || !hall.measured) && (
+            <p className="text-xs text-muted-foreground">
+              {[
+                known.some((hall) => hall.assumedEntrance) && "Where a plan marks no entrance, the front of the hall is assumed.",
+                known.some((hall) => !hall.measured) && "Distances are approximate where a plan has no measured scale.",
+              ].filter(Boolean).join(" ")}
+            </p>
           )}
         </>
       )}

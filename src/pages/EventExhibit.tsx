@@ -98,7 +98,7 @@ export default function EventExhibit() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="exhibit-stalls" className="font-display text-xl font-semibold">Stalls</h2>
               {floorPlans.length > 0 && (
-                <Tabs value={view} onValueChange={(value) => setView(value as "map" | "list")}>
+                <Tabs value={view} onValueChange={(value) => { setFound(null); setView(value as "map" | "list"); }}>
                   <TabsList>
                     <TabsTrigger value="map">Map view</TabsTrigger>
                     <TabsTrigger value="list">List view</TabsTrigger>
@@ -106,17 +106,17 @@ export default function EventExhibit() {
                 </Tabs>
               )}
             </div>
+            {floorPlans.length > 0 && !floorPlansQuery.isError && !exhibitionQuery.isError && (
+              <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => { setView("map"); setFound({ stallId, token: Date.now(), byKeyboard }); }} />
+            )}
             {exhibitionQuery.isError || floorPlansQuery.isError ? (
               <ErrorState title="Couldn't load stalls" description="Please try again." onRetry={() => { void exhibitionQuery.refetch(); void floorPlansQuery.refetch(); }} />
             ) : stalls.length === 0 ? (
               <p className="text-sm text-muted-foreground">The organizer hasn't published stalls yet. You can still apply; you'll pick a stall once they're listed.</p>
             ) : floorPlans.length > 0 && view === "map" ? (
-              <div className="space-y-4">
-                <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => setFound({ stallId, token: Date.now(), byKeyboard })} />
-                <HallPlans floorPlans={floorPlans} focusStallId={found?.stallId} focusToken={found?.token}>
-                  {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={found} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
-                </HallPlans>
-              </div>
+              <HallPlans floorPlans={floorPlans} focusStallId={found?.stallId} focusToken={found?.token}>
+                {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={found} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
+              </HallPlans>
             ) : (
               <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
             )}
