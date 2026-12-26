@@ -91,6 +91,8 @@ import { buildClipboard, loadClipboard, planPaste, saveClipboard, type StallClip
 import { formatArea, readScale, sizeLabelFromScale, stallAreaSqm } from "@/lib/planScale";
 import { useBackgroundSettings } from "./useBackgroundSettings";
 import { FloorPlanBackground, type BackgroundFit } from "@/components/floorplan/FloorPlanBackground";
+import { useEventSessions } from "@/hooks/organizer/useEventSessions";
+import { roomsOf } from "@/lib/stageSchedule";
 import { ElementPalette } from "./ElementPalette";
 import { ElementPanel } from "./ElementPanel";
 import { MobileElementList } from "./MobileElementList";
@@ -145,6 +147,8 @@ interface FloorPlanEditorProps {
   allStallCodes?: string[];
   /** Stalls this hall cannot use because another hall already has them, with that hall's name. */
   stallsElsewhere?: StallElsewhere[];
+  /** The exhibition's event, whose session rooms a stage can be linked to. */
+  eventId?: string | null;
 }
 
 // Mirrors the stall-status color convention already used in StallFloorPlan.tsx
@@ -165,7 +169,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsElsewhere = NONE_ELSEWHERE }: FloorPlanEditorProps) {
+export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls = false, onReplaceBackground, replacingBackground, hallId, allStallCodes, stallsElsewhere = NONE_ELSEWHERE, eventId }: FloorPlanEditorProps) {
   const { data: floorPlans, isLoading: plansLoading, isError: plansError, error: plansErrorDetail, refetch: refetchPlans } =
     useFloorPlans(exhibitionId);
 
@@ -247,6 +251,7 @@ export function FloorPlanEditor({ exhibitionId, stalls, canEdit, canManageStalls
       liveStallIds={liveStallIds}
       allStallCodes={allStallCodes}
       stallsElsewhere={stallsElsewhere}
+      eventId={eventId}
       onReplaceBackground={onReplaceBackground}
       replacingBackground={replacingBackground}
     />
@@ -334,6 +339,7 @@ function FloorPlanCanvasEditor({
   liveStallIds,
   allStallCodes,
   stallsElsewhere,
+  eventId,
   onReplaceBackground,
   replacingBackground,
 }: {
@@ -349,6 +355,7 @@ function FloorPlanCanvasEditor({
   liveStallIds: ReadonlySet<string>;
   allStallCodes?: string[];
   stallsElsewhere: StallElsewhere[];
+  eventId?: string | null;
   onReplaceBackground?: ReplaceBackground;
   replacingBackground?: boolean;
 }) {
@@ -521,6 +528,12 @@ function FloorPlanCanvasEditor({
       setSelectedIds([]);
     },
   });
+  // Asked for only once a stage is drawn. Without an answer (no access, no event) the stage form leaves rooms out.
+  const { data: sessionsData } = useEventSessions(eventId ?? undefined, elementsEditor.localElements.some((element) => element.type === "stage"));
+  const sessionRooms = useMemo(
+    () => sessionsData && { names: roomsOf(sessionsData.sessions.filter((session) => session.status !== "CANCELLED")), complete: sessionsData.total <= sessionsData.sessions.length },
+    [sessionsData]
+  );
   const deselectElement = elementsEditor.deselect;
 
   function stallLabel(stallId: string): string {
@@ -1479,6 +1492,7 @@ function FloorPlanCanvasEditor({
               onDeselect={elementsEditor.deselect}
               onCommit={elementsEditor.applyPatch}
               onRemove={elementsEditor.remove}
+              sessionRooms={sessionRooms}
             />
           </div>
         ) : (
@@ -1882,6 +1896,7 @@ function FloorPlanCanvasEditor({
               siblingZIndexes={elementsEditor.localElements.filter((o) => o.id !== elementsEditor.selectedElement?.id).map((o) => o.zIndex)}
               onCommit={(patch) => elementsEditor.applyPatch(elementsEditor.selectedElement!.id, patch)}
               onRemove={() => elementsEditor.remove(elementsEditor.selectedElement!.id)}
+              sessionRooms={sessionRooms}
             />
           )}
 

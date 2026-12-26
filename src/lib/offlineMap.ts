@@ -5,7 +5,7 @@ import { api, isUnreachable } from "@/lib/apiClient";
  * The last hall map a visitor opened, kept on their device so it also opens in a hall with weak or no internet.
  *
  * One browser cache holds everything it needs, for one event at a time: the page itself under its address, the app's
- * files, the plan's picture, and the three public answers it is drawn from (under DATA). `public/service-worker.js`
+ * files, the plan's picture, and the public answers it is drawn from (under DATA). `public/service-worker.js`
  * reads the first three from the same cache; the answers are read here. Nothing private is kept: no sign-in, ticket
  * or account data goes through this file.
  */
@@ -42,10 +42,12 @@ function dataResponse(answer: { body: unknown; at: number }): Response {
   return new Response(JSON.stringify(answer.body), { headers: { "Content-Type": "application/json", [SAVED_AT]: String(answer.at) } });
 }
 
-/** The three public answers an event's hall map is drawn from. */
+/** The public answers an event's hall map is drawn from. */
 export const mapAnswers = {
   event: (eventId: string) => `/api/public/events/${eventId}`,
   exhibition: (exhibitionId: string) => `/api/public/exhibitions/${exhibitionId}`,
+  /** The schedule, for the stages; an event may have none. */
+  sessions: (eventId: string) => `/api/public/events/${eventId}/sessions`,
   floorPlans: (exhibitionId: string) => `/api/public/exhibitions/${exhibitionId}/floor-plans`,
 };
 
@@ -104,6 +106,8 @@ export interface MapToSave {
   page: string;
   /** The answers the map is drawn from. */
   data: string[];
+  /** Answers that are saved only when there are any. */
+  extraData?: string[];
   /** The plans' background pictures. */
   pictures: string[];
 }
@@ -122,8 +126,9 @@ export function saveMap(map: MapToSave): Promise<boolean> {
   return result;
 }
 
-async function save({ page, data, pictures }: MapToSave): Promise<boolean> {
+async function save({ page, data: needed, extraData = [], pictures }: MapToSave): Promise<boolean> {
   try {
+    const data = [...needed, ...extraData.filter((path) => received.has(path))];
     const answers = data.map((path) => ({ path, answer: received.get(path) }));
     if (answers.some(({ answer }) => !answer)) return false;
     const files = loadedFiles();
@@ -136,7 +141,7 @@ async function save({ page, data, pictures }: MapToSave): Promise<boolean> {
     // A new release: the old one's files are of no more use. The same one: keep the 3D hall even when not opened this time.
     const sameRelease = !!(await cache.match(entry));
     const pictureUrls = pictures.map((url) => new URL(url, window.location.href).href);
-    const keep = new Set([page, "/analytics.js", ...files, ...data.map((path) => DATA + path)].map((path) => new URL(path, window.location.origin).href).concat(pictureUrls));
+    const keep = new Set([page, "/analytics.js", ...files, ...[...needed, ...extraData].map((path) => DATA + path)].map((path) => new URL(path, window.location.origin).href).concat(pictureUrls));
     const keepFile = async (file: string) => {
       if (await cache.match(file)) return;
       const response = await fetch(file);

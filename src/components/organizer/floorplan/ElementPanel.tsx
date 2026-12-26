@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { sameRoom } from "@/lib/stageSchedule";
 import { elementMeta, type ElementGeometry } from "@/components/floorplan/floorPlanElements";
 
 export type ElementPatch = Partial<Pick<ElementGeometry, "label" | "x" | "y" | "width" | "height" | "rotation" | "zIndex">>;
@@ -16,13 +18,25 @@ interface ElementPanelProps {
   siblingZIndexes: number[];
   onCommit: (patch: ElementPatch) => void;
   onRemove: () => void;
+  /** Rooms of the event's sessions, for a stage; undefined while unknown. */
+  sessionRooms?: SessionRooms;
 }
 
+export interface SessionRooms {
+  names: string[];
+  /** False when the event has more sessions than were read, so a room may be missing. */
+  complete: boolean;
+}
+
+/** The longest label the server takes. */
+const MAX_LABEL = 80;
+
 /** Properties of the selected aisle / entrance / stage / label. */
-export function ElementPanel({ element, canEdit, canvasWidth, canvasHeight, siblingZIndexes, onCommit, onRemove }: ElementPanelProps) {
+export function ElementPanel({ element, canEdit, canvasWidth, canvasHeight, siblingZIndexes, onCommit, onRemove, sessionRooms }: ElementPanelProps) {
   const meta = elementMeta(element.type);
   const Icon = meta.icon;
   const isText = element.type === "label";
+  const linkedRoom = sessionRooms?.names.find((room) => sameRoom(room, element.label));
   const [text, setText] = useState(element.label ?? "");
   const [form, setForm] = useState({ x: element.x, y: element.y, width: element.width, height: element.height, rotation: element.rotation });
 
@@ -86,13 +100,44 @@ export function ElementPanel({ element, canEdit, canvasWidth, canvasHeight, sibl
           id="element-text"
           disabled={!canEdit}
           value={text}
-          maxLength={80}
+          maxLength={MAX_LABEL}
           placeholder={isText ? "e.g. Hall A" : meta.showNameByDefault ? meta.name : "Shown on the plan"}
           onChange={(e) => setText(e.target.value)}
           onBlur={commitText}
           onKeyDown={(e) => e.key === "Enter" && commitText()}
         />
       </div>
+
+      {element.type === "stage" && sessionRooms && (
+        <div className="space-y-1">
+          {sessionRooms.names.length > 0 ? (
+            <>
+              <Label htmlFor="element-room" className="text-xs">
+                Sessions on this stage
+              </Label>
+              <Select value={linkedRoom ?? ""} disabled={!canEdit} onValueChange={(room) => onCommit({ label: room })}>
+                <SelectTrigger id="element-room">
+                  <SelectValue placeholder="Choose a session room" />
+                </SelectTrigger>
+                <SelectContent className="max-w-[calc(100vw-2rem)]">
+                  {sessionRooms.names.map((room) => (
+                    <SelectItem key={room} value={room} disabled={room.length > MAX_LABEL}>
+                      {room}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {linkedRoom ? "Once this plan and its sessions are published, visitors can tap this stage to see what is on." : "Names the stage after the room, so visitors can tap it to see what is on."}
+                {sessionRooms.names.some((room) => room.length > MAX_LABEL) && ` Room names over ${MAX_LABEL} characters are too long for the plan; shorten them in Schedule.`}
+                {!sessionRooms.complete && " Room not listed? Type its name as the label."}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">To show what is on here, give your sessions a room in Schedule.</p>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         {numberField("x", "X")}

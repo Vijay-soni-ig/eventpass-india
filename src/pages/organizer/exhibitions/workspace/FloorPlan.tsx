@@ -238,6 +238,7 @@ export default function FloorPlan() {
       {tab === "editor" ? (
         <FloorPlanEditor
           exhibitionId={exhibition.id}
+          eventId={exhibition.eventId}
           hallId={selectedHall?.id}
           stalls={hallStalls}
           allStallCodes={allStallCodes}

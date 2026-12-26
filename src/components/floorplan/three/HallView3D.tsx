@@ -42,6 +42,8 @@ export interface HallView3DProps {
   /** Called with a stall the caller said can be opened. */
   onSelectStall: (stall: PublicStallSummary) => void;
   canSelect: (stall: PublicStallSummary) => boolean;
+  /** Stages with a schedule: what their sign says is on, by element id, and what pressing one does. */
+  stages?: { signs: ReadonlyMap<string, string | null>; selectedId: string | null; onSelect: (elementId: string) => void } | null;
   emphasis?: (stall: PublicStallSummary) => StallEmphasis;
   resetToken: number;
   /** A canvas point to fly to (same units as the 2D map's focus). */
@@ -95,7 +97,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, stages = null, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -229,17 +231,21 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
 
   const elements: ElementLook[] = useMemo(
     () =>
-      scene.elements.map((element) => {
+      scene.elements.map((element, i) => {
         const meta = elementMeta(element.type);
         const colours = theme.classColours(`${meta.className} ${meta.textClassName}`);
         const text = elementText(element);
+        const id = floorPlan.elements?.[i]?.id;
+        const pressable = !!id && !!stages?.signs.has(id);
+        const chosen = pressable && stages?.selectedId === id;
         return {
-          fill: colours.fill,
+          selectable: pressable,
+          fill: chosen ? theme.token("--primary", 0.75) : colours.fill,
           edge: colours.edge,
-          label: text ? { title: text, background: colours.fill, foreground: colours.text, aspect: 6 } : null,
+          label: text ? { title: text, subtitle: pressable ? stages?.signs.get(id) : null, background: colours.fill, foreground: colours.text, aspect: 6 } : null,
         };
       }),
-    [scene, theme]
+    [scene, theme, floorPlan, stages]
   );
 
   const background = useMemo(
@@ -301,6 +307,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       fontFamily={theme.fontFamily}
       background={background}
       onSelect={(index) => onSelectStall(floorPlan.objects[index].stall)}
+      onSelectElement={(index) => {
+        const id = floorPlan.elements?.[index]?.id;
+        if (id) stages?.onSelect(id);
+      }}
       resetToken={resetToken}
       focus={sceneFocus}
       animate={animate}

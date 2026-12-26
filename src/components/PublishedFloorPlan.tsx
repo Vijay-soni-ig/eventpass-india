@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Check, Download, MapPin, Milestone, Play, Share2, Square, X } from 'lucide-react';
+import { Building2, Check, Clock, Download, MapPin, Milestone, Play, Radio, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -30,6 +30,10 @@ import { StallLocationInsights } from "@/components/floorplan/StallLocationInsig
 import { StallCompare } from '@/components/floorplan/StallCompare';
 import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
+import { StageCard } from '@/components/floorplan/StageCard';
+import { useMinute } from '@/hooks/useMinute';
+import type { ScheduleEntry } from '@/lib/scheduleTimeline';
+import { entriesIn, stageProgramme } from '@/lib/stageSchedule';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
 import { useWayfinding } from '@/components/floorplan/useWayfinding';
@@ -62,6 +66,9 @@ interface PublishedFloorPlanProps {
   eventId?: string;
   /** On the visitor's map, the hall the visitor said they are in, when it is another one than this. */
   otherHall?: string | null;
+  /** On the visitor's map, the event's schedule and its time zone: a stage named like a session's room can be tapped to see what is on. */
+  schedule?: ScheduleEntry[];
+  timeZone?: string | null;
   /** On the visitor's map, every stall drawn in any of the halls: a stop that is in none of them has left the map. */
   mappedStallIds?: ReadonlySet<string>;
   /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
@@ -70,6 +77,7 @@ interface PublishedFloorPlanProps {
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
 const NO_STOPS: string[] = [];
+const NO_SCHEDULE: ScheduleEntry[] = [];
 /** A panel that stays on top of the full-screen hall map, at the bottom, while it matters. */
 const FULL_SCREEN_CARD =
   'group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm';
@@ -88,13 +96,39 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, mappedStallIds, sellOut }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, schedule = NO_SCHEDULE, timeZone, mappedStallIds, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
+  // Stages with sessions, by element id. One set of details at a time: a stall opened takes the stage's place.
+  const stageEntries = useMemo(() => {
+    const stages = new Map<string, ScheduleEntry[]>();
+    if (visitor && schedule.length > 0) {
+      for (const element of floorPlan.elements ?? []) {
+        const entries = element.type === 'stage' ? entriesIn(schedule, element.label) : [];
+        if (entries.length > 0) stages.set(element.id, entries);
+      }
+    }
+    return stages;
+  }, [visitor, schedule, floorPlan]);
+  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
+  if (selectedStall && selectedStageId) setSelectedStageId(null);
+  const selectedStage = selectedStageId && stageEntries.has(selectedStageId) ? floorPlan.elements?.find((e) => e.id === selectedStageId) ?? null : null;
+  const minute = useMinute(stageEntries.size > 0);
+  const programmes = useMemo(() => new Map([...stageEntries].map(([id, entries]) => [id, stageProgramme(entries, minute, timeZone)])), [stageEntries, minute, timeZone]);
+  const openStage = (id: string) => {
+    setSelectedStall(null);
+    setSelectedStageId(id);
+  };
+  // Compared by what they say: the 3D hall is drawn again when a sign changes, not every minute.
+  const signTexts = JSON.stringify([...programmes].map(([id, { now, next }]) => [id, now[0] ? `Now: ${now[0].title}` : next ? `Next: ${next.title}` : null]));
+  const stages3d = useMemo(() => {
+    const signs = new Map(JSON.parse(signTexts) as Array<[string, string | null]>);
+    return signs.size > 0 ? { signs, selectedId: selectedStageId, onSelect: openStage } : null;
+  }, [signTexts, selectedStageId]);
   // The visitor's own route through the hall, kept in this browser.
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
@@ -153,10 +187,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
       if (!focused || focused === document.body || focused.getClientRects().length === 0) wayRef.current?.focus({ preventScroll: true });
     });
   };
-  const directionsTo = (stall: PublicStallSummary) => {
-    showWay({ placeId: stall.id });
+  const directionsTo = (place: { id: string }) => {
+    showWay({ placeId: place.id });
     // The button pressed goes away with the details; the steps take their place.
     setSelectedStall(null);
+    setSelectedStageId(null);
     window.requestAnimationFrame(() => {
       wayRef.current?.focus({ preventScroll: true });
       if (!wayRef.current?.closest('[data-full="true"]')) wayRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -187,13 +222,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setSelectedStall(null);
     back?.focus({ preventScroll: true });
   };
+  const closeStage = (byKeyboard: boolean) => {
+    const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
+    const back = byKeyboard && selectedStageId ? find(`[data-stage-id="${CSS.escape(selectedStageId)}"]`) ?? find('[role="group"] [aria-pressed="true"]') : null;
+    setSelectedStageId(null);
+    back?.focus({ preventScroll: true });
+  };
 
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
     // In full screen they are already on top of the map.
     const details = detailsRef.current;
-    if (selectedStall && !details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-  }, [selectedStall]);
+    if ((selectedStall || selectedStage) && !details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedStall, selectedStage]);
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
@@ -317,6 +358,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               selectedStallId={selectedStall?.id ?? null}
               canSelect={(stall) => (visitor ? !!stall.exhibitor : stall.status === 'available' || !!stall.exhibitor)}
               onSelectStall={setSelectedStall}
+              stages={stages3d}
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
@@ -328,6 +370,38 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           )}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
+          {(floorPlan.elements ?? []).map((element) => {
+            const programme = programmes.get(element.id);
+            if (!programme) return null;
+            const [on] = programme.now;
+            return (
+              // Over the stage drawn below it, which carries the name.
+              <button
+                key={element.id}
+                type="button"
+                data-stage-id={element.id}
+                aria-pressed={selectedStageId === element.id}
+                aria-label={`${element.label?.trim()}, stage. ${on ? `Happening now: ${on.title}` : programme.next ? `Up next: ${programme.next.title}` : 'Nothing more is planned'}`}
+                onClick={() => openStage(element.id)}
+                className={cn(
+                  'absolute flex items-end justify-center rounded-md border-2 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selectedStageId === element.id ? 'border-primary bg-primary/20' : 'border-primary/60',
+                )}
+                style={{
+                  left: toNumber(element.x),
+                  top: toNumber(element.y),
+                  width: toNumber(element.width),
+                  height: toNumber(element.height),
+                  zIndex: ELEMENT_LAYER_Z_INDEX + 2,
+                  transform: toNumber(element.rotation) ? `rotate(${toNumber(element.rotation)}deg)` : undefined,
+                }}
+              >
+                <span aria-hidden="true" className="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  {on ? <Radio className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                </span>
+              </button>
+            );
+          })}
           {line.length > 1 && (
             // The walk through the aisles, under the stalls and above the plan's printed elements.
             <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" width={canvasWidth} height={canvasHeight} style={{ zIndex: ELEMENT_LAYER_Z_INDEX + 1 }}>
@@ -431,7 +505,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             onDestinationChange={showWay}
             onWalk={canUseWebGL() ? walkLine : undefined}
             // In full screen the steps stay on top of the map like a stall's details, which take their place while open.
-            className={cn(destination && (selectedStall ? 'group-data-[full=true]/map:hidden' : FULL_SCREEN_CARD))}
+            className={cn(destination && (selectedStall || selectedStage ? 'group-data-[full=true]/map:hidden' : FULL_SCREEN_CARD))}
           />
         )}
 
@@ -467,6 +541,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
           onClear={() => setCompareIds([])}
         />}
+
+        {selectedStage && routeKey && (
+          <div ref={detailsRef} className={cn("scroll-mb-28 scroll-mt-44 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
+            <StageCard
+              name={selectedStage.label?.trim() ?? 'Stage'}
+              programme={programmes.get(selectedStage.id)!}
+              here={hereId === selectedStage.id}
+              onHere={() => writeHere(routeKey, hereId === selectedStage.id ? '' : selectedStage.id)}
+              onDirections={() => directionsTo(selectedStage)}
+              onClose={closeStage}
+            />
+          </div>
+        )}
 
         {selectedStall && (
           // In full screen the details stay on top of the map, at the bottom, instead of below it. From

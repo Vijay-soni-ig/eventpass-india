@@ -198,6 +198,15 @@ export function useElementsEditor({
       });
     } catch (err) {
       toast.error(messageOf(err, "Floor plan changed. Refreshing the editor."));
+      // Not saved, so not shown as if it were; anything changed again meanwhile is left alone.
+      const refused = new Map(changes.map((c) => [c.id, c.patch]));
+      updateLocal((prev) => prev.map((e) => {
+        const patch = refused.get(e.id);
+        const prior = before.get(e.id);
+        if (!patch || !prior) return e;
+        const keys = diffElementFields(prior, patch).filter((key) => diffElementFields(e, pickElementFields(patch, [key])).length === 0);
+        return { ...e, ...pickElementFields(prior, keys) };
+      }));
       return;
     }
     const undoPatches: Array<{ id: string } & Partial<ElementFields>> = [];

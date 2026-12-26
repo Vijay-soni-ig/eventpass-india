@@ -57,6 +57,8 @@ export interface ElementLook {
   fill: RGB;
   edge: RGB;
   label: LabelSpec | null;
+  /** Can be pressed, like a stage with a schedule. */
+  selectable?: boolean;
 }
 
 export interface HallData {
@@ -240,6 +242,19 @@ function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: 
   return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx) };
 }
 
+/** The upright sign over a plan element (not for texts and aisles, which are printed on the floor). */
+function signPlace(element: HallScene["elements"][number]) {
+  const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
+  return {
+    x: element.x,
+    y: element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3,
+    z: element.z,
+    width,
+    height: width / 6,
+    rotationY: element.width >= element.depth ? element.rotationY : element.rotationY + Math.PI / 2,
+  };
+}
+
 /** Name boards over booth fronts, and signs or floor text for plan elements. */
 export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">): Quad[] {
   const { scene, booths, elements } = data;
@@ -259,10 +274,8 @@ export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">
       list.push({ x: element.x, y: 0.02, z: element.z, width, height, rotationY: facing, flat: true, label: { ...label, aspect: width / height } });
       return;
     }
-    const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
-    const height = width / 6;
-    const y = element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3;
-    for (const turn of [0, Math.PI]) list.push({ x: element.x, y, z: element.z, width, height, rotationY: facing + turn, label: { ...label, aspect: width / height } });
+    const sign = signPlace(element);
+    for (const turn of [0, Math.PI]) list.push({ ...sign, rotationY: sign.rotationY + turn, label: { ...label, aspect: sign.width / sign.height } });
   });
   return list;
 }
@@ -375,6 +388,9 @@ export class HallRenderer {
   private labelAtlases: DrawnAtlases | null = null;
   private labelTextures: Texture[] = [];
   private cancelLabels: (() => void) | null = null;
+  /** Plan elements that can be pressed, and how far the last ray went before it met a booth. */
+  private pickableElements: Array<{ object: Object3D; index: number }> = [];
+  private boothDistance = Infinity;
   private pickables: Array<{ mesh: InstancedMesh; owners: number[] }> = [];
   private data: HallData | null = null;
   private size = 0;
@@ -390,6 +406,7 @@ export class HallRenderer {
     private readonly options: {
       animate: boolean;
       onSelect: (boothIndex: number) => void;
+      onSelectElement?: (elementIndex: number) => void;
       onWalkEnd?: () => void;
       /** The mouse rests on a booth: its index and where the name goes, in pixels inside the view. Null when it leaves. */
       onHover?: (booth: { index: number; x: number; y: number } | null) => void;
@@ -779,10 +796,22 @@ export class HallRenderer {
     floor.position.y = -0.005;
     floor.rotation.x = -Math.PI / 2;
     this.statics.add(surround, floor);
+    this.pickableElements = [];
     data.scene.elements.forEach((element, i) => {
       const look = data.elements[i];
       const object = look ? elementObject(element, look) : null;
-      if (object) this.statics.add(object);
+      if (!object) return;
+      this.statics.add(object);
+      if (!look.selectable) return;
+      this.pickableElements.push({ object, index: i });
+      // Its sign is drawn with all the others in one mesh, so an unseen box in the same place takes the press.
+      const sign = signPlace(element);
+      const board = new Mesh(new BoxGeometry(sign.width, sign.height, 0.1));
+      board.position.set(sign.x, sign.y, sign.z);
+      board.rotation.y = sign.rotationY;
+      board.visible = false;
+      this.statics.add(board);
+      this.pickableElements.push({ object: board, index: i });
     });
     this.world.add(this.statics);
   }
@@ -979,11 +1008,23 @@ export class HallRenderer {
     const pointer = new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.pickables.map((p) => p.mesh), false);
+    this.boothDistance = hits[0]?.distance ?? Infinity;
     for (const hit of hits) {
       const owners = this.pickables.find((p) => p.mesh === hit.object)?.owners;
       if (owners && hit.instanceId !== undefined) return owners[hit.instanceId] ?? null;
     }
     return null;
+  }
+
+  /** The pressable plan element under the ray `pick` just cast, unless a booth stands in front of it. */
+  private pickElement(): number | null {
+    let nearest = this.boothDistance;
+    let found: number | null = null;
+    for (const { object, index } of this.pickableElements) {
+      const hit = this.raycaster.intersectObject(object, true)[0];
+      if (hit && hit.distance < nearest) [nearest, found] = [hit.distance, index];
+    }
+    return found;
   }
 
   private readonly onPointerDown = (event: PointerEvent) => {
@@ -998,7 +1039,9 @@ export class HallRenderer {
     // A drag turns the hall; only a press without movement is a click.
     if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_SLOP_PX) return;
     const index = this.pick(event);
-    if (index !== null && this.data?.booths[index]?.selectable) this.options.onSelect(index);
+    const element = this.pickElement();
+    if (element !== null) this.options.onSelectElement?.(element);
+    else if (index !== null && this.data?.booths[index]?.selectable) this.options.onSelect(index);
     else if (index === null && this.walk) this.walkToPress(this.walk);
   };
 
@@ -1057,7 +1100,8 @@ export class HallRenderer {
     }
     if (event.buttons || event.pointerType !== "mouse") return;
     const index = this.pick(event);
-    this.renderer.domElement.style.cursor = index !== null && this.data?.booths[index]?.selectable ? "pointer" : "";
+    const pressable = this.pickElement() !== null || (index !== null && this.data?.booths[index]?.selectable);
+    this.renderer.domElement.style.cursor = pressable ? "pointer" : "";
     // Mid-flight the name would be placed for a view that is already gone.
     if (!this.flight) this.hover(index);
   };
