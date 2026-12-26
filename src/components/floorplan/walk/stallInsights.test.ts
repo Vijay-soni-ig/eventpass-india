@@ -94,6 +94,24 @@ describe("walking the aisles", () => {
     expect(Math.abs(start.yaw)).toBeCloseTo(Math.PI, 1);
   });
 
+  it("starts facing along an aisle when a stall stands straight ahead", () => {
+    // A 6 m wide stall 5 m in front of the gate, with open floor on both sides of it.
+    const scene = planToScene(hall([stall("a", 170, 205, 60, 30)]));
+    const grid = buildWalkGrid(scene);
+    const { x, z, yaw } = walkStart(scene, grid);
+    for (let metres = 0; metres <= 12; metres += 0.5) expect(canStand(grid, x + Math.sin(yaw) * metres, z + Math.cos(yaw) * metres)).toBe(true);
+    // Still into the hall, not along its front wall.
+    expect(Math.cos(yaw)).toBeLessThan(-0.5);
+  });
+
+  it("starts facing the side where the stalls are", () => {
+    // A row of stalls before the gate that reaches much further to the left (-x) than to the right.
+    const row = Array.from({ length: 6 }, (_, i) => stall(`r${i}`, 40 + i * 30, 215));
+    const scene = planToScene(hall(row));
+    const { yaw } = walkStart(scene, buildWalkGrid(scene));
+    expect(Math.sin(yaw)).toBeLessThan(0);
+  });
+
   it("does not walk into a stall or out of the hall, and slides along a stall's wall", () => {
     // Stall a covers x -10..-7 m, z -5..-2 m.
     const scene = planToScene(hall([stall("a", 100, 100)]));

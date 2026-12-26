@@ -347,6 +347,15 @@ test.describe("Floor plan", () => {
       await expect(visitor.getByRole("button", { name: "Walk the aisles" })).toBeVisible();
       await expect(visitor.getByRole("button", { name: "Walk forward" })).toHaveCount(0);
 
+      // A phone short of memory can take the graphics away for good: the flat map comes back, and 3D can be tried again.
+      await visitor.getByTestId("floor-plan-3d").locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+        (canvas.getContext("webgl2") ?? canvas.getContext("webgl"))?.getExtension("WEBGL_lose_context")?.loseContext();
+      });
+      await expect(visitor.getByText("This device stopped the 3D view. Here is the flat map.")).toBeVisible({ timeout: 10_000 });
+      await expect(visitor.getByTestId("floor-plan-3d")).toHaveCount(0);
+      await plan.getByRole("button", { name: "3D", exact: true }).click();
+      await expect(visitor.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
+
       await plan.getByRole("button", { name: "2D", exact: true }).click();
       await expect(visitor.getByTestId("floor-plan-3d")).toHaveCount(0);
       await expect(visitor.getByRole("button", { name: "Zoom in" }).last()).toBeVisible();

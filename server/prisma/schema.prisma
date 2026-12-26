@@ -1602,11 +1602,24 @@ model ExhibitionHall {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   floorPlans   FloorPlan[]
+  mapViews     HallMapViews?
 
   @@unique([exhibitionId, name])
   @@unique([id, exhibitionId])
   @@index([exhibitionId, sortOrder])
   @@map("exhibition_halls")
+}
+
+/// How often a hall's published map was looked at, and how often of those in 3D. Totals only, nothing about who looked.
+/// By hall, not by floor plan, so the count goes on when a new version of the plan is published.
+model HallMapViews {
+  hallId    String         @id
+  hall      ExhibitionHall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  views     Int            @default(0)
+  views3d   Int            @default(0)
+  createdAt DateTime       @default(now())
+
+  @@map("hall_map_views")
 }
 
 model FloorPlan {

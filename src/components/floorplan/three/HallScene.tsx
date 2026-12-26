@@ -37,6 +37,8 @@ export interface HallSceneProps extends HallData {
   zoom?: { factor: number; token: number } | null;
   /** The booth under the mouse and where its name goes (pixels inside the view), or null. */
   onHover?: (booth: { index: number; x: number; y: number } | null) => void;
+  /** The 3D graphics are gone for good and the picture is blank. */
+  onLost?: () => void;
   /** What the picture shows, for screen readers. */
   label: string;
   /** Slowly circle the hall. */
@@ -46,7 +48,7 @@ export interface HallSceneProps extends HallData {
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, onSelectElement, resetToken, focus, animate, route = null, here = null, lookFrom = null, walk = null, walkInput, onWalkEnd, zoom = null, onHover, label, orbit = false, onCapture, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, onSelectElement, resetToken, focus, animate, route = null, here = null, lookFrom = null, walk = null, walkInput, onWalkEnd, zoom = null, onHover, onLost, label, orbit = false, onCapture, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -57,10 +59,12 @@ export default function HallScene({ onSelect, onSelectElement, resetToken, focus
   onWalkEndRef.current = onWalkEnd;
   const onHoverRef = useRef(onHover);
   onHoverRef.current = onHover;
+  const onLostRef = useRef(onLost);
+  onLostRef.current = onLost;
 
   useEffect(() => {
     if (!hostRef.current) return;
-    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i), onSelectElement: (i) => onSelectElementRef.current?.(i), onWalkEnd: () => onWalkEndRef.current?.(), onHover: (booth) => onHoverRef.current?.(booth) });
+    const renderer = new HallRenderer(hostRef.current, { animate, onSelect: (i) => onSelectRef.current(i), onSelectElement: (i) => onSelectElementRef.current?.(i), onWalkEnd: () => onWalkEndRef.current?.(), onHover: (booth) => onHoverRef.current?.(booth), onLost: () => onLostRef.current?.() });
     rendererRef.current = renderer;
     return () => {
       renderer.dispose();

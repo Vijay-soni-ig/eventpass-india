@@ -87,6 +87,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     routes: ["POST /api/public/home/banners/:id/click"],
   },
   {
+    reason: "Looks at a published hall map are counted for anonymous visitors (rate-limited, totals only)",
+    routes: ["POST /api/public/floor-plans/:id/views/:kind"],
+  },
+  {
     reason: "Anonymous visitor personalization",
     routes: ["POST /api/personalization/interactions", "GET /api/personalization/recommendations"],
   },

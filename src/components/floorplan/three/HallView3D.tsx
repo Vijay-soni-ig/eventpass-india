@@ -6,7 +6,7 @@ import { distinctZones, formatPrice, priceRange, stallMatchesFilters, stallTone,
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { planToScene } from "./planToScene";
-import { createThemeReader, mix, parseHex, type ThemeReader } from "./themeColours";
+import { createThemeReader, mix, parseHex, readableOn, type ThemeReader } from "./themeColours";
 import { viewpointFor, walkFromEntrance, walkStart } from "@/components/floorplan/walk/stallInsights";
 import { useHallAnalysis } from "@/components/floorplan/walk/hallInsightsClient";
 import { buildWalkGrid, moveWithin } from "@/components/floorplan/walk/walkGrid";
@@ -55,6 +55,8 @@ export interface HallView3DProps {
   preview?: BrandPreview | null;
   /** Walking the aisles at eye height, switched from the viewer's toolbar. */
   walk?: { walking: boolean; onWalkingChange: (walking: boolean) => void };
+  /** The 3D graphics are gone for good (see View3DControls). */
+  onLost?: () => void;
   /** The visitor's map: stalls show who exhibits there, not status or price. */
   visitor?: boolean;
   /** A planned visit, as hall points in metres, drawn on the floor with its stops outlined. */
@@ -104,7 +106,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, stages = null, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, stages = null, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture, onLost }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -212,6 +214,19 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     return next;
   }, [booths, preview, previewIndex, brandTint, theme, floorPlan]);
 
+  // The number on each floor and an exhibitor's counter, on top of the stall's colours.
+  const dressedBooths: BoothLook[] = useMemo(() => {
+    const [light, dark] = [theme.token("--card"), theme.token("--foreground")];
+    return shownBooths.map((look, i) => {
+      const { labelVisible, stall } = floorPlan.objects[i];
+      return {
+        ...look,
+        number: labelVisible && stall.code ? { code: stall.code, colour: readableOn(look.floor, dark, light) } : null,
+        counter: !!stall.exhibitor || i === previewIndex,
+      };
+    });
+  }, [shownBooths, floorPlan, theme, previewIndex]);
+
   // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
   // is worked out in the background; the camera flies in once it is ready.
   const previewing = !!preview && preview.token !== 0 && previewIndex >= 0;
@@ -312,7 +327,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     <>
     <HallScene
       scene={scene}
-      booths={shownBooths}
+      booths={dressedBooths}
       elements={elements}
       route={route}
       here={pin}
@@ -333,6 +348,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       onWalkEnd={() => walk?.onWalkingChange(false)}
       zoom={zoom}
       onHover={setHovered}
+      onLost={onLost}
       orbit={!!replay && animate}
       // A picture asked for while flying in is of the stall, so it waits until the flight can start.
       onCapture={replay?.onCapture ?? (previewing && !approach ? undefined : onCapture)}

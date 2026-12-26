@@ -396,7 +396,8 @@ router.get("/:exhibitionId/floor-plan-layouts/:floorPlanId", async (req, res) =>
     SELECT id, "floorPlanId", type::text AS type, label, x, y, width, height, rotation, "zIndex", "createdAt", "updatedAt"
     FROM "floor_plan_elements" WHERE "floorPlanId" = ${floorPlanId} ORDER BY "zIndex" ASC, "createdAt" ASC, id ASC
   `);
-  return res.json({ floorPlan: plans[0], objects, elements });
+  const looked = await prisma.hallMapViews.findUnique({ where: { hallId: String(plans[0].hallId) }, select: { views: true, views3d: true } });
+  return res.json({ floorPlan: plans[0], objects, elements, mapViews: { total: looked?.views ?? 0, in3d: looked?.views3d ?? 0 } });
 });
 
 router.post("/:exhibitionId/floor-plan-layouts", floorPlanMutationRateLimit, async (req, res) => {
