@@ -281,6 +281,8 @@ test.describe("Exhibitor stall picker recovery", () => {
     // The page opens on the map; the export belongs to the list.
     await page.getByRole("tab", { name: /My stalls/ }).click();
 
+    // Export downloads the list of own stalls, so it is on that tab.
+    await page.getByRole("tab", { name: /My stalls/ }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),
