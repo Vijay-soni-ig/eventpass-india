@@ -1035,7 +1035,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/undo-draw-stalls", f
       if (plans.length === 0) throw Object.assign(new Error("Floor plan not found"), { status: 404 });
       if (plans[0].status !== "draft") throw Object.assign(new Error("Only draft floor plans can be edited"), { status: 409 });
       if (plans[0].version !== expectedVersion) {
-        throw Object.assign(new Error("The plan has changed since the import, so it cannot be undone automatically. Remove the stalls from the stall list instead."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
+        throw Object.assign(new Error("The plan has changed since the import, so it cannot be undone automatically. Delete new stalls from the stall list, and take existing ones off the plan, by hand."), { status: 409, code: "FLOOR_PLAN_VERSION_CONFLICT" });
       }
 
       const rows = await tx.stall.findMany({

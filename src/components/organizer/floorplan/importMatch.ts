@@ -7,6 +7,8 @@ export interface ExistingStall {
   place: "here" | "unplaced" | "elsewhere";
   /** The other hall's name, when `place` is "elsewhere". */
   hall?: string;
+  /** Not on this draft, but on the plan visitors see now; still used when the file names it, never handed out to a box. */
+  onLivePlan?: boolean;
 }
 
 /** What the import does with one detected stall. */
@@ -51,7 +53,7 @@ export interface ImportCounts {
 
 export function countActions(actions: ImportAction[]): ImportCounts {
   const count = (kind: ImportAction["kind"]) => actions.filter((a) => a.kind === kind).length;
-  return { create: count("new") + count("elsewhere"), place: count("place"), move: count("move"), stay: count("stay") };
+  return { create: count("new"), place: count("place"), move: count("move"), stay: count("stay") };
 }
 
 const stalls = (n: number) => `${n} ${n === 1 ? "stall" : "stalls"}`;
@@ -75,7 +77,7 @@ export function importSummary({ create, place, move }: ImportCounts): string {
     { verb: "placed", n: place },
     { verb: "moved", n: move },
   ].filter((part) => part.n > 0);
-  if (parts.length === 0) return "0 stalls will be created";
+  if (parts.length === 0) return "No stalls will be created";
   const [first, ...rest] = parts;
   const tail = rest.map((part) => `${part.n} ${part.verb}`);
   return `${stalls(first.n)} will be ${first.verb}${tail.length === 2 ? `, ${tail[0]} and ${tail[1]}` : tail.length === 1 ? ` and ${tail[0]}` : ""}`;

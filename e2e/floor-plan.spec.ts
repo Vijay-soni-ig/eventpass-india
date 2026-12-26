@@ -1049,7 +1049,7 @@ test.describe("Floor plan", () => {
     await expect(page.getByText("Existing stall, placed here")).toBeVisible();
     await page.getByLabel("Price for all (\u20b9)").fill("5000");
     await expect(page.getByRole("button", { name: "Create 1, place 1", exact: true })).toBeEnabled();
-    await page.getByRole("checkbox", { name: "Move stalls already on this plan" }).click();
+    await page.getByRole("checkbox", { name: "Move the 1 already on this plan to where the file shows it" }).click();
     await page.getByRole("button", { name: "Create 1, place 1, move 1" }).click();
     await expect(page.getByRole("heading", { name: "3 stalls selected" })).toBeVisible({ timeout: 30_000 });
 

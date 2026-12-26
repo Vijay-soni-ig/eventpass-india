@@ -29,7 +29,7 @@ describe("matching a file's stalls to existing ones", () => {
 
 describe("saying what the import will do", () => {
   it("counts the actions", () => {
-    expect(countActions([{ kind: "new" }, { kind: "elsewhere" }, { kind: "stay", stallId: "a" }, { kind: "place", stallId: "b" }])).toEqual({ create: 2, place: 1, move: 0, stay: 1 });
+    expect(countActions([{ kind: "new" }, { kind: "elsewhere" }, { kind: "stay", stallId: "a" }, { kind: "place", stallId: "b" }])).toEqual({ create: 1, place: 1, move: 0, stay: 1 });
   });
 
   it("names only what happens", () => {
@@ -40,6 +40,7 @@ describe("saying what the import will do", () => {
     expect(importButtonLabel(counts(5, 3, 2))).toBe("Create 5, place 3, move 2");
     expect(importButtonLabel(counts(0, 0, 0))).toBe("Create stalls");
     expect(importSummary(counts(5, 0, 0))).toBe("5 stalls will be created");
+    expect(importSummary(counts(0, 0, 0))).toBe("No stalls will be created");
     expect(importSummary(counts(0, 1, 2))).toBe("1 stall will be placed and 2 moved");
     expect(importSummary(counts(5, 3, 2))).toBe("5 stalls will be created, 3 placed and 2 moved");
   });

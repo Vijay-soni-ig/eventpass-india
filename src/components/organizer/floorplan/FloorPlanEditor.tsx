@@ -480,10 +480,10 @@ function FloorPlanCanvasEditor({
   // The import matches the stalls of a file to these by code.
   const existingStalls = useMemo<ExistingStall[]>(
     () => [
-      ...stalls.map((s) => ({ id: s.id, code: s.code, place: mappedStallIds.has(s.id) ? ("here" as const) : ("unplaced" as const) })),
+      ...stalls.map((s) => ({ id: s.id, code: s.code, place: mappedStallIds.has(s.id) ? ("here" as const) : ("unplaced" as const), onLivePlan: liveStallIds.has(s.id) })),
       ...stallsElsewhere.map((s) => ({ code: s.code, place: "elsewhere" as const, hall: s.hall })),
     ],
-    [stalls, mappedStallIds, stallsElsewhere]
+    [stalls, mappedStallIds, stallsElsewhere, liveStallIds]
   );
 
   const selectedObjects = localObjects.filter((o) => selectedIds.includes(o.id));

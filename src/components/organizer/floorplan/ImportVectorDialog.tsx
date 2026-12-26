@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import type { DrawnStallInput, StallPlacement } from "@/hooks/organizer/useFloorPlanLayout";
 import { IMPORT_ACCEPT, parseVectorFile } from "./vectorImport/parseFile";
 import { assignLabels, buildCandidates, cornersOf, overlappingBoxes, fitToCanvas, fitToFrame, sizeLabels, sizeLabelsFromScale, parseStallSize, planScaleFromImport, summarizeLayers, typicalSideMetres } from "./vectorImport/candidates";
-import { assignCodes, codeIssues, type CodeIssue } from "./vectorImport/codes";
+import { assignCodes, codeIssues, readingOrder, type CodeIssue } from "./vectorImport/codes";
 import { boundsOf, fitIntoFreeSpace, placeBox } from "./vectorImport/freeSpace";
 import { VectorImportError, type Entity, type ParsedVector, type ShapeEntity, type TextEntity } from "./vectorImport/types";
 import { OCR_LAYER } from "./vectorImport/ocr/readStallLabels";
@@ -116,8 +116,9 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   const [useAsBackground, setUseAsBackground] = useState(false);
   // Stalls of the file that are already on this plan stay where they are unless the organizer wants the file's positions.
   const [moveExisting, setMoveExisting] = useState(false);
-  // Give boxes without a number the stalls that are on no plan yet, before making up new names.
-  const [useUnplaced, setUseUnplaced] = useState(false);
+  // Existing stalls given to boxes without a number, by box. Fixed when the option is ticked, so correcting or unticking
+  // one box never gives another box a different stall.
+  const [handedOut, setHandedOut] = useState<Map<string, string> | null>(null);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -131,23 +132,16 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
   );
   const byCode = useMemo(() => indexByCode(existingStalls), [existingStalls]);
   const existingCodes = useMemo(() => existingStalls.map((s) => s.code).filter((code): code is string => !!code), [existingStalls]);
-  const unplacedCodes = useMemo(() => Array.from(byCode.values()).filter((s) => s.place === "unplaced").map((s) => s.code!).sort(compareStallCodes), [byCode]);
+  const unplacedCodes = useMemo(() => Array.from(byCode.values()).filter((s) => s.place === "unplaced" && !s.onLivePlan).map((s) => s.code!).sort(compareStallCodes), [byCode]);
+  const fileLabels = useMemo(() => assignLabels(candidates, entities ?? []), [candidates, entities]);
   // The existing stalls left to hand out (the file or the organizer has not named them already).
   const spareCodes = useMemo(() => {
-    const named = new Set([...assignLabels(candidates, entities ?? []).values(), ...Object.values(codeEdits)].map((code) => code.trim().toLowerCase()));
+    const named = new Set([...fileLabels.values(), ...Object.values(codeEdits)].map((code) => code.trim().toLowerCase()));
     return unplacedCodes.filter((code) => !named.has(code.trim().toLowerCase()));
-  }, [unplacedCodes, candidates, entities, codeEdits]);
-  // The boxes that take them: ticked, and not named by hand.
-  const reuse = useMemo(() => {
-    if (!useUnplaced) return undefined;
-    return {
-      codes: spareCodes,
-      ids: new Set(candidates.filter((c) => !excluded.has(c.id) && !(c.id in codeEdits)).map((c) => c.id)),
-    };
-  }, [useUnplaced, spareCodes, codeEdits, excluded, candidates]);
+  }, [unplacedCodes, fileLabels, codeEdits]);
   const generated = useMemo(
-    () => (entities ? assignCodes(candidates, assignLabels(candidates, entities), existingCodes, codePrefix.trim().slice(0, 20), Number(codeStart), reuse) : new Map<string, string>()),
-    [candidates, entities, existingCodes, codePrefix, codeStart, reuse]
+    () => (entities ? assignCodes(candidates, new Map([...(handedOut ?? []), ...fileLabels]), existingCodes, codePrefix.trim().slice(0, 20), Number(codeStart)) : new Map<string, string>()),
+    [candidates, entities, fileLabels, handedOut, existingCodes, codePrefix, codeStart]
   );
   // What happens to each stall of the file: created, or matched by its code to a stall that exists.
   const actions = useMemo(
@@ -249,10 +243,15 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     });
     setAutoUnticked(flagged);
     setFilter(null);
+    setHandedOut(null);
   }
   // Share of the chosen stalls that got their code from text in the PDF (not from reading the picture); when most did not, the numbers can be read from the picture.
   const labelledShare = useMemo(() => (entities && candidates.length > 0 ? assignLabels(candidates, entities.filter((e) => e.layer !== OCR_LAYER)).size / candidates.length : 1), [candidates, entities]);
   const pdfStallShapes = useMemo<ShapeEntity[]>(() => candidates.map((c) => ({ kind: "shape", points: cornersOf(c), layer: c.layer })), [candidates]);
+  function handOutExisting(on: boolean) {
+    const boxes = readingOrder(candidates).filter((c) => !excluded.has(c.id) && !fileLabels.has(c.id) && !(c.id in codeEdits));
+    setHandedOut(on ? new Map(boxes.slice(0, spareCodes.length).map((c, i) => [c.id, spareCodes[i]])) : null);
+  }
   function setIncluded(id: string, include: boolean) {
     setExcluded((current) => {
       const next = new Set(current);
@@ -271,6 +270,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     () => stallsToCheck(rows.map((r) => ({ id: r.id, include: r.include, labelled: labelled.has(r.id) || r.id in codeEdits, hasIssue: issues.has(r.id) }))),
     [rows, labelled, codeEdits, issues]
   );
+  const moveLabel = `Move the ${onThisPlan} already on this plan to where the file shows ${onThisPlan === 1 ? "it" : "them"}`;
+  const unplacedLabel = `For boxes without a number, first use your ${spareCodes.length} ${spareCodes.length === 1 ? "stall" : "stalls"} not on a plan yet`;
   const withoutNumber = rows.filter((r) => r.include && !labelled.has(r.id) && !(r.id in codeEdits)).length;
   const newToFix = filter?.kind !== "fix" || Array.from(issues.keys()).some((id) => !filter.ids.has(id));
   const shownRows = filter ? rows.filter((r) => filter.ids.has(r.id)) : rows;
@@ -295,7 +296,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
     setFilter(null);
     setUseAsBackground(false);
     setMoveExisting(false);
-    setUseUnplaced(false);
+    setHandedOut(null);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -522,7 +523,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
               <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2" role="status" aria-label="Review summary">
                 <p className="text-sm font-medium">
                   {importSummary(counts)}
-                  {review.problems === 0 && review.autoNamed === 0 ? ". Everything looks ready." : "."}
+                  {review.problems === 0 && review.autoNamed === 0 && counts.create + counts.place + counts.move > 0 ? ". Everything looks ready." : "."}
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   <li className="text-muted-foreground">{review.ready} named from the plan</li>
@@ -534,17 +535,17 @@ export function ImportVectorDialog({ open, onOpenChange, existingStalls, existin
                 </ul>
                 {onThisPlan > 0 && (
                   <div className="flex items-center gap-2">
-                    <Checkbox id="import-move-existing" aria-label="Move stalls already on this plan" checked={moveExisting} disabled={pending} onCheckedChange={(checked) => setMoveExisting(checked === true)} />
+                    <Checkbox id="import-move-existing" aria-label={moveLabel} checked={moveExisting} disabled={pending} onCheckedChange={(checked) => setMoveExisting(checked === true)} />
                     <Label htmlFor="import-move-existing" className="text-sm font-normal">
-                      Move the {onThisPlan} already on this plan to where the file shows {onThisPlan === 1 ? "it" : "them"}
+                      {moveLabel}
                     </Label>
                   </div>
                 )}
-                {spareCodes.length > 0 && withoutNumber > 0 && (
+                {((spareCodes.length > 0 && withoutNumber > 0) || handedOut) && (
                   <div className="flex items-center gap-2">
-                    <Checkbox id="import-use-unplaced" aria-label="Use existing stalls for boxes without a number" checked={useUnplaced} disabled={pending} onCheckedChange={(checked) => setUseUnplaced(checked === true)} />
+                    <Checkbox id="import-use-unplaced" aria-label={unplacedLabel} checked={!!handedOut} disabled={pending} onCheckedChange={(checked) => handOutExisting(checked === true)} />
                     <Label htmlFor="import-use-unplaced" className="text-sm font-normal">
-                      For boxes without a number, first use your {spareCodes.length} {spareCodes.length === 1 ? "stall" : "stalls"} not on a plan yet
+                      {unplacedLabel}
                     </Label>
                   </div>
                 )}
