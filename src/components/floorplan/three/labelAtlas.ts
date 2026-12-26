@@ -133,37 +133,81 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: Cell, spec: LabelSpec, fa
   ctx.restore();
 }
 
+/** Logos, loaded once per address for the whole page (null when the image server does not allow drawing them). */
+const logoLoads = new Map<string, Promise<HTMLImageElement | null>>();
+const logosReady = new Map<string, HTMLImageElement>();
+
+function loadLogo(url: string): Promise<HTMLImageElement | null> {
+  let load = logoLoads.get(url);
+  if (!load) {
+    load = new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      img.onload = () => {
+        logosReady.set(url, img);
+        resolve(img);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+    logoLoads.set(url, load);
+  }
+  return load;
+}
+
+export interface DrawnAtlases {
+  canvases: HTMLCanvasElement[];
+  /** Draws these cells again with their new labels (same layout); returns the atlases that changed. */
+  redraw: (indexes: number[], specs: LabelSpec[]) => number[];
+  cancel: () => void;
+}
+
 /**
  * Draws all labels and returns the canvases. Logos load afterwards (only when the image server allows it); each
- * one redraws its cell and calls `onUpdate` with the atlas that changed.
+ * one redraws its cell and calls `onUpdate` with the atlas that changed. `redraw` repaints only the cells whose
+ * label changed — selecting a stall changes one or two boards, not the hall's thousand.
  */
-export function drawAtlases(specs: LabelSpec[], family: string, onUpdate: (atlas: number) => void): { canvases: HTMLCanvasElement[]; cancel: () => void } {
+export function drawAtlases(specs: LabelSpec[], family: string, onUpdate: (atlas: number) => void): DrawnAtlases {
   const canvases: HTMLCanvasElement[] = [];
-  for (let a = 0; a < atlasCount(specs.length); a++) {
+  const count = specs.length;
+  for (let a = 0; a < atlasCount(count); a++) {
     const canvas = document.createElement("canvas");
     canvas.width = ATLAS_W;
-    canvas.height = atlasHeight(specs.length, a);
+    canvas.height = atlasHeight(count, a);
     canvases.push(canvas);
   }
   let cancelled = false;
-  specs.forEach((spec, i) => {
-    const cell = cellAt(i, specs.length);
+  // A cell drawn again while its logo is still loading must not be overwritten by the older label.
+  const generation = new Uint32Array(count);
+  const draw = (i: number, spec: LabelSpec): number | null => {
+    const cell = cellAt(i, count);
     const ctx = canvases[cell.atlas].getContext("2d");
-    if (!ctx) return;
-    drawCell(ctx, cell, spec, family, null);
-    if (!spec.logoUrl) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.decoding = "async";
-    img.onload = () => {
-      if (cancelled) return;
-      drawCell(ctx, cell, spec, family, img);
-      onUpdate(cell.atlas);
-    };
-    img.src = spec.logoUrl;
-  });
+    if (!ctx) return null;
+    const gen = ++generation[i];
+    const ready = spec.logoUrl ? logosReady.get(spec.logoUrl) ?? null : null;
+    drawCell(ctx, cell, spec, family, ready);
+    if (spec.logoUrl && !ready) {
+      void loadLogo(spec.logoUrl).then((img) => {
+        if (cancelled || !img || generation[i] !== gen) return;
+        drawCell(ctx, cell, spec, family, img);
+        onUpdate(cell.atlas);
+      });
+    }
+    return cell.atlas;
+  };
+  specs.forEach((spec, i) => draw(i, spec));
   return {
     canvases,
+    redraw: (indexes, next) => {
+      const changed = new Set<number>();
+      for (const i of indexes) {
+        if (i < 0 || i >= count) continue;
+        const atlas = draw(i, next[i]);
+        if (atlas !== null) changed.add(atlas);
+      }
+      return Array.from(changed);
+    },
     cancel: () => {
       cancelled = true;
     },
