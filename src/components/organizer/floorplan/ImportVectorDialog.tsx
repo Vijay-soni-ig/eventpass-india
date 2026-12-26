@@ -31,6 +31,11 @@ const ISSUE_TEXT: Record<CodeIssue, string> = {
 
 type StallType = DrawnStallInput["stallType"];
 
+export interface ImportOptions {
+  /** The plan picture, when the organizer also wants it as the plan background. */
+  background?: File;
+}
+
 interface ImportVectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,15 +45,21 @@ interface ImportVectorDialogProps {
   canvasWidth: number;
   canvasHeight: number;
   pending: boolean;
-  onSubmit: (stalls: DrawnStallInput[]) => void;
+  /** Offer to use the plan picture as the plan background too. Omitted when the user cannot upload one. */
+  canSetBackground?: boolean;
+  /** The plan already has a background, which using the picture would replace. */
+  hasBackground?: boolean;
+  onSubmit: (stalls: DrawnStallInput[], options: ImportOptions) => void;
 }
 
 /** Plan pictures smaller than this (long side, in pixels) usually have lettering too small to read. */
 const SMALL_IMAGE_SIDE = 1000;
 /** A PDF whose text gave codes to at least this share of the chosen stalls needs no number reading. */
 const PDF_LABELLED_ENOUGH = 0.5;
+/** The server takes background pictures up to this size. */
+const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024;
 
-export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = [], canvasWidth, canvasHeight, pending, onSubmit }: ImportVectorDialogProps) {
+export function ImportVectorDialog({ open, onOpenChange, existingCodes, existingBoxes = [], canvasWidth, canvasHeight, pending, canSetBackground = false, hasBackground = false, onSubmit }: ImportVectorDialogProps) {
   const [fileName, setFileName] = useState("");
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [parsedMeta, setParsedMeta] = useState<Pick<ParsedVector, "source" | "frame" | "imageFile">>({});
@@ -84,6 +95,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   const [onlyToCheck, setOnlyToCheck] = useState(false);
   // While numbers are being read, boxes that are not stalls are still ticked, so nothing may be created yet.
   const [readingNumbers, setReadingNumbers] = useState(false);
+  const [useAsBackground, setUseAsBackground] = useState(false);
 
   const allCandidates = useMemo(() => (entities ? buildCandidates(entities) : []), [entities]);
   const layerSummary = useMemo(() => summarizeLayers(allCandidates), [allCandidates]);
@@ -129,6 +141,15 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
   );
   const placement = fitFree ? freePlacement : null;
   const placedStalls = useMemo(() => (placement ? fitted.stalls.map((s) => placeBox(s, placement)) : fitted.stalls), [fitted.stalls, placement]);
+  // The background always fills the canvas, so it only lines up with stalls that were not shrunk into the free area.
+  const picture = canSetBackground ? parsedMeta.imageFile : undefined;
+  const backgroundBlock = !picture
+    ? null
+    : picture.size > MAX_BACKGROUND_BYTES
+      ? "This picture is over 5 MB, too large for a background."
+      : placement
+        ? "Not possible while the stalls are fitted into free space: they would not line up with the picture."
+        : null;
   const rows = useMemo(
     () => placedStalls.map((s) => ({ ...s, code: codeEdits[s.id] ?? generated.get(s.id) ?? "", include: !excluded.has(s.id) })),
     [placedStalls, generated, codeEdits, excluded]
@@ -210,6 +231,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
     setHovered(null);
     setFitFree(false);
     setOnlyToCheck(false);
+    setUseAsBackground(false);
   }
 
   async function handleFile(file: File, page = 1) {
@@ -283,7 +305,8 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
         width: r.width,
         height: r.height,
         rotation: r.rotation,
-      }))
+      })),
+      { background: useAsBackground && picture && !backgroundBlock ? picture : undefined }
     );
   }
 
@@ -295,7 +318,7 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
             <DialogTitle>Import stalls from a plan file</DialogTitle>
             <DialogDescription>
               Choose an SVG, DXF, image or PDF of the plan. Stalls are detected, you review and fix them, and only then are they created on this draft. The file itself is
-              not uploaded.
+              not uploaded{canSetBackground ? ", unless you also use it as the background" : ""}.
             </DialogDescription>
           </DialogHeader>
 
@@ -599,6 +622,26 @@ export function ImportVectorDialog({ open, onOpenChange, existingCodes, existing
                 </div>
               </div>
 
+              {picture && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="import-background"
+                      aria-label="Also use this picture as the plan background"
+                      checked={useAsBackground && !backgroundBlock}
+                      disabled={pending || !!backgroundBlock}
+                      onCheckedChange={(checked) => setUseAsBackground(checked === true)}
+                    />
+                    <Label htmlFor="import-background" className="text-sm font-normal">
+                      Also use this picture as the plan background
+                    </Label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {backgroundBlock ??
+                      `The picture is uploaded and shown behind the stalls, also to visitors once you publish.${hasBackground ? " It replaces the current background." : ""}`}
+                  </p>
+                </div>
+              )}
               {parsedMeta.source === "image" && parsedMeta.frame && Math.max(parsedMeta.frame.width, parsedMeta.frame.height) < SMALL_IMAGE_SIDE && (
                 <p className="text-xs text-warning-ink" role="status">
                   This picture is small ({Math.round(parsedMeta.frame.width)} x {Math.round(parsedMeta.frame.height)} px), so printed numbers may be too tiny to read and some stalls may be
