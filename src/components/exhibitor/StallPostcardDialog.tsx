@@ -30,7 +30,7 @@ export function StallPostcardDialog({
   onOpenChange: (open: boolean) => void;
   capture: Capture | null;
   text: PostcardText;
-  /** The public link that opens the hall map on this stall; null when the event has no page. */
+  /** The public link that opens the hall map on this stall; null when that would show nothing yet. */
   link: string | null;
   /** The same link as a QR code picture. */
   qrUrl: string | null;

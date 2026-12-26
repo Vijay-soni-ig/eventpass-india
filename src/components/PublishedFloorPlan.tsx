@@ -340,6 +340,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               <div>
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
                 {selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
+                {visitor && !selectedStall.exhibitor && <p className="text-sm text-muted-foreground">No exhibitor here yet.</p>}
                 {!visitor && <p className="text-sm text-muted-foreground capitalize">
                   {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
                 </p>}

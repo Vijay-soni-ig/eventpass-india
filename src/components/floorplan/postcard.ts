@@ -9,11 +9,15 @@ export const POSTCARD_HEIGHT = 1350;
 const PICTURE_HEIGHT = 900;
 /** Half the size the server draws the QR code at. */
 const QR_SIZE = 240;
+/** White kept around the QR code; scanners need it when the card itself is dark. */
+const QR_MARGIN = 16;
+/** Clear space between the text and the QR code. */
+const QR_GAP = 40;
 
 export interface PostcardText {
   /** The exhibitor's name. */
   name: string;
-  /** e.g. "Find us at Hall A · Stall B14". */
+  /** e.g. "Find us at Stall B14, Hall A": the stall first, so a long hall name is what gets cut. */
   where: string;
   /** e.g. "Tech Expo 2027 · 12 Mar – 14 Mar 2027". */
   when: string;
@@ -37,9 +41,23 @@ function loadPicture(url: string | null): Promise<HTMLImageElement | null> {
   });
 }
 
-/** Breaks `text` into at most `maxLines` lines that fit `width`, ending with "…" when it had to cut. */
-export function wrapText(measure: (text: string) => number, text: string, width: number, maxLines: number): string[] {
+/** The largest size, from `from` down to `to`, at which the longest word of `text` fits `width`; `measure` is given the size. */
+export function fitSize(measure: (word: string, size: number) => number, text: string, width: number, from: number, to: number): number {
   const words = text.split(/\s+/).filter(Boolean);
+  let size = from;
+  while (size > to && words.some((word) => measure(word, size) > width)) size -= 2;
+  return size;
+}
+
+/** Breaks `text` into at most `maxLines` lines that fit `width`, ending with "…" when it had to cut. A word wider than a line is cut too. */
+export function wrapText(measure: (text: string) => number, text: string, width: number, maxLines: number): string[] {
+  const cut = (word: string) => {
+    if (measure(word) <= width) return word;
+    let kept = word;
+    while (kept && measure(`${kept}…`) > width) kept = kept.slice(0, -1);
+    return `${kept}…`;
+  };
+  const words = text.split(/\s+/).filter(Boolean).map(cut);
   const lines: string[] = [];
   let line = "";
   for (const word of words) {
@@ -103,6 +121,8 @@ export async function drawPostcard(
   const qr = await loadPicture(qrUrl);
   if (qr) {
     // Drawn at a whole fraction of its own size and never smoothed, so a phone can still read it.
+    ctx.fillStyle = "white";
+    ctx.fillRect(POSTCARD_WIDTH - pad - QR_SIZE - QR_MARGIN, PICTURE_HEIGHT + 64 - QR_MARGIN, QR_SIZE + QR_MARGIN * 2, QR_SIZE + QR_MARGIN * 2);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(qr, POSTCARD_WIDTH - pad - QR_SIZE, PICTURE_HEIGHT + 64, QR_SIZE, QR_SIZE);
     ctx.imageSmoothingEnabled = true;
@@ -110,13 +130,17 @@ export async function drawPostcard(
     ctx.textBaseline = "top";
     ctx.fillStyle = colours.line;
     ctx.font = `400 28px ${font}`;
-    ctx.fillText("Scan to find us", POSTCARD_WIDTH - pad - QR_SIZE / 2, PICTURE_HEIGHT + 64 + QR_SIZE + 12);
+    ctx.fillText("Scan to find us", POSTCARD_WIDTH - pad - QR_SIZE / 2, PICTURE_HEIGHT + 64 + QR_SIZE + QR_MARGIN + 4);
     ctx.textAlign = "left";
   }
-  const width = POSTCARD_WIDTH - x - pad - (qr ? QR_SIZE + 40 : 0);
+  const width = POSTCARD_WIDTH - x - pad - (qr ? QR_SIZE + QR_GAP : 0);
   ctx.textBaseline = "top";
   ctx.fillStyle = colours.title;
-  ctx.font = `700 60px ${font}`;
+  const nameSize = fitSize((word, size) => {
+    ctx.font = `700 ${size}px ${font}`;
+    return ctx.measureText(word).width;
+  }, text.name, width, 60, 40);
+  ctx.font = `700 ${nameSize}px ${font}`;
   const nameLines = wrapText((t) => ctx.measureText(t).width, text.name, width, 2);
   let y = PICTURE_HEIGHT + 64;
   for (const line of nameLines) {

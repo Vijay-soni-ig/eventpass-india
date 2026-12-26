@@ -49,8 +49,8 @@ interface FloorPlanStallPickerProps {
   mineStallIds?: string[];
   /** The exhibitor's own branding, for "See it with my brand in 3D". */
   brand?: { name: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null } | null;
-  /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. */
-  event?: { id: string | null; name: string; startDate: string | null; endDate: string | null } | null;
+  /** The event, for "Share my stall": the postcard says where and when to find the exhibitor. `publicId` is null while it has no public page. */
+  event?: { publicId: string | null; name: string; startDate: string | null; endDate: string | null } | null;
   /** When given, stalls reserved by someone else can be queued for. */
   waitlist?: {
     entries: Array<{ stallId: string; status: "waiting" | "offered"; position: number }>;
@@ -124,6 +124,8 @@ export default function FloorPlanStallPicker({
   const takeCapture = useCallback((next: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => setCapture(() => next), []);
   const myStall = floorPlan.objects.find((o) => (mineStallIds ?? []).includes(o.stallId))?.stall ?? null;
   const canPostcard = canPreview && !!myStall && !!event;
+  // Visitors see who is on a stall once it is paid for, so only then is there anything for a stall link to open.
+  const linkEventId = myStall?.status === "sold" ? event?.publicId ?? null : null;
   const sharePostcard = () => {
     if (!myStall) return;
     setSelectedStall(null);
@@ -447,11 +449,11 @@ export default function FloorPlanStallPicker({
           capture={capture}
           text={{
             name: brand.name?.trim() || "Visit our stall",
-            where: `Find us at ${floorPlan.name} · Stall ${myStall.code ?? myStall.id.slice(0, 6)}`,
+            where: `Find us at Stall ${myStall.code ?? myStall.id.slice(0, 6)}, ${floorPlan.name}`,
             when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
           }}
-          link={event.id ? `${window.location.origin}${getStallPath(event.id, myStall.id)}` : null}
-          qrUrl={event.id ? `/api/public/events/${encodeURIComponent(event.id)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard` : null}
+          link={linkEventId ? `${window.location.origin}${getStallPath(linkEventId, myStall.id)}` : null}
+          qrUrl={linkEventId ? `/api/public/events/${encodeURIComponent(linkEventId)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard` : null}
           logoUrl={brand.logoUrl ? resolveAssetUrl(brand.logoUrl) : null}
           accent={brand.primaryColor && /^#[0-9a-f]{6}$/i.test(brand.primaryColor) ? brand.primaryColor : null}
           fileName={`${(brand.name ?? "stall").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "stall"}-${(myStall.code ?? "stall").toLowerCase()}.png`}
