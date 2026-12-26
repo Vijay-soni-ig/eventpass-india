@@ -108,7 +108,7 @@ export function OcrPanel({ imageFile, shapes, disabled, autoStart = false, onBus
                 : `Read ${result.labels.length} of ${withWriting} stall${withWriting === 1 ? "" : "s"} that have writing in them.${
                   result.unreadable > 0 ? ` ${result.unreadable} could not be read and were numbered automatically; check them below.` : ""
                 }${result.blank > 0 ? ` ${result.blank} look empty and were numbered automatically.` : ""}`
-              : "Read the numbers printed on the plan instead of numbering stalls automatically. It runs on your device; the image is not uploaded."}
+              : "Read the numbers printed on the plan instead of numbering stalls automatically. Reading runs on your device."}
           </p>
         </div>
         {busy ? (

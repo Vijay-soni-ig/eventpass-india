@@ -357,6 +357,7 @@ function FloorPlanCanvasEditor({
   const [generateOpen, setGenerateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importingBackground, setImportingBackground] = useState(false);
+  const appliedBackground = useRef<File | null>(null);
   // "Draw stall" mode: drag a rectangle on the plan (e.g. over the uploaded image) to create a stall there.
   const [drawMode, setDrawMode] = useState(false);
   const [drawRect, setDrawRect] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
@@ -726,7 +727,7 @@ function FloorPlanCanvasEditor({
 
   // The message after stalls are created offers Undo for a while: it deletes exactly those stalls, and only if nothing else
   // has been done to the plan since (the server checks the plan version) and none of them has been booked.
-  function toastWithUndo(message: string, result: { version: number; stallIds?: string[] }) {
+  function toastWithUndo(message: string, result: { version: number; stallIds?: string[] }, undoneNote?: string) {
     const stallIds = result.stallIds ?? [];
     toast.success(message, {
       duration: UNDO_WINDOW_MS,
@@ -742,7 +743,7 @@ function FloorPlanCanvasEditor({
                     onSuccess: (done) => {
                       selectWhenPlaced.current = null;
                       selectIds([]);
-                      toast.success(`Undone: ${done.removed} ${done.removed === 1 ? "stall" : "stalls"} removed.`);
+                      toast.success(`Undone: ${done.removed} ${done.removed === 1 ? "stall" : "stalls"} removed.${undoneNote ? ` ${undoneNote}` : ""}`);
                     },
                     onError: (err) => toast.error(errorMessage(err, "Could not undo")),
                   }
@@ -794,10 +795,14 @@ function FloorPlanCanvasEditor({
   async function handleImportSubmit(stalls: DrawnStallInput[], { background: picture }: ImportOptions) {
     // The background goes first: Undo works only while the plan is as the import left it. A failed upload has
     // already been reported, and the stalls are still worth creating.
-    if (picture && onReplaceBackground) {
+    // After a failed create the dialog stays open; the same picture is not uploaded again.
+    if (picture && onReplaceBackground && appliedBackground.current !== picture) {
       setImportingBackground(true);
       const version = await onReplaceBackground(picture, { fit: "contain" });
-      if (version !== null) versionRef.current = Math.max(versionRef.current, version);
+      if (version !== null) {
+        versionRef.current = Math.max(versionRef.current, version);
+        appliedBackground.current = picture;
+      }
       setImportingBackground(false);
     }
     drawStalls.mutate(
@@ -806,7 +811,7 @@ function FloorPlanCanvasEditor({
         onSuccess: (result) => {
           setImportOpen(false);
           selectWhenPlaced.current = new Set(result.stallIds ?? []);
-          toastWithUndo(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`, result);
+          toastWithUndo(`Imported ${result.created} ${result.created === 1 ? "stall" : "stalls"}, selected on the plan so you can move them together. Review them, then publish when ready.`, result, picture && appliedBackground.current === picture ? "The new background stays." : undefined);
         },
         onError: (err) => toast.error(errorMessage(err, "Failed to import the stalls")),
       }
