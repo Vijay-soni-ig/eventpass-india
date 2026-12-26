@@ -4,7 +4,7 @@ import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link, useNavigate } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
-import { Calendar, CalendarPlus, Copy, Edit3, Filter, MapPin, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Calendar, CalendarPlus, Copy, Edit3, Filter, Flag, MapPin, Plus, RotateCcw, Search, Send, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,6 +21,11 @@ import { getPublishGaps, isDraft } from "@/lib/eventDrafts";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatShortDate } from "@/lib/dateFormat";
 import { RepeatDialog } from "@/components/organizer/RepeatDialog";
+
+/** Fewer answers than this and a low average is not worth flagging yet. */
+const LOW_RATING_MIN_ANSWERS = 3;
+/** Averages below this are flagged as a low rating. */
+const LOW_RATING_BELOW = 3;
 
 const EVENT_TYPES = [
   ["EXHIBITION", "Exhibition"], ["CONFERENCE", "Conference"], ["WORKSHOP", "Workshop"], ["SEMINAR", "Seminar"], ["CONCERT", "Concert"],
@@ -147,6 +152,27 @@ export default function EventsList() {
               {event.startDate && <span>{formatShortDate(event.startDate)}</span>}
               {event.category && <span className="text-primary">{event.category.name}</span>}
             </div>
+            {event.feedback && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="event-list-feedback">
+                {event.feedback.count > 0 && event.feedback.average !== null && (
+                  <Link to={"/organizer/events/" + event.id + "/feedback"} className="inline-flex items-center gap-1.5 hover:text-primary hover:underline">
+                    <Star className="h-3.5 w-3.5 shrink-0 fill-warning text-warning" aria-hidden="true" />
+                    <span className="sr-only">Rated</span>
+                    <span className="font-medium">{event.feedback.average.toFixed(1)}</span>
+                    <span className="text-muted-foreground">· {event.feedback.count} {event.feedback.count === 1 ? "answer" : "answers"}</span>
+                  </Link>
+                )}
+                {event.feedback.count >= LOW_RATING_MIN_ANSWERS && event.feedback.average !== null && event.feedback.average < LOW_RATING_BELOW && (
+                  <span className="text-xs font-medium text-warning-ink">Low rating</span>
+                )}
+                {event.feedback.openReports > 0 && (
+                  <Link to={"/organizer/events/" + event.id + "/feedback"} className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink hover:underline">
+                    <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {event.feedback.openReports === 1 ? "1 comment report waiting" : `${event.feedback.openReports} comment reports waiting`}
+                  </Link>
+                )}
+              </div>
+            )}
             {isDraft(event) && !event.exhibition && (() => {
               const gaps = getPublishGaps(event);
               return gaps.length === 0

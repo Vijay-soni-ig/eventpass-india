@@ -35,8 +35,8 @@ export function PopularOrganizersSection() {
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">Follow organizers you like and book their events.</p>
         </div>
-        <Link to="/organizers" className="ml-4 flex shrink-0 items-center gap-1 text-sm text-primary hover:underline">
-          For organizers <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <Link to="/find-organizers" className="ml-4 flex shrink-0 items-center gap-1 text-sm text-primary hover:underline">
+          See all organizers <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

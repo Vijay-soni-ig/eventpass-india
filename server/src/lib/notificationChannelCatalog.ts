@@ -61,6 +61,8 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "STALL_WAITLIST_OFFER", audience: "exhibitor", label: "Waitlist offers", description: "A stall you waited for is offered to you", recipientChannels: IN_APP },
   { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },
   { eventType: "EXHIBITOR_KYC_VERIFIED", audience: "exhibitor", label: "KYC verified", description: "Your business documents are verified", recipientChannels: IN_APP_EMAIL_PUSH },
+  { eventType: "EVENT_FEEDBACK_DIGEST", audience: "organizer", label: "Feedback summary", description: "Once a day, how many people answered how your event was, and the average (team members who edit events)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_FEEDBACK_REMOVED", audience: "organizer", label: "Comment taken down", description: "Our team takes down a comment shown on your event page after a report (team members who edit events)", recipientChannels: IN_APP_EMAIL },
   { eventType: "REFUND_REQUESTED", audience: "organizer", label: "Refund requests", description: "A visitor or exhibitor asks for a refund (team members who manage payments)", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_WAITLIST_SPOT", audience: "attendee", label: "Waitlist ticket available", description: "When a sold-out ticket you are waiting for frees up", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SALES_OPEN", audience: "attendee", label: "Tickets on sale", description: "When tickets go on sale for an event you asked to hear about", recipientChannels: IN_APP_EMAIL },

@@ -256,6 +256,122 @@ export async function runFeedbackReminderTick(now: Date = new Date(), limit = 50
   return sent;
 }
 
+export const FEEDBACK_DIGEST_EVENT_TYPE = "EVENT_FEEDBACK_DIGEST";
+export const FEEDBACK_REMOVED_EVENT_TYPE = "EVENT_FEEDBACK_REMOVED";
+/** When the organizer's daily summary goes out, in the event's own time zone. */
+const DIGEST_AT = "09:00";
+
+/** Today's date (yyyy-mm-dd) where the event happens. */
+export function localDate(now: Date, timezone: string | null): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: timezone ?? DEFAULT_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  }
+}
+
+/**
+ * The window the summary sent on `now`'s local day covers: the whole local day before. Null before 09:00 local, when
+ * today's summary is not due yet.
+ */
+export function feedbackDigestWindow(now: Date, timezone: string | null): { day: string; from: Date; to: Date } | null {
+  const zone = timezone ?? DEFAULT_TIMEZONE;
+  const today = localDate(now, zone);
+  if (now < zonedWallTimeToUtc(today, DIGEST_AT, zone)) return null;
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+  return { day: yesterday, from: zonedWallTimeToUtc(yesterday, "00:00", zone), to: zonedWallTimeToUtc(today, "00:00", zone) };
+}
+
+/** "3 new answers for Pune Design Meetup", with the average and how many left a comment. */
+export function feedbackDigestContent(eventTitle: string, count: number, average: number, comments: number) {
+  const answers = `${count} new ${count === 1 ? "answer" : "answers"}`;
+  const commentText = comments === 0 ? "" : comments === 1 ? " 1 has a comment." : ` ${comments} have a comment.`;
+  return {
+    title: `${answers} for ${eventTitle}`,
+    message: `People who went to ${eventTitle} answered how it was yesterday: ${average.toFixed(1)} out of 5 on average.${commentText}`,
+  };
+}
+
+/**
+ * The organizer's daily summary of new feedback: at 09:00 in each event's time zone, one notice per event covering
+ * answers first given the day before (changed answers are not counted again). Days without a new answer send nothing.
+ * event_reminder_runs (kind FEEDBACK_DIGEST:<day>) keeps it to once a day. Returns how many summaries went out.
+ */
+export async function runFeedbackDigestTick(now: Date = new Date(), limit = 200): Promise<number> {
+  const recent = await prisma.eventFeedback.groupBy({
+    by: ["eventId"],
+    where: { createdAt: { gte: new Date(now.getTime() - 3 * DAY_MS), lte: now } },
+    take: limit,
+    orderBy: { eventId: "asc" },
+  });
+  if (recent.length === 0) return 0;
+  const events = await prisma.event.findMany({
+    where: { id: { in: recent.map((row) => row.eventId) }, archivedAt: null },
+    select: { id: true, title: true, timezone: true, organizerId: true },
+  });
+
+  let sent = 0;
+  for (const event of events) {
+    const window = feedbackDigestWindow(now, event.timezone);
+    if (!window) continue;
+    const kind = `FEEDBACK_DIGEST:${window.day}`;
+    try {
+      const answers = await prisma.eventFeedback.findMany({
+        where: { eventId: event.id, createdAt: { gte: window.from, lt: window.to } },
+        select: { rating: true, comment: true },
+      });
+      if (answers.length === 0) continue;
+      const claimed = await prisma.eventReminderRun.createMany({ data: [{ eventId: event.id, kind, recipients: answers.length }], skipDuplicates: true });
+      if (claimed.count === 0) continue;
+      const average = answers.reduce((sum, row) => sum + row.rating, 0) / answers.length;
+      const comments = answers.filter((row) => row.comment?.trim()).length;
+      await enqueueNotificationIntent({
+        eventKey: `event-feedback-digest:${event.id}:${window.day}`,
+        idempotencyKey: `event-feedback-digest:${event.id}:${window.day}`,
+        eventType: FEEDBACK_DIGEST_EVENT_TYPE,
+        entityType: "Event",
+        entityId: event.id,
+        payload: {
+          organizerId: event.organizerId,
+          eventId: event.id,
+          eventTitle: event.title,
+          answers: answers.length,
+          average: Math.round(average * 10) / 10,
+          comments,
+          ...feedbackDigestContent(event.title, answers.length, average, comments),
+          actionUrl: `/organizer/events/${event.id}/feedback`,
+        },
+      });
+      sent += 1;
+    } catch (error) {
+      await prisma.eventReminderRun.deleteMany({ where: { eventId: event.id, kind } }).catch(() => undefined);
+      console.error(JSON.stringify({ event: "event_feedback_digest_failed", eventId: event.id, message: error instanceof Error ? error.message : "Unknown error" }));
+    }
+  }
+  return sent;
+}
+
+/** Tells the organizer team that the platform team took down a comment shown on their event page. */
+export async function notifyFeedbackRemoved(feedbackId: string) {
+  const row = await prisma.eventFeedback.findUnique({ where: { id: feedbackId }, select: { eventId: true, event: { select: { title: true, organizerId: true } } } });
+  if (!row) return;
+  await enqueueNotificationIntent({
+    eventKey: `event-feedback-removed:${feedbackId}`,
+    idempotencyKey: `event-feedback-removed:${feedbackId}`,
+    eventType: FEEDBACK_REMOVED_EVENT_TYPE,
+    entityType: "Event",
+    entityId: row.eventId,
+    payload: {
+      organizerId: row.event.organizerId,
+      eventId: row.eventId,
+      eventTitle: row.event.title,
+      title: `A comment on ${row.event.title} was taken down`,
+      message: `Our team took down a comment shown under "What people said" on ${row.event.title} after a report. It is off the event page and can't be shown again.`,
+      actionUrl: `/organizer/events/${row.eventId}/feedback`,
+    },
+  });
+}
+
 export type FeedbackSummary = {
   count: number;
   average: number | null;
@@ -340,6 +456,30 @@ export async function organizerPublicRatings(organizerIds: string[]): Promise<Ma
     totals.set(organizerId, entry);
   }
   return new Map([...totals].map(([organizerId, entry]) => [organizerId, { average: Math.round((entry.total / entry.count) * 10) / 10, count: entry.count, events: entry.events }]));
+}
+
+export type OrganizerFeedbackSummary = { count: number; average: number | null; openReports: number };
+
+/**
+ * For the organizer's own event list: how many answered, the private average (whether or not it is public), and how many
+ * comment reports wait for the platform team. Events with neither answers nor reports are missing from the map.
+ */
+export async function organizerFeedbackSummaries(eventIds: string[]): Promise<Map<string, OrganizerFeedbackSummary>> {
+  if (eventIds.length === 0) return new Map();
+  const [groups, reports] = await Promise.all([
+    prisma.eventFeedback.groupBy({ by: ["eventId"], where: { eventId: { in: eventIds } }, _avg: { rating: true }, _count: { _all: true } }),
+    prisma.eventFeedbackReport.findMany({ where: { resolvedAt: null, feedback: { eventId: { in: eventIds } } }, select: { feedback: { select: { eventId: true } } } }),
+  ]);
+  const result = new Map<string, OrganizerFeedbackSummary>();
+  for (const group of groups) {
+    result.set(group.eventId, { count: group._count._all, average: group._avg.rating === null ? null : Math.round(group._avg.rating * 10) / 10, openReports: 0 });
+  }
+  for (const report of reports) {
+    const entry = result.get(report.feedback.eventId) ?? { count: 0, average: null, openReports: 0 };
+    entry.openReports += 1;
+    result.set(report.feedback.eventId, entry);
+  }
+  return result;
 }
 
 /** At most this many comments show under "What people said" on an event page. */
