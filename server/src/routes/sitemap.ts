@@ -32,6 +32,7 @@ export const MARKETING_SITEMAP_PATHS = [
   "/exhibitors",
   "/pricing",
   "/events",
+  "/find-organizers",
   "/about",
   "/contact",
   "/help",

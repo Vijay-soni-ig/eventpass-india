@@ -31,7 +31,9 @@ export interface EventRecord {
   exhibition?: { id: string } | null;
   moduleEnablements?: Array<{ id: string; moduleType: string; enabled: boolean; config?: unknown }>;
 }
-export interface EventListResponse { events: EventRecord[]; total: number; page: number; pageSize: number; }
+/** How attendees rated an event (private average) and how many comment reports wait for the platform team. */
+export interface EventFeedbackSummary { count: number; average: number | null; openReports: number }
+export interface EventListResponse { events: Array<EventRecord & { feedback?: EventFeedbackSummary | null }>; total: number; page: number; pageSize: number; }
 export interface CreateEventInput {
   eventType: Exclude<EventType, "EXHIBITION">; title: string; description?: string; categoryId?: string; genreId?: string | null; languageIds?: string[]; attendanceMode?: AttendanceMode; onlineJoinUrl?: string | null; formatId?: string | null;
   status?: EventStatus; visibility?: "public" | "private"; startDate?: string; endDate?: string; startTime?: string | null; endTime?: string | null;

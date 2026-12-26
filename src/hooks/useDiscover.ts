@@ -58,3 +58,28 @@ export function useDiscover(params: DiscoverParams, options: { enabled?: boolean
     ...PUBLIC_QUERY_OPTIONS,
   });
 }
+
+export type OrganizerDirectorySort = "followers" | "rating" | "events" | "newest";
+
+export interface OrganizerDirectoryParams {
+  q?: string;
+  city?: string;
+  sort: OrganizerDirectorySort;
+  /** "4": organizers rated 4 stars or more. */
+  rated?: "4";
+  page: number;
+  limit: number;
+}
+
+/** The public "Find organizers" list: organizers with a public profile, searchable, by city, sortable by rating. */
+export function useOrganizerDirectory(params: OrganizerDirectoryParams) {
+  const usp = new URLSearchParams({ type: "organizers", sort: params.sort, page: String(params.page), limit: String(params.limit) });
+  if (params.q) usp.set("q", params.q);
+  if (params.city) usp.set("city", params.city);
+  if (params.rated) usp.set("rated", params.rated);
+  return useQuery({
+    queryKey: ["organizer-directory", params],
+    queryFn: () => api.get<DiscoverOrganizersResponse>(`/api/public/discover?${usp.toString()}`),
+    ...PUBLIC_QUERY_OPTIONS,
+  });
+}
