@@ -3,15 +3,15 @@ import { buildWalkGrid, distanceField, pathPoints, walkBack, type DistanceField,
 import { entrancesOf, frontCell } from "./stallInsights";
 
 /**
- * "My route": the order to visit a visitor's chosen stalls so the walk is short, starting at the entrance.
+ * "My route": the order to visit a visitor's chosen stalls so the walk is short, starting at the entrance or where they are.
  * Distances are real walking distances along the aisles (the walk grid), not straight lines.
  */
 export interface PlannedRoute {
   /** Booth indexes in visiting order (stalls that cannot be reached are left out). */
   order: number[];
-  /** The whole walk as hall points, entrance first. */
+  /** The whole walk as hall points, the start first. */
   points: Array<{ x: number; z: number }>;
-  /** Walking metres from the entrance to each stop in turn (same length as `order`). */
+  /** Walking metres from the start to each stop in turn (same length as `order`). */
   legs: number[];
   metres: number;
   /** Booth indexes that no aisle leads to. */
@@ -58,20 +58,20 @@ export function orderStops(d: number[][]): number[] {
   return order;
 }
 
-/** Plans the walk from the plan's entrance through the given booths. */
-export function planRoute(scene: HallScene, boothIndexes: number[], grid: WalkGrid = buildWalkGrid(scene)): PlannedRoute {
+/** Plans the walk through the given booths, from the nearest of `starts` (cells; the plan's entrances when left out). */
+export function planRoute(scene: HallScene, boothIndexes: number[], grid: WalkGrid = buildWalkGrid(scene), starts?: number[]): PlannedRoute {
   const empty: PlannedRoute = { order: [], points: [], legs: [], metres: 0, unreachable: [] };
   const unique = [...new Set(boothIndexes)].filter((i) => i >= 0 && i < scene.booths.length);
   if (unique.length === 0) return empty;
 
-  const entrances = entrancesOf(scene, grid).entranceCells;
-  const entranceField = distanceField(grid, entrances);
+  const from = starts ?? entrancesOf(scene, grid).entranceCells;
+  const startField = distanceField(grid, from);
   const cells: number[] = [];
   const stops: number[] = [];
   const unreachable: number[] = [];
   for (const booth of unique) {
     const cell = frontCell(scene, grid, booth);
-    if (cell < 0 || !Number.isFinite(entranceField.dist[cell])) unreachable.push(booth);
+    if (cell < 0 || !Number.isFinite(startField.dist[cell])) unreachable.push(booth);
     else {
       stops.push(booth);
       cells.push(cell);
@@ -79,28 +79,28 @@ export function planRoute(scene: HallScene, boothIndexes: number[], grid: WalkGr
   }
   if (stops.length === 0) return { ...empty, unreachable };
 
-  // Node 0 is the entrance; node i + 1 is stop i. One distance field per stop gives every pairwise distance.
+  // Node 0 is the start; node i + 1 is stop i. One distance field per stop gives every pairwise distance.
   const fields: DistanceField[] = cells.map((cell) => distanceField(grid, [cell]));
   const n = stops.length + 1;
   const d = Array.from({ length: n }, () => new Array<number>(n).fill(0));
   for (let i = 0; i < stops.length; i++) {
-    d[0][i + 1] = d[i + 1][0] = entranceField.dist[cells[i]];
+    d[0][i + 1] = d[i + 1][0] = startField.dist[cells[i]];
     for (let j = 0; j < stops.length; j++) if (i !== j) d[i + 1][j + 1] = fields[j].dist[cells[i]];
   }
   const order = orderStops(d).slice(1).map((node) => node - 1);
 
-  // The nearest entrance to the first stop is where the walk starts.
+  // With several entrances, the one nearest the first stop is where the walk starts.
   const points: PlannedRoute["points"] = [];
   const legs: number[] = [];
   let walked = 0;
   let at = -1;
   for (const stop of order) {
     const field = fields[stop];
-    let from = at;
-    if (from < 0) for (const e of entrances) if (from < 0 || field.dist[e] < field.dist[from]) from = e;
-    const segment = pathPoints(grid, walkBack(field, from));
+    let begin = at;
+    if (begin < 0) for (const cell of from) if (begin < 0 || field.dist[cell] < field.dist[begin]) begin = cell;
+    const segment = pathPoints(grid, walkBack(field, begin));
     points.push(...(points.length ? segment.slice(1) : segment));
-    walked += field.dist[from];
+    walked += field.dist[begin];
     legs.push(walked);
     at = cells[stop];
   }

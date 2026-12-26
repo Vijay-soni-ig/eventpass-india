@@ -2,14 +2,11 @@ import { Footprints, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PublicStallSummary } from "@/hooks/usePublicExhibitions";
 import type { RouteOnPlan } from "./usePlannedRoute";
+import { roundMetres } from "@/components/floorplan/walk/directions";
 import { WALK_METRES_PER_MINUTE } from "@/components/floorplan/walk/stallInsights";
 
 function minutes(metres: number): number {
   return Math.max(1, Math.round(metres / WALK_METRES_PER_MINUTE));
-}
-
-function roundMetres(metres: number): number {
-  return metres < 100 ? Math.max(5, Math.round(metres / 5) * 5) : Math.round(metres / 10) * 10;
 }
 
 const label = (stall: PublicStallSummary) => stall.code ?? stall.id.slice(0, 6);
@@ -24,7 +21,7 @@ interface MyRoutePanelProps {
   onWalk?: () => void;
 }
 
-/** The visitor's stops in this hall, in the order that makes the shortest walk from the entrance. */
+/** The visitor's stops in this hall, in the order that makes the shortest walk from where they are (the entrance until they say). */
 export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, onWalk }: MyRoutePanelProps) {
   if (!planned && elsewhereOnly === 0) return null;
   if (!planned) {
@@ -55,7 +52,9 @@ export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, on
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        About {minutes(route.metres)} min walk from the entrance ({roundMetres(route.metres)} m), in the order that keeps the walk short.
+        {route.metres > 0
+          ? `About ${minutes(route.metres)} min walk from ${planned.from} (${roundMetres(route.metres)} m), in the order that keeps the walk short.`
+          : "You are there already."}
       </p>
       <ol className="space-y-2">
         {stops.map((stall, i) => (
@@ -67,8 +66,8 @@ export function MyRoutePanel({ planned, elsewhereOnly = 0, onRemove, onClear, on
               <p className="truncate font-mono font-semibold">{label(stall)}</p>
               {stall.exhibitor?.name && <p className="truncate text-sm text-muted-foreground">{stall.exhibitor.name}</p>}
             </div>
-            {/* The walk to this stop: from the entrance for the first, from the stop before for the rest. */}
-            <span className="shrink-0 text-xs text-muted-foreground">{roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m</span>
+            {/* The walk to this stop: from the start for the first, from the stop before for the rest. */}
+            <span className="shrink-0 text-xs text-muted-foreground">{route.legs[i] > 0 ? `${roundMetres(route.legs[i] - (i > 0 ? route.legs[i - 1] : 0))} m` : "You are here"}</span>
             <Button
               type="button"
               size="icon"

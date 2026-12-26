@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { HallPlans } from "@/components/floorplan/HallPlans";
+import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
+import { useHere } from "@/lib/hereOnMap";
 import { cn } from "@/lib/utils";
 
 /** What stays usable over the full-screen map: messages, and lists and tooltips opened from it (drawn at the end of the page). */
@@ -40,7 +42,7 @@ function isolate(section: HTMLElement): () => void {
  */
 export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, eventId }: {
   floorPlans: PublicFloorPlan[];
-  /** The stall asked for, from the search, the exhibitor list or a stall link. */
+  /** The stall asked for, from the search, the exhibitor list or a stall link; or the place a "you are here" sign stands at. */
   focus: { stallId: string; token: number } | null;
   onFindStall: (stallId: string) => void;
   exhibitionId: string;
@@ -49,6 +51,8 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
   const [full, setFull] = useState(false);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const options = useMemo(() => hallSearchOptions(floorPlans), [floorPlans]);
+  const hereId = useHere(exhibitionId);
+  const hereHall = hereId ? floorPlans.find((plan) => hasPlace(plan, hereId)) : undefined;
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -112,7 +116,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
         </div>
       </div>
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
-        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor exhibitionId={exhibitionId} eventId={eventId} />}
+        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
       </HallPlans>
     </div>
   );

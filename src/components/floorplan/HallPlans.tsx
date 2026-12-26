@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
 interface HallPlansProps {
   /** One published plan per hall, in hall order. */
   floorPlans: PublicFloorPlan[];
-  /** Switches to the hall that contains this stall (for "find on map" links). */
+  /** Switches to the hall with this stall, or other place on its plan (for "find on map" and "you are here" links). */
   focusStallId?: string | null;
   /** Changes with every request, so asking for the same stall again switches back to its hall. */
   focusToken?: number;
@@ -27,7 +27,7 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
     if (!focusStallId) return;
     const request = `${focusStallId} ${focusToken ?? ""}`;
     if (handled.current === request) return;
-    const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId));
+    const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId) || p.elements?.some((e) => e.id === focusStallId));
     if (!plan) return;
     handled.current = request;
     setSelectedKey(plan.hall?.id ?? plan.id);
@@ -37,7 +37,8 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
   const keyOf = (plan: PublicFloorPlan) => plan.hall?.id ?? plan.id;
   const selected = floorPlans.find((plan) => keyOf(plan) === selectedKey) ?? floorPlans[0];
 
-  if (floorPlans.length === 1) return <>{children(selected)}</>;
+  // Keyed like the halls below, so another event's hall never inherits this one's selection.
+  if (floorPlans.length === 1) return <Fragment key={keyOf(selected)}>{children(selected)}</Fragment>;
 
   return (
     <div className="space-y-4">
@@ -53,9 +54,9 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
             );
           })}
         </TabsList>
-        {/* Keyed by plan so each hall starts with its own zoom, filters and selection. */}
+        {/* Keyed by hall so each starts with its own zoom, filters and selection, and keeps them when its plan is republished. */}
         <TabsContent value={keyOf(selected)} className="mt-4">
-          <div key={selected.id}>{children(selected)}</div>
+          <div key={keyOf(selected)}>{children(selected)}</div>
         </TabsContent>
       </Tabs>
     </div>

@@ -53,6 +53,7 @@ describe("sourceLabel", () => {
   it("names untagged and known sources", () => {
     expect(sourceLabel(null)).toBe("Direct or untagged");
     expect(sourceLabel("whatsapp")).toBe("WhatsApp");
+    expect(sourceLabel("hall-sign")).toBe("Sign in the hall");
     expect(sourceLabel("postcard")).toBe("Stall postcard");
     expect(sourceLabel("my-blog")).toBe("my-blog");
   });

@@ -54,8 +54,10 @@ export interface HallView3DProps {
   visitor?: boolean;
   /** A planned visit, as hall points in metres, drawn on the floor with its stops outlined. */
   plannedRoute?: { points: Array<{ x: number; z: number }>; stallIds: string[] } | null;
-  /** When the walk starts, follow the planned route on its own. */
-  tourRoute?: boolean;
+  /** Where the visitor said they are, as a hall point in metres: marked with a pin, and where a walk starts. */
+  here?: { x: number; z: number; yaw: number } | null;
+  /** Not 0: a walk follows the planned route on its own. A new number starts it again, on the route as it is then. */
+  tourRoute?: number;
   /**
    * The sell-out replay: only the stalls in `taken` stand up, the rest stay low walls, and the camera circles.
    * `onCapture` receives a way to copy the picture into a 2D canvas for the video.
@@ -93,7 +95,7 @@ function useThemeReader(): ThemeReader {
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, tourRoute = false, replay = null, heat = null, onCapture }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -216,6 +218,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     if (plannedRoute && plannedRoute.points.length >= 2) return { points: plannedRoute.points, tint: theme.token("--primary") };
     return null;
   }, [approach, brandTint, plannedRoute, theme]);
+  const pin = useMemo(() => (here ? { x: here.x, z: here.z, tint: theme.token("--primary") } : null), [here, theme]);
   const lookFrom = useMemo(() => {
     if (!preview || previewIndex < 0 || !approach) return null;
     const booth = scene.booths[previewIndex];
@@ -270,8 +273,8 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       const [a, b] = tour;
       return { start: { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) }, move, pathTo, tour };
     }
-    return { start: walkStart(scene, grid), move, pathTo };
-    // A new route while walking does not restart the walk.
+    return { start: here ?? walkStart(scene, grid), move, pathTo };
+    // A new route or place while walking does not restart the walk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walking, scene, tourRoute]);
   const [walkInput, setWalkInput] = useState({ move: 0, turn: 0 });
@@ -292,6 +295,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       booths={shownBooths}
       elements={elements}
       route={route}
+      here={pin}
       lookFrom={lookFrom}
       {...surfaces}
       fontFamily={theme.fontFamily}

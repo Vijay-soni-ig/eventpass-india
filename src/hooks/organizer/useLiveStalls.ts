@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { LiveStall, StallPulse } from "@/lib/liveMap";
 
@@ -26,5 +26,22 @@ export function useLiveLeads(exhibitionId: string | undefined, enabled = true) {
     refetchInterval: LIVE_REFRESH_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** The server makes at most this many QR codes at once. */
+const SIGNS_PER_REQUEST = 300;
+
+/** The QR codes (SVG) for "You are here" signs, in the order asked for. */
+export function useHallSignCodes(exhibitionId: string) {
+  return useMutation({
+    mutationFn: async (signs: Array<{ here: string; near?: string }>) => {
+      const codes: string[] = [];
+      for (let i = 0; i < signs.length; i += SIGNS_PER_REQUEST) {
+        const made = await api.post<{ codes: string[] }>(`/api/exhibitions/${exhibitionId}/hall-sign-codes`, { signs: signs.slice(i, i + SIGNS_PER_REQUEST) });
+        codes.push(...made.codes);
+      }
+      return codes;
+    },
   });
 }

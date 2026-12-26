@@ -4,6 +4,7 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
   DirectionalLight,
@@ -21,6 +22,7 @@ import {
   Quaternion,
   Raycaster,
   Scene,
+  SphereGeometry,
   SRGBColorSpace,
   Texture,
   TextureLoader,
@@ -351,6 +353,7 @@ export class HallRenderer {
   private backgroundMesh: Mesh | null = null;
   private routeMesh: Mesh | null = null;
   private readonly routeMaterial = new MeshBasicMaterial({ toneMapped: false, side: DoubleSide });
+  private hereMesh: Group | null = null;
   /**
    * Two specks under the floor, drawn in every frame from the first: one in the route's material, one like a stall's
    * outline. A graphics driver may only finish a shader the first time something is drawn with it, which made the
@@ -506,6 +509,28 @@ export class HallRenderer {
       this.routeMaterial.color = colour(tint);
       this.routeMesh = new Mesh(ribbonGeometry(points, ROUTE_WIDTH, 0.025), this.routeMaterial);
       this.world.add(this.routeMesh);
+    }
+    this.requestRender();
+  }
+
+  /** Marks where the visitor is with a pin that hangs above the booths, so it is seen over them and clears a walker's head. */
+  showHere(at: { x: number; z: number } | null, tint: RGB) {
+    if (this.hereMesh) {
+      this.world.remove(this.hereMesh);
+      this.retire(this.hereMesh);
+      this.hereMesh = null;
+    }
+    if (at) {
+      const material = new MeshBasicMaterial({ toneMapped: false, color: colour(tint) });
+      const tip = new Mesh(new ConeGeometry(0.6, 1.5, 24), material);
+      tip.rotation.x = Math.PI;
+      tip.position.y = 0.75;
+      const head = new Mesh(new SphereGeometry(0.75, 24, 16), material);
+      head.position.y = 1.75;
+      this.hereMesh = new Group();
+      this.hereMesh.add(tip, head);
+      this.hereMesh.position.set(at.x, BOOTH_HEIGHT + 0.1, at.z);
+      this.world.add(this.hereMesh);
     }
     this.requestRender();
   }
