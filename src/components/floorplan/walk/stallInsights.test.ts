@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planToScene, type PlanInput } from "@/components/floorplan/three/planToScene";
 import { buildWalkGrid, canStand, cellOf, distanceField, moveWithin, nearestWalkable, walkBack } from "./walkGrid";
-import { computeHallInsights, walkFromEntrance, walkStart } from "./stallInsights";
+import { computeHallInsights, viewpointFor, walkFromEntrance, walkStart } from "./stallInsights";
 
 const stall = (id: string, x: number, y: number, w = 30, h = 30) => ({
   id: `o-${id}`,
@@ -109,5 +109,17 @@ describe("walking the aisles", () => {
     expect(next.x).toBeCloseTo(from.x + 0.5, 5);
     // Straight into it does not move at all.
     expect(moveWithin(grid, from.x, from.z, 0, -0.5)).toEqual(from);
+  });
+
+  it("looks at a stall from where its name board can be read, also when the walk arrives at its side", () => {
+    const booth = { x: 0, z: 0, width: 4, depth: 4, rotationY: 0, openSides: ["s", "e"] };
+    const scene = { booths: [booth] } as unknown as ReturnType<typeof planToScene>;
+    const front = viewpointFor(scene, 0, [{ x: 0, z: 9 }, { x: 0, z: 3 }], 5);
+    expect(front).toEqual({ x: 0, z: 7 });
+    const side = viewpointFor(scene, 0, [{ x: 9, z: 0 }, { x: 3, z: 0 }], 5);
+    // Mostly in front of the board (the south side), a little towards the side the walk came from.
+    expect(side.z).toBe(7);
+    expect(side.x).toBeGreaterThan(0);
+    expect(side.x).toBeLessThan(side.z);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { Building2, Check, Clock, Download, MapPin, Milestone, Play, Radio, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import {
   DEFAULT_VIEW,
   formatPrice,
   priceRange,
+  stallSummary,
   stallVisual,
   distinctZones,
   stallMatchesFilters,
@@ -28,6 +29,8 @@ import { StallExhibitorDetails } from "@/components/floorplan/StallExhibitorDeta
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
+import { StallDetailsCard } from '@/components/floorplan/StallDetailsCard';
+import { keepMapClear } from '@/components/floorplan/mapClear';
 import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
 import { StageCard } from '@/components/floorplan/StageCard';
@@ -75,7 +78,11 @@ interface PublishedFloorPlanProps {
   sellOut?: ReadonlyMap<string, string | null>;
 }
 
-const STATUS_STYLES = STALL_STATUS_CLASSES;
+// Every stall opens its details; the fainter ones cannot be applied for.
+const STATUS_STYLES = {
+  ...STALL_STATUS_CLASSES,
+  sold: 'bg-destructive/20 border-destructive/50 opacity-60 hover:opacity-100',
+};
 const NO_STOPS: string[] = [];
 const NO_SCHEDULE: ScheduleEntry[] = [];
 /** A panel that stays on top of the full-screen hall map, at the bottom, while it matters. */
@@ -100,6 +107,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
@@ -236,6 +245,14 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     if ((selectedStall || selectedStage) && !details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [selectedStall, selectedStage]);
 
+  // Everywhere else they stay on top of the bottom of the screen, and the map moves up when they would cover it.
+  const selectedId = selectedStall?.id;
+  useEffect(() => {
+    if (selectedId) keepMapClear(mapRef.current, cardRef.current);
+  }, [selectedId]);
+  // The same function every time: a new one would draw the whole 3D hall again.
+  const canSelect = useCallback((stall: PublicStallSummary) => !visitor || !!stall.exhibitor, [visitor]);
+
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
   const pinSize = Math.max(24, Math.min(canvasWidth, canvasHeight) / 18);
@@ -288,7 +305,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const jumpTo = (stall: PublicStallSummary) => {
     const object = floorPlan.objects.find((o) => o.stallId === stall.id);
     if (!object) return;
-    if (stall.status === "available" || stall.exhibitor) setSelectedStall(stall);
+    setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
   };
 
@@ -342,10 +359,12 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           </div>
         )}
 
+        <div ref={mapRef} className="scroll-mt-32">
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
+          frame={visitor ? 'tall' : 'over-card'}
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
           walking={walking}
@@ -356,7 +375,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               view={view}
               visitor={visitor}
               selectedStallId={selectedStall?.id ?? null}
-              canSelect={(stall) => (visitor ? !!stall.exhibitor : stall.status === 'available' || !!stall.exhibitor)}
+              canSelect={canSelect}
               onSelectStall={setSelectedStall}
               stages={stages3d}
               resetToken={resetToken}
@@ -440,8 +459,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => (isAvailable || stall.exhibitor) && visible && setSelectedStall(stall)}
-                    disabled={!(isAvailable || stall.exhibitor) || !visible}
+                    onClick={() => setSelectedStall(stall)}
+                    disabled={!canSelect(stall) || !visible}
                     aria-label={
                       visitor
                         ? `Stall ${stall.code ?? stall.id.slice(0, 6)}${stall.exhibitor ? `, ${stall.exhibitor.name}` : ""}${planned?.numberOf.has(stall.id) ? `, stop ${planned.numberOf.get(stall.id)} on my route` : visitedIds.includes(stall.id) ? ", visited" : ""}`
@@ -490,6 +509,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             />
           )}
         </ZoomableFloorPlanCanvas>
+        </div>
 
         {routeKey && wayfinding && (
           <WayfindingPanel
@@ -555,39 +575,22 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
           </div>
         )}
 
-        {selectedStall && (
+        {selectedStall && visitor && (
           // In full screen the details stay on top of the map, at the bottom, instead of below it. From
           // landscape phones up they take the left corner, clear of the zoom buttons and overview on the right.
           <div ref={detailsRef} className={cn("scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
-                {!visitor && selectedStall.exhibitor && <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>}
-                {visitor && !selectedStall.exhibitor && <p className="text-sm text-muted-foreground">No exhibitor here yet.</p>}
-                {!visitor && <p className="text-sm text-muted-foreground capitalize">
-                  {selectedStall.stallType} stall{selectedStall.size ? ` • ${selectedStall.size}` : ''} • {selectedStall.status}
-                </p>}
+                {!selectedStall.exhibitor && <p className="text-sm text-muted-foreground">No exhibitor here yet.</p>}
                 {areaLabelFor(floorPlan, selectedStall.id) && (
                   <p className="text-xs text-muted-foreground">About {areaLabelFor(floorPlan, selectedStall.id)}</p>
                 )}
-                {visitor && selectedStall.exhibitor && <StallExhibitorDetails exhibitor={selectedStall.exhibitor} />}
-                {!visitor && <StallFacilities stall={selectedStall} />}
-                {!visitor && <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />}
+                {selectedStall.exhibitor && <StallExhibitorDetails exhibitor={selectedStall.exhibitor} />}
               </div>
-              <div className="text-right">
-                {visitor ? (
-                  <Button type="button" size="icon" variant="ghost" className="-mr-2 -mt-2" aria-label="Close stall details" onClick={(e) => closeDetails(e.detail === 0)}>
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                ) : selectedStall.status === 'available' ? (
-                  <>
-                    <p className="text-2xl font-bold text-primary">{formatPrice(selectedStall.price)}</p>
-                    <p className="text-xs text-muted-foreground">per event</p>
-                  </>
-                ) : selectedStall.exhibitor ? (
-                  <p className="text-sm font-medium text-foreground">Exhibiting here</p>
-                ) : null}
-              </div>
+              <Button type="button" size="icon" variant="ghost" className="-mr-2 -mt-2 shrink-0" aria-label="Close stall details" onClick={(e) => closeDetails(e.detail === 0)}>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </div>
 
             {routeKey && (
@@ -608,7 +611,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 </Button>
               </div>
             )}
-            {visitor && selectedStall.exhibitor && (
+            {selectedStall.exhibitor && (
               <div className={cn("flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row", routeKey ? "mt-2" : "mt-4")}>
               {routeKey && <Button
                 type="button"
@@ -632,53 +635,70 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               )}
               </div>
             )}
+          </div>
+        )}
 
-            {!visitor && selectedStall.status === 'available' && (
-            <>
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-4 w-full"
-              aria-pressed={compareIds.includes(selectedStall.id)}
-              disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
-              onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
-            >
-              {compareIds.includes(selectedStall.id)
-                ? "Remove from comparison"
-                : compareIds.length >= MAX_COMPARE
-                  ? `Comparing ${MAX_COMPARE} already`
-                  : "Compare this stall"}
-            </Button>
-
-            {onApply ? (
+        {selectedStall && !visitor && (
+          <StallDetailsCard
+            ref={cardRef}
+            title={`Stall ${selectedStall.code ?? selectedStall.id.slice(0, 6)}`}
+            price={selectedStall.status === 'available' ? formatPrice(selectedStall.price) : null}
+            priceNote="per event"
+            onClose={closeDetails}
+            summary={
               <>
-                <p className="text-sm text-muted-foreground mt-4">
-                  Stalls aren't purchased directly — apply to exhibit, and once the organizer approves you, you'll
-                  choose your own stall (this one or another available one) before paying.
-                </p>
-                <Button className="mt-3 w-full gap-2" onClick={onApply} disabled={applyPending}>
-                  <Building2 className="w-4 h-4" />
-                  {applyPending ? 'Applying...' : 'Apply to Exhibit'}
-                </Button>
+                <p className="text-sm text-muted-foreground">{stallSummary(selectedStall, areaLabelFor(floorPlan, selectedStall.id))}</p>
+                {selectedStall.exhibitor ? (
+                  <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor.name}</p>
+                ) : selectedStall.status !== 'available' ? (
+                  <p className="text-sm font-medium text-foreground">{selectedStall.status === 'sold' ? 'Sold' : 'Reserved'}</p>
+                ) : null}
               </>
-            ) : (
-              // canApply is only ever passed by the public "apply to exhibit"
-              // flow (ExhibitionDetail.tsx), which always supplies an explicit
-              // boolean alongside it. When a caller passes neither prop at all
-              // (the organizer's own read-only preview, FloorPlan.tsx workspace
-              // page), there's no apply-flow context to reference at all, so no
-              // message is shown here rather than the visitor-facing copy below.
-              canApply !== undefined && (
-                <p className="text-sm text-muted-foreground mt-4">
+            }
+            details={
+              <>
+                <StallFacilities stall={selectedStall} />
+                <StallLocationInsights floorPlan={floorPlan} stallId={selectedStall.id} />
+              </>
+            }
+            primary={
+              selectedStall.status !== 'available' ? null : onApply ? (
+                <div>
+                  <Button className="h-11 w-full gap-2" onClick={onApply} disabled={applyPending}>
+                    <Building2 className="w-4 h-4" />
+                    {applyPending ? 'Applying...' : 'Apply to Exhibit'}
+                  </Button>
+                  <p className="mt-1 text-center text-xs text-muted-foreground">Once the organizer approves you, you choose a stall (this one or another) and pay.</p>
+                </div>
+              ) : canApply !== undefined ? (
+                // canApply is only ever passed by the public "apply to exhibit" flow. The organizer's own read-only
+                // preview passes neither prop, so there is no application to mention there.
+                <p className="text-sm text-muted-foreground">
                   {canApply === false
                     ? 'Stalls are allocated to approved exhibitors through the application process.'
                     : 'You already have an application for this exhibition — track its status from My bookings.'}
                 </p>
+              ) : null
+            }
+            secondary={
+              selectedStall.status === 'available' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-w-0 flex-1 px-2"
+                  aria-pressed={compareIds.includes(selectedStall.id)}
+                  disabled={!compareIds.includes(selectedStall.id) && compareIds.length >= MAX_COMPARE}
+                  onClick={() => setCompareIds((ids) => toggleCompare(ids, selectedStall.id))}
+                >
+                  {compareIds.includes(selectedStall.id)
+                    ? 'Comparing'
+                    : compareIds.length >= MAX_COMPARE
+                      ? `Comparing ${MAX_COMPARE} already`
+                      : 'Compare'}
+                </Button>
               )
-            )}
-            </>
-            )}
-          </div>
+            }
+          />
         )}
       </div>
     </TooltipProvider>

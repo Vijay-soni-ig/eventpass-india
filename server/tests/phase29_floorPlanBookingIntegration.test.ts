@@ -275,6 +275,36 @@ test("FP-04: single published floor-plan read rejects membership revoked after p
   assert.equal(response.status, 404, await response.text());
 });
 
+test("a staff member who may only view bookings sees the stall map but cannot reserve from it", async () => {
+  const { organizerId, token: organizerToken, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "phase29-staff-map", ts + 22);
+  organizerIds.push(organizerId);
+  const stall = await createStall(baseUrl, organizerToken, firstExhibitionId, 15022);
+  assert.equal(stall.status, 201);
+  const plan = await createDraftPlan(organizerToken, firstExhibitionId, "Staff Map");
+  const version = await mapStallOnPlan(organizerToken, firstExhibitionId, plan, stall.body.stall.id);
+  await publishPlan(organizerToken, firstExhibitionId, plan.id, version);
+
+  const owner = await applyAsExhibitor(baseUrl, firstExhibitionId, "phase29-staff-map-owner", ts + 22);
+  assert.equal((await approveParticipation(baseUrl, organizerToken, firstExhibitionId, owner.participationId)).status, 200);
+  const staff = await applyAsExhibitor(baseUrl, firstExhibitionId, "phase29-staff-map-staff", ts + 23);
+  const ownParticipation = `/api/exhibitor/participations/${owner.participationId}`;
+
+  // Another business's exhibitor cannot see it at all.
+  assert.equal((await jsonRequest(`${ownParticipation}/floor-plans`, staff.token)).status, 404);
+
+  const { exhibitorBusinessId } = await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: owner.participationId }, select: { exhibitorBusinessId: true } });
+  await prisma.exhibitorMembership.create({ data: { exhibitorBusinessId, userId: staff.userId, invitedEmail: `phase29-staff-map-${ts}@example.com`, role: "staff", status: "active" } });
+
+  const map = await jsonRequest(`${ownParticipation}/floor-plans`, staff.token);
+  assert.equal(map.status, 200, await map.clone().text());
+  const { floorPlans } = (await map.json()) as { floorPlans: Array<{ objects: Array<{ stallId: string }> }> };
+  assert.equal(floorPlans[0].objects[0].stallId, stall.body.stall.id);
+
+  const reserve = await jsonRequest(`${ownParticipation}/stall`, staff.token, { method: "POST", body: JSON.stringify({ stallId: stall.body.stall.id }) });
+  assert.ok([403, 404].includes(reserve.status), `staff must not reserve: ${reserve.status}`);
+  assert.equal((await prisma.stall.findUniqueOrThrow({ where: { id: stall.body.stall.id }, select: { status: true } })).status, "available");
+});
+
 test("FP-04: multi-hall published floor-plan read rejects membership revoked after preflight", async () => {
   const { organizerId, token: organizerToken, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "phase29-read-race-multi", ts + 21);
   organizerIds.push(organizerId);

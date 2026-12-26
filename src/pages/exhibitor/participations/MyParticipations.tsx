@@ -37,11 +37,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
-import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
+import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { getBookingBlock, type BookingBlock } from "@/lib/exhibitorKyc";
-import { HallPlans } from "@/components/floorplan/HallPlans";
 import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
 import { BookingWizard, type AddOnSelection, type BookingReview, type InitiateResult } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
@@ -60,13 +59,12 @@ const statusCopy: Record<Participation["status"], string> = {
   cancelled: "Cancelled",
 };
 
-function StallPicker({ participation, onClose, onReserved, bookingBlock }: { participation: Participation; onClose: () => void; onReserved: (participationId: string) => void; bookingBlock: BookingBlock | null }) {
+function StallPicker({ participation, onClose, onReserved, canManage, bookingBlock }: { participation: Participation; onClose: () => void; onReserved: (participationId: string) => void; canManage: boolean; bookingBlock: BookingBlock | null }) {
   // The List view keeps reading from `usePublicExhibition` unchanged (it
   // already filters to available stalls and is the accessible/simple
-  // fallback), while the Map view reads the new participation-scoped
-  // floor-plan endpoint. They're two read paths into the same underlying
-  // availability data, both funneled into the same `useSelectStall`
-  // mutation below.
+  // fallback), while the Map view is the Stalls page's own map, reading the
+  // participation-scoped floor-plan endpoint. They're two read paths into the
+  // same underlying availability data, and both reserve through `useSelectStall`.
   const {
     data: exhibition,
     isLoading: exhibitionLoading,
@@ -80,8 +78,6 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
     refetch: refetchFloorPlan,
   } = useParticipationFloorPlans(participation.id);
   const selectStall = useSelectStall();
-  const { data: business } = useBusiness();
-  const brand = business ? { name: business.companyName, logoUrl: business.logoUrl, primaryColor: business.brandPrimaryColor, secondaryColor: business.brandSecondaryColor } : null;
   const [view, setView] = useState<"map" | "list">("map");
   // Tapping a stall only selects it; reserving is a separate, explicit step.
   const [listSelectedId, setListSelectedId] = useState<string | null>(null);
@@ -141,7 +137,13 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-3xl max-h-[85vh] overflow-y-auto xl:max-w-6xl"
+        // Esc first ends a walk through the 3D hall; the next one closes the dialog.
+        onEscapeKeyDown={(event) => {
+          if (document.querySelector('[data-walking="true"]')) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{bookingBlock ? "Stall availability" : "Choose a stall"}</DialogTitle>
           {!bookingBlock && <DialogDescription>Pick a stall to see its details. Reserving holds it for you for 1 hour while you review and pay.</DialogDescription>}
@@ -149,7 +151,14 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
         <BookingBlockedNotice block={bookingBlock} />
         {hasMap && !isLoading && (
           <div className="flex justify-end">
-            <Tabs value={view} onValueChange={(v) => setView(v as "map" | "list")}>
+            <Tabs
+              value={view}
+              onValueChange={(v) => {
+                setView(v as "map" | "list");
+                // A stall found taken on the map must not still be offered in the list.
+                if (v === "list") void refetchExhibition();
+              }}
+            >
               <TabsList>
                 <TabsTrigger value="map">Map</TabsTrigger>
                 <TabsTrigger value="list">List</TabsTrigger>
@@ -179,9 +188,16 @@ function StallPicker({ participation, onClose, onReserved, bookingBlock }: { par
             </div>
           </div>
         ) : hasMap && view === "map" ? (
-          <HallPlans floorPlans={floorPlans}>
-            {(plan) => <FloorPlanStallPicker floorPlan={plan} onSelectStall={handleSelect} selecting={selectStall.isPending} brand={brand} />}
-          </HallPlans>
+          <ParticipationStallMap
+            participation={participation}
+            canManage={canManage}
+            bookingBlock={bookingBlock}
+            inDialog
+            onReserved={(id) => {
+              onReserved(id);
+              onClose();
+            }}
+          />
         ) : availableStalls.length === 0 ? (
           <EmptyState icon={Store} title="No stalls available" description="Check back later or contact the organizer." />
         ) : (
@@ -542,7 +558,7 @@ export default function MyParticipations() {
         </div>
       )}
 
-      {stallPickerFor && <StallPicker participation={stallPickerFor} onClose={() => setStallPickerFor(null)} onReserved={setOpenWizardAfterReserve} bookingBlock={bookingBlock} />}
+      {stallPickerFor && <StallPicker participation={stallPickerFor} onClose={() => setStallPickerFor(null)} onReserved={setOpenWizardAfterReserve} canManage={canManage} bookingBlock={bookingBlock} />}
 
       {wizardFor && (
         <BookingWizard

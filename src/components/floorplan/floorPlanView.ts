@@ -74,6 +74,12 @@ export function areaLabelFor(
   return Number.isFinite(area) && area > 0 ? formatArea(area) : null;
 }
 
+/** What a stall is, in one line: "Premium stall · 3m x 3m · about 9 sq m". */
+export function stallSummary(stall: Pick<PublicStallSummary, "stallType" | "size">, area?: string | null): string {
+  const type = stall.stallType ? `${stall.stallType.charAt(0).toUpperCase()}${stall.stallType.slice(1)} stall` : "Stall";
+  return [type, stall.size?.trim(), area && `about ${area}`].filter(Boolean).join(" · ");
+}
+
 /** At most this many stalls can be compared side by side. */
 export const MAX_COMPARE = 3;
 

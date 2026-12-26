@@ -33,6 +33,7 @@ import {
   type Object3D,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { frameHall } from "./frameHall";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
 import type { RGB } from "./themeColours";
@@ -90,8 +91,6 @@ export interface Quad {
 const UP = new Vector3(0, 1, 0);
 const FLOOR_PLANE = new Plane(UP, 0);
 const ROUTE_WIDTH = 0.45;
-/** Height of the approach view: high enough that the line of sight clears the 2.5 m walls across the aisle. */
-const APPROACH_HEIGHT = 13;
 /** Eye height while walking the aisles, in metres. */
 const EYE_HEIGHT = 1.6;
 /** Walking pace (a brisk walk, so a big hall does not take minutes) and with Shift held, in metres per second. */
@@ -556,9 +555,9 @@ export class HallRenderer {
    * Look at a stall from a hall point on the visitor's approach. The camera hovers over the aisle (a few metres up)
    * rather than at eye height: in a packed hall the neighbouring booths' walls would hide the stall otherwise.
    */
-  lookFrom(from: { x: number; z: number }, at: { x: number; z: number }) {
+  lookFrom(from: { x: number; y: number; z: number }, at: { x: number; z: number }) {
     this.endWalk(true);
-    this.flyTo(new Vector3(from.x, APPROACH_HEIGHT, from.z), new Vector3(at.x, 1, at.z), 1.6);
+    this.flyTo(new Vector3(from.x, from.y, from.z), new Vector3(at.x, 1.2, at.z), 1.6);
   }
 
   /**
@@ -739,12 +738,9 @@ export class HallRenderer {
     const scene = this.data?.scene;
     const width = scene ? scene.width : this.size;
     const depth = scene ? scene.depth : this.size;
-    const halfFov = ((this.camera.fov / 2) * Math.PI) / 180;
-    // Seen at an angle the hall's depth shrinks, so the width usually decides; 1.1 leaves a small margin.
-    const span = Math.max(width / Math.max(this.camera.aspect, 0.3), depth * 0.75) * 1.1;
-    const distance = span / 2 / Math.tan(halfFov);
-    const elevation = (42 * Math.PI) / 180;
-    return { pos: new Vector3(0, distance * Math.sin(elevation), distance * Math.cos(elevation)), target: new Vector3(0, 0, 0) };
+    // A metre of floor around the hall, so its walls do not touch the edge.
+    const { position, targetZ } = frameHall({ width: width + 2, depth: depth + 2, height: BOOTH_HEIGHT }, this.camera);
+    return { pos: new Vector3(position.x, position.y, position.z), target: new Vector3(0, 0, targetZ) };
   }
 
   /** From straight above (the 2D plan) down to a three-quarter view while the booths rise. */
@@ -752,13 +748,14 @@ export class HallRenderer {
     const size = this.size;
     this.camera.far = Math.max(500, size * 12);
     this.camera.updateProjectionMatrix();
-    this.controls.maxDistance = Math.max(30, size * 2.5);
+    const overview = this.overview();
+    this.controls.maxDistance = Math.max(30, size * 2.5, overview.pos.distanceTo(overview.target) * 1.1);
     if (this.options.animate) {
       this.camera.position.set(0, size * 1.25, size * 0.02);
       this.controls.target.set(0, 0, 0);
       this.setRise(0.02);
     }
-    this.flyTo(this.overview().pos, this.overview().target, 1.2, true);
+    this.flyTo(overview.pos, overview.target, 1.2, true);
   }
 
   private flyTo(pos: Vector3, target: Vector3, duration: number, rise = false) {

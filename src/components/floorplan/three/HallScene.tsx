@@ -19,7 +19,7 @@ export interface HallSceneProps extends HallData {
   /** Where the visitor is (a hall point), marked with a pin above the floor. */
   here?: { x: number; z: number; tint: RGB } | null;
   /** Stand at `from` and look at `at` whenever `token` changes. */
-  lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
+  lookFrom?: { from: { x: number; y: number; z: number }; at: { x: number; z: number }; token: number } | null;
   /** While set, walk the aisles from `start`; `move` keeps the walker in the aisles. Cleared: back to the overview. */
   walk?: {
     start: { x: number; z: number; yaw: number };

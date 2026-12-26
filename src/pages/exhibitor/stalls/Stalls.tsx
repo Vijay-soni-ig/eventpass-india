@@ -43,6 +43,8 @@ export default function Stalls() {
   const [exhibitionFilter, setExhibitionFilter] = useState("all");
   const [tab, setTab] = useState<"map" | "list" | null>(null);
   const [mapParticipationId, setMapParticipationId] = useState<string | null>(null);
+  // "Show on map" from the list.
+  const [focusStall, setFocusStall] = useState<{ stallId: string; token: number } | null>(null);
   const navigate = useNavigate();
   const { user } = useAuth();
   const canManage = hasExhibitorPermissionForBusiness(user?.roles, businessId, "exhibitionExhibitor:manage");
@@ -53,6 +55,7 @@ export default function Stalls() {
       (participations ?? []).flatMap((p) =>
         (p.stalls ?? []).map((stall) => ({
           ...stall,
+          participationId: p.id,
           exhibitionId: p.exhibitionId,
           exhibitionName: p.exhibition?.name ?? "Exhibition",
           participationStatus: p.status,
@@ -125,12 +128,12 @@ export default function Stalls() {
       <PageHeader
         title="Stalls" description="Browse the stall map and see the stalls allocated to your business"
         actions={
-          <>
+          activeTab === "list" && (
             <Button variant="outline" onClick={handleExport} disabled={filteredStalls.length === 0}>
-          <Download className="w-4 h-4 mr-2" />
-          Export
-        </Button>
-          </>
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+          )
         }
       />
 
@@ -156,7 +159,7 @@ export default function Stalls() {
           ) : (
             <>
               {mapParticipations.length > 1 && (
-                <Select value={mapParticipation?.id ?? ""} onValueChange={setMapParticipationId}>
+                <Select value={mapParticipation?.id ?? ""} onValueChange={(id) => { setFocusStall(null); setMapParticipationId(id); }}>
                   <SelectTrigger aria-label="Exhibition" className="w-full sm:w-80">
                     <SelectValue placeholder="Choose an exhibition" />
                   </SelectTrigger>
@@ -175,6 +178,7 @@ export default function Stalls() {
                   participation={mapParticipation}
                   canManage={canManage}
                   bookingBlock={bookingBlock}
+                  focusStall={focusStall}
                   onReserved={(id) => navigate("/exhibitor-dashboard/participations", { state: { openBookingFor: id } })}
                 />
               )}
@@ -183,7 +187,7 @@ export default function Stalls() {
         </TabsContent>
 
         <TabsContent value="list" className="space-y-4">
-        rows.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             icon={Store}
             title="No stalls yet"
@@ -230,6 +234,7 @@ export default function Stalls() {
                   <th className="text-left p-4 text-sm font-medium">Price</th>
                   <th className="text-left p-4 text-sm font-medium">Booking</th>
                   <th className="text-left p-4 text-sm font-medium">Status</th>
+                  <th className="p-4 text-right text-sm font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -244,18 +249,36 @@ export default function Stalls() {
                       </div>
                     </td>
                     <td className="p-4 text-muted-foreground">{stall.exhibitionName}</td>
-                    <td className="p-4">{stall.stallType}</td>
+                    <td className="p-4 capitalize">{stall.stallType}</td>
                     <td className="p-4">{stall.size}</td>
                     <td className="p-4 font-medium">{formatCurrency(Number(stall.price))}</td>
                     <td className="p-4 text-muted-foreground capitalize">{stall.participationStatus.replace(/_/g, " ")}</td>
                     <td className="p-4">
                       <StatusBadge status={stall.status} />
                     </td>
+                    <td className="p-4 text-right">
+                      {mapParticipations.some((p) => p.id === stall.participationId) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Show stall ${stall.code ?? stall.id.slice(0, 6)} on the map`}
+                          onClick={() => {
+                            setMapParticipationId(stall.participationId);
+                            setFocusStall({ stallId: stall.id, token: Date.now() });
+                            setTab("map");
+                          }}
+                        >
+                          <MapIcon className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Show on map
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {filteredStalls.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                    <td colSpan={8} className="p-6 text-center text-muted-foreground">
                       No stalls match your filters.
                     </td>
                   </tr>
@@ -264,7 +287,7 @@ export default function Stalls() {
             </StackTable>
           </div>
         </>
-        )
+        )}
         </TabsContent>
       </Tabs>
     </div>

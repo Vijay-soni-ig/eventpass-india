@@ -291,7 +291,8 @@ test.describe("Floor plan", () => {
       // Tapping an available stall shows its details; the stall still sits on top of the elements.
       await visitor.getByRole("button", { name: new RegExp(`^Stall ${available[0].code}`) }).click();
       await expect(visitor.getByText("per event")).toBeVisible();
-      // ...with where it sits in the hall, estimated from the plan.
+      // ...with where it sits in the hall, estimated from the plan, one press away so the map stays in view.
+      await visitor.getByRole("button", { name: "Details", exact: true }).click();
       const location = visitor.getByRole("region", { name: "Location" });
       await expect(location).toBeVisible();
       await expect(location.getByText("Passing visitors", { exact: true })).toBeVisible();
