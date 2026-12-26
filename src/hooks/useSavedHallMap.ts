@@ -12,7 +12,9 @@ const SAVE_DELAY_MS = 3000;
  */
 export function useSavedHallMap(eventId: string, exhibitionId: string, floorPlans: PublicFloorPlan[]): { from: number | null; saved: boolean } {
   const paths = useMemo(() => [mapAnswers.event(eventId), mapAnswers.exhibition(exhibitionId), mapAnswers.floorPlans(exhibitionId)], [eventId, exhibitionId]);
-  const from = useAnswersFrom(paths);
+  const extraData = useMemo(() => [mapAnswers.sessions(eventId)], [eventId]);
+  const from = useAnswersFrom([...paths, ...extraData]);
+  const scheduleAt = useReceivedAt(extraData);
   const receivedAt = useReceivedAt(paths);
   const pictures = floorPlans.flatMap((plan) => plan.backgroundUrl ?? []).join("\n");
   const [saved, setSaved] = useState(false);
@@ -23,7 +25,7 @@ export function useSavedHallMap(eventId: string, exhibitionId: string, floorPlan
     let stopped = false;
     let timer = 0;
     const save = async () => {
-      const done = await saveMap({ page: getPublicEventPath(eventId), data: paths, pictures: pictures ? pictures.split("\n") : [] });
+      const done = await saveMap({ page: getPublicEventPath(eventId), data: paths, extraData, pictures: pictures ? pictures.split("\n") : [] });
       const ready = done && (await navigator.serviceWorker.register("/service-worker.js").then(() => true, () => false));
       if (ready && !stopped) setSaved(true);
     };
@@ -42,7 +44,7 @@ export function useSavedHallMap(eventId: string, exhibitionId: string, floorPlan
       observer?.disconnect();
       window.clearTimeout(timer);
     };
-  }, [eventId, paths, pictures, receivedAt]);
+  }, [eventId, paths, extraData, pictures, receivedAt, scheduleAt]);
 
   return { from, saved };
 }

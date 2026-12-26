@@ -10,6 +10,8 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { useSavedHallMap } from "@/hooks/useSavedHallMap";
 import { useHere } from "@/lib/hereOnMap";
+import { entriesIn } from "@/lib/stageSchedule";
+import type { ScheduleEntry } from "@/lib/scheduleTimeline";
 import { cn } from "@/lib/utils";
 
 /** What stays usable over the full-screen map: messages, and lists and tooltips opened from it (drawn at the end of the page). */
@@ -42,18 +44,22 @@ function isolate(section: HTMLElement): () => void {
  * "Full screen" fills the browser window with the same map rather than using the browser's own full screen, which
  * iPhones do not have for part of a page and which would hide the search list and messages.
  */
-export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, eventId }: {
+export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, eventId, schedule, timeZone }: {
   floorPlans: PublicFloorPlan[];
   /** The stall asked for, from the search, the exhibitor list or a stall link; or the place a "you are here" sign stands at. */
   focus: { stallId: string; token: number } | null;
   onFindStall: (stallId: string) => void;
   exhibitionId: string;
   eventId: string;
+  /** The event's schedule, for the stages on the map. */
+  schedule: ScheduleEntry[];
+  timeZone?: string | null;
 }) {
   const [full, setFull] = useState(false);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   const options = useMemo(() => hallSearchOptions(floorPlans), [floorPlans]);
   const mappedStallIds = useMemo(() => new Set(floorPlans.flatMap((plan) => plan.objects.map((object) => object.stallId))), [floorPlans]);
+  const hasStage = useMemo(() => floorPlans.some((plan) => plan.elements?.some((element) => element.type === "stage" && entriesIn(schedule, element.label).length > 0)), [floorPlans, schedule]);
   const { from, saved } = useSavedHallMap(eventId, exhibitionId, floorPlans);
   const hereId = useHere(exhibitionId);
   const hereHall = hereId ? floorPlans.find((plan) => hasPlace(plan, hereId)) : undefined;
@@ -97,7 +103,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
       <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", full && "sticky top-0 z-30 bg-card pb-1 pt-3")}>
         <div className={full ? "hidden sm:block" : undefined}>
           <h3 className="text-xl font-semibold text-foreground">Hall map</h3>
-          <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there.{saved && from === null && " Saved on this device, so it also opens without internet."}</p>
+          <p className="text-sm text-muted-foreground">Tap a stall to see who is exhibiting there{hasStage && ", or a stage to see what is on"}.{saved && from === null && " Saved on this device, so it also opens without internet."}</p>
         </div>
         {/* A grid on phones: its first column may shrink, so a long placeholder never widens the page. */}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
@@ -121,7 +127,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
       </div>
       <SavedCopyNote from={from} what="map" hint="Search, directions and your route still work." />
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
-        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
+        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor schedule={schedule} timeZone={timeZone} mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
       </HallPlans>
     </div>
   );

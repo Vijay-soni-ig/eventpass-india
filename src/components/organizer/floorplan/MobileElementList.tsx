@@ -16,6 +16,7 @@ interface MobileElementListProps {
   onDeselect: () => void;
   onCommit: (id: string, patch: ElementPatch) => void;
   onRemove: (id: string) => void;
+  sessionRooms?: string[];
 }
 
 /**
@@ -33,6 +34,7 @@ export function MobileElementList({
   onDeselect,
   onCommit,
   onRemove,
+  sessionRooms,
 }: MobileElementListProps) {
   const openRow = useRef<HTMLLIElement | null>(null);
 
@@ -79,6 +81,7 @@ export function MobileElementList({
                       siblingZIndexes={elements.filter((o) => o.id !== element.id).map((o) => o.zIndex)}
                       onCommit={(patch) => onCommit(element.id, patch)}
                       onRemove={() => onRemove(element.id)}
+                      sessionRooms={sessionRooms}
                     />
                   </div>
                 )}

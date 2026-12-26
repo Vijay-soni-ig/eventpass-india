@@ -123,7 +123,7 @@ export default function EventDetail() {
   // The schedule: the event's published sessions, merged with an exhibition's own day entries. Sessions are
   // optional, so a failed load leaves the day entries alone instead of showing an error.
   const sessionsEnabled = Boolean(data?.event.moduleEnablements.some(m => m.moduleType === "SESSIONS"));
-  const sessionsQuery = usePublicEventSessions(id, sessionsEnabled);
+  const sessionsQuery = usePublicEventSessions(id, sessionsEnabled, true);
   const schedule = useMemo(() => mergeSchedule(exhibition?.schedules ?? [], sessionsQuery.data?.sessions ?? []), [exhibition?.schedules, sessionsQuery.data]);
   const publishedFloorPlans = floorPlansQuery.data ?? [];
   // A signed-in visitor's "My route" follows them to their phone; only events with a hall map have one.
@@ -601,7 +601,7 @@ export default function EventDetail() {
             {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 space-y-4 empty:hidden">
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
-              {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} />}
+              {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}
             </div>}
 
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />

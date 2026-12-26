@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { MapPin, Radio, Users } from "lucide-react";
+import { useMinute } from "@/hooks/useMinute";
 import { initialDay, scheduleTimeline, todayIn, type EntryState, type ScheduleEntry } from "@/lib/scheduleTimeline";
 
 function formatDay(dateString: string) {
@@ -13,17 +14,6 @@ function formatDay(dateString: string) {
 }
 
 const TAG: Record<EntryState, string | null> = { done: "Done", now: "Happening now", next: "Up next", later: null };
-
-/** The current minute, ticking only while it matters. */
-function useMinute(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  return now;
-}
 
 // Organizer-entered schedule (an exhibition's day entries merged with the event's published sessions, see
 // mergeSchedule), optional and never fabricated: with none, this renders

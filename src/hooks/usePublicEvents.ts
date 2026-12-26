@@ -250,13 +250,16 @@ export interface PublicParticipantSession {
 }
 
 /** The event's published sessions, for its schedule. Only asked for when the Sessions module is on. */
-export function usePublicEventSessions(eventId: string | undefined, enabled = true) {
+export function usePublicEventSessions(eventId: string | undefined, enabled = true, offline = false) {
+  const path = mapAnswers.sessions(eventId ?? "");
+  type Sessions = { sessions: PublicParticipantSession[] };
   return useQuery({
     queryKey: ["public-event-sessions", eventId],
-    queryFn: () => api.get<{ sessions: PublicParticipantSession[] }>(`/api/public/events/${eventId}/sessions`),
+    queryFn: ({ client, queryKey }) => (offline ? getOrSaved<Sessions>(path, (late) => client.setQueryData(queryKey, late)) : api.get<Sessions>(path)),
     enabled: Boolean(eventId) && enabled,
     retry: 1,
     staleTime: 30 * 1000,
+    ...(offline ? savedCopyOptions(path) : {}),
   });
 }
 
