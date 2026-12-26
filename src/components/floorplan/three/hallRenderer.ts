@@ -55,6 +55,8 @@ export interface BoothLook {
   label: LabelSpec | null;
   /** The stall number written on the floor, for the view from above. */
   number?: { code: string; colour: RGB } | null;
+  /** An exhibitor has this stall, so a counter stands in it. An empty one stays bare: furniture may not come with it. */
+  counter?: boolean;
 }
 
 export interface ElementLook {
@@ -80,7 +82,7 @@ export interface HallData {
 }
 
 /** A label board: upright boards face along their turn; flat ones lie on the floor, read from the bottom of the plan. */
-export interface Quad {
+interface QuadPlace {
   x: number;
   y: number;
   z: number;
@@ -88,7 +90,12 @@ export interface Quad {
   height: number;
   rotationY: number;
   flat?: boolean;
+}
+
+export interface Quad extends QuadPlace {
   label: LabelSpec;
+  /** A board against a wall that shows the same picture, so it takes no room of its own in the atlas. */
+  again?: QuadPlace | null;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -208,7 +215,7 @@ function instancedBoxes(boxes: Box[], colours: RGB[], material: Material): Insta
   return mesh;
 }
 
-function quadCorners(q: Quad): Vector3[] {
+function quadCorners(q: QuadPlace): Vector3[] {
   const c = Math.cos(q.rotationY);
   const s = Math.sin(q.rotationY);
   const hw = q.width / 2;
@@ -230,10 +237,12 @@ function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: 
     const cell = cellAt(i, count);
     const target = per[cell.atlas];
     const corners = quadCorners(q);
-    const base = target.pos.length / 3;
-    corners.forEach((v) => target.pos.push(v.x, v.y, v.z));
-    target.uv.push(cell.u0, cell.v0, cell.u1, cell.v0, cell.u1, cell.v1, cell.u0, cell.v1);
-    target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    for (const face of q.again ? [corners, quadCorners(q.again)] : [corners]) {
+      const base = target.pos.length / 3;
+      face.forEach((v) => target.pos.push(v.x, v.y, v.z));
+      target.uv.push(cell.u0, cell.v0, cell.u1, cell.v0, cell.u1, cell.v1, cell.u0, cell.v1);
+      target.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
     if (!q.flat) {
       const b = back.pos.length / 3;
       corners.forEach((v) => back.pos.push(v.x, v.y, v.z));
@@ -271,7 +280,7 @@ export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">
   scene.booths.forEach((booth, i) => {
     const look = booths[i];
     if (!look?.label || !look.raised) return;
-    for (const f of booth.fascias) list.push({ x: f.x, y: f.y, z: f.z, width: f.width, height: f.height, rotationY: f.rotationY, label: { ...look.label, aspect: f.width / f.height } });
+    for (const f of booth.fascias) list.push({ x: f.x, y: f.y, z: f.z, width: f.width, height: f.height, rotationY: f.rotationY, label: { ...look.label, aspect: f.width / f.height }, again: booth.backBoard });
   });
   scene.elements.forEach((element, i) => {
     const label = elements[i]?.label;
@@ -809,8 +818,8 @@ export class HallRenderer {
 
   private setRise(scale: number) {
     this.rising.scale.y = scale;
-    const walls = this.pickables[1]?.mesh;
-    if (walls) walls.scale.y = scale;
+    // Everything of the booths but their floors.
+    for (const { mesh } of this.pickables.slice(1)) mesh.scale.y = scale;
   }
 
   private buildStatics(data: HallData) {
@@ -867,11 +876,20 @@ export class HallRenderer {
       }
     });
     const walls = instancedBoxes(wallBoxes, wallColours, new MeshStandardMaterial({ roughness: 0.6 }));
-    walls.scale.y = this.rising.scale.y;
-    this.boothsGroup.add(floors, walls);
+    const counterBoxes: Box[] = [];
+    const counterOwners: number[] = [];
+    scene.booths.forEach((booth, i) => {
+      if (!booth.counter || !booths[i]?.counter || !booths[i].raised) return;
+      counterBoxes.push({ ...booth.counter, y: booth.counter.height / 2 });
+      counterOwners.push(i);
+    });
+    const counters = instancedBoxes(counterBoxes, counterBoxes.map(() => data.sky), new MeshStandardMaterial({ roughness: 0.6 }));
+    walls.scale.y = counters.scale.y = this.rising.scale.y;
+    this.boothsGroup.add(floors, walls, counters);
     this.pickables = [
       { mesh: floors, owners: scene.booths.map((_, i) => i) },
       { mesh: walls, owners: wallOwners },
+      { mesh: counters, owners: counterOwners },
     ];
 
     scene.booths.forEach((b, i) => {
@@ -888,7 +906,7 @@ export class HallRenderer {
 
   private buildLabels(data: HallData) {
     const quads = labelQuads(data);
-    const layoutKey = JSON.stringify([quads.map((q) => [q.x, q.y, q.z, q.width, q.height, q.rotationY, q.flat ? 1 : 0]), data.fontFamily, data.sky]);
+    const layoutKey = JSON.stringify([quads.map((q) => [q.x, q.y, q.z, q.width, q.height, q.rotationY, q.flat ? 1 : 0, q.again ?? 0]), data.fontFamily, data.sky]);
     const labelKeys = quads.map((q) => JSON.stringify(q.label));
     if (layoutKey === this.labelsLayoutKey && this.labelAtlases) {
       // Same boards in the same places: repaint only those whose text or colours changed (a selected stall, a preview).

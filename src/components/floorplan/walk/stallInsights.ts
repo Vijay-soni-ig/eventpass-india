@@ -1,6 +1,6 @@
 import type { HallScene } from "@/components/floorplan/three/planToScene";
 import { sidePoint } from "@/components/floorplan/three/planToScene";
-import { buildWalkGrid, centreOf, distanceField, nearestWalkable, pathPoints, walkBack, type WalkGrid } from "./walkGrid";
+import { buildWalkGrid, canStand, centreOf, distanceField, nearestWalkable, pathPoints, walkBack, type WalkGrid } from "./walkGrid";
 
 /**
  * What a stall's position is worth, worked out from the plan alone:
@@ -73,14 +73,57 @@ export function entrancesOf(scene: HallScene, grid: WalkGrid): { entranceCells: 
 }
 
 /**
- * Where a walk through the hall starts: at the first entrance, facing the middle of the hall. `yaw` is the heading
- * in radians, 0 facing +z (down the plan), growing towards +x.
+ * Where a walk through the hall starts: at the first entrance, facing into the hall along an open way with
+ * stall fronts beside it, so the walker sees an aisle and not one wall. `yaw` is the heading in radians, 0 facing +z (down the
+ * plan), growing towards +x.
  */
 export function walkStart(scene: HallScene, grid: WalkGrid): { x: number; z: number; yaw: number } {
   const [cell] = entrancesOf(scene, grid).entranceCells;
   const [x, z] = cell === undefined ? [0, 0] : centreOf(grid, cell % grid.cols, Math.floor(cell / grid.cols));
-  const yaw = Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(-x, -z);
+  const inwards = Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(-x, -z);
+  let yaw = inwards;
+  let best = 0;
+  const fronts = frontsSeenFrom(scene, x, z);
+  // Straight in first, then further and further to each side: a side way has to be clearly better to win.
+  for (let turn = 0; turn <= WIDEST_TURN; turn += LOOK_STEP) {
+    for (const heading of turn === 0 ? [inwards] : [inwards + turn, inwards - turn]) {
+      const seen = fronts.filter((front) => Math.cos(front - heading) > IN_VIEW).length;
+      const score = openMetres(grid, x, z, heading) * (0.4 + 0.6 * Math.cos(turn)) * (2 + Math.min(seen, 10));
+      if (score > best + 0.01) {
+        best = score;
+        yaw = heading;
+      }
+    }
+  }
   return { x, z, yaw };
+}
+
+const LOOK_STEP = Math.PI / 36;
+const WIDEST_TURN = (Math.PI * 4) / 9;
+/** Further than this, one view is as open as another. */
+const OPEN_ENOUGH_METRES = 15;
+
+/** Cosine of half the angle a walker takes in at a glance (30 degrees to each side). */
+const IN_VIEW = Math.cos(Math.PI / 6);
+const SEEN_FROM_METRES = 25;
+
+/** The headings from (x, z) to every stall near enough whose front is turned towards it. */
+function frontsSeenFrom(scene: HallScene, x: number, z: number): number[] {
+  return scene.booths.flatMap((booth) => {
+    const side = booth.openSides[0] ?? "s";
+    const front = sidePoint(booth, side, 0);
+    const before = sidePoint(booth, side, 1);
+    const [dx, dz] = [front.x - x, front.z - z];
+    const turnedHere = dx * (before.x - front.x) + dz * (before.z - front.z) < 0;
+    return turnedHere && Math.hypot(dx, dz) < SEEN_FROM_METRES ? [Math.atan2(dx, dz)] : [];
+  });
+}
+
+/** How far a walker can go straight ahead from (x, z), up to OPEN_ENOUGH_METRES. */
+function openMetres(grid: WalkGrid, x: number, z: number, yaw: number): number {
+  let metres = 0;
+  while (metres < OPEN_ENOUGH_METRES && canStand(grid, x + Math.sin(yaw) * (metres + grid.cell), z + Math.cos(yaw) * (metres + grid.cell))) metres += grid.cell;
+  return metres;
 }
 
 export function computeHallInsights(scene: HallScene): HallInsights {

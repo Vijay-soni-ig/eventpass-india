@@ -55,6 +55,10 @@ export interface SceneBooth extends Placed {
   walls: Array<Placed & { side: Side }>;
   /** Name board(s): one over the front, or two back to back on a pylon for an island stall. */
   fascias: Array<Placed & { y: number; height: number }>;
+  /** Where the name is shown again inside, on the wall across from the front; null for an island. */
+  backBoard: (Placed & { y: number; height: number }) | null;
+  /** Where an exhibitor's counter stands, before that wall; null for an island or a stall too small for one. */
+  counter: (Placed & { height: number }) | null;
 }
 
 export interface SceneElement extends Placed {
@@ -76,6 +80,8 @@ export interface HallScene {
 export const BOOTH_HEIGHT = 2.5;
 export const WALL_THICKNESS = 0.06;
 export const FASCIA_HEIGHT = 0.4;
+const BACK_BOARD_SHARE = 0.9;
+const COUNTER = { depth: 0.5, height: 1, fromWall: 0.9, smallestStall: 2 };
 /** Used when the plan has neither a scale nor readable stall sizes: a typical shell-scheme stall is 3 m across. */
 export const TYPICAL_STALL_METRES = 3;
 /** How far outside a side we look to decide whether that side faces open floor. */
@@ -149,6 +155,7 @@ function contains(rect: CanvasRect, px: number, py: number): boolean {
 const SIDE_DIR: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const ADJACENT: Record<Side, Side[]> = { n: ["e", "w"], s: ["e", "w"], e: ["s", "n"], w: ["s", "n"] };
 /** Plane turn that makes a board face out of this side, before the booth's own turn. */
+const OPPOSITE: Record<Side, Side> = { n: "s", s: "n", e: "w", w: "e" };
 const SIDE_FACING: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
 
 /**
@@ -218,7 +225,7 @@ export function sidePoint(booth: Placed, side: Side, outward: number): { x: numb
   return offset(booth, dx * (half + outward), dz * (half + outward));
 }
 
-function boothParts(booth: Placed, openSides: Side[], island: boolean): Pick<SceneBooth, "walls" | "fascias"> {
+function boothParts(booth: Placed, openSides: Side[], island: boolean): Pick<SceneBooth, "walls" | "fascias" | "backBoard" | "counter"> {
   const hw = booth.width / 2;
   const hd = booth.depth / 2;
   const t = WALL_THICKNESS;
@@ -251,7 +258,20 @@ function boothParts(booth: Placed, openSides: Side[], island: boolean): Pick<Sce
       height: FASCIA_HEIGHT,
     });
   }
-  return { walls, fascias };
+  const back = OPPOSITE[openSides[0]];
+  if (openSides.includes(back)) return { walls, fascias, backBoard: null, counter: null };
+  const [along, across] = back === "n" || back === "s" ? [booth.width, booth.depth] : [booth.depth, booth.width];
+  const rotationY = booth.rotationY + SIDE_FACING[openSides[0]];
+  return {
+    walls,
+    fascias,
+    // The same proportions as the board over the front, so both can show one picture.
+    backBoard: { ...sidePoint(booth, back, -(t + 0.02)), width: along * BACK_BOARD_SHARE, depth: 0, rotationY, y: 1.7, height: FASCIA_HEIGHT * BACK_BOARD_SHARE },
+    counter:
+      Math.min(along, across) < COUNTER.smallestStall
+        ? null
+        : { ...sidePoint(booth, back, -COUNTER.fromWall), width: Math.min(1.8, along * 0.5), depth: COUNTER.depth, rotationY, height: COUNTER.height },
+  };
 }
 
 /**

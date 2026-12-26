@@ -214,14 +214,18 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     return next;
   }, [booths, preview, previewIndex, brandTint, theme, floorPlan]);
 
-  // The number on each floor, on top of whatever dressed the stall.
-  const numberedBooths: BoothLook[] = useMemo(() => {
+  // The number on each floor and an exhibitor's counter, on top of the stall's colours.
+  const dressedBooths: BoothLook[] = useMemo(() => {
     const [light, dark] = [theme.token("--card"), theme.token("--foreground")];
     return shownBooths.map((look, i) => {
       const { labelVisible, stall } = floorPlan.objects[i];
-      return labelVisible && stall.code ? { ...look, number: { code: stall.code, colour: readableOn(look.floor, dark, light) } } : look;
+      return {
+        ...look,
+        number: labelVisible && stall.code ? { code: stall.code, colour: readableOn(look.floor, dark, light) } : null,
+        counter: !!stall.exhibitor || i === previewIndex,
+      };
     });
-  }, [shownBooths, floorPlan, theme]);
+  }, [shownBooths, floorPlan, theme, previewIndex]);
 
   // The walk from the entrance only matters while previewing, so the hall's walk analysis is asked for only then. It
   // is worked out in the background; the camera flies in once it is ready.
@@ -323,7 +327,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     <>
     <HallScene
       scene={scene}
-      booths={numberedBooths}
+      booths={dressedBooths}
       elements={elements}
       route={route}
       here={pin}

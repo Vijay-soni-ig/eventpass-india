@@ -91,6 +91,28 @@ describe("planToScene", () => {
   });
 });
 
+describe("inside a stall", () => {
+  it("shows the name on the back wall, facing the front, with a counter before it", () => {
+    // 3 x 3 m at 0.1 m per unit, front towards the bottom of the plan (+z).
+    const [booth] = planToScene(plan([stall("a", 100, 100)], { scaleMetresPerUnit: 0.1 })).booths;
+    expect(booth.openSides).toEqual(["s"]);
+    expect(booth.backBoard?.rotationY).toBeCloseTo(0);
+    expect(booth.backBoard!.z).toBeGreaterThan(booth.z - 1.5);
+    expect(booth.backBoard!.z).toBeLessThan(booth.z - 1.3);
+    expect(booth.counter!.z).toBeGreaterThan(booth.backBoard!.z + 0.5);
+    expect(booth.counter!.z).toBeLessThan(booth.z);
+    // One picture serves both boards, so their proportions must match.
+    expect(booth.backBoard!.width / booth.backBoard!.height).toBeCloseTo(booth.fascias[0].width / booth.fascias[0].height);
+  });
+
+  it("leaves an island open and puts no counter in a tiny stall", () => {
+    const { booths } = planToScene(plan([stall("i", 20, 20, 60, 60, { stallType: "island" }), stall("t", 200, 100, 15, 15)], { scaleMetresPerUnit: 0.1 }));
+    expect([booths[0].backBoard, booths[0].counter]).toEqual([null, null]);
+    expect(booths[1].backBoard).not.toBeNull();
+    expect(booths[1].counter).toBeNull();
+  });
+});
+
 describe("openSidesFor", () => {
   it("never opens onto the outside of the hall when another side is free", () => {
     const sides = openSidesFor({ cx: 15, cy: 100, w: 30, h: 30, deg: 0 }, { stallType: "standard" }, [], [], { width: 300, height: 200 }, 5);
