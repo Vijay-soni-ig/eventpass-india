@@ -22,6 +22,12 @@ class NoResize { observe() {} disconnect() {} unobserve() {} }
 vi.stubGlobal("ResizeObserver", NoResize);
 vi.stubGlobal("IntersectionObserver", undefined);
 Element.prototype.scrollTo = () => undefined;
+// The same on every computer: the 2D / 3D choice is remembered here, and forgotten before each test.
+const storage = new Map<string, string>();
+Object.defineProperty(window, "localStorage", {
+  configurable: true,
+  value: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value), removeItem: (key: string) => void storage.delete(key) },
+});
 if (!globalThis.CSS?.escape) vi.stubGlobal("CSS", { escape: (value: string) => value });
 
 const stall = (id: string, over: Partial<PublicStallSummary> = {}): PublicStallSummary => ({ id, code: id.toUpperCase(), stallType: "standard", size: "3m x 3m", price: 5000, status: "available", ...over });
@@ -49,6 +55,7 @@ const press = (name: string | RegExp) => {
 const card = () => box.querySelector('section[aria-label$="details"]');
 
 beforeEach(() => {
+  storage.clear();
   hall.props = null;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
