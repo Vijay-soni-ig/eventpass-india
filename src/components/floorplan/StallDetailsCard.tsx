@@ -42,9 +42,10 @@ export const StallDetailsCard = forwardRef<HTMLElement, StallDetailsCardProps>(f
   return (
     <section
       ref={ref}
+      tabIndex={-1}
       aria-label={`${title} details`}
       className={cn(
-        "sticky bottom-0 z-20 max-h-[70svh] space-y-3 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg animate-in fade-in slide-in-from-bottom-2 sm:p-4",
+        "sticky bottom-0 z-20 max-h-[70svh] space-y-3 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring animate-in fade-in slide-in-from-bottom-2 sm:p-4",
         "sideways:max-h-[calc(100svh-9rem)] sideways:max-w-[17rem]",
         beside && "xl:bottom-auto xl:shadow-none",
         beside && (inDialog ? "xl:top-0 xl:max-h-[calc(85vh-4rem)]" : "xl:top-4 xl:max-h-[calc(100dvh-6rem)]")

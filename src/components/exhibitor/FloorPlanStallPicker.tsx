@@ -7,7 +7,7 @@ import { cn, resolveAssetUrl } from "@/lib/utils";
 import { formatDateRange } from "@/lib/dateRange";
 import { StallPostcardDialog } from "@/components/exhibitor/StallPostcardDialog";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
-import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
+import { ZoomableFloorPlanCanvas, type PlanFocus } from "@/components/floorplan/ZoomableFloorPlanCanvas";
 import { HallView3D, canUseWebGL } from "@/components/floorplan/hallView3dSupport";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import {
@@ -130,7 +130,7 @@ export default function FloorPlanStallPicker({
   const detailsRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null);
+  const [focus, setFocus] = useState<PlanFocus | null>(null);
   const viewMode = usePlanViewMode();
   // "See it with my brand": which stall wears the exhibitor's brand in 3D; a new token replays the walk-in view.
   const [preview, setPreview] = useState<{ stallId: string; token: number } | null>(null);
@@ -196,9 +196,12 @@ export default function FloorPlanStallPicker({
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, detailsRef.current);
   }, [selectedId]);
+  const toCard = useRef(false);
   const focusToken = focus?.token;
   useEffect(() => {
     if (focusToken) showMap(mapRef.current, detailsRef.current);
+    if (toCard.current) detailsRef.current?.focus({ preventScroll: true });
+    toCard.current = false;
   }, [focusToken]);
   const closeDetails = (byKeyboard: boolean) => {
     // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
@@ -231,7 +234,7 @@ export default function FloorPlanStallPicker({
     if (!object) return;
     if (!stallMatchesFilters(stall, view, disabledSet)) setView(showEverything);
     if (!disabledSet.has(stall.id)) setSelectedStall(stall);
-    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: Date.now() });
+    setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: Date.now() });
   };
 
   // A stall that the new filters hide can no longer stay selected.
@@ -244,6 +247,7 @@ export default function FloorPlanStallPicker({
   useEffect(() => {
     const stall = focusStall && floorPlan.objects.find((o) => o.stallId === focusStall.stallId)?.stall;
     if (!focusStall || !stall || !answerOnce(focusStall)) return;
+    toCard.current = !!focusStall.byKeyboard;
     jumpTo(stall);
     // Only a new request is a new focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -264,9 +264,9 @@ export default function Stalls() {
                           size="sm"
                           variant="outline"
                           aria-label={`Show on map, stall ${stall.code ?? stall.id.slice(0, 6)}`}
-                          onClick={() => {
+                          onClick={(e) => {
                             setMapParticipationId(stall.participationId);
-                            setFocusStall({ stallId: stall.id, token: Date.now() });
+                            setFocusStall({ stallId: stall.id, token: Date.now(), byKeyboard: e.detail === 0 });
                             setTab("map");
                           }}
                         >

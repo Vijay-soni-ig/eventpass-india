@@ -35,7 +35,7 @@ export function isFiltered(view: MapView): boolean {
   return view.availableOnly || view.type !== "all" || view.query.trim() !== "" || view.maxPrice !== null || view.size !== ALL_SIZES || view.features.length > 0;
 }
 
-const sizeKey = (size: string | null | undefined) => (size ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+export const sizeKey = (size: string | null | undefined) => (size ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 /** Distinct size labels in use, in first-seen order (blank sizes are skipped). */
 export function distinctSizes(stalls: PublicStallSummary[]): string[] {
