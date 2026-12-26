@@ -318,6 +318,43 @@ test.describe("Floor plan", () => {
     }
   });
 
+  test("the organizer's live map shows visitor activity: plain while it loads, then the busiest and quiet stalls", async ({ page }) => {
+    test.setTimeout(90_000);
+    const token = await login(page);
+    const stalls = await loadStalls(page, token);
+    const coded = stalls.filter((s) => s.code);
+    expect(coded.length).toBeGreaterThan(1);
+    await publishedPlan(page, token, stalls);
+
+    // The scan counts are made up here so the lists are known; the first answer waits until the loading state is seen.
+    const hot = coded[0];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**${BASE}/live-leads`, async (route) => {
+      await gate;
+      await route.fulfill({ json: { stalls: [{ stallId: hot.id, last15: 2, last60: 5 }], asOf: new Date().toISOString() } });
+    });
+
+    await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan?view=live`);
+    const colourBy = page.getByRole("group", { name: "Colour the map by" });
+    await colourBy.getByRole("button", { name: "Visitor activity" }).click();
+    await expect(colourBy.getByRole("button", { name: "Visitor activity" })).toHaveAttribute("aria-pressed", "true");
+
+    // Until the counts arrive the map does not claim a quiet hall.
+    await expect(page.getByRole("status").filter({ hasText: "Loading visitor activity..." })).toBeVisible();
+    await expect(page.getByLabel("Activity scale")).toHaveCount(0);
+
+    release();
+    await expect(page.getByLabel("Activity scale")).toBeVisible();
+    const aside = page.getByRole("complementary", { name: "Visitor activity" });
+    await expect(aside.getByRole("heading", { name: "Busiest in the last hour" })).toBeVisible();
+    await expect(aside.getByRole("listitem").filter({ hasText: hot.code! }).first()).toContainText("5 scans");
+    await expect(aside.getByRole("heading", { name: "Quiet in the last hour" })).toBeVisible();
+
+    await colourBy.getByRole("button", { name: "Status" }).click();
+    await expect(page.getByRole("complementary", { name: "Latest booking activity" })).toBeVisible();
+  });
+
   test("an exhibition can be split into halls: each hall has its own plan and visitors get a tab per hall", async ({ page, browser }) => {
     test.setTimeout(120_000);
     const token = await login(page);
