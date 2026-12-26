@@ -437,7 +437,7 @@ test.describe("Floor plan", () => {
     const area = await full.boundingBox();
     expect(area).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
     await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeInViewport();
-    await full.getByRole("combobox").click();
+    await full.getByRole("combobox", { name: "Find a company, product or stall on the map" }).click();
     await expect(box).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(box).toBeHidden();
