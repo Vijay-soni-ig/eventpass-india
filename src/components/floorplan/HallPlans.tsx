@@ -5,7 +5,7 @@ import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 interface HallPlansProps {
   /** One published plan per hall, in hall order. */
   floorPlans: PublicFloorPlan[];
-  /** Switches to the hall that contains this stall (for "find on map" links). */
+  /** Switches to the hall with this stall, or other place on its plan (for "find on map" and "you are here" links). */
   focusStallId?: string | null;
   /** Changes with every request, so asking for the same stall again switches back to its hall. */
   focusToken?: number;
@@ -27,7 +27,7 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
     if (!focusStallId) return;
     const request = `${focusStallId} ${focusToken ?? ""}`;
     if (handled.current === request) return;
-    const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId));
+    const plan = floorPlans.find((p) => p.objects.some((o) => o.stallId === focusStallId) || p.elements?.some((e) => e.id === focusStallId));
     if (!plan) return;
     handled.current = request;
     setSelectedKey(plan.hall?.id ?? plan.id);

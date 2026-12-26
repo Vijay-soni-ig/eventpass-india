@@ -1,10 +1,13 @@
 import { useMemo } from "react";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
-import { planToScene } from "@/components/floorplan/three/planToScene";
+import { hallOf, toCanvas, type HallPlace } from "@/components/floorplan/hallPlaces";
+import { cellsAt } from "@/components/floorplan/walk/directions";
 import { planRoute, type PlannedRoute } from "@/components/floorplan/walk/route";
 
 export interface RouteOnPlan {
   route: PlannedRoute;
+  /** Where the walk starts, in a sentence: "the entrance", "Acme (A5)". */
+  from: string;
   /** The stalls in visiting order. */
   stops: PublicStallSummary[];
   /** The walk in canvas units (for the 2D map). */
@@ -18,25 +21,25 @@ export interface RouteOnPlan {
   measured: boolean;
 }
 
-/** Plans the visit to the route's stalls that are in this hall: the order, the walk and its length. */
-export function usePlannedRoute(floorPlan: PublicFloorPlan, stallIds: string[]): RouteOnPlan | null {
+/** Plans the visit to the route's stalls that are in this hall, from where the visitor is (else the entrance): the order, the walk and its length. */
+export function usePlannedRoute(floorPlan: PublicFloorPlan, stallIds: string[], here: HallPlace | null): RouteOnPlan | null {
   return useMemo(() => {
     const indexes = stallIds.map((id) => floorPlan.objects.findIndex((o) => o.stallId === id)).filter((i) => i >= 0);
     if (indexes.length === 0) return null;
-    const scene = planToScene(floorPlan);
-    const route = planRoute(scene, indexes);
-    const mpu = scene.metresPerUnit || 1;
-    const halfW = Number(floorPlan.canvasWidth) / 2;
-    const halfH = Number(floorPlan.canvasHeight) / 2;
+    const { scene, grid } = hallOf(floorPlan);
+    const fromHere = here ? planRoute(scene, indexes, grid, cellsAt(scene, grid, here.spot)) : null;
+    // Somewhere no aisle leads out of: the entrance is still a walk worth showing.
+    const route = fromHere?.order.length ? fromHere : planRoute(scene, indexes, grid);
     const stops = route.order.map((i) => floorPlan.objects[i].stall);
     return {
       route,
+      from: here && route === fromHere ? here.name : "the entrance",
       stops,
-      canvasPoints: route.points.map((p) => ({ x: p.x / mpu + halfW, y: p.z / mpu + halfH })),
+      canvasPoints: toCanvas(floorPlan, scene, route.points),
       numberOf: new Map(stops.map((stall, i) => [stall.id, i + 1])),
       elsewhere: stallIds.length - indexes.length,
       unreachable: route.unreachable.map((i) => floorPlan.objects[i].stall),
       measured: scene.measured,
     };
-  }, [floorPlan, stallIds]);
+  }, [floorPlan, stallIds, here]);
 }

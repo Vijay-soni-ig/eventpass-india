@@ -14,6 +14,7 @@ import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventSessions, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { holdInView } from "@/lib/holdInView";
+import { writeHere } from "@/lib/hereOnMap";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
 import SeoHead from "@/components/SeoHead";
@@ -28,6 +29,7 @@ import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
+import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { VisitorHallMap } from "@/components/floorplan/VisitorHallMap";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
@@ -154,6 +156,21 @@ export default function EventDetail() {
     if (linkedStallMissing) toast.info("That stall isn't on the hall map right now.");
   }, [linkedStallMissing]);
 
+  // A "you are here" sign's link (?here=…, a stall or an entrance on the plan) puts the visitor there on the map, once.
+  const scannedPlace = searchParams.get("here");
+  const scannedPlaceShown = mapShown && !!scannedPlace && publishedFloorPlans.some((plan) => hasPlace(plan, scannedPlace));
+  const scannedPlaceMissing = !!scannedPlace && floorPlansQuery.isSuccess && !scannedPlaceShown;
+  useEffect(() => {
+    if (!scannedPlaceShown || !scannedPlace || !linkedExhibitionId) return;
+    writeHere(linkedExhibitionId, scannedPlace);
+    findStallOnMap(scannedPlace);
+    toast.info("You are on the map. Choose where to go for directions.");
+    return holdInView("hall-map");
+  }, [scannedPlaceShown, scannedPlace, linkedExhibitionId]);
+  useEffect(() => {
+    if (scannedPlaceMissing) toast.info("This sign's place isn't on the hall map right now.");
+  }, [scannedPlaceMissing]);
+
   // Old links ended in /exhibit (or ?exhibit=1) to reach the exhibitor box; that is now its own page.
   const wantsExhibit = searchParams.has("exhibit");
 
@@ -271,10 +288,11 @@ export default function EventDetail() {
   ];
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
-  // This page's address without the stall it may have been opened on: sharing and the calendar are about the event.
+  // This page's address without the stall or sign it may have been opened on: sharing and the calendar are about the event.
   const eventUrl = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete("stall");
+    url.searchParams.delete("here");
     return url.toString();
   };
   const shareEvent = async () => {

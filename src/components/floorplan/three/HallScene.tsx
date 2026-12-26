@@ -14,6 +14,8 @@ export interface HallSceneProps extends HallData {
   animate: boolean;
   /** A walk drawn on the floor (hall points), e.g. from the entrance to a stall. */
   route?: { points: Array<{ x: number; z: number }>; tint: RGB } | null;
+  /** Where the visitor is (a hall point), marked with a pin above the floor. */
+  here?: { x: number; z: number; tint: RGB } | null;
   /** Stand at `from` and look at `at` whenever `token` changes. */
   lookFrom?: { from: { x: number; z: number }; at: { x: number; z: number }; token: number } | null;
   /** While set, walk the aisles from `start`; `move` keeps the walker in the aisles. Cleared: back to the overview. */
@@ -42,7 +44,7 @@ export interface HallSceneProps extends HallData {
 }
 
 /** Hosts one HallRenderer and feeds it the latest data, reset and focus requests. */
-export default function HallScene({ onSelect, resetToken, focus, animate, route = null, lookFrom = null, walk = null, walkInput, onWalkEnd, zoom = null, onHover, label, orbit = false, onCapture, ...data }: HallSceneProps) {
+export default function HallScene({ onSelect, resetToken, focus, animate, route = null, here = null, lookFrom = null, walk = null, walkInput, onWalkEnd, zoom = null, onHover, label, orbit = false, onCapture, ...data }: HallSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<HallRenderer | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -89,6 +91,10 @@ export default function HallScene({ onSelect, resetToken, focus, animate, route 
   useEffect(() => {
     rendererRef.current?.showRoute(route?.points ?? null, route?.tint ?? [0, 0, 0]);
   }, [route]);
+
+  useEffect(() => {
+    rendererRef.current?.showHere(here, here?.tint ?? [0, 0, 0]);
+  }, [here]);
 
   useEffect(() => {
     if (lookFrom) rendererRef.current?.lookFrom(lookFrom.from, lookFrom.at);

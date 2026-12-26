@@ -34,7 +34,7 @@ function inside(rect: Placed, px: number, pz: number, grow = 0): boolean {
 }
 
 /** Calls `visit` for every cell whose centre lies in the (grown) rectangle. */
-function forCellsIn(grid: Pick<WalkGrid, "cols" | "rows" | "cell" | "width" | "depth">, rect: Placed, grow: number, visit: (index: number) => void) {
+export function forCellsIn(grid: Pick<WalkGrid, "cols" | "rows" | "cell" | "width" | "depth">, rect: Placed, grow: number, visit: (index: number) => void) {
   const reach = Math.hypot(rect.width, rect.depth) / 2 + grow;
   const [c0, r0] = cellOf(grid, rect.x - reach, rect.z - reach);
   const [c1, r1] = cellOf(grid, rect.x + reach, rect.z + reach);

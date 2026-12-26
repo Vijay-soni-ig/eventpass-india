@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
-import { Building2, Download, Play, Share2, Square, X } from 'lucide-react';
+import { Building2, Download, MapPin, Milestone, Play, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
@@ -32,8 +32,11 @@ import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
+import { useWayfinding } from '@/components/floorplan/useWayfinding';
+import { WayfindingPanel, type Destination } from '@/components/floorplan/WayfindingPanel';
 import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
 import { useSellOutReplay } from '@/components/floorplan/useSellOutReplay';
+import { useHere, writeHere } from '@/lib/hereOnMap';
 import { MAX_ROUTE_STOPS, toggleRouteStop, useMyRoute, writeRoute } from '@/lib/myRoute';
 
 interface PublishedFloorPlanProps {
@@ -44,7 +47,7 @@ interface PublishedFloorPlanProps {
   onApply?: () => void;
   canApply?: boolean;
   applyPending?: boolean;
-  /** Opens this stall and brings it into view (from the exhibitor directory). `token` makes a repeat request count. */
+  /** Opens this stall, or shows another place on the plan by its id, and brings it into view (from the exhibitor directory or a link). `token` makes a repeat request count. */
   focusStall?: { stallId: string; token: number } | null;
   /**
    * The visitor's hall map on the event page: who is where. Stalls show their exhibitor, not their status or price,
@@ -57,12 +60,17 @@ interface PublishedFloorPlanProps {
   exhibitionId?: string;
   /** On the visitor's map, the event whose page this is, so a stall can be shared by link. */
   eventId?: string;
+  /** On the visitor's map, the hall the visitor said they are in, when it is another one than this. */
+  otherHall?: string | null;
   /** The organizer's preview: when each taken stall was taken (stall id → ISO time, null when unknown), for the sell-out replay. */
   sellOut?: ReadonlyMap<string, string | null>;
 }
 
 const STATUS_STYLES = STALL_STATUS_CLASSES;
 const NO_STOPS: string[] = [];
+/** A panel that stays on top of the full-screen hall map, at the bottom, while it matters. */
+const FULL_SCREEN_CARD =
+  'group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm';
 
 function toNumber(value: string | number): number {
   return typeof value === 'number' ? value : Number(value);
@@ -78,7 +86,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
   return parts.join(', ');
 }
 
-export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, sellOut }: PublishedFloorPlanProps) {
+export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, sellOut }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLDivElement | null>(null);
@@ -88,13 +96,28 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   // The visitor's own route through the hall, kept in this browser.
   const routeKey = visitor ? exhibitionId ?? null : null;
   const routeIds = useMyRoute(routeKey);
-  const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS);
+  // Where the visitor said they are, and what they asked the way to from there.
+  const hereId = useHere(routeKey);
+  const [destination, setDestination] = useState<Destination | null>(null);
+  const wantedIds = useMemo(() => {
+    if (!destination) return NO_STOPS;
+    if ('placeId' in destination) return [destination.placeId];
+    return (floorPlan.elements ?? []).filter((e) => e.type === destination.nearest).map((e) => e.id);
+  }, [destination, floorPlan]);
+  const wayfinding = useWayfinding(floorPlan, !!routeKey, hereId, wantedIds);
+  const directions = wayfinding?.directions ?? null;
+  const wayRef = useRef<HTMLElement | null>(null);
+  const planned = usePlannedRoute(floorPlan, visitor ? routeIds : NO_STOPS, wayfinding?.here?.place ?? null);
+  // One line at a time on the map: the way asked for, else the route.
+  const line = directions?.canvasPoints ?? planned?.canvasPoints ?? [];
+  const goalId = directions?.place.id ?? null;
   const viewMode = usePlanViewMode();
   const [walking, setWalking] = useState(false);
-  const [touring, setTouring] = useState(false);
+  // Not 0 while a walk follows the line on the map; a new number starts it over.
+  const [touring, setTouring] = useState(0);
   const changeWalking = (next: boolean) => {
     setWalking(next);
-    if (!next) setTouring(false);
+    if (!next) setTouring(0);
   };
   const replay = useSellOutReplay(floorPlan, sellOut, `${exhibitionTitle ? `${exhibitionTitle} · ` : ''}${floorPlan.name}`);
   const startReplay = (withVideo: boolean) => {
@@ -103,10 +126,29 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     viewMode.show('3d');
     replay.play(withVideo);
   };
-  const walkRoute = () => {
-    setTouring(true);
+  const walkLine = () => {
+    setTouring((n) => n + 1);
     viewMode.show('3d');
     setWalking(true);
+  };
+
+  const showWay = (next: Destination | null) => {
+    setDestination(next);
+    changeWalking(false);
+    // Clear, and in full screen the "nearest" buttons, go away once pressed: keep a keyboard user in the panel.
+    window.requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused.getClientRects().length === 0) wayRef.current?.focus({ preventScroll: true });
+    });
+  };
+  const directionsTo = (stall: PublicStallSummary) => {
+    showWay({ placeId: stall.id });
+    // The button pressed goes away with the details; the steps take their place.
+    setSelectedStall(null);
+    window.requestAnimationFrame(() => {
+      wayRef.current?.focus({ preventScroll: true });
+      if (!wayRef.current?.closest('[data-full="true"]')) wayRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
   };
 
   const shareStall = async (stall: PublicStallSummary) => {
@@ -143,6 +185,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
   const canvasWidth = toNumber(floorPlan.canvasWidth);
   const canvasHeight = toNumber(floorPlan.canvasHeight);
+  const pinSize = Math.max(24, Math.min(canvasWidth, canvasHeight) / 18);
 
   const stalls = floorPlan.objects.map((o) => o.stall);
   const availableCount = stalls.filter((s) => s.status === 'available').length;
@@ -155,14 +198,20 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   // A "find on map" request from the exhibitor directory: clear filters that could hide the stall, open it, centre on it.
   useEffect(() => {
     if (!focusStall) return;
-    const object = floorPlan.objects.find((o) => o.stallId === focusStall.stallId);
+    const stallObject = floorPlan.objects.find((o) => o.stallId === focusStall.stallId);
+    const object = stallObject ?? floorPlan.elements?.find((e) => e.id === focusStall.stallId);
     if (!object) return;
     setView((current) => ({ ...current, availableOnly: false, type: "all", query: "", maxPrice: null, size: "all" }));
-    setSelectedStall(object.stall);
+    setSelectedStall(stallObject?.stall ?? null);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, token: focusStall.token });
     // Only a new request is a new focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStall?.token]);
+  const planned3d = useMemo(() => {
+    const stallIds = planned?.stops.map((stall) => stall.id) ?? [];
+    if (directions) return { points: directions.points, stallIds: [...stallIds, directions.place.id] };
+    return planned ? { points: planned.route.points, stallIds } : null;
+  }, [planned, directions]);
   const compared = compareIds.map((id) => stalls.find((s) => s.id === id)).filter((s): s is PublicStallSummary => !!s);
   const overview = floorPlan.objects.map((o) => ({
     x: toNumber(o.x),
@@ -249,18 +298,19 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
-              plannedRoute={planned ? { points: planned.route.points, stallIds: planned.stops.map((stall) => stall.id) } : null}
+              plannedRoute={planned3d}
+              here={wayfinding?.here?.at ?? null}
               tourRoute={touring}
               replay={replay.replay}
             />
           )}
         >
           <FloorPlanElementsLayer elements={floorPlan.elements ?? []} />
-          {planned && planned.canvasPoints.length > 1 && (
+          {line.length > 1 && (
             // The walk through the aisles, under the stalls and above the plan's printed elements.
             <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" width={canvasWidth} height={canvasHeight} style={{ zIndex: ELEMENT_LAYER_Z_INDEX + 1 }}>
               <polyline
-                points={planned.canvasPoints.map((p) => `${p.x},${p.y}`).join(' ')}
+                points={line.map((p) => `${p.x},${p.y}`).join(' ')}
                 className="fill-none stroke-primary"
                 strokeWidth={Math.max(2, Math.min(canvasWidth, canvasHeight) / 200)}
                 strokeLinecap="round"
@@ -282,6 +332,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       'absolute border-2 rounded-md flex items-center justify-center transition-colors',
                       visitor ? (stall.exhibitor ? VISITOR_STALL_CLASSES.occupied : VISITOR_STALL_CLASSES.empty) : pv ? pv.className : STATUS_STYLES[stall.status],
                       !visible && 'opacity-20 pointer-events-none',
+                      goalId === stall.id && 'ring-2 ring-primary',
                       selectedStall?.id === stall.id && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
                     )}
                     style={{
@@ -328,7 +379,31 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               </Tooltip>
             );
           })}
+          {wayfinding?.here && (
+            // The point of the pin is on the spot, over the stalls. The panel below says the same in words.
+            <MapPin
+              aria-hidden="true"
+              data-testid="you-are-here"
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-full fill-primary stroke-primary-foreground"
+              style={{ left: wayfinding.here.canvas.x, top: wayfinding.here.canvas.y, width: pinSize, height: pinSize, zIndex: 100001 }}
+            />
+          )}
         </ZoomableFloorPlanCanvas>
+
+        {routeKey && wayfinding && (
+          <WayfindingPanel
+            ref={wayRef}
+            wayfinding={wayfinding}
+            hereId={hereId}
+            onHereChange={(placeId) => writeHere(routeKey, placeId)}
+            otherHall={otherHall}
+            destination={destination}
+            onDestinationChange={showWay}
+            onWalk={canUseWebGL() ? walkLine : undefined}
+            // In full screen the steps stay on top of the map like a stall's details, which take their place while open.
+            className={cn(destination && (selectedStall ? 'group-data-[full=true]/map:hidden' : FULL_SCREEN_CARD))}
+          />
+        )}
 
         {routeKey && (
           <MyRoutePanel
@@ -336,7 +411,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
             elsewhereOnly={planned ? 0 : routeIds.length}
             onRemove={(stallId) => toggleRouteStop(routeKey, stallId)}
             onClear={() => writeRoute(routeKey, [])}
-            onWalk={canUseWebGL() ? walkRoute : undefined}
+            onWalk={canUseWebGL() && !directions ? walkLine : undefined}
           />
         )}
 
@@ -350,7 +425,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         {selectedStall && (
           // In full screen the details stay on top of the map, at the bottom, instead of below it. From
           // landscape phones up they take the left corner, clear of the zoom buttons and overview on the right.
-          <div ref={detailsRef} className="scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2 group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm">
+          <div ref={detailsRef} className={cn("scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
@@ -382,8 +457,26 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               </div>
             </div>
 
+            {routeKey && (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button type="button" className="gap-2 px-2" onClick={() => directionsTo(selectedStall)}>
+                  <Milestone className="h-4 w-4" aria-hidden="true" />
+                  Directions
+                </Button>
+                <Button
+                  type="button"
+                  variant={hereId === selectedStall.id ? 'secondary' : 'outline'}
+                  className="gap-2 px-2"
+                  aria-pressed={hereId === selectedStall.id}
+                  onClick={() => writeHere(routeKey, hereId === selectedStall.id ? '' : selectedStall.id)}
+                >
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                  I am here
+                </Button>
+              </div>
+            )}
             {visitor && selectedStall.exhibitor && (
-              <div className="mt-4 flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row">
+              <div className={cn("flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row", routeKey ? "mt-2" : "mt-4")}>
               {routeKey && <Button
                 type="button"
                 variant="outline"
