@@ -10,7 +10,7 @@ import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 import { audiencesOverlap, normalizeCity } from "../lib/bannerSlots";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { publicRatings } from "../lib/eventFeedback";
+import { organizerPublicRating, publicRatings } from "../lib/eventFeedback";
 import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
@@ -650,7 +650,8 @@ router.get("/organizers/:slug", publicReadRateLimit, async (req, res) => {
   });
   if (!organizer) return res.status(404).json({ error: "Organizer not found" });
   // 001E: public organizer event counts are canonical Event reads.
-  res.json({ organizer });
+  // The rating only rolls up events that already show theirs publicly.
+  res.json({ organizer: { ...organizer, rating: await organizerPublicRating(organizer.id) } });
 });
 
 const EVENTS_PAGE_SIZE = 20;

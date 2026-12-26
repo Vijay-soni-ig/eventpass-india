@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { MapPin, Globe, Mail, Phone, Share2, BadgeCheck, Instagram, Facebook, Linkedin, Twitter, Youtube, Link2, Images } from "lucide-react";
+import { MapPin, Globe, Mail, Phone, Share2, BadgeCheck, Star, Instagram, Facebook, Linkedin, Twitter, Youtube, Link2, Images } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -16,6 +16,7 @@ import { usePublicOrganizer, usePublicOrganizerEvents, usePublicOrganizerGallery
 import { Calendar } from "lucide-react";
 import type { OrganizerGalleryMedia } from "@/types/exhibitor";
 import { safeHref } from "@/lib/safeHref";
+import { organizerRatingLabel } from "@/lib/socialProof";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { absoluteUrl } from "@/lib/seo";
@@ -154,6 +155,7 @@ const OrganizerPublicProfile = () => {
   const isVerified = organizer.kycStatus === "verified";
   const location = [organizer.city, organizer.state].filter(Boolean).join(", ");
   const socialLinks = organizer.socialLinks ?? [];
+  const rating = organizerRatingLabel(organizer.rating);
   const summary = (organizer.description ?? "").replace(/\s+/g, " ").trim();
   const seoDescription = summary
     ? (summary.length > 155 ? `${summary.slice(0, 152).trimEnd()}...` : summary)
@@ -215,11 +217,18 @@ const OrganizerPublicProfile = () => {
               <p className="text-muted-foreground mt-2 max-w-2xl">{organizer.description}</p>
             )}
             <p className="text-sm text-muted-foreground mt-2">
-              <span className="font-semibold text-foreground">{organizer._count?.follows ?? 0}</span> Followers
+              <span className="font-semibold text-foreground">{organizer._count?.follows ?? 0}</span> {(organizer._count?.follows ?? 0) === 1 ? "follower" : "followers"}
               {typeof organizer._count?.events === "number" && (
                 <>
-                  {" "}· <span className="font-semibold text-foreground">{organizer._count.events}</span> Events
+                  {" "}· <span className="font-semibold text-foreground">{organizer._count.events}</span> {organizer._count.events === 1 ? "event" : "events"}
                 </>
+              )}
+              {rating && (
+                <span data-testid="organizer-rating">
+                  {" "}·{"\u00a0"}<Star className="inline h-3.5 w-3.5 -translate-y-px fill-warning text-warning" aria-hidden="true" />{"\u00a0"}
+                  <span className="sr-only">{rating.spoken}</span>
+                  <span aria-hidden="true" className="whitespace-nowrap"><span className="font-semibold text-foreground">{rating.average}</span> from {rating.detail}</span>
+                </span>
               )}
             </p>
           </div>

@@ -47,6 +47,8 @@ export interface OrganizerOnboardingProfile {
 export interface Organizer {
   id: string;
   name: string;
+  /** Public profile only: the average across events that show their rating, how many answers, and how many events. */
+  rating?: { average: number; count: number; events: number } | null;
   businessType: string | null;
   address: string | null;
   gst: string | null;

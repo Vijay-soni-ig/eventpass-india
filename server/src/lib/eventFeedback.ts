@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { prisma } from "./prisma";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { zonedWallTimeToUtc } from "./eventReminders";
+import { PUBLIC_EVENT_STATUSES } from "./eventLifecycle";
 
 /**
  * Post-event feedback. The morning after an event ends, everyone who went (a ticket that was scanned at the door,
@@ -198,4 +199,24 @@ export async function publicRatings(eventIds: string[]): Promise<Map<string, Pub
   return new Map(groups
     .filter((group) => group._count._all >= PUBLIC_RATING_MIN && group._avg.rating !== null)
     .map((group) => [group.eventId, { average: Math.round((group._avg.rating as number) * 10) / 10, count: group._count._all }]));
+}
+
+export type OrganizerPublicRating = PublicRating & { events: number };
+
+/**
+ * An organizer's rating across their public events: only events that show a public rating themselves (switched on,
+ * at least PUBLIC_RATING_MIN answers) count, weighted by answers. Null when none qualifies.
+ */
+export async function organizerPublicRating(organizerId: string): Promise<OrganizerPublicRating | null> {
+  const groups = await prisma.eventFeedback.groupBy({
+    by: ["eventId"],
+    where: { event: { organizerId, ratingPublic: true, visibility: "public", archivedAt: null, status: { in: [...PUBLIC_EVENT_STATUSES] } } },
+    _sum: { rating: true },
+    _count: { _all: true },
+  });
+  const shown = groups.filter((group) => group._count._all >= PUBLIC_RATING_MIN);
+  if (shown.length === 0) return null;
+  const count = shown.reduce((sum, group) => sum + group._count._all, 0);
+  const total = shown.reduce((sum, group) => sum + (group._sum.rating ?? 0), 0);
+  return { average: Math.round((total / count) * 10) / 10, count, events: shown.length };
 }

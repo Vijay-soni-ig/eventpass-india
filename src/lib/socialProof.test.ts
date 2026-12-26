@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followerCountLabel, interestedCountLabel, savedCountLabel, ratingLabel } from "./socialProof";
+import { followerCountLabel, interestedCountLabel, savedCountLabel, organizerRatingLabel, ratingLabel } from "./socialProof";
 
 describe("savedCountLabel", () => {
   it("hides small or missing counts", () => {
@@ -49,5 +49,13 @@ describe("ratingLabel", () => {
     expect(ratingLabel({ average: 4, count: 0 })).toBeNull();
     expect(ratingLabel({ average: 4, count: 1 })).toEqual({ average: "4.0", count: "1 rating", spoken: "Rated 4.0 out of 5 by 1 person who went" });
     expect(ratingLabel({ average: 4.6, count: 1280 })).toEqual({ average: "4.6", count: "1,280 ratings", spoken: "Rated 4.6 out of 5 by 1,280 people who went" });
+  });
+});
+
+describe("organizerRatingLabel", () => {
+  it("names the events only when there is more than one", () => {
+    expect(organizerRatingLabel(null)).toBeNull();
+    expect(organizerRatingLabel({ average: 4.7, count: 6, events: 1 })).toEqual({ average: "4.7", detail: "6 ratings", spoken: "Rated 4.7 out of 5 by 6 people who went" });
+    expect(organizerRatingLabel({ average: 4, count: 340, events: 3 })).toEqual({ average: "4.0", detail: "340 ratings across 3 events", spoken: "Rated 4.0 out of 5 by 340 people who went to 3 events" });
   });
 });
