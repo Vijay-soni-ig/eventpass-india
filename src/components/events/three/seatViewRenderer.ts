@@ -27,6 +27,7 @@ import {
 } from "three";
 import { DrawSharpness } from "@/components/floorplan/three/drawSharpness";
 import type { RGB } from "@/components/floorplan/three/themeColours";
+import { listenForZoom } from "@/lib/zoomWheel";
 import { BALCONY_FROM, distanceToStage, EYE_ABOVE_FLOOR, lookFrom, screenSize, type HallSeat, type SeatHall } from "@/lib/seatView";
 
 /** Draws the hall as seen from one seat with plain three.js, and only when something changes. SeatView3D.tsx owns one. */
@@ -57,9 +58,6 @@ const MAX_TURN = (150 * Math.PI) / 180;
 const MAX_TILT = (60 * Math.PI) / 180;
 /** Opera glasses bring the stage about this much nearer; more would show nothing new. */
 export const MAX_ZOOM = 5;
-/** Movement of a mouse wheel in pixels: a line, and the most one event may count for. */
-const WHEEL_LINE = 33;
-const WHEEL_MOST = 120;
 /** What a double click zooms to. */
 const DOUBLE_CLICK_ZOOM = 2.5;
 /** Without a new frame for this long the picture stands still and is drawn sharp. */
@@ -108,8 +106,7 @@ export class SeatViewRenderer {
   private tilt = 0;
   /** 1 is what the eyes see from the seat; more brings the stage nearer, as opera glasses do. */
   private zoom = 1;
-  /** The scale of a trackpad pinch so far, in Safari. */
-  private pinched = 1;
+  private stopZoomWheel: () => void;
   /** Fingers on the picture, or the mouse while its button is down. */
   private fingers = new Map<number, { x: number; y: number }>();
   private resize: ResizeObserver;
@@ -121,7 +118,8 @@ export class SeatViewRenderer {
     this.renderer.shadowMap.autoUpdate = false;
     this.sharpness = new DrawSharpness(Math.min(window.devicePixelRatio || 1, 2));
     this.camera.rotation.order = "YXZ";
-    for (const [name, listener] of this.listeners) canvas.addEventListener(name, listener, { passive: false });
+    for (const [name, listener] of this.listeners) canvas.addEventListener(name, listener);
+    this.stopZoomWheel = listenForZoom(canvas, this.onZoomWheel);
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(canvas);
   }
@@ -167,6 +165,7 @@ export class SeatViewRenderer {
     window.clearTimeout(this.lostTimer);
     this.resize.disconnect();
     for (const [name, listener] of this.listeners) this.canvas.removeEventListener(name, listener);
+    this.stopZoomWheel();
     this.clear();
     this.renderer.dispose();
   }
@@ -215,20 +214,11 @@ export class SeatViewRenderer {
     this.fingers.delete(event.pointerId);
   };
 
-  private onWheel = (event: WheelEvent) => {
-    const moved = clamp(event.deltaY * (event.deltaMode ? WHEEL_LINE : 1), WHEEL_MOST);
-    // Zoomed all the way, the wheel scrolls the dialog again. A trackpad pinch comes with ctrlKey and would zoom the whole page.
-    if (!event.ctrlKey && (moved > 0 ? this.zoom === 1 : this.zoom === MAX_ZOOM)) return;
-    event.preventDefault();
-    this.zoomBy(Math.exp(-moved * (event.ctrlKey ? 0.01 : 0.002)), event.clientX, event.clientY);
-  };
-
-  /** Safari tells of a trackpad pinch in its own way. On a touch screen the fingers above already did the work. */
-  private onGesture = (event: Event) => {
-    event.preventDefault();
-    const { scale, clientX, clientY } = event as MouseEvent & { scale: number };
-    if (event.type === "gesturechange" && this.fingers.size === 0) this.zoomBy(scale / this.pinched, clientX, clientY);
-    this.pinched = scale;
+  /** Zoomed all the way out, the wheel scrolls the dialog again. */
+  private onZoomWheel = (factor: number, clientX: number, clientY: number) => {
+    if (factor < 1 && this.zoom === 1) return null;
+    this.zoomBy(factor, clientX, clientY);
+    return true;
   };
 
   private onDoubleClick = (event: MouseEvent) => this.zoomBy(this.zoom > 1 ? 0 : DOUBLE_CLICK_ZOOM, event.clientX, event.clientY);
@@ -245,7 +235,7 @@ export class SeatViewRenderer {
 
   private listeners = Object.entries({
     pointerdown: this.onDown, pointermove: this.onMove, pointerup: this.onUp, pointercancel: this.onUp,
-    wheel: this.onWheel, gesturestart: this.onGesture, gesturechange: this.onGesture, dblclick: this.onDoubleClick,
+    dblclick: this.onDoubleClick,
     webglcontextlost: this.onContextLost, webglcontextrestored: this.onContextRestored,
   }) as Array<[string, EventListener]>;
 

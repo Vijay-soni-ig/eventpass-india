@@ -3,6 +3,7 @@ import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveAssetUrl } from "@/lib/utils";
 import { fitView, mapBounds, rowNames, sectionBoxes, sectionNameTops, zoomAt, type PlacedSeat, type RowName, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
+import { listenForZoom } from "@/lib/zoomWheel";
 
 /** What the owner of the canvas can do with the map when it is an editor. */
 export interface SeatCanvasEditing {
@@ -108,6 +109,20 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   useEffect(() => { setSectionOffset(null); setStageOffset(null); setPlanOffset(null); setObstacleOffset(null); }, [seats, layout]);
 
   const zoomBy = useCallback((factor: number) => setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2)), [size.height, size.width]);
+  // Turned further out than the whole hall, the wheel scrolls the page again.
+  const shown = useRef({ view, box, size });
+  shown.current = { view, box, size };
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return;
+    return listenForZoom(node, (factor, clientX, clientY) => {
+      const { view: now, box: hall, size: { width, height } } = shown.current;
+      if (factor < 1 && now.scale <= fitView(hall, width, height).scale) return null;
+      const { left, top } = node.getBoundingClientRect();
+      setView((current) => zoomAt(current, factor, clientX - left, clientY - top));
+      return true;
+    });
+  }, []);
   const reset = useCallback(() => setView(fitView(box, size.width, size.height)), [box, size.height, size.width]);
 
   const boxes = useMemo(() => sectionBoxes(seats), [seats]);
@@ -200,13 +215,6 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
     window.addEventListener("pointercancel", onUp);
   };
 
-  const onWheel = (event: React.WheelEvent) => {
-    // Only with Ctrl or Cmd, so scrolling the page over the map still works.
-    if (!event.ctrlKey && !event.metaKey) return;
-    const rect = wrapRef.current?.getBoundingClientRect();
-    setView((current) => zoomAt(current, event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX - (rect?.left ?? 0), event.clientY - (rect?.top ?? 0)));
-  };
-
   const onSeatKey = (event: KeyboardEvent, seat: PlacedSeat) => {
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (!isDisabled?.(seat) || editing) onSeatClick(seat); return; }
     const arrow = ARROWS[event.key];
@@ -267,7 +275,6 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
       <div
         ref={wrapRef}
         className={`${heightClass} relative w-full overflow-hidden rounded-lg border bg-secondary/30 touch-none select-none`}
-        onWheel={onWheel}
       >
         <svg
           role="group"

@@ -28,7 +28,7 @@ export default defineConfig(() => ({
     // terser output is a few percent smaller than the default minifier; the total JS budget is tight.
     minify: "terser",
     // A second look finds what the first one uncovered; modules and ES2020 are what every browser we build for reads.
-    terserOptions: { ecma: 2020, module: true, compress: { passes: 2 } },
+    terserOptions: { ecma: 2020, module: true, compress: { passes: 4 } },
     rollupOptions: {
       output: {
         // The optional text reader (stall-number OCR) loads only on demand. Its engine, worker and language data go in

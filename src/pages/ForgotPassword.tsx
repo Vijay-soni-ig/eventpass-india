@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Mail, MailCheck } from "lucide-react";
@@ -11,19 +10,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { forgotPasswordSchema, type ForgotPasswordForm } from "@/lib/accountSchemas";
 import { api, ApiError } from "@/lib/apiClient";
-
-const schema = z.object({
-  email: z.string().trim().email({ message: "Please enter a valid email address" }),
-});
-type FormData = z.infer<typeof schema>;
 
 const ForgotPassword = () => {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
+  const form = useForm<ForgotPasswordForm>({ resolver: zodResolver(forgotPasswordSchema), defaultValues: { email: "" } });
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = async (data: ForgotPasswordForm) => {
     setError(null);
     try {
       await api.post("/api/auth/forgot-password", { email: data.email });

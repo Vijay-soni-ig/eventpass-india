@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
 import { smoothScroll } from "@/lib/smoothScroll";
+import { listenForZoom } from "@/lib/zoomWheel";
 import { useMapViewCount } from "@/lib/mapViews";
 import { canUseWebGL, retryHallView3D } from "@/components/floorplan/hallView3dSupport";
 
@@ -77,6 +78,8 @@ const MAX_ZOOM = 6;
 const ZOOM_STEP = 1.4;
 // Matches the p-4 padding around the canvas inside the scroll container.
 const PADDING = 32;
+/** A mouse that moves less than this while pressed is a click. */
+const DRAG_FROM_PX = 5;
 // In the visitor's full-screen map (VisitorHallMap) the plan takes the window's height, less the controls above it.
 const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] group-data-[full=true]/map:min-h-64 md:group-data-[full=true]/map:h-[calc(100dvh-13rem)]";
 
@@ -153,8 +156,11 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   // What part of the canvas the scroll box currently shows, in canvas units (for the minimap).
   const [viewport, setViewport] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
-  // Canvas point to keep centred in the viewport across a zoom change.
-  const anchor = useRef<{ x: number; y: number } | null>(null);
+  /** The zoom asked for last, which the picture may not show yet. */
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  // Canvas point to keep in its place across a zoom change; the middle of the box unless `left` and `top` say where.
+  const anchor = useRef<{ x: number; y: number; left?: number; top?: number } | null>(null);
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
 
   useEffect(() => {
@@ -177,8 +183,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
     const point = anchor.current;
     if (!el || !point) return;
     anchor.current = null;
-    el.scrollLeft = Math.max(0, point.x * scale + PADDING / 2 - el.clientWidth / 2);
-    el.scrollTop = Math.max(0, point.y * scale + PADDING / 2 - el.clientHeight / 2);
+    el.scrollLeft = Math.max(0, point.x * scale + PADDING / 2 - (point.left ?? el.clientWidth / 2));
+    el.scrollTop = Math.max(0, point.y * scale + PADDING / 2 - (point.top ?? el.clientHeight / 2));
   }, [scale]);
 
   const updateViewport = useCallback(() => {
@@ -226,18 +232,70 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
   }
 
   const changeZoom = useCallback(
-    (next: number) => {
+    (next: number, clientX?: number, clientY?: number) => {
       const el = containerRef.current;
-      if (el && scale > 0) {
-        anchor.current = {
-          x: (el.scrollLeft + el.clientWidth / 2 - PADDING / 2) / scale,
-          y: (el.scrollTop + el.clientHeight / 2 - PADDING / 2) / scale,
-        };
+      const target = clampZoom(next, maxZoom);
+      if (el && scale > 0 && target !== zoomRef.current) {
+        const box = el.getBoundingClientRect();
+        const left = clientX === undefined ? el.clientWidth / 2 : clientX - box.left;
+        const top = clientY === undefined ? el.clientHeight / 2 : clientY - box.top;
+        anchor.current = { x: (el.scrollLeft + left - PADDING / 2) / scale, y: (el.scrollTop + top - PADDING / 2) / scale, left, top };
       }
-      setZoom(clampZoom(next, maxZoom));
+      zoomRef.current = target;
+      setZoom(target);
     },
     [scale, maxZoom]
   );
+  const changeZoomRef = useRef(changeZoom);
+  changeZoomRef.current = changeZoom;
+
+  // The mouse wheel zooms where the mouse is, and since it no longer scrolls the plan, the mouse can drag it.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const stopWheel = listenForZoom(el, (factor, clientX, clientY) => {
+      const before = zoomRef.current;
+      changeZoomRef.current(before * factor, clientX, clientY);
+      // Only the whole plan lets the page scroll; at the nearest, a turn too many must not carry it away.
+      return factor < 1 && zoomRef.current === before ? null : true;
+    });
+    let from: { x: number; y: number; left: number; top: number } | null = null;
+    let dragged = false;
+    const onDown = (event: PointerEvent) => {
+      dragged = false;
+      if (event.pointerType === "mouse" && event.button === 0) from = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!from) return;
+      const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+      dragged ||= Math.hypot(dx, dy) > DRAG_FROM_PX;
+      if (dragged) el.scrollTo(from.left - dx, from.top - dy);
+    };
+    const onUp = () => {
+      from = null;
+    };
+    // Letting go over a stall ends the drag; it doesn't open the stall.
+    const onClick = (event: MouseEvent) => {
+      if (!dragged) return;
+      dragged = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    el.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    el.addEventListener("click", onClick, true);
+    return () => {
+      stopWheel();
+      el.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("click", onClick, true);
+    };
+    // The 2D box is not there while the plan is in 3D.
+  }, [in3d]);
 
   function distance(touches: React.TouchList): number {
     const a = touches[0];
@@ -262,7 +320,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         {in3d ? (
           <>
             {/* On phones on its own line under the buttons; held sideways, there is no height for it. */}
-            <span className={`order-last basis-full text-xs text-muted-foreground sm:order-none sm:basis-auto ${walking ? "" : "sideways:hidden"}`}>{walking ? "Tap the floor or use the arrow keys to walk, drag to look, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
+            <span className={`order-last basis-full text-xs text-muted-foreground sm:order-none sm:basis-auto ${walking ? "" : "sideways:hidden"}`}>{walking ? "Tap the floor or use the arrow keys to walk, drag to look, pinch or scroll to zoom, Esc to stop" : "Drag to turn, pinch or scroll to zoom"}</span>
             {/* One button that keeps its place (and keyboard focus) while its label switches. */}
             <Button type="button" size="sm" variant="outline" className="h-11 shrink-0 md:h-8" onClick={() => setWalking(!walking)}>
               {walking ? <X className="w-3.5 h-3.5 mr-1" /> : <Footprints className="w-3.5 h-3.5 mr-1" />}
@@ -277,7 +335,10 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           </>
         ) : (
           <>
-        <span className={offer3d ? "text-xs text-muted-foreground sm:hidden" : "text-xs text-muted-foreground mr-auto sm:hidden"}>Pinch or use + to zoom, drag to move</span>
+        <span className={offer3d ? "text-xs text-muted-foreground" : "text-xs text-muted-foreground mr-auto"}>
+          <span className="sm:hidden">Pinch or use + to zoom, drag to move</span>
+          <span className="max-sm:hidden">Scroll to zoom, drag to move</span>
+        </span>
         <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom / ZOOM_STEP)}>
           <ZoomOut className="w-4 h-4" />
         </Button>
@@ -337,7 +398,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
             changeZoom(1);
           }
         }}
-        className={`bg-muted/30 rounded-xl border border-border overflow-auto max-w-full ${FRAME_2D[frame]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[full=true]/map:max-h-none ${FULL_SCREEN_HEIGHT}`}
+        className={`bg-muted/30 rounded-xl border border-border overflow-auto max-w-full select-none ${FRAME_2D[frame]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[full=true]/map:max-h-none ${FULL_SCREEN_HEIGHT}`}
         // touchAction: pinch is handled below, so the browser must not zoom the whole page.
         // contain: the canvas can be wider than the screen; it must scroll inside this box,
         // not widen a grid/flex parent (which would also make "fit" measure the wrong width).
@@ -347,7 +408,8 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         }}
         onTouchMove={(e) => {
           if (e.touches.length !== 2 || !pinch.current || pinch.current.distance === 0) return;
-          changeZoom(pinch.current.zoom * (distance(e.touches) / pinch.current.distance));
+          const [a, b] = [e.touches[0], e.touches[1]];
+          changeZoom(pinch.current.zoom * (distance(e.touches) / pinch.current.distance), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
         }}
         onTouchEnd={(e) => {
           if (e.touches.length < 2) pinch.current = null;

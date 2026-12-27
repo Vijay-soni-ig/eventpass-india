@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth, type AppUser } from '@/hooks/useAuth';
@@ -16,42 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { Eye, EyeOff, Mail, Lock, User, Loader2, Building2, Phone } from 'lucide-react';
-import { getStrongPasswordErrors } from '@/lib/passwordRules';
-
-const loginSchema = z.object({
-  email: z.string().trim().email({ message: 'Please enter a valid email address' }),
-  password: z.string().min(1, { message: "Password is required" }).max(128, { message: "Password must be at most 128 characters" }),
-});
-
-const signupSchema = z.object({
-  fullName: z.string().trim().min(2, { message: 'Name must be at least 2 characters' }).max(100),
-  email: z.string().trim().email({ message: 'Please enter a valid email address' }),
-  password: z.string().superRefine((password, ctx) => {
-    for (const message of getStrongPasswordErrors(password)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-    }
-  }),
-  confirmPassword: z.string(),
-  userType: z.enum(['visitor', 'exhibitor', 'organizer']),
-  companyName: z.string().trim().max(160).optional(),
-  phone: z.string().trim().max(32).regex(/^[0-9+()\-\s]*$/, { message: 'Phone number contains invalid characters' }).optional(),
-  acceptedTerms: z.boolean().refine((v) => v === true, { message: 'You must accept the Terms of Service and Privacy Policy' }),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-}).superRefine((data, ctx) => {
-  // Exhibitors register a business, so we need its name and a contact number.
-  if (data.userType !== 'exhibitor') return;
-  if (!data.companyName || data.companyName.trim().length < 2) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['companyName'], message: 'Enter your business name' });
-  }
-  if ((data.phone ?? '').replace(/\D/g, '').length < 10) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['phone'], message: 'Enter a valid phone number (at least 10 digits)' });
-  }
-});
-
-type LoginFormData = z.infer<typeof loginSchema>;
-type SignupFormData = z.infer<typeof signupSchema>;
+import { loginSchema, signupSchema, type LoginForm, type SignupForm } from '@/lib/accountSchemas';
 
 const OrDivider = () => (
   <div className="flex items-center gap-3" role="separator" aria-label="or">
@@ -65,7 +29,7 @@ export interface AuthPanelProps {
   /** Which tab opens first. */
   initialTab?: 'login' | 'signup';
   /** The role pre-selected on the Sign Up tab. */
-  initialUserType?: SignupFormData['userType'];
+  initialUserType?: SignupForm['userType'];
   /** Called once the person is signed in (or has just created an account). */
   onAuthenticated: (user: AppUser) => void;
 }
@@ -81,12 +45,12 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
   const [secondCode, setSecondCode] = useState('');
   const { data: googleClientId } = useGoogleClientId();
 
-  const loginForm = useForm<LoginFormData>({
+  const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
 
-  const signupForm = useForm<SignupFormData>({
+  const signupForm = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
     defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: initialUserType, companyName: '', phone: '', acceptedTerms: false },
   });
@@ -103,7 +67,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
     (signupUserType !== 'exhibitor' ||
       ((signupCompany ?? '').trim().length >= 2 && (signupPhone ?? '').replace(/\D/g, '').length >= 10));
 
-  const handleLogin = async (data: LoginFormData) => {
+  const handleLogin = async (data: LoginForm) => {
     setIsLoading(true);
     const { error, user: loggedInUser, challengeToken: pending } = await signIn(data.email, data.password);
     setIsLoading(false);
@@ -184,7 +148,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
     }
   };
 
-  const handleSignup = async (data: SignupFormData) => {
+  const handleSignup = async (data: SignupForm) => {
     setIsLoading(true);
     const { error, user: signedUpUser } = await signUp(data.email, data.password, data.fullName, data.userType, {
       phone: data.phone?.trim() || undefined,
@@ -444,7 +408,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                     <Label>I am a</Label>
                     <RadioGroup
                       value={signupUserType}
-                      onValueChange={(value) => signupForm.setValue('userType', value as SignupFormData['userType'])}
+                      onValueChange={(value) => signupForm.setValue('userType', value as SignupForm['userType'])}
                       className="flex gap-4"
                     >
                       <div className="flex items-center space-x-2">
