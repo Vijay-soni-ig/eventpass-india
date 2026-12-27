@@ -18,6 +18,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/whatsapp | Authenticated WhatsApp consent ownership |
 | /api/webhooks/whatsapp | Meta WhatsApp webhook signature boundary |
 | /api/organizer/event-tickets | Organizer event/ticket inventory |
+| /api/organizer/saved-halls | Organizer halls kept for later events: reached through one of the organizer's events (`ticketType:manage`, ticketing module); a hall of another organizer is a 404; mutations rate-limited and audited |
 | /api/organizer/event-promo-codes | Organizer event promo codes |
 | /api/organizer/event-feedback | Organizer after-event feedback (ratings, comments, CSV, request on/off, public rating on/off) |
 | /api/organizer/event-series | Organizer event series (repeat an exhibition on new dates; list, rename and remove dates) |
