@@ -94,6 +94,15 @@ test("a seat sold for cash is gone online, can be undone, and fills up in the li
     await expect(hall.getByRole("button", { name: "Stalls, row A, seat 2, not sold" })).toBeVisible();
     await expect(screen.getByRole("region", { name: "Arrivals" })).toContainText("0 of 2 arrived");
 
+    // By keyboard: closing the seat's window goes back to the seat, not to the top of the page.
+    const waiting = hall.getByRole("button", { name: "Stalls, row A, seat 1, not here yet" });
+    await waiting.focus();
+    await screen.keyboard.press("Enter");
+    await expect(screen.getByRole("dialog").getByText("Walk In Buyer").first()).toBeVisible();
+    await screen.keyboard.press("Escape");
+    await expect(screen.getByRole("dialog")).toHaveCount(0);
+    await expect(waiting).toBeFocused();
+
     await page.goto(`/organizer/checkin/hall?eventId=${eventId}`);
     await page.getByLabel("Who has a seat?").fill("A1");
     await page.getByLabel("Who has a seat?").press("Enter");
