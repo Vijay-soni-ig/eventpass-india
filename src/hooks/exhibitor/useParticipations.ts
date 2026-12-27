@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActiveExhibitorBusinessId } from "@/lib/apiClient";
 import type { Exhibition, Stall, StallBooking } from "@/types/exhibitor";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
-import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
+import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
 
 export type ParticipationStatus =
   | "applied"
@@ -32,6 +32,8 @@ export interface Participation {
   stalls?: Stall[];
   /** Free stalls the organizer is currently holding for this participation. */
   heldStalls?: HeldStall[];
+  /** Confirmed with nothing paid, so there is nothing to refund and the exhibitor can cancel it themselves. */
+  freeBooking?: boolean;
 }
 
 export interface HeldStall {
@@ -104,12 +106,58 @@ export function useCancelParticipation() {
   });
 }
 
+/** Reserves a stall. `change` gives back the stall they already hold, but only once the new one is theirs. */
 export function useSelectStall() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, stallId }: { id: string; stallId: string }) =>
-      api.post<{ participation: Participation }>(`/api/exhibitor/participations/${id}/stall`, { stallId }).then((r) => r.participation),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
+    mutationFn: ({ id, stallId, change }: { id: string; stallId: string; change?: boolean }) =>
+      api.post<{ participation: Participation }>(`/api/exhibitor/participations/${id}/stall`, change ? { stallId, change } : { stallId }).then((r) => r.participation),
+    // Also after a refusal: the stall was just taken, or the booking changed in another tab.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
+  });
+}
+
+/** Gives back a stall that is not paid for; the application stays approved. */
+export function useReleaseStall() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/exhibitor/participations/${id}/stall`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
+  });
+}
+
+/** Confirms a booking with nothing to pay. */
+export function useConfirmFreeBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ confirmed: true }>(`/api/exhibitor/participations/${id}/confirm-free`, {}),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
+  });
+}
+
+/** How often an open stall map or list asks again, so a stall somebody else takes stops being offered. */
+const STALLS_REFRESH_MS = 15_000;
+
+export interface StallChoice extends Pick<PublicStallSummary, "features" | "note"> {
+  id: string;
+  code: string | null;
+  stallType: Stall["stallType"];
+  size: string | null;
+  zone: string | null;
+  price: number;
+  /** Set only when the event has stalls in more than one hall. */
+  hall: string | null;
+  heldForYou: boolean;
+}
+
+/** The stalls this exhibitor can take now: the ones held for them first, then cheapest first. */
+export function useParticipationStalls(participationId: string | undefined, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ["participations", participationId, "stalls"],
+    queryFn: () => api.get<{ stalls: StallChoice[] }>(`/api/exhibitor/participations/${participationId}/stalls`).then((r) => r.stalls),
+    enabled: !!participationId && options.enabled !== false,
+    refetchInterval: STALLS_REFRESH_MS,
+    retry: false,
   });
 }
 
@@ -143,7 +191,7 @@ export function useParticipationFloorPlan(participationId: string | undefined) {
 }
 
 /** Every hall's published plan for a participation (see useParticipationFloorPlan for the single-plan form). */
-export function useParticipationFloorPlans(participationId: string | undefined) {
+export function useParticipationFloorPlans(participationId: string | undefined, options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: ["participations", participationId, "floor-plans"],
     queryFn: () =>
@@ -151,6 +199,7 @@ export function useParticipationFloorPlans(participationId: string | undefined) 
         .get<{ floorPlans: PublicFloorPlan[] }>(`/api/exhibitor/participations/${participationId}/floor-plans`)
         .then((r) => r.floorPlans),
     enabled: !!participationId,
+    refetchInterval: options.live ? STALLS_REFRESH_MS : false,
     retry: false,
   });
 }
@@ -201,7 +250,7 @@ export function useInitiatePayment() {
     mutationFn: ({ id, addOns, promoCode }: { id: string; addOns: Array<{ addOnId: string; quantity: number }>; promoCode?: string }) =>
       // The server reuses any existing pending/paid booking and only applies
       // the submitted selection (and promo code) when creating a new payment attempt.
-      api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder | null; alreadyPaid?: boolean }>(
+      api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder | null; alreadyPaid?: boolean; free?: boolean }>(
         `/api/exhibitor/participations/${id}/payment`,
         promoCode ? { addOns, promoCode } : { addOns }
       ),

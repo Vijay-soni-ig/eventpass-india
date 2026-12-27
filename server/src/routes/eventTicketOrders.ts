@@ -8,7 +8,7 @@ import { requireAuth } from "../middleware/auth";
 import { calculatePricing } from "../lib/pricingEngine";
 import { getPaymentProvider } from "../lib/payments";
 import { getProviderForPayment, PaymentAccountError, resolveCheckoutAccount } from "../lib/paymentAccounts";
-import { pricingBreakdownToPaymentData, applyPaymentOutcome } from "../lib/paymentService";
+import { pricingBreakdownToPaymentData, applyPaymentOutcome, FREE_PAYMENT_PROVIDER } from "../lib/paymentService";
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../middleware/rateLimit";
 import { countSeatsOfType, holdSeats, SEAT_ERRORS } from "../lib/eventSeats";
@@ -22,7 +22,6 @@ import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 /** Provider recorded on a ₹0 payment: no gateway is involved. Refunds and event cancellation already skip it. */
-const FREE_PAYMENT_PROVIDER = "free";
 
 const router = Router();
 router.use(requireAuth);

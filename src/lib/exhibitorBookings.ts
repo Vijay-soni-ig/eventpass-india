@@ -6,13 +6,30 @@ import type { Participation } from "@/hooks/exhibitor/useParticipations";
  */
 export function isPastBooking(participation: Pick<Participation, "status" | "exhibition">, now: Date = new Date()): boolean {
   if (participation.status === "cancelled" || participation.status === "rejected") return true;
-  const end = participation.exhibition?.endDate ?? participation.exhibition?.startDate;
+  return eventIsPast(participation.exhibition, now);
+}
+
+/** The exhibition's last day is over. */
+function eventIsPast(exhibition: Participation["exhibition"], now: Date): boolean {
+  const end = exhibition?.endDate ?? exhibition?.startDate;
   if (!end) return false;
   const endDate = new Date(end);
   if (Number.isNaN(endDate.getTime())) return false;
   // Exhibitions are date-based: treat the whole end day as still running.
   endDate.setHours(23, 59, 59, 999);
   return endDate.getTime() < now.getTime();
+}
+
+/** Why no stall can be chosen, changed or paid for any more, or null. The server decides; this only avoids offering it. */
+export function stallBookingClosedReason(exhibition: Participation["exhibition"], now: Date = new Date()): string | null {
+  if (exhibition?.status === "cancelled") return "This event was cancelled, so its stalls can no longer be booked.";
+  if (exhibition?.status === "completed" || eventIsPast(exhibition, now)) return "This event is over, so its stalls can no longer be booked.";
+  return null;
+}
+
+/** They hold a stall that is not paid for yet, so they can still change it or give it back. */
+export function holdsUnpaidStall(participation: Pick<Participation, "status">): boolean {
+  return participation.status === "stall_reserved" || participation.status === "payment_pending";
 }
 
 /** Status shown on the card: a confirmed booking whose exhibition is over reads "completed". */

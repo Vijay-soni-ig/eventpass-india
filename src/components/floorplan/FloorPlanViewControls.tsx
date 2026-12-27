@@ -208,10 +208,11 @@ export function FloorPlanViewControls({ stalls, view, onChange, shownCount, onJu
         <div className="flex items-center gap-2">
           <Switch
             id="floor-plan-available-only"
+            aria-labelledby="floor-plan-available-only-label"
             checked={view.availableOnly}
             onCheckedChange={(checked) => onChange({ ...view, availableOnly: checked })}
           />
-          <Label htmlFor="floor-plan-available-only" className="text-sm">
+          <Label id="floor-plan-available-only-label" htmlFor="floor-plan-available-only" className="text-sm">
             Available only
           </Label>
         </div>

@@ -25,6 +25,7 @@ import { publicEventUrl } from "./sitemap";
 import { EVENT_HELD_MESSAGE, isEventHeld } from "../lib/eventModeration";
 import { EVENT_REVIEW_REQUIRED_MESSAGE, EVENT_REVIEW_SAVE_DRAFT_MESSAGE, requireReviewBeforeLive, reviewAppliesToNewEvent } from "../lib/eventReview";
 import { logAudit } from "../lib/audit";
+import { endStallClaims, offerFreedStalls } from "../lib/stallRelease";
 import { boothDesignSelect, boothDesignView, eventIsOver, reviewBoothDesignSchema } from "../lib/boothDesign";
 import { enqueueBoothDesignReviewed, enqueueExhibitorApplicationReviewed } from "../lib/exhibitorLifecycleNotificationService";
 import {
@@ -2109,6 +2110,7 @@ router.patch("/:id/exhibitors/:participantId/cancel", exhibitionMutationRateLimi
       data: { status: "cancelled" },
     });
     if (updated.count !== 1) return { kind: "changed" as const };
+    await endStallClaims(tx, current.id);
     return {
       kind: "cancelled" as const,
       participant: await tx.exhibitionExhibitor.findUniqueOrThrow({ where: { id: current.id } }),
@@ -2135,6 +2137,7 @@ router.patch("/:id/exhibitors/:participantId/cancel", exhibitionMutationRateLimi
     entityId: result.participant.id,
     metadata: { exhibitionId: existing.id, previousStatus: result.previousStatus, status: "cancelled" },
   });
+  await offerFreedStalls(existing.id);
   res.json({ participant: result.participant });
 });
 

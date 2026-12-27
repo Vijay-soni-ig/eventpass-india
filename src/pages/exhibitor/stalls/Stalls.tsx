@@ -181,6 +181,7 @@ export default function Stalls() {
                   bookingBlock={bookingBlock}
                   focusStall={focusStall}
                   onReserved={(id) => navigate("/exhibitor-dashboard/participations", { state: { openBookingFor: id } })}
+                  onContinue={(id) => navigate("/exhibitor-dashboard/participations", { state: { continueBooking: id } })}
                 />
               )}
             </>

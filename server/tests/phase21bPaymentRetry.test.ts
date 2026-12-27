@@ -238,7 +238,8 @@ test("payment-pending and confirmed participations cannot be cancelled by the ex
 });
 
 
-test("approved exhibitor applications require organizer handling to be withdrawn", async () => {
+// They could already do this by reserving a stall first and cancelling then, so refusing it here only held them up.
+test("an approved exhibitor without a stall can withdraw", async () => {
   const { organizerId, token: organizerToken, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "cancel-approved", ts + 21);
   organizerIds.push(organizerId);
   const { token: exhibitorToken, participationId } = await applyAsExhibitor(baseUrl, firstExhibitionId, "cancel-approved-ex", ts + 21);
@@ -249,8 +250,8 @@ test("approved exhibitor applications require organizer handling to be withdrawn
     method: "PATCH",
     headers: { Authorization: `Bearer ${exhibitorToken}`, "Content-Type": "application/json" },
   });
-  assert.equal(response.status, 409);
-  assert.equal((await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: participationId } })).status, "approved");
+  assert.equal(response.status, 200);
+  assert.equal((await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: participationId } })).status, "cancelled");
 });
 
 

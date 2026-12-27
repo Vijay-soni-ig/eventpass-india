@@ -70,7 +70,9 @@ export default function ExhibitorExhibitionDetail() {
   const existingEvent = standalone && businessId
     ? (eventApplications.data ?? []).find((item) => item.eventId === event.id && item.exhibitorBusinessId === businessId)
     : undefined;
-  const existing = existingLegacy ?? existingEvent;
+  // A booking they cancelled is over: they can apply again.
+  const cancelledBefore = existingLegacy?.status === "cancelled";
+  const existing = (cancelledBefore ? undefined : existingLegacy) ?? existingEvent;
   const canApply = standalone ? canManageEvent : canManageLegacy;
   const busy = applyLegacy.isPending || applyEvent.isPending || updateBusiness.isPending;
   const businessKnown = businessQuery.isSuccess && !businessQuery.isSelectionRequired;
@@ -134,7 +136,7 @@ export default function ExhibitorExhibitionDetail() {
   // One primary action for the sticky bar and the header, chosen from the application state.
   const primaryAction = existing
     ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : "View application status"}</Link></Button>
-    : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : "Apply to Exhibit"}</Button>;
+    : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : cancelledBefore ? "Apply again" : "Apply to Exhibit"}</Button>;
 
   return (
     <div className="w-full space-y-5 pb-24 lg:pb-0">
@@ -195,7 +197,7 @@ export default function ExhibitorExhibitionDetail() {
                   <p className="text-xs text-muted-foreground">Your business already has an application for this event.</p>
                   {(existingEvent?.reviewNote ?? existingLegacy?.reviewNote) && <p className="text-sm text-muted-foreground">Organizer response: {existingEvent?.reviewNote ?? existingLegacy?.reviewNote}</p>}
                 </div>
-              ) : <p className="text-sm text-muted-foreground">No application has been submitted by your business yet.</p>}
+              ) : <p className="text-sm text-muted-foreground">{cancelledBefore ? "Your business cancelled its booking for this event. You can apply again." : "No application has been submitted by your business yet."}</p>}
             </CardContent>
           </Card>
         </TabsContent>

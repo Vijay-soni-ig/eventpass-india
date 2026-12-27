@@ -4,6 +4,8 @@ export interface RazorpayCheckoutInput {
   amount: number | string;
   currency: string;
   onPaid: (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void | Promise<void>;
+  /** The customer closed the payment window, or the attempt failed. Not called after a payment. */
+  onClosed?: () => void;
 }
 
 /**
@@ -24,5 +26,6 @@ export function buildRazorpayCheckoutOptions(input: RazorpayCheckoutInput) {
     order_id: input.providerOrderId,
     retry: { enabled: false },
     handler: input.onPaid,
+    ...(input.onClosed ? { modal: { ondismiss: input.onClosed } } : {}),
   };
 }

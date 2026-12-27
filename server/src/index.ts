@@ -15,6 +15,7 @@ import { assertRateLimitTopology } from "./lib/rateLimitTopology";
 import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
 import { assertStartupConfig } from "./lib/startupConfig";
+import { releaseAbandonedStallPayments } from "./lib/stallRelease";
 import { backgroundJobEnabled } from "./lib/backgroundJobs";
 
 assertRateLimitTopology();
@@ -77,6 +78,7 @@ if (backgroundJobEnabled("EVENT_TICKET_RESERVATION_EXPIRY_ENABLED")) {
   const intervalMs = Math.max(10_000, Number(process.env.EVENT_TICKET_RESERVATION_EXPIRY_INTERVAL_MS) || 30_000);
   const batchSize = Math.min(Math.max(Number(process.env.EVENT_TICKET_RESERVATION_EXPIRY_BATCH_SIZE) || 500, 1), 5000);
 
+  let lastAbandonedStallRun = 0;
   const runReservationExpiry = async () => {
     if (reservationExpiryRunning || shuttingDown) return;
     reservationExpiryRunning = true;
@@ -92,6 +94,12 @@ if (backgroundJobEnabled("EVENT_TICKET_RESERVATION_EXPIRY_ENABLED")) {
       const directClosed = await closeExpiredDirectTicketPayments({ batchSize: Math.min(batchSize, 1000) });
       if (directClosed > 0) {
         console.log(JSON.stringify({ event: "direct_payment_expiry", closedCount: directClosed }));
+      }
+      // Stalls kept by a checkout nobody finished. Asks the gateway about each, so only every five minutes.
+      if (Date.now() - lastAbandonedStallRun >= 5 * 60_000) {
+        lastAbandonedStallRun = Date.now();
+        const stallsFreed = await releaseAbandonedStallPayments();
+        if (stallsFreed > 0) console.log(JSON.stringify({ event: "abandoned_stall_payment_expiry", releasedCount: stallsFreed }));
       }
       // Paid plans whose 12-month period is over go back to Free (or another live purchase).
       const plans = await endLapsedPlans({ batchSize });

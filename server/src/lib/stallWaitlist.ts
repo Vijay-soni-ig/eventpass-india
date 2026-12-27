@@ -35,7 +35,7 @@ async function queuePosition(stallId: string, participationId: string): Promise<
   if (!entry) return 0;
   if (entry.status === "offered") return 1;
   const ahead = await prisma.stallWaitlistEntry.count({
-    where: { stallId, status: "waiting", createdAt: { lt: entry.createdAt } },
+    where: { stallId, status: "waiting", createdAt: { lt: entry.createdAt }, participation: { status: { notIn: ["cancelled", "rejected", "confirmed"] } } },
   });
   return ahead + 1;
 }
@@ -116,14 +116,14 @@ export async function processStallWaitlist(exhibitionId: string): Promise<{ offe
   // 1. Offers that were taken or have run out.
   const open = await prisma.stallWaitlistEntry.findMany({
     where: { status: "offered", stall: { exhibitionId } },
-    include: { stall: { select: { id: true, status: true, exhibitionExhibitorId: true, heldForId: true, heldUntil: true } } },
+    include: { stall: { select: { id: true, status: true, exhibitionExhibitorId: true, heldForId: true, heldUntil: true } }, participation: { select: { status: true } } },
   });
   for (const entry of open) {
     const stall = entry.stall;
     if (stall.status === "reserved" && stall.exhibitionExhibitorId === entry.participationId) {
       await prisma.stallWaitlistEntry.update({ where: { id: entry.id }, data: { status: "fulfilled" } });
-    } else if (stall.status === "available" && stall.heldForId === entry.participationId && holdIsActive(stall, now)) {
-      continue; // still theirs to take
+    } else if (stall.status === "available" && stall.heldForId === entry.participationId && holdIsActive(stall, now) && entry.participation.status === "approved") {
+      continue; // still theirs to take (someone who took another stall or cancelled lets it go to the next)
     } else {
       await prisma.$transaction(async (tx) => {
         await tx.stallWaitlistEntry.update({ where: { id: entry.id }, data: { status: "expired" } });

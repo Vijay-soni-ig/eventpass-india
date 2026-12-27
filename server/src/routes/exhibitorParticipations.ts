@@ -19,6 +19,8 @@ import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit
 import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateLimit, exhibitorPaymentMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { boothDesignSchema, boothDesignSelect, boothDesignView, eventIsOver } from "../lib/boothDesign";
+import { auditStallReleased, closeOpenStallPayment, endStallClaims, offerFreedStalls, stallBookingClosed, stallBookingClosedSelect } from "../lib/stallRelease";
+import { compareStallCodes } from "../lib/stallCodes";
 import { enqueueBoothDesignSubmitted, enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
 import { autoApproveIfEligible } from "../lib/exhibitorAutoApproval";
 import { buildExhibitorStallFinancialSummary } from "../lib/exhibitorStallFinancialSummary";
@@ -116,6 +118,18 @@ const narrowTo = (businessIds: string[], only: string | null) => (only ? busines
 router.get("/", async (req, res) => {
   const only = await requestedBusiness(req, "exhibitionExhibitor:view");
   if (only === "forbidden") return res.status(403).json({ error: "You are not a member of that business" });
+  // Holds that ran out are over here too. Otherwise the exhibitor keeps "Hold ended" on a booking they can neither
+  // pay for nor choose a new stall in, until somebody else happens to open the exhibition.
+  const lapsed = await prisma.exhibitionExhibitor.findMany({
+    where: {
+      exhibitorBusinessId: { in: narrowTo(await exhibitorBusinessIdsWithPermission(req.user!, "exhibitionExhibitor:view"), only) },
+      status: "stall_reserved",
+      stalls: { some: { status: "reserved", reservedAt: { lte: new Date(Date.now() - RESERVATION_EXPIRY_MS) } } },
+    },
+    select: { exhibitionId: true },
+    distinct: ["exhibitionId"],
+  });
+  for (const { exhibitionId } of lapsed) await releaseExpiredReservations(exhibitionId);
   const participations = await withExhibitorReadPermission(
     req.user!,
     "exhibitionExhibitor:view",
@@ -142,6 +156,7 @@ router.get("/", async (req, res) => {
               },
             },
             stalls: true,
+            stallBookings: { where: { payment: { is: { status: "paid", amount: 0 } } }, select: { id: true }, take: 1 },
             // Stalls the organizer is holding for this participation (see stallHolds.ts).
             heldStalls: {
               where: { status: "available", OR: [{ heldUntil: null }, { heldUntil: { gt: new Date() } }] },
@@ -155,12 +170,14 @@ router.get("/", async (req, res) => {
   );
   // When an unpaid stall hold lapses (stallReservationExpiry.ts). Only a stall_reserved hold
   // expires on this clock; payment_pending is governed by the payment attempt instead.
-  const holdExpiresAt = (participation: (typeof participations)[number]) => {
+  const holdExpiresAt = (participation: Pick<(typeof participations)[number], "status" | "stalls">) => {
     if (participation.status !== "stall_reserved") return null;
     const reservedAt = participation.stalls.find((stall) => stall.status === "reserved" && stall.reservedAt)?.reservedAt;
     return reservedAt ? new Date(reservedAt.getTime() + RESERVATION_EXPIRY_MS).toISOString() : null;
   };
-  const canonicalParticipations = participations.map((participation) => {
+  const canonicalParticipations = participations.map(({ stallBookings: freeBookings, ...row }) => {
+    // Nothing was paid, so there is nothing to refund: they can cancel it themselves.
+    const participation = { ...row, freeBooking: row.status === "confirmed" && freeBookings.length > 0 };
     const event = participation.exhibition.event;
     if (!event) return { ...participation, holdExpiresAt: holdExpiresAt(participation) };
     return {
@@ -235,7 +252,8 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
   const existing = await prisma.exhibitionExhibitor.findUnique({
     where: { exhibitionId_exhibitorBusinessId: { exhibitionId: exhibition.id, exhibitorBusinessId: businessId } },
   });
-  if (existing) return res.status(409).json({ error: "You have already applied to this exhibition" });
+  // Cancelling by mistake is not for good: they can apply again and the organizer decides again. A rejection stands.
+  if (existing && existing.status !== "cancelled") return res.status(409).json({ error: "You have already applied to this exhibition" });
   // Organizers see the business name on the application: a business still without one names itself first.
   if (!(await exhibitorBusinessHasName(businessId))) return res.status(422).json(BUSINESS_NAME_REQUIRED);
 
@@ -273,13 +291,21 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
         tx, req.user!.id, businessId, req.user!.platformRole === "super_admin"
       );
       if (!allowed) return null;
-      const created = await tx.exhibitionExhibitor.create({
-        data: { exhibitionId: exhibition.id, exhibitorBusinessId: businessId, status: "applied" },
-      });
+      if (existing) {
+        const again = await tx.exhibitionExhibitor.updateMany({
+          where: { id: existing.id, status: "cancelled" },
+          data: { status: "applied", invitedAt: new Date(), confirmedAt: null, boothNumber: null, reviewNote: null },
+        });
+        if (again.count === 0) return "already_applied" as const;
+      }
+      const created = existing
+        ? await tx.exhibitionExhibitor.findUniqueOrThrow({ where: { id: existing.id } })
+        : await tx.exhibitionExhibitor.create({ data: { exhibitionId: exhibition.id, exhibitorBusinessId: businessId, status: "applied" } });
       await enqueueExhibitorApplicationSubmitted(tx, created.id, req.user!.id);
       return created;
     });
     if (!participation) return res.status(404).json({ error: "Exhibitor business access changed. Refresh and try again." });
+    if (participation === "already_applied") return res.status(409).json({ error: "You have already applied to this exhibition" });
     // Optional organizer setting; never changes the outcome of the application itself.
     const autoApproved = await autoApproveIfEligible(participation.id, req.user!.id);
     res.status(201).json({ participation: autoApproved ? { ...participation, status: "approved" } : participation, autoApproved });
@@ -293,6 +319,44 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
 
 // -------- 3. Withdraw / cancel a participation --------
 
+/** Gives back a confirmed stall nothing was paid for. "not_free" leaves everything as it was: money goes through a refund. */
+async function cancelFreeBooking(
+  user: { id: string; platformRole: string | null },
+  existing: { id: string; exhibitorBusinessId: string; exhibitionId: string },
+): Promise<"cancelled" | "forbidden" | "not_free"> {
+  const result = await prisma.$transaction(async (tx) => {
+    if (!(await lockAndCheckExhibitorManage(tx, user.id, existing.exhibitorBusinessId, user.platformRole === "super_admin"))) return "forbidden" as const;
+    const paid = await tx.stallBooking.findMany({
+      where: { exhibitionExhibitorId: existing.id, payment: { is: { status: { in: ["paid", "partially_refunded"] } } } },
+      select: { id: true, stallId: true, payment: { select: { id: true, amount: true } } },
+    });
+    const [booking] = paid;
+    if (paid.length !== 1 || !booking.payment || Number(booking.payment.amount) !== 0) return "not_free" as const;
+    await lockStallForUpdate(tx, booking.stallId);
+    const released = await tx.stall.updateMany({
+      where: { id: booking.stallId, status: "sold", exhibitionExhibitorId: existing.id },
+      data: { status: "available", exhibitionExhibitorId: null, reservedAt: null },
+    });
+    if (released.count !== 1) return "not_free" as const;
+    // The entry pass is only given for a paid booking, so this ends it too.
+    await tx.payment.update({ where: { id: booking.payment.id }, data: { status: "cancelled" } });
+    await tx.stallBooking.update({ where: { id: booking.id }, data: { paymentStatus: "cancelled" } });
+    await tx.exhibitionExhibitor.updateMany({ where: { id: existing.id, status: "confirmed" }, data: { status: "cancelled" } });
+    await endStallClaims(tx, existing.id);
+    return { stallId: booking.stallId };
+  });
+  if (typeof result === "string") return result;
+  await logAudit({
+    actorUserId: user.id,
+    action: "exhibitor.participation_cancelled",
+    entityType: "ExhibitionExhibitor",
+    entityId: existing.id,
+    metadata: { previousStatus: "confirmed", status: "cancelled", stallId: result.stallId, free: true },
+  });
+  await offerFreedStalls(existing.exhibitionId);
+  return "cancelled";
+}
+
 router.patch("/:id/cancel", exhibitorParticipationMutationRateLimit, async (req, res) => {
   const businessIds = await exhibitorBusinessIdsWithPermission(req.user!, "exhibitionExhibitor:manage");
   const existing = businessIds.length
@@ -301,9 +365,14 @@ router.patch("/:id/cancel", exhibitorParticipationMutationRateLimit, async (req,
       })
     : null;
   if (!existing) return res.status(404).json({ error: "Participation not found" });
-  if (existing.status !== "applied" && existing.status !== "stall_reserved") {
+  if (existing.status === "confirmed") {
+    const outcome = await cancelFreeBooking(req.user!, existing);
+    if (outcome === "cancelled") return res.json({ participation: await prisma.exhibitionExhibitor.findUniqueOrThrow({ where: { id: existing.id } }) });
+    if (outcome === "forbidden") return res.status(404).json({ error: "Participation not found" });
+  }
+  if (existing.status !== "applied" && existing.status !== "approved" && existing.status !== "stall_reserved") {
     return res.status(409).json({
-      error: "Only an application awaiting approval or a stall reservation with no active payment can be cancelled. Complete or resolve any payment attempt first.",
+      error: "Only an application without a stall or a stall reservation with no active payment can be cancelled. Complete or resolve any payment attempt first.",
     });
   }
 
@@ -317,13 +386,14 @@ router.patch("/:id/cancel", exhibitorParticipationMutationRateLimit, async (req,
     );
     if (!allowed) return { kind: "forbidden" as const };
 
-    if (existing.status === "applied") {
+    if (existing.status === "applied" || existing.status === "approved") {
       const updated = await tx.exhibitionExhibitor.updateMany({
-        where: { id: existing.id, exhibitorBusinessId: existing.exhibitorBusinessId, status: "applied" },
+        where: { id: existing.id, exhibitorBusinessId: existing.exhibitorBusinessId, status: existing.status },
         data: { status: "cancelled" },
       });
+      if (updated.count === 1) await endStallClaims(tx, existing.id);
       return updated.count === 1
-        ? { kind: "cancelled" as const, previousStatus: "applied" as const, stallId: null }
+        ? { kind: "cancelled" as const, previousStatus: existing.status, stallId: null }
         : { kind: "changed" as const };
     }
 
@@ -353,6 +423,7 @@ router.patch("/:id/cancel", exhibitorParticipationMutationRateLimit, async (req,
       data: { status: "cancelled" },
     });
     if (updated.count !== 1) throw new Error("PARTICIPATION_CANCEL_RACE");
+    await endStallClaims(tx, existing.id);
     return { kind: "cancelled" as const, previousStatus: "stall_reserved" as const, stallId: locked.id };
   });
   if (cancelled.kind === "forbidden") {
@@ -370,27 +441,35 @@ router.patch("/:id/cancel", exhibitorParticipationMutationRateLimit, async (req,
     entityId: existing.id,
     metadata: { previousStatus: cancelled.previousStatus, status: "cancelled", stallId: cancelled.stallId },
   });
+  await offerFreedStalls(existing.exhibitionId);
   res.json({ participation });
 });
 
 // -------- 4/5. Select & reserve a stall (only once approved) --------
 
-const selectStallSchema = z.object({ stallId: z.string() });
+/** `change` says they know they already hold a stall and want this one instead. */
+const selectStallSchema = z.object({ stallId: z.string(), change: z.boolean().optional() });
+
+const ALREADY_HOLD = "You already hold a stall for this exhibition. Pay for it, change it or release it first.";
+const STALL_TAKEN = "That stall was just taken by someone else. Please pick another.";
+const MONEY_MAY_BE_IN = "We are still checking your payment for this stall. Wait a few minutes and refresh before changing it.";
 
 router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) => {
-  const businessIds = await exhibitorBusinessIdsWithPermission(req.user!, "exhibitionExhibitor:manage");
-  const participation = businessIds.length
-    ? await prisma.exhibitionExhibitor.findFirst({
-        where: { id: req.params.id, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
-      })
-    : null;
+  const participation = await findOwnParticipation(req.user!, req.params.id);
   if (!participation) return res.status(404).json({ error: "Participation not found" });
-  if (participation.status === "stall_reserved") {
-    return res.status(409).json({ error: "You already hold a stall for this exhibition. Pay for it or release it before choosing another." });
+  const parsed = selectStallSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const change = parsed.data.change === true;
+  if (participation.status === "confirmed") {
+    return res.status(409).json({ error: "Your stall is confirmed, so it can't be changed here. Contact the organizer." });
   }
-  if (participation.status !== "approved") {
+  const holdsStall = participation.status === "stall_reserved" || participation.status === "payment_pending";
+  if (holdsStall && !change) return res.status(409).json({ error: ALREADY_HOLD, code: "ALREADY_HOLDS_STALL" });
+  if (!holdsStall && participation.status !== "approved") {
     return res.status(400).json({ error: "Your application must be approved before selecting a stall" });
   }
+  const closed = stallBookingClosed(participation.exhibition);
+  if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
 
   // KYC gate (preflight): unverified, rejected or suspended businesses may
   // browse stalls but must not hold inventory. Re-checked under the business
@@ -407,8 +486,14 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     return res.status(403).json(bookingBlockedBody(reserveEligibility));
   }
 
-  const parsed = selectStallSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  // A checkout that was started but not paid is closed first, and only when the gateway holds no money for it. Their
+  // old stall stays reserved until the new one is theirs.
+  if (participation.status === "payment_pending") {
+    const target = await prisma.stall.findFirst({ where: { id: parsed.data.stallId, exhibitionId: participation.exhibitionId }, select: { status: true, heldForId: true, heldUntil: true } });
+    if (!target) return res.status(404).json({ error: "Stall not found" });
+    if (target.status !== "available" || !canReserveDespiteHold(target, participation.id)) return res.status(409).json({ error: STALL_TAKEN });
+    if ((await closeOpenStallPayment(participation.id)) === "money_may_be_in") return res.status(409).json({ error: MONEY_MAY_BE_IN, code: "PAYMENT_BEING_CHECKED" });
+  }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -418,6 +503,14 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       if (!allowed) return { kind: "forbidden" as const };
       const lockedEligibility = await getBookingEligibility(participation.exhibitorBusinessId, tx);
       if (!lockedEligibility.eligible) return { kind: "kyc_blocked" as const, eligibility: lockedEligibility };
+      // The business lock above serializes this participation's own requests, so what it holds can be read now.
+      const current = await tx.exhibitionExhibitor.findUniqueOrThrow({ where: { id: participation.id }, select: { status: true, stalls: { where: { status: "reserved" }, select: { id: true } } } });
+      const own = current.status === "stall_reserved" ? current.stalls[0] : undefined;
+      if (own && !change) throw new Error("ALREADY_HOLDS");
+      if (own?.id === parsed.data.stallId) throw new Error("SAME_STALL");
+      if (current.status !== "approved" && !own) throw new Error("PARTICIPATION_CHANGED");
+      // Both rows in id order, so two exhibitors changing into each other's stall wait in turn instead of deadlocking.
+      if (own && own.id < parsed.data.stallId) await lockStallForUpdate(tx, own.id);
       // Phase 30 (FP-05): lock the stall row before making any decision — the
       // same lock exhibitorParticipations.ts's /:id/payment route takes on
       // this same row, so the two can never both act on a stale read of each
@@ -427,17 +520,27 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       if (!locked || locked.exhibitionId !== participation.exhibitionId) throw new Error("STALL_NOT_FOUND");
 
       let expiredFrom: string | undefined;
+      let expiredHold: string | undefined;
       let claimable = locked.status === "available";
       if (!claimable) {
         const expiry = await expireStallIfEligible(tx, locked);
         if (expiry.expired) {
           claimable = true;
           expiredFrom = expiry.participationId;
+          expiredHold = expiry.hold;
         }
       }
       if (!claimable) throw new Error("STALL_UNAVAILABLE");
       // An organizer hold keeps the stall for one participation (see stallHolds.ts).
       if (!canReserveDespiteHold(locked, participation.id)) throw new Error("STALL_HELD");
+      if (own) {
+        await lockStallForUpdate(tx, own.id);
+        const back = await tx.stall.updateMany({
+          where: { id: own.id, status: "reserved", exhibitionExhibitorId: participation.id },
+          data: { status: "available", exhibitionExhibitorId: null, reservedAt: null },
+        });
+        if (back.count !== 1) throw new Error("PARTICIPATION_CHANGED");
+      }
 
       // Conditional update guards against a concurrent request reserving the
       // same stall between the checks above and this write (the TOCTOU race
@@ -458,7 +561,7 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       });
 
       const updatedParticipation = await tx.exhibitionExhibitor.updateMany({
-        where: { id: participation.id, status: "approved" },
+        where: { id: participation.id, status: own ? "stall_reserved" : "approved" },
         data: { status: "stall_reserved" },
       });
       if (updatedParticipation.count === 0) throw new Error("PARTICIPATION_CHANGED");
@@ -467,7 +570,7 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
         where: { id: participation.id },
         include: { stalls: true },
       });
-      return { kind: "reserved" as const, full, expiredFrom, stallId: locked.id };
+      return { kind: "reserved" as const, full, expiredFrom, expiredHold, stallId: locked.id, releasedId: own?.id };
     });
 
     if (result.kind === "forbidden") {
@@ -484,15 +587,18 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
       return res.status(403).json(bookingBlockedBody(result.eligibility));
     }
     if (result.expiredFrom) {
-      await recordReservationExpiryAudit(participation.exhibitionId, result.stallId, result.expiredFrom);
+      await recordReservationExpiryAudit(participation.exhibitionId, result.stallId, result.expiredFrom, result.expiredHold);
     }
     await logAudit({
       actorUserId: req.user!.id,
       action: "stall.reserved",
       entityType: "Stall",
       entityId: result.stallId,
-      metadata: { exhibitionId: participation.exhibitionId, participationId: participation.id, exhibitorBusinessId: participation.exhibitorBusinessId },
+      metadata: { exhibitionId: participation.exhibitionId, participationId: participation.id, exhibitorBusinessId: participation.exhibitorBusinessId, ...(result.releasedId ? { changedFrom: result.releasedId } : {}) },
     });
+    if (result.releasedId) await auditStallReleased(req.user!.id, result.releasedId, { exhibitionId: participation.exhibitionId, participationId: participation.id, changedTo: result.stallId });
+    // The old stall, or an offer they did not take, goes to whoever is waiting for it.
+    await offerFreedStalls(participation.exhibitionId);
     res.json({ participation: result.full });
   } catch (err) {
     if (err instanceof Error && err.message === "STALL_NOT_FOUND") {
@@ -501,11 +607,45 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     if (err instanceof Error && err.message === "STALL_HELD") {
       return res.status(409).json({ error: "That stall is being held for another exhibitor. Please pick another." });
     }
-    if (err instanceof Error && (err.message === "STALL_UNAVAILABLE" || err.message === "PARTICIPATION_CHANGED")) {
-      return res.status(409).json({ error: "That stall was just taken by someone else. Please pick another." });
-    }
+    if (err instanceof Error && err.message === "STALL_UNAVAILABLE") return res.status(409).json({ error: STALL_TAKEN });
+    if (err instanceof Error && err.message === "ALREADY_HOLDS") return res.status(409).json({ error: ALREADY_HOLD, code: "ALREADY_HOLDS_STALL" });
+    if (err instanceof Error && err.message === "SAME_STALL") return res.status(409).json({ error: "This is already your stall." });
+    if (err instanceof Error && err.message === "PARTICIPATION_CHANGED") return res.status(409).json({ error: "Your booking changed in the meantime. Refresh and try again." });
     throw err;
   }
+});
+
+// -------- 4a. Give the stall back --------
+
+/** Lets go of a stall that is not paid for. The application stays approved, so they can choose another one. */
+router.delete("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  if (participation.status === "confirmed") {
+    return res.status(409).json({ error: "Your stall is confirmed. Ask for a refund or contact the organizer to give it back." });
+  }
+  if (participation.status === "payment_pending" && (await closeOpenStallPayment(participation.id)) === "money_may_be_in") {
+    return res.status(409).json({ error: MONEY_MAY_BE_IN, code: "PAYMENT_BEING_CHECKED" });
+  }
+  const releasedId = await prisma.$transaction(async (tx) => {
+    if (!(await lockAndCheckExhibitorManage(tx, req.user!.id, participation.exhibitorBusinessId, req.user!.platformRole === "super_admin"))) return null;
+    const own = await tx.stall.findFirst({ where: { exhibitionExhibitorId: participation.id, status: "reserved", exhibitionExhibitor: { status: "stall_reserved" } }, select: { id: true } });
+    if (!own) return undefined;
+    await lockStallForUpdate(tx, own.id);
+    const back = await tx.stall.updateMany({
+      where: { id: own.id, status: "reserved", exhibitionExhibitorId: participation.id },
+      data: { status: "available", exhibitionExhibitorId: null, reservedAt: null },
+    });
+    if (back.count !== 1) return undefined;
+    const reopened = await tx.exhibitionExhibitor.updateMany({ where: { id: participation.id, status: "stall_reserved" }, data: { status: "approved" } });
+    if (reopened.count !== 1) throw new Error("PARTICIPATION_RELEASE_RACE");
+    return own.id;
+  });
+  if (releasedId === null) return res.status(404).json({ error: "Participation not found" });
+  if (releasedId === undefined) return res.status(409).json({ error: "You are not holding a stall any more. Refresh to see your booking." });
+  await auditStallReleased(req.user!.id, releasedId, { exhibitionId: participation.exhibitionId, participationId: participation.id });
+  await offerFreedStalls(participation.exhibitionId);
+  return res.json({ released: true });
 });
 
 // -------- 4b. Stall waitlist --------
@@ -519,6 +659,7 @@ async function findOwnParticipation(user: NonNullable<Parameters<typeof exhibito
   if (!businessIds.length) return null;
   return prisma.exhibitionExhibitor.findFirst({
     where: { id: participationId, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
+    include: { exhibition: { select: stallBookingClosedSelect } },
   });
 }
 
@@ -537,6 +678,8 @@ router.post("/:id/waitlist", exhibitorParticipationMutationRateLimit, async (req
   if (!participation) return res.status(404).json({ error: "Participation not found" });
   const parsed = waitlistJoinSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const closed = stallBookingClosed(participation.exhibition);
+  if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
 
   const eligibility = await getBookingEligibility(participation.exhibitorBusinessId);
   if (!eligibility.eligible) return res.status(403).json(bookingBlockedBody(eligibility));
@@ -650,6 +793,36 @@ router.get("/:id/floor-plans", async (req, res) => {
   const floorPlans = await getAuthorizedPublishedFloorPlans(req.user!, req.params.id);
   if (floorPlans === null) return res.status(404).json({ error: "Participation not found" });
   return res.json({ floorPlans });
+});
+
+// The stalls this exhibitor can take, as a list: the ones held for them first, then cheapest first. Not the public
+// list, which is empty for an event that is not public and leaves out what is held for them.
+router.get("/:id/stalls", async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  await releaseExpiredReservations(participation.exhibitionId);
+  const now = new Date();
+  const [rows, places] = await Promise.all([
+    prisma.stall.findMany({
+      where: { exhibitionId: participation.exhibitionId, status: "available", OR: [{ heldForId: null }, { heldUntil: { lte: now } }, { heldForId: participation.id }] },
+      select: { id: true, code: true, stallType: true, size: true, zone: true, features: true, note: true, price: true, heldForId: true, heldUntil: true },
+    }),
+    prisma.floorPlanObject.findMany({
+      where: { floorPlan: { exhibitionId: participation.exhibitionId, status: "published" } },
+      select: { stallId: true, floorPlan: { select: { hall: { select: { name: true } } } } },
+    }),
+  ]);
+  const hallOf = new Map(places.map((place) => [place.stallId, place.floorPlan.hall.name]));
+  const manyHalls = new Set(hallOf.values()).size > 1;
+  const stalls = rows
+    .map(({ heldForId, heldUntil, ...stall }) => ({
+      ...stall,
+      price: Number(stall.price),
+      hall: manyHalls ? hallOf.get(stall.id) ?? null : null,
+      heldForYou: heldForId === participation.id && !canReserveDespiteHold({ heldForId, heldUntil }, "", now),
+    }))
+    .sort((a, b) => Number(b.heldForYou) - Number(a.heldForYou) || a.price - b.price || compareStallCodes(a.code, b.code));
+  return res.json({ stalls });
 });
 
 // -------- Booth design (how the stall looks in the 3D hall, see lib/boothDesign.ts) --------
@@ -848,7 +1021,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   const participation = businessIds.length
     ? await prisma.exhibitionExhibitor.findFirst({
         where: { id: req.params.id, exhibitorBusinessId: { in: businessIds }, exhibition: { OR: [{ eventId: null }, { event: { archivedAt: null } }] } },
-        include: { stalls: true, exhibition: { select: { organizerId: true, event: { select: { id: true, stallProcessingFeePaidBy: true } } } } },
+        include: { stalls: true, exhibition: { select: { ...stallBookingClosedSelect, organizerId: true, event: { select: { ...stallBookingClosedSelect.event.select, id: true, stallProcessingFeePaidBy: true } } } } },
       })
     : null;
   if (!participation) return res.status(404).json({ error: "Participation not found" });
@@ -871,6 +1044,8 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   // state (no new money movement), so it is not blocked. Re-checked under the
   // business lock inside the booking transaction further down.
   if (participation.status !== "confirmed") {
+    const closed = stallBookingClosed(participation.exhibition);
+    if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
     const payEligibility = await getBookingEligibility(participation.exhibitorBusinessId);
     if (!payEligibility.eligible) {
       await auditBlockedBooking({
@@ -934,6 +1109,9 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     }
     if (resume.kind === "paid") {
       return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(resume.payment), alreadyPaid: true });
+    }
+    if (resume.kind === "pending" && Number(resume.payment.amount) === 0) {
+      return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(resume.payment), order: null, free: true });
     }
     if (resume.kind === "pending") {
       // Hand back the attempt's open provider order so the exhibitor can carry on paying.
@@ -1043,10 +1221,10 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     // stallReservationExpiry.ts for why the row lock — not just the status
     // check below — is what actually makes this race-safe.
     const locked = await lockStallForUpdate(tx, stall.id);
-    if (locked) {
-      const expiry = await expireStallIfEligible(tx, locked);
-      if (expiry.expired) return { kind: "expired" as const };
-    }
+    // Released or changed for another one in another tab since this request read it: never open a payment for it.
+    if (!locked || locked.status !== "reserved" || locked.exhibitionExhibitorId !== participation.id) return { kind: "stall_changed" as const };
+    const expiry = await expireStallIfEligible(tx, locked);
+    if (expiry.expired) return { kind: "expired" as const, hold: expiry.hold };
 
     const currentAddOns = selectedAddOnIds.length
       ? await tx.exhibitionAddOn.findMany({
@@ -1127,13 +1305,17 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     await applyPaymentOutcome(payment.id, "cancelled");
     return res.status(409).json({ error: "Booking add-on pricing or availability changed. Refresh your add-ons and try again." });
   }
+  if (result.kind === "stall_changed") {
+    await applyPaymentOutcome(payment.id, "cancelled");
+    return res.status(409).json({ error: "Your stall changed in the meantime. Refresh to see your booking." });
+  }
   if (result.kind === "expired") {
     // The stall was just released by the expiry check above (already
     // committed — this transaction returned normally) — retire this order
     // (never shown to any client) rather than leaving it orphaned pointing
     // at a stall this participation no longer holds.
     await applyPaymentOutcome(payment.id, "cancelled");
-    await recordReservationExpiryAudit(participation.exhibitionId, stall.id, participation.id);
+    await recordReservationExpiryAudit(participation.exhibitionId, stall.id, participation.id, result.hold);
     return res.status(409).json({ error: "Your reservation for this stall expired. Please select a stall again." });
   }
   if (result.kind === "participation_changed") {
@@ -1147,6 +1329,10 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       error: "A payment attempt for this participation was already started. Please refresh and try again.",
       booking: buyerOrder(current),
     });
+  }
+  // Nothing to pay (a free stall, or a code for the whole price): no gateway. They still see the terms and confirm.
+  if (Number(payment.amount) === 0) {
+    return res.status(201).json({ booking: result.booking, payment: buyerPayment(payment), order: null, free: true });
   }
   // Only the request that successfully claimed payment_pending and
   // created the booking may open an external provider order. Losing concurrent
@@ -1173,6 +1359,29 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       paymentId: payment.id,
     });
   }
+});
+
+// Confirms a booking with nothing to pay. Settled exactly like a verified payment, so the stall must still be theirs.
+router.post("/:id/confirm-free", exhibitorPaymentMutationRateLimit, async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  if (participation.status === "confirmed") return res.json({ confirmed: true });
+  const closed = stallBookingClosed(participation.exhibition);
+  if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
+  const eligibility = await getBookingEligibility(participation.exhibitorBusinessId);
+  if (!eligibility.eligible) return res.status(403).json(bookingBlockedBody(eligibility));
+  const booking = await prisma.stallBooking.findFirst({ where: { exhibitionExhibitorId: participation.id }, orderBy: { createdAt: "desc" }, include: { payment: true } });
+  const payment = booking?.payment;
+  if (participation.status !== "payment_pending" || !payment || Number(payment.amount) !== 0) {
+    return res.status(409).json({ error: "There is no free booking to confirm. Refresh to see your booking." });
+  }
+  const settled = await applyPaymentOutcome(payment.id, "paid", { providerPaymentId: `free_${payment.id}` });
+  const confirmed = await prisma.exhibitionExhibitor.findUnique({ where: { id: participation.id }, select: { status: true } });
+  if (confirmed?.status !== "confirmed") return res.status(409).json({ error: "Your stall changed in the meantime. Refresh to see your booking." });
+  if (settled.applied) {
+    await logAudit({ actorUserId: req.user!.id, action: "stall.free_booking_confirmed", entityType: "StallBooking", entityId: booking!.id, metadata: { participationId: participation.id, exhibitionId: participation.exhibitionId, stallId: booking!.stallId } });
+  }
+  return res.json({ confirmed: true });
 });
 
 // What an exhibitor may see of its own stall bookings. The stall row is the live one: after a cancelled booking

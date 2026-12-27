@@ -39,6 +39,10 @@ interface FloorPlanStallPickerProps {
   floorPlan: PublicFloorPlan;
   onSelectStall: (stallId: string) => void;
   selecting: boolean;
+  /** What the button that takes a stall says, and the line under it. */
+  reserveLabels?: { action: string; busy: string; note: string };
+  /** Given while they hold a stall that is not paid for: carries on with it. */
+  onContinue?: () => void;
   /**
    * Optional — the backend's conditional update on reservation is the real
    * concurrency guard, this is purely cosmetic in case a caller already
@@ -71,14 +75,15 @@ interface FloorPlanStallPickerProps {
 }
 
 const NONE: string[] = [];
+const RESERVE_LABELS = { action: "Reserve this stall", busy: "Reserving...", note: "We hold it for 1 hour while you review and pay." };
 
 const stallName = (stall: PublicStallSummary) => `Stall ${stall.code ?? stall.id.slice(0, 6)}`;
 
 const STATUS_STYLES = {
   ...STALL_STATUS_CLASSES,
   // Every stall opens its details here; the fainter ones cannot be reserved.
-  reserved: "bg-warning/20 border-warning opacity-60 hover:opacity-100",
-  sold: "bg-destructive/20 border-destructive/50 opacity-60 hover:opacity-100",
+  reserved: "bg-warning/20 border-warning opacity-80 hover:opacity-100",
+  sold: "bg-destructive/20 border-destructive/50 opacity-80 hover:opacity-100",
 } as const;
 
 function toNumber(value: string | number): number {
@@ -115,6 +120,8 @@ export default function FloorPlanStallPicker({
   floorPlan,
   onSelectStall,
   selecting,
+  reserveLabels = RESERVE_LABELS,
+  onContinue,
   disabledStallIds,
   readOnly = false,
   readOnlyNote,
@@ -182,8 +189,15 @@ export default function FloorPlanStallPicker({
 
   // When the plan refreshes (e.g. after a 409 conflict) the open details follow it, so a stall that was just taken says
   // so instead of offering a reservation that will fail.
+  const [justTaken, setJustTaken] = useState<string | null>(null);
+  const openStall = useRef(selectedStall);
+  openStall.current = selectedStall;
   useEffect(() => {
-    setSelectedStall((current) => (current ? floorPlan.objects.find((o) => o.stallId === current.id)?.stall ?? null : null));
+    const before = openStall.current;
+    if (!before) return;
+    const now = floorPlan.objects.find((o) => o.stallId === before.id)?.stall ?? null;
+    if (before.status === "available" && now && now.status !== "available") setJustTaken(now.id);
+    setSelectedStall(now);
   }, [floorPlan]);
 
   // The brand preview belongs to the open details it was asked from, or to the postcard, which closes them.
@@ -455,7 +469,7 @@ export default function FloorPlanStallPicker({
           renderAction={(stall) =>
             !readOnly && stall.status === "available" ? (
               <Button type="button" size="sm" className="w-full" disabled={selecting} onClick={() => onSelectStall(stall.id)}>
-                Reserve {stall.code ?? ""}
+                {onContinue ? "Switch to" : "Reserve"} {stall.code ?? ""}
               </Button>
             ) : null
           }
@@ -479,7 +493,7 @@ export default function FloorPlanStallPicker({
                 ) : selectedStall.status === "sold" ? (
                   <p className="text-sm font-medium text-foreground">{selectedStall.exhibitor?.name ?? "Sold"}</p>
                 ) : selectedStall.status === "reserved" ? (
-                  <p className="text-sm font-medium text-warning-ink">Reserved by another exhibitor.</p>
+                  <p role="status" className="text-sm font-medium text-warning-ink">{justTaken === selectedStall.id ? "Another exhibitor just reserved this stall." : "Reserved by another exhibitor."}</p>
                 ) : selectedStall.heldForYou ? (
                   <p className="text-sm font-medium text-success-ink">The organizer is holding this stall for you.</p>
                 ) : null}
@@ -493,16 +507,21 @@ export default function FloorPlanStallPicker({
             }
             primary={
               selectedIsMine ? (
-                readOnlyNote ? note(readOnlyNote) : null
+                readOnlyNote ? note(readOnlyNote) : onContinue ? (
+                  <div>
+                    <Button className="h-11 w-full" onClick={onContinue}>Review and pay</Button>
+                    <p className="mt-1 text-center text-xs text-muted-foreground">Or choose another stall to switch to it.</p>
+                  </div>
+                ) : null
               ) : selectedStall.status === "sold" ? null : readOnly ? (
                 note(readOnlyNote ?? "You can't reserve a stall right now.")
               ) : selectedStall.status === "available" ? (
                 <div>
                   <Button className="h-11 w-full gap-2" onClick={() => onSelectStall(selectedStall.id)} disabled={selecting}>
                     <Store className="w-4 h-4" />
-                    {selecting ? "Reserving..." : "Reserve this stall"}
+                    {selecting ? reserveLabels.busy : reserveLabels.action}
                   </Button>
-                  <p className="mt-1 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
+                  <p className="mt-1 text-center text-xs text-muted-foreground">{reserveLabels.note}</p>
                 </div>
               ) : !waitlist ? null : queueEntry ? (
                 <div className="space-y-2">
