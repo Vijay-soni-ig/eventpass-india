@@ -5,6 +5,7 @@ import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhib
 import { distinctZones, formatPrice, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, visitorTone, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
+import { peopleLook, roomLook } from "./lifeColours";
 import { planToScene } from "./planToScene";
 import { mix, parseHex, readableOn } from "./themeColours";
 import { boothDesignLook } from "./boothDesignLook";
@@ -38,6 +39,8 @@ export interface HallView3DProps {
    * on the card colour, so the hall does not look quiet before anything is known.
    */
   heat?: ReadonlyMap<string, number> | "pending" | null;
+  /** Drawn people in the aisles; off where the hall shows what is really happening now. */
+  showPeople?: boolean;
   /** Receives a way to copy the current picture into a 2D canvas (null when the view closes), e.g. for the postcard. */
   onCapture?: (capture: ((ctx: CanvasRenderingContext2D, width: number, height: number) => void) | null) => void;
   /** Colouring and filters, exactly as on the 2D map. */
@@ -92,7 +95,7 @@ const EMPHASIS_TOKEN: Record<Exclude<StallEmphasis, null>, string> = { mine: "--
  * The 3D hall: the same plan, colours, filters and stall details as the 2D map, with booths standing up.
  * Loaded on demand (three.js is a large download) and only offered where WebGL works.
  */
-export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, stages = null, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, onCapture, onLost }: HallView3DProps) {
+export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId, onSelectStall, canSelect, stages = null, emphasis, resetToken, focus, preview = null, walk, visitor = false, plannedRoute = null, here = null, tourRoute = 0, replay = null, heat = null, showPeople = true, onCapture, onLost }: HallView3DProps) {
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
@@ -269,7 +272,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         : null,
     [floorPlan]
   );
-  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card") }), [theme]);
+  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card"), room: roomLook(theme) }), [theme]);
+  // With a measurement on the stalls, people in the aisles would look like part of it.
+  const lively = showPeople && !heat && !replay;
+  const people = useMemo(() => (lively ? peopleLook(theme) : null), [lively, theme]);
 
   const sceneFocus = useMemo(
     () => {
@@ -333,6 +339,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       {...surfaces}
       fontFamily={theme.fontFamily}
       background={background}
+      people={people}
       onSelect={(index) => onSelectStall(floorPlan.objects[index].stall)}
       onSelectElement={(index) => {
         const id = floorPlan.elements?.[index]?.id;
@@ -352,7 +359,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       onCapture={replay?.onCapture ?? (previewing && !approach ? undefined : onCapture)}
       label={
         walking
-          ? "Walking through the hall at eye height. Use the arrow keys or the buttons to walk and turn, or press the floor to walk there."
+          ? "Walking through the hall at eye height. The people are drawn, not real visitors. Use the arrow keys or the buttons to walk and turn, plus and minus to look nearer, or press the floor to walk there."
           : shownBooths.some((booth) => booth.selectable)
             ? "3D view of the hall. Click a booth to see its details, or choose it from the list that follows."
             : "3D view of the hall. Switch to 2D to read each stall."
@@ -386,8 +393,8 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       />
     )}
     {walking && <WalkPad onChange={setWalkInput} />}
-    {!walking && !replay && (
-      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 group-data-[covered=true]/plan:bottom-auto group-data-[covered=true]/plan:top-1/2 group-data-[covered=true]/plan:-translate-y-1/2">
+    {!replay && (
+      <div role="group" aria-label="Zoom" className={walking ? "absolute right-3 top-3 flex flex-col gap-1" : "absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 group-data-[covered=true]/plan:bottom-auto group-data-[covered=true]/plan:top-1/2 group-data-[covered=true]/plan:-translate-y-1/2"}>
         <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 bg-card shadow-sm md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
           <ZoomIn className="w-4 h-4" />
         </Button>

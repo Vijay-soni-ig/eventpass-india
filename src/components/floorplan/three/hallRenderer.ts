@@ -1,7 +1,9 @@
 import {
   AmbientLight,
+  BackSide,
   BoxGeometry,
   BufferGeometry,
+  CapsuleGeometry,
   CanvasTexture,
   Color,
   ConeGeometry,
@@ -33,8 +35,10 @@ import {
   type Object3D,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { listenForZoom, type ZoomAnswer } from "@/lib/zoomWheel";
 import { DrawSharpness } from "./drawSharpness";
 import { frameHall } from "./frameHall";
+import { staffIn, visitorsIn, type Person } from "./hallCrowd";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
 import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, numbersSide, upsideDown, type GlyphSheet, type StallNumber } from "./stallNumbers";
@@ -90,7 +94,14 @@ export interface HallData {
   sky: RGB;
   fontFamily: string;
   background: { url: string; opacity: number; brightness: number; fit: string | null } | null;
+  /** People in the hall and at the stalls; null for a hall that shows a measurement or a story of its own. */
+  people?: PeopleLook | null;
+  /** The building around someone who walks the aisles; from above it would only be in the way. */
+  room: RoomLook;
 }
+
+export interface PeopleLook { clothes: RGB[]; legs: RGB; skin: RGB; hair: RGB }
+export interface RoomLook { wall: RGB; ceiling: RGB; beam: RGB; lamp: RGB; carpet: RGB }
 
 /** A label board: upright boards face along their turn; flat ones lie on the floor and are turned to the viewer. */
 interface QuadPlace {
@@ -122,6 +133,21 @@ const TURN_SPEED = 1.8;
 /** How far a drag turns the view, in radians per pixel. */
 const LOOK_PER_PIXEL = 0.005;
 const MAX_PITCH = 0.6;
+/** What a walker takes in up and down, and what the camera over the hall does, in degrees. */
+const WALK_FOV = 60;
+const HALL_FOV = 45;
+/** How much nearer a walker can look, as with a phone's camera. */
+const MAX_WALK_ZOOM = 5;
+const ZOOM_KEYS: Record<string, number> = { "+": 1 / 1.4, "=": 1 / 1.4, "-": 1.4, "0": MAX_WALK_ZOOM };
+/** The hall's ceiling and the lamps under it, in metres. */
+const ROOM_HEIGHT = 8;
+const LAMPS_EVERY = 6;
+const WALL_SHARE = 0.72;
+/** The sun and the light from everywhere: outside the hall, and under its lamps, where shadows are soft. */
+const DAYLIGHT = { sun: 1.6, around: 1.25 };
+const LAMPLIGHT = { sun: 1.1, around: 2.1 };
+/** Someone nearer to a walker than this has stepped aside, so nobody walks through a body. */
+const STEPS_ASIDE = 1.3;
 /** Pace of a guided walk along a planned route, in metres per second. */
 const TOUR_SPEED = 3;
 
@@ -142,6 +168,8 @@ interface WalkState {
   pad: { move: number; turn: number };
   last: number;
   drag: { x: number; y: number } | null;
+  /** 1 is what the eyes see. */
+  zoom: number;
   /** A guided walk: the points still to reach. Any key or button press hands control back to the walker. */
   tour: { points: Array<{ x: number; z: number }>; next: number } | null;
 }
@@ -426,12 +454,14 @@ interface Flight {
 
 export class HallRenderer {
   private readonly renderer: WebGLRenderer;
-  private readonly camera = new PerspectiveCamera(45, 1, 0.1, 1000);
+  private readonly camera = new PerspectiveCamera(HALL_FOV, 1, 0.1, 1000);
   private readonly world = new Scene();
   private readonly controls: OrbitControls;
   private readonly hemisphere = new HemisphereLight();
   private readonly raycaster = new Raycaster();
   private readonly resizeObserver: ResizeObserver;
+  /** The camera shows the whole hall, or is on its way there, and nobody has moved it since. */
+  private whole = false;
   private readonly rising = new Group();
   private statics = new Group();
   private boothsGroup = new Group();
@@ -486,6 +516,16 @@ export class HallRenderer {
   private pointerDown: { x: number; y: number } | null = null;
   private disposed = false;
   private walk: WalkState | null = null;
+  /** Fingers on the picture while walking: two of them zoom. */
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  private readonly stopZoomWheel: () => void;
+  private readonly sun = new DirectionalLight(0xffffff, 1.9);
+  /** Seen only while walking. */
+  private room: Group | null = null;
+  private floorMaterial: MeshStandardMaterial | null = null;
+  private crowd: Group | null = null;
+  private crowdKey: unknown[] = [];
+  private visitors: { scene: HallScene; people: Person[] } | null = null;
   private hovered: number | null = null;
   private readonly sharpness = new DrawSharpness(Math.min(2, window.devicePixelRatio || 1));
   /** When a picture was last taken: while a film is made of the hall, every frame stays sharp. */
@@ -521,18 +561,25 @@ export class HallRenderer {
     }
     this.world.add(this.hemisphere, this.statics, this.boothsGroup, this.rising, this.shaderKeepers);
     this.rising.add(this.labelsGroup);
-    const sun = new DirectionalLight(0xffffff, 1.3);
-    sun.position.set(0.4, 1, 0.6);
-    this.world.add(sun, new AmbientLight(0xffffff, 0.15));
+    this.world.add(this.sun, this.sun.target, new AmbientLight(0xffffff, 0.15));
+    // The hall stands still, so its shadows are drawn once after each change and not with every frame.
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.normalBias = 0.06;
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.08;
-    this.controls.minDistance = 3;
+    this.controls.minDistance = 1.5;
+    // What the mouse points at comes nearer, not the middle of the hall.
+    this.controls.zoomToCursor = true;
     this.controls.screenSpacePanning = false;
     this.controls.listenToKeyEvents(this.renderer.domElement);
     this.controls.addEventListener("change", this.requestRender);
+    this.controls.addEventListener("start", this.onMoved);
     // The name is placed for the view as it was; once the view moves it would hang over another booth.
     this.controls.addEventListener("change", this.clearHover);
 
@@ -540,6 +587,8 @@ export class HallRenderer {
     el.addEventListener("pointerdown", this.onPointerDown);
     el.addEventListener("pointerup", this.onPointerUp);
     el.addEventListener("pointermove", this.onPointerMove);
+    el.addEventListener("pointercancel", this.onPointerCancel);
+    this.stopZoomWheel = listenForZoom(container, this.onZoomWheel);
     el.addEventListener("pointerleave", this.clearHover);
     el.addEventListener("webglcontextlost", this.onContextLost);
     el.addEventListener("webglcontextrestored", this.onContextRestored);
@@ -559,13 +608,15 @@ export class HallRenderer {
     this.size = Math.max(data.scene.width, data.scene.depth, 10);
     this.hemisphere.color = colour(data.sky);
     this.hemisphere.groundColor = colour(data.surround);
-    this.hemisphere.intensity = 1.6;
+    this.aimSun();
     this.buildStatics(data);
     this.buildBooths(data);
     this.buildLabels(data);
     this.buildPanels(data);
     this.buildNumbers(data);
+    this.buildCrowd(data);
     this.buildBackground(data);
+    this.renderer.shadowMap.needsUpdate = true;
     if (first) this.opening();
     this.requestRender();
   }
@@ -573,6 +624,7 @@ export class HallRenderer {
   /** Slowly circle the hall (the sell-out replay), or stop. */
   setOrbit(on: boolean) {
     this.controls.autoRotate = on;
+    if (on) this.whole = false;
     this.controls.autoRotateSpeed = 0.6;
     this.requestRender();
   }
@@ -601,11 +653,16 @@ export class HallRenderer {
   reset() {
     this.endWalk(true);
     this.flyTo(this.overview().pos, this.overview().target, 0.7);
+    this.whole = true;
   }
 
   /** Moves closer (below 1) or further away (above 1) from what the camera looks at. Presses in a row add up. */
   zoomBy(factor: number) {
-    if (this.walk) return;
+    if (this.walk) {
+      this.walk.zoom = Math.min(MAX_WALK_ZOOM, Math.max(1, this.walk.zoom / factor));
+      this.requestRender();
+      return;
+    }
     const target = (this.flight?.toTarget ?? this.controls.target).clone();
     const offset = (this.flight?.toPos ?? this.camera.position).clone().sub(target);
     const distance = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, offset.length() * factor));
@@ -680,8 +737,10 @@ export class HallRenderer {
       window.addEventListener("keyup", this.onKeyUp);
       window.addEventListener("blur", this.onBlur);
     }
-    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, pathTo, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null, tour: tour && tour.length > 1 ? { points: tour, next: 1 } : null };
+    this.walk = { x: start.x, z: start.z, yaw: start.yaw, pitch: 0, move, pathTo, keys: new Set(), pad: { move: 0, turn: 0 }, last: performance.now(), drag: null, zoom: 1, tour: tour && tour.length > 1 ? { points: tour, next: 1 } : null };
     this.controls.enabled = false;
+    this.enterRoom(true);
+    this.whole = false;
     const eye = new Vector3(start.x, EYE_HEIGHT, start.z);
     this.flyTo(eye, this.lookPoint(this.walk), 1.2);
   }
@@ -691,6 +750,7 @@ export class HallRenderer {
     if (!this.walk) return;
     this.endWalk(false);
     this.flyTo(this.overview().pos, this.overview().target, 1);
+    this.whole = true;
   }
 
   /** The on-screen walk buttons: move -1 back / 1 forward, turn -1 left / 1 right, 0 when released. */
@@ -722,6 +782,8 @@ export class HallRenderer {
     el.removeEventListener("pointerdown", this.onPointerDown);
     el.removeEventListener("pointerup", this.onPointerUp);
     el.removeEventListener("pointermove", this.onPointerMove);
+    el.removeEventListener("pointercancel", this.onPointerCancel);
+    this.stopZoomWheel();
     el.removeEventListener("pointerleave", this.clearHover);
     el.removeEventListener("webglcontextlost", this.onContextLost);
     el.removeEventListener("webglcontextrestored", this.onContextRestored);
@@ -730,8 +792,10 @@ export class HallRenderer {
     window.clearTimeout(this.sharpenTimer);
     this.controls.removeEventListener("change", this.clearHover);
     this.controls.removeEventListener("change", this.requestRender);
+    this.controls.removeEventListener("start", this.onMoved);
     this.controls.stopListenToKeyEvents();
     this.controls.dispose();
+    this.sun.dispose();
     disposeTree(this.world);
     this.freeRetired();
     this.routeMaterial.dispose();
@@ -754,6 +818,8 @@ export class HallRenderer {
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
     this.walk = null;
+    this.fingers.clear();
+    this.enterRoom(false);
     // The orbit target is where the walker was looking, so the flight out starts from the walker's view.
     if (!this.flight) this.controls.target.copy(this.lookPoint(walk));
     this.controls.enabled = true;
@@ -823,6 +889,11 @@ export class HallRenderer {
       this.options.onWalkEnd?.();
       return;
     }
+    if (ZOOM_KEYS[event.key]) {
+      event.preventDefault();
+      this.zoomBy(ZOOM_KEYS[event.key]);
+      return;
+    }
     const used = KEY_FORWARD.has(event.key) || KEY_BACK.has(event.key) || KEY_LEFT.has(event.key) || KEY_RIGHT.has(event.key) || event.key === "Shift";
     if (!used) return;
     // Arrow keys would scroll the page otherwise.
@@ -843,6 +914,10 @@ export class HallRenderer {
       walk.keys.delete(event.key.toLowerCase());
       walk.keys.delete(event.key.toUpperCase());
     }
+  };
+
+  private readonly onMoved = () => {
+    this.whole = false;
   };
 
   private readonly onBlur = () => {
@@ -872,10 +947,12 @@ export class HallRenderer {
       this.setRise(0.02);
     }
     this.flyTo(overview.pos, overview.target, 1.2, true);
+    this.whole = true;
   }
 
   private flyTo(pos: Vector3, target: Vector3, duration: number, rise = false) {
     this.clearHover();
+    this.whole = false;
     if (!this.options.animate) {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
@@ -894,6 +971,7 @@ export class HallRenderer {
 
   private setRise(scale: number) {
     this.rising.scale.y = scale;
+    this.renderer.shadowMap.needsUpdate = true;
     // Everything of the booths but their floors.
     for (const { mesh } of this.pickables.slice(1)) mesh.scale.y = scale;
   }
@@ -903,17 +981,23 @@ export class HallRenderer {
     this.retire(this.statics);
     this.statics = new Group();
     const surround = new Mesh(new PlaneGeometry(data.scene.width + 4, data.scene.depth + 4), new MeshStandardMaterial({ color: colour(data.surround), roughness: 1 }));
-    surround.position.y = -0.01;
+    // Well under the floor: from high up, two sheets a finger apart flicker through each other.
+    surround.position.y = -0.08;
     surround.rotation.x = -Math.PI / 2;
-    const floor = new Mesh(new PlaneGeometry(data.scene.width, data.scene.depth), new MeshStandardMaterial({ color: colour(data.floor), roughness: 1 }));
+    this.floorMaterial = new MeshStandardMaterial({ roughness: 1 });
+    const floor = new Mesh(new PlaneGeometry(data.scene.width, data.scene.depth), this.floorMaterial);
+    floor.receiveShadow = true;
     floor.position.y = -0.005;
     floor.rotation.x = -Math.PI / 2;
-    this.statics.add(surround, floor);
+    this.room = this.buildRoom(data);
+    this.statics.add(surround, floor, this.room);
+    this.enterRoom(!!this.walk);
     this.pickableElements = [];
     data.scene.elements.forEach((element, i) => {
       const look = data.elements[i];
       const object = look ? elementObject(element, look) : null;
       if (!object) return;
+      object.traverse((part) => { part.castShadow = part.receiveShadow = element.type !== "aisle"; });
       this.statics.add(object);
       if (!look.selectable) return;
       this.pickableElements.push({ object, index: i });
@@ -954,6 +1038,8 @@ export class HallRenderer {
     const walls = instancedBoxes(wallBoxes, wallColours, new MeshStandardMaterial({ roughness: 0.6 }));
     const standing = standingBoxes(data);
     const furniture = instancedBoxes(standing.map((s) => s.box), standing.map((s) => s.colour), new MeshStandardMaterial({ roughness: 0.6 }));
+    for (const mesh of [floors, walls, furniture]) mesh.receiveShadow = true;
+    walls.castShadow = furniture.castShadow = true;
     walls.scale.y = furniture.scale.y = this.rising.scale.y;
     this.boothsGroup.add(floors, walls, furniture);
     this.pickables = [
@@ -972,6 +1058,109 @@ export class HallRenderer {
       this.boothsGroup.add(mesh);
     });
     this.world.add(this.boothsGroup);
+  }
+
+  /** The sun over the whole hall, so that every stall has a shadow. */
+  private aimSun() {
+    const reach = this.size * 0.75;
+    this.sun.position.set(0.3, 1.1, 0.38).multiplyScalar(this.size);
+    const { camera } = this.sun.shadow;
+    [camera.left, camera.right, camera.top, camera.bottom, camera.near, camera.far] = [-reach, reach, reach, -reach, 0.1, this.size * 2.5];
+    camera.updateProjectionMatrix();
+  }
+
+  /** Walls, a ceiling with beams, and rows of lamps. */
+  private buildRoom({ scene, room }: HallData): Group {
+    const group = new Group();
+    // Wider than the plan, whose stalls often stand right at its edge.
+    const [width, depth] = [scene.width + 3, scene.depth + 3];
+    const paint = (tint: RGB) => new MeshStandardMaterial({ color: colour(tint), side: BackSide, roughness: 1 });
+    const [wall, ceiling, open] = [paint(room.wall), paint(room.ceiling), new MeshBasicMaterial({ visible: false })];
+    // Pale up to the height of the lamps, dark above: how a hall hides its roof. A box's faces: x, x, top, bottom, z, z.
+    const lower = new Mesh(new BoxGeometry(width, ROOM_HEIGHT * WALL_SHARE, depth), [wall, wall, open, open, wall, wall]);
+    lower.position.y = (ROOM_HEIGHT * WALL_SHARE) / 2 - 0.05;
+    const upper = new Mesh(new BoxGeometry(width + 0.2, ROOM_HEIGHT, depth + 0.2), [ceiling, ceiling, ceiling, open, ceiling, ceiling]);
+    upper.position.y = ROOM_HEIGHT / 2;
+    group.add(lower, upper);
+    const beams: Box[] = [];
+    const lamps: Box[] = [];
+    const rows = Math.min(24, Math.max(1, Math.round(depth / LAMPS_EVERY)));
+    const columns = Math.min(24, Math.max(1, Math.round(width / LAMPS_EVERY)));
+    for (let row = 0; row < rows; row += 1) {
+      const z = ((row + 0.5) / rows - 0.5) * depth;
+      beams.push({ x: 0, y: ROOM_HEIGHT - 0.7, z, width, height: 0.35, depth: 0.2, rotationY: 0 });
+      for (let column = 0; column < columns; column += 1) lamps.push({ x: ((column + 0.5) / columns - 0.5) * width, y: ROOM_HEIGHT - 0.95, z, width: 2.2, height: 0.08, depth: 0.35, rotationY: 0 });
+    }
+    group.add(
+      instancedBoxes(beams, beams.map(() => room.beam), new MeshStandardMaterial({ roughness: 0.8 })),
+      instancedBoxes(lamps, lamps.map(() => room.lamp), new MeshBasicMaterial({ toneMapped: false }))
+    );
+    return group;
+  }
+
+  /** The building is there for someone who walks in it; from above it would hide the stalls. */
+  private enterRoom(inside: boolean) {
+    if (this.room) this.room.visible = inside;
+    const light = inside ? LAMPLIGHT : DAYLIGHT;
+    this.sun.intensity = light.sun;
+    this.hemisphere.intensity = light.around;
+    if (this.floorMaterial && this.data) this.floorMaterial.color = colour(inside ? this.data.room.carpet : this.data.floor);
+  }
+
+  private buildCrowd({ scene, booths, people }: HallData) {
+    const taken = booths.map((look) => look.raised && !!look.counter);
+    const key = [scene, people, taken.join()];
+    if (this.crowd && key.every((part, i) => part === this.crowdKey[i])) return;
+    this.crowdKey = key;
+    if (this.crowd) {
+      this.rising.remove(this.crowd);
+      this.retire(this.crowd);
+    }
+    this.crowd = new Group();
+    this.rising.add(this.crowd);
+    if (!people) return;
+    // Who stands in the aisles depends on the plan alone, and takes a moment to work out in a large hall.
+    if (this.visitors?.scene !== scene) this.visitors = { scene, people: visitorsIn(scene) };
+    const everyone = [...this.visitors.people, ...staffIn(scene, (i) => taken[i])];
+    if (everyone.length === 0) return;
+    const place = new Vector3();
+    const size = new Vector3();
+    const turn = new Quaternion();
+    const matrix = new Matrix4();
+    /** One mesh with the same part of everyone: its middle and size in the person's own space (x to their left, z ahead). */
+    const part = (geometry: BufferGeometry, tint: (person: Person) => RGB, at: [number, number, number], scale: [number, number, number]) => {
+      const material = new MeshStandardMaterial({ roughness: 0.9 });
+      material.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          if (distance((modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz, cameraPosition.xz) < ${STEPS_ASIDE.toFixed(2)}) transformed *= 0.;`
+        );
+      };
+      const mesh = new InstancedMesh(geometry, material, everyone.length);
+      everyone.forEach((person, i) => {
+        turn.setFromAxisAngle(UP, person.yaw);
+        place.set(...at).multiplyScalar(person.tall).applyQuaternion(turn);
+        place.x += person.x;
+        place.z += person.z;
+        mesh.setMatrixAt(i, matrix.compose(place, turn, size.set(...scale).multiplyScalar(person.tall)));
+        mesh.setColorAt(i, colour(tint(person)));
+      });
+      mesh.computeBoundingSphere();
+      mesh.castShadow = true;
+      this.crowd?.add(mesh);
+    };
+    const limb = (radius: number, length: number) => new CapsuleGeometry(radius, length, 3, 8);
+    const clothes = ({ look }: Person) => people.clothes[look % people.clothes.length];
+    for (const side of [-1, 1]) {
+      part(limb(0.085, 0.66), () => people.legs, [side * 0.1, 0.42, 0], [1, 1, 1]);
+      part(limb(0.045, 0.46), clothes, [side * 0.215, 1.12, 0.03], [1, 1, 1.1]);
+      part(new SphereGeometry(0.045, 8, 6), () => people.skin, [side * 0.215, 0.82, 0.05], [1, 1.2, 1]);
+    }
+    part(limb(0.16, 0.34), clothes, [0, 1.13, 0], [1.15, 1.02, 0.75]);
+    part(new CylinderGeometry(0.05, 0.055, 0.14, 8), () => people.skin, [0, 1.47, 0], [1, 1, 1]);
+    part(new SphereGeometry(0.105, 14, 10), () => people.skin, [0, 1.6, 0.012], [0.9, 1.22, 1]);
+    part(new SphereGeometry(0.112, 14, 10), () => people.hair, [0, 1.635, -0.02], [0.93, 1.1, 1]);
   }
 
   private buildLabels(data: HallData) {
@@ -1150,7 +1339,22 @@ export class HallRenderer {
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (this.whole) this.fitAgain();
     this.requestRender();
+  }
+
+  /** The picture opens before the page has given it its size, and phones are turned: the whole hall stays in it. */
+  private fitAgain() {
+    const { pos, target } = this.overview();
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, pos.distanceTo(target) * 1.1);
+    if (this.flight) {
+      this.flight.toPos = pos;
+      this.flight.toTarget = target;
+      return;
+    }
+    this.camera.position.copy(pos);
+    this.controls.target.copy(target);
+    this.controls.update();
   }
 
   /** Lays the texts on the floor so that they are not upside down from where the hall is looked at. */
@@ -1181,6 +1385,7 @@ export class HallRenderer {
 
   /** three.js has set itself up again; nothing is drawn until somebody asks. */
   private readonly onContextRestored = () => {
+    this.renderer.shadowMap.needsUpdate = true;
     this.lost = false;
     window.clearTimeout(this.restoreTimer);
     this.requestRender();
@@ -1215,6 +1420,13 @@ export class HallRenderer {
     let again = false;
     const f = this.flight;
     const walk = this.walk;
+    const fov = walk ? (Math.atan(Math.tan((WALK_FOV * Math.PI) / 360) / walk.zoom) * 360) / Math.PI : HALL_FOV;
+    if (this.camera.fov !== fov) {
+      const near = !this.options.animate || Math.abs(fov - this.camera.fov) < 0.1;
+      this.camera.fov = near ? fov : this.camera.fov + (fov - this.camera.fov) * 0.25;
+      this.camera.updateProjectionMatrix();
+      again = true;
+    }
     if (f) {
       const t = clamp01((performance.now() - f.start) / (f.duration * 1000));
       const e = easeInOut(t);
@@ -1246,6 +1458,8 @@ export class HallRenderer {
       this.sharpenTimer = window.setTimeout(this.sharpen, SHARPEN_AFTER_MS);
     } else this.sharpen();
     this.layNumbers();
+    // How much nearer than the whole hall, or than a walker's eyes: for tests, which cannot measure a picture.
+    this.container.dataset.zoom = (walk ? walk.zoom : this.controls.maxDistance / Math.max(0.1, this.camera.position.distanceTo(this.controls.target))).toFixed(2);
     this.renderer.render(this.world, this.camera);
     this.freeRetired();
     if (again) this.requestRender();
@@ -1277,10 +1491,28 @@ export class HallRenderer {
 
   private readonly onPointerDown = (event: PointerEvent) => {
     this.pointerDown = { x: event.clientX, y: event.clientY };
-    if (this.walk) this.walk.drag = { x: event.clientX, y: event.clientY };
+    if (!this.walk) return;
+    this.walk.drag = { x: event.clientX, y: event.clientY };
+    this.fingers.set(event.pointerId, this.walk.drag);
+    // Outside a walk the orbit controls do this.
+    this.renderer.domElement.setPointerCapture(event.pointerId);
+  };
+
+  private readonly onPointerCancel = (event: PointerEvent) => {
+    this.fingers.delete(event.pointerId);
+  };
+
+  /** The wheel and a trackpad pinch. The orbit controls zoom the hall themselves; a walker looks nearer. */
+  private readonly onZoomWheel = (factor: number, _x: number, _y: number, pinch: boolean): ZoomAnswer => {
+    const furthest = this.walk ? this.walk.zoom <= 1 : this.camera.position.distanceTo(this.controls.target) >= this.controls.maxDistance - 0.01;
+    if (factor < 1 && furthest) return null;
+    if (!this.walk && !pinch) return false;
+    this.zoomBy(1 / factor);
+    return true;
   };
 
   private readonly onPointerUp = (event: PointerEvent) => {
+    this.fingers.delete(event.pointerId);
     const down = this.pointerDown;
     this.pointerDown = null;
     if (this.walk) this.walk.drag = null;
@@ -1337,11 +1569,23 @@ export class HallRenderer {
 
   private readonly onPointerMove = (event: PointerEvent) => {
     const walk = this.walk;
+    const from = this.fingers.get(event.pointerId);
+    if (walk && from && this.fingers.size > 1) {
+      const to = { x: event.clientX, y: event.clientY };
+      const other = [...this.fingers].find(([id]) => id !== event.pointerId)?.[1] ?? to;
+      this.fingers.set(event.pointerId, to);
+      this.zoomBy(Math.max(1, Math.hypot(from.x - other.x, from.y - other.y)) / Math.max(1, Math.hypot(to.x - other.x, to.y - other.y)));
+      // The finger that stays goes on from where it is, and lifting it is no press.
+      walk.drag = null;
+      this.pointerDown = null;
+      return;
+    }
+    if (from) this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (walk?.drag && event.buttons) {
       this.clearHover();
       // Drag to look around, like grabbing the view: drag right to turn left, drag down to look up.
-      walk.yaw += (event.clientX - walk.drag.x) * LOOK_PER_PIXEL;
-      walk.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walk.pitch + (event.clientY - walk.drag.y) * LOOK_PER_PIXEL));
+      walk.yaw += ((event.clientX - walk.drag.x) * LOOK_PER_PIXEL) / walk.zoom;
+      walk.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, walk.pitch + ((event.clientY - walk.drag.y) * LOOK_PER_PIXEL) / walk.zoom));
       walk.drag = { x: event.clientX, y: event.clientY };
       this.requestRender();
       return;

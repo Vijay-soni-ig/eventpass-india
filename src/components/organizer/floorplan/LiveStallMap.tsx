@@ -260,6 +260,7 @@ export function LiveStallMap({ exhibitionId, hall: chosenHall, exhibitionName }:
               view={DEFAULT_VIEW}
               // While the first scans load, every stall stays plain, as on the 2D map.
               heat={pulseWaiting ? "pending" : heat}
+              showPeople={false}
               selectedStallId={null}
               onSelectStall={() => undefined}
               canSelect={() => false}

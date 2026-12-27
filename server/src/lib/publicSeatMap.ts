@@ -16,6 +16,7 @@ export async function publicSeatMap(eventId: string) {
     select: { id: true },
   });
   if (!event) return null;
+  const readAt = Date.now();
   const [activeTypes, all, layout] = await Promise.all([
     prisma.eventTicketType.findMany({ where: { eventId, status: "ACTIVE", seats: { some: {} } }, select: { id: true } }),
     seatMapForEvent(prisma, eventId, new Date()),
@@ -26,10 +27,15 @@ export async function publicSeatMap(eventId: string) {
   const seats = all.filter((seat) => active.has(seat.ticketTypeId));
   const hash = createHash("sha1").update(JSON.stringify(layout));
   for (const { state: _state, ...place } of seats) hash.update(JSON.stringify(place));
-  return { version: hash.digest("base64url"), seats, layout };
+  const version = hash.digest("base64url");
+  // Whoever gets this map hears of changes next. An answer kept from before a sale would free the sold seats on it again.
+  const kept = states.get(eventId);
+  if (!kept || kept.until < readAt + SEAT_STATE_MS) states.set(eventId, { until: readAt + SEAT_STATE_MS, answer: Promise.resolve({ version, states: lettersOf(seats) }) });
+  return { version, seats, layout };
 }
 
 const LETTERS: Record<SeatState, string> = { available: "a", taken: "t", blocked: "b" };
+const lettersOf = (seats: Array<{ state: SeatState }>) => seats.map((seat) => LETTERS[seat.state]).join("");
 
 /** How long one answer serves everyone who is choosing seats for the event. */
 export const SEAT_STATE_MS = 2000;
@@ -40,7 +46,7 @@ export function publicSeatState(eventId: string, now = Date.now()) {
   const known = states.get(eventId);
   if (known && known.until > now) return known.answer;
   for (const [id, { until }] of states) if (until <= now) states.delete(id);
-  const answer = publicSeatMap(eventId).then((map) => map && { version: map.version, states: map.seats.map((seat) => LETTERS[seat.state]).join("") });
+  const answer = publicSeatMap(eventId).then((map) => map && { version: map.version, states: lettersOf(map.seats) });
   states.set(eventId, { until: now + SEAT_STATE_MS, answer });
   // A failed read is not kept for the next visitor.
   answer.catch(() => { if (states.get(eventId)?.answer === answer) states.delete(eventId); });

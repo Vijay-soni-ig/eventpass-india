@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
@@ -12,18 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { resetPasswordSchema, type ResetPasswordForm } from "@/lib/accountSchemas";
 import { api, ApiError } from "@/lib/apiClient";
-import { getStrongPasswordErrors } from "@/lib/passwordRules";
-
-const schema = z
-  .object({
-    password: z.string().superRefine((password, ctx) => {
-      for (const message of getStrongPasswordErrors(password)) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-    }),
-    confirmPassword: z.string(),
-  })
-  .refine((d) => d.password === d.confirmPassword, { message: "Passwords don't match", path: ["confirmPassword"] });
-type FormData = z.infer<typeof schema>;
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
@@ -33,9 +22,9 @@ const ResetPassword = () => {
   const navigate = useNavigate();
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
+  const form = useForm<ResetPasswordForm>({ resolver: zodResolver(resetPasswordSchema), defaultValues: { password: "", confirmPassword: "" } });
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = async (data: ResetPasswordForm) => {
     setError(null);
     try {
       await api.post("/api/auth/reset-password", { token, password: data.password });

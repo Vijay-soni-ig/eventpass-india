@@ -602,7 +602,8 @@ test.describe("Seat selling on the hall map", () => {
     // A file without seats is told, and another one can be chosen.
     const file = dialog.getByLabel("Seating plan to read");
     await file.setInputFiles({ name: "letter.pdf", mimeType: "application/pdf", buffer: seatingPlanPdf([], 0) });
-    await expect(dialog.getByRole("alert")).toContainText("We couldn't find rows of seats on this plan");
+    // The first file also loads the PDF reader, which takes WebKit on a busy test machine more than 5 s.
+    await expect(dialog.getByRole("alert")).toContainText("We couldn't find rows of seats on this plan", { timeout: 30_000 });
     await file.setInputFiles({ name: "hall.pdf", mimeType: "application/pdf", buffer: seatingPlanPdf(["A", "B", "C", "D", "E"], 20) });
     await expect(dialog.getByText("We found 100 seats in 5 rows.")).toBeVisible();
     expect((await hall()).seats, "nothing is made before the organizer says so").toHaveLength(0);

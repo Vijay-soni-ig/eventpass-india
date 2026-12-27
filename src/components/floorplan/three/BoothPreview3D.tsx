@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PublicBoothDesign } from "@/hooks/usePublicExhibitions";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
 import { boothDesignLook } from "./boothDesignLook";
+import { peopleLook, roomLook } from "./lifeColours";
 import { oneStallScene } from "./oneStallPlan";
 import { prefersReducedMotion, useThemeReader } from "./useThemeReader";
 
 const NO_ELEMENTS: ElementLook[] = [];
+const ZOOM_STEP = 1.3;
 const nothing = () => undefined;
 
 export interface BoothPreview3DProps {
@@ -42,13 +44,16 @@ export function BoothPreview3D({ design, name, logoUrl, stall, onLost }: BoothPr
         ...boothDesignLook(design, { name, logoUrl }, theme),
         floor: theme.token("--primary", 0.4),
         raised: true,
+        counter: true,
         selectable: false,
         outline: null,
         label: { title: code ?? name, subtitle: code ? name : null, logoUrl, background: card, foreground: theme.token("--foreground"), accent, aspect: 8 },
       },
     ];
   }, [design, name, logoUrl, code, theme]);
-  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card") }), [theme]);
+  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card"), room: roomLook(theme), people: peopleLook(theme) }), [theme]);
+  const [zoom, setZoom] = useState<{ factor: number; token: number } | null>(null);
+  const zoomBy = (factor: number) => setZoom((last) => ({ factor, token: (last?.token ?? 0) + 1 }));
 
   return (
     <>
@@ -64,13 +69,22 @@ export function BoothPreview3D({ design, name, logoUrl, stall, onLost }: BoothPr
         lookFrom={lookFrom}
         focus={null}
         animate={animate}
+        zoom={zoom}
         onLost={onLost}
         label="3D picture of the stall. What it shows is written below."
       />
-      <Button type="button" size="sm" variant="outline" className="absolute bottom-3 right-3 h-11 md:h-9" onClick={() => setFrontToken((token) => token + 1)}>
-        <RotateCcw className="h-4 w-4 sm:mr-2" aria-hidden="true" />
-        <span className="max-sm:sr-only">Front view</span>
-      </Button>
+      <div role="group" aria-label="Look at the stall" className="absolute bottom-3 right-3 flex gap-1">
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 bg-card md:h-9 md:w-9" aria-label="Zoom out" onClick={() => zoomBy(ZOOM_STEP)}>
+          <ZoomOut className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 bg-card md:h-9 md:w-9" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
+          <ZoomIn className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <Button type="button" size="sm" variant="outline" className="h-11 bg-card md:h-9" onClick={() => setFrontToken((token) => token + 1)}>
+          <RotateCcw className="h-4 w-4 sm:mr-2" aria-hidden="true" />
+          <span className="max-sm:sr-only">Front view</span>
+        </Button>
+      </div>
     </>
   );
 }

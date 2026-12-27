@@ -74,10 +74,10 @@ export default function HallScene({ onSelect, onSelectElement, resetToken, focus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { scene, booths, elements, surround, floor, sky, fontFamily, background } = data;
+  const { scene, booths, elements, surround, floor, sky, fontFamily, background, people, room } = data;
   useEffect(() => {
-    rendererRef.current?.setData({ scene, booths, elements, surround, floor, sky, fontFamily, background });
-  }, [scene, booths, elements, surround, floor, sky, fontFamily, background]);
+    rendererRef.current?.setData({ scene, booths, elements, surround, floor, sky, fontFamily, background, people, room });
+  }, [scene, booths, elements, surround, floor, sky, fontFamily, background, people, room]);
 
   const firstReset = useRef(resetToken);
   useEffect(() => {

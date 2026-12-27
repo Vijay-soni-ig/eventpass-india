@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * The hall map with exhibitors on it, from both sides: visitors finding their way and exhibitors dressing their stall.
@@ -107,6 +107,104 @@ test.describe("A hall with exhibitors", () => {
     await expect.poll(() => coloursIn(page), { timeout: 15_000 }).toBeGreaterThan(20);
     await page.keyboard.press("Escape");
     await expect(map.getByRole("button", { name: "Walk the aisles" })).toBeVisible();
+  });
+
+  test("a visitor zooms the hall with the wheel, two fingers and the keyboard: flat, in 3D and while walking", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(`/event/${boothHall.EVENT_ID}`);
+    const map = page.locator("#hall-map");
+    const flat = map.getByRole("region", { name: /^Floor plan\. / }).or(map.getByLabel(/^Floor plan\. /)).first();
+    await flat.scrollIntoViewIfNeeded();
+    // The wheel only zooms once the page has come to rest.
+    await page.waitForTimeout(600);
+    const middle = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const share = async () => Number((await map.getByText(/^\d+%$/).first().textContent())!.replace("%", ""));
+    const start = await share();
+    const at = await middle(flat);
+    await page.mouse.move(at.x, at.y);
+    const pageTop = () => page.evaluate(() => window.scrollY);
+    const top = await pageTop();
+    await page.mouse.wheel(0, -240);
+    await expect.poll(share).toBeGreaterThan(start);
+    await page.mouse.wheel(0, -240);
+    expect(await pageTop()).toBe(top);
+
+    // The mouse drags the plan, and letting go over a stall does not open it.
+    const left = () => flat.evaluate((el) => el.scrollLeft + el.scrollTop);
+    await expect.poll(left).toBeGreaterThan(0);
+    const before = await left();
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 40, { steps: 4 });
+    await page.mouse.up();
+    expect(await left()).toBeLessThan(before);
+    await expect(map.getByRole("heading", { name: /^Stall / })).toHaveCount(0);
+
+    // Back at the whole plan the wheel belongs to the page again.
+    for (let i = 0; i < 12; i += 1) await page.mouse.wheel(0, 240);
+    await expect.poll(share).toBe(start);
+    // Firefox counts turns less than 1.5 s apart as one, and the first of them zoomed.
+    await page.waitForTimeout(1700);
+    await page.mouse.wheel(0, 240);
+    await expect.poll(pageTop).toBeGreaterThan(top);
+
+    await map.getByRole("button", { name: "3D", exact: true }).click();
+    const hall = page.getByTestId("floor-plan-3d");
+    await expect(hall.locator("canvas")).toBeVisible();
+    const zoom = async () => Number(await hall.locator("[data-zoom]").getAttribute("data-zoom"));
+    /** Two fingers on the picture, moved apart or together. */
+    const pinch = (from: number, to: number) =>
+      hall.locator("canvas").evaluate((canvas, [a, b]) => {
+        const box = canvas.getBoundingClientRect();
+        const finger = (type: string, id: number, away: number) =>
+          canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: id === 11, buttons: 1, bubbles: true, cancelable: true, clientX: box.x + box.width / 2 + (id === 11 ? -away : away), clientY: box.y + box.height / 2 }));
+        // Made-up fingers cannot be captured.
+        canvas.setPointerCapture = () => undefined;
+        canvas.releasePointerCapture = () => undefined;
+        for (const id of [11, 12]) finger("pointerdown", id, a / 2);
+        for (let step = 1; step <= 5; step += 1) for (const id of [11, 12]) finger("pointermove", id, (a + ((b - a) * step) / 5) / 2);
+        for (const id of [11, 12]) finger("pointerup", id, b / 2);
+      }, [from, to]);
+    await hall.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(1500);
+    // A phone held upright gets the whole hall too, without a press on Reset view.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(500);
+    const narrow = await zoom();
+    await map.getByRole("button", { name: "Reset view" }).click();
+    await page.waitForTimeout(1500);
+    expect(await zoom()).toBeCloseTo(narrow, 1);
+    await page.setViewportSize(size);
+    await hall.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(1000);
+    const over = await middle(hall);
+    await page.mouse.move(over.x, over.y);
+    const whole = await zoom();
+    await page.mouse.wheel(0, -360);
+    await expect.poll(zoom).toBeGreaterThan(whole);
+
+    await map.getByRole("button", { name: "Walk the aisles" }).click();
+    await expect(map.getByRole("group", { name: "Walk controls" })).toBeVisible();
+    await expect.poll(zoom).toBe(1);
+    await hall.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(600);
+    const inside = await middle(hall);
+    await page.mouse.move(inside.x, inside.y);
+    await page.mouse.wheel(0, -240);
+    await expect.poll(zoom).toBeGreaterThan(1.2);
+    await page.keyboard.press("0");
+    await expect.poll(zoom).toBe(1);
+    await pinch(60, 180);
+    await expect.poll(zoom).toBeCloseTo(3, 1);
+    await expect(map.getByRole("button", { name: "Stop walking" })).toBeVisible();
+    await pinch(180, 40);
+    await expect.poll(zoom).toBe(1);
+    await map.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(zoom).toBeGreaterThan(1.2);
+    await expect.poll(() => coloursIn(page), { timeout: 15_000 }).toBeGreaterThan(20);
   });
 
   test("a stall's own link shows the stall and its details together, on a computer and a phone, flat and in 3D", async ({ browser, browserName }) => {
