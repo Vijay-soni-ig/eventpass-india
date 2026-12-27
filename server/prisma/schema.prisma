@@ -4604,6 +4604,8 @@ model EventSeat {
   companions          EventSeat[]             @relation("SeatCompanion")
   /// The organizer keeps this seat off sale (broken seat, sound desk, press).
   blocked             Boolean                 @default(false)
+  /// Something is in the way of the stage (a pillar, a rail). Buyers are told before they choose the seat.
+  limitedView         Boolean                 @default(false)
   heldByReservationId String?
   heldByReservation   EventTicketReservation? @relation(fields: [heldByReservationId], references: [id], onDelete: SetNull)
   /// The latest ticket issued for this seat. It only counts while that ticket is ACTIVE or USED.
@@ -4631,6 +4633,22 @@ model EventSeatLayout {
   stageY      Float    @default(20)
   stageWidth  Float    @default(300)
   stageHeight Float    @default(60)
+  /// Visitors can look at the stage from a seat in 3D. Off until the organizer has checked the heights.
+  seatViewEnabled  Boolean @default(false)
+  /// Height of the stage floor above the hall floor, in metres.
+  stageElevation   Float   @default(1)
+  /// The real width of the stage; gives the map its scale. Without it no distance in metres is told.
+  stageWidthMetres Float?
+  /// By section name: { floor: height of its first row, step: rise per row }, in metres.
+  sectionHeights   Json    @default("{}")
+  /// The hall's own seating plan, drawn under the seats on the organizer's map only.
+  planUrl     String?
+  planX       Float    @default(0)
+  planY       Float    @default(0)
+  planWidth   Float    @default(1000)
+  /// Width divided by height of the picture.
+  planAspect  Float    @default(1)
+  planOpacity Int      @default(60)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

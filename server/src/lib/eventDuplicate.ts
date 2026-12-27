@@ -1,4 +1,6 @@
+import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
+import { copyHallInTx } from "./eventSeats";
 
 /** What copyEventInTx reads from the source event. */
 export const EVENT_COPY_INCLUDE = {
@@ -11,7 +13,7 @@ export const EVENT_COPY_INCLUDE = {
 export type EventToCopy = Prisma.EventGetPayload<{ include: typeof EVENT_COPY_INCLUDE }>;
 
 /**
- * Copies a standalone event as a DRAFT in the same organizer: page content, settings, modules and ticket types
+ * Copies a standalone event as a DRAFT in the same organizer: page content, settings, modules, the hall with its seats, and ticket types
  * (sold and held numbers start at zero, since those live in tickets, orders and reservations, none of which are
  * copied). Not copied: registrations, orders, tickets, promo codes, participants, sponsors, speakers, sessions,
  * leads, analytics, slug.
@@ -57,6 +59,10 @@ export async function copyEventInTx(
       seoDescription: source.seoDescription,
       seoImageUrl: source.seoImageUrl,
       refundPolicy: source.refundPolicy,
+      refundCutoffHours: source.refundCutoffHours,
+      ageLimit: source.ageLimit,
+      transitInfo: source.transitInfo,
+      parkingInfo: source.parkingInfo,
       terms: source.terms,
       ticketProcessingFeePaidBy: source.ticketProcessingFeePaidBy,
       stallProcessingFeePaidBy: source.stallProcessingFeePaidBy,
@@ -68,8 +74,10 @@ export async function copyEventInTx(
     });
   }
   if (source.ticketTypes.length > 0) {
+    const typeIds = new Map(source.ticketTypes.map((t) => [t.id, randomUUID()]));
     await tx.eventTicketType.createMany({
       data: source.ticketTypes.map((t) => ({
+        id: typeIds.get(t.id)!,
         eventId: created.id,
         name: t.name,
         description: t.description,
@@ -86,6 +94,8 @@ export async function copyEventInTx(
         sortOrder: t.sortOrder,
       })),
     });
+    // Without its seats a seated ticket type would sell as a plain one, with nobody choosing a seat.
+    await copyHallInTx(tx, source.id, created.id, typeIds);
   }
   return created;
 }

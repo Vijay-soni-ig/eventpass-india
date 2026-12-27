@@ -124,7 +124,7 @@ const Header = () => {
               <Building2 className="w-3 h-3" />
               For organizers
             </Link>
-            <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)]">
+            <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)] dark:text-background">
               List your event
             </Link>
           </div>
@@ -211,7 +211,7 @@ const Header = () => {
                 className={cn(
                   "px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                   EVENT_PATH.test(location.pathname)
-                    ? "text-primary bg-primary/5"
+                    ? "text-primary bg-primary/5 dark:text-info-ink"
                     : "text-foreground/70 hover:text-foreground hover:bg-muted"
                 )}
               >

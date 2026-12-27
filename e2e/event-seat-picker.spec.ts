@@ -277,4 +277,97 @@ test.describe("Seat selling on the hall map", () => {
     await page.goto(`/organizer/events/${eventId}/edit`);
     await expect(page.getByLabel("Stop refund requests before the event (hours)")).toHaveValue("48");
   });
+
+  test("an organizer lays the hall over its seating plan, and a visitor sees the view from the seat but never the plan", async ({ page, request, browser }, testInfo) => {
+    test.setTimeout(180_000);
+    const organizer = await signup(request, "plan-org", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Seat View ${Date.now()}`, city: "Ahmedabad", venue: "E2E Theatre", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const eventId = (await created.json()).event.id as string;
+    const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId, name: "E2E Circle", price: 0, capacity: 12, maxPerOrder: 4 } });
+    expect(ticket.status(), await ticket.text()).toBe(201);
+    const ticketId = (await ticket.json()).ticket.id as string;
+    const seats = await request.post(`/api/organizer/event-tickets/${ticketId}/seats/generate`, { headers, data: { section: "Balcony", rows: [{ row: "A", count: 6 }, { row: "B", count: 6 }] } });
+    expect(seats.status(), await seats.text()).toBe(201);
+    expect((await request.post(`/api/events/${eventId}/publish`, { headers, data: {} })).status()).toBe(200);
+    const hall = async () => (await (await request.get(`/api/organizer/event-tickets/seat-map?eventId=${eventId}`, { headers })).json()) as {
+      layout: { stageX: number; seatViewEnabled: boolean; stageWidthMetres: number | null; sectionHeights: Record<string, { floor: number }>; plan: { url: string; aspect: number } | null };
+    };
+
+    // --- Organizer: plan under the seats, exact steps, a limited seat, heights, switch on ------------
+    await signIn(page, organizer.token);
+    await page.goto(`/organizer/events/${eventId}/tickets`);
+    const editor = page.getByRole("group", { name: "Hall map editor" });
+    await expect(editor).toBeVisible();
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 300;
+      canvas.height = 200;
+      canvas.getContext("2d")!.fillRect(20, 20, 100, 40);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    const file = page.getByLabel("Seating plan file");
+    await file.setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: Buffer.from("not a picture") });
+    await expect(page.getByText("That file isn't a picture we can read.")).toBeVisible();
+    await file.setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+    await expect(page.getByText("The plan is now under your seats.")).toBeVisible();
+    await expect(editor.locator("image")).toHaveCount(1);
+    expect((await hall()).layout.plan?.aspect).toBe(1.5);
+
+    const before = (await hall()).layout.stageX;
+    await page.getByRole("button", { name: "Move the stage right" }).click();
+    await expect.poll(async () => (await hall()).layout.stageX).toBe(before + 10);
+
+    await page.getByRole("radio", { name: "Mark a limited view" }).click();
+    await editor.getByRole("button", { name: "E2E Circle, Balcony, row B, seat 1, on sale" }).click();
+    await expect(editor.getByRole("button", { name: "E2E Circle, Balcony, row B, seat 1, on sale, limited view" })).toBeVisible();
+
+    const stageWidth = page.getByLabel("Stage width (metres), if you know it");
+    await stageWidth.fill("wide");
+    await page.getByRole("button", { name: "Save heights" }).click();
+    await expect(page.getByText("Stage width must be a number from 2 to 100.")).toBeVisible();
+    await stageWidth.fill("12");
+    await page.getByRole("switch", { name: "Show buyers the view from their seat" }).click();
+    await expect(page.getByText("Buyers can now see the view from their seat.")).toBeVisible();
+    const saved = (await hall()).layout;
+    expect(saved.seatViewEnabled).toBe(true);
+    expect(saved.stageWidthMetres).toBe(12);
+    expect(saved.sectionHeights.Balcony.floor).toBe(4);
+
+    // The organizer's drawing stays with the organizer.
+    const publicMap = await (await request.get(`/api/public/events/${eventId}/seats`)).text();
+    expect(publicMap).not.toContain("seating-plans");
+
+    // --- Visitor: told about the limited seat, and looks from it before paying ----------------------
+    const visitor = await signup(request, "plan-visitor", "visitor");
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      const buyer = await context.newPage();
+      await signIn(buyer, visitor.token);
+      await buyer.goto(`/event/${eventId}/tickets`);
+      const map = buyer.getByRole("group", { name: /Hall map/ });
+      await expect(map).toBeVisible();
+      await expect(buyer.getByRole("button", { name: /See the view/ })).toHaveCount(0);
+      await map.getByRole("button", { name: "Balcony, row B, seat 1, limited view, available" }).click();
+      await expect(buyer.getByText(/Limited view of the stage from Balcony B1/)).toBeVisible();
+      const open = buyer.getByRole("button", { name: "See the view from this seat" });
+      await open.focus();
+      await buyer.keyboard.press("Enter");
+      const dialog = buyer.getByRole("dialog", { name: "View from Balcony, row B, seat 1" });
+      await expect(dialog).toBeVisible();
+      // The view in words is there with or without 3D graphics.
+      await expect(dialog.getByText("Row 2 of 2 in Balcony, counted from the stage.")).toBeVisible();
+      await expect(dialog.getByText(/m from the stage\.$/)).toBeVisible();
+      await expect(dialog.getByText("The organizer marked this seat as having a limited view.")).toBeVisible();
+      await buyer.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(open).toBeFocused();
+    } finally {
+      await context.close();
+    }
+  });
 });

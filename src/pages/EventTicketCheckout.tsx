@@ -29,6 +29,7 @@ import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
 import { ApproxPrice } from "@/components/ui/approx-price";
+import ChosenSeats from "@/components/events/ChosenSeats";
 import SeatPicker from "@/components/events/SeatPicker";
 import { seatMapKey } from "@/hooks/usePublicSeats";
 import { basketFromParam, clampBasket, initialBasket, maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
@@ -425,7 +426,7 @@ export default function EventTicketCheckout() {
           </nav>
           <Card>
             <CardHeader>
-              <CardTitle className="text-2xl">{step === "details" ? "Your details" : step === "payment" ? "Payment" : "Get your tickets"}</CardTitle>
+              <CardTitle as="h1" className="text-2xl">{step === "details" ? "Your details" : step === "payment" ? "Payment" : "Get your tickets"}</CardTitle>
               <p className="text-sm text-muted-foreground">{data.event.title}</p>
               {data.event.refundCutoffHours !== null && data.event.refundCutoffHours !== undefined && <p className="text-xs text-muted-foreground">{data.event.refundCutoffHours === 0 ? "Refund requests are accepted until the event starts." : `Refund requests close ${data.event.refundCutoffHours} hour${data.event.refundCutoffHours === 1 ? "" : "s"} before the event starts.`}</p>}
             </CardHeader>
@@ -548,14 +549,17 @@ export default function EventTicketCheckout() {
             </CardContent>
           </Card>
         </div>
-        <aside><Card className="sticky top-24"><CardHeader><CardTitle>Order summary</CardTitle></CardHeader><CardContent className="space-y-4">
+        <aside><Card className="sticky top-24"><CardHeader><CardTitle as="h2">Order summary</CardTitle></CardHeader><CardContent className="space-y-4">
           {data.event.coverImageUrl && <img src={data.event.coverImageUrl} alt="" className="w-full h-32 rounded-lg object-cover"/>}
           <div className="space-y-2">
             {basketLines.length === 0
               ? <p className="text-sm text-muted-foreground">No tickets chosen yet</p>
               : basketLines.map((line) => {
                 const lineTotal = Number(line.ticket.price) * line.quantity;
-                return <div key={line.ticket.id} className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.ticket.name} × {line.quantity}</span><span className="whitespace-nowrap">₹{lineTotal.toLocaleString("en-IN")}<ApproxPrice inr={lineTotal} /></span></div>;
+                return <div key={line.ticket.id} className="space-y-1">
+                  <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.ticket.name} × {line.quantity}</span><span className="whitespace-nowrap">₹{lineTotal.toLocaleString("en-IN")}<ApproxPrice inr={lineTotal} /></span></div>
+                  {line.ticket.seated && step !== "confirmed" && <ChosenSeats eventId={data.event.id} seatIds={seatChoices[line.ticket.id] ?? []} />}
+                </div>;
               })}
             {pricingReady && attendeePaysPlatformFee && (pricingBreakdown?.platformFeeAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Platform fee</span><span>₹{pricingBreakdown!.platformFeeAmount.toLocaleString("en-IN")}</span></div>}
             {pricingReady && !payingDirect && pricingBreakdown?.processingFeePaidBy === "buyer" && pricingBreakdown.gatewayFeeAmount > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Payment processing fee</span><span>₹{pricingBreakdown.gatewayFeeAmount.toLocaleString("en-IN")}</span></div>}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
-import type { MapSeat, SeatLayout } from "@/lib/seatMap";
+import type { MapSeat, SeatingPlan, SeatLayout } from "@/lib/seatMap";
 import { DEFAULT_SEAT_LAYOUT } from "@/lib/seatMap";
 
 export interface SeatHolder { seatId: string; ticketId: string; attendeeName: string; ticketCode: string; status: string }
@@ -16,7 +16,7 @@ export function useOrganizerSeatMap(eventId: string, enabled = true) {
     queryFn: () => api.get<Partial<OrganizerSeatMap>>(`/api/organizer/event-tickets/seat-map?eventId=${eventId}`).then((r): OrganizerSeatMap => ({
       seats: r.seats ?? [],
       holders: r.holders ?? [],
-      layout: r.layout ?? DEFAULT_SEAT_LAYOUT,
+      layout: { ...DEFAULT_SEAT_LAYOUT, ...r.layout },
       ticketTypes: r.ticketTypes ?? [],
     })),
     enabled,
@@ -64,12 +64,44 @@ export function useMoveTicketSeat(eventId: string) {
     api.post<{ ticketId: string; seatLabel: string }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/move`, body));
 }
 
+export interface ShiftSectionInput {
+  ticketTypeId: string;
+  section: string;
+  dx?: number;
+  dy?: number;
+  /** Degrees clockwise. */
+  rotate?: number;
+  /** 1.05 is a twentieth larger. */
+  scale?: number;
+}
+
 export function useShiftSection(eventId: string) {
-  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; section: string; dx: number; dy: number }) =>
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: ShiftSectionInput) =>
     api.post<{ moved: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/shift`, body));
 }
 
-export function useSaveStage(eventId: string) {
-  return useSeatMutation(eventId, (layout: SeatLayout) =>
-    api.put<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-layout`, { eventId, ...layout }));
+export type SaveHallInput = Partial<Omit<SeatLayout, "plan">> & { plan?: Partial<Pick<SeatingPlan, "x" | "y" | "width" | "opacity">> };
+
+/** Saves only the parts given, so two people working on one hall keep each other's changes. */
+export function useSaveHall(eventId: string) {
+  return useSeatMutation(eventId, (changes: SaveHallInput) =>
+    api.put<{ layout: SeatLayout }>("/api/organizer/event-tickets/seat-layout", { eventId, ...changes }));
+}
+
+export function useLimitedView(eventId: string) {
+  return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; seatIds: string[]; limitedView: boolean }) =>
+    api.post<{ updated: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/limited-view`, body));
+}
+
+export function useUploadSeatingPlan(eventId: string) {
+  return useSeatMutation(eventId, ({ file, aspect }: { file: File; aspect: number }) => {
+    const body = new FormData();
+    body.append("aspect", String(aspect));
+    body.append("plan", file);
+    return api.post<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-plan?eventId=${eventId}`, body);
+  });
+}
+
+export function useRemoveSeatingPlan(eventId: string) {
+  return useSeatMutation(eventId, (_: void) => api.delete<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-plan?eventId=${eventId}`));
 }

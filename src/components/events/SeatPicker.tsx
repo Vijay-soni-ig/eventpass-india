@@ -1,9 +1,12 @@
-import { useMemo, useState } from "react";
-import { Accessibility, List, Map as MapIcon } from "lucide-react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Accessibility, Eye, EyeOff, List, Map as MapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePublicSeats } from "@/hooks/usePublicSeats";
-import { findSeatsTogether, groupSeats, placeSeats, seatAriaLabel, toggleSeatWithCompanion, type PlacedSeat } from "@/lib/seatMap";
+import { describeChoice, findSeatsTogether, groupSeats, placeSeats, seatAriaLabel, toggleSeatWithCompanion, type PlacedSeat } from "@/lib/seatMap";
 import SeatCanvas from "@/components/events/SeatCanvas";
+import { LoadBoundary } from "@/components/LoadBoundary";
+
+const SeatViewDialog = lazy(() => import("@/components/events/SeatViewDialog"));
 
 const MAX_QUICK_COUNT = 10;
 
@@ -34,6 +37,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLab
   const [mode, setMode] = useState<"map" | "list">("map");
   const [want, setWant] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  const [viewing, setViewing] = useState(false);
   const typeSeats = useMemo(() => (data?.seats ?? []).filter((seat) => seat.ticketTypeId === ticketTypeId), [data, ticketTypeId]);
   // The map shows the whole hall so the visitor sees where the stage and other sections are; only this type can be picked.
   const placed = useMemo(() => placeSeats(data?.seats ?? [], data?.layout), [data]);
@@ -44,6 +48,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLab
   if (isError) return <p role="alert" className="px-4 pb-4 text-sm text-destructive">We couldn't load the seats. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></p>;
   if (sections.length === 0) return <p className="px-4 pb-4 text-sm text-muted-foreground">No seats are on sale right now.</p>;
 
+  const limited = typeSeats.filter((seat) => seat.limitedView && selected.includes(seat.id)).map((seat) => seat.id);
   const limit = want === null ? max : Math.min(want, max);
   const countChoices = Array.from({ length: Math.min(max, MAX_QUICK_COUNT) }, (_, index) => index + 1);
 
@@ -102,6 +107,17 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLab
           {selected.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => { setNotice(""); onChange([]); }}>Clear my seats</Button>}
         </div>
       )}
+      {selected.length > 0 && data?.layout.seatViewEnabled && (
+        <Button type="button" variant="outline" onClick={() => setViewing(true)}><Eye className="mr-2 h-4 w-4" aria-hidden="true" />See the view from {selected.length === 1 ? "this seat" : "these seats"}</Button>
+      )}
+      {viewing && data && selected.length > 0 && (
+        <LoadBoundary fallback={<p role="alert" className="text-sm text-destructive">The view couldn't be loaded. Check your connection and reload the page.</p>}>
+          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading the view...</p>}>
+            <SeatViewDialog seats={placed} layout={data.layout} seatIds={selected} onClose={() => setViewing(false)} />
+          </Suspense>
+        </LoadBoundary>
+      )}
+      {limited.length > 0 && <p role="status" className="flex items-start gap-2 text-sm font-medium text-warning-ink"><EyeOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />Limited view of the stage from {describeChoice(typeSeats, limited)}. Choose another seat if that matters to you.</p>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
 
       {mode === "map" ? (
@@ -140,6 +156,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLab
                         >
                           {seat.number}
                           {seat.accessible && <Accessibility className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-background text-primary" aria-hidden="true" />}
+                          {seat.limitedView && <EyeOff className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-background text-warning-ink" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -156,6 +173,7 @@ export default function SeatPicker({ eventId, ticketTypeId, ticketName, priceLab
         <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-primary" aria-hidden="true" />Your choice</li>
         <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-muted" aria-hidden="true" />Taken</li>
         <li className="flex items-center gap-1.5"><Accessibility className="h-3.5 w-3.5" aria-hidden="true" />Wheelchair accessible</li>
+        {typeSeats.some((seat) => seat.limitedView) && <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-warning" aria-hidden="true" />Limited view of the stage</li>}
         {typeSeats.some((seat) => seat.companionOf) && <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-success" aria-hidden="true" />Companion seat, sold with the wheelchair seat beside it</li>}
       </ul>
     </div>
