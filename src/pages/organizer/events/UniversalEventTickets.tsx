@@ -12,7 +12,9 @@ import { Label } from "@/components/ui/label";
 import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import EventTicketTypeDialog from "@/components/events/EventTicketTypeDialog";
+import { useOrganizerSeatMap } from "@/hooks/useEventSeats";
 import SeatLayoutCard from "@/components/events/SeatLayoutCard";
+import { SaveHallButton, UseSavedHall } from "@/components/events/SavedHalls";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
 import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
@@ -266,6 +268,8 @@ export default function UniversalEventTickets() {
         </div>
       )}
 
+      {canEdit && ticketsQuery.isSuccess && archivedCount === tickets.length && <UseSavedHall eventId={event.id} tickets={tickets} />}
+      {ticketingEnabled && closed && <SaveHallAfterwards eventId={event.id} />}
       {ticketingEnabled && tickets.length > 0 && canEdit && <SeatLayoutCard eventId={event.id} tickets={tickets} />}
       {ticketingEnabled && tickets.length > 0 && <EventPromoCodes eventId={event.id} canEdit={canEdit} />}
       {ticketingEnabled && tickets.length > 0 && <EventGroupDiscounts eventId={event.id} canEdit={canEdit} />}
@@ -290,5 +294,17 @@ export default function UniversalEventTickets() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/** The hall of an event that is over can't be changed any more, but it can still be kept for the next one. */
+function SaveHallAfterwards({ eventId }: { eventId: string }) {
+  const { data } = useOrganizerSeatMap(eventId);
+  if (!data || data.seats.length === 0) return null;
+  return (
+    <section aria-labelledby="keep-hall" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
+      <div className="min-w-0"><h2 id="keep-hall" className="font-semibold">Keep the hall</h2><p className="text-sm text-muted-foreground">Save its {data.seats.length.toLocaleString("en-IN")} seats, stage and view to use them for your next event.</p></div>
+      <SaveHallButton eventId={eventId} />
+    </section>
   );
 }

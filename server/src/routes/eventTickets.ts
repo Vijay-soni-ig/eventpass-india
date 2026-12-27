@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import type { Prisma, User } from "@prisma/client";
-import path from "path";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
@@ -12,6 +11,7 @@ import { countSeatsOfType, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT
 import { eventTicketMutationRateLimit, seatMapMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
 import { fileUrl, handleUpload, uploadSeatingPlan, uploadSeatPhoto } from "../middleware/upload";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
+import { deleteUnusedSeatingPlan, deleteUnusedSeatPhoto, SEATING_PLANS, SEAT_PHOTOS } from "../lib/hallFiles";
 import { countSaleAlertsWaiting } from "../lib/saleAlerts";
 
 const router = Router();
@@ -49,7 +49,7 @@ const listQuery = z.object({
   status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]).optional(),
 });
 
-type TicketEvent = {
+export type TicketEvent = {
   id: string;
   organizerId: string;
   status: string;
@@ -68,7 +68,7 @@ type TicketEventAccessResult<T> =
  * changes; the ticket-type lock serializes status, price, limits and capacity
  * changes with reservation creation.
  */
-async function withTicketEventAccess<T>(
+export async function withTicketEventAccess<T>(
   eventId: string,
   user: User,
   work: (tx: Prisma.TransactionClient, event: TicketEvent) => Promise<T>,
@@ -101,8 +101,8 @@ async function withTicketEventAccess<T>(
   });
 }
 
-const CLOSED_EVENT_STATUSES = ["CANCELLED", "COMPLETED"];
-const CLOSED_EVENT_MESSAGE = "This event is cancelled or completed, so its tickets can no longer be changed";
+export const CLOSED_EVENT_STATUSES = ["CANCELLED", "COMPLETED"];
+export const CLOSED_EVENT_MESSAGE = "This event is cancelled or completed, so its tickets can no longer be changed";
 
 /** Tickets refunded one by one: their order stays PAID, but they are no longer sold. */
 function countRefundedSingly(tx: Prisma.TransactionClient, ticketTypeId: string) {
@@ -238,16 +238,6 @@ router.put("/seat-layout", seatMapMutationRateLimit, async (req, res) => {
 });
 
 const seatPlanQuery = z.object({ eventId: z.string().uuid() });
-const SEATING_PLANS = "seating-plans";
-
-/** Removes a plan's file unless a copy of the event still shows the same picture. */
-async function deleteUnusedSeatingPlan(url: string) {
-  if ((await prisma.eventSeatLayout.count({ where: { planUrl: url } })) > 0) return;
-  // The database already says the plan is gone; a file left behind must not turn that into an error.
-  await deleteStoredFile(privateStoredFileReference(SEATING_PLANS, path.posix.basename(url)))
-    .catch((error) => console.error("Seating plan file could not be deleted:", error));
-}
-
 /** Answers the request itself when this person may not change this event's hall. Runs before any file is stored. */
 async function requireSeatPlanAccess(req: Request, res: Response, next: NextFunction) {
   try {
@@ -313,20 +303,12 @@ router.delete("/seat-plan", seatMapMutationRateLimit, requireSeatPlanAccess, asy
   return res.json({ layout: saved.layout });
 });
 
-const SEAT_PHOTOS = "seat-photos";
 const MAX_SEAT_PHOTOS = 30;
 const photoFields = z.object({
   section: z.string().trim().min(1, "Choose the section the photo was taken from").max(40),
   row: z.string().trim().max(8).transform((row) => row || null).nullable().default(null),
   aspect: z.coerce.number().finite().min(0.3, "This photo is too long and narrow").max(4, "This photo is too long and narrow"),
 });
-
-/** Removes a photo's file unless a copy of the event still shows it. */
-async function deleteUnusedSeatPhoto(url: string) {
-  if ((await prisma.eventSeatLayout.count({ where: { photos: { array_contains: [{ url }] } } })) > 0) return;
-  await deleteStoredFile(privateStoredFileReference(SEAT_PHOTOS, path.posix.basename(url)))
-    .catch((error) => console.error("Seat photo file could not be deleted:", error));
-}
 
 /** Changes the list of photos while the Event row is locked. */
 async function changeSeatPhotos(req: Request, eventId: string, change: (photos: SeatPhoto[], tx: Prisma.TransactionClient) => Promise<{ photos: SeatPhoto[] } | { kind: "full" | "no_such_seat" | "not_found" }>) {
@@ -735,7 +717,7 @@ async function runSeatChange<T>(
 }
 
 /** Capacity of a seated ticket type is its seats that are not blocked. */
-async function syncSeatCapacity(tx: Prisma.TransactionClient, ticketTypeId: string, maxPerOrder: number) {
+export async function syncSeatCapacity(tx: Prisma.TransactionClient, ticketTypeId: string, maxPerOrder: number) {
   const open = await tx.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId, blocked: false } });
   if (open > 0) await tx.eventTicketType.update({ where: { id: ticketTypeId }, data: { capacity: open, maxPerOrder: Math.min(maxPerOrder, open) } });
   return open;

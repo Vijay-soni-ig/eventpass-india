@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PlaceTools, SeatingPlanTools, SeatViewSettings } from "@/components/events/HallTools";
 import { HallObstacles } from "@/components/events/HallObstacles";
+import { SaveHallButton, UseSavedHall } from "@/components/events/SavedHalls";
 import { SeatPhotos } from "@/components/events/SeatPhotos";
 import SeatCanvas from "@/components/events/SeatCanvas";
 import { LoadBoundary } from "@/components/LoadBoundary";
@@ -320,6 +321,13 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
             </LoadBoundary>
           )}
 
+          {total > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+              <SaveHallButton eventId={eventId} />
+              <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">Keep the seats, stage and view under a name and use them for your next event in this hall.</p>
+            </div>
+          )}
+
           <ul className="flex flex-wrap gap-2">
             {active.filter((ticket) => placed.some((seat) => seat.ticketTypeId === ticket.id)).map((ticket) => {
               const typeSold = placed.some((seat) => seat.ticketTypeId === ticket.id && seat.state === "taken");
@@ -336,6 +344,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
         </div>
       )}
 
+      {data && total === 0 && <UseSavedHall eventId={eventId} tickets={tickets} />}
       {data && total === 0 && (
         <details className="rounded-md border p-3">
           <summary className="cursor-pointer text-sm font-medium">Set up seats (only if you sell by seat)</summary>

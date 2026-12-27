@@ -1,3 +1,4 @@
+import { ticketSeat } from "./ticketSeat";
 import { prisma } from "./prisma";
 import { ticketShowsQr } from "./eventDays";
 import { buildQrPayload } from "./eventTicketIssuance";
@@ -91,6 +92,7 @@ export async function loadTicketPdfInput(ticketId: string, userId?: string): Pro
     description: row.eventDescription,
     mapsUrl: place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}` : null,
   };
+  input.seat = row.seatLabel ? await ticketSeat(ticketId) : null;
   return { status: row.status, input, attendeeEmail: row.attendeeEmail, lastDay: row.visitDate ?? row.eventEndDate ?? row.eventStartDate, timezone: row.timezone };
 }
 

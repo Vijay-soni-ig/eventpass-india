@@ -236,7 +236,7 @@ export const DEFAULT_LAYOUT: SeatLayoutView = {
   obstacles: [], photos: [],
 };
 
-function layoutView(row: EventSeatLayout): SeatLayoutView {
+export function layoutView(row: EventSeatLayout): SeatLayoutView {
   return {
     stageLabel: row.stageLabel, stageX: row.stageX, stageY: row.stageY, stageWidth: row.stageWidth, stageHeight: row.stageHeight,
     seatViewEnabled: row.seatViewEnabled, stageElevation: row.stageElevation, stageWidthMetres: row.stageWidthMetres,

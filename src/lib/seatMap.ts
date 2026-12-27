@@ -353,6 +353,15 @@ export function sectionBoxes(placed: PlacedSeat[]): SectionBox[] {
   return [...boxes.values()];
 }
 
+/** The top of the seats under each section's name, which on a curved row is lower than the ends of the row. */
+export function sectionNameTops(placed: PlacedSeat[], boxes: SectionBox[]): Map<string, number> {
+  return new Map(boxes.map((box) => {
+    const middle = (box.minX + box.maxX) / 2;
+    const under = placed.filter((seat) => seat.section === box.section && seat.ticketTypeId === box.ticketTypeId && Math.abs(seat.px - middle) < 70);
+    return [box.key, under.reduce((top, seat) => Math.min(top, seat.py - 16), under.length > 0 ? Infinity : box.minY)];
+  }));
+}
+
 /**
  * Adds or removes one seat, keeping wheelchair seats and their companion seats together. Choosing a wheelchair seat
  * also takes the free companion seat beside it when there is room; taking the wheelchair seat off takes its companion

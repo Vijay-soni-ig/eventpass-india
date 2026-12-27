@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveAssetUrl } from "@/lib/utils";
-import { fitView, mapBounds, sectionBoxes, zoomAt, type PlacedSeat, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
+import { fitView, mapBounds, sectionBoxes, sectionNameTops, zoomAt, type PlacedSeat, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
 
 /** What the owner of the canvas can do with the map when it is an editor. */
 export interface SeatCanvasEditing {
@@ -118,12 +118,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
     return groups;
   }, [seats]);
 
-  /** The top of the seats under each section's name, which on a curved row is lower than the ends of the row. */
-  const nameTops = useMemo(() => new Map(boxes.map((box) => {
-    const middle = (box.minX + box.maxX) / 2;
-    const under = (seatsBySection.get(box.key) ?? []).filter((seat) => Math.abs(seat.px - middle) < 70);
-    return [box.key, under.reduce((top, seat) => Math.min(top, seat.py - 16), under.length > 0 ? Infinity : box.minY)];
-  })), [boxes, seatsBySection]);
+  const nameTops = useMemo(() => sectionNameTops(seats, boxes), [seats, boxes]);
 
   // One stop for the Tab key; the arrow keys go from seat to seat. A hall can have thousands.
   const [visited, setVisited] = useState<string | null>(null);
