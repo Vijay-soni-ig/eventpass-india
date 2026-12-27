@@ -345,14 +345,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-    # Keep the linked-checkout flags isolated to this dedicated job. The
-    # default Browser E2E job must continue proving the legacy fallback.
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/eventpass_test
       JWT_SECRET: ci-test-secret
       PORT: 4000
-      PAYMENT_PROVIDER: mock
-      E2E_LINKED_EXHIBITION_CHECKOUT_ENABLED: "true"
 
     steps:
       - name: Checkout
@@ -389,7 +385,7 @@ jobs:
       - name: Seed deterministic E2E event
         run: node e2e/seed-universal-event.cjs
 
-      # Keep this isolated lifecycle runner on the same patched Playwright release.
+      # Keep this runner on the same Playwright release.
       - name: Install Playwright test runner
         run: npm install --no-save @playwright/test@1.55.1
 
@@ -398,7 +394,7 @@ jobs:
         # "playwright install-deps" fail instantly three times in a row. Make every apt call wait for the lock.
         run: echo 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
 
-      - name: Install Browser dependencies (retry transient Ubuntu mirror failures)
+      - name: Install browser dependencies (retry transient Ubuntu mirror failures)
         run: |
           for attempt in 1 2 3; do
             echo "Browser system-dependency install attempt $attempt/3"
@@ -413,7 +409,7 @@ jobs:
             sleep 20
           done
 
-      - name: Install Browser browser (retry download failures)
+      - name: Install browser (retry download failures)
         run: |
           for attempt in 1 2 3; do
             echo "Browser browser install attempt $attempt/3"
