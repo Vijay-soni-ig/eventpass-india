@@ -10,7 +10,7 @@ import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
 
 /**
  * Pick tickets on the event page: how many of each type, a running total with the group discount, then on
- * to checkout with the choice. Seated types and anything not on sale are shown but picked at checkout.
+ * to checkout with the choice. Seated types are chosen on the hall map of the checkout; anything not on sale is only shown.
  */
 export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnSale, basket, onChange, summaryClassName }: {
   eventId: string;
@@ -55,7 +55,7 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
                     <Button variant="outline" size="icon" aria-label="More tickets" aria-describedby={`picker-ticket-${ticket.id}`} onClick={() => setCount(ticket, count + 1)} disabled={count >= max}><Plus className="h-4 w-4" /></Button>
                   </div>
                 )}
-                {seated && !ticket.soldOut && !notOnSale && <Link to={`/event/${eventId}/tickets`} className="text-sm font-medium text-primary underline underline-offset-4">Choose seats at checkout</Link>}
+                {seated && !ticket.soldOut && !notOnSale && <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-0"><Link to={`/event/${eventId}/tickets`} aria-describedby={`picker-ticket-${ticket.id}`}>Choose seats</Link></Button>}
               </div>
               {pickable && <p className="mt-3 text-xs text-muted-foreground">Maximum {max} per order</p>}
               {ticket.soldOut && !notOnSale && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${eventId}`} />}

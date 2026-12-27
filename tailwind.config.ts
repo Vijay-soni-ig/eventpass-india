@@ -80,6 +80,14 @@ export default {
         "destructive-ink": "hsl(var(--destructive-ink))",
         info: "hsl(var(--info))",
         "info-ink": "hsl(var(--info-ink))",
+        tier: {
+          1: "hsl(var(--tier-1) / <alpha-value>)",
+          2: "hsl(var(--tier-2) / <alpha-value>)",
+          3: "hsl(var(--tier-3) / <alpha-value>)",
+          4: "hsl(var(--tier-4) / <alpha-value>)",
+          5: "hsl(var(--tier-5) / <alpha-value>)",
+          6: "hsl(var(--tier-6) / <alpha-value>)",
+        },
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",

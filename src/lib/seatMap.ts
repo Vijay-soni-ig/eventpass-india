@@ -47,10 +47,13 @@ export function seatAriaLabel(seat: MapSeat, selected: boolean): string {
   return `${seat.section}, row ${seat.row}, seat ${seat.number}${seat.accessible ? ", accessible" : ""}${seat.companionOf ? ", companion seat" : ""}${seat.limitedView ? ", limited view" : ""}, ${status}`;
 }
 
+/** "Stalls B12", or "Stalls B1-2" where the row's own name ends in a number. */
+export const shortSeat = (seat: Pick<MapSeat, "section" | "row" | "number">) => `${seat.section} ${seat.row}${/\d$/.test(seat.row) ? "-" : ""}${seat.number}`;
+
 /** "Row A seats 1, 2 and 3" style summary of chosen seats, in map order. */
 export function describeChoice(seats: MapSeat[], selected: string[]): string {
   const chosen = seats.filter((seat) => selected.includes(seat.id));
-  return chosen.map((seat) => `${seat.section} ${seat.row}${seat.number}`).join(", ");
+  return chosen.map(shortSeat).join(", ");
 }
 
 /** "A:10, B:10, C:12" into rows of seats. Row names are up to 8 characters; each row holds 1 to 200 seats. */
@@ -69,52 +72,159 @@ export function parseRowSpecs(text: string): { rows: Array<{ row: string; count:
   return { rows, error: null };
 }
 
+export interface MapPoint { x: number; y: number }
+
+export const stageMiddle = (stage: StagePlace): MapPoint => ({ x: stage.stageX + stage.stageWidth / 2, y: stage.stageY + stage.stageHeight / 2 });
+
 /**
- * Picks `count` seats side by side for a group. Looks for the nearest row to the front (rows are in map order, the
- * first row is nearest the stage), an unbroken run of available seats with no gap in seat positions, and within a
- * row the run closest to the middle. Seats with a limited view are only picked when no clear run is left. Returns an
- * empty list when no row has a long enough run.
+ * The best `count` seats together for a buyer. When seats were already chosen (or lost to someone else) these are looked for
+ * around them and at the same price first; otherwise as near the stage as there is room.
  */
-export function findSeatsTogether(seats: MapSeat[], count: number): string[] {
-  if (count < 1) return [];
-  if (seats.some((seat) => seat.limitedView)) {
-    const clear = runOfSeats(seats.map((seat) => (seat.limitedView && seat.state === "available" ? { ...seat, state: "blocked" as const } : seat)), count);
-    if (clear.length > 0) return clear;
+export function bestSeats(seats: MapSeat[], count: number, stage: StagePlace, around: MapSeat[] = []): string[] {
+  const type = around[0]?.ticketTypeId;
+  if (type && around.every((seat) => seat.ticketTypeId === type && seat.x != null && seat.y != null)) {
+    const middle = { x: around.reduce((sum, seat) => sum + seat.x!, 0) / around.length, y: around.reduce((sum, seat) => sum + seat.y!, 0) / around.length };
+    const same = findSeatsTogether(seats.filter((seat) => seat.ticketTypeId === type), count, middle);
+    if (same.length > 0) return same;
   }
-  return runOfSeats(seats, count);
+  return findSeatsTogether(seats, count, stageMiddle(stage));
 }
 
-function runOfSeats(seats: MapSeat[], count: number): string[] {
-  // Wheelchair seats that come with a companion seat, and those companion seats, are kept for the people who need them.
+/**
+ * Picks `count` seats side by side for a group: the free run nearest to `near`, with no gap in seat positions and all of
+ * one ticket type. Without `near` (or for seats that have no place on the map) rows count from the first one, and the run
+ * closest to the middle of its row wins. Seats with a limited view are only picked when no clear run is left. Returns an
+ * empty list when no row has a long enough run.
+ */
+export function findSeatsTogether(seats: MapSeat[], count: number, near?: MapPoint): string[] {
+  if (count < 1) return [];
+  if (seats.some((seat) => seat.limitedView)) {
+    const clear = runOfSeats(seats.map((seat) => (seat.limitedView && seat.state === "available" ? { ...seat, state: "blocked" as const } : seat)), count, near);
+    if (clear.length > 0) return clear;
+  }
+  return runOfSeats(seats, count, near);
+}
+
+/** Wheelchair seats that come with a companion seat, and those companion seats, are kept for the people who need them. */
+function reservedSeats(seats: MapSeat[]): Set<string> {
   const reserved = new Set<string>();
   for (const seat of seats) if (seat.companionOf) { reserved.add(seat.id); reserved.add(seat.companionOf); }
-  const pool = seats.map((seat) => (reserved.has(seat.id) && seat.state === "available" ? { ...seat, state: "blocked" as const } : seat));
-  for (const section of groupSeats(pool)) {
-    for (const row of section.rows) {
-      const runs: MapSeat[][] = [];
-      let run: MapSeat[] = [];
-      for (const seat of row.seats) {
-        const connected = run.length > 0 && seat.position === run[run.length - 1].position + 1;
-        if (seat.state === "available") {
-          if (run.length > 0 && !connected) { runs.push(run); run = []; }
-          run.push(seat);
-        } else if (run.length > 0) { runs.push(run); run = []; }
-      }
-      if (run.length > 0) runs.push(run);
-      const middle = (row.seats.length - 1) / 2;
-      let best: { ids: string[]; distance: number } | null = null;
-      for (const candidate of runs) {
-        for (let start = 0; start + count <= candidate.length; start += 1) {
-          const slice = candidate.slice(start, start + count);
-          const centre = slice.reduce((sum, seat) => sum + row.seats.indexOf(seat), 0) / count;
-          const distance = Math.abs(centre - middle);
-          if (!best || distance < best.distance) best = { ids: slice.map((seat) => seat.id), distance };
+  return reserved;
+}
+
+/** The unbroken runs of free seats in one row, each of one ticket type. */
+function freeRuns(row: MapSeat[], reserved: Set<string>): MapSeat[][] {
+  const runs: MapSeat[][] = [];
+  let last: MapSeat | null = null;
+  for (const seat of row) {
+    const free = seat.state === "available" && !reserved.has(seat.id);
+    if (free && last && seat.position === last.position + 1 && seat.ticketTypeId === last.ticketTypeId) runs[runs.length - 1].push(seat);
+    else if (free) runs.push([seat]);
+    last = free ? seat : null;
+  }
+  return runs;
+}
+
+function runOfSeats(seats: MapSeat[], count: number, near?: MapPoint): string[] {
+  const reserved = reservedSeats(seats);
+  const nearest = near && seats.every((seat) => seat.x != null && seat.y != null) ? near : null;
+  let best: { ids: string[]; distance: number } | null = null;
+  for (const section of groupSeats(seats)) {
+    for (const { seats: row } of section.rows) {
+      const middle = (row.length - 1) / 2;
+      const index = new Map(row.map((seat, i) => [seat.id, i]));
+      for (const run of freeRuns(row, reserved)) {
+        for (let start = 0; start + count <= run.length; start += 1) {
+          const slice = run.slice(start, start + count);
+          const average = (value: (seat: MapSeat) => number) => slice.reduce((sum, seat) => sum + value(seat), 0) / count;
+          const distance = nearest ? Math.hypot(average((seat) => seat.x!) - nearest.x, average((seat) => seat.y!) - nearest.y) : Math.abs(average((seat) => index.get(seat.id)!) - middle);
+          if (!best || distance < best.distance - 0.01) best = { ids: slice.map((seat) => seat.id), distance };
         }
       }
-      if (best) return best.ids;
+      if (best && !nearest) return best.ids;
     }
   }
-  return [];
+  return best?.ids ?? [];
+}
+
+/** `count` free seats side by side that include this seat, as close around it as its row allows; empty when there is no room. */
+export function seatsAround(seats: MapSeat[], seatId: string, count: number): string[] {
+  const seat = seats.find((candidate) => candidate.id === seatId);
+  if (!seat) return [];
+  const row = seats.filter((candidate) => candidate.section === seat.section && candidate.row === seat.row).sort((a, b) => a.position - b.position);
+  const run = freeRuns(row, reservedSeats(seats)).find((candidate) => candidate.includes(seat));
+  if (!run || run.length < count) return [];
+  const start = Math.min(run.indexOf(seat), run.length - count);
+  return run.slice(start, start + count).map((candidate) => candidate.id);
+}
+
+export interface SeatChoiceRules {
+  /** The most seats of a ticket type one order can hold. */
+  maxOf: (ticketTypeId: string) => number;
+  typeName: (ticketTypeId: string) => string;
+  /** How many seats the buyer said they want; a tap on another seat then moves the group. */
+  want?: number | null;
+  /** The buyer gets one seat only, so another tap changes the seat. */
+  single?: boolean;
+}
+
+/** What one tap on a seat does to the choice, over every price of the hall. `notice` says what happened when it isn't plain to see. */
+export function chooseSeat(seats: MapSeat[], selected: string[], seatId: string, rules: SeatChoiceRules): { selected: string[]; notice: string } {
+  const seat = seats.find((candidate) => candidate.id === seatId);
+  if (!seat) return { selected, notice: "" };
+  const max = rules.maxOf(seat.ticketTypeId);
+  if (selected.includes(seatId) || (seat.companionOf && !selected.includes(seat.companionOf))) return toggleSeatWithCompanion(seats, selected, seatId, Infinity);
+  if (seat.state !== "available") return { selected, notice: "" };
+  if (rules.single) return { selected: [seatId], notice: "" };
+
+  let base = selected;
+  let notice = "";
+  const want = rules.want ?? null;
+  if (want !== null && selected.length >= want) {
+    const group = want <= max ? seatsAround(seats, seatId, want) : [];
+    if (group.length > 0) return { selected: group, notice: want > 1 ? `Your ${want} seats moved to ${seat.section}, row ${seat.row}.` : "" };
+    // No room for the whole group here: the seat chosen first makes way.
+    const first = seats.find((candidate) => candidate.id === selected[0]);
+    base = first ? toggleSeatWithCompanion(seats, selected, first.id, Infinity).selected : selected.slice(1);
+    if (first && want > 1) notice = `There aren't ${want} free seats side by side here, so this seat replaced ${first.section}, row ${first.row}, seat ${first.number}.`;
+  }
+  const typeOf = new Map(seats.map((candidate) => [candidate.id, candidate.ticketTypeId]));
+  const others = base.filter((id) => typeOf.get(id) !== seat.ticketTypeId);
+  const same = base.filter((id) => typeOf.get(id) === seat.ticketTypeId);
+  if (same.length >= max) return { selected, notice: `One order can hold ${max} ${rules.typeName(seat.ticketTypeId)} seat${max === 1 ? "" : "s"}. Take one off to choose another.` };
+  const added = toggleSeatWithCompanion(seats, same, seatId, max);
+  return { selected: [...others, ...added.selected], notice: [notice, added.notice].filter(Boolean).join(" ") };
+}
+
+/** The chosen seats that are still free, and the ones another buyer took. A companion seat goes with its wheelchair seat. */
+export function dropTakenSeats(seats: MapSeat[], selected: string[]): { kept: string[]; lost: MapSeat[]; } {
+  const byId = new Map(seats.map((seat) => [seat.id, seat]));
+  const gone = new Set(selected.filter((id) => byId.get(id)?.state !== "available"));
+  if (gone.size === 0) return { kept: selected, lost: [] };
+  const kept = selected.filter((id) => !gone.has(id) && !gone.has(byId.get(id)?.companionOf ?? ""));
+  return { kept, lost: [...gone].flatMap((id) => byId.get(id) ?? []) };
+}
+
+/** Chosen seat ids by ticket type, which is how an order is made. */
+export function seatsByType(seats: MapSeat[], selected: string[]): Record<string, string[]> {
+  const typeOf = new Map(seats.map((seat) => [seat.id, seat.ticketTypeId]));
+  const byType: Record<string, string[]> = {};
+  for (const id of selected) { const type = typeOf.get(id); if (type) (byType[type] ??= []).push(id); }
+  return byType;
+}
+
+const STATES = { a: "available", t: "taken", b: "blocked" } as const;
+
+/** The same seats with fresh states ("a", "t" or "b" for each seat in order); the very same array when nothing changed. */
+export function withSeatStates(seats: MapSeat[], letters: string): MapSeat[] {
+  let changed = false;
+  const next = seats.map((seat, i) => {
+    const state = STATES[letters[i] as keyof typeof STATES] ?? seat.state;
+    if (state === seat.state) return seat;
+    changed = true;
+    return { ...seat, state };
+  });
+  return changed ? next : seats;
 }
 
 /** The stage (or screen) drawn at the front of the hall. */

@@ -142,7 +142,7 @@ export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma,
            (${freeSeatSql(now)}) AS "free"
       FROM "event_seats" s
      WHERE s."eventId" = ${eventId}
-     ORDER BY s."section", s."row", s."position"`;
+     ORDER BY s."section", s."row", s."position", s."id"`;
   return rows.map((seat) => ({
     id: seat.id,
     ticketTypeId: seat.eventTicketTypeId,

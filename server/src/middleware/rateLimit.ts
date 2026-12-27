@@ -114,6 +114,19 @@ export const eventPageRateLimit = rateLimit({
   message: { error: "Too many people are opening this right now. Please try again in a minute." },
 });
 
+/**
+ * Which seats are free, asked every few seconds by everyone who is choosing one. The answer comes from memory, so it has a
+ * budget of its own: a full hall of buyers behind one address must not use up the one their event pages need.
+ */
+export const seatStateRateLimit = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 30_000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many people are choosing seats right now. Please try again in a minute." },
+});
+
 /** Views and clicks behind the recommendations: sent once by every visitor's event page, so counted apart from search. */
 export const interactionRateLimit = rateLimit({
   windowMs: 60 * 1000,

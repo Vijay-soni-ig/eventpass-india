@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveAssetUrl } from "@/lib/utils";
-import { fitView, mapBounds, sectionBoxes, zoomAt, type PlacedSeat, type SeatLayout, type ViewState } from "@/lib/seatMap";
+import { fitView, mapBounds, sectionBoxes, zoomAt, type PlacedSeat, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
 
 /** What the owner of the canvas can do with the map when it is an editor. */
 export interface SeatCanvasEditing {
@@ -28,10 +28,29 @@ interface Props {
   onSeatClick: (seat: PlacedSeat) => void;
   editing?: SeatCanvasEditing;
   heightClass?: string;
+  /** Said after a section's name on the map, for example its price. */
+  sectionNote?: (section: SectionBox) => string;
 }
 
 const SEAT = 28;
 const TAP_DISTANCE = 5;
+/** A finger needs a seat this many pixels wide; on a smaller one the first tap zooms in. */
+const FINGER_SIZE = 20;
+const FINGER_SCALE = 1.2;
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** The seat the arrow key goes to: the nearest one that way, going along the row or to the next one rather than across. */
+function seatTowards(seats: PlacedSeat[], from: PlacedSeat, [dx, dy]: [number, number]): PlacedSeat | null {
+  let best: { seat: PlacedSeat; cost: number } | null = null;
+  for (const seat of seats) {
+    const ahead = (seat.px - from.px) * dx + (seat.py - from.py) * dy;
+    const aside = Math.abs((seat.px - from.px) * dy) + Math.abs((seat.py - from.py) * dx);
+    if (seat === from || ahead < 4 || aside > ahead * 2) continue;
+    const cost = ahead + aside * 2;
+    if (!best || cost < best.cost) best = { seat, cost };
+  }
+  return best?.seat ?? null;
+}
 
 type Gesture =
   | { kind: "pan"; startX: number; startY: number; view: ViewState }
@@ -44,7 +63,7 @@ type Gesture =
  * A hall drawn as SVG: the stage, then each section of seats where the organizer put it. Drag to move around, pinch or use
  * the buttons to zoom, and tap a seat. In editing mode a whole section or the stage can be dragged to a new place.
  */
-export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textClass, seatLabel, isDisabled, isPressed, onSeatClick, editing, heightClass = "h-[28rem]" }: Props) {
+export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textClass, seatLabel, isDisabled, isPressed, onSeatClick, editing, heightClass = "h-[28rem]", sectionNote }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
@@ -89,10 +108,35 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   const reset = useCallback(() => setView(fitView(box, size.width, size.height)), [box, size.height, size.width]);
 
   const boxes = useMemo(() => sectionBoxes(seats), [seats]);
+  const seatsBySection = useMemo(() => {
+    const groups = new Map<string, PlacedSeat[]>();
+    for (const seat of seats) {
+      const key = `${seat.ticketTypeId}|${seat.section}`;
+      const group = groups.get(key);
+      if (group) group.push(seat); else groups.set(key, [seat]);
+    }
+    return groups;
+  }, [seats]);
+
+  /** The top of the seats under each section's name, which on a curved row is lower than the ends of the row. */
+  const nameTops = useMemo(() => new Map(boxes.map((box) => {
+    const middle = (box.minX + box.maxX) / 2;
+    const under = (seatsBySection.get(box.key) ?? []).filter((seat) => Math.abs(seat.px - middle) < 70);
+    return [box.key, under.reduce((top, seat) => Math.min(top, seat.py - 16), under.length > 0 ? Infinity : box.minY)];
+  })), [boxes, seatsBySection]);
+
+  // One stop for the Tab key; the arrow keys go from seat to seat. A hall can have thousands.
+  const [visited, setVisited] = useState<string | null>(null);
+  const tabStop = useMemo(() => {
+    const open = (seat: PlacedSeat) => !isDisabled?.(seat);
+    return (seats.find((seat) => seat.id === visited && open(seat)) ?? seats.find((seat) => isPressed?.(seat)) ?? seats.find(open))?.id ?? null;
+  }, [isDisabled, isPressed, seats, visited]);
+  const byTouch = useRef(false);
 
   const start = (event: ReactPointerEvent, next: Gesture | null) => {
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     moved.current = false;
+    byTouch.current = event.pointerType === "touch";
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), view };
@@ -158,8 +202,48 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   };
 
   const onSeatKey = (event: KeyboardEvent, seat: PlacedSeat) => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSeatClick(seat); }
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (!isDisabled?.(seat) || editing) onSeatClick(seat); return; }
+    const arrow = ARROWS[event.key];
+    if (!arrow) return;
+    event.preventDefault();
+    const next = seatTowards(isDisabled ? seats.filter((candidate) => !isDisabled(candidate)) : seats, seat, arrow);
+    if (!next) return;
+    setVisited(next.id);
+    wrapRef.current?.querySelector<SVGGElement>(`[data-seat="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true });
+    // Bring the seat into the picture when it is outside, or too near the edge to see what comes next.
+    setView((current) => {
+      const x = next.px * current.scale + current.tx;
+      const y = next.py * current.scale + current.ty;
+      const edge = 40;
+      return { ...current, tx: current.tx + Math.max(edge - x, 0) + Math.min(size.width - edge - x, 0), ty: current.ty + Math.max(edge - y, 0) + Math.min(size.height - edge - y, 0) };
+    });
   };
+  /** The seats are too small for a finger, so a tap anywhere zooms in there first. */
+  const tooSmall = !editing && SEAT * view.scale < FINGER_SIZE;
+  const onMapTap = (event: ReactMouseEvent) => {
+    if (moved.current || !byTouch.current || !tooSmall) return;
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const x = (event.clientX - (rect?.left ?? 0) - view.tx) / view.scale;
+    const y = (event.clientY - (rect?.top ?? 0) - view.ty) / view.scale;
+    setView({ scale: FINGER_SCALE, tx: size.width / 2 - x * FINGER_SCALE, ty: size.height / 2 - y * FINGER_SCALE });
+  };
+  const onSeatPress = (seat: PlacedSeat) => {
+    if (moved.current || (byTouch.current && tooSmall)) return;
+    setVisited(seat.id);
+    if (!isDisabled?.(seat) || editing) onSeatClick(seat);
+  };
+  const onSeatGrab = (event: ReactPointerEvent, seat: PlacedSeat) => {
+    event.stopPropagation();
+    start(event, { kind: "section", key: `${seat.ticketTypeId}|${seat.section}`, section: seat.section, ticketTypeId: seat.ticketTypeId, startX: event.clientX, startY: event.clientY });
+  };
+  // The seats are drawn again only when something about them changes, not while the map moves.
+  const latest = useRef<SeatHands>({ onSeatKey, onSeatPress, onSeatGrab });
+  latest.current = { onSeatKey, onSeatPress, onSeatGrab };
+  const [hands] = useState<SeatHands>(() => ({
+    onSeatKey: (event, seat) => latest.current.onSeatKey(event, seat),
+    onSeatPress: (seat) => latest.current.onSeatPress(seat),
+    onSeatGrab: (event, seat) => latest.current.onSeatGrab(event, seat),
+  }));
 
   /** Sections and the stage can be dragged. */
   const arranging = !!editing && !editing.onPlanMoved;
@@ -176,7 +260,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
       </div>
       <div
         ref={wrapRef}
-        className={`${heightClass} w-full overflow-hidden rounded-lg border bg-secondary/30 touch-none select-none`}
+        className={`${heightClass} relative w-full overflow-hidden rounded-lg border bg-secondary/30 touch-none select-none`}
         onWheel={onWheel}
       >
         <svg
@@ -185,6 +269,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
           width={size.width}
           height={size.height}
           className={editing ? "cursor-grab" : "cursor-grab active:cursor-grabbing"}
+          onClick={onMapTap}
           onPointerDown={(event) => start(event, editing?.onPlanMoved ? { kind: "plan", startX: event.clientX, startY: event.clientY } : null)}
         >
           <g transform={`translate(${view.tx} ${view.ty}) scale(${view.scale})`}>
@@ -214,31 +299,27 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
                       onPointerDown={(event) => { event.stopPropagation(); start(event, { kind: "section", key: section.key, section: section.section, ticketTypeId: section.ticketTypeId, startX: event.clientX, startY: event.clientY }); }}
                     />
                   )}
-                  <text x={(section.minX + section.maxX) / 2} y={section.minY - 14} textAnchor="middle" fontSize={14} fontWeight={600} className="fill-foreground pointer-events-none">{section.section}</text>
-                  {seats.filter((seat) => `${seat.ticketTypeId}|${seat.section}` === section.key).map((seat) => {
-                    const disabled = isDisabled?.(seat) ?? false;
-                    return (
-                      <g
-                        key={seat.id}
-                        role="button"
-                        tabIndex={disabled ? -1 : 0}
-                        aria-label={seatLabel(seat)}
-                        aria-pressed={isPressed ? isPressed(seat) : undefined}
-                        aria-disabled={disabled || undefined}
-                        className={`group outline-none ${disabled && !editing ? "cursor-not-allowed" : "cursor-pointer"}`}
-                        onKeyDown={(event) => onSeatKey(event, seat)}
-                        onPointerDown={arranging ? (event) => { event.stopPropagation(); start(event, { kind: "section", key: section.key, section: section.section, ticketTypeId: section.ticketTypeId, startX: event.clientX, startY: event.clientY }); } : undefined}
-                        onClick={() => { if (moved.current) return; if (!disabled || editing) onSeatClick(seat); }}
-                      >
-                        <rect x={seat.px - SEAT / 2} y={seat.py - SEAT / 2} width={SEAT} height={SEAT} rx={7} strokeWidth={1.5} className={`${seatClass(seat)} group-focus-visible:stroke-ring`} />
-                        {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seat.number}</text>}
-                        {seat.accessible && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-info stroke-background pointer-events-none" strokeWidth={1.5} />}
-                        {seat.limitedView && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py + SEAT / 2 - 2} r={5} className="fill-warning stroke-background pointer-events-none" strokeWidth={1.5} />}
-                        {seat.companionOf && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-success stroke-background pointer-events-none" strokeWidth={1.5} />}
-                      </g>
-                    );
-                  })}
+                  <SectionSeats
+                    seats={seatsBySection.get(section.key) ?? []} showNumbers={showNumbers} tabStop={tabStop} hands={hands} grabbable={editing !== undefined} arranging={arranging}
+                    seatClass={seatClass} textClass={textClass} seatLabel={seatLabel} isDisabled={isDisabled} isPressed={isPressed}
+                  />
                 </g>
+              );
+            })}
+
+            {/* The names go on top of all seats: on a curved row the ends of the section behind reach past the middle. */}
+            {boxes.map((section) => {
+              const name = `${section.section}${sectionNote ? ` · ${sectionNote(section)}` : ""}`;
+              // Readable on a small screen too, as far as the section is wide enough for its name.
+              const nameSize = Math.max(14, Math.min(11 / view.scale, 28, ((section.maxX - section.minX) * 1.1) / (name.length * 0.58)));
+              const offset = sectionOffset?.key === section.key ? sectionOffset : { dx: 0, dy: 0 };
+              return (
+                <text
+                  key={section.key} x={(section.minX + section.maxX) / 2 + offset.dx} y={(nameTops.get(section.key) ?? section.minY) - 12 + offset.dy} textAnchor="middle" fontSize={nameSize} fontWeight={600}
+                  strokeWidth={nameSize / 4} strokeLinejoin="round" paintOrder="stroke" className="fill-foreground stroke-background pointer-events-none"
+                >
+                  {name}
+                </text>
               );
             })}
 
@@ -255,7 +336,53 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
             })}
           </g>
         </svg>
+        {size.width > 0 && tooSmall && (
+          <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-3 hidden text-center [@media(pointer:coarse)]:block">
+            <span className="rounded-full bg-foreground/85 px-3 py-1.5 text-xs font-medium text-background">Tap the map to zoom in</span>
+          </p>
+        )}
       </div>
     </div>
   );
 }
+
+interface SeatHands {
+  onSeatKey: (event: KeyboardEvent, seat: PlacedSeat) => void;
+  onSeatPress: (seat: PlacedSeat) => void;
+  onSeatGrab: (event: ReactPointerEvent, seat: PlacedSeat) => void;
+}
+
+const SectionSeats = memo(function SectionSeats({ seats, showNumbers, tabStop, hands, grabbable, arranging, seatClass, textClass, seatLabel, isDisabled, isPressed }: Pick<Props, "seats" | "seatClass" | "textClass" | "seatLabel" | "isDisabled" | "isPressed"> & {
+  showNumbers: boolean;
+  /** The seat the Tab key stops at. */
+  tabStop: string | null;
+  hands: SeatHands;
+  /** The map is an editor, where a seat that can't be used can still be pressed. */
+  grabbable: boolean;
+  arranging: boolean;
+}) {
+  return seats.map((seat) => {
+    const disabled = isDisabled?.(seat) ?? false;
+    return (
+      <g
+        key={seat.id}
+        data-seat={seat.id}
+        role="button"
+        tabIndex={seat.id === tabStop ? 0 : -1}
+        aria-label={seatLabel(seat)}
+        aria-pressed={isPressed ? isPressed(seat) : undefined}
+        aria-disabled={disabled || undefined}
+        className={`group outline-none ${disabled && !grabbable ? "cursor-not-allowed" : "cursor-pointer"}`}
+        onKeyDown={(event) => hands.onSeatKey(event, seat)}
+        onPointerDown={arranging ? (event) => hands.onSeatGrab(event, seat) : undefined}
+        onClick={() => hands.onSeatPress(seat)}
+      >
+        <rect x={seat.px - SEAT / 2} y={seat.py - SEAT / 2} width={SEAT} height={SEAT} rx={7} strokeWidth={1.5} className={`${seatClass(seat)} group-focus-visible:stroke-ring group-focus-visible:[stroke-width:5]`} />
+        {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seat.number}</text>}
+        {seat.accessible && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-info stroke-background pointer-events-none" strokeWidth={1.5} />}
+        {seat.limitedView && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py + SEAT / 2 - 2} r={5} className="fill-warning stroke-background pointer-events-none" strokeWidth={1.5} />}
+        {seat.companionOf && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-success stroke-background pointer-events-none" strokeWidth={1.5} />}
+      </g>
+    );
+  });
+});

@@ -26,12 +26,14 @@ const TURN_BUTTONS = [
 ];
 
 /** The stage as seen from the given seats, one at a time: a 3D picture to look around in, and always in words too. */
-export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
+export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose }: {
   /** Every seat of the hall, as placed on the map. */
   seats: PlacedSeat[];
   layout: SeatLayout;
   /** The seats to look from; the first one is shown first. */
   seatIds: string[];
+  /** Lets the visitor take the seat from here: what the button says for a seat, or null when it can't be chosen. */
+  choice?: { label: (seat: PlacedSeat) => string | null; onChoose: (seat: PlacedSeat) => void };
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -48,6 +50,7 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
   const seat = seats.find((candidate) => candidate.id === shown);
   const place = hall?.seats.find((candidate) => candidate.id === shown);
   if (!hall || !seat || !place) return null;
+  const chooseLabel = choice?.label(seat) ?? null;
   const what = hall.stage.isScreen ? "screen" : "stage";
   const near = photoForSeat(layout.photos.filter((photo) => !broken.includes(photo.id)), hall, place);
   const photoShown = near !== null && (wantsPhoto || noPicture);
@@ -124,6 +127,10 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
           {seat.limitedView && <p className="font-medium text-warning-ink">The organizer marked this seat as having a limited view.</p>}
           {describeSeatView(hall, place).map((line) => <p key={line}>{line}</p>)}
         </div>
+
+        {choice && (chooseLabel
+          ? <Button type="button" className="w-full sm:w-auto sm:justify-self-start" onClick={() => choice.onChoose(seat)}>{chooseLabel}</Button>
+          : <p className="text-sm text-muted-foreground">{seat.state === "available" ? "This seat is not on sale right now." : "This seat is already taken."}</p>)}
 
         {seatIds.length > 1 && (
           <div className="flex items-center justify-between gap-3">
