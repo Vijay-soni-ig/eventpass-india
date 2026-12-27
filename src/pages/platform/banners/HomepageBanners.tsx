@@ -356,7 +356,7 @@ export default function HomepageBanners() {
         <Tabs value={filter} onValueChange={(v) => setFilter(v as BannerFilter)}>
           <TabsList className="h-auto flex-wrap justify-start">
             {FILTERS.map((f) => (
-              <TabsTrigger key={f.value} value={f.value}>
+              <TabsTrigger key={f.value} value={f.value} aria-controls={undefined}>
                 {f.label}
                 {f.value === "PENDING" && data ? ` (${data.pending})` : ""}
                 {f.value === "AWAITING_PAYMENT" && data ? ` (${data.awaitingPayment})` : ""}

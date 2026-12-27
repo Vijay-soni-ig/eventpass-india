@@ -25,9 +25,9 @@ export function StallCompare({ stalls, onRemove, onClear, areaOf, renderAction }
   return (
     <section aria-label="Compare stalls" className="space-y-3 rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">
+        <h3 className="text-sm font-semibold">
           Comparing {stalls.length} of {MAX_COMPARE} stalls
-        </h4>
+        </h3>
         <Button type="button" size="sm" variant="ghost" onClick={onClear}>
           Clear
         </Button>

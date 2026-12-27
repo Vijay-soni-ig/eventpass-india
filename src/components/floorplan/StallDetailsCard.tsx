@@ -53,7 +53,7 @@ export const StallDetailsCard = forwardRef<HTMLElement, StallDetailsCardProps>(f
     >
       <div>
       <div className="flex items-start justify-between gap-3">
-        <h4 className="min-w-0 pt-0.5 font-semibold text-foreground">{title}</h4>
+        <h3 className="min-w-0 pt-0.5 font-semibold text-foreground">{title}</h3>
         <div className="flex shrink-0 items-start gap-1">
           {price && (
             <div className="text-right">

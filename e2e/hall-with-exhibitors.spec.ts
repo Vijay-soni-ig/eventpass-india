@@ -94,6 +94,11 @@ test.describe("A hall with exhibitors", () => {
     await list.selectOption({ label: "R-3 \u00b7 Aarohi Textiles" });
     await map.getByRole("button", { name: "Open stall" }).press("Enter");
     await expect(map.getByRole("heading", { name: "Stall R-3" })).toBeVisible();
+    // The focus goes along to the details, and back to the list when they are closed.
+    await expect(map.getByRole("region", { name: "Stall R-3 details" })).toBeFocused();
+    await map.getByRole("button", { name: "Close stall details" }).press("Enter");
+    await expect(list).toBeFocused();
+    await map.getByRole("button", { name: "Open stall" }).press("Enter");
 
     await map.getByRole("button", { name: "Directions", exact: true }).click();
     await map.getByRole("button", { name: "Walk there in 3D" }).click();
@@ -102,6 +107,46 @@ test.describe("A hall with exhibitors", () => {
     await expect.poll(() => coloursIn(page), { timeout: 15_000 }).toBeGreaterThan(20);
     await page.keyboard.press("Escape");
     await expect(map.getByRole("button", { name: "Walk the aisles" })).toBeVisible();
+  });
+
+  test("a stall's own link shows the stall and its details together, on a computer and a phone, flat and in 3D", async ({ browser, browserName }) => {
+    test.setTimeout(90_000);
+    for (const device of [{ viewport: { width: 1366, height: 768 } }, phoneFor(browserName)]) {
+      const context = await browser.newContext(device);
+      const page = await context.newPage();
+      try {
+        const plans = await page.request.get(`/api/public/exhibitions/${boothHall.EXHIBITION_ID}/floor-plans`);
+        const { floorPlans } = (await plans.json()) as { floorPlans: Array<{ objects: Array<{ stallId: string; stall: { code: string } }> }> };
+        const stallId = floorPlans[0].objects.find((o) => o.stall.code === "R-1")!.stallId;
+        await page.goto(`/event/${boothHall.EVENT_ID}?stall=${stallId}`);
+        const map = page.locator("#hall-map");
+        const card = map.getByRole("region", { name: "Stall R-1 details" });
+        await expect(card).toBeInViewport();
+        // Nothing lies over the stall: what is drawn at its middle is the stall itself, not the header or the card.
+        const uncovered = () =>
+          map.locator(`[data-stall-id="${stallId}"]`).evaluate((stall) => {
+            const box = stall.getBoundingClientRect();
+            const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            return !!top && stall.contains(top);
+          });
+        await expect.poll(uncovered, { timeout: 10_000 }).toBe(true);
+
+        // In 3D the camera puts the stall in the middle of the picture.
+        await map.getByRole("button", { name: "3D", exact: true }).click();
+        await expect(page.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
+        await page.reload();
+        await expect(card).toBeInViewport();
+        const middleFree = () =>
+          page.getByTestId("floor-plan-3d").evaluate((plan) => {
+            const box = plan.getBoundingClientRect();
+            const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            return !!top && plan.contains(top);
+          });
+        await expect.poll(middleFree, { timeout: 15_000 }).toBe(true);
+      } finally {
+        await context.close();
+      }
+    }
   });
 
   test("the code on a stall's sign opens the map with the visitor standing there", async ({ page }) => {

@@ -4,15 +4,16 @@ const HOLD_MS = 6000;
 /**
  * Keeps an element at the top of the screen while the rest of the page is still loading above it, for a link that opens
  * a page part-way down. Stops as soon as the person scrolls, taps or types, and by itself after a few seconds. Returns
- * the function that stops it. (Safari does not correct the scroll position itself.)
+ * the function that stops it. (Safari does not correct the scroll position itself.) `place` puts it there some other way.
  */
-export function holdInView(id: string): () => void {
+export function holdInView(id: string, place: (element: HTMLElement) => void = (element) => element.scrollIntoView({ block: "start" })): () => void {
   let height = document.body.offsetHeight;
   const observer = new ResizeObserver(() => {
     const next = document.body.offsetHeight;
     if (next === height) return;
     height = next;
-    document.getElementById(id)?.scrollIntoView({ block: "start" });
+    const element = document.getElementById(id);
+    if (element) place(element);
   });
   const events = ["wheel", "touchmove", "keydown"] as const;
   const stop = () => {

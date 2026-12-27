@@ -116,7 +116,7 @@ export default function LinkedEventTabs({ eventId, exhibitionId }: { eventId: st
                       className={({ isActive }) =>
                         cn(
                           "inline-flex min-h-11 items-center rounded-full border px-4 py-1.5 text-sm transition-colors md:min-h-0",
-                          isActive ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted-foreground hover:text-foreground",
+                          isActive ? "border-primary bg-primary/10 font-medium text-primary dark:text-info-ink" : "border-border text-muted-foreground hover:text-foreground",
                         )
                       }
                     >

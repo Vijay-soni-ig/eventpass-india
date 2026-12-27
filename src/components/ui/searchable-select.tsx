@@ -91,7 +91,7 @@ export function SearchableSelect({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0" align="start">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0" align="start" aria-label={aria["aria-label"] ?? searchPlaceholder}>
         {/* Filtering is done by filterOptions (ranked, capped), not by the command list itself. */}
         <Command shouldFilter={false}>
           <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
@@ -111,10 +111,10 @@ export function SearchableSelect({
                     </CommandItem>
                   )}
                   {shown.map((option) => (
-                    <CommandItem key={option.value} value={option.value} onSelect={() => choose(option.value)}>
+                    <CommandItem key={option.value} value={option.value} className="group/option" onSelect={() => choose(option.value)}>
                       <Check className={cn("mr-2 h-4 w-4 shrink-0", value === option.value ? "opacity-100" : "opacity-0")} aria-hidden="true" />
                       <span className="truncate">{option.label}</span>
-                      {option.hint && <span className="ml-auto max-w-[60%] shrink-0 truncate pl-3 text-xs text-muted-foreground">{option.hint}</span>}
+                      {option.hint && <span className="ml-auto max-w-[60%] shrink-0 truncate pl-3 text-xs text-muted-foreground group-data-[selected=true]/option:text-accent-foreground">{option.hint}</span>}
                     </CommandItem>
                   ))}
                   {customChoice && (

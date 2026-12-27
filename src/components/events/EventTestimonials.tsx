@@ -12,7 +12,7 @@ import { ReportCommentButton } from "@/components/events/ReportCommentButton";
 export function EventTestimonials({ testimonials, organizerName, returnTo }: { testimonials: PublicEventTestimonial[] | undefined; organizerName: string; returnTo: string }) {
   if (!testimonials?.length) return null;
   return (
-    <Card id="reviews" className="scroll-mt-44" data-testid="event-testimonials">
+    <Card id="reviews" className="scroll-mt-44 short:scroll-mt-4" data-testid="event-testimonials">
       <CardHeader>
         <CardTitle as="h2">What people said</CardTitle>
         <CardDescription>From people who went, shared by the organizer.</CardDescription>

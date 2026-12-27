@@ -1,5 +1,5 @@
 import { recordTermsConsent } from "../lib/consent";
-import { Request, Router } from "express";
+import { Request, Response, Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -13,7 +13,7 @@ import { getRoleContext } from "../lib/access";
 import { resolveOrganizerId } from "../lib/organizer";
 import { getOnboardingSummary } from "../lib/onboarding";
 import { authSessionMutationRateLimit, passwordChangeRateLimit } from "../middleware/rateLimit";
-import { resolveAuthAttemptLimit } from "../lib/authRateLimitConfig";
+import { resolveAuthAttemptLimit, resolveSignInCeiling } from "../lib/authRateLimitConfig";
 import { isOrganizerRegistrationAllowed } from "../lib/platformPolicy";
 import { compareLoginPassword } from "../lib/authCredentials";
 import QRCode from "qrcode";
@@ -70,13 +70,56 @@ async function issueSession(userId: string): Promise<string> {
 
 const router = Router();
 
+const TOO_MANY_ATTEMPTS = { error: "Too many attempts. Please try again later." };
+
+/**
+ * Everything that could be a guess at a password or a code. Only attempts that prove nobody's identity use up the limit:
+ * everyone on a venue's Wi-Fi shares one address, and visitors who sign in correctly must not lock out the next one.
+ * An attempt counts from the moment it arrives until its handler calls identityProven(), so guesses sent all at once
+ * cannot slip past. Requests refused here are not counted again. A right password that still needs the second factor
+ * stays counted: nobody is signed in yet.
+ */
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: resolveAuthAttemptLimit(),
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: authRateLimitKey,
-  message: { error: "Too many attempts. Please try again later." },
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.locals.identityProven === true || res.locals.authAttemptRefused === true,
+  handler: (_req, res) => {
+    res.locals.authAttemptRefused = true;
+    res.status(429).json(TOO_MANY_ATTEMPTS);
+  },
+});
+
+/** The caller has just shown who they are, so this was not a failed attempt. Never call it before the check has passed. */
+function identityProven(res: Response) {
+  res.locals.identityProven = true;
+}
+
+/** Correct sign-ins cost work too (a password check, a new session), so one address still has a ceiling for all of them. */
+const signInCeiling = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: resolveSignInCeiling(),
+  // The headers a client reads are the ones of the stricter limit after this one.
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: authRateLimitKey,
+  message: TOO_MANY_ATTEMPTS,
+});
+
+/**
+ * New accounts and emails we send. Success is what gets abused here, so every request counts. It has its own budget:
+ * people creating accounts must not lock out people signing in.
+ */
+const accountRequestRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: resolveAuthAttemptLimit(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: authRateLimitKey,
+  message: TOO_MANY_ATTEMPTS,
 });
 
 const passwordSchema = z
@@ -153,7 +196,7 @@ const signupSchema = z.object({
     .refine((accepted) => accepted === true, { message: TERMS_REQUIRED_MESSAGE }),
 });
 
-router.post("/signup", authRateLimit, async (req, res) => {
+router.post("/signup", accountRequestRateLimit, async (req, res) => {
   const parsed = signupSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0].message });
@@ -198,7 +241,7 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-router.post("/login", authRateLimit, async (req, res) => {
+router.post("/login", signInCeiling, authRateLimit, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid email or password" });
@@ -224,6 +267,7 @@ router.post("/login", authRateLimit, async (req, res) => {
     return res.json({ twoFactorRequired: true, challengeToken: signChallenge(user.id) });
   }
 
+  identityProven(res);
   const token = await issueSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: "password", ip: requestIp(req) } });
   res.json({ token, user: await withRoles(user) });
@@ -233,13 +277,13 @@ router.post("/login", authRateLimit, async (req, res) => {
 
 const secondFactorLoginSchema = z.object({ challengeToken: z.string().min(20).max(400), code: z.string().trim().min(6).max(20) });
 
-function secondFactorError(res: import("express").Response, reason: "locked" | "invalid") {
+function secondFactorError(res: Response, reason: "locked" | "invalid") {
   return reason === "locked"
     ? res.status(429).json({ error: "Too many wrong codes. Wait 15 minutes and try again.", code: "TWO_FACTOR_LOCKED" })
     : res.status(401).json({ error: "That code isn't right. Check your authenticator app and try again.", code: "TWO_FACTOR_INVALID" });
 }
 
-router.post("/login/2fa", authRateLimit, async (req, res) => {
+router.post("/login/2fa", signInCeiling, authRateLimit, async (req, res) => {
   const parsed = secondFactorLoginSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter the code from your authenticator app" });
   const userId = readChallenge(parsed.data.challengeToken);
@@ -253,12 +297,13 @@ router.post("/login/2fa", authRateLimit, async (req, res) => {
     await logAudit({ actorUserId: user.id, action: "auth.second_factor_failed", entityType: "User", entityId: user.id, metadata: { reason: result.reason, ip: requestIp(req) } });
     return secondFactorError(res, result.reason);
   }
+  identityProven(res);
   const token = await issueSession(user.id);
   await logAudit({ actorUserId: user.id, action: "auth.login", entityType: "User", entityId: user.id, metadata: { method: result.usedRecovery ? "password+recovery_code" : "password+totp", ip: requestIp(req) } });
   res.json({ token, user: await withRoles(user), usedRecoveryCode: result.usedRecovery });
 });
 
-function requireAdminForTwoFactor(req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) {
+function requireAdminForTwoFactor(req: import("express").Request, res: Response, next: import("express").NextFunction) {
   if (!req.user?.platformRole) return res.status(403).json({ error: "Two-factor sign-in is for platform administrators." });
   next();
 }
@@ -333,7 +378,7 @@ const googleSchema = z.object({
   acceptedTerms: z.boolean().optional(),
 });
 
-router.post("/google", authRateLimit, async (req, res) => {
+router.post("/google", signInCeiling, authRateLimit, async (req, res) => {
   const parsed = googleSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const input = parsed.data;
@@ -381,6 +426,8 @@ router.post("/google", authRateLimit, async (req, res) => {
 
   if (!user) {
     // First time with Google. Creating an account needs the same consent and role choice as sign-up.
+    // Google has vouched for this person, so being sent to the sign-up form is not a failed attempt.
+    identityProven(res);
     if (!input.userType || input.acceptedTerms !== true) {
       return res.status(404).json({
         error: "There's no ExhibitTix account for this Google account yet. Create one on the Sign Up tab.",
@@ -420,6 +467,7 @@ router.post("/google", authRateLimit, async (req, res) => {
     user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject, emailVerifiedAt } });
   }
 
+  identityProven(res);
   const token = await issueSession(user.id);
   await logAudit({
     actorUserId: user.id,
@@ -536,7 +584,7 @@ const forgotPasswordSchema = z.object({
 
 const emailCodeRequestSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
 
-router.post("/email-code", authRateLimit, async (req, res) => {
+router.post("/email-code", accountRequestRateLimit, async (req, res) => {
   const parsed = emailCodeRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Please enter a valid email address" });
   try {
@@ -560,7 +608,7 @@ const emailCodeVerifySchema = z.object({
   acceptedTerms: z.boolean().optional(),
 });
 
-router.post("/email-code/verify", authRateLimit, async (req, res) => {
+router.post("/email-code/verify", signInCeiling, authRateLimit, async (req, res) => {
   const parsed = emailCodeVerifySchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const { email, code, fullName, phone, acceptedTerms } = parsed.data;
@@ -630,13 +678,14 @@ router.post("/email-code/verify", authRateLimit, async (req, res) => {
     entityId: user.id,
     metadata: { method: "email_code" },
   });
+  identityProven(res);
   const token = await issueSession(user.id);
   res.status(created ? 201 : 200).json({ token, user: await withRoles(user), created });
 });
 
 // Email verification for accounts created with a password. Not a gate on buying or booking:
 // it proves the address is real so notices, tickets and receipts reach the right person.
-router.post("/verify-email/send", requireAuth, authRateLimit, async (req, res) => {
+router.post("/verify-email/send", requireAuth, accountRequestRateLimit, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
   if (!user) return res.status(401).json({ error: "Please sign in again." });
   if (user.emailVerifiedAt) return res.json({ verified: true });
@@ -768,7 +817,7 @@ router.post("/change-email", requireAuth, authRateLimit, async (req, res) => {
   res.json({ user: await withRoles(updated) });
 });
 
-router.post("/forgot-password", authRateLimit, async (req, res) => {
+router.post("/forgot-password", accountRequestRateLimit, async (req, res) => {
   const parsed = forgotPasswordSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Please enter a valid email address" });

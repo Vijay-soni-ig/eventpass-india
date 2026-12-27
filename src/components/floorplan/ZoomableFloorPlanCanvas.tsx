@@ -5,6 +5,7 @@ import { LoadBoundary } from "@/components/LoadBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
+import { smoothScroll } from "@/lib/smoothScroll";
 import { useMapViewCount } from "@/lib/mapViews";
 import { canUseWebGL, retryHallView3D } from "@/components/floorplan/hallView3dSupport";
 
@@ -36,6 +37,8 @@ interface ZoomableFloorPlanCanvasProps {
    * it, so both fit on one screen; "beside-card" does that until the card stands beside the plan (`xl`).
    */
   frame?: "tall" | "over-card" | "beside-card";
+  /** A card at the bottom of the screen lies over the plan now: the buttons over it move to where they can be seen. */
+  covered?: boolean;
   /** The published floor plan whose looks are counted for the organizer; left out where the organizer looks at it. */
   countViewsOf?: string;
 }
@@ -92,7 +95,7 @@ function clampZoom(value: number, max: number): number {
  * scrolling, so stalls stay tappable on a phone even when the plan is a
  * thousand canvas units wide.
  */
-export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange, frame = "tall", countViewsOf }: ZoomableFloorPlanCanvasProps) {
+export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundUrl, background, children, overview, focus, view3d, viewMode, onViewModeChange, walking: walkingProp, onWalkingChange, frame = "tall", covered = false, countViewsOf }: ZoomableFloorPlanCanvasProps) {
   const [ownMode, setOwnMode] = useState<"2d" | "3d">("2d");
   const mode = viewMode ?? ownMode;
   const setMode = (next: "2d" | "3d") => {
@@ -206,7 +209,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
       setZoom(targetZoom);
     } else {
       const s = scaleRef.current;
-      el.scrollTo({ left: Math.max(0, focus.x * s + PADDING / 2 - el.clientWidth / 2), top: Math.max(0, focus.y * s + PADDING / 2 - el.clientHeight / 2), behavior: "smooth" });
+      el.scrollTo({ left: Math.max(0, focus.x * s + PADDING / 2 - el.clientWidth / 2), top: Math.max(0, focus.y * s + PADDING / 2 - el.clientHeight / 2), behavior: smoothScroll() });
     }
     // Only a new token is a new request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,7 +247,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
 
   return (
     // `data-card`: the buttons over the plan keep clear of the card that may lie over its bottom edge.
-    <div ref={rootRef} data-card={frame !== "tall"} className="group/plan min-w-0 max-w-full space-y-2">
+    <div ref={rootRef} data-card={frame !== "tall"} data-covered={covered} className="group/plan min-w-0 max-w-full space-y-2">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {offer3d && (
           <div className="mr-auto flex items-center gap-2" role="group" aria-label="Show the plan as">
@@ -372,7 +375,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           role="img"
           aria-label="Overview of the plan. Click to move the view."
           data-testid="floor-plan-minimap"
-          className="absolute bottom-3 right-3 w-24 sm:w-36 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
+          className="absolute bottom-3 right-3 w-24 sm:w-36 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 group-data-[covered=true]/plan:bottom-auto group-data-[covered=true]/plan:top-3 cursor-pointer overflow-hidden rounded-md border border-border bg-card/90 shadow-md backdrop-blur"
           style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}` }}
           onClick={jumpFromMinimap}
         >

@@ -30,7 +30,7 @@ export function EventGoodToKnow({ refundPolicy, faqs, terms, id = "good-to-know"
   ];
   if (items.length === 0) return null;
   return (
-    <Card id={id} className="scroll-mt-44">
+    <Card id={id} className="scroll-mt-44 short:scroll-mt-4">
       <CardHeader><CardTitle as="h2">Good to know</CardTitle></CardHeader>
       <CardContent><FaqList items={items} value={open} onValueChange={setOpen} /></CardContent>
     </Card>

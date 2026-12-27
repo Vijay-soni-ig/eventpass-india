@@ -3,18 +3,25 @@ import { cn } from "@/lib/utils";
 
 export interface EventSection { id: string; label: string }
 
+/** What stays at the top of the screen; on a very short screen the header and these tabs scroll away with the page. */
+const stuckHeight = (element: HTMLElement | null) => (element && getComputedStyle(element).position === "sticky" ? element.offsetHeight : 0);
+
 /** Height of the site's sticky header, kept up to date as it changes (scrolled, wrapped, resized). */
 function useStickyHeaderHeight() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     const header = document.querySelector<HTMLElement>("header.sticky");
     if (!header) return;
-    const update = () => setHeight(Math.round(header.getBoundingClientRect().height));
+    const update = () => setHeight(stuckHeight(header));
     update();
-    if (typeof ResizeObserver === "undefined") return;
+    window.addEventListener("resize", update);
+    if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", update);
     const observer = new ResizeObserver(update);
     observer.observe(header);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, []);
   return height;
 }
@@ -43,7 +50,7 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
       });
       setShown((current) => current.map((s) => s.id).join("|") === present.map((s) => s.id).join("|") ? current : present);
       // The section being read is the last one whose top has passed under the tabs.
-      const line = headerHeight + (navRef.current?.offsetHeight ?? 0) + 24;
+      const line = headerHeight + stuckHeight(navRef.current) + 24;
       let current: string | null = present[0]?.id ?? null;
       for (const section of present) {
         if ((document.getElementById(section.id)?.getBoundingClientRect().top ?? Infinity) <= line) current = section.id;
@@ -72,7 +79,13 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
   // Keep the current tab in view on narrow screens, where the tabs scroll sideways.
   useEffect(() => {
     if (!active) return;
-    navRef.current?.querySelector<HTMLElement>(`[data-section="${active}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Sideways only: on a short screen the tabs scroll away with the page, which must not be pulled back to them.
+    const tab = navRef.current?.querySelector<HTMLElement>(`[data-section="${active}"]`);
+    const row = tab?.closest("ul");
+    if (!tab || !row) return;
+    const [box, view] = [tab.getBoundingClientRect(), row.getBoundingClientRect()];
+    if (box.left < view.left) row.scrollLeft -= view.left - box.left;
+    else if (box.right > view.right) row.scrollLeft += box.right - view.right;
   }, [active]);
 
   if (shown.length < 2) return null;
@@ -81,7 +94,7 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
     const target = document.getElementById(id);
     if (!target) return;
     event.preventDefault();
-    const top = target.getBoundingClientRect().top + window.scrollY - headerHeight - (navRef.current?.offsetHeight ?? 0) - 16;
+    const top = target.getBoundingClientRect().top + window.scrollY - headerHeight - stuckHeight(navRef.current) - 16;
     window.scrollTo({ top, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     window.history.replaceState(null, "", `#${id}`);
     // Like a plain #link, keyboard users carry on from the section they jumped to.
@@ -91,7 +104,7 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
   };
 
   return (
-    <nav ref={navRef} aria-label="Event sections" className="sticky z-30 border-b border-border bg-card/95 backdrop-blur-md" style={{ top: headerHeight }} data-testid="event-section-nav">
+    <nav ref={navRef} aria-label="Event sections" className="sticky z-30 short:static border-b border-border bg-card/95 backdrop-blur-md" style={{ top: headerHeight }} data-testid="event-section-nav">
       <div className="container mx-auto flex items-center justify-between gap-4 px-4">
         <ul className="flex min-w-0 items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {shown.map((section) => (

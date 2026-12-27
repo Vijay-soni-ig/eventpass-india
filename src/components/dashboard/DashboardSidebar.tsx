@@ -108,7 +108,7 @@ export function DashboardSidebar({ collapsed, onToggle, navItems, homePath, bran
                             "flex min-h-11 items-center gap-2.5 px-2.5 py-2 rounded-md text-sm transition-all duration-200 lg:min-h-0",
                             "hover:bg-muted active:scale-[0.98]",
                             active
-                              ? "bg-primary/10 text-primary font-medium"
+                              ? "bg-primary/10 text-primary dark:text-info-ink font-medium"
                               : "text-muted-foreground hover:text-foreground hover:-translate-x-0.5"
                           );
                         }}

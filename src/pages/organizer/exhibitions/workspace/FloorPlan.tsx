@@ -302,7 +302,7 @@ function StartFloorPlan({
   return (
     <div className="bg-card border border-border rounded-xl p-6 space-y-5">
       <div>
-        <h3 className="font-semibold text-lg">{hallName ? `Create the floor plan for ${hallName}` : "Create your floor plan"}</h3>
+        <h2 className="font-semibold text-lg">{hallName ? `Create the floor plan for ${hallName}` : "Create your floor plan"}</h2>
         <p className="text-sm text-muted-foreground mt-1">
           A floor plan shows exhibitors and visitors where each stall is, and lets approved exhibitors pick their stall on
           the map. It takes three steps: add a background, place your stalls, then publish.

@@ -1,3 +1,4 @@
+import { smoothScroll } from "@/lib/smoothScroll";
 import { useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ export function MobileElementList({
 
   // A newly added element opens below the "Add to plan" buttons the user just tapped; bring it into view.
   useEffect(() => {
-    if (selectedId) openRow.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    if (selectedId) openRow.current?.scrollIntoView?.({ block: "nearest", behavior: smoothScroll() });
   }, [selectedId]);
 
   return (

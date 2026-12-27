@@ -32,7 +32,7 @@ export function EventRatingCard({ eventId, ended, organizerName }: { eventId: st
   const organizer = organizerName ?? "the organizer";
 
   return (
-    <Card id="rate" className="scroll-mt-44" data-testid="event-rating">
+    <Card id="rate" className="scroll-mt-44 short:scroll-mt-4" data-testid="event-rating">
       <CardHeader>
         <CardTitle as="h2" ref={headingRef} tabIndex={-1} className="focus-visible:outline-none">{showForm ? "How was it?" : "Your rating"}</CardTitle>
         <CardDescription>

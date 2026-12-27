@@ -25,9 +25,9 @@ export function StallExhibitorDetails({ exhibitor }: { exhibitor: PublicStallExh
         {words.length > 0 && <p className="break-words text-sm text-foreground">At the stall: {words.map((text) => `“${text}”`).join(" · ")}</p>}
         {directory?.tagline && <p className="break-words text-sm text-muted-foreground">{directory.tagline}</p>}
         {directory && (
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
-            <Link to={`/exhibitor-directory/${directory.id}`} className="flex items-center gap-1 hover:text-primary"><Store className="h-4 w-4" aria-hidden="true" />Exhibitor profile</Link>
-            {directory.website && <a href={directory.website} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-1 hover:text-primary"><Globe className="h-4 w-4" aria-hidden="true" />Website</a>}
+          <p className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
+            <Link to={`/exhibitor-directory/${directory.id}`} className="flex min-h-11 items-center gap-1 underline-offset-4 hover:text-primary hover:underline md:min-h-8"><Store className="h-4 w-4" aria-hidden="true" />Exhibitor profile</Link>
+            {directory.website && <a href={directory.website} target="_blank" rel="noopener noreferrer nofollow" className="flex min-h-11 items-center gap-1 underline-offset-4 hover:text-primary hover:underline md:min-h-8"><Globe className="h-4 w-4" aria-hidden="true" />Website</a>}
           </p>
         )}
       </div>

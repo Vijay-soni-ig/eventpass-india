@@ -1369,7 +1369,7 @@ function FloorPlanCanvasEditor({
       <div className="bg-card border border-border rounded-xl p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h3 className="font-semibold">{plan.name}</h3>
+            <h2 className="font-semibold">{plan.name}</h2>
             <Badge variant={plan.status === "published" ? "success" : plan.status === "archived" ? "outline" : "secondary"}>
               {plan.status === "draft" ? "Draft" : plan.status === "published" ? "Published" : "Archived"}
             </Badge>
@@ -1808,7 +1808,7 @@ function FloorPlanCanvasEditor({
         <div className="w-full lg:w-72 space-y-4">
           {editable && (
             <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-              <h4 className="font-semibold text-sm">Stalls to place</h4>
+              <h3 className="font-semibold text-sm">Stalls to place</h3>
               {canManageStalls && (
                 <>
                   <Button size="sm" variant="outline" className="w-full" onClick={() => setGenerateOpen(true)}>
@@ -2055,7 +2055,7 @@ function MultiSelectPanel({
   return (
     <div className="bg-card border border-border rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-semibold text-sm">{count} {noun} selected</h4>
+        <h3 className="font-semibold text-sm">{count} {noun} selected</h3>
         <Button type="button" size="sm" variant="ghost" onClick={onClear}>
           Clear
         </Button>
@@ -2177,9 +2177,9 @@ function PropertiesPanel({
 
   return (
     <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-      <h4 className="font-semibold text-sm">
+      <h3 className="font-semibold text-sm">
         Stall {stall?.code ?? object.stallId.slice(0, 6)}
-      </h4>
+      </h3>
       {scale && (
         <p className="text-xs text-muted-foreground" data-testid="stall-real-size">
           About {sizeLabelFromScale(form.width, form.height, scale)} · {formatArea(stallAreaSqm(form.width, form.height, scale))}
