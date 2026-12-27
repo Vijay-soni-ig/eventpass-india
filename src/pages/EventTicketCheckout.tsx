@@ -404,7 +404,7 @@ export default function EventTicketCheckout() {
     <main className="container mx-auto px-4 py-8">
       <Link to={`/event/${data.event.id}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"><ArrowLeft className="h-4 w-4"/>Back to event</Link>
       <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
+        <div className="min-w-0 lg:col-span-2 space-y-6">
           <nav aria-label="Checkout progress">
             {step !== "confirmed" && <p className="mb-2 text-sm text-muted-foreground sm:hidden" aria-hidden="true">Step {stepIndex + 1} of 4 · <span className="font-medium text-foreground">{STEP_LABELS[stepIndex]}</span></p>}
             <ol className="flex items-center gap-2 text-sm">
