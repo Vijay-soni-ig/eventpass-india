@@ -91,32 +91,35 @@ export function HallBar({ exhibitionId, halls, selectedId, onSelect, canEdit }: 
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Halls">
-        {halls.map((hall) => {
-          const isSelected = hall.id === selectedId;
-          return (
-            <Button
-              key={hall.id}
-              type="button"
-              size="sm"
-              role="tab"
-              aria-selected={isSelected}
-              variant={isSelected ? "secondary" : "outline"}
-              onClick={() => onSelect(hall.id)}
-            >
-              {hall.name}
-              {hall.publishedPlanId ? (
-                <Badge variant="success" className="ml-2 px-1.5 py-0 text-xs">
-                  Live
-                </Badge>
-              ) : hall.draftPlanId ? (
-                <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs">
-                  Draft
-                </Badge>
-              ) : null}
-            </Button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Only the halls are tabs; the buttons beside them are not. */}
+        <div className="contents" role="tablist" aria-label="Halls">
+          {halls.map((hall) => {
+            const isSelected = hall.id === selectedId;
+            return (
+              <Button
+                key={hall.id}
+                type="button"
+                size="sm"
+                role="tab"
+                aria-selected={isSelected}
+                variant={isSelected ? "secondary" : "outline"}
+                onClick={() => onSelect(hall.id)}
+              >
+                {hall.name}
+                {hall.publishedPlanId ? (
+                  <Badge variant="success" className="ml-2 px-1.5 py-0 text-xs">
+                    Live
+                  </Badge>
+                ) : hall.draftPlanId ? (
+                  <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs">
+                    Draft
+                  </Badge>
+                ) : null}
+              </Button>
+            );
+          })}
+        </div>
         {canEdit && (
           <Button type="button" size="sm" variant="ghost" onClick={openCreate}>
             <Plus className="w-4 h-4 mr-1" />

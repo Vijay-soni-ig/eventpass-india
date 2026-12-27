@@ -138,7 +138,7 @@ jobs:
 
       - name: Run browser E2E
         # Include high-value specs that previously existed but were not part of CI: platform-admin auth/route guards, design tokens, account settings, and organizer settings interactions.
-        run: PLAYWRIGHT_JSON_OUTPUT_NAME=/tmp/pw-results.json npx playwright test e2e/platform-admin-auth.spec.ts e2e/design-system.spec.ts e2e/account-settings-actions.spec.ts e2e/organizer-settings-actions.spec.ts e2e/interactive-affordance-contract.spec.ts e2e/dashboard-interactive-affordance-contract.spec.ts e2e/dashboard-header-actions.spec.ts e2e/dashboard-header-menu-actions.spec.ts e2e/universal-checkin-ui.spec.ts e2e/event-public.spec.ts e2e/linked-exhibition-checkout.spec.ts e2e/event-lead-capture.spec.ts e2e/cross-persona-lifecycle.spec.ts e2e/full-journey.spec.ts e2e/event-participants.spec.ts e2e/profile-menu.spec.ts e2e/floor-plan.spec.ts e2e/contact-form.spec.ts e2e/seo-metadata.spec.ts e2e/homepage.spec.ts e2e/organizer-events.spec.ts e2e/critical-path.spec.ts e2e/my-tickets.spec.ts e2e/organizer-onboarding.spec.ts e2e/event-ticket-management.spec.ts e2e/event-seat-picker.spec.ts e2e/dashboard-navigation-audit.spec.ts e2e/event-sponsors.spec.ts e2e/event-vendor-specialization.spec.ts e2e/exhibitor-lead-management.spec.ts e2e/exhibitor-discovery.spec.ts e2e/exhibitor-kyc-review.spec.ts e2e/exhibitor-guided-stall-booking.spec.ts e2e/exhibitor-mobile-navigation.spec.ts e2e/organizer-team-permissions.spec.ts e2e/public-screen-smoke.spec.ts e2e/authenticated-dashboard-responsive.spec.ts e2e/authenticated-dashboard-keyboard.spec.ts e2e/keyboard-interaction-accessibility.spec.ts e2e/visitor-registration-checkout-keyboard.spec.ts e2e/exhibitor-core-screens.spec.ts e2e/exhibitor-settings-actions.spec.ts e2e/exhibitor-onboarding-routing.spec.ts e2e/exhibitor-stall-picker-recovery.spec.ts e2e/event-cancellation.spec.ts e2e/registration-waitlist.spec.ts e2e/event-countdown.spec.ts e2e/display-currency.spec.ts e2e/organizer-registration-tools.spec.ts e2e/live-plan-prices.spec.ts e2e/cookie-notice.spec.ts e2e/managed-payments.spec.ts e2e/group-discount-checkout.spec.ts e2e/event-feedback-page.spec.ts e2e/sale-alerts.spec.ts e2e/event-schedule.spec.ts e2e/event-page-rating.spec.ts e2e/organizer-directory.spec.ts e2e/event-feedback-trend.spec.ts --reporter=line,github,json
+        run: PLAYWRIGHT_JSON_OUTPUT_NAME=/tmp/pw-results.json npx playwright test e2e/platform-admin-auth.spec.ts e2e/design-system.spec.ts e2e/account-settings-actions.spec.ts e2e/organizer-settings-actions.spec.ts e2e/interactive-affordance-contract.spec.ts e2e/dashboard-interactive-affordance-contract.spec.ts e2e/dashboard-header-actions.spec.ts e2e/dashboard-header-menu-actions.spec.ts e2e/universal-checkin-ui.spec.ts e2e/event-public.spec.ts e2e/linked-exhibition-checkout.spec.ts e2e/event-lead-capture.spec.ts e2e/cross-persona-lifecycle.spec.ts e2e/full-journey.spec.ts e2e/event-participants.spec.ts e2e/profile-menu.spec.ts e2e/floor-plan.spec.ts e2e/contact-form.spec.ts e2e/seo-metadata.spec.ts e2e/homepage.spec.ts e2e/organizer-events.spec.ts e2e/critical-path.spec.ts e2e/my-tickets.spec.ts e2e/organizer-onboarding.spec.ts e2e/event-ticket-management.spec.ts e2e/event-seat-picker.spec.ts e2e/dashboard-navigation-audit.spec.ts e2e/event-sponsors.spec.ts e2e/event-vendor-specialization.spec.ts e2e/exhibitor-lead-management.spec.ts e2e/exhibitor-discovery.spec.ts e2e/exhibitor-kyc-review.spec.ts e2e/exhibitor-guided-stall-booking.spec.ts e2e/exhibitor-mobile-navigation.spec.ts e2e/organizer-team-permissions.spec.ts e2e/public-screen-smoke.spec.ts e2e/authenticated-dashboard-responsive.spec.ts e2e/authenticated-dashboard-keyboard.spec.ts e2e/keyboard-interaction-accessibility.spec.ts e2e/visitor-registration-checkout-keyboard.spec.ts e2e/exhibitor-core-screens.spec.ts e2e/exhibitor-settings-actions.spec.ts e2e/exhibitor-onboarding-routing.spec.ts e2e/exhibitor-stall-picker-recovery.spec.ts e2e/event-cancellation.spec.ts e2e/registration-waitlist.spec.ts e2e/event-countdown.spec.ts e2e/display-currency.spec.ts e2e/organizer-registration-tools.spec.ts e2e/live-plan-prices.spec.ts e2e/cookie-notice.spec.ts e2e/managed-payments.spec.ts e2e/group-discount-checkout.spec.ts e2e/event-feedback-page.spec.ts e2e/sale-alerts.spec.ts e2e/event-schedule.spec.ts e2e/event-page-rating.spec.ts e2e/organizer-directory.spec.ts e2e/event-feedback-trend.spec.ts e2e/hall-with-exhibitors.spec.ts --reporter=line,github,json
 
       # Failure diagnostics: surface failing specs/errors as check annotations and keep traces/logs.
       - name: Summarize Playwright failures
@@ -320,3 +320,138 @@ jobs:
             /tmp/eventpass-web.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # The 3D hall is drawn by each browser in its own way. Firefox and WebKit (the engine of Safari and of every iPhone
+  # browser) run the hall map journeys here; Browser runs them with the rest of the suite.
+  hall-map-browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eventpass_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d eventpass_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/eventpass_test
+      JWT_SECRET: ci-test-secret
+      PORT: 4000
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm --prefix server ci
+
+      - name: Generate Prisma client
+        run: npm --prefix server run prisma:generate
+
+      - name: Apply Prisma migrations
+        working-directory: server
+        run: npx prisma migrate deploy
+
+      - name: Seed database
+        working-directory: server
+        run: npx prisma db seed
+
+      - name: Build backend
+        run: npm --prefix server run build
+
+      - name: Seed deterministic E2E event
+        run: node e2e/seed-universal-event.cjs
+
+      # Keep this runner on the same Playwright release.
+      - name: Install Playwright test runner
+        run: npm install --no-save @playwright/test@1.55.1
+
+      - name: Let apt wait for the runner's background package jobs
+        # The runner image runs apt in the background right after boot and holds the dpkg lock, which made
+        # "playwright install-deps" fail instantly three times in a row. Make every apt call wait for the lock.
+        run: echo 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
+
+      - name: Install browser dependencies (retry transient Ubuntu mirror failures)
+        run: |
+          for attempt in 1 2 3; do
+            echo "Browser system-dependency install attempt $attempt/3"
+            # A hung apt mirror otherwise sits until the job limit; cap each attempt so it retries.
+            if timeout 300 npx playwright install-deps ${{ matrix.browser }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Browser system dependencies failed after 3 attempts"
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - name: Install browser (retry download failures)
+        run: |
+          for attempt in 1 2 3; do
+            echo "Browser browser install attempt $attempt/3"
+            if timeout 300 npx playwright install ${{ matrix.browser }}; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Browser browser failed to install after 3 attempts"
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - name: Start backend
+        env:
+          AUTH_RATE_LIMIT_MAX: "500"
+          # Public discovery reads are capped per IP too (300 per 5 minutes); the whole suite shares one IP.
+          PUBLIC_RATE_LIMIT_MAX: "20000"
+        run: npm --prefix server start > /tmp/eventpass-server.log 2>&1 &
+
+      - name: Start frontend
+        run: npm run dev -- --host 127.0.0.1 --port 8080 > /tmp/eventpass-web.log 2>&1 &
+
+      - name: Wait for services
+        run: |
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:4000/api/health >/dev/null && curl -fsS http://127.0.0.1:8080 >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/eventpass-server.log || true
+          cat /tmp/eventpass-web.log || true
+          exit 1
+
+      - name: Run the hall map journeys
+        run: xvfb-run -a npx playwright test --config=playwright.browsers.config.ts --project=${{ matrix.browser }} --reporter=line,github
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hall-map-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore

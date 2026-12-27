@@ -1,5 +1,5 @@
 /**
- * Records the sell-out replay as a WebM video: each frame copies the 3D hall into a 2D canvas and adds a caption
+ * Records the sell-out replay as a video: each frame copies the 3D hall into a 2D canvas and adds a caption
  * bar, and MediaRecorder turns that canvas into a file. Browser only; `canRecordVideo` says whether it works here.
  */
 
@@ -7,7 +7,8 @@
 export const VIDEO_WIDTH = 1280;
 export const VIDEO_HEIGHT = 720;
 
-const VIDEO_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+// MP4 with H.264 first: it plays on every phone and can be posted anywhere, and older Safari records nothing else.
+const VIDEO_TYPES = ["video/mp4;codecs=avc1.42E01F", "video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
 
 function videoType(): string | null {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return null;
@@ -87,7 +88,7 @@ export function startRecording(
       new Promise<Blob>((resolve) => {
         recorder.onstop = () => {
           finish();
-          resolve(new Blob(chunks, { type: "video/webm" }));
+          resolve(new Blob(chunks, { type: type.split(";")[0] }));
         };
         recorder.stop();
       }),
@@ -98,6 +99,9 @@ export function startRecording(
     },
   };
 }
+
+/** The ending of a video file's name, from what is in it. */
+export const videoExtension = (blob: Blob) => (blob.type.startsWith("video/mp4") ? "mp4" : "webm");
 
 /** Saves a file the way the browser downloads one. */
 export function downloadBlob(blob: Blob, fileName: string) {

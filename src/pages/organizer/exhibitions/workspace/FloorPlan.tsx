@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { floorPlanView, type FloorPlanView } from "@/lib/floorPlanPage";
 import { ImagePlus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -233,46 +233,48 @@ export default function FloorPlan() {
           <TabsTrigger value="preview">Preview</TabsTrigger>
           {hasPublished && <TabsTrigger value="live">Live</TabsTrigger>}
         </TabsList>
-      </Tabs>
 
-      {tab === "editor" ? (
-        <FloorPlanEditor
-          exhibitionId={exhibition.id}
-          eventId={exhibition.eventId}
-          hallId={selectedHall?.id}
-          stalls={hallStalls}
-          allStallCodes={allStallCodes}
-          stallsElsewhere={stalls.filter((stall) => stallsElsewhere.has(stall.id)).map((stall) => ({ code: stall.code, hall: stallsElsewhere.get(stall.id)! }))}
-          canEdit={canEdit}
-          canManageStalls={canManageStalls}
-          onReplaceBackground={canManageStalls ? handleFloorPlanUpload : undefined}
-          replacingBackground={preparingEditor || uploadFloorPlan.isPending}
-        />
-      ) : tab === "live" ? (
-        <LiveStallMap exhibitionId={exhibition.id} hall={selectedHall} exhibitionName={exhibition.name} />
-      ) : (
-        <>
-          {hasDraft && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
-              <span>
-                {hasPublished
-                  ? "This is your draft as visitors will see it once you publish. Until then they see the published plan."
-                  : "This is your draft as visitors will see it once you publish. Nothing is published yet."}
-              </span>
-              <Button size="sm" variant="outline" onClick={() => setTab("editor")}>
-                Continue editing
-              </Button>
-            </div>
+        <TabsContent value={tab} className="mt-4 space-y-4">
+          {tab === "editor" ? (
+            <FloorPlanEditor
+              exhibitionId={exhibition.id}
+              eventId={exhibition.eventId}
+              hallId={selectedHall?.id}
+              stalls={hallStalls}
+              allStallCodes={allStallCodes}
+              stallsElsewhere={stalls.filter((stall) => stallsElsewhere.has(stall.id)).map((stall) => ({ code: stall.code, hall: stallsElsewhere.get(stall.id)! }))}
+              canEdit={canEdit}
+              canManageStalls={canManageStalls}
+              onReplaceBackground={canManageStalls ? handleFloorPlanUpload : undefined}
+              replacingBackground={preparingEditor || uploadFloorPlan.isPending}
+            />
+          ) : tab === "live" ? (
+            <LiveStallMap exhibitionId={exhibition.id} hall={selectedHall} exhibitionName={exhibition.name} />
+          ) : (
+            <>
+              {hasDraft && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
+                  <span>
+                    {hasPublished
+                      ? "This is your draft as visitors will see it once you publish. Until then they see the published plan."
+                      : "This is your draft as visitors will see it once you publish. Nothing is published yet."}
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setTab("editor")}>
+                    Continue editing
+                  </Button>
+                </div>
+              )}
+              <FloorPlanPreview
+                exhibitionId={exhibition.id}
+                planId={draftFloorPlanId || hallPlans.find((plan) => plan.status === "published")?.id}
+                exhibitionName={exhibition.name}
+                hall={selectedHall}
+                stalls={stalls}
+              />
+            </>
           )}
-          <FloorPlanPreview
-            exhibitionId={exhibition.id}
-            planId={draftFloorPlanId || hallPlans.find((plan) => plan.status === "published")?.id}
-            exhibitionName={exhibition.name}
-            hall={selectedHall}
-            stalls={stalls}
-          />
-        </>
-      )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

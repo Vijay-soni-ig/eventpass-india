@@ -1,4 +1,4 @@
-// A live exhibition of its own for the visitor-route and booth-design tests in e2e/floor-plan.spec.ts: one hall with a
+// A live exhibition of its own for e2e/hall-with-exhibitors.spec.ts: one hall with a
 // published plan, an entrance, restrooms, and three exhibitors on their stalls. The seeded exhibition has no exhibitor
 // on a stall, and changing it would show in other specs. Made again from nothing each time, and removed afterwards.
 const { PrismaClient } = require("../server/node_modules/@prisma/client");
