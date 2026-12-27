@@ -95,6 +95,8 @@ jobs:
               echo "::error::Chromium system dependencies failed after 3 attempts"
               exit 1
             fi
+            # The timeout stops npx, not the apt-get it started, which would keep the lock and fail every retry.
+            sudo pkill -x apt-get || true
             sleep 20
           done
 
@@ -267,6 +269,8 @@ jobs:
               echo "::error::Chromium system dependencies failed after 3 attempts"
               exit 1
             fi
+            # The timeout stops npx, not the apt-get it started, which would keep the lock and fail every retry.
+            sudo pkill -x apt-get || true
             sleep 20
           done
 
@@ -406,6 +410,8 @@ jobs:
               echo "::error::Browser system dependencies failed after 3 attempts"
               exit 1
             fi
+            # The timeout stops npx, not the apt-get it started, which would keep the lock and fail every retry.
+            sudo pkill -x apt-get || true
             sleep 20
           done
 
