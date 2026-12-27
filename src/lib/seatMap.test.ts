@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeChoice, bestSeats, chooseSeat, dropTakenSeats, seatsAround, seatsByType, withSeatStates, fitView, mapBounds, placeSeats, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
+import { describeChoice, bestSeats, chooseSeat, dropTakenSeats, seatsAround, seatsByType, withSeatStates, fitView, mapBounds, placeSeats, rowNames, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
 
 const seat = (over: Partial<MapSeat>): MapSeat => ({ id: "s", ticketTypeId: "t", section: "Stalls", row: "A", number: "1", position: 0, accessible: false, state: "available", ...over });
 
@@ -9,6 +9,18 @@ describe("groupSeats", () => {
     expect(groups.map((group) => group.section)).toEqual(["Stalls", "Circle"]);
     expect(groups[0].rows.map((row) => row.row)).toEqual(["A", "B"]);
     expect(groups[0].rows[0].seats.map((s) => s.id)).toEqual(["a1", "a2"]);
+  });
+});
+
+describe("rowNames", () => {
+  const at = (id: string, row: string, px: number, py: number, over: Partial<MapSeat> = {}) => ({ ...seat({ id, row, ...over }), px, py });
+  it("stands at both ends of a row, not in its aisle", () => {
+    const names = rowNames([at("1", "A", 100, 0), at("2", "A", 136, 0), at("3", "A", 300, 4)]);
+    expect(names.map(({ row, end, x, y }) => [row, end, x, y])).toEqual([["A", "left", 80, 0], ["A", "right", 320, 4]]);
+  });
+  it("leaves out an end where another seat stands", () => {
+    const names = rowNames([at("1", "A", 100, 0), at("2", "A", 136, 0, { ticketTypeId: "vip" }), at("3", "A", 172, 0, { ticketTypeId: "vip" })]);
+    expect(names.map(({ section, end }) => [section, end])).toEqual([["t|Stalls", "left"], ["vip|Stalls", "right"]]);
   });
 });
 

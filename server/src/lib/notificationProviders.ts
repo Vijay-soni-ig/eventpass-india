@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import type { NotificationType } from "@prisma/client";
 import webpush from "web-push";
+import { isUndeliverableEmail } from "./counterHolder";
 
 export interface SendResult {
   success: boolean;
@@ -89,6 +90,10 @@ export async function sendEmail(params: {
   if (shouldSimulateFailure(params.attempts, params.forceFailUntilAttempt)) {
     return { success: false, error: "Simulated transient provider failure (test-only)" };
   }
+
+  // Tickets sold at the counter without an email address: there is nobody to write to, and that is no failure.
+  const recipient = await prisma.user.findUnique({ where: { id: params.recipientUserId }, select: { email: true } });
+  if (recipient && isUndeliverableEmail(recipient.email)) return { success: false, suppressed: true, error: "This account has no email address" };
 
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;

@@ -4,7 +4,7 @@ import { isPlatformAdmin } from "./access";
 import { type Permission, organizerCan } from "./permissions";
 import { lockOrganizerForEntitlement } from "./entitlementService";
 
-type EventPermission = Extract<Permission, "event:view" | "event:update" | "scanner:use" | "ticketType:manage">;
+type EventPermission = Extract<Permission, "event:view" | "event:update" | "scanner:use" | "ticketType:manage" | "ticket:sell">;
 
 type EventScope = {
   id: string;

@@ -139,7 +139,7 @@ export async function listOrganizerExhibitions(
           SELECT o."eventId" AS id, COUNT(*)::bigint AS count
             FROM event_tickets t
             JOIN event_ticket_orders o ON o.id = t.event_ticket_order_id
-           WHERE o."eventId" IN (${Prisma.join(eventIds)}) AND o.status = 'PAID' AND t.status = 'REFUNDED'
+           WHERE o."eventId" IN (${Prisma.join(eventIds)}) AND o.status = 'PAID' AND t.status IN ('REFUNDED', 'CANCELLED')
            GROUP BY o."eventId"
         `
       : Promise.resolve([]),

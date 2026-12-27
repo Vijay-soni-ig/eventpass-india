@@ -39,6 +39,8 @@ export type Permission =
   | "registration:view"
   | "registration:manage"
   | "ticketType:manage"
+  // Sell tickets at the counter and give guest tickets.
+  | "ticket:sell"
   | "stall:manage"
   | "booking:view"
   | "payment:view"
@@ -89,7 +91,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
   ORGANIZER_OWNER: [
     "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view",
     "event:create", "event:update", "event:delete", "event:view", "venue:manage", "venue:view",
-    "ticketType:manage", "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use",
+    "ticketType:manage", "ticket:sell", "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use",
     "checkin:override", "lead:manage", "lead:analytics", "lead:view", "lead:export",
     "organizerMember:manage", "organizerMember:view", "organizerProfile:manage", "organizerGallery:manage",
     "exhibitionExhibitor:manage", "exhibitionExhibitor:view", "eventExhibitor:manage", "eventExhibitor:view", "registration:view", "registration:manage",
@@ -99,7 +101,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
   ORGANIZER_ADMIN: [
     "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view",
     "event:create", "event:update", "event:delete", "event:view", "venue:manage", "venue:view",
-    "ticketType:manage", "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use",
+    "ticketType:manage", "ticket:sell", "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use",
     "checkin:override", "lead:manage", "lead:analytics", "lead:view", "lead:export",
     "organizerMember:manage", "organizerMember:view", "organizerProfile:manage", "organizerGallery:manage",
     "exhibitionExhibitor:manage", "exhibitionExhibitor:view", "eventExhibitor:manage", "eventExhibitor:view", "registration:view", "registration:manage",
@@ -110,7 +112,7 @@ export const ROLE_PERMISSIONS: Record<Exclude<Role, "PLATFORM_ADMIN">, Permissio
   ORGANIZER_OPERATIONS: [
     "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view",
     "event:create", "event:update", "event:delete", "event:view", "venue:manage", "venue:view",
-    "ticketType:manage", "stall:manage", "booking:view", "scanner:use", "lead:manage",
+    "ticketType:manage", "ticket:sell", "stall:manage", "booking:view", "scanner:use", "lead:manage",
     "organizerMember:view",
     "exhibitionExhibitor:manage", "exhibitionExhibitor:view", "eventExhibitor:manage", "eventExhibitor:view", "registration:view", "registration:manage",
     "dashboard:view",

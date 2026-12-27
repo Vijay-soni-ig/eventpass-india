@@ -256,6 +256,16 @@ export const seatMapMutationRateLimit = rateLimit({
   message: { error: "Too many seat map changes. Please wait a few minutes and try again." },
 });
 
+/** Selling at the counter: a queue at a window, one sale after another, by one signed-in person. */
+export const counterSaleRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many sales in a short time. Please wait a few minutes and try again." },
+});
+
 export const eventTicketMutationRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 60,

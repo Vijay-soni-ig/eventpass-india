@@ -1,4 +1,4 @@
-import { DIRECT_PAYMENT_PROVIDER } from "./directPaymentConstants";
+import { COUNTER_PAYMENT_PROVIDER, isOrganizerHeldMoney } from "./directPaymentConstants";
 import { randomUUID } from "crypto";
 import { Prisma, type EventCancellation, type EventCancellationItem, type EventCancellationItemKind, type User } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -178,7 +178,7 @@ async function listSettledPayments(client: Prisma.TransactionClient | typeof pri
 }
 
 // Money paid straight to the organizer (UPI/bank) never passed through a gateway: the organizer returns it.
-const isRefundable = (row: SettledPaymentRow) => row.provider !== "free" && row.provider !== DIRECT_PAYMENT_PROVIDER && !row.checkedIn && round2(row.amount - row.refundedAmount) > 0;
+const isRefundable = (row: SettledPaymentRow) => row.provider !== "free" && !isOrganizerHeldMoney(row.provider) && !row.checkedIn && round2(row.amount - row.refundedAmount) > 0;
 
 // ---------------------------------------------------------------------------
 // Preview (what the confirmation dialog shows)
@@ -198,9 +198,10 @@ export interface EventCancellationPreview {
     feeAmount: number | null;
     currency: "INR";
   };
-  /** directToOrganizer: paid straight to the organizer's UPI or bank; the organizer returns that money. */
+  /** directToOrganizer: paid at the counter, or straight to the organizer's UPI or bank; the organizer returns that money. */
   notRefunded: { checkedIn: number; free: number; directToOrganizer: number };
-  notices: { attendees: number; exhibitors: number };
+  /** withoutEmail: tickets sold at the counter to people we have no address for; the organizer has to tell them. */
+  notices: { attendees: number; exhibitors: number; withoutEmail: number };
 }
 
 async function countAttendeeRecipients(eventId: string): Promise<number> {
@@ -209,7 +210,7 @@ async function countAttendeeRecipients(eventId: string): Promise<number> {
 
 export async function listAttendeeRecipientIds(eventId: string | null): Promise<string[]> {
   const [orders, registrations] = await Promise.all([
-    eventId ? prisma.eventTicketOrder.findMany({ where: { eventId, status: { in: ["PAID", "REFUNDED"] } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
+    eventId ? prisma.eventTicketOrder.findMany({ where: { eventId, status: { in: ["PAID", "REFUNDED"] }, user: { email: { not: { endsWith: ".invalid" } } } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
     eventId ? prisma.eventRegistration.findMany({ where: { eventId, status: { in: ["CONFIRMED", "PENDING"] }, userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }) : Promise.resolve([]),
   ]);
   const ids = new Set<string>();
@@ -223,13 +224,14 @@ export async function previewEventCancellation(eventId: string, user: User): Pro
   if (!event) throw new EventCancellationError("NOT_FOUND", "Event not found");
   const exhibitionId = event.exhibition?.id ?? null;
 
-  const [payments, attendees, exhibitors, money] = await Promise.all([
+  const [payments, attendees, exhibitors, money, withoutEmail] = await Promise.all([
     listSettledPayments(prisma, event.id, exhibitionId),
     countAttendeeRecipients(event.id),
     exhibitionId
       ? prisma.exhibitionExhibitor.count({ where: { exhibitionId, status: { in: [...ACTIVE_PARTICIPATION_STATUSES] } } })
       : Promise.resolve(0),
     canSeeMoney(user, event.organizerId),
+    prisma.eventTicket.count({ where: { eventId: event.id, status: { in: ["ACTIVE", "USED"] }, user: { email: { endsWith: ".invalid" } } } }),
   ]);
 
   const refundable = payments.filter(isRefundable);
@@ -249,9 +251,9 @@ export async function previewEventCancellation(eventId: string, user: User): Pro
     notRefunded: {
       checkedIn: payments.filter((row) => row.checkedIn).length,
       free: payments.filter((row) => row.provider === "free").length,
-      directToOrganizer: payments.filter((row) => row.provider === DIRECT_PAYMENT_PROVIDER && !row.checkedIn).length,
+      directToOrganizer: payments.filter((row) => isOrganizerHeldMoney(row.provider) && !row.checkedIn).length,
     },
-    notices: { attendees, exhibitors },
+    notices: { attendees, exhibitors, withoutEmail },
   };
 }
 
@@ -432,8 +434,8 @@ async function processItem(cancellation: EventCancellation, item: EventCancellat
     await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: "Free order: no money to return" } });
     return;
   }
-  if (payment.provider === DIRECT_PAYMENT_PROVIDER) {
-    await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: "Paid directly to the organizer by UPI or bank: return this money yourself, then mark it refunded from Payments." } });
+  if (isOrganizerHeldMoney(payment.provider)) {
+    await prisma.eventCancellationItem.update({ where: { id: item.id }, data: { status: "SKIPPED", failureReason: `${payment.provider === COUNTER_PAYMENT_PROVIDER ? "Paid at your counter" : "Paid directly to the organizer by UPI or bank"}: return this money yourself, then mark it refunded from Payments.` } });
     return;
   }
   if ((payment.eventTicketOrder?.tickets.length ?? 0) > 0) {

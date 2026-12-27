@@ -82,11 +82,13 @@ export function lifecycleConfirmCopy(
     const skipped = preview.notRefunded.checkedIn;
     if (skipped > 0) consequences.push(`${plural(skipped, "order")} with a ticket already checked in ${skipped === 1 ? "is" : "are"} not refunded automatically.`);
     const direct = preview.notRefunded.directToOrganizer ?? 0;
-    if (direct > 0) consequences.push(`${plural(direct, "order")} paid directly to your UPI or bank ${direct === 1 ? "is" : "are"} not refunded automatically: return that money yourself.`);
+    if (direct > 0) consequences.push(`${plural(direct, "order")} paid at your counter or straight to your UPI or bank ${direct === 1 ? "is" : "are"} not refunded automatically: return that money yourself.`);
     const people = preview.notices.attendees;
     const exhibitors = preview.notices.exhibitors;
     const notified = [people > 0 ? plural(people, "ticket holder or registrant", "ticket holders and registrants") : null, exhibitors > 0 ? plural(exhibitors, "exhibitor") : null].filter(Boolean);
     consequences.push(notified.length > 0 ? `${notified.join(" and ")} ${people + exhibitors === 1 ? "gets" : "get"} an in-app message and an email.` : "Nobody has booked yet, so nobody is messaged.");
+    const unreachable = preview.notices.withoutEmail ?? 0;
+    if (unreachable > 0) consequences.push(`${plural(unreachable, "ticket")} sold or given at your counter without an email address: tell ${unreachable === 1 ? "that person" : "those people"} yourself.`);
   }
   consequences.push("Tickets stop working at check-in straight away.");
   consequences.push("A cancelled event can't be published again.");

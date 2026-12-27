@@ -24,7 +24,7 @@ function appBaseUrl(): string {
 export async function requestPasswordReset(email: string): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, suspended: true },
+    select: { id: true, suspended: true, guestSince: true },
   });
   if (!user || user.suspended) return;
 
@@ -52,15 +52,19 @@ export async function requestPasswordReset(email: string): Promise<void> {
   ]);
 
   await logAudit({ actorUserId: user.id, action: "auth.password_reset_requested", entityType: "User", entityId: user.id });
-  const actionUrl = `${appBaseUrl()}/reset-password?token=${token}`;
+  // Nobody has opened a guest account yet: its tickets were sold or given to this address at a counter.
+  const guest = user.guestSince !== null;
+  const actionUrl = `${appBaseUrl()}/reset-password?token=${token}${guest ? "&new=1" : ""}`;
   const result = await sendEmail({
     recipientUserId: user.id,
     attempts: 1,
     content: {
-      title: "Reset your ExhibitTix password",
-      body:
-        "We received a request to reset your ExhibitTix password. This link expires in 1 hour and can be used once. " +
-        "If you didn't ask for this, you can ignore this email — your password won't change.",
+      title: guest ? "Open your tickets on ExhibitTix" : "Reset your ExhibitTix password",
+      body: guest
+        ? "Tickets were sold or given to you with this email address. Set a password with this link to see them online. It expires in 1 hour and can be used once. " +
+          "If you didn't ask for this, you can ignore this email. Your tickets still work."
+        : "We received a request to reset your ExhibitTix password. This link expires in 1 hour and can be used once. " +
+          "If you didn't ask for this, you can ignore this email — your password won't change.",
       actionUrl,
     },
   });

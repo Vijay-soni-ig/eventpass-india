@@ -172,6 +172,7 @@ Legend:
 | registration:view | Y | Y | Y | Y | — | Y | — | — | — | — | — |
 | registration:manage | Y | Y | Y | Y | — | — | — | — | — | — | — |
 | ticketType:manage | Y | Y | Y | Y | — | — | — | — | — | — | — |
+| ticket:sell | Y | Y | Y | Y | — | — | — | — | — | — | — |
 | stall:manage | Y | Y | Y | Y | — | — | — | — | — | — | — |
 | booking:view | Y | Y | Y | Y | Y | — | — | — | — | — | — |
 | payment:view | Y | Y | Y | — | Y | — | — | — | — | — | — |

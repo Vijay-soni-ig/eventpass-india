@@ -362,6 +362,35 @@ export function sectionNameTops(placed: PlacedSeat[], boxes: SectionBox[]): Map<
   }));
 }
 
+export interface RowName extends MapPoint { key: string; /** The section box it belongs to. */ section: string; row: string; end: "left" | "right" }
+
+/** Where each row's name goes: beside its first and its last seat, unless another seat is in the way. */
+export function rowNames(placed: PlacedSeat[]): RowName[] {
+  const rows = new Map<string, { section: string; row: string; left: PlacedSeat; right: PlacedSeat }>();
+  for (const seat of placed) {
+    const section = `${seat.ticketTypeId}|${seat.section}`;
+    const key = `${section}|${seat.row}`;
+    const ends = rows.get(key);
+    if (!ends) rows.set(key, { section, row: seat.row, left: seat, right: seat });
+    else if (seat.px < ends.left.px) ends.left = seat;
+    else if (seat.px > ends.right.px) ends.right = seat;
+  }
+  // Seats by the square of the map they are in, so a hall of thousands is quick to look through.
+  const CELL = 40;
+  const cells = new Map<string, PlacedSeat[]>();
+  for (const seat of placed) {
+    const key = `${Math.floor(seat.px / CELL)},${Math.floor(seat.py / CELL)}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(seat); else cells.set(key, [seat]);
+  }
+  const taken = (x: number, y: number) => [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) =>
+    (cells.get(`${Math.floor(x / CELL) + dx},${Math.floor(y / CELL) + dy}`) ?? []).some((seat) => Math.abs(seat.px - x) < 20 && Math.abs(seat.py - y) < 20)));
+  return [...rows].flatMap(([key, { section, row, left, right }]) => [
+    { key: `${key}|left`, section, row, end: "left" as const, x: left.px - 20, y: left.py },
+    { key: `${key}|right`, section, row, end: "right" as const, x: right.px + 20, y: right.py },
+  ].filter(({ x, y, end }) => !taken(x + (end === "left" ? -6 : 6), y)));
+}
+
 /**
  * Adds or removes one seat, keeping wheelchair seats and their companion seats together. Choosing a wheelchair seat
  * also takes the free companion seat beside it when there is room; taking the wheelchair seat off takes its companion

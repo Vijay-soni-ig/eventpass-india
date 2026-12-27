@@ -45,13 +45,13 @@ function paymentsSource(organizerIds: string[]) {
            COALESCE(NULLIF(first_r."attendeeName", ''), first_r."attendeeEmail", '—') AS who,
            CASE WHEN ex.id IS NOT NULL THEN 'exhibition:' || ex.id ELSE 'event:' || e.id END AS "eventKey",
            COALESCE(ex.name, e.title) AS "eventName",
-           COALESCE(lines.label, o.quantity || ' tickets') || CASE WHEN p.provider = 'organizer_direct' THEN ' · paid to your UPI' ELSE '' END AS what,
+           COALESCE(lines.label, o.quantity || ' tickets') || CASE p.provider WHEN 'organizer_direct' THEN ' · paid to your UPI' WHEN 'organizer_counter' THEN ' · paid at your counter' ELSE '' END AS what,
            COALESCE(p.amount, o."totalAmount")::numeric AS amount,
            COALESCE(p."refundedAmount", 0)::numeric AS "refundedAmount",
            COALESCE(p.status::text, lower(o.status::text)) AS status,
            o."createdAt" AS "createdAt",
            -- A free order's payment carries an internal free_<id> marker, not a provider reference: show the order's short number.
-           CASE WHEN left(p."providerPaymentId", 5) = 'free_' THEN upper(left(o.id, 8))
+           CASE WHEN left(p."providerPaymentId", 5) = 'free_' OR p.provider = 'organizer_counter' THEN upper(left(o.id, 8))
                 ELSE COALESCE(p."providerPaymentId", p."providerOrderId", upper(left(COALESCE(p.id, o.id), 8))) END AS reference,
            FALSE AS "allowPartialRefund",
            NOT EXISTS (SELECT 1 FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.status = 'USED') AS "canRefund"

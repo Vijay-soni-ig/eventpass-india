@@ -120,6 +120,12 @@ export function RefundDialog({
               </p>
             )}
 
+            {data?.payment.provider === "organizer_counter" && (
+              <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                This was paid at your counter, so ExhibitTix can't send the money back. Hand it back to the buyer yourself. Saving here records the refund and cancels the tickets.
+              </p>
+            )}
+
             {refundable > 0 && refundFeeNote(data.payment) && (
               <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">{refundFeeNote(data.payment)}</p>
             )}

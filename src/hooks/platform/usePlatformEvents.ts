@@ -39,7 +39,7 @@ export interface CancellationPreview {
   alreadyCancelled: boolean;
   refunds: { orders: number; ticketOrders: number; stallBookings: number; totalAmount: number | null };
   notRefunded: { checkedIn: number; free: number; directToOrganizer: number };
-  notices: { attendees: number; exhibitors: number };
+  notices: { attendees: number; exhibitors: number; withoutEmail?: number };
 }
 
 export function useCancellationPreview(eventId: string | null) {

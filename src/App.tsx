@@ -114,6 +114,8 @@ const OrganizerGallery = lazy(() => import("./pages/organizer/gallery/Gallery"))
 const OrganizerPromotions = lazy(() => import("./pages/organizer/promotions/Promotions"));
 const PlatformHomepageBanners = lazy(() => import("./pages/platform/banners/HomepageBanners"));
 const PlatformFeaturedListings = lazy(() => import("./pages/platform/FeaturedListings"));
+const OrganizerCounter = lazy(() => import("./pages/organizer/counter/Counter"));
+const OrganizerLiveHall = lazy(() => import("./pages/organizer/checkin/LiveHall"));
 const OrganizerScanner = lazy(() => import("./pages/organizer/checkin/Scanner"));
 const OrganizerLeadAnalytics = lazy(() => import("./pages/organizer/leads/Analytics"));
 const OrganizerLeads = lazy(() => import("./pages/organizer/leads/Leads"));
@@ -348,7 +350,9 @@ const App = () => (
                   <Route path="/organizer/registrations" element={<OrganizerRegistrations />} />
                   <Route path="/organizer/visitors" element={<OrganizerVisitors />} />
                   <Route path="/organizer/tickets" element={<OrganizerTickets />} />
+                  <Route path="/organizer/counter" element={<OrganizerCounter />} />
                   <Route path="/organizer/checkin" element={<OrganizerScanner />} />
+                  <Route path="/organizer/checkin/hall" element={<OrganizerLiveHall />} />
                   <Route path="/organizer/leads" element={<OrganizerLeads />} />
                   <Route path="/organizer/leads/analytics" element={<OrganizerLeadAnalytics />} />
                   {/* Leads open at /event/:id; older links to a lead by its old id land on the list. */}

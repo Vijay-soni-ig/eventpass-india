@@ -35,6 +35,7 @@ A1 is not declared production-security-complete solely from this document.
 | /api/organizer/registrations | Organizer membership | VERIFIED + cross-organizer regression |
 | /api/organizer/event-tickets | Organizer event/ticket ownership | VERIFIED |
 | /api/organizer/saved-halls | Organizer event ownership (ticketType:manage, ticketing module); the hall must belong to the same organizer | VERIFIED + cross-organizer regression |
+| /api/organizer/counter-sales | Organizer event ownership (ticket:sell or payment:view); a sale is reached through its event, own sales only without payment:view | VERIFIED + cross-organizer regression |
 | /api/organizer/event-promo-codes | Organizer event ownership (ticketType:manage, ticketing module) | VERIFIED + cross-organizer regression |
 | /api/organizer/event-series | Organizer ownership of the source exhibition (exhibition:create) or of the series (event:view / event:update) | VERIFIED + cross-organizer regression |
 | /api/event-interests | Any signed-in user, acting only on their own rows; public events only | VERIFIED |

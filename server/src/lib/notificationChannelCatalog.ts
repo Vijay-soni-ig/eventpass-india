@@ -78,6 +78,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EVENT_REVIEW_APPROVED", audience: "organizer", label: "Event approved to go live", description: "Our team approved your event, so you can publish it", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_REVIEW_REJECTED", audience: "organizer", label: "Event needs changes", description: "Our team could not approve your event yet and says what to fix", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SEAT_CHANGED", audience: "attendee", label: "Seat changed", description: "The organizer moves you to a different seat", recipientChannels: IN_APP_EMAIL },
+  { eventType: "EVENT_TICKET_TAKEN_BACK", audience: "attendee", label: "Ticket cancelled by the organizer", description: "The organizer takes back a ticket they sold or gave you at the counter", recipientChannels: IN_APP_EMAIL },
   { eventType: "EVENT_SEAT_LOST", audience: "organizer", label: "Paid ticket without a seat", description: "A payment arrived after the seat hold ran out and no seat was left (team members who edit events)", recipientChannels: IN_APP_EMAIL },
   { eventType: "PLATFORM_ANNOUNCEMENT", audience: "organizer", label: "Announcement from ExhibitTix", description: "A message the ExhibitTix team sent to all organizers or exhibitors", recipientChannels: IN_APP_EMAIL },
   { eventType: "ORGANIZER_SUSPENDED", audience: "organizer", label: "Organizer account suspended", description: "The ExhibitTix team suspended your organizer account", recipientChannels: IN_APP_EMAIL },

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Armchair } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,9 @@ import { SaveHallButton, UseSavedHall } from "@/components/events/SavedHalls";
 import { SeatPhotos } from "@/components/events/SeatPhotos";
 import SeatCanvas from "@/components/events/SeatCanvas";
 import { LoadBoundary } from "@/components/LoadBoundary";
+import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/apiClient";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import {
   useBlockSeats, useGenerateSeats, useLimitedView, useMoveTicketSeat, useOrganizerSeatMap, useRemoveSeats, useSaveHall, useShiftSection,
 } from "@/hooks/useEventSeats";
@@ -47,6 +50,7 @@ const num = (value: string, fallback: number) => {
  * Visitors then pick seats on this same map when they buy. Seats can be added at any time; existing seats never change.
  */
 export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; tickets: OrganizerEventTicket[] }) {
+  const { user } = useAuth();
   const active = tickets.filter((ticket) => ticket.status !== "ARCHIVED");
   const { data, isLoading, isError } = useOrganizerSeatMap(eventId, active.length > 0);
   const generate = useGenerateSeats(eventId);
@@ -234,6 +238,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
           {total > 0 && (
             <>
               <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it.</p>
+              {hasOrganizerPermission(user?.roles, "ticket:sell") && <p className="text-sm"><Link to={`/organizer/counter?eventId=${eventId}`} className="font-medium text-primary underline underline-offset-2">Sell or give seats at the counter</Link></p>}
               <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
                 {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm border ${tiers.get(ticket.id)?.dot}`} aria-hidden="true" />{ticket.name}</li>)}
                 <li className="flex items-center gap-1"><SeatDot className="bg-info" />Wheelchair seat</li>

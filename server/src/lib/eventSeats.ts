@@ -64,7 +64,7 @@ export async function assertCompanionRule(tx: Tx, input: { seatIds: string[]; us
   }
 }
 
-export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date; maxHeldPerUser: number }) {
+export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date; maxHeldPerUser: number; byOrganizer?: boolean }) {
   const ids = [...new Set(input.seatIds)];
   if (ids.length !== input.seatIds.length) throw new Error("SEAT_DUPLICATE");
   // One account may not hoard seats by opening many unpaid orders: its unexpired holds of this type, counting
@@ -76,7 +76,8 @@ export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: 
        AND r."userId" = ${input.userId} AND r."id" <> ${input.reservationId}
        AND r."status" = 'ACTIVE' AND r."expiresAt" > ${input.now}`;
   if (alreadyHeld + ids.length > input.maxHeldPerUser) throw new Error("SEAT_HOLD_LIMIT");
-  await assertCompanionRule(tx, { seatIds: ids, userId: input.userId, now: input.now });
+  // The organizer decides who sits beside a wheelchair seat; a buyer has to follow the rule.
+  if (!input.byOrganizer) await assertCompanionRule(tx, { seatIds: ids, userId: input.userId, now: input.now });
   const claimed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "event_seats" s
        SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now}
@@ -128,6 +129,13 @@ export async function assignSeatsToTickets(tx: Tx, input: { reservationId: strin
     assigned.push({ ticketId, label });
   }
   return { assigned, withoutSeat: input.ticketIds.slice(seats.length) };
+}
+
+/** Capacity of a seated ticket type is its seats that are not blocked. */
+export async function syncSeatCapacity(tx: Tx, ticketTypeId: string, maxPerOrder: number) {
+  const open = await tx.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId, blocked: false } });
+  if (open > 0) await tx.eventTicketType.update({ where: { id: ticketTypeId }, data: { capacity: open, maxPerOrder: Math.min(maxPerOrder, open) } });
+  return open;
 }
 
 export type SeatState = "available" | "taken" | "blocked";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { AlertCircle, BarChart3, CheckCircle2, Clock3, Printer, QrCode, Search, UserRound, XCircle } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertCircle, Armchair, BarChart3, CheckCircle2, Clock3, Printer, QrCode, Search, UserRound, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import {
   useUniversalEventTicketCheckInSummary,
   type UniversalCheckInInput,
 } from "@/hooks/organizer/useUniversalCheckIn";
+import { useLiveHallState } from "@/hooks/organizer/useLiveHall";
 import { CHECK_IN_EVENT_KEY, defaultCheckInEventId, scanResultTone, type CheckInScanState } from "@/lib/checkInEvent";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
@@ -85,6 +86,7 @@ export default function OrganizerScanner() {
   const [printingBadge, setPrintingBadge] = useState(false);
   const checkIn = useUniversalEventTicketCheckIn();
   const { data: summary } = useUniversalEventTicketCheckInSummary(selectedEventId);
+  const hasSeats = Boolean(useLiveHallState(selectedEventId).data?.states);
   const lookup = useEventTicketCheckInLookup(selectedEventId, lookupQuery);
   // When an event's tickets are limited to areas (a concert hall, an expo ground), each scan names its entrance.
   const { data: zones = [] } = useEventCheckInZones(selectedEventId);
@@ -214,7 +216,10 @@ export default function OrganizerScanner() {
         title="Check-in"
         description="Pick the event, then scan tickets at the entrance."
         actions={
-<OnlineStatus />
+          <>
+            {hasSeats && <Button asChild variant="outline"><Link to={`/organizer/checkin/hall?eventId=${selectedEventId}`}><Armchair className="mr-2 h-4 w-4" aria-hidden="true" />See the hall fill up</Link></Button>}
+            <OnlineStatus />
+          </>
         }
       />
 

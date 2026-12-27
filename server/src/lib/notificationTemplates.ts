@@ -494,6 +494,13 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       };
     },
   },
+  // A counter sale or guest ticket the organizer took back.
+  EVENT_TICKET_TAKEN_BACK: {
+    key: "event-ticket-taken-back",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Your ticket was cancelled", "The organizer cancelled your ticket. Its QR code no longer works at the door.", "/my-tickets"),
+  },
   EVENT_SEAT_LOST: {
     key: "event-seat-lost",
     version: 1,
