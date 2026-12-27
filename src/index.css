@@ -40,6 +40,13 @@
     /* Information (neutral notices, "open" states). Royal #0566DC from the brand palette is the text-safe blue. */
     --info: 212 98% 49%;
     --info-ink: 213 96% 44%;
+    /* Ticket prices on a hall map, in this order. Neighbours stay apart for colour-blind people; blue is left for the buyer's own seats. */
+    --tier-1: 252 72% 59%;
+    --tier-2: 18 79% 49%;
+    --tier-3: 170 100% 30%;
+    --tier-4: 39 100% 38%;
+    --tier-5: 330 67% 43%;
+    --tier-6: 130 100% 27%;
     --emerald: 147 72% 40%;
     --emerald-foreground: 0 0% 100%;
 
@@ -121,6 +128,12 @@
     --destructive-ink: 0 84% 72%;
     --info: 212 98% 58%;
     --info-ink: 212 98% 72%;
+    --tier-1: 250 76% 73%;
+    --tier-2: 20 80% 52%;
+    --tier-3: 169 100% 33%;
+    --tier-4: 40 95% 42%;
+    --tier-5: 335 72% 59%;
+    --tier-6: 129 89% 36%;
     --warning: 40 94% 58%;
     --emerald: 147 72% 46%;
     --emerald-foreground: 216 80% 14%;

@@ -282,6 +282,103 @@ test.describe("Seat selling on the hall map", () => {
     }
   });
 
+  test("one map for every price: a buyer looks from the event page, mixes prices, and is told at once when a seat is taken", async ({ page, request }) => {
+    test.setTimeout(180_000);
+    const organizer = await signup(request, "prices-org", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Two Prices ${Date.now()}`, city: "Ahmedabad", venue: "E2E Theatre", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    const eventId = (await created.json()).event.id as string;
+    for (const [name, row] of [["E2E Front", "A"], ["E2E Back", "B"]]) {
+      const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId, name, price: 0, capacity: 6, maxPerOrder: 4 } });
+      const ticketId = (await ticket.json()).ticket.id as string;
+      const seats = await request.post(`/api/organizer/event-tickets/${ticketId}/seats/generate`, { headers, data: { section: name === "E2E Front" ? "Stalls" : "Circle", rows: [{ row, count: 6 }], layout: {} } });
+      expect(seats.status(), await seats.text()).toBe(201);
+    }
+    const layout = await request.put("/api/organizer/event-tickets/seat-layout", { headers, data: { eventId, seatViewEnabled: true, stageWidthMetres: 10 } });
+    expect(layout.status(), await layout.text()).toBe(200);
+    expect((await request.post(`/api/events/${eventId}/publish`, { headers, data: {} })).status()).toBe(200);
+
+    // --- The event page shows the hall, the prices and the view from a section, before signing in to buy ---
+    const buyer = await signup(request, "prices-buyer", "visitor");
+    await signIn(page, buyer.token);
+    await page.goto(`/event/${eventId}`);
+    const hall = page.getByRole("group", { name: /Hall and prices/ });
+    await expect(hall).toBeVisible();
+    await expect(hall.getByText("Stalls · Free")).toBeVisible();
+    await page.getByRole("button", { name: "Circle Free", exact: true }).click();
+    const view = page.getByRole("dialog", { name: /View from Circle, row B, seat/ });
+    await expect(view.getByText("Row B is the only row of Circle.")).toBeVisible();
+    await view.getByRole("button", { name: "Choose this seat, Free" }).click();
+
+    // --- The seat is already chosen at checkout, on one map with the other price ---------------------
+    await expect(page).toHaveURL(/tickets\?seats=/);
+    const map = page.getByRole("group", { name: /Hall map/ });
+    await expect(page.getByText(/1 chosen, 12 free/)).toBeVisible();
+    await expect(map.getByRole("button", { name: /^Circle, row B, seat \d, selected, E2E Back, Free$/ })).toHaveCount(1);
+    await map.getByRole("button", { name: "Stalls, row A, seat 1, available, E2E Front, Free" }).click();
+    await expect(page.getByText(/2 chosen/)).toBeVisible();
+
+    // One price alone on the map: seats of the other can't be pressed until it is shown again.
+    const front = page.getByRole("button", { name: /^E2E Front/ });
+    await front.click();
+    await expect(map.getByRole("button", { name: "Circle, row B, seat 1, available" })).toHaveAttribute("aria-disabled", "true");
+    await front.click();
+    await expect(map.getByRole("button", { name: "Circle, row B, seat 1, available" })).not.toHaveAttribute("aria-disabled", "true");
+
+    // The Tab key stops once at the map; the arrow keys go along the row.
+    await expect(map.locator('[tabindex="0"]')).toHaveCount(1);
+    await map.getByRole("button", { name: "Stalls, row A, seat 1, selected" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(map.getByRole("button", { name: "Stalls, row A, seat 2, available" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/3 chosen/)).toBeVisible();
+    await page.getByRole("button", { name: "Take off Stalls, row A, seat 2" }).click();
+    await expect(page.getByText(/2 chosen/)).toBeVisible();
+
+    // A tap can show the view instead, also from a seat that isn't chosen, and the seat can be taken from there.
+    await page.getByRole("radio", { name: "Look at the view" }).click();
+    await map.getByRole("button", { name: "Stalls, row A, seat 6, available" }).click();
+    await page.getByRole("dialog", { name: "View from Stalls, row A, seat 6" }).getByRole("button", { name: "Choose this seat, Free" }).click();
+    await expect(page.getByText(/3 chosen/)).toBeVisible();
+    await page.getByRole("radio", { name: "Choose seats" }).click();
+
+    // --- Another buyer takes one of them -------------------------------------------------------------
+    const rival = await signup(request, "prices-rival", "visitor");
+    const take = async (section: string, number: string) => {
+      const { seats } = (await (await request.get(`/api/public/events/${eventId}/seats`)).json()) as { seats: Array<{ id: string; ticketTypeId: string; section: string; number: string }> };
+      const seat = seats.find((candidate) => candidate.section === section && candidate.number === number)!;
+      const bought = await request.post("/api/event-ticket-orders/checkout", {
+        headers: { ...withToken(rival.token), "Idempotency-Key": crypto.randomUUID() },
+        data: { lines: [{ eventTicketTypeId: seat.ticketTypeId, quantity: 1, seatIds: [seat.id] }], attendeeName: "E2E Rival", attendeeEmail: rival.email },
+      });
+      expect(bought.status(), await bought.text()).toBe(201);
+    };
+    await take("Stalls", "1");
+    const picker = page.getByRole("region", { name: "Choose your seats" });
+    await expect(picker.getByText("Seat Stalls A1 was just taken by someone else.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/2 chosen/)).toBeVisible();
+    await expect(map.getByRole("button", { name: "Stalls, row A, seat 1, taken" })).toBeVisible();
+
+    // The same on the next step: nothing is paid for before the buyer has said what to do.
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByLabel("Full name").fill("E2E Two Prices Buyer");
+    await page.getByLabel("Email").fill(buyer.email);
+    const pay = page.getByRole("button", { name: /Continue to payment|Get free ticket/ });
+    await expect(pay).toBeEnabled();
+    await take("Stalls", "6");
+    await expect(page.getByText("Your order now has 1 ticket.")).toBeVisible({ timeout: 15_000 });
+    await expect(pay).toBeDisabled();
+    await page.getByRole("button", { name: "Go on with 1" }).click();
+    await pay.click();
+    await expect(page.getByRole("heading", { name: /tickets? confirmed/i })).toBeVisible({ timeout: 30_000 });
+    // Their own seat is taken now, which is no news to them.
+    await page.waitForTimeout(5000);
+    await expect(page.getByText(/just taken by someone else/)).toHaveCount(0);
+  });
+
   test("an organizer sets a refund cutoff on the event and it is saved", async ({ page, request }) => {
     test.setTimeout(120_000);
     const organizer = await signup(request, "cutoff-org", "organizer");

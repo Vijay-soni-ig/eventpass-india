@@ -15,6 +15,7 @@ import {
   useBlockSeats, useGenerateSeats, useLimitedView, useMoveTicketSeat, useOrganizerSeatMap, useRemoveSeats, useSaveHall, useShiftSection,
 } from "@/hooks/useEventSeats";
 import { parseRowSpecs, placeSeats, sectionBoxes, type PlacedSeat } from "@/lib/seatMap";
+import { seatTiers } from "@/lib/seatTiers";
 import type { OrganizerEventTicket } from "@/hooks/useEventTickets";
 
 const SeatViewDialog = lazy(() => import("@/components/events/SeatViewDialog"));
@@ -33,15 +34,6 @@ const TOOL_HELP: Record<SeatTool, string> = {
 };
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "We couldn't save that. Please try again.");
-
-/** One colour pair per ticket type (price band), cycling; only theme colours. */
-const BAND_CLASSES = [
-  "fill-primary/10 stroke-primary",
-  "fill-success/10 stroke-success",
-  "fill-warning/15 stroke-warning",
-  "fill-info/10 stroke-info",
-];
-const BAND_DOTS = ["bg-primary", "bg-success", "bg-warning", "bg-info"];
 
 const num = (value: string, fallback: number) => {
   const parsed = Number(value);
@@ -93,7 +85,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   /** Seats from before the hall map have no place, so nothing can be said about their view. */
   const allPlaced = (seats ?? []).every((seat) => seat.x != null && seat.y != null);
   const holderBySeat = useMemo(() => new Map((data?.holders ?? []).map((holder) => [holder.seatId, holder])), [data?.holders]);
-  const bandIndex = useMemo(() => new Map(active.map((ticket, index) => [ticket.id, index % BAND_CLASSES.length])), [active]);
+  const tiers = useMemo(() => seatTiers(active), [active]);
 
   if (active.length === 0) return null;
   const chosenType = ticketTypeId || active[0].id;
@@ -242,7 +234,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
             <>
               <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it.</p>
               <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
-                {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm ${BAND_DOTS[bandIndex.get(ticket.id) ?? 0]}`} aria-hidden="true" />{ticket.name}</li>)}
+                {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm border ${tiers.get(ticket.id)?.dot}`} aria-hidden="true" />{ticket.name}</li>)}
                 <li className="flex items-center gap-1"><SeatDot className="bg-info" />Wheelchair seat</li>
                 <li className="flex items-center gap-1"><SeatDot className="bg-success" />Companion seat</li>
                 <li className="flex items-center gap-1"><SeatDot className="bg-warning" />Limited view</li>
@@ -279,7 +271,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
               if (seat.id === selectedId) return "fill-foreground/20 stroke-foreground";
               if (seat.state === "taken") return "fill-foreground/60 stroke-foreground/60";
               if (seat.state === "blocked") return "fill-destructive/20 stroke-destructive";
-              return BAND_CLASSES[bandIndex.get(seat.ticketTypeId) ?? 0];
+              return tiers.get(seat.ticketTypeId)?.seat ?? "fill-background stroke-border";
             }}
             textClass={(seat) => (seat.state === "taken" ? "fill-background" : seat.state === "blocked" ? "fill-destructive" : "fill-foreground")}
             seatLabel={(seat) => `${typeName(seat.ticketTypeId)}, ${seat.section}, row ${seat.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}${seat.limitedView ? ", limited view" : ""}`}

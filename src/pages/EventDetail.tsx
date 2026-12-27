@@ -57,6 +57,7 @@ import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
 import { eventStage, saleOpensLabel, stageChipLabel, type EventStage } from "@/lib/eventStage";
 import { useMyEventTickets } from "@/hooks/useMyEventTickets";
 
+const HallCard = lazy(() => import("@/components/events/HallCard"));
 const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
 
 function dateRange(start: string | null, end: string | null) {
@@ -307,6 +308,7 @@ export default function EventDetail() {
     { id: "overview", label: "About" },
     ...(event.testimonials?.length ? [{ id: "reviews", label: "Reviews" }] : []),
     ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
+    ...(showEventTickets && !ended && ticketsQuery.data?.ticketTypes.some((ticket) => ticket.seated) ? [{ id: "hall", label: "Seats" }] : []),
     ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
     ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
     ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
@@ -568,6 +570,13 @@ export default function EventDetail() {
               </CardContent>
             </Card>}
             </div>
+            {showEventTickets && !ended && ticketsQuery.data?.ticketTypes.some((ticket) => ticket.seated) && (
+              <div id="hall" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
+                <LoadBoundary fallback={null}><Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+                  <HallCard eventId={event.id} tickets={ticketsQuery.data.ticketTypes.filter((ticket) => ticket.seated)} paidNotOnSale={paidNotOnSale} />
+                </Suspense></LoadBoundary>
+              </div>
+            )}
 
             {exhibition && <>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>

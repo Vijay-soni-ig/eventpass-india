@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitView, mapBounds, placeSeats, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
+import { describeChoice, bestSeats, chooseSeat, dropTakenSeats, seatsAround, seatsByType, withSeatStates, fitView, mapBounds, placeSeats, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
 
 const seat = (over: Partial<MapSeat>): MapSeat => ({ id: "s", ticketTypeId: "t", section: "Stalls", row: "A", number: "1", position: 0, accessible: false, state: "available", ...over });
 
@@ -155,5 +155,80 @@ describe("wheelchair seats with companion seats", () => {
 
   it("names the companion seat for a screen reader", () => {
     expect(seatAriaLabel(seats[1], false)).toContain("companion seat");
+  });
+});
+
+describe("describeChoice", () => {
+  it("keeps the row and the seat apart when the row's name ends in a number", () => {
+    const seats = [seat({ id: "a", row: "B", number: "12" }), seat({ id: "b", row: "B1", number: "2" })];
+    expect(describeChoice(seats, ["a", "b"])).toBe("Stalls B12, Stalls B1-2");
+  });
+});
+
+describe("choosing over every price of a hall", () => {
+  // Two rows of six, the dearer one nearest the stage (which is at 500, 50).
+  const row = (type: string, section: string, name: string, y: number, over: Record<number, Partial<MapSeat>> = {}) =>
+    Array.from({ length: 6 }, (_, i) => seat({ id: `${name}${i + 1}`, ticketTypeId: type, section, row: name, number: String(i + 1), position: i, x: 410 + i * 36, y, ...over[i + 1] }));
+  const hall = [...row("gold", "Balcony", "B", 300), ...row("vip", "Front", "A", 160)];
+  const stage = { stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60 };
+  const rules = { maxOf: () => 4, typeName: (id: string) => (id === "vip" ? "VIP" : "Gold") };
+
+  it("finds the seats nearest the stage, whatever the section is called", () => {
+    expect(bestSeats(hall, 2, stage)).toEqual(["A3", "A4"]);
+  });
+  it("looks around the seats a buyer had, at the same price, before anywhere else", () => {
+    const had = hall.filter((s) => s.id === "B1");
+    const map = hall.map((s) => (s.id === "B1" ? { ...s, state: "taken" as const } : s));
+    expect(bestSeats(map, 2, stage, had)).toEqual(["B2", "B3"]);
+    const full = map.map((s) => (s.ticketTypeId === "gold" ? { ...s, state: "taken" as const } : s));
+    expect(bestSeats(full, 2, stage, had)).toEqual(["A3", "A4"]);
+  });
+  it("never puts a group in two prices of one row", () => {
+    const mixed = [...row("vip", "Hall", "A", 160).slice(0, 3), ...row("gold", "Hall", "A", 160).slice(3)];
+    expect(bestSeats(mixed, 4, stage)).toEqual([]);
+    expect(bestSeats(mixed, 3, stage)).toHaveLength(3);
+  });
+  it("takes seats of two prices one by one, each up to its own limit, and says when a limit is reached", () => {
+    let chosen: string[] = [];
+    for (const id of ["A1", "A2", "A3", "A4", "B1"]) chosen = chooseSeat(hall, chosen, id, rules).selected;
+    expect(seatsByType(hall, chosen)).toEqual({ vip: ["A1", "A2", "A3", "A4"], gold: ["B1"] });
+    const full = chooseSeat(hall, chosen, "A5", rules);
+    expect(full.selected).toBe(chosen);
+    expect(full.notice).toBe("One order can hold 4 VIP seats. Take one off to choose another.");
+  });
+  it("moves the whole group to the tapped seat once the buyer has as many as they want", () => {
+    const moved = chooseSeat(hall, ["A3", "A4"], "B5", { ...rules, want: 2 });
+    expect(moved.selected).toEqual(["B5", "B6"]);
+    expect(moved.notice).toBe("Your 2 seats moved to Balcony, row B.");
+    // At the end of the row the group shifts back so that it fits.
+    expect(chooseSeat(hall, ["A3", "A4"], "B6", { ...rules, want: 2 }).selected).toEqual(["B5", "B6"]);
+  });
+  it("swaps one seat when the group has no room there", () => {
+    const tight = hall.map((s) => (["B1", "B3"].includes(s.id) ? { ...s, state: "taken" as const } : s));
+    const swapped = chooseSeat(tight, ["A3", "A4"], "B2", { ...rules, want: 2 });
+    expect(swapped.selected).toEqual(["A4", "B2"]);
+    expect(swapped.notice).toContain("replaced Front, row A, seat 3");
+  });
+  it("changes the seat of a buyer who gets only one", () => {
+    expect(chooseSeat(hall, ["A3"], "B2", { ...rules, single: true }).selected).toEqual(["B2"]);
+    expect(chooseSeat(hall, ["A3"], "A3", { ...rules, single: true }).selected).toEqual([]);
+  });
+  it("ignores a taken seat", () => {
+    const map = hall.map((s) => (s.id === "A1" ? { ...s, state: "taken" as const } : s));
+    expect(chooseSeat(map, [], "A1", rules).selected).toEqual([]);
+    expect(seatsAround(map, "A1", 2)).toEqual([]);
+  });
+  it("drops seats other buyers took, and a companion seat with its wheelchair seat", () => {
+    expect(dropTakenSeats(hall, ["A1", "A2"])).toEqual({ kept: ["A1", "A2"], lost: [] });
+    const map = [seat({ id: "chair", state: "taken", accessible: true }), seat({ id: "buddy", companionOf: "chair", position: 1 }), seat({ id: "c", position: 2 })];
+    const result = dropTakenSeats(map, ["chair", "buddy", "c", "gone"]);
+    expect(result.kept).toEqual(["c"]);
+    expect(result.lost.map((s) => s.id)).toEqual(["chair"]);
+  });
+  it("puts fresh states on the seats and keeps the same list when nothing changed", () => {
+    expect(withSeatStates(hall, "a".repeat(12))).toBe(hall);
+    const next = withSeatStates(hall, `t${"a".repeat(10)}b`);
+    expect(next.filter((s) => s.state !== "available").map((s) => [s.id, s.state])).toEqual([["B1", "taken"], ["A6", "blocked"]]);
+    expect(next[1]).toBe(hall[1]);
   });
 });

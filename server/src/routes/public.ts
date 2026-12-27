@@ -15,11 +15,11 @@ import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { sortByPopularity, sortByPrice, sortByRating } from "../lib/publicEventSort";
-import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit } from "../middleware/rateLimit";
+import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit, seatStateRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
-import { seatLayoutForEvent, seatMapForEvent } from "../lib/eventSeats";
+import { publicSeatMap, publicSeatState } from "../lib/publicSeatMap";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
 import { canTakePaidOrders } from "../lib/paymentAccounts";
@@ -1799,22 +1799,16 @@ router.get("/events/:id/venue-maps", eventPageRateLimit, async (req, res) => {
 });
 
 router.get("/events/:id/seats", publicEventTicketsRateLimit, async (req, res) => {
-  const event = await prisma.event.findFirst({
-    where: {
-      id: req.params.id,
-      status: { in: [...PUBLIC_EVENT_STATUSES] },
-      visibility: "public",
-      archivedAt: null,
-      moduleEnablements: { some: { moduleType: "TICKETING", enabled: true } },
-    },
-    select: { id: true, startDate: true, endDate: true },
-  });
-  if (!event) return res.status(404).json({ error: "Event ticketing not found" });
-  const activeTypes = await prisma.eventTicketType.findMany({ where: { eventId: event.id, status: "ACTIVE", seats: { some: {} } }, select: { id: true } });
-  const activeIds = new Set(activeTypes.map((type) => type.id));
-  // Taken and held look the same to the public; nothing says who holds or owns a seat.
-  const seats = (await seatMapForEvent(prisma, event.id, new Date())).filter((seat) => activeIds.has(seat.ticketTypeId));
-  return res.json({ seats, layout: await seatLayoutForEvent(prisma, event.id) });
+  const map = await publicSeatMap(req.params.id);
+  if (!map) return res.status(404).json({ error: "Event ticketing not found" });
+  return res.json(map);
+});
+
+/** Only which seats are free, for a map that is already open; `version` changes when the hall itself does. */
+router.get("/events/:id/seats/state", seatStateRateLimit, async (req, res) => {
+  const state = await publicSeatState(req.params.id);
+  if (!state) return res.status(404).json({ error: "Event ticketing not found" });
+  return res.json(state);
 });
 
 router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) => {
