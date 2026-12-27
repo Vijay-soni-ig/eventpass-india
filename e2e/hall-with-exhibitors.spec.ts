@@ -145,6 +145,9 @@ test.describe("A hall with exhibitors", () => {
     // Back at the whole plan the wheel belongs to the page again.
     for (let i = 0; i < 12; i += 1) await page.mouse.wheel(0, 240);
     await expect.poll(share).toBe(start);
+    // Firefox counts turns less than 1.5 s apart as one, and the first of them zoomed.
+    await page.waitForTimeout(1700);
+    await page.mouse.wheel(0, 240);
     await expect.poll(pageTop).toBeGreaterThan(top);
 
     await map.getByRole("button", { name: "3D", exact: true }).click();
