@@ -22,6 +22,30 @@ async function signup(request: APIRequestContext, label: string, userType: "orga
   return { token, email };
 }
 
+/** A one-page seating plan made for this test: a stage and rows of seat numbers, each row named at both ends. */
+function seatingPlanPdf(rows: string[], seatsPerRow: number): Buffer {
+  const lines = ["BT /F1 22 Tf 370 520 Td (STAGE) Tj ET"];
+  rows.forEach((row, r) => {
+    const y = 440 - r * 28;
+    for (const x of [130, 170 + seatsPerRow * 24]) lines.push(`BT /F1 12 Tf ${x} ${y} Td (${row}) Tj ET`);
+    for (let i = 0; i < seatsPerRow; i += 1) lines.push(`BT /F1 9 Tf ${160 + i * 24} ${y} Td (${i + 1}) Tj ET`);
+  });
+  const content = lines.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 600] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => { const at = pdf.length; pdf += `${i + 1} 0 obj\n${object}\nendobj\n`; return at; });
+  const start = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  return Buffer.from(pdf, "latin1");
+}
+
 test.describe("Seat selling on the hall map", () => {
   test("a visitor picks seats on the map, the seats are theirs, and the next visitor sees them taken", async ({ page, request, browser }, testInfo) => {
     test.setTimeout(180_000);
@@ -366,6 +390,96 @@ test.describe("Seat selling on the hall map", () => {
       await buyer.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(open).toBeFocused();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("an organizer has the seats read from a plan, adds a pillar and a photo, and the visitor sees both from the seat", async ({ page, request, browser }, testInfo) => {
+    test.setTimeout(180_000);
+    const organizer = await signup(request, "read-plan", "organizer");
+    const headers = withToken(organizer.token);
+    const created = await request.post("/api/events", {
+      headers,
+      data: { eventType: "CONFERENCE", title: `E2E Read Plan ${Date.now()}`, city: "Ahmedabad", venue: "E2E Playhouse", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+    });
+    const eventId = (await created.json()).event.id as string;
+    const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId, name: "E2E Seat", price: 0, capacity: 10, maxPerOrder: 4 } });
+    expect(ticket.status(), await ticket.text()).toBe(201);
+    const hall = async () => (await request.get(`/api/organizer/event-tickets/seat-map?eventId=${eventId}`, { headers })).json();
+
+    await signIn(page, organizer.token);
+    await page.goto(`/organizer/events/${eventId}/tickets`);
+    const open = page.getByRole("button", { name: "Read the seats from a plan" });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Read the seats from a plan" });
+
+    // A file without seats is told, and another one can be chosen.
+    const file = dialog.getByLabel("Seating plan to read");
+    await file.setInputFiles({ name: "letter.pdf", mimeType: "application/pdf", buffer: seatingPlanPdf([], 0) });
+    await expect(dialog.getByRole("alert")).toContainText("We couldn't find rows of seats on this plan");
+    await file.setInputFiles({ name: "hall.pdf", mimeType: "application/pdf", buffer: seatingPlanPdf(["A", "B", "C", "D", "E"], 20) });
+    await expect(dialog.getByText("We found 100 seats in 5 rows.")).toBeVisible();
+    expect((await hall()).seats, "nothing is made before the organizer says so").toHaveLength(0);
+
+    // Correct it: the hall has no row E, and row D has one seat fewer. A name used twice is stopped.
+    await dialog.getByText("5 rows", { exact: true }).click();
+    await dialog.getByRole("checkbox", { name: /Choose row E/ }).check();
+    await dialog.getByRole("button", { name: "Leave out the chosen rows" }).click();
+    await dialog.getByRole("checkbox", { name: /Choose row D/ }).check();
+    await dialog.getByRole("button", { name: "Take one off at the right end" }).click();
+    await dialog.getByRole("textbox", { name: /Name of row B/ }).fill("A");
+    await expect(dialog.getByText(/Seat A\d+ is there twice/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Make 79 seats" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Undo" }).click();
+    await dialog.getByRole("textbox", { name: "Section name" }).fill("Stalls");
+    await dialog.getByRole("button", { name: "Make 79 seats" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/^79 seats: 79 free/)).toBeVisible();
+    await expect.poll(async () => (await hall()).layout.plan?.x).toBe(0);
+    const made = await hall();
+    expect(new Set(made.seats.map((seat: { row: string }) => seat.row))).toEqual(new Set(["A", "B", "C", "D"]));
+    expect(made.seats.every((seat: { section: string; x: number | null }) => seat.section === "Stalls" && seat.x !== null)).toBe(true);
+    expect(made.layout.stageY).toBeLessThan(Math.min(...made.seats.map((seat: { y: number }) => seat.y)));
+
+    // A pillar hides the stage from some seats; the organizer is told which.
+    await page.getByRole("button", { name: "Add a pillar" }).click();
+    await page.getByRole("button", { name: /Mark (them|it) as a limited view/ }).click();
+    await expect(page.getByText("Every seat that loses sight of the stage is marked as a limited view.")).toBeVisible();
+    const limited = (await hall()).seats.filter((seat: { limitedView: boolean }) => seat.limitedView);
+    expect(limited.length).toBeGreaterThan(0);
+    expect(limited.length).toBeLessThan(79);
+
+    // A real photo, taken from row A.
+    await page.getByLabel("Row", { exact: true }).selectOption("A");
+    await page.getByLabel("Photo from a seat").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: await page.screenshot() });
+    await expect(page.getByRole("img", { name: "The stage from Stalls, row A" })).toBeVisible();
+
+    // Before the view is switched on, buyers get neither.
+    await request.post(`/api/events/${eventId}/publish`, { headers, data: {} });
+    const publicHall = async () => (await (await request.get(`/api/public/events/${eventId}/seats`)).json()).layout;
+    expect([(await publicHall()).obstacles, (await publicHall()).photos]).toEqual([[], []]);
+    await page.getByRole("switch", { name: "Show buyers the view from their seat" }).click();
+    await expect(page.getByText("Buyers can now see the view from their seat.")).toBeVisible();
+    expect((await publicHall()).obstacles).toHaveLength(1);
+
+    const visitor = await signup(request, "read-plan-visitor", "visitor");
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: { width: 390, height: 844 } });
+    try {
+      const buyer = await context.newPage();
+      await signIn(buyer, visitor.token);
+      await buyer.goto(`/event/${eventId}/tickets`);
+      const seat = limited[0] as { row: string; number: string };
+      await buyer.getByRole("button", { name: `Stalls, row ${seat.row}, seat ${seat.number}, limited view, available` }).click();
+      await buyer.getByRole("button", { name: "See the view from this seat" }).click();
+      const view = buyer.getByRole("dialog", { name: `View from Stalls, row ${seat.row}, seat ${seat.number}` });
+      await expect(view.getByText(/A pillar hides/)).toBeVisible();
+      // Without 3D graphics the photo is there at once.
+      const photo = view.getByRole("radio", { name: "Real photo" });
+      if (await photo.count()) await photo.click();
+      await expect(view.getByRole("img", { name: "The stage, photographed from Stalls, row A" })).toBeVisible();
+      await expect(view.getByText(seat.row === "A" ? /taken from your row/ : /taken from row A in Stalls/)).toBeVisible();
+      expect(await buyer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     } finally {
       await context.close();
     }

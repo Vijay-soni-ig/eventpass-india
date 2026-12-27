@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PlaceTools, SeatingPlanTools, SeatViewSettings } from "@/components/events/HallTools";
+import { HallObstacles } from "@/components/events/HallObstacles";
+import { SeatPhotos } from "@/components/events/SeatPhotos";
 import SeatCanvas from "@/components/events/SeatCanvas";
 import { LoadBoundary } from "@/components/LoadBoundary";
 import { ApiError } from "@/lib/apiClient";
@@ -16,6 +18,7 @@ import { parseRowSpecs, placeSeats, sectionBoxes, type PlacedSeat } from "@/lib/
 import type { OrganizerEventTicket } from "@/hooks/useEventTickets";
 
 const SeatViewDialog = lazy(() => import("@/components/events/SeatViewDialog"));
+const ReadPlanDialog = lazy(() => import("@/components/events/ReadPlanDialog"));
 
 /** What a click on a seat does. */
 type SeatTool = "sale" | "limited" | "view";
@@ -77,6 +80,10 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   const [tool, setTool] = useState<SeatTool>("sale");
   const [viewFrom, setViewFrom] = useState<string | null>(null);
   const [movingPlan, setMovingPlan] = useState(false);
+  /** Set while a plan is being read; the file is null until one is chosen. */
+  const [readFrom, setReadFrom] = useState<{ file: File | null } | null>(null);
+  /** Goes up when a plan was read, so that the map shows the whole new hall. */
+  const [mapRound, setMapRound] = useState(0);
 
   const seats = data?.seats;
   const layout = data?.layout;
@@ -154,6 +161,11 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
     catch (err) { toast.error(errorText(err)); }
   };
 
+  const onObstacleMoved = async (id: string, x: number, y: number) => {
+    try { await saveHall.mutateAsync({ obstacles: layout!.obstacles.map((thing) => (thing.id === id ? { ...thing, x, y } : thing)) }); }
+    catch (err) { toast.error(errorText(err)); }
+  };
+
   const onPlanMoved = async (x: number, y: number) => {
     try { await saveHall.mutateAsync({ plan: { x, y } }); }
     catch (err) { toast.error(errorText(err)); }
@@ -214,7 +226,14 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
       {isError && <p className="text-sm text-muted-foreground">Seats could not be loaded.</p>}
 
       {data && layout && (
-        <SeatingPlanTools eventId={eventId} layout={layout} placed={placed} moving={movingPlan} onMoving={setMovingPlan} />
+        <SeatingPlanTools eventId={eventId} layout={layout} placed={placed} moving={movingPlan} onMoving={setMovingPlan} onRead={(file) => setReadFrom({ file })} />
+      )}
+      {data && layout && readFrom && (
+        <LoadBoundary fallback={<p role="alert" className="text-sm text-destructive">This couldn't be loaded. Check your connection and reload the page.</p>}>
+          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading...</p>}>
+            <ReadPlanDialog eventId={eventId} layout={layout} placed={placed} ticketTypes={active} file={readFrom.file} onClose={() => { setReadFrom(null); setMapRound(mapRound + 1); }} />
+          </Suspense>
+        </LoadBoundary>
       )}
 
       {data && layout && (total > 0 || layout.plan) && (
@@ -252,6 +271,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
           )}
 
           <SeatCanvas
+            key={mapRound}
             seats={placed}
             layout={layout}
             ariaLabel="Hall map editor"
@@ -265,7 +285,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
             seatLabel={(seat) => `${typeName(seat.ticketTypeId)}, ${seat.section}, row ${seat.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}${seat.limitedView ? ", limited view" : ""}`}
             isPressed={(seat) => (tool === "limited" ? !!seat.limitedView : seat.state === "blocked")}
             onSeatClick={(seat) => void onSeatClick(seat)}
-            editing={{ onSectionMoved: (name, typeId, dx, dy) => void onSectionMoved(name, typeId, dx, dy), onStageMoved: (x, y) => void onStageMoved(x, y), ...(movingPlan && layout.plan ? { onPlanMoved: (x: number, y: number) => void onPlanMoved(x, y) } : {}) }}
+            editing={{ onSectionMoved: (name, typeId, dx, dy) => void onSectionMoved(name, typeId, dx, dy), onStageMoved: (x, y) => void onStageMoved(x, y), onObstacleMoved: (id, x, y) => void onObstacleMoved(id, x, y), ...(movingPlan && layout.plan ? { onPlanMoved: (x: number, y: number) => void onPlanMoved(x, y) } : {}) }}
           />
           {busy && <p className="text-xs text-muted-foreground" role="status">Saving...</p>}
 
@@ -291,7 +311,13 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
           </div>
 
           {total > 0 && (allPlaced
-            ? <SeatViewSettings eventId={eventId} layout={layout} sectionNames={sectionNames} />
+            ? (
+              <>
+                <HallObstacles eventId={eventId} layout={layout} placed={placed} sectionNames={sectionNames} />
+                <SeatPhotos eventId={eventId} layout={layout} placed={placed} />
+                <SeatViewSettings eventId={eventId} layout={layout} sectionNames={sectionNames} />
+              </>
+            )
             : <p className="text-sm text-muted-foreground">Some seats were made before the hall map and have no place on it, so buyers can't see the view from them.</p>)}
 
           {viewFrom && (

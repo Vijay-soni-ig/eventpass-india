@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { MapSeat, SeatingPlan, SeatLayout } from "@/lib/seatMap";
+import type { SeatImport } from "@/lib/seatReader/review";
 import { DEFAULT_SEAT_LAYOUT } from "@/lib/seatMap";
 
 export interface SeatHolder { seatId: string; ticketId: string; attendeeName: string; ticketCode: string; status: string }
@@ -50,6 +51,11 @@ export function useGenerateSeats(eventId: string) {
     api.post<{ created: number; capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/generate`, body));
 }
 
+/** Makes the seats that were read from a plan: all of them or none. */
+export function useImportSeats(eventId: string) {
+  return useSeatMutation(eventId, (body: Omit<SeatImport, "plan">) => api.post<{ created: number }>("/api/organizer/event-tickets/seats/import", { eventId, ...body }));
+}
+
 export function useBlockSeats(eventId: string) {
   return useSeatMutation(eventId, ({ ticketTypeId, ...body }: { ticketTypeId: string; seatIds: string[]; blocked: boolean }) =>
     api.post<{ capacity: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/block`, body));
@@ -80,7 +86,7 @@ export function useShiftSection(eventId: string) {
     api.post<{ moved: number }>(`/api/organizer/event-tickets/${ticketTypeId}/seats/shift`, body));
 }
 
-export type SaveHallInput = Partial<Omit<SeatLayout, "plan">> & { plan?: Partial<Pick<SeatingPlan, "x" | "y" | "width" | "opacity">> };
+export type SaveHallInput = Partial<Omit<SeatLayout, "plan" | "photos">> & { plan?: Partial<Pick<SeatingPlan, "x" | "y" | "width" | "opacity">> };
 
 /** Saves only the parts given, so two people working on one hall keep each other's changes. */
 export function useSaveHall(eventId: string) {
@@ -104,4 +110,20 @@ export function useUploadSeatingPlan(eventId: string) {
 
 export function useRemoveSeatingPlan(eventId: string) {
   return useSeatMutation(eventId, (_: void) => api.delete<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-plan?eventId=${eventId}`));
+}
+
+/** A photo of the stage, taken from a section or from one of its rows. */
+export function useUploadSeatPhoto(eventId: string) {
+  return useSeatMutation(eventId, ({ file, aspect, section, row }: { file: File; aspect: number; section: string; row: string | null }) => {
+    const body = new FormData();
+    body.append("section", section);
+    if (row) body.append("row", row);
+    body.append("aspect", String(aspect));
+    body.append("photo", file);
+    return api.post<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-photos?eventId=${eventId}`, body);
+  });
+}
+
+export function useRemoveSeatPhoto(eventId: string) {
+  return useSeatMutation(eventId, (photoId: string) => api.delete<{ layout: SeatLayout }>(`/api/organizer/event-tickets/seat-photos/${photoId}?eventId=${eventId}`));
 }

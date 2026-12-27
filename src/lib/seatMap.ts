@@ -126,6 +126,20 @@ export interface SectionHeight { floor: number; step: number }
 /** The hall's own seating plan, under the seats on the organizer's map. */
 export interface SeatingPlan { url: string; x: number; y: number; width: number; /** Width divided by height. */ aspect: number; opacity: number }
 
+/** Something that can stand between a seat and the stage: its middle and size on the map, turned clockwise in degrees, its heights in metres. */
+export interface HallObstacle { id: string; kind: "pillar" | "rail" | "wall"; x: number; y: number; width: number; depth: number; turn: number; bottom: number; height: number }
+
+/** A real photo of the stage, taken from a row, or from somewhere in the section when no row is named. */
+export interface SeatPhoto { id: string; section: string; row: string | null; url: string; aspect: number }
+
+const OBSTACLE_NAMES = { pillar: "Pillar", rail: "Rail", wall: "Wall" } as const;
+
+/** "Pillar 2": the kind, counted in the order they were added. */
+export function obstacleNames(obstacles: HallObstacle[]): Map<string, string> {
+  const counts = { pillar: 0, rail: 0, wall: 0 };
+  return new Map(obstacles.map(({ id, kind }) => { counts[kind] += 1; return [id, `${OBSTACLE_NAMES[kind]} ${counts[kind]}`]; }));
+}
+
 export interface SeatLayout extends StagePlace {
   /** Visitors can look at the stage from a seat. */
   seatViewEnabled: boolean;
@@ -134,12 +148,14 @@ export interface SeatLayout extends StagePlace {
   /** The real length of the stage's longer side; gives the map its scale. */
   stageWidthMetres: number | null;
   sectionHeights: Record<string, SectionHeight>;
+  obstacles: HallObstacle[];
+  photos: SeatPhoto[];
   /** Only the organizer gets this. */
   plan?: SeatingPlan | null;
 }
 export const DEFAULT_SEAT_LAYOUT: SeatLayout = {
   stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
-  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {},
+  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {}, obstacles: [], photos: [],
 };
 
 export interface PlacedSeat extends MapSeat { px: number; py: number }
@@ -177,6 +193,13 @@ export function mapBounds(placed: PlacedSeat[], layout: SeatLayout = DEFAULT_SEA
     box.minY = Math.min(box.minY, y);
     box.maxX = Math.max(box.maxX, x + width);
     box.maxY = Math.max(box.maxY, y + width / aspect);
+  }
+  for (const { x, y, width, depth } of layout.obstacles) {
+    const reach = Math.hypot(width, depth) / 2;
+    box.minX = Math.min(box.minX, x - reach);
+    box.minY = Math.min(box.minY, y - reach);
+    box.maxX = Math.max(box.maxX, x + reach);
+    box.maxY = Math.max(box.maxY, y + reach);
   }
   for (const seat of placed) {
     box.minX = Math.min(box.minX, seat.px - 16);

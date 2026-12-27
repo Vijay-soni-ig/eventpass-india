@@ -8,8 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlacedSeat, SeatLayout } from "@/lib/seatMap";
-import { buildSeatHall, describeSeatView } from "@/lib/seatView";
+import { buildSeatHall, describeSeatView, photoForSeat } from "@/lib/seatView";
+import { resolveAssetUrl } from "@/lib/utils";
 
 const SeatView3D = lazy(() => import("@/components/events/three/SeatView3D").then((m) => ({ default: m.SeatView3D })));
 
@@ -35,6 +37,9 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
   const [index, setIndex] = useState(0);
   const [people, setPeople] = useState(false);
   const [noPicture, setNoPicture] = useState(() => !canUseWebGL());
+  const [wantsPhoto, setWantsPhoto] = useState(false);
+  /** Photos that would not load; the 3D view stands in. */
+  const [broken, setBroken] = useState<string[]>([]);
   const view = useRef<SeatViewHandle>(null);
   /** What opened the dialog; it has no trigger of its own, so the focus is given back by hand. */
   const [opener] = useState(() => document.activeElement);
@@ -44,6 +49,8 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
   const place = hall?.seats.find((candidate) => candidate.id === shown);
   if (!hall || !seat || !place) return null;
   const what = hall.stage.isScreen ? "screen" : "stage";
+  const near = photoForSeat(layout.photos.filter((photo) => !broken.includes(photo.id)), hall, place);
+  const photoShown = near !== null && (wantsPhoto || noPicture);
 
   const onKey = (event: KeyboardEvent) => {
     const turn = TURNS[event.key];
@@ -63,10 +70,26 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
       >
         <DialogHeader>
           <DialogTitle className="pr-8">View from {seat.section}, row {seat.row}, seat {seat.number}</DialogTitle>
-          <DialogDescription>An estimate from the hall's measurements, not a photo. Pillars, rails and lights are not drawn.</DialogDescription>
+          <DialogDescription>{near ? "Look around in 3D, drawn from the hall's measurements, or see a real photo taken near this seat." : "Look around in 3D, drawn from the hall's measurements. Lights and decoration can look different on the day."}</DialogDescription>
         </DialogHeader>
 
-        {!noPicture && (
+        {near && !noPicture && (
+          <ToggleGroup type="single" variant="outline" className="justify-start" aria-label="What to look at" value={wantsPhoto ? "photo" : "3d"} onValueChange={(value) => { if (value) setWantsPhoto(value === "photo"); }}>
+            <ToggleGroupItem value="3d">3D view</ToggleGroupItem>
+            <ToggleGroupItem value="photo">Real photo</ToggleGroupItem>
+          </ToggleGroup>
+        )}
+        {photoShown && (
+          <figure className="space-y-2">
+            <img
+              key={near.photo.id} src={resolveAssetUrl(near.photo.url)} alt={`The ${what}, photographed from ${near.photo.section}${near.photo.row ? `, row ${near.photo.row}` : ""}`}
+              width={960} height={Math.round(960 / near.photo.aspect)} onError={() => setBroken([...broken, near.photo.id])}
+              className="mx-auto max-h-[50dvh] w-auto max-w-full rounded-xl border bg-muted object-contain"
+            />
+            <figcaption className="text-sm text-muted-foreground">{near.words}</figcaption>
+          </figure>
+        )}
+        {!noPicture && !photoShown && (
           <>
             <div
               role="group"
@@ -95,7 +118,7 @@ export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
             </div>
           </>
         )}
-        {noPicture && <p className="text-sm text-muted-foreground">The 3D picture can't be shown on this device. This is the view in words:</p>}
+        {noPicture && !photoShown && <p className="text-sm text-muted-foreground">The 3D picture can't be shown on this device. This is the view in words:</p>}
 
         <div aria-live="polite" className="space-y-1 text-sm">
           {seat.limitedView && <p className="font-medium text-warning-ink">The organizer marked this seat as having a limited view.</p>}

@@ -210,6 +210,12 @@ export function expandSeatRows(section: string, rows: SeatRowSpec[], geometry?: 
 /** Heights of one section in metres: the floor of its row nearest the stage, and how much each row behind it rises. */
 export interface SectionHeight { floor: number; step: number }
 
+/** Something that can stand between a seat and the stage. Its place (the middle) and size are in map units, its turn in degrees clockwise, its heights in metres. */
+export interface HallObstacle { id: string; kind: "pillar" | "rail" | "wall"; x: number; y: number; width: number; depth: number; turn: number; bottom: number; height: number }
+
+/** A photo of the view, taken from a row (or from somewhere in a section, when no row is named). */
+export interface SeatPhoto { id: string; section: string; row: string | null; url: string; aspect: number }
+
 /** What a visitor's map and seat view are drawn from. */
 export interface SeatLayoutView {
   stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number;
@@ -217,6 +223,8 @@ export interface SeatLayoutView {
   stageElevation: number;
   stageWidthMetres: number | null;
   sectionHeights: Record<string, SectionHeight>;
+  obstacles: HallObstacle[];
+  photos: SeatPhoto[];
 }
 /** The organizer also sees the hall's own seating plan under the seats. */
 export interface OrganizerSeatLayout extends SeatLayoutView {
@@ -225,6 +233,7 @@ export interface OrganizerSeatLayout extends SeatLayoutView {
 export const DEFAULT_LAYOUT: SeatLayoutView = {
   stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
   seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {},
+  obstacles: [], photos: [],
 };
 
 function layoutView(row: EventSeatLayout): SeatLayoutView {
@@ -232,12 +241,16 @@ function layoutView(row: EventSeatLayout): SeatLayoutView {
     stageLabel: row.stageLabel, stageX: row.stageX, stageY: row.stageY, stageWidth: row.stageWidth, stageHeight: row.stageHeight,
     seatViewEnabled: row.seatViewEnabled, stageElevation: row.stageElevation, stageWidthMetres: row.stageWidthMetres,
     sectionHeights: row.sectionHeights as unknown as Record<string, SectionHeight>,
+    obstacles: row.obstacles as unknown as HallObstacle[],
+    photos: row.photos as unknown as SeatPhoto[],
   };
 }
 
 export async function seatLayoutForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string): Promise<SeatLayoutView> {
   const row = await db.eventSeatLayout.findUnique({ where: { eventId } });
-  return row ? layoutView(row) : DEFAULT_LAYOUT;
+  if (!row) return DEFAULT_LAYOUT;
+  // Pillars and photos belong to the view from the seat; what is still being prepared stays with the organizer.
+  return row.seatViewEnabled ? layoutView(row) : { ...layoutView(row), obstacles: [], photos: [] };
 }
 
 export async function organizerSeatLayout(db: Tx, eventId: string): Promise<OrganizerSeatLayout> {
@@ -248,15 +261,20 @@ export async function organizerSeatLayout(db: Tx, eventId: string): Promise<Orga
 }
 
 /**
- * Copies the hall of one event into a new copy of it: the stage, heights, seating plan and every seat of the ticket types
+ * Copies the hall of one event into a new copy of it: the stage, heights, pillars, photos, seating plan and every seat of the ticket types
  * in `typeIds` (old id to new id). Seats off sale and limited-view marks come along; tickets and holds do not, so every
  * other seat of the copy is free.
  */
 export async function copyHallInTx(tx: Tx, sourceEventId: string, newEventId: string, typeIds: Map<string, string>) {
   const layout = await tx.eventSeatLayout.findUnique({ where: { eventId: sourceEventId } });
   if (layout) {
-    const { id: _id, eventId: _eventId, createdAt: _createdAt, updatedAt: _updatedAt, sectionHeights, ...rest } = layout;
-    await tx.eventSeatLayout.create({ data: { ...rest, sectionHeights: sectionHeights as Prisma.InputJsonValue, eventId: newEventId } });
+    const { id: _id, eventId: _eventId, createdAt: _createdAt, updatedAt: _updatedAt, sectionHeights, obstacles, photos, ...rest } = layout;
+    await tx.eventSeatLayout.create({
+      data: {
+        ...rest, eventId: newEventId,
+        sectionHeights: sectionHeights as Prisma.InputJsonValue, obstacles: obstacles as Prisma.InputJsonValue, photos: photos as Prisma.InputJsonValue,
+      },
+    });
   }
   if (typeIds.size === 0) return;
   const types = Prisma.join([...typeIds].map(([from, to]) => Prisma.sql`(${from}, ${to})`));

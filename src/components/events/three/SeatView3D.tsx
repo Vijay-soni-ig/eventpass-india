@@ -31,7 +31,7 @@ export const SeatView3D = forwardRef<SeatViewHandle, Props>(function SeatView3D(
     const ink = theme.token("--foreground");
     return {
       floor: theme.token("--muted-foreground", 0.45), wall: theme.token("--muted"), step: theme.token("--muted-foreground", 0.3),
-      seat: theme.token("--primary", 0.75), stage: theme.token("--warning", 0.45), backdrop: theme.token("--primary", 0.25),
+      seat: theme.token("--primary", 0.75), stage: theme.token("--warning", 0.45), backdrop: theme.token("--primary", 0.25), thing: mix(card, ink, 0.35),
       screen: theme.token("--info", 0.25), performer: theme.token("--destructive"), person: mix(card, ink, 0.55), skin: theme.token("--warning", 0.6), light: [1, 1, 1] as [number, number, number],
     };
   }, [theme]);

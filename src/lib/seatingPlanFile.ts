@@ -27,13 +27,13 @@ export function aspectProblem(aspect: number): string | null {
   return aspect >= 0.1 && aspect <= 10 ? null : "This picture is too long and narrow to be a seating plan.";
 }
 
-async function shrink(file: File, width: number, height: number): Promise<File> {
+async function redraw(file: File, width: number, height: number, maxSide = MAX_SIDE): Promise<File> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
+    const scale = Math.min(1, maxSide / Math.max(width, height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -68,6 +68,23 @@ export async function prepareSeatingPlan(input: File): Promise<SeatingPlanFile> 
   const aspect = size.width / size.height;
   const shape = aspectProblem(aspect);
   if (shape) throw new SeatingPlanError(shape);
-  if (file.size > MAX_UPLOAD_BYTES || Math.max(size.width, size.height) > MAX_SIDE * 1.5) file = await shrink(file, size.width, size.height);
+  if (file.size > MAX_UPLOAD_BYTES || Math.max(size.width, size.height) > MAX_SIDE * 1.5) file = await redraw(file, size.width, size.height);
   return { file, aspect, pageCount };
+}
+
+/** Sharp on a wide screen, and small enough to load on a phone at the ticket desk. */
+const PHOTO_SIDE = 1920;
+
+/**
+ * Gets a photo of the stage ready. It is always drawn again, so that nothing the phone wrote into the file (where and
+ * when it was taken) goes to buyers.
+ */
+export async function prepareSeatPhoto(input: File): Promise<{ file: File; aspect: number }> {
+  if (!TYPES.includes(input.type)) throw new SeatingPlanError("Use a JPG, PNG or WebP photo. On an iPhone, choose the photo from your library and it is converted for you.");
+  if (input.size === 0) throw new SeatingPlanError("That file is empty.");
+  if (input.size > MAX_INPUT_BYTES) throw new SeatingPlanError("That photo is too large. Keep it under 30 MB.");
+  const size = await readImageSize(input).catch(() => { throw new SeatingPlanError("That file isn't a photo we can read."); });
+  const aspect = size.width / size.height;
+  if (aspect < 0.3 || aspect > 4) throw new SeatingPlanError("This photo is too long and narrow.");
+  return { file: await redraw(input, size.width, size.height, PHOTO_SIDE), aspect };
 }

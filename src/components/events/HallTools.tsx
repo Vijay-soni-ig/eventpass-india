@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ImagePlus, Move, RotateCcw, RotateCw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ImagePlus, Move, RotateCcw, RotateCw, ScanSearch, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -9,13 +9,13 @@ import { Switch } from "@/components/ui/switch";
 import { useRemoveSeatingPlan, useSaveHall, useShiftSection, useUploadSeatingPlan, type SaveHallInput, type ShiftSectionInput } from "@/hooks/useEventSeats";
 import { ApiError } from "@/lib/apiClient";
 import { prepareSeatingPlan, SeatingPlanError } from "@/lib/seatingPlanFile";
-import { mapBounds, type PlacedSeat, type SeatLayout, type SectionBox, type SectionHeight } from "@/lib/seatMap";
+import { mapBounds, obstacleNames, type HallObstacle, type PlacedSeat, type SeatLayout, type SectionBox, type SectionHeight } from "@/lib/seatMap";
 import { heightOf } from "@/lib/seatView";
 
 const errorText = (err: unknown) => (err instanceof ApiError || err instanceof SeatingPlanError ? err.message : "We couldn't save that. Please try again.");
 
 /** The hall's own seating plan: a picture under the seats that only the organizer's team sees. */
-export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: {
+export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving, onRead }: {
   eventId: string;
   layout: SeatLayout;
   /** The seats already on the map; the first plan is laid over them. */
@@ -23,6 +23,8 @@ export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: 
   /** Dragging on the map moves the plan. */
   moving: boolean;
   onMoving: (moving: boolean) => void;
+  /** Finds the seats on a plan: on the file given, or on one still to be chosen. */
+  onRead: (file: File | null) => void;
 }) {
   const upload = useUploadSeatingPlan(eventId);
   const remove = useRemoveSeatingPlan(eventId);
@@ -30,6 +32,8 @@ export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: 
   const confirm = useConfirm();
   const input = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  /** The file behind the picture, while this page is open: a PDF still has its numbers, its picture does not. */
+  const [source, setSource] = useState<File | null>(null);
   const busy = reading || upload.isPending || remove.isPending;
   const plan = layout.plan;
 
@@ -38,6 +42,7 @@ export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: 
     try {
       const prepared = await prepareSeatingPlan(file);
       await upload.mutateAsync(prepared);
+      setSource(file);
       if (!plan && placed.length > 0) {
         const hall = mapBounds(placed, { ...layout, plan: null });
         const width = Math.min(10000, Math.max(hall.maxX - hall.minX, (hall.maxY - hall.minY) * prepared.aspect));
@@ -50,7 +55,7 @@ export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: 
 
   const takeAway = async () => {
     if (!(await confirm({ title: "Remove the seating plan?", description: "Only the picture goes. Every seat stays where it is.", confirmLabel: "Remove plan" }))) return;
-    try { await remove.mutateAsync(); onMoving(false); toast.success("Plan removed."); }
+    try { await remove.mutateAsync(); setSource(null); onMoving(false); toast.success("Plan removed."); }
     catch (err) { toast.error(errorText(err)); }
   };
 
@@ -60,10 +65,11 @@ export function SeatingPlanTools({ eventId, layout, placed, moving, onMoving }: 
       <p className="text-sm text-muted-foreground">
         {plan
           ? "Place your sections on top of the plan. Only your team sees it, buyers don't."
-          : "Have a drawing of the hall? Upload it (PNG, JPG, WebP or PDF) and place your seats on top of it. Only your team sees it."}
+          : "Have the hall's seating plan (PDF, PNG, JPG or WebP)? We can find its rows and seats for you, or you can put it under the map and place your seats on it yourself. Only your team sees it."}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant={plan ? "outline" : "default"} disabled={busy} onClick={() => input.current?.click()}>
+        <Button type="button" size="sm" disabled={busy} onClick={() => onRead(source)}><ScanSearch className="mr-2 h-4 w-4" aria-hidden="true" />{source ? "Read the seats from this plan" : "Read the seats from a plan"}</Button>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
           <ImagePlus className="mr-2 h-4 w-4" aria-hidden="true" />{busy ? "Working..." : plan ? "Replace plan" : "Upload seating plan"}
         </Button>
         <input
@@ -94,7 +100,9 @@ export function PlaceTools({ eventId, layout, sections, typeName }: { eventId: s
   const busy = save.isPending || shift.isPending;
   const section = sections.find((candidate) => candidate.key === target);
   const plan = target === "plan" ? layout.plan : null;
-  const what = section ? "section" : plan ? "plan" : "stage";
+  const thing = layout.obstacles.find((candidate) => candidate.id === target);
+  const names = obstacleNames(layout.obstacles);
+  const what = section ? "section" : plan ? "plan" : thing ? thing.kind : "stage";
 
   // The buttons stay enabled while saving, so the keyboard keeps its place; a press in between is left out.
   const run = async (work: () => Promise<unknown>) => {
@@ -105,9 +113,16 @@ export function PlaceTools({ eventId, layout, sections, typeName }: { eventId: s
   const shiftSection = (step: Omit<ShiftSectionInput, "section" | "ticketTypeId">) =>
     run(() => shift.mutateAsync({ section: section!.section, ticketTypeId: section!.ticketTypeId, ...step }));
 
+  const changeThing = (changes: Partial<HallObstacle>) =>
+    saveHall({ obstacles: layout.obstacles.map((other) => (other.id === target ? { ...other, ...changes } : other)) });
+  const resizeThing = (side: "width" | "depth", factor: number) => changeThing({ [side]: Math.min(3000, Math.max(4, Math.round(thing![side] * factor * 10) / 10)) });
+  // Turned right round once it is back where it began.
+  const turnThing = (by: number) => changeThing({ turn: Math.round((thing!.turn + by) * 10) / 10 % 360 });
+
   const move = (dx: number, dy: number) => {
     if (section) return shiftSection({ dx, dy });
     if (plan) return saveHall({ plan: { x: plan.x + dx, y: plan.y + dy } });
+    if (thing) return changeThing({ x: thing.x + dx, y: thing.y + dy });
     return saveHall({ stageX: layout.stageX + dx, stageY: layout.stageY + dy });
   };
   const resize = (factor: number) => {
@@ -138,10 +153,11 @@ export function PlaceTools({ eventId, layout, sections, typeName }: { eventId: s
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1">
           <Label htmlFor="hall-target" className="text-sm font-medium">Move, turn or resize</Label>
-          <select id="hall-target" value={section || plan ? target : "stage"} onChange={(event) => setTarget(event.target.value)} className="h-10 max-w-full rounded-md border border-input bg-background px-3 text-sm">
+          <select id="hall-target" value={section || plan || thing ? target : "stage"} onChange={(event) => setTarget(event.target.value)} className="h-10 max-w-full rounded-md border border-input bg-background px-3 text-sm">
             <option value="stage">{layout.stageLabel}</option>
             {layout.plan && <option value="plan">Seating plan</option>}
             {sections.map((item) => <option key={item.key} value={item.key}>{item.section} ({typeName(item.ticketTypeId)})</option>)}
+            {layout.obstacles.map((item) => <option key={item.id} value={item.id}>{names.get(item.id)}</option>)}
           </select>
         </div>
         <div className="flex gap-1.5">
@@ -149,10 +165,10 @@ export function PlaceTools({ eventId, layout, sections, typeName }: { eventId: s
         </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {section && (
+        {(section || thing) && (
           <>
-            <Button type="button" size="sm" variant="outline" onClick={() => void shiftSection({ rotate: -TURN_STEP })}><RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />Turn left</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => void shiftSection({ rotate: TURN_STEP })}><RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />Turn right</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void (thing ? turnThing(-TURN_STEP) : shiftSection({ rotate: -TURN_STEP }))}><RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" />Turn left</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void (thing ? turnThing(TURN_STEP) : shiftSection({ rotate: TURN_STEP }))}><RotateCw className="mr-2 h-4 w-4" aria-hidden="true" />Turn right</Button>
           </>
         )}
         {(section || plan) && (
@@ -167,7 +183,15 @@ export function PlaceTools({ eventId, layout, sections, typeName }: { eventId: s
             {button("Stronger", () => void saveHall({ plan: { opacity: Math.min(100, plan.opacity + 10) } }))}
           </>
         )}
-        {!section && !plan && (
+        {thing && (
+          <>
+            {button("Shorter", () => void resizeThing("width", 1 / 1.2))}
+            {button("Longer", () => void resizeThing("width", 1.2))}
+            {button("Thinner", () => void resizeThing("depth", 1 / 1.2))}
+            {button("Thicker", () => void resizeThing("depth", 1.2))}
+          </>
+        )}
+        {!section && !plan && !thing && (
           <>
             {button("Narrower", () => void reshapeStage("stageWidth", -20))}
             {button("Wider", () => void reshapeStage("stageWidth", 20))}
