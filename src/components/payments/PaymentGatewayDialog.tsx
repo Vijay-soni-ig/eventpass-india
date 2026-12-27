@@ -128,7 +128,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
         )}
 
         {!result && isMock && (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="flex items-start gap-3 bg-warning/10 border border-warning/20 rounded-lg p-3 text-sm">
               <FlaskConical className="w-4 h-4 flex-shrink-0 mt-0.5 text-warning-ink" />
               <p>
@@ -144,7 +144,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
                 </span>
               </div>
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button className="flex-1" onClick={() => handleSimulate("success")} disabled={mockComplete.isPending}>
                 Simulate Success
               </Button>

@@ -9,9 +9,33 @@ export const BESIDE_MAP_ON_SHORT_SCREENS = "sideways:ml-[18rem]";
 /** True when the card stands next to the map instead of lying over the bottom of the screen. */
 const beside = (map: HTMLElement, card: HTMLElement) => card.getBoundingClientRect().left >= map.getBoundingClientRect().right;
 
-/** Puts the map at the top of the screen, above a StallDetailsCard at the bottom; nothing moves when they stand side by side. */
+/** Marks the drawn plan (2D or 3D) in the map, without the row of controls above it. */
+export const PICTURE_ATTRIBUTE = "data-plan-picture";
+
+/** The dialog or other box that scrolls the map; null when the page does. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) return box === document.body ? null : box;
+  }
+  return null;
+}
+
+/**
+ * Puts the map at the top of the screen, above a StallDetailsCard at the bottom; nothing moves when they stand side by
+ * side. On a small phone the controls and the picture don't both fit above the card: then the middle of the picture,
+ * where the chosen stall is, goes to the middle of the free space.
+ */
 export function bringMapUp(map: HTMLElement | null, card: HTMLElement | null) {
-  if (map && card && !beside(map, card)) map.scrollIntoView?.({ block: "start", behavior: smoothScroll() });
+  if (!map || !card || beside(map, card)) return;
+  const behavior = smoothScroll();
+  const picture = map.querySelector<HTMLElement>(`[${PICTURE_ATTRIBUTE}]`)?.getBoundingClientRect();
+  const scroller = scrollerOf(map);
+  const top = (scroller?.getBoundingClientRect().top ?? 0) + (parseFloat(getComputedStyle(map).scrollMarginTop) || 0);
+  const mapTop = map.getBoundingClientRect().top;
+  const cardTop = (scroller?.getBoundingClientRect().bottom ?? window.innerHeight) - card.offsetHeight;
+  const toPicture = picture && picture.height > 0 ? (picture.top + picture.bottom) / 2 - (top + cardTop) / 2 : 0;
+  if (toPicture > mapTop - top) (scroller ?? window).scrollBy({ top: toPicture, behavior });
+  else map.scrollIntoView?.({ block: "start", behavior });
 }
 
 /**

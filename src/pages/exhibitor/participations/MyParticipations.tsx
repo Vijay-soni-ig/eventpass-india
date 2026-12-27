@@ -193,9 +193,10 @@ export default function MyParticipations() {
   }, [continueBooking, isLoading, businessQuery.isLoading, participations]);
 
   const handlePaymentSettled = (status: Payment["status"]) => {
-    if (status === "paid") toast.success("Payment received. Your booking is confirmed.");
-    else toast.error("Payment failed. No charge was confirmed — you can try again.");
     const paidParticipationId = status === "paid" ? payingParticipationId.current : null;
+    // The confirmed page says it itself, and on a small phone the message lay over its entry QR code.
+    if (status === "paid" && !paidParticipationId) toast.success("Payment received. Your booking is confirmed.");
+    else if (status !== "paid") toast.error("Payment failed. No charge was confirmed — you can try again.");
     payingParticipationId.current = null;
     setGateway(null);
     if (paidParticipationId) navigate(`/exhibitor-dashboard/participations/${paidParticipationId}/confirmed`);
@@ -315,10 +316,10 @@ export default function MyParticipations() {
             const cancellable = !closed && (["applied", "approved", "stall_reserved"].includes(p.status) || !!p.freeBooking);
             const canChangeStall = canManage && !closed && holdsUnpaidStall(p) && !!reservedStall;
             return (
-              <div key={p.id} id={`booking-${p.id}`} className="scroll-mt-24 bg-card border border-border rounded-xl p-5 space-y-3">
+              <div key={p.id} id={`booking-${p.id}`} className="min-w-0 scroll-mt-24 bg-card border border-border rounded-xl p-4 sm:p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-3 mb-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                       <h3 className="font-semibold">{p.exhibition?.name ?? "Exhibition"}</h3>
                       <StatusBadge status={displayBookingStatus(p)} />
                       <span className="text-xs text-muted-foreground">#{p.id.slice(0, 8).toUpperCase()}</span>
