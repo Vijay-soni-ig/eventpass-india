@@ -33,6 +33,7 @@ import {
   type Object3D,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { DrawSharpness } from "./drawSharpness";
 import { frameHall } from "./frameHall";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
@@ -192,6 +193,8 @@ const CLICK_SLOP_PX = 6;
 const NUMBERS_ON_TOP_FROM = Math.sin((50 * Math.PI) / 180);
 /** How long the browser gets to bring lost graphics back before the view gives up, in milliseconds. */
 const RESTORE_WAIT_MS = 3000;
+/** Without a new frame for this long, the hall stands still. */
+const SHARPEN_AFTER_MS = 150;
 /** Pressing the floor further away than this (near the horizon) is not a place to walk to, in metres. */
 const MAX_WALK_TO_METRES = 60;
 
@@ -484,6 +487,11 @@ export class HallRenderer {
   private disposed = false;
   private walk: WalkState | null = null;
   private hovered: number | null = null;
+  private readonly sharpness = new DrawSharpness(Math.min(2, window.devicePixelRatio || 1));
+  /** When a picture was last taken: while a film is made of the hall, every frame stays sharp. */
+  private capturedAt = -Infinity;
+  /** Draws the picture sharp again once the hall stands still. */
+  private sharpenTimer = 0;
 
   constructor(
     private readonly container: HTMLElement,
@@ -499,7 +507,7 @@ export class HallRenderer {
     }
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(this.sharpness.still);
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(this.renderer.domElement);
@@ -575,6 +583,8 @@ export class HallRenderer {
    * the floor: it guides the person looking here, and in a picture it is a bar that leads nowhere.
    */
   captureFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    this.capturedAt = performance.now();
+    this.drawAt(this.sharpness.still);
     this.layNumbers();
     if (this.routeMesh) this.routeMesh.visible = false;
     this.renderer.render(this.world, this.camera);
@@ -717,6 +727,7 @@ export class HallRenderer {
     el.removeEventListener("webglcontextrestored", this.onContextRestored);
     document.removeEventListener("visibilitychange", this.waitForRestore);
     window.clearTimeout(this.restoreTimer);
+    window.clearTimeout(this.sharpenTimer);
     this.controls.removeEventListener("change", this.clearHover);
     this.controls.removeEventListener("change", this.requestRender);
     this.controls.stopListenToKeyEvents();
@@ -1187,6 +1198,18 @@ export class HallRenderer {
     this.frame = requestAnimationFrame(this.tick);
   };
 
+  /** Sets how many pixels are drawn, only when that changes: it makes the browser give the picture new memory. */
+  private drawAt(ratio: number) {
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+  }
+
+  private readonly sharpen = () => {
+    this.sharpness.rest();
+    if (this.renderer.getPixelRatio() === this.sharpness.still) return;
+    this.drawAt(this.sharpness.still);
+    this.requestRender();
+  };
+
   private readonly tick = () => {
     this.frame = 0;
     let again = false;
@@ -1214,6 +1237,14 @@ export class HallRenderer {
     }
     // With damping the controls keep moving for a moment after a drag ends.
     if (!walk && this.controls.update()) again = true;
+    window.clearTimeout(this.sharpenTimer);
+    if (again) {
+      const now = performance.now();
+      const ratio = this.sharpness.frame(now);
+      this.drawAt(now - this.capturedAt < 1000 ? this.sharpness.still : ratio);
+      // A finger that rests ends no movement but stops the frames, so the end is a moment without one.
+      this.sharpenTimer = window.setTimeout(this.sharpen, SHARPEN_AFTER_MS);
+    } else this.sharpen();
     this.layNumbers();
     this.renderer.render(this.world, this.camera);
     this.freeRetired();

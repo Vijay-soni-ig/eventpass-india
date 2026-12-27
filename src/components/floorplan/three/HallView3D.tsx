@@ -313,6 +313,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
     () => floorPlan.objects.flatMap(({ stall }, i) => (shownBooths[i]?.selectable ? [stall] : [])).sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "", "en", { numeric: true })),
     [floorPlan, shownBooths]
   );
+  const openableStages = useMemo(
+    () => (floorPlan.elements ?? []).flatMap(({ id, label }) => (id && stages?.signs.has(id) ? [{ id, name: [label?.trim() || "Stage", stages.signs.get(id)].filter(Boolean).join(" · ") }] : [])),
+    [floorPlan, stages]
+  );
   const [hovered, setHovered] = useState<{ index: number; x: number; y: number } | null>(null);
   const hoveredStall = hovered && !replay ? floorPlan.objects[hovered.index]?.stall : null;
   const hoveredEmphasis = hoveredStall ? emphasis?.(hoveredStall) : null;
@@ -370,7 +374,17 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         {!visitor && hoveredStall.status === "available" && <p className="font-medium text-primary">{formatPrice(hoveredStall.price)}</p>}
       </div>
     )}
-    {!walking && !replay && openable.length > 0 && <StallJump stalls={openable} onOpen={onSelectStall} />}
+    {!walking && !replay && openable.length + openableStages.length > 0 && (
+      <PlaceJump
+        places={[...openable.map((stall) => ({ id: stall.id, name: [stall.code ?? stall.id.slice(0, 6), stall.exhibitor?.name].filter(Boolean).join(" · ") })), ...openableStages]}
+        kind={openableStages.length > 0 ? "place" : "stall"}
+        onOpen={(id) => {
+          const stall = openable.find((s) => s.id === id);
+          if (stall) onSelectStall(stall);
+          else stages?.onSelect(id);
+        }}
+      />
+    )}
     {walking && <WalkPad onChange={setWalkInput} />}
     {!walking && !replay && (
       <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3">
@@ -386,26 +400,26 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   );
 }
 
-/** Opens a stall by its number, as pressing it in the picture does. Only seen once reached with the keyboard. */
-function StallJump({ stalls, onOpen }: { stalls: PublicStallSummary[]; onOpen: (stall: PublicStallSummary) => void }) {
+/** Opens a stall or a stage by its name, as pressing it in the picture does. Only seen once reached with the keyboard. */
+function PlaceJump({ places, kind, onOpen }: { places: Array<{ id: string; name: string }>; kind: "stall" | "place"; onOpen: (id: string) => void }) {
   const [chosen, setChosen] = useState("");
-  const stall = stalls.find((s) => s.id === chosen) ?? stalls[0];
+  const place = places.find((p) => p.id === chosen) ?? places[0];
   return (
     <form
       className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:left-3 focus-within:top-3 focus-within:z-10 focus-within:flex focus-within:max-w-[calc(100%-1.5rem)] focus-within:gap-2 focus-within:rounded-lg focus-within:border focus-within:bg-card focus-within:p-2 focus-within:shadow-md"
       onSubmit={(event) => {
         event.preventDefault();
-        onOpen(stall);
+        onOpen(place.id);
       }}
     >
-      <select aria-label="Stall to open" value={stall.id} onChange={(event) => setChosen(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {stalls.map((s) => (
-          <option key={s.id} value={s.id}>
-            {[s.code ?? s.id.slice(0, 6), s.exhibitor?.name].filter(Boolean).join(" · ")}
+      <select aria-label={kind === "stall" ? "Stall to open" : "Stall or stage to open"} value={place.id} onChange={(event) => setChosen(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {places.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
           </option>
         ))}
       </select>
-      <Button type="submit" className="shrink-0">Open stall</Button>
+      <Button type="submit" className="shrink-0">Open {kind}</Button>
     </form>
   );
 }
