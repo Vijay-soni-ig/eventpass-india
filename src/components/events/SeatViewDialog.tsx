@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, LocateFixed } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, LocateFixed, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { canUseWebGL } from "@/components/floorplan/hallView3dSupport";
 import { LoadBoundary } from "@/components/LoadBoundary";
 import type { SeatViewHandle } from "@/components/events/three/SeatView3D";
@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PlacedSeat, SeatLayout } from "@/lib/seatMap";
 import { buildSeatHall, describeSeatView, photoForSeat } from "@/lib/seatView";
-import { resolveAssetUrl } from "@/lib/utils";
+import { cn, resolveAssetUrl } from "@/lib/utils";
 
 const SeatView3D = lazy(() => import("@/components/events/three/SeatView3D").then((m) => ({ default: m.SeatView3D })));
 
@@ -25,6 +25,10 @@ const TURN_BUTTONS = [
   { key: "ArrowDown", label: "Look down", Icon: ArrowDown },
 ];
 
+/** How much nearer one press brings the stage. */
+const NEARER = 1.4;
+const ZOOMS: Record<string, number> = { "+": NEARER, "=": NEARER, "-": 1 / NEARER, _: 1 / NEARER, "0": 0 };
+
 /** The stage as seen from the given seats, one at a time: a 3D picture to look around in, and always in words too. */
 export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose }: {
   /** Every seat of the hall, as placed on the map. */
@@ -37,7 +41,10 @@ export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
-  const [people, setPeople] = useState(false);
+  /** A full hall is what the visitor will sit in; the heads in front are part of the view. */
+  const [people, setPeople] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [large, setLarge] = useState(false);
   const [noPicture, setNoPicture] = useState(() => !canUseWebGL());
   const [wantsPhoto, setWantsPhoto] = useState(false);
   /** Photos that would not load; the 3D view stands in. */
@@ -57,9 +64,12 @@ export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose
 
   const onKey = (event: KeyboardEvent) => {
     const turn = TURNS[event.key];
-    if (!turn) return;
+    const nearer = ZOOMS[event.key];
+    // With Ctrl or Cmd these keys zoom the whole page.
+    if ((!turn && nearer === undefined) || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    view.current?.look(...turn);
+    if (turn) view.current?.look(...turn);
+    else view.current?.zoomBy(nearer);
   };
 
   return (
@@ -69,11 +79,11 @@ export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose
           event.preventDefault();
           if (opener instanceof HTMLElement || opener instanceof SVGElement) opener.focus();
         }}
-        className="max-h-[95dvh] overflow-y-auto sm:max-w-3xl"
+        className={cn("max-h-[95dvh] overflow-y-auto sm:max-w-3xl", large && "h-dvh max-h-dvh content-start rounded-none max-sm:max-h-dvh max-sm:rounded-none sm:max-w-none sm:rounded-none")}
       >
         <DialogHeader>
           <DialogTitle className="pr-8">View from {seat.section}, row {seat.row}, seat {seat.number}</DialogTitle>
-          <DialogDescription>{near ? "Look around in 3D, drawn from the hall's measurements, or see a real photo taken near this seat." : "Look around in 3D, drawn from the hall's measurements. Lights and decoration can look different on the day."}</DialogDescription>
+          <DialogDescription>{near ? "Drag to look around, scroll or pinch to zoom, or see a real photo taken near this seat." : "Drag to look around, scroll or pinch to zoom. Drawn from the hall's measurements; lights and decoration can look different on the day."}</DialogDescription>
         </DialogHeader>
 
         {near && !noPicture && (
@@ -96,22 +106,33 @@ export default function SeatViewDialog({ seats, layout, seatIds, choice, onClose
           <>
             <div
               role="group"
-              aria-label={`View of the ${what}. Use the arrow keys to look around.`}
+              aria-label={`View of the ${what}. Use the arrow keys to look around, plus and minus to zoom, and 0 to go back.`}
               tabIndex={0}
               onKeyDown={onKey}
-              className="relative h-[45dvh] min-h-52 overflow-hidden rounded-xl border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-96 sm:max-h-[50dvh]"
+              className={cn(
+                "relative h-[45dvh] min-h-52 overflow-hidden rounded-xl border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                large ? "h-[62dvh] sm:h-[70dvh]" : "sm:h-96 sm:max-h-[50dvh]",
+              )}
             >
               <LoadBoundary fallback={null} onError={() => setNoPicture(true)}>
                 <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
-                  <SeatView3D ref={view} hall={hall} seatId={shown} people={people} onLost={() => setNoPicture(true)} />
+                  <SeatView3D ref={view} hall={hall} seatId={shown} people={people} onLost={() => setNoPicture(true)} onZoom={setZoom} />
                 </Suspense>
               </LoadBoundary>
+              <p role="status" className="pointer-events-none absolute left-2 top-2 rounded-full bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground">
+                {zoom > 1.05 ? `${zoom.toFixed(1)}× closer than from your seat` : "As your eyes see it"}
+              </p>
+              <Button type="button" size="icon" variant="secondary" className="absolute right-2 top-2" aria-label={large ? "Smaller picture" : "Larger picture"} onClick={() => setLarge(!large)}>
+                {large ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
+              </Button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-1.5">
                 {TURN_BUTTONS.map(({ key, label, Icon }) => (
                   <Button key={key} type="button" size="icon" variant="outline" aria-label={label} onClick={() => view.current?.look(...TURNS[key])}><Icon className="h-4 w-4" aria-hidden="true" /></Button>
                 ))}
+                <Button type="button" size="icon" variant="outline" aria-label="Zoom out" onClick={() => view.current?.zoomBy(1 / NEARER)}><ZoomOut className="h-4 w-4" aria-hidden="true" /></Button>
+                <Button type="button" size="icon" variant="outline" aria-label="Zoom in" onClick={() => view.current?.zoomBy(NEARER)}><ZoomIn className="h-4 w-4" aria-hidden="true" /></Button>
                 <Button type="button" variant="outline" onClick={() => view.current?.lookAtStage()}><LocateFixed className="mr-2 h-4 w-4" aria-hidden="true" />Face the {what}</Button>
               </div>
               <div className="flex items-center gap-2">

@@ -1,9 +1,12 @@
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
   CapsuleGeometry,
   Color,
+  CylinderGeometry,
   DirectionalLight,
+  DoubleSide,
   HemisphereLight,
   InstancedMesh,
   Matrix4,
@@ -15,6 +18,7 @@ import {
   Quaternion,
   Scene,
   SphereGeometry,
+  SpotLight,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
@@ -23,7 +27,7 @@ import {
 } from "three";
 import { DrawSharpness } from "@/components/floorplan/three/drawSharpness";
 import type { RGB } from "@/components/floorplan/three/themeColours";
-import { BALCONY_FROM, EYE_ABOVE_FLOOR, lookFrom, screenSize, type HallSeat, type SeatHall } from "@/lib/seatView";
+import { BALCONY_FROM, distanceToStage, EYE_ABOVE_FLOOR, lookFrom, screenSize, type HallSeat, type SeatHall } from "@/lib/seatView";
 
 /** Draws the hall as seen from one seat with plain three.js, and only when something changes. SeatView3D.tsx owns one. */
 
@@ -33,21 +37,31 @@ export interface SeatViewColours {
   step: RGB;
   seat: RGB;
   stage: RGB;
-  backdrop: RGB;
+  curtain: RGB;
   /** Pillars, rails and walls in the hall. */
   thing: RGB;
   screen: RGB;
   performer: RGB;
+  /** What the audience wears. */
+  cloth: RGB;
   person: RGB;
   skin: RGB;
   light: RGB;
+  /** The coloured lamps over the stage. */
+  lamps: RGB[];
 }
 
 const UP = new Vector3(0, 1, 0);
 /** How far a head and body turn from the stage. */
 const MAX_TURN = (150 * Math.PI) / 180;
 const MAX_TILT = (60 * Math.PI) / 180;
-const RADIANS_PER_PIXEL = 0.004;
+/** Opera glasses bring the stage about this much nearer; more would show nothing new. */
+export const MAX_ZOOM = 5;
+/** Movement of a mouse wheel in pixels: a line, and the most one event may count for. */
+const WHEEL_LINE = 33;
+const WHEEL_MOST = 120;
+/** What a double click zooms to. */
+const DOUBLE_CLICK_ZOOM = 2.5;
 /** Without a new frame for this long the picture stands still and is drawn sharp. */
 const SHARPEN_AFTER_MS = 150;
 const RESTORE_WAIT_MS = 3000;
@@ -55,8 +69,25 @@ const RESTORE_WAIT_MS = 3000;
 const WALL_GAP = 3;
 const SLAB = 0.35;
 
+/** Folds of a curtain, in metres. */
+const FOLD = { every: 0.42, deep: 0.09 };
+
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
 const colour = (c: RGB) => new Color().setRGB(c[0], c[1], c[2], SRGBColorSpace);
+const paint = (c: RGB, roughness = 0.9) => new MeshStandardMaterial({ color: colour(c), roughness });
+
+/** A theatre chair's back of one metre each way: hollow towards the sitter, with a rounded top. */
+function chairBack(): BufferGeometry {
+  const back = new BoxGeometry(1, 1, 1, 4, 2, 1);
+  const at = back.attributes.position;
+  for (let i = 0; i < at.count; i += 1) {
+    const [x, y] = [at.getX(i), at.getY(i)];
+    if (y > 0) at.setY(i, y - 0.9 * x * x * y);
+    at.setZ(i, at.getZ(i) - 5 * x * x);
+  }
+  back.computeVertexNormals();
+  return back;
+}
 
 /** A part of every seat: its middle and size, in the seat's own space (x to its right, y up from its floor, z to its back). */
 interface Part { x: number; y: number; z: number; width: number; height: number; depth: number }
@@ -75,19 +106,22 @@ export class SeatViewRenderer {
   private withPeople = false;
   private turn = 0;
   private tilt = 0;
-  private drag: { id: number; x: number; y: number } | null = null;
+  /** 1 is what the eyes see from the seat; more brings the stage nearer, as opera glasses do. */
+  private zoom = 1;
+  /** The scale of a trackpad pinch so far, in Safari. */
+  private pinched = 1;
+  /** Fingers on the picture, or the mouse while its button is down. */
+  private fingers = new Map<number, { x: number; y: number }>();
   private resize: ResizeObserver;
 
-  constructor(private canvas: HTMLCanvasElement, private onLost: () => void) {
+  constructor(private canvas: HTMLCanvasElement, private onLost: () => void, private onZoom: (zoom: number) => void) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
+    // Nothing in the hall moves, so the shadows on the stage are drawn once for each hall.
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.sharpness = new DrawSharpness(Math.min(window.devicePixelRatio || 1, 2));
     this.camera.rotation.order = "YXZ";
-    canvas.addEventListener("pointerdown", this.onDown);
-    canvas.addEventListener("pointermove", this.onMove);
-    canvas.addEventListener("pointerup", this.onUp);
-    canvas.addEventListener("pointercancel", this.onUp);
-    canvas.addEventListener("webglcontextlost", this.onContextLost);
-    canvas.addEventListener("webglcontextrestored", this.onContextRestored);
+    for (const [name, listener] of this.listeners) canvas.addEventListener(name, listener, { passive: false });
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(canvas);
   }
@@ -107,10 +141,11 @@ export class SeatViewRenderer {
     this.lookAtStage();
   }
 
+  /** Back to how the view began: facing the stage, as near as the eyes see it. */
   lookAtStage() {
     this.turn = 0;
     this.tilt = 0;
-    this.draw();
+    this.zoomBy(0);
   }
 
   /** Turns the head: right and up are positive, in radians. */
@@ -131,32 +166,72 @@ export class SeatViewRenderer {
     window.clearTimeout(this.settle);
     window.clearTimeout(this.lostTimer);
     this.resize.disconnect();
-    this.canvas.removeEventListener("pointerdown", this.onDown);
-    this.canvas.removeEventListener("pointermove", this.onMove);
-    this.canvas.removeEventListener("pointerup", this.onUp);
-    this.canvas.removeEventListener("pointercancel", this.onUp);
-    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
+    for (const [name, listener] of this.listeners) this.canvas.removeEventListener(name, listener);
     this.clear();
     this.renderer.dispose();
   }
 
+  /** Brings the stage nearer, or lets it go back. What is at the given place on the screen stays there. */
+  zoomBy(factor: number, clientX?: number, clientY?: number) {
+    const zoom = Math.min(MAX_ZOOM, Math.max(1, this.zoom * factor));
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const x = clientX === undefined ? 0 : clientX - left - width / 2;
+    const y = clientY === undefined ? 0 : clientY - top - height / 2;
+    const before = this.pixelsPerRadian();
+    this.zoom = zoom;
+    const after = this.pixelsPerRadian();
+    this.look(Math.atan(x / before) - Math.atan(x / after), Math.atan(y / after) - Math.atan(y / before));
+    this.onZoom(zoom);
+  }
+
+  /** How far apart, in the middle of the picture, two things are drawn that lie one radian apart. */
+  private pixelsPerRadian() {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    // About what a person takes in without turning: 60 degrees up and down, and not less than 60 across on a tall phone.
+    const half = width >= height ? Math.PI / 6 : Math.min((85 * Math.PI) / 360, Math.atan((Math.tan(Math.PI / 6) * height) / Math.max(width, 1)));
+    return (Math.max(height, 1) / 2 / Math.tan(half)) * this.zoom;
+  }
+
   private onDown = (event: PointerEvent) => {
-    if (this.drag) return;
-    this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.canvas.setPointerCapture(event.pointerId);
   };
 
   private onMove = (event: PointerEvent) => {
-    if (this.drag?.id !== event.pointerId) return;
+    const from = this.fingers.get(event.pointerId);
+    if (!from) return;
+    const to = { x: event.clientX, y: event.clientY };
+    this.fingers.set(event.pointerId, to);
+    const [first, second] = [...this.fingers.values()];
+    const other = first === to ? second : first;
+    // With two fingers down each moves the hall by half, and the space between them is the zoom.
+    const near = this.pixelsPerRadian() * (other ? 2 : 1);
     // The hall follows the finger, as on a street photo.
-    this.look((this.drag.x - event.clientX) * RADIANS_PER_PIXEL, (event.clientY - this.drag.y) * RADIANS_PER_PIXEL);
-    this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.look((from.x - to.x) / near, (to.y - from.y) / near);
+    if (other) this.zoomBy(Math.hypot(to.x - other.x, to.y - other.y) / Math.max(Math.hypot(from.x - other.x, from.y - other.y), 1), (to.x + other.x) / 2, (to.y + other.y) / 2);
   };
 
   private onUp = (event: PointerEvent) => {
-    if (this.drag?.id === event.pointerId) this.drag = null;
+    this.fingers.delete(event.pointerId);
   };
+
+  private onWheel = (event: WheelEvent) => {
+    const moved = clamp(event.deltaY * (event.deltaMode ? WHEEL_LINE : 1), WHEEL_MOST);
+    // Zoomed all the way, the wheel scrolls the dialog again. A trackpad pinch comes with ctrlKey and would zoom the whole page.
+    if (!event.ctrlKey && (moved > 0 ? this.zoom === 1 : this.zoom === MAX_ZOOM)) return;
+    event.preventDefault();
+    this.zoomBy(Math.exp(-moved * (event.ctrlKey ? 0.01 : 0.002)), event.clientX, event.clientY);
+  };
+
+  /** Safari tells of a trackpad pinch in its own way. On a touch screen the fingers above already did the work. */
+  private onGesture = (event: Event) => {
+    event.preventDefault();
+    const { scale, clientX, clientY } = event as MouseEvent & { scale: number };
+    if (event.type === "gesturechange" && this.fingers.size === 0) this.zoomBy(scale / this.pinched, clientX, clientY);
+    this.pinched = scale;
+  };
+
+  private onDoubleClick = (event: MouseEvent) => this.zoomBy(this.zoom > 1 ? 0 : DOUBLE_CLICK_ZOOM, event.clientX, event.clientY);
 
   private onContextLost = (event: Event) => {
     event.preventDefault();
@@ -167,6 +242,12 @@ export class SeatViewRenderer {
     window.clearTimeout(this.lostTimer);
     this.draw();
   };
+
+  private listeners = Object.entries({
+    pointerdown: this.onDown, pointermove: this.onMove, pointerup: this.onUp, pointercancel: this.onUp,
+    wheel: this.onWheel, gesturestart: this.onGesture, gesturechange: this.onGesture, dblclick: this.onDoubleClick,
+    webglcontextlost: this.onContextLost, webglcontextrestored: this.onContextRestored,
+  }) as Array<[string, EventListener]>;
 
   private draw() {
     if (this.frame) return;
@@ -188,8 +269,9 @@ export class SeatViewRenderer {
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // About what a person takes in without turning: 60 degrees up and down, and not less than 60 across on a tall phone.
-    camera.fov = camera.aspect >= 1 ? 60 : Math.min(85, (2 * Math.atan(Math.tan(Math.PI / 6) / camera.aspect) * 180) / Math.PI);
+    camera.fov = (Math.atan(height / 2 / this.pixelsPerRadian()) * 360) / Math.PI;
+    // Zoomed in, one looks past the heads close by, which would fill the picture. A pillar or rail is never looked past.
+    camera.near = hall.things.length ? 0.05 : Math.max(0.05, Math.min((this.zoom - 1) * 1.5, distanceToStage(seat, hall.stage) / 2));
     camera.updateProjectionMatrix();
     const facing = lookFrom(seat, hall.stage);
     camera.position.set(seat.x, seat.floor + EYE_ABOVE_FLOOR, seat.z);
@@ -210,7 +292,7 @@ export class SeatViewRenderer {
   }
 
   private box(width: number, height: number, depth: number, x: number, y: number, z: number, tint: RGB) {
-    const mesh = new Mesh(new BoxGeometry(width, height, depth), new MeshStandardMaterial({ color: colour(tint), roughness: 0.9 }));
+    const mesh = new Mesh(new BoxGeometry(width, height, depth), paint(tint));
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
     return mesh;
@@ -218,7 +300,7 @@ export class SeatViewRenderer {
 
   /** One mesh with the same part for each seat. */
   private perSeat(seats: HallSeat[], geometry: BufferGeometry, tint: RGB, part: (seat: HallSeat) => Part): InstancedMesh {
-    const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ color: colour(tint), roughness: 0.9 }), seats.length);
+    const mesh = new InstancedMesh(geometry, paint(tint), seats.length);
     const matrix = new Matrix4();
     const turn = new Quaternion();
     const place = new Vector3();
@@ -236,14 +318,7 @@ export class SeatViewRenderer {
 
   private build(hall: SeatHall, c: SeatViewColours) {
     const { stage, seats } = hall;
-    this.scene.add(new HemisphereLight(colour(c.light), colour(c.floor), 2.4));
-    const sun = new DirectionalLight(0xffffff, 1.4);
-    // From above the audience towards the stage, so the stage is lit from the front.
     const front = stage.front ?? { x: 0, z: -1 };
-    sun.position.set(stage.x - front.x * 20 + 6, 24, stage.z - front.z * 20);
-    sun.target.position.set(stage.x, 0, stage.z);
-    this.scene.add(sun, sun.target);
-
     // The room, large enough for the last row and the highest balcony.
     let [minX, maxX, minZ, maxZ, top] = [stage.x - stage.width / 2, stage.x + stage.width / 2, stage.z - stage.depth / 2, stage.z + stage.depth / 2, 0];
     for (const seat of seats) {
@@ -265,21 +340,30 @@ export class SeatViewRenderer {
     const [roomX, roomZ] = [maxX - minX + WALL_GAP * 2, maxZ - minZ + WALL_GAP * 2];
     const room = new Mesh(new BoxGeometry(roomX, ceiling, roomZ), new MeshStandardMaterial({ color: colour(c.wall), side: BackSide, roughness: 1 }));
     room.position.set((minX + maxX) / 2, ceiling / 2, (minZ + maxZ) / 2);
-    const floor = new Mesh(new PlaneGeometry(roomX, roomZ), new MeshStandardMaterial({ color: colour(c.floor), roughness: 1 }));
+    const floor = new Mesh(new PlaneGeometry(roomX, roomZ), paint(c.floor));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(room.position.x, 0.01, room.position.z);
     this.scene.add(room, floor);
 
+    this.addLights(hall, front, ceiling, c);
     const height = Math.max(stage.elevation, 0.05);
-    this.box(stage.width, height, stage.depth, stage.x, height / 2, stage.z, c.stage);
+    this.box(stage.width, height, stage.depth, stage.x, height / 2, stage.z, c.stage).receiveShadow = true;
     if (stage.isScreen) this.addScreen(hall, screen, c);
     else this.addPerformers(hall, front, c);
     if (stage.front && !stage.isScreen) {
       const across = front.x !== 0;
       const back = (across ? stage.width : stage.depth) / 2 + 0.1;
       const wide = (across ? stage.depth : stage.width) * 1.04;
-      const tall = Math.min(4.5, ceiling - stage.elevation - 0.3);
-      this.box(across ? 0.15 : wide, tall, across ? wide : 0.15, stage.x + front.x * back, stage.elevation + tall / 2, stage.z + front.z * back, c.backdrop);
+      const tall = ceiling - stage.elevation;
+      // The curtain hangs behind the stage only: nothing is drawn that could hide the stage and isn't in the hall.
+      const geometry = new PlaneGeometry(wide, tall, Math.min(400, Math.ceil((wide / FOLD.every) * 6)), 1);
+      const at = geometry.attributes.position;
+      for (let i = 0; i < at.count; i += 1) at.setZ(i, Math.sin((at.getX(i) / FOLD.every) * Math.PI * 2) * FOLD.deep);
+      geometry.computeVertexNormals();
+      const curtain = new Mesh(geometry, paint(c.curtain));
+      curtain.position.set(stage.x + front.x * back, stage.elevation + tall / 2, stage.z + front.z * back);
+      curtain.rotation.y = Math.atan2(-front.x, -front.z);
+      this.scene.add(curtain);
     }
 
     for (const thing of hall.things) {
@@ -290,10 +374,56 @@ export class SeatViewRenderer {
     this.addSeats(hall, c);
   }
 
+  /** The hall is dim and the stage is bright, as during a show. */
+  private addLights(hall: SeatHall, front: { x: number; z: number }, ceiling: number, c: SeatViewColours) {
+    const { stage } = hall;
+    this.scene.add(new HemisphereLight(colour(c.light), colour(c.floor), 0.9));
+    // The light that comes back from the stage and the side lamps gives the chairs their shape.
+    const glow = new DirectionalLight(colour(c.light), 0.7);
+    glow.position.set(front.x * 3 + front.z * 2, 3, front.z * 3 + front.x * 2);
+    this.scene.add(glow);
+    const wide = Math.max(stage.width, stage.depth);
+    const spot = (tint: RGB, strength: number, x: number, y: number, z: number, toX: number, toZ: number, angle: number) => {
+      const light = new SpotLight(colour(tint), strength, 0, angle, 0.6, 0);
+      light.position.set(x, y, z);
+      light.target.position.set(toX, stage.elevation, toZ);
+      this.scene.add(light, light.target);
+      return light;
+    };
+    // From over the first rows; it lights the stage and everyone on it.
+    const [off, up] = [wide * 0.6 + 2, stage.elevation + wide * 0.6 + 4];
+    const main = spot(c.light, stage.isScreen ? 0.6 : 3.2, stage.x - front.x * off, up, stage.z - front.z * off, stage.x, stage.z, Math.min(1, Math.atan((wide * 0.62) / Math.hypot(off, up)) + 0.12));
+    main.castShadow = !stage.isScreen;
+    main.shadow.mapSize.set(1024, 1024);
+    main.shadow.bias = -0.002;
+    this.renderer.shadowMap.needsUpdate = true;
+    if (stage.isScreen) return;
+    // Coloured lamps over the back of the stage, with their beams in the haze.
+    const across = front.x !== 0 ? stage.depth : stage.width;
+    const deep = (front.x !== 0 ? stage.width : stage.depth) * 0.15;
+    const lampY = ceiling - 0.4;
+    c.lamps.forEach((tint, i) => {
+      const at = ((i + 0.5) / c.lamps.length - 0.5) * across * 0.9;
+      const [x, z] = [stage.x + front.z * at + front.x * deep, stage.z + front.x * at + front.z * deep];
+      const [toX, toZ] = [x - front.z * at * 0.5 - front.x * deep, z - front.x * at * 0.5 - front.z * deep];
+      spot(tint, 2.2, x, lampY, z, toX, toZ, 0.24);
+      const from = new Vector3(x, lampY, z);
+      const beam = new Vector3(toX, stage.elevation, toZ).sub(from);
+      const long = beam.length();
+      const cone = new Mesh(
+        new CylinderGeometry(0.06, long * 0.17, long, 32, 1, true),
+        new MeshBasicMaterial({ color: colour(tint), transparent: true, opacity: 0.07, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }),
+      );
+      cone.position.copy(from).addScaledVector(beam, 0.5);
+      cone.quaternion.setFromUnitVectors(UP, beam.normalize().negate());
+      this.scene.add(cone);
+    });
+  }
+
   private addScreen(hall: SeatHall, size: ReturnType<typeof screenSize>, c: SeatViewColours) {
     const { stage } = hall;
     const across = stage.front !== null && stage.front.x !== 0;
-    const frame = this.box(across ? 0.1 : size.width + 0.3, size.height + 0.3, across ? size.width + 0.3 : 0.1, stage.x, size.bottom + size.height / 2, stage.z, c.backdrop);
+    const frame = this.box(across ? 0.1 : size.width + 0.3, size.height + 0.3, across ? size.width + 0.3 : 0.1, stage.x, size.bottom + size.height / 2, stage.z, c.curtain);
     // A screen shines by itself, so no light falls on it.
     const picture = new Mesh(new BoxGeometry(across ? 0.14 : size.width, size.height, across ? size.width : 0.14), new MeshBasicMaterial({ color: colour(c.screen) }));
     picture.position.copy(frame.position);
@@ -304,9 +434,10 @@ export class SeatViewRenderer {
   private addPerformers(hall: SeatHall, front: { x: number; z: number }, c: SeatViewColours) {
     const { stage } = hall;
     const wide = front.x !== 0 ? stage.depth : stage.width;
-    const part = (shape: CapsuleGeometry | SphereGeometry, rgb: RGB, x: number, y: number, z: number) => {
-      const mesh = new Mesh(shape, new MeshStandardMaterial({ color: colour(rgb), roughness: 0.8 }));
+    const part = (shape: BufferGeometry, rgb: RGB, x: number, y: number, z: number) => {
+      const mesh = new Mesh(shape, paint(rgb));
       mesh.position.set(x, stage.elevation + y, z);
+      mesh.castShadow = true;
       this.scene.add(mesh);
       return mesh;
     };
@@ -318,7 +449,12 @@ export class SeatViewRenderer {
       const torso = part(new CapsuleGeometry(0.16, 0.36, 4, 14), c.performer, x, 1.14, z);
       if (front.x !== 0) torso.scale.z = 1.5;
       else torso.scale.x = 1.5;
-      part(new SphereGeometry(0.13, 16, 12), c.skin, x, 1.6, z);
+      for (const side of [-0.29, 0.29]) {
+        part(new CapsuleGeometry(0.055, 0.5, 4, 8), c.performer, x + front.z * side, 1.14, z + front.x * side).rotation.set(-side * front.x * 0.5, 0, side * front.z * 0.5);
+      }
+      part(new SphereGeometry(0.12, 20, 16), c.skin, x, 1.6, z).scale.y = 1.2;
+      // Hair, set a little back.
+      part(new SphereGeometry(0.128, 20, 16), c.person, x + front.x * 0.025, 1.64, z + front.z * 0.025).scale.y = 1.1;
     }
   }
 
@@ -334,12 +470,18 @@ export class SeatViewRenderer {
     });
     const depth = Math.min(0.45, rowGap * 0.6);
     this.perSeat(seats, cube(), c.seat, () => ({ x: 0, y: 0.4, z: 0, width, height: 0.1, depth }));
-    this.perSeat(seats, cube(), c.seat, () => ({ x: 0, y: 0.62, z: depth / 2, width, height: 0.55, depth: 0.08 }));
+    this.perSeat(seats, chairBack(), c.seat, () => ({ x: 0, y: 0.62, z: depth / 2, width, height: 0.55, depth: 0.08 }));
     this.perSeat(seats, cube(), c.step, () => ({ x: 0, y: 0.18, z: 0, width: width * 0.25, height: 0.36, depth: depth * 0.5 }));
 
+    // Arm rests.
+    for (const side of [-0.5, 0.5]) this.perSeat(seats, cube(), c.step, () => ({ x: side * (width + 0.05), y: 0.6, z: 0.02, width: 0.05, height: 0.05, depth: depth * 0.8 }));
+
+    // A large hall is thousands of people, so each is drawn a little rougher; a phone has to keep up.
+    const round = () => (seats.length > 1500 ? new SphereGeometry(1, 7, 5) : new SphereGeometry(1, 14, 10));
     this.people = [
-      this.perSeat(seats, new SphereGeometry(1, 10, 8), c.skin, () => ({ x: 0, y: 1.15, z: 0.05, width: 0.1, height: 0.13, depth: 0.11 })),
-      this.perSeat(seats, new SphereGeometry(1, 10, 8), c.person, () => ({ x: 0, y: 0.75, z: 0.05, width: Math.min(0.23, seatGap * 0.45), height: 0.32, depth: 0.14 })),
+      this.perSeat(seats, round(), c.person, () => ({ x: 0, y: 1.17, z: 0.075, width: 0.103, height: 0.135, depth: 0.1 })),
+      this.perSeat(seats, round(), c.skin, () => ({ x: 0, y: 1.15, z: 0.05, width: 0.1, height: 0.13, depth: 0.11 })),
+      this.perSeat(seats, round(), c.cloth, () => ({ x: 0, y: 0.75, z: 0.05, width: Math.min(0.23, seatGap * 0.45), height: 0.32, depth: 0.14 })),
     ];
     for (const mesh of this.people) mesh.visible = this.withPeople;
   }
