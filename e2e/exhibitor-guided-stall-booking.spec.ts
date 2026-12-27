@@ -138,3 +138,71 @@ test("approved exhibitor reviews the reserved stall and only confirms after serv
   await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations\/[^/]+\/confirmed$/);
   await expect(page.getByRole("heading", { name: "Booking Confirmed!" })).toBeVisible();
 });
+
+test("an exhibitor changes, releases and confirms a free stall, and gets it back after cancelling", async ({ page }) => {
+  const suffix = randomUUID();
+  const organizerLogin = await page.request.post("/api/auth/login", { data: { email: ORGANIZER_EMAIL, password: "DevPassword123!" } });
+  const organizerHeaders = { Authorization: `Bearer ${(await organizerLogin.json()).token}` };
+  const addStall = async (code: string, price: number) => {
+    const response = await page.request.post(`/api/exhibitions/${EXHIBITION_ID}/stalls`, { headers: organizerHeaders, data: { code, stallType: "standard", size: "3m x 3m", price } });
+    expect(response.status(), await response.text()).toBe(201);
+    return code;
+  };
+  const paid = await addStall(`CH-${suffix.slice(0, 6)}`, 9000);
+  const free = await addStall(`FR-${suffix.slice(0, 6)}`, 0);
+
+  const email = `change-${suffix}@example.com`;
+  const signup = await page.request.post("/api/auth/signup", {
+    data: { acceptedTerms: true, email, password: PASSWORD, fullName: "Change Stall Exhibitor", userType: "exhibitor", companyName: "Change Stall Exhibits" },
+  });
+  expect(signup.status(), await signup.text()).toBe(201);
+  const application = await page.request.post("/api/exhibitor/participations", {
+    headers: { Authorization: `Bearer ${(await signup.json()).token}` },
+    data: { exhibitionId: EXHIBITION_ID },
+  });
+  const participation = (await application.json()).participation;
+  await markExhibitorKycVerified(email);
+  const approval = await page.request.patch(`/api/exhibitions/${EXHIBITION_ID}/exhibitors/${participation.id}`, { headers: organizerHeaders, data: { status: "approved" } });
+  expect(approval.status(), await approval.text()).toBe(200);
+
+  await login(page, email, PASSWORD);
+  await page.goto("/exhibitor-dashboard/participations");
+  const card = page.locator(`#booking-${participation.id}`);
+  const booking = page.getByRole("dialog", { name: "Complete booking" });
+
+  await card.getByRole("button", { name: "Select stall" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: new RegExp(paid) }).click();
+  await page.getByRole("button", { name: "Reserve this stall" }).click();
+  await expect(booking.getByText(paid)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Change to another one: the first stall is free again.
+  await card.getByRole("button", { name: "Change stall" }).click();
+  const change = page.getByRole("dialog", { name: "Change your stall" });
+  await expect(change.getByText(`You hold stall ${paid}.`, { exact: false })).toBeVisible();
+  await change.getByRole("button", { name: new RegExp(free) }).click();
+  await change.getByRole("button", { name: "Switch to this stall" }).click();
+  await expect(booking.getByText(free)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Release it: still approved, and both stalls can be chosen.
+  await card.getByRole("button", { name: "Release stall" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Release stall" }).click();
+  await card.getByRole("button", { name: "Select stall" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: new RegExp(paid) })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: new RegExp(free) }).click();
+  await page.getByRole("button", { name: "Reserve this stall" }).click();
+
+  // Nothing to pay, so no payment screen.
+  await booking.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(booking.getByText("Estimated total")).toBeVisible();
+  await booking.getByRole("button", { name: "Continue", exact: true }).click();
+  await booking.getByLabel("I have read and agree to the booking terms.").check();
+  await booking.getByRole("button", { name: "Confirm booking" }).click();
+  await expect(page).toHaveURL(/\/confirmed$/);
+
+  await page.goto("/exhibitor-dashboard/participations");
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel booking" }).click();
+  await expect(card.getByRole("button", { name: "Apply again" })).toBeVisible();
+});

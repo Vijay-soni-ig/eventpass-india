@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
+import { markExhibitorKycVerified } from "./helpers/kyc";
 
 /**
  * The hall map with exhibitors on it, from both sides: visitors finding their way and exhibitors dressing their stall.
@@ -33,6 +35,68 @@ async function coloursIn(page: Page): Promise<number> {
 test.describe("A hall with exhibitors", () => {
   test.beforeEach(() => boothHall.createBoothHall());
   test.afterAll(() => boothHall.removeBoothHall());
+
+  for (const size of ["phone", "small phone"]) test(`an exhibitor books a stall on a ${size}: applies, taps a stall on the map, pays and gets the entry QR code`, async ({ browser, browserName }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ ...phoneFor(browserName), ...(size === "small phone" ? { viewport: { width: 320, height: 568 } } : {}) });
+    const page = await context.newPage();
+    /** How far the furthest of these reaches past the right edge of the screen. */
+    const pastTheEdge = (selector: string) => page.locator(selector).evaluateAll((all) => Math.max(0, ...all.map((one) => Math.round(one.getBoundingClientRect().right - window.innerWidth))));
+    try {
+      const email = `phone-booking-${randomUUID()}@example.com`;
+      const signup = await page.request.post("/api/auth/signup", { data: { acceptedTerms: true, email, password: PASSWORD, fullName: "Phone Booking Exhibitor", userType: "exhibitor", companyName: "Phone Booking Exhibits" } });
+      expect(signup.status(), await signup.text()).toBe(201);
+      await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), (await signup.json()).token);
+      await page.goto(`/exhibitor-dashboard/discover/${boothHall.EVENT_ID}`);
+      await page.getByRole("button", { name: "Apply to Exhibit" }).tap();
+      await expect(page.getByText("Awaiting organizer approval")).toBeVisible();
+      expect(await pastTheEdge('[id^="booking-"]')).toBe(0);
+
+      await markExhibitorKycVerified(email);
+      const organizer = await page.request.post("/api/auth/login", { data: { email: "org1.owner@eventpass.test", password: PASSWORD } });
+      const headers = { Authorization: `Bearer ${(await organizer.json()).token}` };
+      const card = page.locator('[id^="booking-"]');
+      const participationId = (await card.getAttribute("id"))!.replace("booking-", "");
+      const approval = await page.request.patch(`/api/exhibitions/${boothHall.EXHIBITION_ID}/exhibitors/${participationId}`, { headers, data: { status: "approved" } });
+      expect(approval.status(), await approval.text()).toBe(200);
+      await page.reload();
+
+      await card.getByRole("button", { name: "Select stall" }).tap();
+      const picker = page.getByRole("dialog", { name: "Choose a stall" });
+      await picker.getByRole("button", { name: /^Stall R-4,/ }).tap();
+      const reserve = picker.getByRole("button", { name: "Reserve this stall" });
+      await expect(reserve).toBeInViewport({ ratio: 1 });
+      // The stall stays on the screen above its details.
+      const details = picker.getByRole("region", { name: "Stall R-4" });
+      await expect
+        .poll(async () => {
+          const [stall, card, dialog] = await Promise.all([picker.getByRole("button", { name: /^Stall R-4,/ }).boundingBox(), details.boundingBox(), picker.boundingBox()]);
+          return !!stall && !!card && !!dialog && stall.y >= dialog.y && stall.y + stall.height <= card.y;
+        })
+        .toBe(true);
+      await reserve.tap();
+
+      const booking = page.getByRole("dialog", { name: "Complete booking" });
+      await expect(booking.getByText("R-4")).toBeVisible();
+      const next = booking.getByRole("button", { name: "Continue", exact: true });
+      await expect(next).toBeInViewport({ ratio: 1 });
+      await next.tap();
+      await expect(booking.getByText("Estimated total")).toBeVisible();
+      await next.tap();
+      const pay = booking.getByRole("button", { name: /^Pay ₹/ });
+      await expect(pay).toBeInViewport({ ratio: 1 });
+      await pay.tap();
+      expect(await pastTheEdge('[role="dialog"] button')).toBe(0);
+      await page.getByRole("button", { name: "Simulate Success" }).tap();
+      await expect(page).toHaveURL(/\/confirmed$/);
+      await expect(page.getByRole("img", { name: /qr/i })).toBeVisible();
+      // Nothing lies over the code that is shown at the gate.
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+      expect(await pastTheEdge("main img, main section")).toBe(0);
+    } finally {
+      await context.close();
+    }
+  });
 
   test("a visitor plans a route on a phone: opens a stall, gets directions, adds stops and ticks them off", async ({ browser, browserName }) => {
     test.setTimeout(90_000);

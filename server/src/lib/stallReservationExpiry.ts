@@ -72,9 +72,18 @@ function isEligibleForExpiry(stall: LockedStallRow, participationStatus: string 
   );
 }
 
+/** Where `reservedAt` goes so that a hold has at least this long left, e.g. to try again after a failed payment. */
+export const RETRY_GRACE_MS = 15 * 60 * 1000;
+export function reservedAtWithGrace(reservedAt: Date | null, now = Date.now()): Date {
+  const latest = now - (RESERVATION_EXPIRY_MS - RETRY_GRACE_MS);
+  return new Date(Math.max(reservedAt?.getTime() ?? 0, latest));
+}
+
 export interface ExpiryOutcome {
   expired: boolean;
   participationId?: string;
+  /** Which hold it was: the same exhibitor can let the same stall lapse more than once. */
+  hold?: string;
 }
 
 /**
@@ -106,10 +115,10 @@ export async function expireStallIfEligible(tx: Prisma.TransactionClient, stall:
     data: { status: "approved" },
   });
 
-  return { expired: true, participationId: participation.id };
+  return { expired: true, participationId: participation.id, hold: String(stall.reservedAt.getTime()) };
 }
 
-async function recordExpiry(exhibitionId: string, stallId: string, participationId: string): Promise<void> {
+async function recordExpiry(exhibitionId: string, stallId: string, participationId: string, hold = ""): Promise<void> {
   await logAudit({
     actorUserId: null,
     action: "stall.reservation_expired",
@@ -121,8 +130,8 @@ async function recordExpiry(exhibitionId: string, stallId: string, participation
   // (Phase 31/FP-06), which resolves this exact eventType to the exhibitor
   // business owner and delivers via IN_APP (real) and EMAIL (mock).
   await enqueueNotificationIntent({
-    eventKey: `stall-reservation-expired:${stallId}:${participationId}`,
-    idempotencyKey: `stall-reservation-expired:${stallId}:${participationId}`,
+    eventKey: `stall-reservation-expired:${stallId}:${participationId}:${hold}`,
+    idempotencyKey: `stall-reservation-expired:${stallId}:${participationId}:${hold}`,
     eventType: "STALL_RESERVATION_EXPIRED",
     entityType: "ExhibitionExhibitor",
     entityId: participationId,
@@ -169,7 +178,7 @@ async function expireReservations(exhibitionId: string): Promise<ExpiryOutcome[]
       return expireStallIfEligible(tx, locked);
     });
     if (outcome.expired && outcome.participationId) {
-      await recordExpiry(exhibitionId, candidate.id, outcome.participationId);
+      await recordExpiry(exhibitionId, candidate.id, outcome.participationId, outcome.hold);
     }
     outcomes.push(outcome);
   }

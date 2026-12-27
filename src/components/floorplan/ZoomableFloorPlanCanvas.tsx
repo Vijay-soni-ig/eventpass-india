@@ -5,6 +5,7 @@ import { LoadBoundary } from "@/components/LoadBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloorPlanBackground, type BackgroundSettings } from "@/components/floorplan/FloorPlanBackground";
+import { PICTURE_ATTRIBUTE } from "@/components/floorplan/mapClear";
 import { smoothScroll } from "@/lib/smoothScroll";
 import { listenForZoom } from "@/lib/zoomWheel";
 import { useMapViewCount } from "@/lib/mapViews";
@@ -360,6 +361,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
         <div
           ref={frame3dRef}
           data-testid="floor-plan-3d"
+          {...{ [PICTURE_ATTRIBUTE]: "" }}
           data-walking={walking}
           className={`relative ${FRAME_3D[frame === "tall" && canvasWidth > canvasHeight ? "tall-wide" : frame]} overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
           style={{ touchAction: "none" }}
@@ -380,6 +382,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
       <div className="relative">
       <div
         ref={containerRef}
+        {...{ [PICTURE_ATTRIBUTE]: "" }}
         onScroll={updateViewport}
         // Keyboard users can reach the plan itself: arrow keys scroll it, + and - zoom, 0 fits it.
         tabIndex={0}

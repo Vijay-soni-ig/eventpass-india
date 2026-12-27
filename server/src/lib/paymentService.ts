@@ -2,7 +2,6 @@ import { logAudit } from "./audit";
 import { Prisma, type ProcessingFeePayer } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "./prisma";
-import { getPaymentProvider } from "./payments";
 import { getProviderForPayment, resolveCheckoutAccount } from "./paymentAccounts";
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
 import { issueEventTicketsForPaidOrder } from "./eventTicketIssuance";
@@ -13,6 +12,10 @@ import { applyAddOnOutcome } from "./addOnSettlement";
 import { applyBannerPaymentOutcome } from "./bannerSettlement";
 import { applyFeaturedPaymentOutcome } from "./featuredSettlement";
 import { postSaleCredit } from "./organizerLedger";
+import { reservedAtWithGrace } from "./stallReservationExpiry";
+
+/** Provider of a payment with nothing to pay: it never reaches a gateway. */
+export const FREE_PAYMENT_PROVIDER = "free";
 
 /**
  * Creates a Payment row in "created" status and asks the configured
@@ -45,7 +48,7 @@ export async function createPaymentRecord(params: {
   // A free order never reaches a gateway, so it never needs a connected account.
   const { provider, paymentAccountId, collectedForOrganizerId } = breakdown.totalAmount > 0
     ? await resolveCheckoutAccount(params.organizerId)
-    : { provider: getPaymentProvider(), paymentAccountId: null, collectedForOrganizerId: null };
+    : { provider: { name: FREE_PAYMENT_PROVIDER }, paymentAccountId: null, collectedForOrganizerId: null };
   const payment = await prisma.payment.create({
     data: {
       ...pricingBreakdownToPaymentData(breakdown),
@@ -350,6 +353,16 @@ async function applyPaymentOutcomeInner(
             where: { id: booking.exhibitionExhibitorId, status: "payment_pending" },
             data: { status: "stall_reserved" },
           });
+          // Their hour may have run out while they were paying: leave time to try again.
+          if (reverted.count === 1) {
+            const held = await tx.stall.findFirst({ where: { id: booking.stallId, status: "reserved", exhibitionExhibitorId: booking.exhibitionExhibitorId }, select: { reservedAt: true } });
+            if (held) {
+              await tx.stall.updateMany({
+                where: { id: booking.stallId, status: "reserved", exhibitionExhibitorId: booking.exhibitionExhibitorId },
+                data: { reservedAt: reservedAtWithGrace(held.reservedAt) },
+              });
+            }
+          }
           if (reverted.count === 1 && nextStatus === "failed") {
             await enqueueStallPaymentFailed(tx, booking.exhibitionExhibitorId, payment.id, null);
           }

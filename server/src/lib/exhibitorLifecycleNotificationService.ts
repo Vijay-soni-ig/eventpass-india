@@ -8,12 +8,20 @@ async function loadParticipationContext(tx: Prisma.TransactionClient, participat
     where: { id: participationId },
     select: {
       id: true,
+      createdAt: true,
+      invitedAt: true,
       exhibition: { select: { id: true, name: true, organizerId: true } },
       business: { select: { companyName: true } },
     },
   });
   if (!participation) throw new Error("EXHIBITOR_PARTICIPATION_NOT_FOUND");
   return participation;
+}
+
+/** Someone who cancelled can apply again: every application is told about, so its keys say which one it is. */
+function applicationRound(participation: { createdAt: Date; invitedAt: Date }): string {
+  const again = participation.invitedAt.getTime() - participation.createdAt.getTime() > 100;
+  return again ? `v${participation.invitedAt.getTime()}` : "v1";
 }
 
 async function enqueueParticipationNotification(
@@ -55,7 +63,7 @@ export async function enqueueExhibitorApplicationSubmitted(tx: Prisma.Transactio
   await enqueueParticipationNotification(tx, {
     type: "EXHIBITOR_APPLICATION_SUBMITTED",
     participationId,
-    idempotencyKey: `exhibitor-application:${participationId}:submitted:v1`,
+    idempotencyKey: `exhibitor-application:${participationId}:submitted:${applicationRound(participation)}`,
     eventKey: `exhibitor-application-submitted:${participationId}`,
     actorUserId,
     title: "New exhibitor application",
@@ -70,7 +78,7 @@ export async function enqueueExhibitorApplicationReviewed(tx: Prisma.Transaction
   await enqueueParticipationNotification(tx, {
     type: approved ? "EXHIBITOR_APPLICATION_APPROVED" : "EXHIBITOR_APPLICATION_REJECTED",
     participationId,
-    idempotencyKey: `exhibitor-application:${participationId}:reviewed:${status}:v1`,
+    idempotencyKey: `exhibitor-application:${participationId}:reviewed:${status}:${applicationRound(participation)}`,
     eventKey: `exhibitor-application-reviewed:${participationId}:${status}`,
     actorUserId,
     title: approved ? "Application approved" : "Application not approved",

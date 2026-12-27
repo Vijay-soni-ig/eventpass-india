@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Store } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/apiClient";
-import { useJoinWaitlist, useLeaveWaitlist, useParticipationFloorPlans, useParticipationWaitlist, useSelectStall, type Participation } from "@/hooks/exhibitor/useParticipations";
+import { useJoinWaitlist, useLeaveWaitlist, useParticipationFloorPlans, useParticipationWaitlist, type Participation } from "@/hooks/exhibitor/useParticipations";
+import { useReserveStall } from "@/hooks/exhibitor/useReserveStall";
 import type { BookingBlock } from "@/lib/exhibitorKyc";
 import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
+import { ParticipationStallList } from "@/components/exhibitor/ParticipationStallList";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import type { FocusRequest } from "@/components/floorplan/focusRequest";
@@ -18,7 +19,8 @@ import { formatShortDate } from "@/lib/dateFormat";
 
 /**
  * The exhibitor's stall map for one participation, on the Stalls page. Approved
- * exhibitors reserve straight from it; everyone else can browse it with their own stalls outlined.
+ * exhibitors reserve straight from it, or change the stall they hold until it is paid for; everyone else can browse it
+ * with their own stalls outlined.
  * The "Choose a stall" dialog on My bookings shows the same map.
  */
 export function ParticipationStallMap({
@@ -26,6 +28,7 @@ export function ParticipationStallMap({
   canManage,
   bookingBlock,
   onReserved,
+  onContinue,
   focusStall = null,
   inDialog = false,
 }: {
@@ -33,13 +36,15 @@ export function ParticipationStallMap({
   canManage: boolean;
   bookingBlock: BookingBlock | null;
   onReserved: (participationId: string) => void;
+  /** Carries on with the stall they already hold, which is not paid for yet. */
+  onContinue: (participationId: string) => void;
   /** Opens this stall whenever `token` changes. */
   focusStall?: FocusRequest | null;
   /** Inside a dialog, which shows the booking notice itself. */
   inDialog?: boolean;
 }) {
-  const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id);
-  const selectStall = useSelectStall();
+  const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id, { live: true });
+  const { reserve, reserving, labels, current } = useReserveStall(participation, onReserved);
   const waitlistQuery = useParticipationWaitlist(participation.id, participation.status === "approved" && canManage);
   const joinWaitlist = useJoinWaitlist(participation.id);
   const leaveWaitlist = useLeaveWaitlist(participation.id);
@@ -68,27 +73,24 @@ export function ParticipationStallMap({
       toast.error(reason);
       return;
     }
-    selectStall.mutate(
-      { id: participation.id, stallId },
-      {
-        onSuccess: () => {
-          toast.success("Stall reserved");
-          onReserved(participation.id);
-        },
-        onError: (err) => {
-          toast.error(err instanceof Error ? err.message : "Failed to reserve stall");
-          // 409: someone else took it since the map loaded; show the corrected state.
-          if (err instanceof ApiError && err.status === 409) void refetch();
-        },
-      }
-    );
+    reserve(stallId);
   };
 
   if (isLoading) return <LoadingState label="Loading the stall map..." />;
-  if (isError) {
+  // A map already on the screen stays there when asking again fails.
+  if (isError && !floorPlans) {
     return <ErrorState title="Couldn't load the stall map" description="Retry to see current availability." onRetry={() => refetch()} />;
   }
   if (!floorPlans || floorPlans.length === 0) {
+    // A map is optional: the stalls can be chosen without one.
+    if (!reason) {
+      return (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">The organizer has not shared a map of the hall, so the free stalls are in a list.</p>
+          <ParticipationStallList participation={participation} blockedReason={null} onReserved={onReserved} />
+        </div>
+      );
+    }
     return (
       <EmptyState
         icon={Store}
@@ -115,7 +117,9 @@ export function ParticipationStallMap({
           <FloorPlanStallPicker
             floorPlan={plan}
             onSelectStall={handleSelect}
-            selecting={selectStall.isPending}
+            selecting={reserving}
+            reserveLabels={labels}
+            onContinue={current ? () => onContinue(participation.id) : undefined}
             readOnly={!!reason}
             readOnlyNote={reason ?? undefined}
             mineStallIds={mineStallIds}

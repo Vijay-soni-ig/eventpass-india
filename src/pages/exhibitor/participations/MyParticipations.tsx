@@ -1,48 +1,36 @@
 import { RefundRequestAction } from "@/components/refunds/RefundRequestAction";
-import { compareStallCodes } from "@/lib/stallCodes";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText, Paintbrush } from "lucide-react";
+import { Calendar, MapPin, Building2, CreditCard, Store, Clock, XCircle, QrCode, FileText, Paintbrush, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
 import {
   useParticipations,
-  useSelectStall,
+  useApplyToExhibition,
+  useConfirmFreeBooking,
   useInitiatePayment,
   useCancelParticipation,
-  useParticipationFloorPlans,
+  useReleaseStall,
   type Participation,
 } from "@/hooks/exhibitor/useParticipations";
-import { usePublicExhibition } from "@/hooks/usePublicExhibitions";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { PaymentGatewayDialog } from "@/components/payments/PaymentGatewayDialog";
 import { formatCountdown, useCountdown } from "@/hooks/useCountdown";
-import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
+import { StallPickerDialog } from "@/components/exhibitor/StallPickerDialog";
 import { useBusiness } from "@/hooks/exhibitor/useBusiness";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
-import { getBookingBlock, type BookingBlock } from "@/lib/exhibitorKyc";
-import { displayBookingStatus, groupBookings } from "@/lib/exhibitorBookings";
+import { getBookingBlock } from "@/lib/exhibitorKyc";
+import { displayBookingStatus, groupBookings, holdsUnpaidStall, stallBookingClosedReason } from "@/lib/exhibitorBookings";
 import { BookingWizard, type AddOnSelection, type BookingReview, type InitiateResult } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -55,210 +43,35 @@ const statusCopy: Record<Participation["status"], string> = {
   rejected: "Your application was not accepted",
   stall_pending: "Select a stall to continue",
   stall_reserved: "Stall reserved — proceed to payment",
-  payment_pending: "Payment is due. Continue to checkout to confirm your booking.",
+  payment_pending: "Finish your booking to confirm the stall.",
   confirmed: "Confirmed",
-  cancelled: "Cancelled",
+  cancelled: "You cancelled this booking.",
 };
 
-function StallPicker({ participation, onClose, onReserved, canManage, bookingBlock }: { participation: Participation; onClose: () => void; onReserved: (participationId: string) => void; canManage: boolean; bookingBlock: BookingBlock | null }) {
-  // Gets the keyboard back when the dialog closes.
-  const [opener] = useState(() => document.activeElement);
-  // The List view keeps reading from `usePublicExhibition` unchanged (it
-  // already filters to available stalls and is the accessible/simple
-  // fallback), while the Map view is the Stalls page's own map, reading the
-  // participation-scoped floor-plan endpoint. They're two read paths into the
-  // same underlying availability data, and both reserve through `useSelectStall`.
-  const {
-    data: exhibition,
-    isLoading: exhibitionLoading,
-    isError: exhibitionError,
-    refetch: refetchExhibition,
-  } = usePublicExhibition(participation.exhibitionId);
-  const {
-    data: floorPlans,
-    isLoading: floorPlanLoading,
-    isError: floorPlanError,
-    refetch: refetchFloorPlan,
-  } = useParticipationFloorPlans(participation.id);
-  const selectStall = useSelectStall();
-  const [view, setView] = useState<"map" | "list">("map");
-  // Tapping a stall only selects it; reserving is a separate, explicit step.
-  const [listSelectedId, setListSelectedId] = useState<string | null>(null);
+const HOLD_CHECK_MS = 15_000;
 
-  // Refetch-before-reserve: pull fresh availability the moment the picker
-  // opens rather than trusting whatever was cached from page load — the
-  // concrete, honest version of "don't show stale data at the moment of
-  // choosing" (no polling/websockets involved).
-  useEffect(() => {
-    refetchExhibition();
-    refetchFloorPlan();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Stalls the organizer is holding for this exhibitor come first; the public list leaves them out.
-  const heldIds = new Set((participation.heldStalls ?? []).map((s) => s.id));
-  const availableStalls = [
-    ...(participation.heldStalls ?? []).map((s) => ({ ...s, held: true })),
-    ...(exhibition?.stalls ?? [])
-      .filter((s) => s.status === "available" && !heldIds.has(s.id))
-      .sort((a, b) => Number(a.price) - Number(b.price) || compareStallCodes(a.code, b.code))
-      .map((s) => ({ ...s, held: false })),
-  ];
-  const listSelected = availableStalls.find((s) => s.id === listSelectedId) ?? null;
-  const hasMap = !!floorPlans && floorPlans.length > 0;
-  const isLoading = exhibitionLoading || floorPlanLoading;
-
-  const handleSelect = (stallId: string) => {
-    // Unverified / suspended businesses can look but not reserve. The server
-    // enforces this too; this just avoids a pointless failing request.
-    if (bookingBlock) {
-      toast.error(bookingBlock.title + ". " + bookingBlock.message);
-      return;
-    }
-    selectStall.mutate(
-      { id: participation.id, stallId },
-      {
-        onSuccess: () => {
-          toast.success("Stall reserved");
-          onReserved(participation.id);
-          onClose();
-        },
-        onError: (err) => {
-          toast.error(err instanceof Error ? err.message : "Failed to reserve stall");
-          // A 409 here means the stall was taken by someone else since the
-          // picker opened (or since the last refetch) — refetch so both
-          // views immediately show the corrected state instead of leaving
-          // a now-stale "available" tile clickable.
-          if (err instanceof ApiError && err.status === 409) {
-            refetchExhibition();
-            refetchFloorPlan();
-          }
-        },
-      }
-    );
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="max-w-3xl max-h-[85vh] overflow-y-auto xl:max-w-6xl"
-        // Esc first ends a walk through the 3D hall; the next one closes the dialog.
-        onEscapeKeyDown={(event) => {
-          if (document.querySelector('[data-walking="true"]')) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{bookingBlock ? "Stall availability" : "Choose a stall"}</DialogTitle>
-          {!bookingBlock && <DialogDescription>Pick a stall to see its details. Reserving holds it for you for 1 hour while you review and pay.</DialogDescription>}
-        </DialogHeader>
-        <BookingBlockedNotice block={bookingBlock} />
-        {hasMap && !isLoading && (
-          <div className="flex justify-end">
-            <Tabs
-              value={view}
-              onValueChange={(v) => {
-                setView(v as "map" | "list");
-                // A stall found taken on the map must not still be offered in the list.
-                if (v === "list") void refetchExhibition();
-              }}
-            >
-              <TabsList>
-                <TabsTrigger value="map" aria-controls="stall-choices">Map</TabsTrigger>
-                <TabsTrigger value="list" aria-controls="stall-choices">List</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-        )}
-        <div id="stall-choices" className="grid min-w-0 gap-4" {...(hasMap && !isLoading ? { role: "tabpanel", "aria-label": view === "map" ? "Stalls on the map" : "Stalls in a list" } : {})}>
-        {isLoading ? (
-          <LoadingState label="Loading stalls..." />
-        ) : exhibitionError ? (
-          <ErrorState
-            title="Couldn't load stall availability"
-            description="The current stall list could not be loaded. Retry before selecting a stall so you don't act on stale availability."
-            onRetry={() => {
-              void Promise.all([refetchExhibition(), refetchFloorPlan()]);
-            }}
-          />
-        ) : floorPlanError && view === "map" ? (
-          <div className="space-y-3">
-            <ErrorState
-              title="Couldn't load the floor plan"
-              description="You can retry the floor plan or switch to the stall list while the map is unavailable."
-              onRetry={() => refetchFloorPlan()}
-            />
-            <div className="flex justify-end">
-              <Button variant="outline" onClick={() => setView("list")}>Use stall list</Button>
-            </div>
-          </div>
-        ) : hasMap && view === "map" ? (
-          <ParticipationStallMap
-            participation={participation}
-            canManage={canManage}
-            bookingBlock={bookingBlock}
-            inDialog
-            onReserved={(id) => {
-              onReserved(id);
-              onClose();
-            }}
-          />
-        ) : availableStalls.length === 0 ? (
-          <EmptyState icon={Store} title="No stalls available" description="Check back later or contact the organizer." />
-        ) : (
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">{availableStalls.length} available, cheapest first</p>
-            <div className="grid max-h-80 grid-cols-2 gap-3 overflow-y-auto" role="group" aria-label="Available stalls">
-              {availableStalls.map((stall) => (
-                <button
-                  key={stall.id}
-                  type="button"
-                  onClick={() => setListSelectedId(stall.id)}
-                  aria-pressed={listSelectedId === stall.id}
-                  disabled={selectStall.isPending}
-                  className={`rounded-lg border-2 p-4 text-left transition-colors disabled:opacity-50 ${listSelectedId === stall.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
-                >
-                  <p className="font-mono font-semibold">{stall.code ?? stall.id.slice(0, 6)}</p>
-                  <p className="text-xs capitalize text-muted-foreground">{[stall.stallType, stall.size].filter(Boolean).join(" · ")}</p>
-                  <p className="mt-1 text-sm font-medium">{formatMoney(Number(stall.price))}</p>
-                  {stall.held && <p className="mt-1 text-xs font-medium text-success-ink">Held for you</p>}
-                </button>
-              ))}
-            </div>
-            {listSelected && (
-              <div className="rounded-lg border border-border bg-card p-4 shadow-sm" aria-live="polite">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="font-semibold">Stall {listSelected.code ?? listSelected.id.slice(0, 6)}</h3>
-                    <p className="text-sm capitalize text-muted-foreground">{[listSelected.stallType, listSelected.size].filter(Boolean).join(" · ") || "Exhibition stall"}</p>
-                  </div>
-                  <p className="text-xl font-semibold text-primary">{formatMoney(Number(listSelected.price))}</p>
-                </div>
-                <Button className="mt-3 h-12 w-full gap-2" onClick={() => handleSelect(listSelected.id)} disabled={selectStall.isPending || !!bookingBlock}>
-                  <Store className="h-4 w-4" aria-hidden="true" />
-                  {selectStall.isPending ? "Reserving..." : "Reserve this stall"}
-                </Button>
-                <p className="mt-2 text-center text-xs text-muted-foreground">We hold it for 1 hour while you review and pay.</p>
-              </div>
-            )}
-          </div>
-        )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function HoldCountdown({ expiresAt }: { expiresAt: string | null | undefined }) {
+/** The time left on an unpaid hold. At zero it asks the server, which decides, and again until the stall is released. */
+function HoldCountdown({ expiresAt, onEnded }: { expiresAt: string | null | undefined; onEnded: () => void }) {
   const left = useCountdown(expiresAt);
+  const ended = left === 0;
+  const tell = useRef(onEnded);
+  tell.current = onEnded;
+  useEffect(() => {
+    if (!ended) return;
+    tell.current();
+    const timer = window.setInterval(() => tell.current(), HOLD_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [ended]);
   if (left === null) return null;
-  return left === 0
-    ? <span className="ml-auto text-xs font-medium text-destructive-ink">Hold ended</span>
-    : <span className="ml-auto text-xs text-muted-foreground">Held <span className="tabular-nums font-medium text-foreground">{formatCountdown(left)}</span></span>;
+  return ended
+    ? <span className="text-xs font-medium text-destructive-ink">Hold ended</span>
+    : <span className="text-xs text-muted-foreground">Held <span className="tabular-nums font-medium text-foreground">{formatCountdown(left)}</span></span>;
 }
+
+const stallCodeOf = (participation: Participation) => {
+  const stall = participation.stalls?.[0];
+  return stall ? stall.code ?? stall.id.slice(0, 6) : "your stall";
+};
 
 export default function MyParticipations() {
   const queryClient = useQueryClient();
@@ -274,9 +87,14 @@ export default function MyParticipations() {
   const bookingBlock = getBookingBlock(businessQuery.data);
   const initiatePayment = useInitiatePayment();
   const cancelParticipation = useCancelParticipation();
+  const releaseStall = useReleaseStall();
+  const confirmFree = useConfirmFreeBooking();
+  const applyAgain = useApplyToExhibition();
+  const confirm = useConfirm();
 
-  const [stallPickerFor, setStallPickerFor] = useState<Participation | null>(null);
-  const [cancelId, setCancelId] = useState<string | null>(null);
+  // By id: the dialog follows the booking when it changes while it is open, e.g. when the hold runs out.
+  const [stallPickerId, setStallPickerId] = useState<string | null>(null);
+  const stallPickerFor = participations.find((item) => item.id === stallPickerId) ?? null;
   const [gateway, setGateway] = useState<{ payment: Payment; order: PaymentOrder } | null>(null);
   // The 3-step booking wizard (Review → Add-ons → Payment). `bookingReview` is the
   // server-prepared booking/payment/order that unlocks step 3.
@@ -319,14 +137,14 @@ export default function MyParticipations() {
   const startPayment = (id: string, addOns: AddOnSelection[], promoCode?: string): Promise<InitiateResult> =>
     new Promise((resolve) => {
       initiatePayment.mutate({ id, addOns, promoCode }, {
-        onSuccess: ({ booking, payment, order, alreadyPaid }) => {
+        onSuccess: ({ booking, payment, order, alreadyPaid, free }) => {
           if (alreadyPaid) {
             toast.success("This booking is already paid.");
             closeWizard();
             resolve({ ok: true });
             return;
           }
-          if (!order) {
+          if (!order && !free) {
             // Another tab or request is still opening this payment; nothing was charged.
             toast.info("Your payment is still being set up. Please try again in a moment.");
             closeWizard();
@@ -345,7 +163,7 @@ export default function MyParticipations() {
           }
           toast.error(err instanceof Error ? err.message : "Failed to initiate payment");
           if (err instanceof ApiError && err.status === 409) {
-            void queryClient.invalidateQueries({ queryKey: ["participations", id, "add-ons"] });
+            void queryClient.invalidateQueries({ queryKey: ["participations"] });
           }
           // A resumed booking that cannot load must not leave an endless spinner.
           if (wizardFor?.status === "payment_pending") closeWizard();
@@ -368,16 +186,17 @@ export default function MyParticipations() {
     if (!target) return;
     document.getElementById(`booking-${target.id}`)?.scrollIntoView({ block: "center" });
     if (!canManage || bookingBlock) return;
-    if (target.status === "approved") setStallPickerFor(target);
+    if (target.status === "approved") setStallPickerId(target.id);
     else if (target.status === "stall_reserved" && (target.stalls?.length ?? 0) > 0) setWizardFor(target);
     else if (target.status === "payment_pending") handlePay(target);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [continueBooking, isLoading, businessQuery.isLoading, participations]);
 
   const handlePaymentSettled = (status: Payment["status"]) => {
-    if (status === "paid") toast.success("Payment received. Your booking is confirmed.");
-    else toast.error("Payment failed. No charge was confirmed — you can try again.");
     const paidParticipationId = status === "paid" ? payingParticipationId.current : null;
+    // The confirmed page says it itself, and on a small phone the message lay over its entry QR code.
+    if (status === "paid" && !paidParticipationId) toast.success("Payment received. Your booking is confirmed.");
+    else if (status !== "paid") toast.error("Payment failed. No charge was confirmed — you can try again.");
     payingParticipationId.current = null;
     setGateway(null);
     if (paidParticipationId) navigate(`/exhibitor-dashboard/participations/${paidParticipationId}/confirmed`);
@@ -389,17 +208,61 @@ export default function MyParticipations() {
     void queryClient.invalidateQueries({ queryKey: ["participations"] });
   };
 
-  const handleCancel = () => {
-    if (!cancelId) return;
-    cancelParticipation.mutate(cancelId, {
+  const handleConfirmFree = (participationId: string) => {
+    confirmFree.mutate(participationId, {
       onSuccess: () => {
-        toast.success("Booking cancelled");
-        setCancelId(null);
+        toast.success("Your booking is confirmed.");
+        closeWizard();
+        navigate(`/exhibitor-dashboard/participations/${participationId}/confirmed`);
       },
-      onError: (err) => {
-        toast.error(err instanceof Error ? err.message : "Failed to cancel");
-        setCancelId(null);
-      },
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Could not confirm the booking"),
+    });
+  };
+
+  // The server releases a hold that ran out when it is asked for the bookings.
+  const handleHoldEnded = async (participation: Participation) => {
+    const { data } = await refetch();
+    const now = data?.find((item) => item.id === participation.id);
+    // The open booking says it itself.
+    if (now?.status === "approved" && !wizardFor) toast.info(`Your hold on stall ${stallCodeOf(participation)} ended. Choose a stall again. It may still be free.`);
+  };
+
+  const handleRelease = async (participation: Participation) => {
+    const code = stallCodeOf(participation);
+    const sure = await confirm({
+      title: `Release stall ${code}?`,
+      description: `Another exhibitor can take it straight away. You stay approved for ${participation.exhibition?.name ?? "this event"}, so you can choose a stall again.${participation.status === "payment_pending" ? " Your unfinished payment is closed." : ""}`,
+      confirmLabel: "Release stall",
+      cancelLabel: "Keep it",
+      destructive: true,
+    });
+    if (!sure) return;
+    releaseStall.mutate(participation.id, {
+      onSuccess: () => toast.success(`Stall ${code} released`),
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Could not release the stall"),
+    });
+  };
+
+  const handleCancel = async (participation: Participation) => {
+    const holds = (participation.stalls?.length ?? 0) > 0;
+    const sure = await confirm({
+      title: participation.status === "applied" ? "Withdraw your application?" : "Cancel this booking?",
+      description: `${holds ? `Stall ${stallCodeOf(participation)} goes back to the free stalls, and you` : "You"} leave ${participation.exhibition?.name ?? "this event"}. You can apply again, but the organizer has to approve you again.`,
+      confirmLabel: participation.status === "applied" ? "Withdraw application" : "Cancel booking",
+      cancelLabel: "Keep it",
+      destructive: true,
+    });
+    if (!sure) return;
+    cancelParticipation.mutate(participation.id, {
+      onSuccess: () => toast.success(participation.status === "applied" ? "Application withdrawn" : "Booking cancelled"),
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to cancel"),
+    });
+  };
+
+  const handleApplyAgain = (participation: Participation) => {
+    applyAgain.mutate(participation.exhibitionId, {
+      onSuccess: (again) => toast.success(again.status === "approved" ? "You are approved. Choose your stall." : "Application sent. The organizer decides again."),
+      onError: (err) => toast.error(err instanceof Error ? err.message : "Could not apply again"),
     });
   };
 
@@ -449,12 +312,14 @@ export default function MyParticipations() {
               <div className="grid gap-4">
           {items.map((p) => {
             const reservedStall = p.stalls?.[0];
-            const cancellable = ["applied", "stall_reserved"].includes(p.status);
+            const closed = stallBookingClosedReason(p.exhibition);
+            const cancellable = !closed && (["applied", "approved", "stall_reserved"].includes(p.status) || !!p.freeBooking);
+            const canChangeStall = canManage && !closed && holdsUnpaidStall(p) && !!reservedStall;
             return (
-              <div key={p.id} id={`booking-${p.id}`} className="scroll-mt-24 bg-card border border-border rounded-xl p-5 space-y-3">
+              <div key={p.id} id={`booking-${p.id}`} className="min-w-0 scroll-mt-24 bg-card border border-border rounded-xl p-4 sm:p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-3 mb-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                       <h3 className="font-semibold">{p.exhibition?.name ?? "Exhibition"}</h3>
                       <StatusBadge status={displayBookingStatus(p)} />
                       <span className="text-xs text-muted-foreground">#{p.id.slice(0, 8).toUpperCase()}</span>
@@ -474,30 +339,36 @@ export default function MyParticipations() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {canManage && p.status === "approved" && (
-                      <Button size="sm" onClick={() => setStallPickerFor(p)}>
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+                    {canManage && !closed && p.status === "approved" && (
+                      <Button size="sm" onClick={() => setStallPickerId(p.id)}>
                         <Store className="w-4 h-4 mr-2" />
                         {bookingBlock ? "View stalls" : "Select stall"}
                       </Button>
                     )}
-                    {canManage && (p.status === "stall_reserved" || p.status === "payment_pending") && (
+                    {canManage && !closed && holdsUnpaidStall(p) && (
                       <Button size="sm" onClick={() => handlePay(p)} disabled={initiatePayment.isPending || !!bookingBlock} title={bookingBlock?.title}>
                         <CreditCard className="w-4 h-4 mr-2" />
                         {initiatePayment.isPending
                           ? "Loading..."
                           : p.status === "payment_pending"
-                            ? "Review booking & pay"
+                            ? Number(reservedStall?.price ?? 0) > 0 ? "Review booking & pay" : "Review booking"
                             : "Review booking"}
                       </Button>
                     )}
-                    {canManage && p.status === "confirmed" && Number(reservedStall?.price ?? 0) > 0 && (
+                    {canManage && p.status === "confirmed" && !p.freeBooking && Number(reservedStall?.price ?? 0) > 0 && (
                       <RefundRequestAction participationId={p.id} eventTitle={p.exhibition?.name ?? "this event"} />
                     )}
                     {canManage && cancellable && (
-                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelId(p.id)}>
+                      <Button size="sm" variant="ghost" className="text-destructive-ink hover:text-destructive-ink" disabled={cancelParticipation.isPending} onClick={() => void handleCancel(p)}>
                         <XCircle className="w-4 h-4 mr-2" />
-                        Cancel
+                        {p.status === "applied" ? "Withdraw" : "Cancel"}
+                      </Button>
+                    )}
+                    {canManage && !closed && p.status === "cancelled" && (
+                      <Button size="sm" variant="outline" disabled={applyAgain.isPending} onClick={() => handleApplyAgain(p)}>
+                        <RotateCcw className="w-4 h-4 mr-2" />
+                        Apply again
                       </Button>
                     )}
                   </div>
@@ -505,7 +376,7 @@ export default function MyParticipations() {
 
                 <BookingProgress status={p.status} />
 
-                <p className="text-sm text-muted-foreground">{statusCopy[p.status]}</p>
+                <p className="text-sm text-muted-foreground">{closed && ["applied", "approved", "stall_pending", "stall_reserved", "payment_pending"].includes(p.status) ? closed : statusCopy[p.status]}</p>
 
                 {p.reviewNote && (
                   <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
@@ -517,21 +388,27 @@ export default function MyParticipations() {
                   <Link to="/exhibitor-dashboard/discover" className="inline-block text-sm text-primary hover:underline">Find other exhibitions →</Link>
                 )}
 
-                {p.status === "payment_pending" && (
-                  <div className="flex items-center gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
-                    <Clock className="w-4 h-4 flex-shrink-0" />
-                    Your participation is not confirmed yet. Continue through booking review and payment checkout; confirmation is recorded only after the server verifies payment.
+                {p.status === "payment_pending" && !closed && (
+                  <div className="flex items-start gap-2 text-sm bg-warning/10 text-warning-ink border border-warning/20 rounded-lg p-3">
+                    <Clock className="mt-0.5 w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                    Your participation is not confirmed yet. Finish within an hour of starting, or the stall is released for other exhibitors.
                   </div>
                 )}
 
                 {reservedStall && (
-                  <div className="flex items-center gap-3 text-sm bg-muted/50 rounded-lg p-3">
-                    <Store className="w-4 h-4 text-primary" />
-                    <span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm bg-muted/50 rounded-lg p-3">
+                    <Store className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
                       Stall <span className="font-mono font-medium">{reservedStall.code ?? reservedStall.id.slice(0, 6)}</span>
                       {p.boothNumber && p.boothNumber !== reservedStall.code ? ` · Booth ${p.boothNumber}` : ""} — {formatMoney(Number(reservedStall.price))}
                     </span>
-                    {p.status === "stall_reserved" && <HoldCountdown expiresAt={p.holdExpiresAt} />}
+                    {p.status === "stall_reserved" && !closed && <HoldCountdown expiresAt={p.holdExpiresAt} onEnded={() => void handleHoldEnded(p)} />}
+                    {canChangeStall && (
+                      <div className="flex w-full gap-2 sm:w-auto">
+                        <Button size="sm" variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={!!bookingBlock} title={bookingBlock?.title} onClick={() => setStallPickerId(p.id)}>Change stall</Button>
+                        <Button size="sm" variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={releaseStall.isPending} onClick={() => void handleRelease(p)}>Release stall</Button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -572,7 +449,7 @@ export default function MyParticipations() {
         </div>
       )}
 
-      {stallPickerFor && <StallPicker participation={stallPickerFor} onClose={() => setStallPickerFor(null)} onReserved={setOpenWizardAfterReserve} canManage={canManage} bookingBlock={bookingBlock} />}
+      {stallPickerFor && <StallPickerDialog participation={stallPickerFor} onClose={() => setStallPickerId(null)} onReserved={setOpenWizardAfterReserve} onContinue={() => handlePay(stallPickerFor)} canManage={canManage} bookingBlock={bookingBlock} />}
 
       {wizardFor && (
         <BookingWizard
@@ -581,6 +458,9 @@ export default function MyParticipations() {
           contactName={user?.fullName}
           review={bookingReview}
           initiating={initiatePayment.isPending}
+          confirming={confirmFree.isPending}
+          onConfirmFree={() => handleConfirmFree(wizardFor.id)}
+          onChooseAgain={() => { closeWizard(); setStallPickerId(wizardFor.id); void refetch(); }}
           resuming={wizardFor.status === "payment_pending"}
           onClose={closeWizard}
           onInitiate={(selections, promoCode) => startPayment(wizardFor.id, selections, promoCode)}
@@ -602,21 +482,6 @@ export default function MyParticipations() {
           onSettled={handlePaymentSettled}
         />
       )}
-
-      <AlertDialog open={!!cancelId} onOpenChange={(open) => !open && setCancelId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>
-            <AlertDialogDescription>
-              If you had a stall reserved, it will be released back to the available pool. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancel}>Cancel booking</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

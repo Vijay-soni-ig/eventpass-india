@@ -76,6 +76,20 @@ describe("FloorPlanStallPicker", () => {
     expect(onSelectStall).toHaveBeenCalledWith("a1");
   });
 
+  it("offers to switch while they hold a stall, and to carry on with their own", () => {
+    const onContinue = vi.fn();
+    const onSelectStall = vi.fn();
+    const reserveLabels = { action: "Switch to this stall", busy: "Switching...", note: "Stall A1 is released once this one is yours." };
+    show({ floorPlan: plan(stall("a1", { status: "reserved" }), stall("a2")), mineStallIds: ["a1"], onContinue, onSelectStall, reserveLabels });
+    press(/^Stall A2,/);
+    expect(card()?.textContent).toContain("Stall A1 is released once this one is yours.");
+    press("Switch to this stall");
+    expect(onSelectStall).toHaveBeenCalledWith("a2");
+    press(/^Stall A1,/);
+    press("Review and pay");
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
+
   it("says who is on a sold stall and offers nothing to reserve there", () => {
     show({ floorPlan: plan(stall("a1", { status: "sold", exhibitor: { name: "Acme Foods", logoUrl: null, products: null } as PublicStallSummary["exhibitor"] })) });
     press(/^Stall A1,/);
@@ -87,7 +101,7 @@ describe("FloorPlanStallPicker", () => {
     show({ floorPlan: plan(stall("a1")) });
     press(/^Stall A1,/);
     show({ floorPlan: plan(stall("a1", { status: "reserved" })) });
-    expect(card()?.textContent).toContain("Reserved by another exhibitor.");
+    expect(card()?.textContent).toContain("Another exhibitor just reserved this stall.");
     expect(button("Reserve this stall")).toBeUndefined();
   });
 

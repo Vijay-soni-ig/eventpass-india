@@ -17,7 +17,8 @@ import type { Business, StallBooking } from "@/types/exhibitor";
 import { formatPlace } from "@/lib/place";
 import { formatMoney } from "@/lib/money";
 
-export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder }
+/** `order` is null when there is nothing to pay. */
+export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder | null }
 export type AddOnSelection = { addOnId: string; quantity: number };
 /** How preparing the booking went; a refused promo code comes back as its reason. */
 export type InitiateResult = { ok: boolean; promoError?: string };
@@ -25,9 +26,8 @@ export type InitiateResult = { ok: boolean; promoError?: string };
 const money = (value: number | string | null | undefined) =>
   formatMoney(Number(value ?? 0), { fixed: true });
 
-const STEPS = ["Review", "Add-ons", "Payment"] as const;
-
-function Stepper({ step }: { step: 1 | 2 | 3 }) {
+function Stepper({ step, last }: { step: 1 | 2 | 3; last: "Payment" | "Confirm" }) {
+  const STEPS = ["Review", "Add-ons", last];
   return (
     <ol className="flex items-center gap-2" aria-label="Booking progress">
       {STEPS.map((label, index) => {
@@ -81,6 +81,11 @@ interface Props {
   /** Resolves ok once the booking is prepared; otherwise the user may adjust add-ons or the promo code and retry. */
   onInitiate: (selections: AddOnSelection[], promoCode?: string) => Promise<InitiateResult>;
   onPay: () => void;
+  /** Confirms a booking with nothing to pay. */
+  onConfirmFree: () => void;
+  confirming: boolean;
+  /** The hold ran out: back to choosing a stall. */
+  onChooseAgain: () => void;
 }
 
 /**
@@ -88,7 +93,7 @@ interface Props {
  * the stall is already reserved, add-on prices and quantities are re-verified by the
  * server when step 3 is prepared, and nothing is confirmed until the payment is verified.
  */
-export function BookingWizard({ participation, business, contactName, review, initiating, resuming, onClose, onInitiate, onPay }: Props) {
+export function BookingWizard({ participation, business, contactName, review, initiating, resuming, onClose, onInitiate, onPay, onConfirmFree, confirming, onChooseAgain }: Props) {
   const [localStep, setLocalStep] = useState<1 | 2>(1);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -97,6 +102,7 @@ export function BookingWizard({ participation, business, contactName, review, in
   const [promoCode, setPromoCode] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
   const step: 1 | 2 | 3 = resuming || review ? 3 : localStep;
+  const free = !!review && Number(review.payment.amount) === 0;
   // The unpaid hold runs on the server's clock; once payment starts the hold no longer lapses this way.
   const holdLeft = useCountdown(step < 3 ? participation.holdExpiresAt : null);
   const holdExpired = holdLeft === 0;
@@ -128,7 +134,7 @@ export function BookingWizard({ participation, business, contactName, review, in
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !initiating && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !initiating && !confirming && onClose()}>
       <DialogContent className="flex max-h-[100dvh] w-full max-w-lg flex-col gap-0 overflow-hidden p-0 sm:max-h-[90vh] sm:rounded-2xl">
         <div className="space-y-4 border-b border-border px-5 pb-4 pt-5 pr-12">
           <div className="flex items-center gap-2">
@@ -138,12 +144,12 @@ export function BookingWizard({ participation, business, contactName, review, in
             <DialogTitle className="text-lg">Complete booking</DialogTitle>
           </div>
           <DialogDescription className="sr-only">Review your stall, choose optional add-ons and pay to confirm.</DialogDescription>
-          <Stepper step={step} />
+          <Stepper step={step} last={free ? "Confirm" : "Payment"} />
           {holdLeft !== null && (
             holdExpired ? (
               <p role="alert" className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">
                 <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Your hold on this stall has ended. Close this and choose a stall again; it may still be available.
+                Your hold on this stall has ended. Choose a stall again; this one may still be free.
               </p>
             ) : (
               <p className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-sm", holdLeft < 5 * 60 * 1000 ? "bg-warning/15 text-warning-ink" : "bg-muted text-muted-foreground")}>
@@ -249,7 +255,7 @@ export function BookingWizard({ participation, business, contactName, review, in
             ) : (
               <>
                 <section className="space-y-2 rounded-xl border border-border p-4">
-                  <h3 className="text-sm font-semibold">Payment summary</h3>
+                  <h3 className="text-sm font-semibold">{free ? "Booking summary" : "Payment summary"}</h3>
                   <Row label={`Stall ${stall?.code ?? ""}`.trim()} value={money(stall?.price)} />
                   {(review.booking.addOnItems ?? []).map((item) => (
                     <Row key={item.id} label={`${item.name} × ${item.quantity}`} value={money(item.lineTotal)} />
@@ -269,12 +275,14 @@ export function BookingWizard({ participation, business, contactName, review, in
                   )}
                 </section>
 
-                <section className="space-y-1 rounded-xl border border-border p-4">
-                  <h3 className="text-sm font-semibold">Payment method</h3>
-                  <p className="text-sm text-muted-foreground">Choose UPI, card or net banking on the secure payment screen that opens next.</p>
-                </section>
+                {!free && (
+                  <section className="space-y-1 rounded-xl border border-border p-4">
+                    <h3 className="text-sm font-semibold">Payment method</h3>
+                    <p className="text-sm text-muted-foreground">Choose UPI, card or net banking on the secure payment screen that opens next.</p>
+                  </section>
+                )}
 
-                {exhibition?.refundPolicy && (
+                {!free && exhibition?.refundPolicy && (
                   <section className="space-y-1 rounded-xl bg-muted/40 p-4">
                     <h3 className="text-sm font-semibold">Refund policy</h3>
                     <p className="whitespace-pre-wrap text-sm text-muted-foreground">{exhibition.refundPolicy}</p>
@@ -294,7 +302,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                 )}
                 <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  Secure payment. Your booking is confirmed only after the payment is verified.
+                  {free ? "There is nothing to pay. The stall is yours as soon as you confirm." : "Secure payment. Your booking is confirmed only after the payment is verified."}
                 </p>
               </>
             )
@@ -308,10 +316,13 @@ export function BookingWizard({ participation, business, contactName, review, in
               <span className="text-lg font-semibold">{money(stallPrice + addOnTotal)}</span>
             </div>
           )}
-          {step === 1 && (
-            <Button className="h-12 w-full" onClick={() => setLocalStep(2)} disabled={!stall || holdExpired}>Continue</Button>
+          {step < 3 && holdExpired && (
+            <Button className="h-12 w-full" onClick={onChooseAgain}>Choose a stall again</Button>
           )}
-          {step === 2 && (
+          {step === 1 && !holdExpired && (
+            <Button className="h-12 w-full" onClick={() => setLocalStep(2)} disabled={!stall}>Continue</Button>
+          )}
+          {step === 2 && !holdExpired && (
             <Button
               className="h-12 w-full"
               onClick={() => {
@@ -323,7 +334,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                   if (result.promoError) setPromoError(result.promoError);
                 });
               }}
-              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating || holdExpired}
+              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating}
             >
               {initiating ? "Preparing booking..." : "Continue"}
             </Button>
@@ -331,12 +342,12 @@ export function BookingWizard({ participation, business, contactName, review, in
           {step === 3 && (
             <>
               {review && needsTerms && !termsAccepted && (
-                <p id="pay-blocked-reason" className="text-center text-xs text-muted-foreground">Tick “I have read and agree to the booking terms” above to pay.</p>
+                <p id="pay-blocked-reason" className="text-center text-xs text-muted-foreground">Tick “I have read and agree to the booking terms” above to {free ? "confirm" : "pay"}.</p>
               )}
-              <Button className="h-12 w-full" onClick={onPay} disabled={!review || (needsTerms && !termsAccepted)} aria-describedby={review && needsTerms && !termsAccepted ? "pay-blocked-reason" : undefined}>
-                {review ? `Pay ${money(review.payment.amount)}` : "Loading..."}
+              <Button className="h-12 w-full" onClick={free ? onConfirmFree : onPay} disabled={!review || confirming || (needsTerms && !termsAccepted)} aria-describedby={review && needsTerms && !termsAccepted ? "pay-blocked-reason" : undefined}>
+                {!review ? "Loading..." : free ? (confirming ? "Confirming..." : "Confirm booking") : `Pay ${money(review.payment.amount)}`}
               </Button>
-              <Button type="button" variant="ghost" className="h-11 w-full" onClick={onClose}>Review later</Button>
+              <Button type="button" variant="ghost" className="h-11 w-full" onClick={onClose} disabled={confirming}>Review later</Button>
             </>
           )}
         </div>

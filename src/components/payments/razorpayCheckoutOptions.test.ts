@@ -20,4 +20,10 @@ describe("buildRazorpayCheckoutOptions", () => {
     void options.handler({ razorpay_order_id: "order_1", razorpay_payment_id: "pay_1", razorpay_signature: "s" });
     expect(seen).toEqual(["pay_1"]);
   });
+
+  it("tells the caller when the payment window is closed without a payment", () => {
+    let closed = 0;
+    buildRazorpayCheckoutOptions({ ...base, onClosed: () => void (closed += 1) }).modal?.ondismiss();
+    expect(closed).toBe(1);
+  });
 });

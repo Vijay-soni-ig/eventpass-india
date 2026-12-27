@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { createOrderForPayment } from "../src/lib/paymentService";
-import { resetPaymentProviderCache } from "../src/lib/payments";
+import { getPaymentProvider, resetPaymentProviderCache } from "../src/lib/payments";
 
 test("provider order creation failure marks the persisted payment failed", async () => {
   const previousProvider = process.env.PAYMENT_PROVIDER;
@@ -12,20 +12,22 @@ test("provider order creation failure marks the persisted payment failed", async
   resetPaymentProviderCache();
 
   const existingIds = new Set(
-    (await prisma.payment.findMany({ where: { status: "failed", amount: 0, provider: "mock" }, select: { id: true } }))
+    (await prisma.payment.findMany({ where: { status: "failed", amount: { gt: 0 }, provider: "mock" }, select: { id: true } }))
       .map(({ id }) => id),
   );
   const createdPaymentIds: string[] = [];
   try {
-    // The mock provider rejects a zero-value order. This exercises the real
-    // post-payment-row provider failure path without network calls or secrets.
+    // The gateway is down: the payment row is written before it is asked. (A payment of zero never reaches a gateway.)
+    getPaymentProvider().createOrder = async () => {
+      throw new Error("Gateway unreachable");
+    };
     await assert.rejects(
-      () => createOrderForPayment({ baseAmount: 0, currency: "INR" }),
-      /amount|positive|invalid/i,
+      () => createOrderForPayment({ baseAmount: 100, currency: "INR", organizerId: "no-organizer" }),
+      /Gateway unreachable/,
     );
 
     const newFailedPayments = await prisma.payment.findMany({
-      where: { status: "failed", amount: 0, provider: "mock" },
+      where: { status: "failed", amount: { gt: 0 }, provider: "mock" },
       orderBy: { createdAt: "desc" },
     });
     const failedPayment = newFailedPayments.find(({ id }) => !existingIds.has(id));

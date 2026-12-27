@@ -52,24 +52,12 @@ test.describe("Exhibitor stall picker recovery", () => {
       });
     });
 
-    await page.route("**/api/public/exhibitions/seed-exhibition-1", async (route) => {
+    await page.route("**/api/exhibitor/participations/seed-participation-approved/stalls", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          exhibition: {
-            id: "seed-exhibition-1",
-            name: "E2E Stall Picker Exhibition",
-            city: "Ahmedabad",
-            stalls: [{
-              id: "available-stall-e2e",
-              code: "A-01",
-              stallType: "standard",
-              size: "3x3",
-              price: "5000",
-              status: "available",
-            }],
-          },
+          stalls: [{ id: "available-stall-e2e", code: "A-01", stallType: "standard", size: "3x3", zone: null, features: [], note: null, price: 5000, hall: null, heldForYou: false }],
         }),
       });
     });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, ShieldCheck, FlaskConical } from "lucide-react";
@@ -33,27 +33,40 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
   const mockComplete = useMockCompletePayment();
   const [result, setResult] = useState<Payment["status"] | null>(null);
   const isMock = order.provider === "mock";
+  const [gateway, setGateway] = useState<"open" | "unavailable" | "checking">("open");
+  const [attempt, setAttempt] = useState(0);
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open) setResult(null);
   }, [open]);
 
   useEffect(() => {
-    if (!open || isMock || !order.publicKey) return;
+    if (!open || isMock) return;
+    if (!order.publicKey) return setGateway("unavailable");
+    setGateway("open");
+    let paid = false;
     // Real gateway path: load Razorpay's checkout script and open the
     // widget. Inert in this environment (no live key configured), but this
     // is the actual integration, not a placeholder.
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.onload = () => {
-      if (!window.Razorpay) return;
+      if (!window.Razorpay) return setGateway("unavailable");
       const rzp = new window.Razorpay(
         buildRazorpayCheckoutOptions({
           publicKey: order.publicKey,
           providerOrderId: order.providerOrderId,
           amount: payment.amount,
           currency: payment.currency,
+          // Back to where they came from, instead of waiting for a payment window that is gone.
+          onClosed: () => {
+            if (!paid) close.current();
+          },
           onPaid: async (response) => {
+            paid = true;
+            setGateway("checking");
             try {
               const updated = await verifyPayment.mutateAsync({
                 paymentId: payment.id,
@@ -71,12 +84,13 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
       );
       rzp.open();
     };
+    script.onerror = () => setGateway("unavailable");
     document.body.appendChild(script);
     return () => {
       document.body.removeChild(script);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isMock, order.publicKey]);
+  }, [open, isMock, order.publicKey, attempt]);
 
   const handleSimulate = (outcome: "success" | "failure") => {
     mockComplete.mutate(
@@ -92,8 +106,9 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+    // Razorpay draws its own window over the page. A modal dialog would take every click and key meant for it.
+    <Dialog open={open} modal={isMock} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md" onInteractOutside={(event) => !isMock && event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{isMock ? "Test Payment Gateway" : "Complete Payment"}</DialogTitle>
         </DialogHeader>
@@ -113,7 +128,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
         )}
 
         {!result && isMock && (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="flex items-start gap-3 bg-warning/10 border border-warning/20 rounded-lg p-3 text-sm">
               <FlaskConical className="w-4 h-4 flex-shrink-0 mt-0.5 text-warning-ink" />
               <p>
@@ -129,7 +144,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
                 </span>
               </div>
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button className="flex-1" onClick={() => handleSimulate("success")} disabled={mockComplete.isPending}>
                 Simulate Success
               </Button>
@@ -148,7 +163,16 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
         {!result && !isMock && (
           <div className="flex flex-col items-center gap-3 py-6 text-center text-sm text-muted-foreground">
             <ShieldCheck className="w-8 h-8 text-primary" />
-            Waiting for the payment gateway...
+            {gateway === "checking" ? (
+              <p role="status">Checking your payment. If this takes long you can close this: your booking updates by itself, so don't pay again.</p>
+            ) : gateway === "unavailable" ? (
+              <>
+                <p role="alert">The payment page could not open. You have not been charged. Check your connection and try again.</p>
+                {order.publicKey && <Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}
+              </>
+            ) : (
+              <p role="status">Waiting for the payment gateway...</p>
+            )}
           </div>
         )}
       </DialogContent>
