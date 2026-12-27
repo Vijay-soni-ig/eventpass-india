@@ -27,9 +27,11 @@ export function useLiveSeats(eventId: string | undefined, enabled: boolean) {
     queryKey: ["public-event-seat-state", eventId ?? ""],
     queryFn: async () => {
       const key = seatMapKey(eventId!);
+      const mapFrom = queryClient.getQueryState(key)?.dataUpdatedAt;
       const live = await api.get<{ version: string; states: string }>(`/api/public/events/${eventId}/seats/state`);
       const known = queryClient.getQueryData<PublicSeats>(key);
-      if (!known) return live;
+      // A map that came while this answer was on its way is as new or newer; the next answer is seconds away.
+      if (!known || queryClient.getQueryState(key)?.dataUpdatedAt !== mapFrom) return live;
       // The organizer changed the hall itself.
       if (known.version !== live.version || known.seats.length !== live.states.length) await queryClient.invalidateQueries({ queryKey: key });
       else queryClient.setQueryData<PublicSeats>(key, { ...known, seats: withSeatStates(known.seats, live.states) });

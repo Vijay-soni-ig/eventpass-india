@@ -81,6 +81,19 @@ test("the short answer says the same as the full map, seat by seat, and follows 
   assert.equal(after.version, before.version, "a sale does not make buyers load the whole hall again");
 });
 
+test("someone who has just loaded the hall never hears an older state than the map shows", async () => {
+  await later();
+  const before = await map();
+  await stateBody();
+  const free = before.seats.find((seat) => seat.state === "available")!;
+  await prisma.eventSeat.update({ where: { id: free.id }, data: { blocked: true } });
+  const now = await map();
+  assert.equal(now.seats[before.seats.indexOf(free)].state, "blocked");
+  assert.equal((await stateBody()).states, letters(now.seats));
+  await prisma.eventSeat.update({ where: { id: free.id }, data: { blocked: false } });
+  await later();
+});
+
 test("a changed hall gets another version, and a seat off sale is told apart from a taken one", async () => {
   const before = await map();
   const free = before.seats.find((seat) => seat.state === "available")!;
