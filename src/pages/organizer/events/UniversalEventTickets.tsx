@@ -254,7 +254,7 @@ export default function UniversalEventTickets() {
                             <Label htmlFor={`ticket-available-${ticket.id}`} className="text-sm">For sale</Label>
                           </div>
                           <Button variant="outline" size="sm" onClick={() => openEdit(ticket)} aria-label={`Edit ${ticket.name}`}><Pencil className="mr-2 h-4 w-4" />Edit</Button>
-                          <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setArchiveTarget(ticket)} aria-label={`Archive ${ticket.name}`}>Archive</Button>
+                          <Button variant="ghost" size="sm" className="text-destructive-ink" onClick={() => setArchiveTarget(ticket)} aria-label={`Archive ${ticket.name}`}>Archive</Button>
                         </div>
                       )}
                     </CardContent>

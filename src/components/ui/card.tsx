@@ -27,7 +27,7 @@ CardHeader.displayName = "CardHeader";
 
 type CardTitleProps = React.HTMLAttributes<HTMLHeadingElement> & {
   /** Heading level. Defaults to h3; use h2 for top-level page sections so heading order stays valid. */
-  as?: "h2" | "h3" | "h4";
+  as?: "h1" | "h2" | "h3" | "h4";
 };
 
 const CardTitle = React.forwardRef<HTMLHeadingElement, CardTitleProps>(

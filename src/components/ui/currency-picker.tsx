@@ -16,7 +16,7 @@ export function CurrencyPicker({ className = "", triggerClassName = "" }: { clas
           ))}
         </SelectContent>
       </Select>
-      <p className="mt-1.5 text-xs opacity-70">Other currencies are approximate. You always pay in ₹ (INR).</p>
+      <p className="mt-1.5 text-xs">Other currencies are approximate. You always pay in ₹ (INR).</p>
     </div>
   );
 }

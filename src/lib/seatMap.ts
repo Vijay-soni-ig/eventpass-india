@@ -12,6 +12,8 @@ export interface MapSeat {
   accessible: boolean;
   /** Set on a companion seat: the id of the wheelchair seat it sits beside. */
   companionOf?: string | null;
+  /** Something is in the way of the stage; the buyer is told. */
+  limitedView?: boolean;
   state: "available" | "taken" | "blocked";
 }
 
@@ -42,7 +44,7 @@ export function toggleSeat(selected: string[], seatId: string, max: number): str
 /** What a screen reader hears for one seat. */
 export function seatAriaLabel(seat: MapSeat, selected: boolean): string {
   const status = selected ? "selected" : seat.state === "available" ? "available" : seat.state === "blocked" ? "not on sale" : "taken";
-  return `${seat.section}, row ${seat.row}, seat ${seat.number}${seat.accessible ? ", accessible" : ""}${seat.companionOf ? ", companion seat" : ""}, ${status}`;
+  return `${seat.section}, row ${seat.row}, seat ${seat.number}${seat.accessible ? ", accessible" : ""}${seat.companionOf ? ", companion seat" : ""}${seat.limitedView ? ", limited view" : ""}, ${status}`;
 }
 
 /** "Row A seats 1, 2 and 3" style summary of chosen seats, in map order. */
@@ -70,10 +72,19 @@ export function parseRowSpecs(text: string): { rows: Array<{ row: string; count:
 /**
  * Picks `count` seats side by side for a group. Looks for the nearest row to the front (rows are in map order, the
  * first row is nearest the stage), an unbroken run of available seats with no gap in seat positions, and within a
- * row the run closest to the middle. Returns an empty list when no row has a long enough run.
+ * row the run closest to the middle. Seats with a limited view are only picked when no clear run is left. Returns an
+ * empty list when no row has a long enough run.
  */
 export function findSeatsTogether(seats: MapSeat[], count: number): string[] {
   if (count < 1) return [];
+  if (seats.some((seat) => seat.limitedView)) {
+    const clear = runOfSeats(seats.map((seat) => (seat.limitedView && seat.state === "available" ? { ...seat, state: "blocked" as const } : seat)), count);
+    if (clear.length > 0) return clear;
+  }
+  return runOfSeats(seats, count);
+}
+
+function runOfSeats(seats: MapSeat[], count: number): string[] {
   // Wheelchair seats that come with a companion seat, and those companion seats, are kept for the people who need them.
   const reserved = new Set<string>();
   for (const seat of seats) if (seat.companionOf) { reserved.add(seat.id); reserved.add(seat.companionOf); }
@@ -107,8 +118,29 @@ export function findSeatsTogether(seats: MapSeat[], count: number): string[] {
 }
 
 /** The stage (or screen) drawn at the front of the hall. */
-export interface SeatLayout { stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number }
-export const DEFAULT_SEAT_LAYOUT: SeatLayout = { stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60 };
+export interface StagePlace { stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number }
+
+/** Heights of a section in metres: the floor of its row nearest the stage, and the rise of each row behind it. */
+export interface SectionHeight { floor: number; step: number }
+
+/** The hall's own seating plan, under the seats on the organizer's map. */
+export interface SeatingPlan { url: string; x: number; y: number; width: number; /** Width divided by height. */ aspect: number; opacity: number }
+
+export interface SeatLayout extends StagePlace {
+  /** Visitors can look at the stage from a seat. */
+  seatViewEnabled: boolean;
+  /** Metres from the hall floor to the stage floor. */
+  stageElevation: number;
+  /** The real length of the stage's longer side; gives the map its scale. */
+  stageWidthMetres: number | null;
+  sectionHeights: Record<string, SectionHeight>;
+  /** Only the organizer gets this. */
+  plan?: SeatingPlan | null;
+}
+export const DEFAULT_SEAT_LAYOUT: SeatLayout = {
+  stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
+  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {},
+};
 
 export interface PlacedSeat extends MapSeat { px: number; py: number }
 
@@ -139,6 +171,13 @@ export interface Box { minX: number; minY: number; maxX: number; maxY: number }
 
 export function mapBounds(placed: PlacedSeat[], layout: SeatLayout = DEFAULT_SEAT_LAYOUT): Box {
   const box: Box = { minX: layout.stageX, minY: layout.stageY, maxX: layout.stageX + layout.stageWidth, maxY: layout.stageY + layout.stageHeight };
+  if (layout.plan) {
+    const { x, y, width, aspect } = layout.plan;
+    box.minX = Math.min(box.minX, x);
+    box.minY = Math.min(box.minY, y);
+    box.maxX = Math.max(box.maxX, x + width);
+    box.maxY = Math.max(box.maxY, y + width / aspect);
+  }
   for (const seat of placed) {
     box.minX = Math.min(box.minX, seat.px - 16);
     box.maxX = Math.max(box.maxX, seat.px + 16);

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type EventSeatLayout } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
 
@@ -136,9 +136,9 @@ export type SeatState = "available" | "taken" | "blocked";
 export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string, now: Date) {
   const rows = await db.$queryRaw<Array<{
     id: string; eventTicketTypeId: string; section: string; row: string; number: string; position: number; x: number | null; y: number | null;
-    accessible: boolean; blocked: boolean; free: boolean; companionOfSeatId: string | null;
+    accessible: boolean; blocked: boolean; limitedView: boolean; free: boolean; companionOfSeatId: string | null;
   }>>`
-    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked", s."companionOfSeatId",
+    SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked", s."limitedView", s."companionOfSeatId",
            (${freeSeatSql(now)}) AS "free"
       FROM "event_seats" s
      WHERE s."eventId" = ${eventId}
@@ -154,6 +154,7 @@ export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma,
     y: seat.y,
     accessible: seat.accessible,
     companionOf: seat.companionOfSeatId,
+    limitedView: seat.limitedView,
     state: (seat.blocked ? "blocked" : seat.free ? "available" : "taken") as SeatState,
   }));
 }
@@ -206,12 +207,70 @@ export function expandSeatRows(section: string, rows: SeatRowSpec[], geometry?: 
   return seats;
 }
 
-export interface SeatLayoutView { stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number }
-export const DEFAULT_LAYOUT: SeatLayoutView = { stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60 };
+/** Heights of one section in metres: the floor of its row nearest the stage, and how much each row behind it rises. */
+export interface SectionHeight { floor: number; step: number }
+
+/** What a visitor's map and seat view are drawn from. */
+export interface SeatLayoutView {
+  stageLabel: string; stageX: number; stageY: number; stageWidth: number; stageHeight: number;
+  seatViewEnabled: boolean;
+  stageElevation: number;
+  stageWidthMetres: number | null;
+  sectionHeights: Record<string, SectionHeight>;
+}
+/** The organizer also sees the hall's own seating plan under the seats. */
+export interface OrganizerSeatLayout extends SeatLayoutView {
+  plan: { url: string; x: number; y: number; width: number; aspect: number; opacity: number } | null;
+}
+export const DEFAULT_LAYOUT: SeatLayoutView = {
+  stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
+  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {},
+};
+
+function layoutView(row: EventSeatLayout): SeatLayoutView {
+  return {
+    stageLabel: row.stageLabel, stageX: row.stageX, stageY: row.stageY, stageWidth: row.stageWidth, stageHeight: row.stageHeight,
+    seatViewEnabled: row.seatViewEnabled, stageElevation: row.stageElevation, stageWidthMetres: row.stageWidthMetres,
+    sectionHeights: row.sectionHeights as unknown as Record<string, SectionHeight>,
+  };
+}
 
 export async function seatLayoutForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string): Promise<SeatLayoutView> {
   const row = await db.eventSeatLayout.findUnique({ where: { eventId } });
-  return row ? { stageLabel: row.stageLabel, stageX: row.stageX, stageY: row.stageY, stageWidth: row.stageWidth, stageHeight: row.stageHeight } : DEFAULT_LAYOUT;
+  return row ? layoutView(row) : DEFAULT_LAYOUT;
+}
+
+export async function organizerSeatLayout(db: Tx, eventId: string): Promise<OrganizerSeatLayout> {
+  const row = await db.eventSeatLayout.findUnique({ where: { eventId } });
+  if (!row) return { ...DEFAULT_LAYOUT, plan: null };
+  const plan = row.planUrl ? { url: row.planUrl, x: row.planX, y: row.planY, width: row.planWidth, aspect: row.planAspect, opacity: row.planOpacity } : null;
+  return { ...layoutView(row), plan };
+}
+
+/**
+ * Copies the hall of one event into a new copy of it: the stage, heights, seating plan and every seat of the ticket types
+ * in `typeIds` (old id to new id). Seats off sale and limited-view marks come along; tickets and holds do not, so every
+ * other seat of the copy is free.
+ */
+export async function copyHallInTx(tx: Tx, sourceEventId: string, newEventId: string, typeIds: Map<string, string>) {
+  const layout = await tx.eventSeatLayout.findUnique({ where: { eventId: sourceEventId } });
+  if (layout) {
+    const { id: _id, eventId: _eventId, createdAt: _createdAt, updatedAt: _updatedAt, sectionHeights, ...rest } = layout;
+    await tx.eventSeatLayout.create({ data: { ...rest, sectionHeights: sectionHeights as Prisma.InputJsonValue, eventId: newEventId } });
+  }
+  if (typeIds.size === 0) return;
+  const types = Prisma.join([...typeIds].map(([from, to]) => Prisma.sql`(${from}, ${to})`));
+  await tx.$executeRaw`
+    WITH types("from", "to") AS (VALUES ${types}),
+    ids AS MATERIALIZED (
+      SELECT s."id" AS "from", gen_random_uuid()::text AS "to" FROM "event_seats" s
+       WHERE s."eventId" = ${sourceEventId} AND s."eventTicketTypeId" IN (SELECT "from" FROM types))
+    INSERT INTO "event_seats" ("id", "eventId", "eventTicketTypeId", "section", "row", "number", "position", "x", "y", "accessible", "blocked", "limitedView", "companionOfSeatId", "updatedAt")
+    SELECT ids."to", ${newEventId}, types."to", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked", s."limitedView", partner."to", NOW()
+      FROM "event_seats" s
+      JOIN ids ON ids."from" = s."id"
+      JOIN types ON types."from" = s."eventTicketTypeId"
+      LEFT JOIN ids partner ON partner."from" = s."companionOfSeatId"`;
 }
 
 /** The first free y below everything already on the map, so a new section does not land on top of another. */

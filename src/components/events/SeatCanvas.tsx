@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { resolveAssetUrl } from "@/lib/utils";
 import { fitView, mapBounds, sectionBoxes, zoomAt, type PlacedSeat, type SeatLayout, type ViewState } from "@/lib/seatMap";
 
 /** What the owner of the canvas can do with the map when it is an editor. */
@@ -9,6 +10,8 @@ export interface SeatCanvasEditing {
   onSectionMoved: (section: string, ticketTypeId: string, dx: number, dy: number) => void;
   /** The stage was dragged to a new top-left corner. */
   onStageMoved: (x: number, y: number) => void;
+  /** Set while the seating plan is being fitted: a drag anywhere then moves the plan, and nothing else. */
+  onPlanMoved?: (x: number, y: number) => void;
 }
 
 interface Props {
@@ -31,6 +34,7 @@ const TAP_DISTANCE = 5;
 type Gesture =
   | { kind: "pan"; startX: number; startY: number; view: ViewState }
   | { kind: "section"; key: string; section: string; ticketTypeId: string; startX: number; startY: number }
+  | { kind: "plan"; startX: number; startY: number }
   | { kind: "stage"; startX: number; startY: number };
 
 /**
@@ -43,7 +47,9 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
   const [sectionOffset, setSectionOffset] = useState<{ key: string; dx: number; dy: number } | null>(null);
   const [stageOffset, setStageOffset] = useState<{ dx: number; dy: number } | null>(null);
-  const fitted = useRef(false);
+  const [planOffset, setPlanOffset] = useState<{ dx: number; dy: number } | null>(null);
+  /** The seating plan the view was fitted to, or "" without one; null before the first fit. */
+  const fitted = useRef<string | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture | null>(null);
   const pinch = useRef<{ distance: number; view: ViewState } | null>(null);
@@ -61,15 +67,19 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
     return () => observer?.disconnect();
   }, []);
 
-  // Fit the hall once it has a size and seats; later seat updates (polling, edits) never move the view.
+  // Fit the hall once it has a size and something to show, and again for another seating plan; later updates (polling,
+  // edits) never move the view.
+  const plan = layout.plan;
   useEffect(() => {
-    if (fitted.current || size.width === 0 || seats.length === 0) return;
-    setView(fitView(box, size.width, size.height));
-    fitted.current = true;
-  }, [box, seats.length, size.height, size.width]);
+    if (size.width === 0 || (seats.length === 0 && !plan)) return;
+    if (fitted.current === (plan?.url ?? "")) return;
+    const first = fitted.current === null;
+    fitted.current = plan?.url ?? "";
+    if (first || plan) setView(fitView(box, size.width, size.height));
+  }, [box, plan, seats.length, size.height, size.width]);
 
   // New seat data means any drag preview has been replaced by the saved place.
-  useEffect(() => { setSectionOffset(null); setStageOffset(null); }, [seats, layout]);
+  useEffect(() => { setSectionOffset(null); setStageOffset(null); setPlanOffset(null); }, [seats, layout]);
 
   const zoomBy = useCallback((factor: number) => setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2)), [size.height, size.width]);
   const reset = useCallback(() => setView(fitView(box, size.width, size.height)), [box, size.height, size.width]);
@@ -107,6 +117,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
       if (!moved.current) return;
       if (g.kind === "pan") setView({ ...g.view, tx: g.view.tx + dxPx, ty: g.view.ty + dyPx });
       else if (g.kind === "section") setSectionOffset({ key: g.key, dx: dxPx / view.scale, dy: dyPx / view.scale });
+      else if (g.kind === "plan") setPlanOffset({ dx: dxPx / view.scale, dy: dyPx / view.scale });
       else setStageOffset({ dx: dxPx / view.scale, dy: dyPx / view.scale });
     };
     const onUp = (e: PointerEvent) => {
@@ -118,6 +129,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
           const dx = (e.clientX - g.startX) / view.scale;
           const dy = (e.clientY - g.startY) / view.scale;
           if (g.kind === "section") editing.onSectionMoved(g.section, g.ticketTypeId, Math.round(dx), Math.round(dy));
+          if (g.kind === "plan" && plan) editing.onPlanMoved?.(Math.round(plan.x + dx), Math.round(plan.y + dy));
           if (g.kind === "stage") editing.onStageMoved(Math.round(layout.stageX + dx), Math.round(layout.stageY + dy));
         }
         gesture.current = null;
@@ -142,6 +154,8 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSeatClick(seat); }
   };
 
+  /** Sections and the stage can be dragged. */
+  const arranging = !!editing && !editing.onPlanMoved;
   const showNumbers = view.scale >= 0.45;
   const stageX = layout.stageX + (stageOffset?.dx ?? 0);
   const stageY = layout.stageY + (stageOffset?.dy ?? 0);
@@ -164,11 +178,17 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
           width={size.width}
           height={size.height}
           className={editing ? "cursor-grab" : "cursor-grab active:cursor-grabbing"}
-          onPointerDown={(event) => start(event, null)}
+          onPointerDown={(event) => start(event, editing?.onPlanMoved ? { kind: "plan", startX: event.clientX, startY: event.clientY } : null)}
         >
           <g transform={`translate(${view.tx} ${view.ty}) scale(${view.scale})`}>
+            {plan && (
+              <image
+                href={resolveAssetUrl(plan.url)} x={plan.x + (planOffset?.dx ?? 0)} y={plan.y + (planOffset?.dy ?? 0)} width={plan.width} height={plan.width / plan.aspect}
+                opacity={plan.opacity / 100} preserveAspectRatio="none" className="pointer-events-none" data-seating-plan
+              />
+            )}
             <g
-              onPointerDown={editing ? (event) => { event.stopPropagation(); start(event, { kind: "stage", startX: event.clientX, startY: event.clientY }); } : undefined}
+              onPointerDown={arranging ? (event) => { event.stopPropagation(); start(event, { kind: "stage", startX: event.clientX, startY: event.clientY }); } : undefined}
               className={editing ? "cursor-move" : undefined}
             >
               <rect x={stageX} y={stageY} width={layout.stageWidth} height={layout.stageHeight} rx={10} className={`fill-muted stroke-border ${editing ? "stroke-primary" : ""}`} strokeDasharray={editing ? "6 4" : undefined} />
@@ -180,7 +200,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
               const dy = sectionOffset?.key === section.key ? sectionOffset.dy : 0;
               return (
                 <g key={section.key} transform={`translate(${dx} ${dy})`}>
-                  {editing && (
+                  {arranging && (
                     <rect
                       x={section.minX - 8} y={section.minY - 36} width={section.maxX - section.minX + 16} height={section.maxY - section.minY + 44} rx={8}
                       className="fill-transparent stroke-primary/40 cursor-move" strokeDasharray="6 4"
@@ -200,12 +220,13 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
                         aria-disabled={disabled || undefined}
                         className={`group outline-none ${disabled && !editing ? "cursor-not-allowed" : "cursor-pointer"}`}
                         onKeyDown={(event) => onSeatKey(event, seat)}
-                        onPointerDown={editing ? (event) => { event.stopPropagation(); start(event, { kind: "section", key: section.key, section: section.section, ticketTypeId: section.ticketTypeId, startX: event.clientX, startY: event.clientY }); } : undefined}
+                        onPointerDown={arranging ? (event) => { event.stopPropagation(); start(event, { kind: "section", key: section.key, section: section.section, ticketTypeId: section.ticketTypeId, startX: event.clientX, startY: event.clientY }); } : undefined}
                         onClick={() => { if (moved.current) return; if (!disabled || editing) onSeatClick(seat); }}
                       >
                         <rect x={seat.px - SEAT / 2} y={seat.py - SEAT / 2} width={SEAT} height={SEAT} rx={7} strokeWidth={1.5} className={`${seatClass(seat)} group-focus-visible:stroke-ring`} />
                         {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seat.number}</text>}
                         {seat.accessible && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-info stroke-background pointer-events-none" strokeWidth={1.5} />}
+                        {seat.limitedView && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py + SEAT / 2 - 2} r={5} className="fill-warning stroke-background pointer-events-none" strokeWidth={1.5} />}
                         {seat.companionOf && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-success stroke-background pointer-events-none" strokeWidth={1.5} />}
                       </g>
                     );

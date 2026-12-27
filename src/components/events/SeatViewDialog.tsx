@@ -1,0 +1,115 @@
+import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, LocateFixed } from "lucide-react";
+import { canUseWebGL } from "@/components/floorplan/hallView3dSupport";
+import { LoadBoundary } from "@/components/LoadBoundary";
+import type { SeatViewHandle } from "@/components/events/three/SeatView3D";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import type { PlacedSeat, SeatLayout } from "@/lib/seatMap";
+import { buildSeatHall, describeSeatView } from "@/lib/seatView";
+
+const SeatView3D = lazy(() => import("@/components/events/three/SeatView3D").then((m) => ({ default: m.SeatView3D })));
+
+/** How far one press turns the head. */
+const TURN = Math.PI / 12;
+const TURNS: Record<string, [number, number]> = { ArrowLeft: [-TURN, 0], ArrowRight: [TURN, 0], ArrowUp: [0, TURN / 2], ArrowDown: [0, -TURN / 2] };
+const TURN_BUTTONS = [
+  { key: "ArrowLeft", label: "Look left", Icon: ArrowLeft },
+  { key: "ArrowRight", label: "Look right", Icon: ArrowRight },
+  { key: "ArrowUp", label: "Look up", Icon: ArrowUp },
+  { key: "ArrowDown", label: "Look down", Icon: ArrowDown },
+];
+
+/** The stage as seen from the given seats, one at a time: a 3D picture to look around in, and always in words too. */
+export default function SeatViewDialog({ seats, layout, seatIds, onClose }: {
+  /** Every seat of the hall, as placed on the map. */
+  seats: PlacedSeat[];
+  layout: SeatLayout;
+  /** The seats to look from; the first one is shown first. */
+  seatIds: string[];
+  onClose: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [people, setPeople] = useState(false);
+  const [noPicture, setNoPicture] = useState(() => !canUseWebGL());
+  const view = useRef<SeatViewHandle>(null);
+  /** What opened the dialog; it has no trigger of its own, so the focus is given back by hand. */
+  const [opener] = useState(() => document.activeElement);
+  const hall = useMemo(() => buildSeatHall(seats, layout), [seats, layout]);
+  const shown = seatIds[Math.min(index, seatIds.length - 1)];
+  const seat = seats.find((candidate) => candidate.id === shown);
+  const place = hall?.seats.find((candidate) => candidate.id === shown);
+  if (!hall || !seat || !place) return null;
+  const what = hall.stage.isScreen ? "screen" : "stage";
+
+  const onKey = (event: KeyboardEvent) => {
+    const turn = TURNS[event.key];
+    if (!turn) return;
+    event.preventDefault();
+    view.current?.look(...turn);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener instanceof HTMLElement || opener instanceof SVGElement) opener.focus();
+        }}
+        className="max-h-[95dvh] overflow-y-auto sm:max-w-3xl"
+      >
+        <DialogHeader>
+          <DialogTitle className="pr-8">View from {seat.section}, row {seat.row}, seat {seat.number}</DialogTitle>
+          <DialogDescription>An estimate from the hall's measurements, not a photo. Pillars, rails and lights are not drawn.</DialogDescription>
+        </DialogHeader>
+
+        {!noPicture && (
+          <>
+            <div
+              role="group"
+              aria-label={`View of the ${what}. Use the arrow keys to look around.`}
+              tabIndex={0}
+              onKeyDown={onKey}
+              className="relative h-[45dvh] min-h-52 overflow-hidden rounded-xl border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-96 sm:max-h-[50dvh]"
+            >
+              <LoadBoundary fallback={null} onError={() => setNoPicture(true)}>
+                <Suspense fallback={<Skeleton className="h-full w-full rounded-xl" />}>
+                  <SeatView3D ref={view} hall={hall} seatId={shown} people={people} onLost={() => setNoPicture(true)} />
+                </Suspense>
+              </LoadBoundary>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {TURN_BUTTONS.map(({ key, label, Icon }) => (
+                  <Button key={key} type="button" size="icon" variant="outline" aria-label={label} onClick={() => view.current?.look(...TURNS[key])}><Icon className="h-4 w-4" aria-hidden="true" /></Button>
+                ))}
+                <Button type="button" variant="outline" onClick={() => view.current?.lookAtStage()}><LocateFixed className="mr-2 h-4 w-4" aria-hidden="true" />Face the {what}</Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch id="seat-view-people" aria-labelledby="seat-view-people-label" checked={people} onCheckedChange={setPeople} />
+                <Label id="seat-view-people-label" htmlFor="seat-view-people">People in the other seats</Label>
+              </div>
+            </div>
+          </>
+        )}
+        {noPicture && <p className="text-sm text-muted-foreground">The 3D picture can't be shown on this device. This is the view in words:</p>}
+
+        <div aria-live="polite" className="space-y-1 text-sm">
+          {seat.limitedView && <p className="font-medium text-warning-ink">The organizer marked this seat as having a limited view.</p>}
+          {describeSeatView(hall, place).map((line) => <p key={line}>{line}</p>)}
+        </div>
+
+        {seatIds.length > 1 && (
+          <div className="flex items-center justify-between gap-3">
+            <Button type="button" variant="outline" onClick={() => setIndex((index + seatIds.length - 1) % seatIds.length)}><ChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />Previous seat</Button>
+            <span className="text-sm text-muted-foreground">{index + 1} of {seatIds.length}</span>
+            <Button type="button" variant="outline" onClick={() => setIndex((index + 1) % seatIds.length)}>Next seat<ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" /></Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

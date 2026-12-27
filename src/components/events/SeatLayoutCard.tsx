@@ -1,16 +1,33 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Armchair } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PlaceTools, SeatingPlanTools, SeatViewSettings } from "@/components/events/HallTools";
 import SeatCanvas from "@/components/events/SeatCanvas";
+import { LoadBoundary } from "@/components/LoadBoundary";
 import { ApiError } from "@/lib/apiClient";
 import {
-  useBlockSeats, useGenerateSeats, useMoveTicketSeat, useOrganizerSeatMap, useRemoveSeats, useSaveStage, useShiftSection,
+  useBlockSeats, useGenerateSeats, useLimitedView, useMoveTicketSeat, useOrganizerSeatMap, useRemoveSeats, useSaveHall, useShiftSection,
 } from "@/hooks/useEventSeats";
-import { parseRowSpecs, placeSeats, type PlacedSeat } from "@/lib/seatMap";
+import { parseRowSpecs, placeSeats, sectionBoxes, type PlacedSeat } from "@/lib/seatMap";
 import type { OrganizerEventTicket } from "@/hooks/useEventTickets";
+
+const SeatViewDialog = lazy(() => import("@/components/events/SeatViewDialog"));
+
+/** What a click on a seat does. */
+type SeatTool = "sale" | "limited" | "view";
+/** The dot in the corner of a seat, as the map draws it, so it isn't taken for a ticket colour. */
+const SeatDot = ({ className }: { className: string }) => (
+  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-sm border border-foreground/40" aria-hidden="true"><span className={`h-1.5 w-1.5 rounded-full ${className}`} /></span>
+);
+const TOOL_HELP: Record<SeatTool, string> = {
+  sale: "A free seat goes off sale (a broken seat, the sound desk); click again to put it back. A sold seat shows who has it.",
+  limited: "For a seat behind a pillar or a rail. Buyers are told before they choose it; click again to take the mark off.",
+  view: "Look at the stage from any seat, as buyers will.",
+};
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "We couldn't save that. Please try again.");
 
@@ -41,7 +58,8 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   const remove = useRemoveSeats(eventId);
   const move = useMoveTicketSeat(eventId);
   const shift = useShiftSection(eventId);
-  const saveStage = useSaveStage(eventId);
+  const saveHall = useSaveHall(eventId);
+  const limitView = useLimitedView(eventId);
 
   const [ticketTypeId, setTicketTypeId] = useState("");
   const [section, setSection] = useState("Stalls");
@@ -56,10 +74,17 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   const [movingTicketId, setMovingTicketId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [stageLabel, setStageLabel] = useState<string | null>(null);
+  const [tool, setTool] = useState<SeatTool>("sale");
+  const [viewFrom, setViewFrom] = useState<string | null>(null);
+  const [movingPlan, setMovingPlan] = useState(false);
 
   const seats = data?.seats;
   const layout = data?.layout;
   const placed = useMemo(() => (seats && layout ? placeSeats(seats, layout) : []), [seats, layout]);
+  const boxes = useMemo(() => sectionBoxes(placed), [placed]);
+  const sectionNames = useMemo(() => [...new Set(placed.map((seat) => seat.section))], [placed]);
+  /** Seats from before the hall map have no place, so nothing can be said about their view. */
+  const allPlaced = (seats ?? []).every((seat) => seat.x != null && seat.y != null);
   const holderBySeat = useMemo(() => new Map((data?.holders ?? []).map((holder) => [holder.seatId, holder])), [data?.holders]);
   const bandIndex = useMemo(() => new Map(active.map((ticket, index) => [ticket.id, index % BAND_CLASSES.length])), [active]);
 
@@ -72,7 +97,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   const selected = placed.find((seat) => seat.id === selectedId) ?? null;
   const selectedHolder = selected ? holderBySeat.get(selected.id) : undefined;
   const typeName = (id: string) => active.find((ticket) => ticket.id === id)?.name ?? "Ticket";
-  const busy = block.isPending || move.isPending || shift.isPending || saveStage.isPending;
+  const busy = block.isPending || move.isPending || shift.isPending || saveHall.isPending || limitView.isPending;
 
   const create = async () => {
     const parsed = parseRowSpecs(rowsText);
@@ -105,6 +130,12 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
       } catch (err) { toast.error(errorText(err)); }
       return;
     }
+    if (tool === "view") { setViewFrom(seat.id); return; }
+    if (tool === "limited") {
+      try { await limitView.mutateAsync({ ticketTypeId: seat.ticketTypeId, seatIds: [seat.id], limitedView: !seat.limitedView }); }
+      catch (err) { toast.error(errorText(err)); }
+      return;
+    }
     if (seat.state === "taken") { setSelectedId(seat.id); return; }
     setSelectedId(seat.id);
     try { await block.mutateAsync({ ticketTypeId: seat.ticketTypeId, seatIds: [seat.id], blocked: seat.state !== "blocked" }); }
@@ -119,8 +150,12 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
   };
 
   const onStageMoved = async (x: number, y: number) => {
-    if (!layout) return;
-    try { await saveStage.mutateAsync({ ...layout, stageX: x, stageY: y }); }
+    try { await saveHall.mutateAsync({ stageX: x, stageY: y }); }
+    catch (err) { toast.error(errorText(err)); }
+  };
+
+  const onPlanMoved = async (x: number, y: number) => {
+    try { await saveHall.mutateAsync({ plan: { x, y } }); }
     catch (err) { toast.error(errorText(err)); }
   };
 
@@ -128,7 +163,7 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
     if (!layout || stageLabel === null) return;
     const label = stageLabel.trim();
     if (!label) { toast.error("Give the stage a name, for example Stage or Screen."); return; }
-    try { await saveStage.mutateAsync({ ...layout, stageLabel: label }); toast.success("Stage saved."); setStageLabel(null); }
+    try { await saveHall.mutateAsync({ stageLabel: label }); toast.success("Stage saved."); setStageLabel(null); }
     catch (err) { toast.error(errorText(err)); }
   };
 
@@ -178,16 +213,36 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
       {isLoading && <p className="text-sm text-muted-foreground">Loading seats...</p>}
       {isError && <p className="text-sm text-muted-foreground">Seats could not be loaded.</p>}
 
-      {data && total > 0 && layout && (
+      {data && layout && (
+        <SeatingPlanTools eventId={eventId} layout={layout} placed={placed} moving={movingPlan} onMoving={setMovingPlan} />
+      )}
+
+      {data && layout && (total > 0 || layout.plan) && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it. Click a free seat to take it off sale (a broken seat, the sound desk) and click again to put it back. Click a sold seat to see who has it.</p>
-          <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
-            {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm ${BAND_DOTS[bandIndex.get(ticket.id) ?? 0]}`} aria-hidden="true" />{ticket.name}</li>)}
-            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-full bg-info" aria-hidden="true" />Wheelchair seat</li>
-            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-full bg-success" aria-hidden="true" />Companion seat</li>
-            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-foreground/60" aria-hidden="true" />Sold or held</li>
-            <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-destructive" aria-hidden="true" />Off sale</li>
-          </ul>
+          {total > 0 && (
+            <>
+              <p className="text-sm text-muted-foreground">{total} seats: {open} free, {sold} sold or held, {off} off sale. Drag a section or the stage to place it.</p>
+              <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Seat colours">
+                {active.map((ticket) => <li key={ticket.id} className="flex items-center gap-1"><span className={`h-3 w-3 rounded-sm ${BAND_DOTS[bandIndex.get(ticket.id) ?? 0]}`} aria-hidden="true" />{ticket.name}</li>)}
+                <li className="flex items-center gap-1"><SeatDot className="bg-info" />Wheelchair seat</li>
+                <li className="flex items-center gap-1"><SeatDot className="bg-success" />Companion seat</li>
+                <li className="flex items-center gap-1"><SeatDot className="bg-warning" />Limited view</li>
+                <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-foreground/60" aria-hidden="true" />Sold or held</li>
+                <li className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-destructive" aria-hidden="true" />Off sale</li>
+              </ul>
+              {!movingTicketId && (
+                <div className="space-y-1">
+                  <p id="seat-tool-label" className="text-sm font-medium">Click a seat to</p>
+                  <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap justify-start" aria-labelledby="seat-tool-label" value={tool} onValueChange={(value) => { if (value) { setTool(value as SeatTool); setSelectedId(null); } }}>
+                    <ToggleGroupItem value="sale">Change its sale</ToggleGroupItem>
+                    <ToggleGroupItem value="limited">Mark a limited view</ToggleGroupItem>
+                    {allPlaced && <ToggleGroupItem value="view">See the view</ToggleGroupItem>}
+                  </ToggleGroup>
+                  <p className="text-sm text-muted-foreground">{TOOL_HELP[tool]}</p>
+                </div>
+              )}
+            </>
+          )}
 
           {movingTicketId && (
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm" role="status">
@@ -207,10 +262,10 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
               return BAND_CLASSES[bandIndex.get(seat.ticketTypeId) ?? 0];
             }}
             textClass={(seat) => (seat.state === "taken" ? "fill-background" : seat.state === "blocked" ? "fill-destructive" : "fill-foreground")}
-            seatLabel={(seat) => `${typeName(seat.ticketTypeId)}, ${seat.section}, row ${seat.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}`}
-            isPressed={(seat) => seat.state === "blocked"}
+            seatLabel={(seat) => `${typeName(seat.ticketTypeId)}, ${seat.section}, row ${seat.row}, seat ${seat.number}, ${seat.state === "available" ? "on sale" : seat.state === "blocked" ? "off sale" : "sold or held"}${seat.limitedView ? ", limited view" : ""}`}
+            isPressed={(seat) => (tool === "limited" ? !!seat.limitedView : seat.state === "blocked")}
             onSeatClick={(seat) => void onSeatClick(seat)}
-            editing={{ onSectionMoved: (name, typeId, dx, dy) => void onSectionMoved(name, typeId, dx, dy), onStageMoved: (x, y) => void onStageMoved(x, y) }}
+            editing={{ onSectionMoved: (name, typeId, dx, dy) => void onSectionMoved(name, typeId, dx, dy), onStageMoved: (x, y) => void onStageMoved(x, y), ...(movingPlan && layout.plan ? { onPlanMoved: (x: number, y: number) => void onPlanMoved(x, y) } : {}) }}
           />
           {busy && <p className="text-xs text-muted-foreground" role="status">Saving...</p>}
 
@@ -228,10 +283,24 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
             </div>
           )}
 
+          <PlaceTools eventId={eventId} layout={layout} sections={allPlaced ? boxes : []} typeName={typeName} />
+
           <div className="flex flex-wrap items-end gap-2">
             <div className="grid gap-1"><Label htmlFor="stage-label" className="text-xs text-muted-foreground">Stage name</Label><Input id="stage-label" className="w-48" value={stageLabel ?? layout.stageLabel} onChange={(e) => setStageLabel(e.target.value)} maxLength={40} /></div>
-            <Button size="sm" variant="outline" onClick={renameStage} disabled={stageLabel === null || saveStage.isPending}>Save stage name</Button>
+            <Button size="sm" variant="outline" onClick={renameStage} disabled={stageLabel === null || saveHall.isPending}>Save stage name</Button>
           </div>
+
+          {total > 0 && (allPlaced
+            ? <SeatViewSettings eventId={eventId} layout={layout} sectionNames={sectionNames} />
+            : <p className="text-sm text-muted-foreground">Some seats were made before the hall map and have no place on it, so buyers can't see the view from them.</p>)}
+
+          {viewFrom && (
+            <LoadBoundary fallback={<p role="alert" className="text-sm text-destructive">The view couldn't be loaded. Check your connection and reload the page.</p>}>
+              <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading the view...</p>}>
+                <SeatViewDialog seats={placed} layout={layout} seatIds={[viewFrom]} onClose={() => setViewFrom(null)} />
+              </Suspense>
+            </LoadBoundary>
+          )}
 
           <ul className="flex flex-wrap gap-2">
             {active.filter((ticket) => placed.some((seat) => seat.ticketTypeId === ticket.id)).map((ticket) => {

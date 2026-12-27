@@ -1,14 +1,17 @@
 import { randomUUID } from "crypto";
 import type { Prisma, User } from "@prisma/client";
-import { Router } from "express";
+import path from "path";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
-import { countSeatsOfType, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, seatLayoutForEvent, seatMapForEvent, SeatMoveError } from "../lib/eventSeats";
-import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
+import { countSeatsOfType, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, organizerSeatLayout, seatLayoutForEvent, seatMapForEvent, SeatMoveError } from "../lib/eventSeats";
+import { eventTicketMutationRateLimit, seatMapMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
+import { fileUrl, handleUpload, uploadSeatingPlan } from "../middleware/upload";
+import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
 import { countSaleAlertsWaiting } from "../lib/saleAlerts";
 
 const router = Router();
@@ -152,7 +155,7 @@ router.get("/seat-map", async (req, res) => {
     return {
       seats: await seatMapForEvent(tx, eventId, new Date()),
       holders: await seatHoldersOfEvent(tx, eventId),
-      layout: await seatLayoutForEvent(tx, eventId),
+      layout: await organizerSeatLayout(tx, eventId),
       ticketTypes: await tx.eventTicketType.findMany({ where: { eventId, status: { not: "ARCHIVED" } }, orderBy: [{ sortOrder: "asc" }, { price: "asc" }], select: { id: true, name: true, price: true, currency: true } }),
     };
   }, false);
@@ -161,29 +164,141 @@ router.get("/seat-map", async (req, res) => {
   return res.json(access.value);
 });
 
-const stageSchema = z.object({
+const metres = (min: number, max: number) => z.number().finite().min(min).max(max);
+
+/** Every part can be saved on its own, so two people working on one hall do not undo each other. */
+const seatLayoutSchema = z.object({
   eventId: z.string().uuid(),
-  stageLabel: z.string().trim().min(1).max(40),
-  stageX: z.number().finite().min(-2000).max(6000),
-  stageY: z.number().finite().min(-2000).max(6000),
-  stageWidth: z.number().finite().min(40).max(3000),
-  stageHeight: z.number().finite().min(20).max(1000),
+  stageLabel: z.string().trim().min(1).max(40).optional(),
+  stageX: z.number().finite().min(-2000).max(6000).optional(),
+  stageY: z.number().finite().min(-2000).max(6000).optional(),
+  stageWidth: z.number().finite().min(40).max(3000).optional(),
+  stageHeight: z.number().finite().min(20).max(1000).optional(),
+  seatViewEnabled: z.boolean().optional(),
+  stageElevation: metres(0, 5).optional(),
+  stageWidthMetres: metres(2, 100).nullable().optional(),
+  /** Only the sections named here change. */
+  sectionHeights: z.record(z.string().trim().min(1).max(40), z.object({ floor: metres(0, 40), step: metres(0, 1) }))
+    .refine((sections) => Object.keys(sections).length <= 100, "At most 100 sections").optional(),
+  plan: z.object({
+    x: z.number().finite().min(-10000).max(10000),
+    y: z.number().finite().min(-10000).max(10000),
+    width: z.number().finite().min(100).max(10000),
+    opacity: z.number().int().min(5).max(100),
+  }).partial().optional(),
 });
 
-router.put("/seat-layout", eventTicketMutationRateLimit, async (req, res) => {
-  const parsed = stageSchema.safeParse(req.body);
+router.put("/seat-layout", seatMapMutationRateLimit, async (req, res) => {
+  const parsed = seatLayoutSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const { eventId, ...data } = parsed.data;
+  const { eventId, plan, sectionHeights, ...stage } = parsed.data;
   const access = await withTicketEventAccess(eventId, req.user!, async (tx, event) => {
     if (CLOSED_EVENT_STATUSES.includes(event.status)) return { kind: "closed" } as const;
-    const layout = await tx.eventSeatLayout.upsert({ where: { eventId }, create: { eventId, ...data }, update: data });
-    return { kind: "saved", layout } as const;
+    if (stage.seatViewEnabled) {
+      // Seats from before the hall map have no place of their own, so a view from them would be made up.
+      const [seats, unplaced] = await Promise.all([
+        tx.eventSeat.count({ where: { eventId } }),
+        tx.eventSeat.count({ where: { eventId, OR: [{ x: null }, { y: null }] } }),
+      ]);
+      if (seats === 0) return { kind: "no_seats" } as const;
+      if (unplaced > 0) return { kind: "unplaced" } as const;
+    }
+    // The Event row is locked, so the heights read here cannot change before they are written back.
+    const current = sectionHeights ? await tx.eventSeatLayout.findUnique({ where: { eventId }, select: { sectionHeights: true } }) : null;
+    const data = {
+      ...stage,
+      ...(sectionHeights ? { sectionHeights: { ...(current?.sectionHeights as Prisma.JsonObject | undefined), ...sectionHeights } } : {}),
+      ...(plan?.x !== undefined ? { planX: plan.x } : {}),
+      ...(plan?.y !== undefined ? { planY: plan.y } : {}),
+      ...(plan?.width !== undefined ? { planWidth: plan.width } : {}),
+      ...(plan?.opacity !== undefined ? { planOpacity: plan.opacity } : {}),
+    };
+    await tx.eventSeatLayout.upsert({ where: { eventId }, create: { eventId, ...data }, update: data });
+    return { kind: "saved", layout: await organizerSeatLayout(tx, eventId) } as const;
   });
   if (!access || access.kind === "event_not_found") return res.status(404).json({ error: "Event not found" });
   if (access.kind === "module_disabled") return res.status(409).json({ error: "Ticketing module is not enabled for this event" });
   if (access.value.kind === "closed") return res.status(409).json({ error: CLOSED_EVENT_MESSAGE });
-  await logAudit({ actorUserId: req.user!.id, action: "event.seat_layout_updated", entityType: "Event", entityId: eventId, metadata: { stageLabel: data.stageLabel } });
-  return res.json({ layout: { stageLabel: data.stageLabel, stageX: data.stageX, stageY: data.stageY, stageWidth: data.stageWidth, stageHeight: data.stageHeight } });
+  if (access.value.kind === "no_seats") return res.status(409).json({ error: "Add seats before showing the view from them" });
+  if (access.value.kind === "unplaced") return res.status(409).json({ error: "Some seats were made before the hall map and have no place on it, so the view from them is not known" });
+  await logAudit({ actorUserId: req.user!.id, action: "event.seat_layout_updated", entityType: "Event", entityId: eventId, metadata: { changed: Object.keys(parsed.data).filter((key) => key !== "eventId"), ...(stage.seatViewEnabled !== undefined ? { seatViewEnabled: stage.seatViewEnabled } : {}) } });
+  return res.json({ layout: access.value.layout });
+});
+
+const seatPlanQuery = z.object({ eventId: z.string().uuid() });
+const SEATING_PLANS = "seating-plans";
+
+/** Removes a plan's file unless a copy of the event still shows the same picture. */
+async function deleteUnusedSeatingPlan(url: string) {
+  if ((await prisma.eventSeatLayout.count({ where: { planUrl: url } })) > 0) return;
+  // The database already says the plan is gone; a file left behind must not turn that into an error.
+  await deleteStoredFile(privateStoredFileReference(SEATING_PLANS, path.posix.basename(url)))
+    .catch((error) => console.error("Seating plan file could not be deleted:", error));
+}
+
+/** Answers the request itself when this person may not change this event's hall. Runs before any file is stored. */
+async function requireSeatPlanAccess(req: Request, res: Response, next: NextFunction) {
+  try {
+    const query = seatPlanQuery.safeParse(req.query);
+    if (!query.success) return res.status(400).json({ error: "eventId is required" });
+    const access = await withTicketEventAccess(query.data.eventId, req.user!, async (_tx, event) => event.status, false);
+    if (!access || access.kind === "event_not_found") return res.status(404).json({ error: "Event not found" });
+    if (access.kind === "module_disabled") return res.status(409).json({ error: "Ticketing module is not enabled for this event" });
+    if (CLOSED_EVENT_STATUSES.includes(access.value)) return res.status(409).json({ error: CLOSED_EVENT_MESSAGE });
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Sets (or with null removes) the plan under the seats. Null when the event can no longer be changed. */
+async function saveSeatPlan(req: Request, eventId: string, plan: { planUrl: string; planAspect: number } | null) {
+  const access = await withTicketEventAccess(eventId, req.user!, async (tx, event) => {
+    if (CLOSED_EVENT_STATUSES.includes(event.status)) return null;
+    const before = await tx.eventSeatLayout.findUnique({ where: { eventId }, select: { planUrl: true } });
+    // A new picture starts at the usual place; a replaced one stays where the old one was fitted.
+    const data = plan ?? { planUrl: null };
+    await tx.eventSeatLayout.upsert({ where: { eventId }, create: { eventId, ...data }, update: data });
+    return { previous: before?.planUrl ?? null, layout: await organizerSeatLayout(tx, eventId) };
+  });
+  return access?.kind === "ok" ? access.value : null;
+}
+
+/** The hall's own seating plan, to place the seats on. The browser turns a PDF into a picture first. */
+router.post("/seat-plan", requireSeatPlanAccess, uploadRateLimit, handleUpload(uploadSeatingPlan, "plan"), async (req, res, next) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  const eventId = seatPlanQuery.parse(req.query).eventId;
+  const stored = privateStoredFileReference(SEATING_PLANS, req.file.filename);
+  const aspect = z.coerce.number().finite().min(0.1).max(10).safeParse(req.body?.aspect);
+  let saved: Awaited<ReturnType<typeof saveSeatPlan>> = null;
+  try {
+    if (!aspect.success) {
+      await deleteStoredFile(stored);
+      return res.status(400).json({ error: "This picture is too long and narrow to be a seating plan" });
+    }
+    saved = await saveSeatPlan(req, eventId, { planUrl: fileUrl(req, SEATING_PLANS, req.file.filename), planAspect: aspect.data });
+    if (!saved) {
+      await deleteStoredFile(stored);
+      return res.status(409).json({ error: CLOSED_EVENT_MESSAGE });
+    }
+  } catch (error) {
+    await deleteStoredFile(stored);
+    return next(error);
+  }
+  if (saved.previous) await deleteUnusedSeatingPlan(saved.previous);
+  await logAudit({ actorUserId: req.user!.id, action: "event.seating_plan_uploaded", entityType: "Event", entityId: eventId, metadata: { replaced: saved.previous !== null } });
+  return res.status(201).json({ layout: saved.layout });
+});
+
+router.delete("/seat-plan", seatMapMutationRateLimit, requireSeatPlanAccess, async (req, res) => {
+  const eventId = seatPlanQuery.parse(req.query).eventId;
+  const saved = await saveSeatPlan(req, eventId, null);
+  if (!saved) return res.status(409).json({ error: CLOSED_EVENT_MESSAGE });
+  if (saved.previous) {
+    await deleteUnusedSeatingPlan(saved.previous);
+    await logAudit({ actorUserId: req.user!.id, action: "event.seating_plan_removed", entityType: "Event", entityId: eventId });
+  }
+  return res.json({ layout: saved.layout });
 });
 
 router.get("/", async (req, res) => {
@@ -552,7 +667,7 @@ router.post("/:id/seats/generate", eventTicketMutationRateLimit, async (req, res
 
 const blockSeatsSchema = z.object({ seatIds: z.array(z.string().uuid()).min(1).max(500), blocked: z.boolean() });
 
-router.post("/:id/seats/block", eventTicketMutationRateLimit, async (req, res) => {
+router.post("/:id/seats/block", seatMapMutationRateLimit, async (req, res) => {
   const parsed = blockSeatsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const result = await runSeatChange(req, res, async (tx, ticket) => {
@@ -570,6 +685,26 @@ router.post("/:id/seats/block", eventTicketMutationRateLimit, async (req, res) =
   if (result.kind === "invalid") return res.status(400).json({ error: result.message });
   await logAudit({ actorUserId: req.user!.id, action: parsed.data.blocked ? "eventTicketType.seats_blocked" : "eventTicketType.seats_unblocked", entityType: "EventTicketType", entityId: req.params.id, metadata: { count: parsed.data.seatIds.length, openSeats: result.open } });
   return res.json({ capacity: result.open });
+});
+
+const limitedViewSchema = z.object({ seatIds: z.array(z.string().uuid()).min(1).max(500), limitedView: z.boolean() });
+
+/** Marks seats with something in the way of the stage. It is a note for buyers, so a sold seat can be marked too. */
+router.post("/:id/seats/limited-view", seatMapMutationRateLimit, async (req, res) => {
+  const parsed = limitedViewSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { limitedView } = parsed.data;
+  const seatIds = [...new Set(parsed.data.seatIds)];
+  const result = await runSeatChange(req, res, async (tx, ticket) => {
+    const where = { id: { in: seatIds }, eventTicketTypeId: ticket.id };
+    if ((await tx.eventSeat.count({ where })) !== seatIds.length) return { kind: "not_found" } as const;
+    await tx.eventSeat.updateMany({ where, data: { limitedView } });
+    return { kind: "updated" } as const;
+  });
+  if (!result) return;
+  if (result.kind === "not_found") return res.status(404).json({ error: "Seat not found" });
+  await logAudit({ actorUserId: req.user!.id, action: limitedView ? "eventTicketType.seats_limited_view" : "eventTicketType.seats_clear_view", entityType: "EventTicketType", entityId: req.params.id, metadata: { count: seatIds.length } });
+  return res.json({ updated: seatIds.length });
 });
 
 const moveSeatSchema = z.object({ ticketId: z.string().uuid(), seatId: z.string().uuid() });
@@ -602,19 +737,38 @@ router.post("/:id/seats/move", eventTicketMutationRateLimit, async (req, res) =>
   return res.json({ ticketId: result.ticketId, seatLabel: result.label });
 });
 
-const shiftSchema = z.object({ section: z.string().trim().min(1).max(40), dx: z.number().finite().min(-6000).max(6000), dy: z.number().finite().min(-6000).max(6000) });
+const shiftSchema = z.object({
+  section: z.string().trim().min(1).max(40),
+  dx: z.number().finite().min(-6000).max(6000).default(0),
+  dy: z.number().finite().min(-6000).max(6000).default(0),
+  /** Degrees clockwise on the map, around the middle of the section. */
+  rotate: z.number().finite().min(-360).max(360).default(0),
+  /** 1.1 draws the section a tenth larger, around its middle. */
+  scale: z.number().finite().min(0.5).max(2).default(1),
+});
 
-router.post("/:id/seats/shift", eventTicketMutationRateLimit, async (req, res) => {
+router.post("/:id/seats/shift", seatMapMutationRateLimit, async (req, res) => {
   const parsed = shiftSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { section, dx, dy, rotate, scale } = parsed.data;
+  const cos = Math.cos((rotate * Math.PI) / 180) * scale;
+  const sin = Math.sin((rotate * Math.PI) / 180) * scale;
   const result = await runSeatChange(req, res, async (tx, ticket) => {
     // Only the drawing moves. Seats keep their row, number, owner and price.
-    const moved = await tx.$executeRaw`UPDATE "event_seats" SET "x" = "x" + ${parsed.data.dx}, "y" = "y" + ${parsed.data.dy}, "updatedAt" = NOW()
-      WHERE "eventTicketTypeId" = ${ticket.id} AND "section" = ${parsed.data.section} AND "x" IS NOT NULL AND "y" IS NOT NULL`;
+    const moved = await tx.$executeRaw`
+      WITH middle AS (
+        SELECT (MIN("x") + MAX("x")) / 2 AS "x", (MIN("y") + MAX("y")) / 2 AS "y" FROM "event_seats"
+         WHERE "eventTicketTypeId" = ${ticket.id} AND "section" = ${section})
+      UPDATE "event_seats" s
+         SET "x" = m."x" + (s."x" - m."x") * ${cos}::float8 - (s."y" - m."y") * ${sin}::float8 + ${dx}::float8,
+             "y" = m."y" + (s."x" - m."x") * ${sin}::float8 + (s."y" - m."y") * ${cos}::float8 + ${dy}::float8,
+             "updatedAt" = NOW()
+        FROM middle m
+       WHERE s."eventTicketTypeId" = ${ticket.id} AND s."section" = ${section} AND s."x" IS NOT NULL AND s."y" IS NOT NULL`;
     return { moved };
   });
   if (!result) return;
-  await logAudit({ actorUserId: req.user!.id, action: "eventTicketType.seats_moved_on_map", entityType: "EventTicketType", entityId: req.params.id, metadata: { section: parsed.data.section, seats: result.moved } });
+  await logAudit({ actorUserId: req.user!.id, action: "eventTicketType.seats_moved_on_map", entityType: "EventTicketType", entityId: req.params.id, metadata: { section, seats: result.moved } });
   return res.json({ moved: result.moved });
 });
 
