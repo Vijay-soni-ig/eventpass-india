@@ -1,7 +1,7 @@
 import { Router } from "express";
 import QRCode from "qrcode";
 import { prisma } from "../lib/prisma";
-import { publicSearchRateLimit } from "../middleware/rateLimit";
+import { eventPageRateLimit } from "../middleware/rateLimit";
 import { PUBLIC_EVENT_STATUSES } from "../lib/eventLifecycle";
 import { publicEventUrl } from "./sitemap";
 
@@ -16,7 +16,7 @@ const router = Router();
 const UUID = /^[0-9a-f-]{36}$/i;
 const SOURCE = /^[a-z0-9_-]{1,40}$/;
 
-router.get("/events/:id/qr.png", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/qr.png", eventPageRateLimit, async (req, res) => {
   const id = req.params.id;
   if (!UUID.test(id)) return res.status(404).json({ error: "Event not found" });
   const event = await prisma.event.findFirst({

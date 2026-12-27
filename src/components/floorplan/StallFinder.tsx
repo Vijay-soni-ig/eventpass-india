@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { STALL_FEATURES, STALL_FEATURE_LABELS } from "@/lib/stallFeatures";
 import { ALL_SIZES, areaLabelFor, distinctSizes, featuresInUse, formatPrice, sizeKey, stallSummary, toggleFeature } from "@/components/floorplan/floorPlanView";
+import { hallNameOf } from "@/components/floorplan/hallPlaces";
 import { hallAnalysisFor } from "@/components/floorplan/walk/hallInsightsClient";
 import { DEFAULT_WISH, MAX_PRIORITIES, PRIORITY_LABELS, findStalls, finderCandidates, offeredPriorities, whyNothingFits, type FinderPriority, type FinderWish, type HallFacts } from "@/components/floorplan/rankStalls";
 
@@ -189,7 +190,7 @@ export function StallFinder({ floorPlans, onShow }: { floorPlans: PublicFloorPla
                       <p className="shrink-0 font-bold tabular-nums text-primary">{formatPrice(pick.stall.price)}</p>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {[floorPlans.length > 1 && (pick.plan.hall?.name ?? pick.plan.name), stallSummary(pick.stall, areaLabelFor(pick.plan, pick.stall.id))].filter(Boolean).join(" · ")}
+                      {[floorPlans.length > 1 && hallNameOf(pick.plan), stallSummary(pick.stall, areaLabelFor(pick.plan, pick.stall.id))].filter(Boolean).join(" · ")}
                     </p>
                     <ul className="space-y-1 text-sm">
                       {pick.reasons.map((reason) => (

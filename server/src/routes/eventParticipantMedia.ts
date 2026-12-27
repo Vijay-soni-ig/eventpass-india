@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
-import { eventMutationRateLimit, uploadRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
+import { eventMutationRateLimit, uploadRateLimit, eventPageRateLimit } from "../middleware/rateLimit";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { deleteStoredFile, storedFileReference, privateStoredFileReference, getStoredObject } from "../lib/storage";
@@ -402,7 +402,7 @@ router.get("/:eventId/participants/:participantId/media/:mediaId/file", async (r
 });
 
 export const publicParticipantMediaRouter = Router();
-publicParticipantMediaRouter.get("/events/:id/participants/:participantId/media", publicSearchRateLimit, async (req, res) => {
+publicParticipantMediaRouter.get("/events/:id/participants/:participantId/media", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: "PUBLISHED", visibility: "public", archivedAt: null },
     select: { id: true },
@@ -431,7 +431,7 @@ publicParticipantMediaRouter.get("/events/:id/participants/:participantId/media"
 
 
 export const publicParticipantProfileRouter = Router();
-publicParticipantProfileRouter.get("/events/:id/participants/:participantId/profile", publicSearchRateLimit, async (req, res) => {
+publicParticipantProfileRouter.get("/events/:id/participants/:participantId/profile", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: "PUBLISHED", visibility: "public", archivedAt: null },
     select: {

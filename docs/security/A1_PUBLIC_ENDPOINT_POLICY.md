@@ -14,19 +14,19 @@ This is repository evidence only. It does not verify production deployment confi
 | Operation | Rate limit | Additional controls | Evidence status |
 |---|---|---|---|
 | `GET /api/public/exhibitions` | `publicReadRateLimit` | Fixed read shape; no caller-controlled filters/pagination; Event lifecycle/visibility gate; only public organizer fields selected | VERIFIED |
-| `GET /api/public/exhibitions/:id` | `publicReadRateLimit` | Event-canonical visibility/lifecycle; 404 for hidden/missing linked events; legacy fallback only for unlinked exhibitions; bounded public ticket/stall/media payload | VERIFIED |
-| `GET /api/public/exhibitions/:id/exhibitors` | `publicReadRateLimit` | Shared public visibility gate; page size capped at 24; confirmed participations only; public-safe business fields only | VERIFIED |
-| `GET /api/public/exhibitions/:id/floor-plan` | `publicSearchRateLimit` | Shared public visibility gate; published-floor-plan requirement; public-safe floor-plan payload; expired reservations released before read | VERIFIED |
-| `GET /api/public/events/:id/participants` | `publicSearchRateLimit` | Published/public/active event gate; enabled-module filter; active/public participant filter; bounded selected fields | VERIFIED |
+| `GET /api/public/exhibitions/:id` | `eventPageRateLimit` | Event-canonical visibility/lifecycle; 404 for hidden/missing linked events; legacy fallback only for unlinked exhibitions; bounded public ticket/stall/media payload | VERIFIED |
+| `GET /api/public/exhibitions/:id/exhibitors` | `eventPageRateLimit` | Shared public visibility gate; page size capped at 24; confirmed participations only; public-safe business fields only | VERIFIED |
+| `GET /api/public/exhibitions/:id/floor-plan` | `eventPageRateLimit` | Shared public visibility gate; published-floor-plan requirement; public-safe floor-plan payload; expired reservations released before read | VERIFIED |
+| `GET /api/public/events/:id/participants` | `eventPageRateLimit` | Published/public/active event gate; enabled-module filter; active/public participant filter; bounded selected fields | VERIFIED |
 | `GET /api/public/organizers/:slug` | `publicReadRateLimit` | Public-profile and non-suspended gate; public-safe organizer projection; active social links only | VERIFIED |
-| `GET /api/public/organizers/:slug/events` | `publicReadRateLimit` | Public-profile/non-suspended gate; Event-canonical lifecycle; page size capped at 20; paginated query | VERIFIED |
+| `GET /api/public/organizers/:slug/events` | `eventPageRateLimit` | Public-profile/non-suspended gate; Event-canonical lifecycle; page size capped at 20; paginated query | VERIFIED |
 | `GET /api/public/organizers/:slug/gallery` | `publicReadRateLimit` | Public-profile/non-suspended gate; active/non-archived media only; public-safe fields | VERIFIED |
 | `GET /api/public/discover` | `publicSearchRateLimit` | Zod validation; page limit capped at 50; candidate fetch capped at 1000; bounded geographic radius <= 200 km; parameterized Prisma filters | VERIFIED |
 
 ## Policy conclusions
 
 1. Every currently reviewed public operation has an explicit rate-limit policy. No reviewed public operation is intentionally unbounded.
-2. Read endpoints with potentially expensive search/filter behavior use the stricter `publicSearchRateLimit` class.
+2. Read endpoints with potentially expensive search/filter behavior use the stricter `publicSearchRateLimit` class. Reads of one named event and its hall map use `eventPageRateLimit` (6,000 per 5 minutes per address): everyone on a venue's Wi-Fi shares one address. `GET /api/public/events` uses that budget only for a first list of up to 6 events without a search (the suggestions under an event).
 3. Public resource endpoints use non-enumerating 404 behavior for hidden/private/nonexistent resources where applicable.
 4. Public payloads use explicit field selection and avoid sensitive organizer/business/payment fields.
 5. Pagination and candidate limits are enforced on collection/search endpoints.

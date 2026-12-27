@@ -29,8 +29,9 @@ import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementS
 import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallCompare } from "@/components/floorplan/StallCompare";
 import { StallDetailsCard } from "@/components/floorplan/StallDetailsCard";
-import { BESIDE_MAP_ON_SHORT_SCREENS, bringMapUp, keepMapClear, showMap } from "@/components/floorplan/mapClear";
+import { BESIDE_MAP_ON_SHORT_SCREENS, bringMapUp, keepMapClear, showMap, tooSmallToTap } from "@/components/floorplan/mapClear";
 import { answerOnce, type FocusRequest } from "@/components/floorplan/focusRequest";
+import { hallNameOf } from "@/components/floorplan/hallPlaces";
 import { getStallPath } from "@/lib/publicUrls";
 import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
@@ -400,7 +401,7 @@ export default function FloorPlanStallPicker({
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => setSelectedStall(stall)}
+                    onClick={(e) => (tooSmallToTap(e.currentTarget) ? jumpTo(stall) : setSelectedStall(stall))}
                     disabled={!opens}
                     aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stall.heldForYou ? `${stallAriaLabel(stall)}, held for you` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}
@@ -561,7 +562,7 @@ export default function FloorPlanStallPicker({
           capture={capture}
           text={{
             name: brand.name?.trim() || "Visit our stall",
-            where: `Find us at Stall ${myStall.code ?? myStall.id.slice(0, 6)}, ${floorPlan.name}`,
+            where: `Find us at Stall ${myStall.code ?? myStall.id.slice(0, 6)}, ${hallNameOf(floorPlan)}`,
             when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
           }}
           link={linkEventId ? `${window.location.origin}${getStallPath(linkEventId, myStall.id)}` : null}

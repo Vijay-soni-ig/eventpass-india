@@ -45,6 +45,13 @@ export function isUnreachable(error: unknown): boolean {
   return !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
 }
 
+/** What to tell the person when a page or a part of it could not be loaded (see isUnreachable). */
+export function loadProblem(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Check your internet connection and try again.";
+  if (error.status === 429) return "Many people are opening this right now. Wait a minute and try again.";
+  return "Something went wrong on our side. Try again in a moment.";
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const activeExhibitorBusinessId = getActiveExhibitorBusinessId();

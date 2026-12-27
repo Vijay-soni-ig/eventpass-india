@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma";
-import { publicSearchRateLimit } from "../middleware/rateLimit";
+import { eventPageRateLimit } from "../middleware/rateLimit";
 
 /**
  * The other dates of an event that belongs to a series (a weekly workshop, a multi-city tour): the
@@ -9,7 +9,7 @@ import { publicSearchRateLimit } from "../middleware/rateLimit";
  */
 const router = Router();
 
-router.get("/events/:id/series", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/series", eventPageRateLimit, async (req, res) => {
   const id = req.params.id;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return res.json({ series: null });
   const membership = await prisma.eventSeriesEvent.findUnique({ where: { eventId: id }, select: { seriesId: true, series: { select: { name: true } } } });

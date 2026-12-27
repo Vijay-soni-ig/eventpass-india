@@ -31,7 +31,7 @@ import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
 import { StallDetailsCard } from '@/components/floorplan/StallDetailsCard';
-import { BESIDE_MAP_ON_SHORT_SCREENS, keepMapClear, showMap } from '@/components/floorplan/mapClear';
+import { BESIDE_MAP_ON_SHORT_SCREENS, keepMapClear, showMap, tooSmallToTap } from '@/components/floorplan/mapClear';
 import { answerOnce, type FocusRequest } from '@/components/floorplan/focusRequest';
 import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
@@ -41,6 +41,7 @@ import type { ScheduleEntry } from '@/lib/scheduleTimeline';
 import { entriesIn, stageProgramme } from '@/lib/stageSchedule';
 import { MyRoutePanel } from '@/components/floorplan/MyRoutePanel';
 import { usePlannedRoute } from '@/components/floorplan/usePlannedRoute';
+import { hallNameOf } from '@/components/floorplan/hallPlaces';
 import { useWayfinding } from '@/components/floorplan/useWayfinding';
 import { WayfindingPanel, type Destination } from '@/components/floorplan/WayfindingPanel';
 import { canUseWebGL } from '@/components/floorplan/hallView3dSupport';
@@ -177,7 +178,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setWalking(next);
     if (!next) setTouring(0);
   };
-  const replay = useSellOutReplay(floorPlan, sellOut, `${exhibitionTitle ? `${exhibitionTitle} · ` : ''}${floorPlan.name}`);
+  const replay = useSellOutReplay(floorPlan, sellOut, `${exhibitionTitle ? `${exhibitionTitle} · ` : ''}${hallNameOf(floorPlan)}`);
   const startReplay = (withVideo: boolean) => {
     changeWalking(false);
     setSelectedStall(null);
@@ -244,9 +245,20 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
   // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
   useEffect(() => {
-    // In full screen they are already on top of the map.
-    const details = detailsRef.current;
-    if ((selectedStall || selectedStage) && !details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (!selectedStall && !selectedStage) return;
+    // The observer calls this at once, and again when the map gets taller as it moves in on the stall, which pushes the
+    // details down. Not for long: a map that is resized later must not pull the page back here.
+    const observer = new ResizeObserver(() => {
+      const details = detailsRef.current;
+      // In full screen they are already on top of the map.
+      if (!details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    });
+    if (mapRef.current) observer.observe(mapRef.current);
+    const settled = setTimeout(() => observer.disconnect(), 500);
+    return () => {
+      clearTimeout(settled);
+      observer.disconnect();
+    };
   }, [selectedStall, selectedStage]);
 
   // Everywhere else they stay on top of the bottom of the screen, and the map moves up when they would cover it.
@@ -475,7 +487,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={() => setSelectedStall(stall)}
+                    onClick={(e) => (tooSmallToTap(e.currentTarget) ? jumpTo(stall) : setSelectedStall(stall))}
                     disabled={!canSelect(stall) || !visible}
                     aria-label={
                       visitor
@@ -527,57 +539,6 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         </ZoomableFloorPlanCanvas>
         </div>
 
-        {routeKey && wayfinding && (
-          <WayfindingPanel
-            ref={wayRef}
-            wayfinding={wayfinding}
-            hereId={hereId}
-            onHereChange={(placeId) => {
-              showStart.current = placeId !== hereId;
-              writeHere(routeKey, placeId);
-            }}
-            otherHall={otherHall}
-            destination={destination}
-            onDestinationChange={showWay}
-            onWalk={canUseWebGL() ? walkLine : undefined}
-            // In full screen the steps stay on top of the map like a stall's details, which take their place while open.
-            className={cn(destination && (selectedStall || selectedStage ? 'group-data-[full=true]/map:hidden' : FULL_SCREEN_CARD))}
-          />
-        )}
-
-        {routeKey && (
-          <MyRoutePanel
-            planned={planned}
-            visited={visitedIds.flatMap((id) => floorPlan.objects.find((o) => o.stallId === id)?.stall ?? [])}
-            elsewhere={planned?.elsewhere ?? toVisit.length}
-            progress={{ done: onMap.length - toVisit.length, total: onMap.length }}
-            gone={gone}
-            onVisitedChange={(stallId, visited) => {
-              setVisited(routeKey, stallId, visited);
-              if (!visited) {
-                const before = beforeTick.current.get(stallId);
-                if (before !== undefined && hereId === stallId) writeHere(routeKey, before);
-                return;
-              }
-              // Ticked at the stall: the walk to the rest starts there, and nothing leads back to a stop that is done.
-              if (hereId !== stallId) beforeTick.current.set(stallId, hereId);
-              writeHere(routeKey, stallId);
-              if (destination && 'placeId' in destination && (destination.placeId === stallId || visitedIds.includes(destination.placeId))) setDestination(null);
-            }}
-            onDirections={directionsTo}
-            onRemove={(stallIds) => writeRoute(routeKey, routeIds.filter((id) => !stallIds.includes(id)))}
-            onClear={() => writeRoute(routeKey, [])}
-            onWalk={canUseWebGL() && !directions ? walkLine : undefined}
-          />
-        )}
-
-        {!visitor && <StallCompare
-          stalls={compared}
-          areaOf={(stall) => areaLabelFor(floorPlan, stall.id)}
-          onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
-          onClear={() => setCompareIds([])}
-        />}
-
         {selectedStage && routeKey && (
           <div ref={detailsRef} className={cn("scroll-mb-28 scroll-mt-44 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
             <StageCard
@@ -628,11 +589,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               </div>
             )}
             {selectedStall.exhibitor && (
-              <div className={cn("flex flex-col gap-2 group-data-[full=true]/map:flex-row sm:flex-row", routeKey ? "mt-2" : "mt-4")}>
+              <div className={cn("flex gap-2", routeKey ? "mt-2" : "mt-4")}>
               {routeKey && <Button
                 type="button"
                 variant="outline"
-                className="w-full px-2 group-data-[full=true]/map:flex-1 sm:flex-1"
+                className="min-w-0 flex-1 px-2"
                 aria-pressed={routeIds.includes(selectedStall.id)}
                 disabled={!routeIds.includes(selectedStall.id) && routeIds.length >= MAX_ROUTE_STOPS}
                 onClick={() => toggleRouteStop(routeKey, selectedStall.id)}
@@ -644,15 +605,66 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     : "Add to my route"}
               </Button>}
               {eventId && (
-                <Button type="button" variant="outline" className="w-full gap-2 px-2 group-data-[full=true]/map:flex-1 sm:flex-1" onClick={() => void shareStall(selectedStall)}>
+                <Button type="button" variant="outline" className={cn("gap-2 px-4", !routeKey && "flex-1")} aria-label="Share this stall" onClick={() => void shareStall(selectedStall)}>
                   <Share2 className="h-4 w-4" aria-hidden="true" />
-                  Share this stall
+                  Share
                 </Button>
               )}
               </div>
             )}
           </div>
         )}
+
+        {routeKey && wayfinding && (
+          <WayfindingPanel
+            ref={wayRef}
+            wayfinding={wayfinding}
+            hereId={hereId}
+            onHereChange={(placeId) => {
+              showStart.current = placeId !== hereId;
+              writeHere(routeKey, placeId);
+            }}
+            otherHall={otherHall}
+            destination={destination}
+            onDestinationChange={showWay}
+            onWalk={canUseWebGL() ? walkLine : undefined}
+            // In full screen the steps stay on top of the map like a stall's details, which take their place while open.
+            className={cn(destination && (selectedStall || selectedStage ? 'group-data-[full=true]/map:hidden' : FULL_SCREEN_CARD))}
+          />
+        )}
+
+        {routeKey && (
+          <MyRoutePanel
+            planned={planned}
+            visited={visitedIds.flatMap((id) => floorPlan.objects.find((o) => o.stallId === id)?.stall ?? [])}
+            elsewhere={planned?.elsewhere ?? toVisit.length}
+            progress={{ done: onMap.length - toVisit.length, total: onMap.length }}
+            gone={gone}
+            onVisitedChange={(stallId, visited) => {
+              setVisited(routeKey, stallId, visited);
+              if (!visited) {
+                const before = beforeTick.current.get(stallId);
+                if (before !== undefined && hereId === stallId) writeHere(routeKey, before);
+                return;
+              }
+              // Ticked at the stall: the walk to the rest starts there, and nothing leads back to a stop that is done.
+              if (hereId !== stallId) beforeTick.current.set(stallId, hereId);
+              writeHere(routeKey, stallId);
+              if (destination && 'placeId' in destination && (destination.placeId === stallId || visitedIds.includes(destination.placeId))) setDestination(null);
+            }}
+            onDirections={directionsTo}
+            onRemove={(stallIds) => writeRoute(routeKey, routeIds.filter((id) => !stallIds.includes(id)))}
+            onClear={() => writeRoute(routeKey, [])}
+            onWalk={canUseWebGL() && !directions ? walkLine : undefined}
+          />
+        )}
+
+        {!visitor && <StallCompare
+          stalls={compared}
+          areaOf={(stall) => areaLabelFor(floorPlan, stall.id)}
+          onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
+          onClear={() => setCompareIds([])}
+        />}
 
         {selectedStall && !visitor && (
           <StallDetailsCard

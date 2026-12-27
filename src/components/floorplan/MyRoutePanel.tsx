@@ -53,7 +53,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVi
       checked={done}
       data-stop={stall.id}
       aria-label={`Visited stall ${label(stall)}`}
-      className="scroll-my-28"
+      className="h-6 w-6 scroll-my-28 before:-inset-2.5"
       onCheckedChange={() => {
         const byKeyboard = !!document.activeElement?.matches(":focus-visible");
         onVisitedChange(stall.id, !done);
@@ -73,7 +73,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVi
       type="button"
       size="icon"
       variant="ghost"
-      className="-mr-2 h-8 w-8 shrink-0"
+      className="-mr-2 h-11 w-11 shrink-0"
       aria-label={`Remove stall ${label(stall)} from my route`}
       onClick={() => onRemove([stall.id])}
     >
@@ -114,7 +114,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVi
       {stops.length > 0 && (
         <ol className="space-y-2" aria-label="Stops to visit">
           {stops.map((stall, i) => (
-            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
+            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-2 pl-3">
               {tick(stall, false)}
               <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground" aria-hidden="true">
                 {i + 1}
@@ -136,7 +136,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVi
           </p>
           <ul className="space-y-2" aria-label="Stops not in the walk">
             {unreachable.map((stall) => (
-              <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
+              <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border p-2 pl-3">
                 {tick(stall, false)}
                 {stopName(stall)}
                 {removeButton(stall)}
@@ -168,7 +168,7 @@ export function MyRoutePanel({ planned, visited, elsewhere, progress, gone, onVi
       {visited.length > 0 && (
         <ul className="space-y-2" aria-label="Stops visited">
           {visited.map((stall) => (
-            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 p-3">
+            <li key={stall.id} className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 p-2 pl-3">
               {tick(stall, true)}
               {stopName(stall)}
               {removeButton(stall)}

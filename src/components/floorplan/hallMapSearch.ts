@@ -1,4 +1,5 @@
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
+import { hallNameOf } from "@/components/floorplan/hallPlaces";
 import type { SearchableOption } from "@/lib/searchOptions";
 
 /**
@@ -12,7 +13,7 @@ export function hallSearchOptions(floorPlans: PublicFloorPlan[]): SearchableOpti
     .flatMap((plan) =>
       plan.objects.flatMap(({ stall }) => {
         if (!stall.exhibitor) return [];
-        const hall = severalHalls ? plan.hall?.name ?? plan.name : null;
+        const hall = severalHalls ? hallNameOf(plan) : null;
         return [{
           value: stall.id,
           label: stall.exhibitor.name,

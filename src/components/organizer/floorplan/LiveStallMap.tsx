@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ZoomableFloorPlanCanvas } from "@/components/floorplan/ZoomableFloorPlanCanvas";
 import { HallSignsDialog } from "@/components/organizer/floorplan/HallSignsDialog";
 import { FloorPlanElementsLayer } from "@/components/floorplan/FloorPlanElementShape";
-import { STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
+import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { useFloorPlan, useFloorPlans } from "@/hooks/organizer/useFloorPlanLayout";
 import { useLiveLeads, useLiveStalls } from "@/hooks/organizer/useLiveStalls";
 import { HallView3D } from "@/components/floorplan/hallView3dSupport";
@@ -31,7 +31,9 @@ const toNumber = (value: string | number) => (typeof value === "number" ? value 
  * The organizer's live view of a published plan: who has each stall right now, refreshed every few seconds, with an
  * optional heat colouring that shows where bookings are happening, and print copies for signage and exhibitor kits.
  */
-export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibitionId: string; hallId?: string; exhibitionName: string }) {
+export function LiveStallMap({ exhibitionId, hall: chosenHall, exhibitionName }: { exhibitionId: string; hall?: { id: string; name: string }; exhibitionName: string }) {
+  const hallId = chosenHall?.id;
+  const hallName = chosenHall?.name;
   const { data: plans, isLoading: plansLoading, isError: plansError, refetch: refetchPlans } = useFloorPlans(exhibitionId);
   const published = plans?.find((p) => p.status === "published" && (!hallId || p.hallId === hallId));
   const { data: detail, isLoading: detailLoading, isError: detailError } = useFloorPlan(exhibitionId, published?.id);
@@ -80,6 +82,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
       id: detail.floorPlan.id,
       exhibitionId,
       name: detail.floorPlan.name,
+      ...(hallId && hallName ? { hall: { id: hallId, name: hallName } } : {}),
       backgroundUrl: resolveAssetUrl(detail.floorPlan.backgroundUrl),
       backgroundOpacity: detail.floorPlan.backgroundOpacity,
       backgroundBrightness: detail.floorPlan.backgroundBrightness,
@@ -115,7 +118,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
         }];
       }),
     };
-  }, [detail, exhibitionId, stallById]);
+  }, [detail, exhibitionId, stallById, hallId, hallName]);
 
   if (plansLoading || (published && detailLoading) || (live.isLoading && !live.data)) return <LoadingState label="Loading the live map..." />;
   if (plansError || detailError || live.isError) {
@@ -131,7 +134,7 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
     if (!detail) return;
     const model: PrintModel = {
       title: exhibitionName,
-      subtitle: `${detail.floorPlan.name}${withExhibitors ? " · organizer copy with exhibitors" : ""}`,
+      subtitle: `${hallName ?? detail.floorPlan.name}${withExhibitors ? " · organizer copy with exhibitors" : ""}`,
       canvasWidth: toNumber(detail.floorPlan.canvasWidth),
       canvasHeight: toNumber(detail.floorPlan.canvasHeight),
       backgroundUrl: resolveAssetUrl(detail.floorPlan.backgroundUrl),
@@ -162,10 +165,10 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
       {hall && <HallSignsDialog open={signsOpen} onOpenChange={setSignsOpen} exhibitionId={exhibitionId} exhibitionName={exhibitionName} plan={hall} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Booked" value={`${summary.bookedPercent}%`} note={`${summary.total - summary.available} of ${summary.total} stalls on this map`} />
-        <Stat label="Sold" value={String(summary.sold)} note={money(summary.soldValue)} tone="success" />
-        <Stat label="Reserved" value={String(summary.reserved)} note={`${money(summary.reservedValue)} pending`} tone="warning" />
-        <Stat label="Held" value={String(summary.held)} note="by the organizer" />
-        <Stat label="Available" value={String(summary.available)} note="open to book" tone="primary" />
+        <Stat label="Sold" value={String(summary.sold)} note={money(summary.soldValue)} swatch={STALL_LEGEND_SWATCH.sold} />
+        <Stat label="Reserved" value={String(summary.reserved)} note={`${money(summary.reservedValue)} pending`} swatch={STALL_LEGEND_SWATCH.reserved} />
+        <Stat label="Held" value={String(summary.held)} note="for an exhibitor" swatch="border-dashed border-warning bg-warning/10" />
+        <Stat label="Available" value={String(summary.available)} note="open to book" swatch={STALL_LEGEND_SWATCH.available} />
       </div>
 
       {!!detail.mapViews?.total && (
@@ -372,10 +375,14 @@ export function LiveStallMap({ exhibitionId, hallId, exhibitionName }: { exhibit
   );
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "success" | "warning" | "primary" }) {
+/** A count, with the colour its stalls have on the map, so the counts are also the map's legend. */
+function Stat({ label, value, note, swatch }: { label: string; value: string; note: string; swatch?: string }) {
   return (
-    <div className={cn("rounded-xl border p-3", tone === "success" && "border-success/30 bg-success/10", tone === "warning" && "border-warning/30 bg-warning/10", tone === "primary" && "border-primary/30 bg-primary/10", !tone && "border-border bg-card")}>
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="rounded-xl border border-border bg-card p-3">
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        {swatch && <span aria-hidden="true" className={cn("h-3 w-3 shrink-0 rounded border", swatch)} />}
+        {label}
+      </p>
       <p className="text-2xl font-bold tabular-nums">{value}</p>
       <p className="truncate text-xs text-muted-foreground">{note}</p>
     </div>
